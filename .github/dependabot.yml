@@ -44,6 +44,7 @@ updates:
           - "glofas-ewds"
           - "limen-core"
           - "regional-raingauges"
+          - "cell-terrain"
       python-minor-e-patch:
         update-types: ["minor", "patch"]
 

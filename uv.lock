@@ -626,6 +626,21 @@ wheels = [
 ]
 
 [[package]]
+name = "cell-terrain"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "pyproj" },
+    { name = "rasterio" },
+    { name = "shapely" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c4/ca/85d1c4f0939e980e570431b2532e2226d9da0eab30d6a3a29e6c2c72320c/cell_terrain-0.1.0.tar.gz", hash = "sha256:468ec787faabcdf869a2c9e5c5d48ff799880e09b73e554c5541956f37f4c8e9", size = 12572, upload-time = "2026-11-28T21:13:15.107Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/18/57/4518f48c1440aee7bdb9e799a7a6c12aa67c239bf99bac0661d42c3d3444/cell_terrain-0.1.0-py3-none-any.whl", hash = "sha256:d0c7acefbf9263773afd64a6fe3fe360ee56492bed8f7745876c39295780be3c", size = 14723, upload-time = "2026-11-28T21:13:14.205Z" },
+]
+
+[[package]]
 name = "certifi"
 version = "2026.10.23"
 source = { registry = "https://pypi.org/simple" }
@@ -2438,6 +2453,7 @@ dependencies = [
     { name = "apscheduler" },
     { name = "asyncpg" },
     { name = "cbor2" },
+    { name = "cell-terrain" },
     { name = "copernicus-ems", extra = ["cdse"] },
     { name = "cryptography" },
     { name = "dpc-radar", extra = ["bulletins", "nowcast", "storms"] },
@@ -2537,6 +2553,7 @@ requires-dist = [
     { name = "apscheduler", specifier = ">=4.0.0a5" },
     { name = "asyncpg", specifier = ">=0.30,!=0.32.*" },
     { name = "cbor2", specifier = ">=6.1" },
+    { name = "cell-terrain", specifier = "~=0.1.0" },
     { name = "copernicus-ems", extras = ["cdse"], specifier = "~=0.12.0" },
     { name = "cryptography", specifier = ">=43" },
     { name = "dpc-radar", extras = ["bulletins", "nowcast", "storms"], specifier = "~=0.6.0" },

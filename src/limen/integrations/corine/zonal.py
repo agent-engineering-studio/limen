@@ -1,9 +1,7 @@
-"""CORINE Land Cover — per-cell dominant class via majority filter.
+"""CORINE Land Cover: la classe prevalente per cella, da ``cell_terrain.landcover``.
 
-Reads the categorical raster, reprojects each cell polygon into the
-raster's CRS, masks the raster to the cell, and returns the most-
-frequent valid code. ``pixel_count`` distinguishes "no coverage" from
-"sparse coverage" so the caller can decide whether to upsert.
+``pixel_count`` distingue «nessuna copertura» da «copertura scarsa», così chi
+chiama decide se scrivere la riga. I pareggi vanno al codice più piccolo.
 """
 
 from __future__ import annotations
@@ -12,13 +10,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import structlog
+from cell_terrain.landcover import cell_landcover, majority_class
 from shapely.geometry.base import BaseGeometry
 
 from limen.core.logging import get_logger
-from limen.integrations.dem.zonal import geom_reprojector
 
-_log: structlog.stdlib.BoundLogger = get_logger(__name__)
+log = get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,26 +26,8 @@ class CellLandUseStats:
 
 
 def _majority_class(values: Any, *, nodata: float | None) -> tuple[str | None, int]:
-    """Return ``(majority_code_as_str, valid_pixel_count)``.
-
-    Values equal to ``nodata`` (or NaN) are excluded; ties resolve to
-    the smallest code (deterministic).
-    """
-    import numpy as np
-
-    arr = values.ravel()
-    if arr.dtype.kind == "f":
-        finite = arr[np.isfinite(arr)]
-        if nodata is not None:
-            finite = finite[finite != nodata]
-    else:
-        finite = arr if nodata is None else arr[arr != nodata]
-    if finite.size == 0:
-        return None, 0
-    classes, counts = np.unique(finite, return_counts=True)
-    # Tie-breaker: highest count first, then smallest code.
-    best_idx = int(np.lexsort((classes, -counts))[0])
-    return str(int(classes[best_idx])), int(finite.size)
+    """``(codice prevalente, pixel validi)``: ``cell_terrain.landcover.majority_class``."""
+    return majority_class(values, nodata=nodata)
 
 
 def compute_landuse_stats(
@@ -57,49 +36,14 @@ def compute_landuse_stats(
     cells: dict[str, BaseGeometry],
     src_crs_epsg: int = 4326,
 ) -> list[CellLandUseStats]:
-    """Compute the dominant CORINE class per cell."""
-    try:
-        import rasterio
-        from rasterio.crs import CRS as _CRS
-        from rasterio.mask import mask as raster_mask
-    except ImportError as exc:  # pragma: no cover — rasterio is in core deps
-        raise RuntimeError("rasterio required for CORINE zonal stats") from exc
-
-    path = Path(raster_path)
-    if not path.exists():
-        raise FileNotFoundError(f"CORINE raster not found: {path}")
-
-    out: list[CellLandUseStats] = []
-    with rasterio.open(path) as src:
-        nodata = src.nodata
-        src_crs = _CRS.from_epsg(src_crs_epsg)
-        reproject = geom_reprojector(src_crs=src_crs, dst_crs=src.crs)
-        for cell_id, geom in cells.items():
-            projected = reproject(geom)
-            try:
-                data, _ = raster_mask(src, [projected], crop=True, filled=False)
-            except Exception as exc:  # pragma: no cover
-                _log.warning(
-                    "corine.zonal.cell_skip",
-                    cell_id=cell_id,
-                    error=str(exc),
-                    error_type=type(exc).__name__,
-                )
-                out.append(CellLandUseStats(cell_id=cell_id, landuse_code=None, pixel_count=0))
-                continue
-
-            import numpy as np
-
-            band = data[0]
-            mask = np.ma.getmaskarray(band) if isinstance(band, np.ma.MaskedArray) else None
-            if mask is not None:
-                band = np.where(mask, nodata if nodata is not None else -1, band)
-            code, n = _majority_class(band, nodata=nodata)
-            out.append(CellLandUseStats(cell_id=cell_id, landuse_code=code, pixel_count=n))
-
-    _log.info(
+    """La classe CORINE prevalente di ogni cella."""
+    out = [
+        CellLandUseStats(c.cell_id, c.code, c.pixel_count)
+        for c in cell_landcover(raster_path, cells, cells_crs=src_crs_epsg)
+    ]
+    log.info(
         "corine.zonal.done",
-        raster=str(path),
+        raster=str(raster_path),
         cells_in=len(cells),
         cells_with_data=sum(1 for s in out if s.pixel_count > 0),
     )
