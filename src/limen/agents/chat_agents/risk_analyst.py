@@ -24,6 +24,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from limen.agents.chat_agents.briefing_eval import allowed_numbers_from_text, evaluate_briefing
 from limen.agents.chat_agents.prompts_registry import PROMPT_PACKAGE, prompt_file
 from limen.agents.fonti_mcp import Evidenza, rendi_evidenze
 from limen.agents.llm_factory.base import ChatClient, ChatMessage
@@ -115,6 +116,32 @@ def _neutral_fallback(reason: str, hazard: HazardType = DEFAULT_HAZARD) -> RiskA
     )
 
 
+def ingresso(assessment: AggregateAssessment, evidenze: Sequence[Evidenza] = ()) -> str:
+    """Il messaggio che l'analista riceve: il riassunto e, se ci sono, le evidenze."""
+    testo = _summarise_for_prompt(assessment)
+    if blocco := rendi_evidenze(evidenze):
+        testo += "\n\n" + blocco
+    return testo
+
+
+def numeri_non_fondati(
+    analysis: RiskAnalysis, assessment: AggregateAssessment, evidenze: Sequence[Evidenza] = ()
+) -> list[str]:
+    """I numeri delle anomalie che non stanno nel messaggio ricevuto (#781).
+
+    Lo stesso controllo deterministico dei racconti: una cifra scritta deve
+    venire dai dati, cioè dal riassunto del motore o da una delle evidenze.
+    """
+    testo = " ".join(analysis.anomalies)
+    esito = evaluate_briefing(
+        testo,
+        allowed_numbers=allowed_numbers_from_text(ingresso(assessment, evidenze)),
+        min_words=0,
+        max_words=10**9,
+    )
+    return list(esito.unknown_numbers)
+
+
 class RiskAnalystAgent:
     """ChatAgent producing a validated :class:`RiskAnalysis`."""
 
@@ -127,9 +154,7 @@ class RiskAnalystAgent:
         self, assessment: AggregateAssessment, evidenze: Sequence[Evidenza] = ()
     ) -> RiskAnalysis:
         hazard = assessment.hazard_type
-        user_msg = _summarise_for_prompt(assessment)
-        if blocco := rendi_evidenze(evidenze):
-            user_msg += "\n\n" + blocco
+        user_msg = ingresso(assessment, evidenze)
         messages: list[ChatMessage] = [
             ChatMessage(role="system", content=_load_system_prompt(hazard)),
             ChatMessage(role="user", content=user_msg),

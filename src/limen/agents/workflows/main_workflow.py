@@ -18,7 +18,7 @@ numeric ``cell_results`` are identical.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -26,7 +26,8 @@ from typing import Literal
 
 from limen.agents.chat_agents.briefing import BriefingAgent
 from limen.agents.chat_agents.prompts_registry import has_narrative
-from limen.agents.chat_agents.risk_analyst import RiskAnalystAgent
+from limen.agents.chat_agents.risk_analyst import RiskAnalystAgent, numeri_non_fondati
+from limen.agents.domande_fonti import modelli_per, prepara_domande
 from limen.agents.executors import (
     AlertDispatchExecutor,
     AreaResolverExecutor,
@@ -43,6 +44,7 @@ from limen.agents.executors import (
     ShadowChallengerExecutor,
     StaticFactorsExecutor,
 )
+from limen.agents.fonti_mcp import Evidenza, Fonti, fonti_da_settings
 from limen.agents.grounding.service import GroundingService
 from limen.agents.llm_factory.base import LlmClientFactory
 from limen.agents.workflow_runtime.builder import Workflow, WorkflowBuilder
@@ -130,10 +132,35 @@ def _llm_worthwhile(ctx: MonitoringContext, min_level: str) -> bool:
 class RiskAnalystNode(Executor):
     """Executor wrapper around :class:`RiskAnalystAgent`."""
 
-    def __init__(self, llm_factory: LlmClientFactory, *, min_level: str = "None") -> None:
+    def __init__(
+        self,
+        llm_factory: LlmClientFactory,
+        *,
+        min_level: str = "None",
+        fonti: Callable[[], Fonti | None] | None = None,
+        domande: Mapping[str, list[dict[str, object]]] | None = None,
+    ) -> None:
         super().__init__(name="RiskAnalyst")
         self._agent = RiskAnalystAgent(llm_factory.create("RiskAnalyst"))
         self._min_level = min_level
+        # Le fonti MCP delle librerie (#781): una istanza per esecuzione, così
+        # il tetto di tempo vale per l'esecuzione e non per il processo.
+        self._fonti = fonti
+        self._domande = dict(domande or {})
+
+    async def _evidenze(self, ctx: MonitoringContext) -> list[Evidenza]:
+        fonti = self._fonti() if self._fonti is not None else None
+        if fonti is None:
+            return []
+        domande = prepara_domande(modelli_per(ctx.hazard_type.value, self._domande), ctx)
+        evidenze = await fonti.raccogli(domande)
+        log.info(
+            "workflow.risk_analyst.evidenze",
+            aoi_id=ctx.aoi_id,
+            domande=len(domande),
+            evidenze=len(evidenze),
+        )
+        return evidenze
 
     @handler
     async def run(self, ctx: MonitoringContext) -> MonitoringContext:
@@ -143,7 +170,13 @@ class RiskAnalystNode(Executor):
         if not _llm_worthwhile(ctx, self._min_level):
             log.info("workflow.risk_analyst.skip", reason="below_min_level", aoi_id=ctx.aoi_id)
             return ctx
-        analysis = await self._agent.analyse(ctx.assessment)
+        evidenze = await self._evidenze(ctx)
+        analysis = await self._agent.analyse(ctx.assessment, evidenze)
+        if fuori := numeri_non_fondati(analysis, ctx.assessment, evidenze):
+            # Il controllo di fedeltà dell'analisi: un numero nelle anomalie
+            # che non sta né nel riassunto né nelle evidenze. Non si corregge:
+            # si dice.
+            log.warning("risk_analyst.numeri_non_fondati", aoi_id=ctx.aoi_id, numeri=fuori)
         from limen.core.models.context import RiskAnalysisDTO
 
         analysis_dto = RiskAnalysisDTO.model_validate(analysis.model_dump())
@@ -155,7 +188,14 @@ class RiskAnalystNode(Executor):
             anomalies=len(analysis_dto.anomalies),
         )
         updated = ctx.assessment.model_copy(update={"analysis": analysis_dto})
-        return ctx.with_update(assessment=updated)
+        if not evidenze:
+            return ctx.with_update(assessment=updated)
+        # Quali fonti l'analista ha letto, senza le risposte: la traccia.
+        lette = [
+            {"fonte": e.fonte, "strumento": e.strumento, "argomenti": dict(e.argomenti)}
+            for e in evidenze
+        ]
+        return ctx.with_update(assessment=updated, notes={**ctx.notes, "evidenze_mcp": lette})
 
 
 class BriefingNode(Executor):
@@ -332,7 +372,12 @@ def build_hazard_workflow(
     # contro 0,88 s di scoring.
     if has_narrative(hazard) and profile != "hourly":
         builder = builder.add(
-            RiskAnalystNode(deps.llm_factory, min_level=settings.llm.briefing_min_level)
+            RiskAnalystNode(
+                deps.llm_factory,
+                min_level=settings.llm.briefing_min_level,
+                fonti=lambda: fonti_da_settings(settings),
+                domande=settings.fonti_mcp.domande,
+            )
         ).add(
             BriefingNode(
                 deps.llm_factory,

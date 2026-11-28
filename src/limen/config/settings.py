@@ -15,7 +15,7 @@ from decimal import Decimal
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -1188,6 +1188,9 @@ class FontiMcpSettings(BaseSettings):
     timeout_s: float = Field(default=20.0, gt=0)
     #: Il tempo massimo di tutte le chiamate di un'esecuzione.
     budget_s: float = Field(default=60.0, gt=0)
+    #: Le domande per pericolo (``landslide``, ``flood``, ``wildfire``); un
+    #: pericolo assente usa le predefinite di :mod:`limen.agents.domande_fonti`.
+    domande: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
 
 
 class KgSettings(BaseSettings):
