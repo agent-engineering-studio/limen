@@ -52,6 +52,7 @@ import numpy as np
 import numpy.typing as npt
 import shapely
 from ingv_shakemap import ShakeGrid
+from limen_core import verification
 from shapely.geometry.base import BaseGeometry
 
 from limen.cli import provenienza
@@ -110,24 +111,13 @@ class EsitoEvento:
 def auc(casi: npt.ArrayLike, controlli: npt.ArrayLike) -> float | None:
     """L'AUC di Mann-Whitney: P(caso > controllo), i pareggi contano mezzo.
 
-    ``None`` senza casi o senza controlli. I NaN si scartano.
+    ``limen_core.verification.auc``. ``None`` senza casi o senza controlli; i
+    NaN si scartano.
     """
-    a = np.asarray(casi, dtype=float)
-    b = np.asarray(controlli, dtype=float)
-    a, b = a[np.isfinite(a)], b[np.isfinite(b)]
-    if a.size == 0 or b.size == 0:
-        return None
-    valori = np.concatenate([a, b])
-    ordine = np.argsort(valori, kind="mergesort")
-    ranghi = np.empty(valori.size, dtype=float)
-    ordinati = valori[ordine]
-    # Ranghi medi sui pareggi: inizio e fine di ogni gruppo di valori uguali.
-    inizi = np.flatnonzero(np.r_[True, ordinati[1:] != ordinati[:-1]])
-    fini = np.r_[inizi[1:], ordinati.size]
-    medi = (inizi + fini - 1) / 2.0 + 1.0
-    ranghi[ordine] = np.repeat(medi, fini - inizi)
-    u = ranghi[: a.size].sum() - a.size * (a.size + 1) / 2.0
-    return float(u / (a.size * b.size))
+    return verification.auc(
+        np.asarray(casi, dtype=float).ravel().tolist(),
+        np.asarray(controlli, dtype=float).ravel().tolist(),
+    )
 
 
 def _distanza_km(

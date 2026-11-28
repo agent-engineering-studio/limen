@@ -29,6 +29,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import numpy.typing as npt
+from limen_core import verification
 
 Vettore = npt.NDArray[np.float64]
 
@@ -72,42 +73,14 @@ def strato(
 
 def auc(valori: Vettore, positive: npt.NDArray[np.bool_]) -> float | None:
     """AUC di Mann-Whitney, con i pari a metà; ``None`` senza una delle due classi."""
-    n_pos = int(positive.sum())
-    n_neg = len(positive) - n_pos
-    if n_pos == 0 or n_neg == 0:
-        return None
-    ordine = np.argsort(valori, kind="mergesort")
-    ordinati = valori[ordine]
-    ranghi = np.empty(len(valori), dtype=float)
-    i = 0
-    while i < len(ordinati):
-        j = i
-        while j + 1 < len(ordinati) and ordinati[j + 1] == ordinati[i]:
-            j += 1
-        ranghi[ordine[i : j + 1]] = (i + j) / 2 + 1
-        i = j + 1
-    somma = float(ranghi[positive].sum())
-    return (somma - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg)
+    return verification.auc_of(valori.tolist(), positive.tolist())
 
 
 def auc_stratificata(c: Campione) -> tuple[float | None, int]:
     """La media pesata delle AUC per strato, e quanti strati vi entrano."""
-    somma = 0.0
-    pesi = 0.0
-    usati = 0
-    for s in np.unique(c.strati):
-        dentro = c.strati == s
-        p = c.positive[dentro]
-        n_pos = int(p.sum())
-        n_neg = len(p) - n_pos
-        a = auc(c.valori[dentro], p)
-        if a is None:
-            continue
-        peso = float(n_pos * n_neg)
-        somma += a * peso
-        pesi += peso
-        usati += 1
-    return (somma / pesi if pesi else None), usati
+    return verification.stratified_auc(
+        c.valori.tolist(), c.positive.tolist(), [str(s) for s in c.strati]
+    )
 
 
 def soglie_quantili(valori: Vettore, classi: int = 5) -> Vettore:
