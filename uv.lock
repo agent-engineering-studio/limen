@@ -2499,6 +2499,7 @@ copernicus = [
 ]
 dev = [
     { name = "anthropic" },
+    { name = "mcp" },
     { name = "mypy" },
     { name = "openai" },
     { name = "pre-commit" },
@@ -2519,6 +2520,7 @@ docs = [
 ]
 mcp = [
     { name = "fastmcp" },
+    { name = "mcp" },
 ]
 ml = [
     { name = "lightgbm" },
@@ -2597,6 +2599,7 @@ copernicus = [
 ]
 dev = [
     { name = "anthropic", specifier = ">=0.40" },
+    { name = "mcp", specifier = ">=2.3" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "openai", specifier = ">=1.55" },
     { name = "pre-commit", specifier = ">=4.0" },
@@ -2613,7 +2616,10 @@ dl = [
     { name = "torch", specifier = ">=2.4" },
 ]
 docs = [{ name = "zensical", specifier = ">=0.1.0" }]
-mcp = [{ name = "fastmcp", specifier = ">=0.4" }]
+mcp = [
+    { name = "fastmcp", specifier = ">=0.4" },
+    { name = "mcp", specifier = ">=2.3" },
+]
 ml = [
     { name = "lightgbm", specifier = ">=4.5" },
     { name = "mlflow", specifier = ">=2.16" },
