@@ -3,7 +3,8 @@
 Behaviour:
 
 1. Render the engine's :class:`AggregateAssessment` into a compact user
-   message.
+   message, followed by the evidence read from the libraries' MCP servers
+   (:mod:`limen.agents.fonti_mcp`, #781) when there is any.
 2. Call the underlying :class:`ChatClient` with ``response_format="json_object"``.
 3. Validate the response against :class:`RiskAnalysis`.
 4. On invalid JSON, send the parser error back to the model with a
@@ -16,6 +17,7 @@ Behaviour:
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from functools import cache
 from importlib import resources
 from typing import Literal
@@ -23,6 +25,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from limen.agents.chat_agents.prompts_registry import PROMPT_PACKAGE, prompt_file
+from limen.agents.fonti_mcp import Evidenza, rendi_evidenze
 from limen.agents.llm_factory.base import ChatClient, ChatMessage
 from limen.core.logging import get_logger
 from limen.core.models.context import AggregateAssessment, CellRiskRecord
@@ -120,9 +123,13 @@ class RiskAnalystAgent:
     def __init__(self, client: ChatClient) -> None:
         self._client = client
 
-    async def analyse(self, assessment: AggregateAssessment) -> RiskAnalysis:
+    async def analyse(
+        self, assessment: AggregateAssessment, evidenze: Sequence[Evidenza] = ()
+    ) -> RiskAnalysis:
         hazard = assessment.hazard_type
         user_msg = _summarise_for_prompt(assessment)
+        if blocco := rendi_evidenze(evidenze):
+            user_msg += "\n\n" + blocco
         messages: list[ChatMessage] = [
             ChatMessage(role="system", content=_load_system_prompt(hazard)),
             ChatMessage(role="user", content=user_msg),

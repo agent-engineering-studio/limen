@@ -81,6 +81,8 @@ dev = [
     "pre-commit>=4.0",
     "testcontainers>=4.15",
     "respx>=0.21",
+    # The MCP client of the agents (#781), exercised in tests in-process.
+    "mcp>=2.3",
     # LLM SDKs needed only to exercise the concrete LlmClientFactory
     # construction paths in tests. Runtime deployment installs them
     # via the optional `storage`/`agents` route per provider.
@@ -98,6 +100,9 @@ mcp = [
     # FastMCP — required to actually run Limen's own MCP server
     # (`limen.mcp.server`); without it the server logs and stays off.
     "fastmcp>=0.4",
+    # The official MCP SDK: the client the agents use to read the companion
+    # libraries' MCP servers (#781).
+    "mcp>=2.3",
 ]
 ml = [
     "lightgbm>=4.5",
