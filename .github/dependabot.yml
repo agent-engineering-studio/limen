@@ -27,7 +27,8 @@ updates:
         update-types: ["version-update:semver-major"]
       # 0.32 va in IndexError nel protocollo su `carica-vettori` (CI di #564).
       - dependency-name: "asyncpg"
-        versions: ["0.32.x"]
+        # Un intervallo, non "0.32.x": per uv Dependabot non accetta i jolly.
+        versions: [">=0.32, <0.33"]
     groups:
       librerie-compagne:
         patterns:
@@ -44,6 +45,7 @@ updates:
           - "glofas-ewds"
           - "limen-core"
           - "regional-raingauges"
+          - "cell-terrain"
       python-minor-e-patch:
         update-types: ["minor", "patch"]
 
