@@ -20,35 +20,35 @@ sensore e giorno. Un giorno con almeno ``_COPERTURA_MINIMA`` delle sue misure
 pioggia valgono zero; un giorno con meno è ``None`` — un pluviometro fermo
 non è un'ora asciutta.
 
+La lettura e le regole sono di ``regional-raingauges`` (``lombardia``): qui
+restano il client HTTP condiviso di Limen, i nomi italiani e il degrado.
+
 Sola lettura: una sorgente che non risponde restituisce ``{}`` e logga
 ``integration.degraded``.
 """
 
 from __future__ import annotations
 
-import math
-from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import date, datetime
 from typing import Any
 
 import httpx
+from regional_raingauges import lombardia as _rg
+from regional_raingauges.stations import Station, distance_km
 
 from limen.core.logging import get_logger
 from limen.integrations._http import SharedHttpClient, fetch_with_retry
 
 log = get_logger(__name__)
 
-BASE = "https://www.dati.lombardia.it/resource"
-ANAGRAFICA = "nf78-nj6b"
-#: Le misure a 10 minuti: dataset e primo anno che copre.
-DATASET = (("e7r2-7m84", 1900), ("2kar-pnuk", 2011), ("pstb-pga6", 2021))
-#: Le misure più recenti di tutti i sensori meteo, non ancora passate nello storico.
-CORRENTE = "647i-nhxk"
-_CET = timezone(timedelta(hours=1))
+BASE = _rg.BASE
+ANAGRAFICA = _rg.REGISTER
+DATASET = _rg.HISTORY
+CORRENTE = _rg.CURRENT
+_CET = _rg.CET
 _PAGINA = 50_000
-_STATI_VALIDI = "('VA','VV')"
-_COPERTURA_MINIMA = 0.9
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,45 +62,14 @@ class Pluviometro:
     quota_m: float | None = None
 
 
-def _km(a: tuple[float, float], b: tuple[float, float]) -> float:
-    dx = math.radians(b[0] - a[0]) * math.cos(math.radians((a[1] + b[1]) / 2))
-    return 6371.0 * math.hypot(dx, math.radians(b[1] - a[1]))
-
-
-def _giorno(raw: Any) -> date | None:
-    return datetime.fromisoformat(str(raw)).date() if raw else None
-
-
-def _cet(raw: str) -> datetime:
-    return datetime.fromisoformat(raw).replace(tzinfo=_CET)
-
-
-def _soql(t: datetime) -> str:
-    return t.astimezone(_CET).replace(tzinfo=None).isoformat(timespec="seconds")
+def pluviometro(s: Station) -> Pluviometro:
+    """Una stazione di regional-raingauges con i nomi di Limen."""
+    return Pluviometro(s.id, s.name, s.lon, s.lat, s.start, s.end, s.elevation_m)
 
 
 def dataset_per(start: datetime, end: datetime) -> list[str]:
     """I dataset delle misure che coprono ``[start, end]``."""
-    anni = range(start.year, end.year + 1)
-    fuori = [*(primo for _, primo in DATASET[1:]), 10_000]
-    return [
-        ds
-        for (ds, primo), oltre in zip(DATASET, fuori, strict=True)
-        if any(primo <= a < oltre for a in anni)
-    ]
-
-
-async def _fonti(start: datetime, end: datetime) -> list[tuple[str, str]]:
-    """``(dataset, filtro in più)``: lo storico e, oltre la sua fine, il corrente."""
-    storici = dataset_per(start, end)
-    fonti = [(ds, "") for ds in storici]
-    if DATASET[-1][0] in storici:
-        ultimo = str(
-            (await _pagine(DATASET[-1][0], {"$select": "max(data) as ultimo"}))[0]["ultimo"]
-        )
-        if _cet(ultimo) < end:
-            fonti.append((CORRENTE, f" AND data > '{ultimo}'"))
-    return fonti
+    return _rg.datasets_for(start, end)
 
 
 def associa(
@@ -109,8 +78,9 @@ def associa(
     """A ogni nodo il pluviometro più vicino entro ``raggio_km``, o nessuno."""
     out: list[Pluviometro | None] = []
     for n in nodi:
-        vicino = min(pluviometri, key=lambda p: _km(n, (p.lon, p.lat)), default=None)
-        out.append(vicino if vicino and _km(n, (vicino.lon, vicino.lat)) <= raggio_km else None)
+        vicino = min(pluviometri, key=lambda p: distance_km(n, (p.lon, p.lat)), default=None)
+        dentro = vicino is not None and distance_km(n, (vicino.lon, vicino.lat)) <= raggio_km
+        out.append(vicino if dentro else None)
     return out
 
 
@@ -122,39 +92,8 @@ def ore_dai_dieci_minuti(
     start: datetime,
     end: datetime,
 ) -> dict[datetime, list[float | None]]:
-    """Ore UTC ``(h-1, h]`` in ``(start, end]`` → mm per sensore (nell'ordine di ``sensori``).
-
-    ``pioggia``: ``(idsensore, data CET, mm)`` delle sole righe con pioggia;
-    ``conteggi``: ``(idsensore, giorno CET, righe valide)``.
-    """
-    inizio_cet, fine_cet = start.astimezone(_CET), end.astimezone(_CET)
-
-    def attese(giorno: date) -> float:
-        # Le misure di quel giorno dentro la finestra: ai due capi è un giorno a metà.
-        da = max(datetime.combine(giorno, datetime.min.time(), tzinfo=_CET), inizio_cet)
-        a = min(
-            datetime.combine(giorno + timedelta(days=1), datetime.min.time(), tzinfo=_CET), fine_cet
-        )
-        return max((a - da).total_seconds() / 600, 1.0)
-
-    misurato = {(s, g) for s, g, n in conteggi if n >= _COPERTURA_MINIMA * attese(g)}
-    somme: dict[tuple[str, datetime], float] = defaultdict(float)
-    for s, raw, mm in pioggia:
-        utc = _cet(raw).astimezone(UTC)
-        ora = utc.replace(minute=0, second=0, microsecond=0)
-        if ora < utc:
-            ora += timedelta(hours=1)
-        somme[(s, ora)] += mm
-    out: dict[datetime, list[float | None]] = {}
-    ora = start.astimezone(UTC).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
-    while ora <= end:
-        # Il giorno CET dell'ultima misura dell'ora: (h+1) CET meno un istante.
-        giorno = (ora.astimezone(_CET) - timedelta(minutes=1)).date()
-        out[ora] = [
-            round(somme.get((s, ora), 0.0), 2) if (s, giorno) in misurato else None for s in sensori
-        ]
-        ora += timedelta(hours=1)
-    return out
+    """``regional_raingauges.lombardia.hourly_from_ten_minutes``."""
+    return _rg.hourly_from_ten_minutes(pioggia, conteggi, ids=sensori, start=start, end=end)
 
 
 async def _pagine(dataset: str, params: dict[str, str]) -> list[dict[str, Any]]:
@@ -175,59 +114,42 @@ async def _pagine(dataset: str, params: dict[str, str]) -> list[dict[str, Any]]:
         offset += _PAGINA
 
 
+class _Lombardia(_rg.Lombardia):
+    """La fonte della libreria, con le pagine lette dal client condiviso di Limen."""
+
+    async def _pages(self, dataset: str, params: dict[str, str]) -> list[dict[str, Any]]:
+        return await _pagine(dataset, params)
+
+
+def _fonte() -> _rg.Lombardia:
+    # Il client della libreria non si usa: le pagine passano da `_pagine`.
+    return _Lombardia(httpx.AsyncClient())
+
+
 async def pluviometri(bbox: tuple[float, float, float, float]) -> list[Pluviometro]:
     """I pluviometri dell'anagrafica dentro ``bbox`` (lon/lat), storici compresi."""
-    min_lon, min_lat, max_lon, max_lat = bbox
+    fonte = _fonte()
     try:
-        # lng/lat sono testo nel dataset: il filtro sul riquadro si fa qui.
-        righe = await _pagine(ANAGRAFICA, {"tipologia": "Precipitazione"})
-        tutti = [
-            Pluviometro(
-                idsensore=str(r["idsensore"]),
-                nome=str(r.get("nomestazione", "")),
-                lon=float(r["lng"]),
-                lat=float(r["lat"]),
-                dal=_giorno(r.get("datastart")),
-                al=_giorno(r.get("datastop")),
-                quota_m=float(r["quota"]) if r.get("quota") else None,
-            )
-            for r in righe
-            if r.get("lng") and r.get("lat")
-        ]
+        return [pluviometro(s) for s in await fonte.stations(bbox)]
     except (httpx.HTTPError, ValueError, KeyError) as exc:
         log.warning("integration.degraded", source="arpa_lombardia", error=str(exc))
         return []
-    return [p for p in tutti if min_lon <= p.lon <= max_lon and min_lat <= p.lat <= max_lat]
+    finally:
+        await fonte.aclose()
 
 
 async def orarie(
-    sensori: list[str], start: datetime, end: datetime
+    sensori: Sequence[str], start: datetime, end: datetime
 ) -> dict[datetime, list[float | None]]:
     """Ore UTC ``(h-1, h]`` in ``(start, end]`` → mm per sensore, nell'ordine di ``sensori``.
 
     Solleva sugli errori della sorgente: chi la chiama decide come degradare.
     """
-    elenco = ",".join(f"'{s}'" for s in sensori)
-    # In CET: l'ora UTC (h-1, h] ha le etichette (h, h+1].
-    finestra = f"data between '{_soql(start)}' and '{_soql(end)}'"
-    filtro = f"idsensore in ({elenco}) AND {finestra} AND stato in {_STATI_VALIDI}"
-    pioggia: list[tuple[str, str, float]] = []
-    conteggi: list[tuple[str, date, int]] = []
-    for ds, oltre in await _fonti(start, end):
-        for r in await _pagine(ds, {"$where": f"{filtro}{oltre} AND valore > 0", "$order": "data"}):
-            pioggia.append((str(r["idsensore"]), str(r["data"]), float(r["valore"])))
-        for r in await _pagine(
-            ds,
-            {
-                "$select": "idsensore, date_trunc_ymd(data) as giorno, count(*) as n",
-                "$where": f"{filtro}{oltre} AND valore >= 0",
-                "$group": "idsensore, giorno",
-            },
-        ):
-            giorno = _giorno(r["giorno"])
-            if giorno is not None:
-                conteggi.append((str(r["idsensore"]), giorno, int(r["n"])))
-    return ore_dai_dieci_minuti(pioggia, conteggi, sensori=sensori, start=start, end=end)
+    fonte = _fonte()
+    try:
+        return await fonte.hourly(list(sensori), start, end)
+    finally:
+        await fonte.aclose()
 
 
 async def oraria(

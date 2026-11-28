@@ -35,37 +35,35 @@ varrebbero zero.
 Ogni file si riduce subito a somme e conteggi per stazione e ora: le righe a
 cinque minuti di anni di backtest non stanno in memoria.
 
+La lettura e le regole sono di ``regional-raingauges`` (``trentino``): qui
+restano il client HTTP condiviso di Limen, i nomi italiani e il degrado.
+
 Sola lettura: una sorgente che non risponde restituisce ``{}`` e logga
 ``integration.degraded``.
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import datetime
 from typing import Any
 
 import httpx
+from regional_raingauges import trentino as _rg
 
 from limen.core.logging import get_logger
 from limen.integrations._http import SharedHttpClient, fetch_with_retry
-from limen.integrations.arpa_lombardia.pluviometri import Pluviometro, associa
+from limen.integrations.arpa_lombardia.pluviometri import Pluviometro, associa, pluviometro
 
 log = get_logger(__name__)
 
-BASE = "https://archivio.meteotrentino.it/share"
-STAZIONI = "catalog/stations.json"
-MANIFEST = "bulk/manifest.json"
+BASE = _rg.BASE
+STAZIONI = _rg.REGISTER
+MANIFEST = _rg.MANIFEST
 #: Precipitazione, totale dei cinque minuti.
-CODICE = "10.00"
-_VALIDATI = (1, 2, 3)
-_TELETRASMESSO = 145
-_PASSO = timedelta(minutes=5)
-_MISURE_ORA = timedelta(hours=1) // _PASSO
-_CET = timezone(timedelta(hours=1))
-_COPERTURA_MINIMA = 0.9
+CODICE = _rg.RAIN_CODE
+_CET = _rg.CET
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,27 +77,16 @@ class OraStazione:
     teletrasmesse: int
 
 
-def _giorno(istante: datetime) -> date:
-    """Il giorno solare dell'intervallo che finisce in ``istante``."""
-    return (istante.astimezone(_CET) - timedelta(minutes=1)).date()
-
-
 def confini_mese(anno: int, numero: int) -> tuple[datetime, datetime]:
     """Primo istante del mese e del successivo, in ora solare."""
-    dopo = (anno + 1, 1) if numero == 12 else (anno, numero + 1)
-    return datetime(anno, numero, 1, tzinfo=_CET), datetime(*dopo, 1, tzinfo=_CET)
+    return _rg.month_bounds(anno, numero)
 
 
 def file_per(
     manifest: dict[str, Any], start: datetime, end: datetime
 ) -> list[tuple[str, datetime, datetime]]:
     """``(file, inizio, fine del mese)`` dei mesi che toccano ``(start, end]``."""
-    out = []
-    for percorso, voce in manifest.items():
-        da, a = confini_mese(int(voce["year"]), int(voce["month"]))
-        if da <= end and a > start:
-            out.append((percorso, da, a))
-    return sorted(out, key=lambda f: f[1])
+    return [(f.path, f.start, f.end) for f in _rg.files_for(manifest, start, end)]
 
 
 def ore_del_file(
@@ -110,43 +97,9 @@ def ore_del_file(
     a: datetime,
 ) -> list[OraStazione]:
     """Le ore di pioggia accettata di ``sensori`` con istanti in ``[da, a)``."""
-    import pyarrow as pa
-    import pyarrow.compute as pc
-    import pyarrow.parquet as pq
-
-    tabella = pq.read_table(
-        pa.BufferReader(contenuto),
-        columns=["station", "time", "value", "quality"],
-        filters=[
-            ("code", "=", CODICE),
-            ("station", "in", sensori),
-            ("quality", "in", [*_VALIDATI, _TELETRASMESSO]),
-        ],
-    )
-    tempo = tabella["time"]
-    dentro = pc.and_(
-        pc.greater_equal(tempo, pa.scalar(da, type=tempo.type)),
-        pc.less(tempo, pa.scalar(a, type=tempo.type)),
-    )
-    tabella = tabella.filter(dentro)
-    tabella = tabella.append_column(
-        "ora", pc.ceil_temporal(tabella["time"], unit="hour")
-    ).append_column(
-        "teletrasmessa", pc.cast(pc.equal(tabella["quality"], _TELETRASMESSO), pa.int64())
-    )
-    ore = tabella.group_by(["station", "ora"]).aggregate(
-        [("value", "count"), ("value", "sum"), ("teletrasmessa", "sum")]
-    )
     return [
-        OraStazione(stazione=s, ora=o.astimezone(UTC), misure=n, mm=mm, teletrasmesse=t)
-        for s, o, n, mm, t in zip(
-            ore["station"].to_pylist(),
-            ore["ora"].to_pylist(),
-            ore["value_count"].to_pylist(),
-            ore["value_sum"].to_pylist(),
-            ore["teletrasmessa_sum"].to_pylist(),
-            strict=True,
-        )
+        OraStazione(h.station, h.hour, h.measures, h.mm, h.telemetry)
+        for h in _rg.hours_of_file(contenuto, sensori, start=da, end=a)
     ]
 
 
@@ -157,39 +110,13 @@ def ore_dai_cinque_minuti(
     start: datetime,
     end: datetime,
 ) -> dict[datetime, list[float | None]]:
-    """Ore UTC ``(h-1, h]`` in ``(start, end]`` → mm per sensore (nell'ordine di ``sensori``)."""
-    inizio_cet, fine_cet = start.astimezone(_CET), end.astimezone(_CET)
-
-    def attese(giorno: date) -> float:
-        # Le misure di quel giorno dentro la finestra: ai due capi è un giorno a metà.
-        da = max(datetime.combine(giorno, datetime.min.time(), tzinfo=_CET), inizio_cet)
-        a = min(
-            datetime.combine(giorno + timedelta(days=1), datetime.min.time(), tzinfo=_CET), fine_cet
-        )
-        return max((a - da) / _PASSO, 1.0)
-
-    per_ora: dict[tuple[str, datetime], tuple[int, float]] = {}
-    per_giorno: dict[tuple[str, date], int] = defaultdict(int)
-    for o in ore:
-        if not start < o.ora <= end:
-            continue
-        n, mm = per_ora.get((o.stazione, o.ora), (0, 0.0))
-        per_ora[(o.stazione, o.ora)] = (n + o.misure, mm + o.mm)
-        per_giorno[(o.stazione, _giorno(o.ora))] += o.misure
-
-    def valore(s: str, ora: datetime) -> float | None:
-        n, mm = per_ora.get((s, ora), (0, 0.0))
-        giorno = _giorno(ora)
-        if n < _MISURE_ORA or per_giorno[(s, giorno)] < _COPERTURA_MINIMA * attese(giorno):
-            return None
-        return round(mm, 2)
-
-    out: dict[datetime, list[float | None]] = {}
-    ora = start.astimezone(UTC).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
-    while ora <= end:
-        out[ora] = [valore(s, ora) for s in sensori]
-        ora += timedelta(hours=1)
-    return out
+    """``regional_raingauges.trentino.hourly_from_five_minutes``."""
+    return _rg.hourly_from_five_minutes(
+        (_rg.StationHour(o.stazione, o.ora, o.misure, o.mm, o.teletrasmesse) for o in ore),
+        ids=sensori,
+        start=start,
+        end=end,
+    )
 
 
 async def scarica(percorso: str) -> httpx.Response:
@@ -197,30 +124,23 @@ async def scarica(percorso: str) -> httpx.Response:
     return await fetch_with_retry("GET", f"{BASE}/{percorso}", client=client)
 
 
+class _Trentino(_rg.Trentino):
+    """La fonte della libreria, con i file letti dal client condiviso di Limen."""
+
+    async def download(self, path: str) -> httpx.Response:
+        return await scarica(path)
+
+
 async def pluviometri(bbox: tuple[float, float, float, float]) -> list[Pluviometro]:
     """Le stazioni con pioggia a cinque minuti dentro ``bbox`` (lon/lat), dismesse comprese."""
-    min_lon, min_lat, max_lon, max_lat = bbox
+    fonte = _Trentino(httpx.AsyncClient())
     try:
-        stazioni = (await scarica(STAZIONI)).json()["features"]
-        tutte = [
-            Pluviometro(
-                idsensore=str(f["properties"]["code"]),
-                nome=str(f["properties"].get("name", "")),
-                lon=float(f["geometry"]["coordinates"][0]),
-                lat=float(f["geometry"]["coordinates"][1]),
-                dal=datetime.fromisoformat(f["properties"]["first"]).date(),
-                al=datetime.fromisoformat(f["properties"]["last"]).date(),
-                quota_m=float(f["properties"]["alt"])
-                if f["properties"].get("alt") is not None
-                else None,
-            )
-            for f in stazioni
-            if CODICE in f["properties"].get("codes", [])
-        ]
+        return [pluviometro(s) for s in await fonte.stations(bbox)]
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
         log.warning("integration.degraded", source="meteotrentino", error=str(exc))
         return []
-    return [p for p in tutte if min_lon <= p.lon <= max_lon and min_lat <= p.lat <= max_lat]
+    finally:
+        await fonte.aclose()
 
 
 async def oraria(
@@ -246,25 +166,24 @@ async def oraria(
     sensori = sorted({p.idsensore for p in scelti if p is not None})
     if not sensori:
         return {}
-    ore: list[OraStazione] = []
+    fonte = _Trentino(httpx.AsyncClient())
     try:
-        mesi = file_per((await scarica(MANIFEST)).json()["files"], start, end)
-        for percorso, da, a in mesi:
-            ore.extend(ore_del_file((await scarica(percorso)).content, sensori, da=da, a=a))
+        ore = await fonte.station_hours(sensori, start, end)
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
         log.warning("integration.degraded", source="meteotrentino", error=str(exc))
         return {}
-    per_sensore = ore_dai_cinque_minuti(ore, sensori=sensori, start=start, end=end)
+    finally:
+        await fonte.aclose()
+    per_sensore = _rg.hourly_from_five_minutes(ore, ids=sensori, start=start, end=end)
     indice = {s: k for k, s in enumerate(sensori)}
-    misure = sum(o.misure for o in ore)
+    misure = sum(o.measures for o in ore)
     log.info(
         "meteotrentino.oraria",
         nodi=len(nodi),
         nodi_con_pluviometro=sum(p is not None for p in scelti),
         sensori=len(sensori),
-        file=len(mesi),
         misure=misure,
-        quota_teletrasmesse=round(sum(o.teletrasmesse for o in ore) / misure, 3) if misure else 0.0,
+        quota_teletrasmesse=round(sum(o.telemetry for o in ore) / misure, 3) if misure else 0.0,
     )
     return {
         ora: [None if p is None else valori[indice[p.idsensore]] for p in scelti]

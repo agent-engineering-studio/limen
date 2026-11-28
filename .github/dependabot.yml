@@ -43,6 +43,7 @@ updates:
           - "dpc-radar"
           - "glofas-ewds"
           - "limen-core"
+          - "regional-raingauges"
       python-minor-e-patch:
         update-types: ["minor", "patch"]
 
