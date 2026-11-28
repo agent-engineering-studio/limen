@@ -60,6 +60,7 @@ dependencies = [
     "glofas-ewds~=0.4.0",
     # I motori di punteggio e le unioni fra fonti.
     "limen-core~=0.6.0",
+    "regional-raingauges~=0.1.0",
 ]
 
 [project.scripts]
