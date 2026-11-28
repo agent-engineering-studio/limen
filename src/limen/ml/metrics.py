@@ -19,6 +19,8 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
+from limen_core import verification
+
 
 def auc_pr(y_true: Any, y_prob: Any) -> float:
     """Area under the precision-recall curve."""
@@ -28,23 +30,32 @@ def auc_pr(y_true: Any, y_prob: Any) -> float:
 
 
 def brier_score(y_true: Any, y_prob: Any) -> float:
-    from sklearn.metrics import brier_score_loss
+    """``limen_core.verification.brier``; 0.0 senza campioni."""
+    import numpy as np
 
-    return float(brier_score_loss(y_true, y_prob))
+    valore = verification.brier(
+        np.asarray(y_true, dtype=bool).tolist(), np.asarray(y_prob, dtype=float).tolist()
+    )
+    return 0.0 if valore is None else float(valore)
+
+
+def _contingency(y_true: Any, y_prob: Any, threshold: float) -> verification.Contingency:
+    import numpy as np
+
+    return verification.Contingency.at(
+        np.asarray(y_true, dtype=int).astype(bool).tolist(),
+        np.asarray(y_prob, dtype=float).tolist(),
+        threshold=threshold,
+    )
 
 
 def hit_rate_far(y_true: Any, y_prob: Any, *, threshold: float) -> tuple[float, float]:
-    """Operational hit-rate + false-alarm-rate at the given probability cutoff."""
-    import numpy as np
+    """Operational hit-rate + false-alarm ratio at the given probability cutoff.
 
-    yt = np.asarray(y_true, dtype=int)
-    yp = (np.asarray(y_prob, dtype=float) >= threshold).astype(int)
-    tp = int(((yp == 1) & (yt == 1)).sum())
-    fp = int(((yp == 1) & (yt == 0)).sum())
-    fn = int(((yp == 0) & (yt == 1)).sum())
-    hit_rate = tp / (tp + fn) if (tp + fn) else 0.0
-    far = fp / (fp + tp) if (fp + tp) else 0.0
-    return float(hit_rate), float(far)
+    ``limen_core.verification.Contingency``; an empty denominator reads 0.0.
+    """
+    c = _contingency(y_true, y_prob, threshold)
+    return float(c.hit_rate or 0.0), float(c.false_alarm_ratio or 0.0)
 
 
 def mean_lead_time_hours(
@@ -53,15 +64,9 @@ def mean_lead_time_hours(
     *,
     hits: Sequence[bool],
 ) -> float:
-    """Mean (event - valuation) for hit samples, in hours."""
-    deltas: list[float] = []
-    for vt, et, hit in zip(valuation_times, event_times, hits, strict=True):
-        if not hit:
-            continue
-        delta = (et - vt).total_seconds() / 3600.0
-        if delta > 0:
-            deltas.append(delta)
-    return sum(deltas) / len(deltas) if deltas else 0.0
+    """Mean (event - valuation) for hit samples, in hours; 0.0 with none."""
+    valore = verification.mean_lead_hours(valuation_times, event_times, hits=hits)
+    return 0.0 if valore is None else valore
 
 
 def tss(y_true: Any, y_prob: Any, *, threshold: float) -> tuple[float, float, float]:
@@ -69,19 +74,13 @@ def tss(y_true: Any, y_prob: Any, *, threshold: float) -> tuple[float, float, fl
 
     TSS = sensitivity + specificity - 1 — the skill score landslide
     literature prefers because, unlike accuracy, it is insensitive to
-    the negative/positive imbalance of the dataset.
+    the negative/positive imbalance of the dataset. An empty denominator
+    reads 0.0.
     """
-    import numpy as np
-
-    yt = np.asarray(y_true, dtype=int)
-    yp = (np.asarray(y_prob, dtype=float) >= threshold).astype(int)
-    tp = int(((yp == 1) & (yt == 1)).sum())
-    fp = int(((yp == 1) & (yt == 0)).sum())
-    fn = int(((yp == 0) & (yt == 1)).sum())
-    tn = int(((yp == 0) & (yt == 0)).sum())
-    sens = tp / (tp + fn) if (tp + fn) else 0.0
-    spec = tn / (tn + fp) if (tn + fp) else 0.0
-    return float(sens + spec - 1.0), float(sens), float(spec)
+    c = _contingency(y_true, y_prob, threshold)
+    sens = float(c.hit_rate or 0.0)
+    spec = float(c.specificity or 0.0)
+    return sens + spec - 1.0, sens, spec
 
 
 def threshold_sweep(
@@ -108,7 +107,7 @@ def threshold_sweep(
             continue
         # The (1-target) quantile of positive scores is the highest
         # threshold that still classifies `target` of positives as hits.
-        threshold = float(np.quantile(positives, 1.0 - target))
+        threshold = float(verification.quantile(positives.tolist(), 1.0 - target))
         hit, far = hit_rate_far(yt, yp, threshold=threshold)
         skill, sens, spec = tss(yt, yp, threshold=threshold)
         out.append(

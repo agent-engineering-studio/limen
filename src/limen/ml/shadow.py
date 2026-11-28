@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+from limen_core.verification import ReliabilityBin, reliability_bins
+
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 
 # Rows before this instant carry rain features frozen at zero (fixed in
@@ -251,47 +253,11 @@ class ShadowSummary:
 
 
 @dataclass(frozen=True, slots=True)
-class ReliabilityBin:
-    lo: float
-    hi: float
-    predicted_mean: float
-    observed_freq: float
-    count: int
-
-
-@dataclass(frozen=True, slots=True)
 class ReliabilitySummary:
     sufficient: bool
     n_positives: int
     min_positives: int
     bins: list[ReliabilityBin]
-
-
-def reliability_bins(pairs: list[tuple[float, bool]], *, n_bins: int = 10) -> list[ReliabilityBin]:
-    """Bin (predicted probability, observed outcome) pairs for a calibration
-    curve. Pure. Empty bins are dropped. ``predicted_mean`` vs ``observed_freq``
-    on the diagonal ⇒ well-calibrated."""
-    buckets: dict[int, list[tuple[float, bool]]] = {}
-    for p, obs in pairs:
-        idx = min(n_bins - 1, max(0, int(p * n_bins)))
-        buckets.setdefault(idx, []).append((p, obs))
-    out: list[ReliabilityBin] = []
-    for i in range(n_bins):
-        b = buckets.get(i)
-        if not b:
-            continue
-        preds = [p for p, _ in b]
-        n_obs = sum(1 for _, o in b if o)
-        out.append(
-            ReliabilityBin(
-                lo=i / n_bins,
-                hi=(i + 1) / n_bins,
-                predicted_mean=sum(preds) / len(preds),
-                observed_freq=n_obs / len(b),
-                count=len(b),
-            )
-        )
-    return out
 
 
 _EVENT_COUNT_SQL = """

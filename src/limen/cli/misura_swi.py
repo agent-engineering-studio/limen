@@ -44,6 +44,7 @@ from typing import Any
 
 import httpx
 import numpy as np
+from limen_core import verification
 from numpy.typing import NDArray
 
 from limen.cli import provenienza
@@ -108,39 +109,22 @@ def controlli(
 
 
 def auc_appaiata(campioni: list[Campione], chiave: str) -> tuple[float | None, int]:
-    """Frazione di coppie (frana, suo controllo) in cui la frana supera il controllo."""
+    """Frazione di coppie (frana, suo controllo) in cui la frana supera il controllo.
+
+    ``limen_core.verification.paired_auc``, con le coppie dello stesso evento.
+    """
     per_evento: dict[int, tuple[list[float], list[float]]] = defaultdict(lambda: ([], []))
     for c in campioni:
         v = c.x.get(chiave)
         if v is not None:
             per_evento[c.evento][0 if c.frana else 1].append(v)
-    punti = 0.0
-    coppie = 0
-    for frane, ctrl in per_evento.values():
-        for f in frane:
-            for k in ctrl:
-                punti += 1.0 if f > k else 0.5 if f == k else 0.0
-                coppie += 1
-    return (punti / coppie if coppie else None), coppie
+    return verification.paired_auc(per_evento.values())
 
 
 def auc(punteggi: NDArray[np.float64], etichette: NDArray[np.bool_]) -> float:
-    """AUC di Mann-Whitney, con i pari merito a metà."""
-    ordine = np.argsort(punteggi, kind="mergesort")
-    ranghi = np.empty(len(punteggi))
-    ordinati = punteggi[ordine]
-    i = 0
-    while i < len(ordinati):
-        j = i
-        while j + 1 < len(ordinati) and ordinati[j + 1] == ordinati[i]:
-            j += 1
-        ranghi[ordine[i : j + 1]] = (i + j) / 2.0 + 1.0
-        i = j + 1
-    pos = int(etichette.sum())
-    neg = len(etichette) - pos
-    if pos == 0 or neg == 0:
-        return math.nan
-    return float((ranghi[etichette].sum() - pos * (pos + 1) / 2.0) / (pos * neg))
+    """AUC di Mann-Whitney, con i pari merito a metà; NaN senza una delle due classi."""
+    valore = verification.auc_of(punteggi.tolist(), etichette.tolist())
+    return math.nan if valore is None else valore
 
 
 def logistica(
