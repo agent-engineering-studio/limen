@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, time, timedelta
 
-from fwi_chain import FwiParams, advance
+from fwi_chain import ChainDay, ChainPoint, FwiParams, NoonObservation, rewalk_with_rain
 
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
@@ -154,48 +154,41 @@ def ricalcola(
 ) -> list[NodeDay]:
     """La catena di un nodo rifatta dal giorno ``prima`` con la pioggia data.
 
-    Pura. Un giorno mancante si salta come lo salta la catena operativa,
-    che prosegue dallo stato precedente; oltre ``max_gap_days`` quella
-    ripartiva dal seme, e saldarla qui ne inventerebbe la storia.
+    ``fwi_chain.rewalk_with_rain``: un giorno senza pioggia misurata tiene la
+    sua; la catena si ferma al primo buco oltre ``max_gap_days``, dove quella
+    operativa ripartiva dal seme; il contatore prosegue da ``prima``.
     """
-    out: list[NodeDay] = []
-    stato = prima.outputs.state
-    ultimo = prima.day
-    # Il contatore prosegue dalla partenza, non si copia dalla riga vecchia:
-    # dopo un backfill dalla stagione le righe di coda sono ancora della
-    # catena corta, e copiandolo resterebbero «in assestamento» per sempre.
-    giorni_catena = prima.chain_days
-    for r in righe:
-        if (r.day - ultimo).days > max_gap_days:
-            break
-        oss = pioggia.get(r.day)
-        mm = r.rain_24h_mm if oss is None else oss
-        uscita = advance(
-            stato,
-            month=r.day.month,
-            temperature_c=r.temperature_c,
-            relative_humidity_pct=r.relative_humidity_pct,
-            wind_speed_kmh=r.wind_speed_kmh,
-            rain_24h_mm=mm,
-            params=params,
-        )
-        out.append(
-            NodeDay(
-                lon=r.lon,
-                lat=r.lat,
-                day=r.day,
-                outputs=uscita,
-                chain_days=giorni_catena + 1,
-                temperature_c=r.temperature_c,
-                relative_humidity_pct=r.relative_humidity_pct,
-                wind_speed_kmh=r.wind_speed_kmh,
-                rain_24h_mm=mm,
+    rifatte = rewalk_with_rain(
+        [
+            ChainDay(
+                r.day,
+                r.outputs,
+                r.chain_days,
+                NoonObservation(
+                    r.temperature_c, r.relative_humidity_pct, r.wind_speed_kmh, r.rain_24h_mm
+                ),
             )
+            for r in righe
+        ],
+        ChainPoint(prima.day, prima.outputs.state, prima.chain_days),
+        pioggia,
+        params=params,
+        max_gap_days=max_gap_days,
+    )
+    return [
+        NodeDay(
+            lon=prima.lon,
+            lat=prima.lat,
+            day=c.day,
+            outputs=c.outputs,
+            chain_days=c.chain_days,
+            temperature_c=c.observation.temperature_c,
+            relative_humidity_pct=c.observation.relative_humidity_pct,
+            wind_speed_kmh=c.observation.wind_speed_kmh,
+            rain_24h_mm=c.observation.rain_24h_mm,
         )
-        stato = uscita.state
-        ultimo = r.day
-        giorni_catena += 1
-    return out
+        for c in rifatte
+    ]
 
 
 async def correggi(
