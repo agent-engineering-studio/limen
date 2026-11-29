@@ -1163,9 +1163,17 @@ class EvidenzeSettings(BaseSettings):
     """Le evidenze delle librerie per l'analista del rischio (#781).
 
     Le legge :mod:`limen_core.evidence` con le funzioni Python delle librerie:
-    pioggia radar, frane vicine, terremoti, pericolo incendi, fuochi FIRMS
+    pioggia radar, frane vicine, terremoti, pericolo incendi, fuochi FIRMS,
+    portate GloFAS, attivazioni Copernicus EMS, movimento del suolo EGMS
     sulle celle in testa. Spento di default: l'analista lavora solo sulla
     valutazione del motore.
+
+    Dalla 0.8 di limen-core il piano di default legge anche ``river_discharge``
+    e ``flood_activations`` per le alluvioni e ``ground_motion`` per le frane.
+    ``river_discharge`` legge l'archivio GloFAS su disco
+    (``$DATA_ROOT/glofas-ewds``); ``ground_motion`` vuole la chiave CLMS in
+    ``EGMS_SERVICE_KEY`` o ``EGMS_SERVICE_KEY_FILE``. Senza, quelle letture
+    restano fuori come una fonte spenta.
 
         EVIDENZE__ENABLED=true
         EVIDENZE__PIANO='{"flood": [["radar_rain", 2, {"hours": 6}]]}'
