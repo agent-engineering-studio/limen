@@ -280,7 +280,7 @@ async def _traduci(deps: AppDependencies, modello: str) -> int:
     fatte = 0
     for s in candidate:
         anomalie = [str(a) for a in (s.analisi or {}).get("anomalies", [])]
-        tradotta = await traduttore.traduci(s.testo, anomalie)
+        tradotta = await traduttore.translate(s.testo, anomalie)
         if tradotta is not None:
             analisi = {**s.analisi, "anomalies": tradotta.anomalies} if s.analisi else None
             testo, ripiego = tradotta.testo, False
@@ -294,7 +294,7 @@ async def _traduci(deps: AppDependencies, modello: str) -> int:
                 cells_by_level=stato.cells_by_level if stato else {},
                 dominant_level=top.level.value if top else s.livello,
                 hazard=s.hazard,
-                lingua="en",
+                language="en",
             )
             analisi, ripiego = None, True
         await spiegazioni_repo.scrivi(

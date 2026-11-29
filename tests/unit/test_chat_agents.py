@@ -14,7 +14,6 @@ from limen.agents.chat_agents.briefing import (
     MAX_WORDS,
     MIN_WORDS,
     BriefingAgent,
-    _fallback_briefing,
     count_words,
     trim_to_max,
 )
@@ -173,10 +172,3 @@ def test_word_counter_and_trim() -> None:
     text = " ".join([f"parola{i}" for i in range(300)])
     trimmed = trim_to_max(text, 100)
     assert count_words(trimmed) <= 100
-
-
-def test_fallback_briefing_is_safe() -> None:
-    """Pure-Python fallback never raises and is inside the word window."""
-    text = _fallback_briefing(_assessment(), reason="test")
-    assert MIN_WORDS <= count_words(text) <= MAX_WORDS or count_words(text) <= MAX_WORDS
-    assert "aoi-test" in text

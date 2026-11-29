@@ -142,7 +142,7 @@ async def latest_assessment(
             cells_by_level=dict(by_level),
             dominant_level=records[0].level.value,
             hazard=hazard,
-            lingua="en",
+            language="en",
         )
     analysis_en = (
         RiskAnalysisDTO.model_validate(tradotta.analisi)

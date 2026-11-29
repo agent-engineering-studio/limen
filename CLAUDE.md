@@ -63,7 +63,7 @@ short row here and its reasoning there.
 | Magic numbers | All weights, thresholds, sigmoid/decay params and class cutoffs live in `src/limen/config/hazards/<hazard>.yaml`, each hazard with its own schema (`SCHEMA_BY_HAZARD`). **No hard-coded constants** in scoring code — tests prove it via YAML override. Only exception: Van Wagner's FWI coefficients, in the `fwi-chain` package. → `.claude/rules/scoring.md` |
 | LLM is non-authoritative | ChatAgents (RiskAnalyst, Briefing) only *reformulate* the deterministic scoring engine's numeric output. **Never** alter `score` / `breakdown`. An invariance test (`test_llm_does_not_change_numeric_breakdown`) enforces this. |
 | Prompts are per hazard, and no prompt means no prose | `has_narrative(hazard)` gates both LLM nodes: a hazard without its `<agent>.<hazard>.it.md` ships **without narrative**. The async briefing re-narrates a region only on a class change or after `LLM__BRIEFING_MIN_HOURS`. Both narrative roles run on `fast-cloud`. → `.claude/rules/llm.md` |
-| Agents prompts in `*.it.md` | Prompt files live next to the agent in `src/limen/agents/chat_agents/prompts/`. Loaded with `importlib.resources`. Never inline a long prompt in Python source. |
+| Agents prompts in `*.it.md` | The chat agents, their prompts and the KG grounding live in **limen-agents** (`limen_agents.chat`, prompts in `limen_agents/chat/prompts/`, extra `chat`); `chat_agents/` and `agents/grounding/` here are thin adapters that keep Limen's names. A prompt changes in the library, never in Python source here. |
 | API has no business logic | Endpoints under `src/limen/api/endpoints/` only call the Phase-4 workflow or the Phase-1 repos. New behaviour goes in `agents/` or `core/`, never in route handlers. |
 | DI not globals | Everything routes need is in `AppDependencies` injected via FastAPI `Depends()`. No `from limen.x import _GLOBAL_THING` inside endpoints. |
 | Three cadences, not thirteen schedules (#78) | **Hourly**: V1 only, persistence and alerts, no LLM, no shadow. **Asynchronous** (`briefing_enrichment`): narrative into `spiegazioni_regione`, never onto `risk_assessments`/`latest_risk`. **Nightly**: shadow, drift, retrain, partitions, retention — measures, never persists nor alerts. Per-cell forecast and forecast alerts run on **cron** hours (02/08/14/20), not on an interval from boot. Reintroducing a standalone schedule makes it run twice. → `.claude/rules/scheduler.md` |
@@ -278,7 +278,7 @@ src/limen/
 │   ├── llm_factory/     # ChatClient Protocol + providers + resolver + budget
 │   ├── workflow_runtime/# MAF-shaped shim: Executor, @handler, WorkflowBuilder
 │   ├── executors/       # one workflow step each (fetch, scoring, persist, alert, shadow)
-│   ├── chat_agents/     # RiskAnalyst, Briefing, Fedelta, Traduttore + prompts/<agent>.<hazard>.it.md
+│   ├── chat_agents/     # RiskAnalyst, Briefing, Fedelta, Traduttore: adapters over limen_agents.chat
 │   └── workflows/       # main_workflow, forecast, forecast_history, escalation_workflow
 ├── api/
 │   ├── endpoints/       # routes only, no business logic

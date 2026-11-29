@@ -350,14 +350,14 @@ async def _raccolta(settings: Settings, modello: str) -> dict[str, Any]:
         comuni_radar=llm.eventi_comuni_radar,
     )
     estrattore = EstrattoreEventi(
-        api_key=chiave, model=modello, attesa_massima_s=llm.eventi_attesa_massima_minuti * 60
+        api_key=chiave, model=modello, max_wait_s=llm.eventi_attesa_massima_minuti * 60
     )
-    estratti = await estrattore.estrai(titoli)
+    estratti = await estrattore.extract(titoli)
     registrati = 0
 
     async def registra_consumi() -> None:
         nonlocal registrati
-        for c in estrattore.consumi[registrati:]:
+        for c in estrattore.usage[registrati:]:
             await budget.registra(
                 origine=JOB_RACCOLTA_EVENTI,
                 riferimento=c.batch_id,
@@ -366,7 +366,7 @@ async def _raccolta(settings: Settings, modello: str) -> dict[str, Any]:
                 output_tokens=c.output_tokens,
                 batch=True,
             )
-        registrati = len(estrattore.consumi)
+        registrati = len(estrattore.usage)
 
     await registra_consumi()
 
@@ -386,7 +386,7 @@ async def _raccolta(settings: Settings, modello: str) -> dict[str, Any]:
         await budget.verifica(modello)
     except budget.BudgetSuperatoError:
         da_confermare = []
-    confermati = await estrattore.conferma(
+    confermati = await estrattore.confirm(
         [(casi[k][0], casi[k][1], trovati) for k, trovati in da_confermare]
     )
     await registra_consumi()
