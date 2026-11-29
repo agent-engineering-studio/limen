@@ -67,9 +67,10 @@ dependencies = [
     "limen-ml~=0.1.4",
     # I modelli linguistici dietro un'interfaccia, il tetto di spesa, i
     # controlli di fedeltà e (extra `chat`) gli agenti che raccontano e il
-    # grounding sul KG. Gli SDK di Anthropic e OpenAI (`providers`) restano nei
-    # gruppi `agents` e `dev`, come prima (vedi `llm_factory.resolver`).
-    "limen-agents[chat]~=0.4.0",
+    # grounding sul KG. Gli SDK di Anthropic e OpenAI (`providers`) sono
+    # sempre installati: una chiave nell'ambiente sceglie il suo fornitore,
+    # senza chiavi si usa il server di inferenza (vedi `llm_factory.resolver`).
+    "limen-agents[providers,chat]~=0.4.0",
 ]
 
 [project.scripts]
