@@ -68,7 +68,7 @@ dependencies = [
     # I modelli linguistici dietro un'interfaccia, il tetto di spesa e i
     # controlli di fedeltà. Senza extra: gli SDK di Anthropic e OpenAI restano
     # nei gruppi `agents` e `dev`, come prima (vedi `llm_factory.resolver`).
-    "limen-agents~=0.1.0",
+    "limen-agents~=0.1.1",
 ]
 
 [project.scripts]
@@ -91,7 +91,7 @@ dev = [
     # LLM SDKs needed only to exercise the concrete LlmClientFactory
     # construction paths in tests (anthropic + openai, from limen-agents).
     # Runtime deployment installs them via the optional `agents` group.
-    "limen-agents[providers]~=0.1.0",
+    "limen-agents[providers]~=0.1.1",
     "types-reportlab>=5.0.0.20261006",
 ]
 storage = [
@@ -101,9 +101,10 @@ agents = [
     "anthropic>=0.105",
 ]
 mcp = [
-    # FastMCP — required to actually run Limen's own MCP server
-    # (`limen.mcp.server`); without it the server logs and stays off.
-    "fastmcp>=0.4",
+    # The official MCP SDK through limen-agents' `create_server` — required to
+    # actually run Limen's own MCP server (`limen.mcp.server`); without it the
+    # server logs and stays off.
+    "limen-agents[mcp]~=0.1.1",
 ]
 ml = [
     # Tuning, CV, confronto, calibrazione e SHAP (`train`); la rete ONNX (`serve`).
@@ -240,7 +241,6 @@ module = [
     "numpy.*",
     "pandas.*",
     "pyogrio.*",
-    "fastmcp.*",
     "cdsapi.*",
     "numcodecs.*",
     "scipy.*",

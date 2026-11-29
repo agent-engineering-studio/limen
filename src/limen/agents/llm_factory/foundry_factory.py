@@ -47,9 +47,6 @@ class FoundryAzureOpenAIChatClient(_openai.OpenAIChatClient):
     def endpoint(self) -> str:
         return self.base_url or ""
 
-    def __repr__(self) -> str:
-        return f"FoundryAzureOpenAIChatClient(endpoint={self.base_url!r}, model={self.model!r})"
-
 
 @dataclass
 class FoundryAnthropicChatClient:  # Implements the ChatClient Protocol structurally

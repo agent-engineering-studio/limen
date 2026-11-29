@@ -1,7 +1,8 @@
 """``limen-ops`` MCP server — Limen itself as agent tools.
 
-Thin FastMCP wrapper around :mod:`limen.mcp.tools`; the tool bodies live
-there (testable without FastMCP). Read tools are open; ``run_monitor`` is
+Thin wrapper around :mod:`limen.mcp.tools`, served by limen-agents'
+``create_server`` on the official MCP SDK; the tool bodies live there
+(testable without the SDK). Read tools are open; ``run_monitor`` is
 gated by ``MCP_ADMIN_TOKEN`` (fail-closed). Designed to be registered in an
 agent gateway (e.g. OpenClaw) next to ``idrogeo-mcp`` and ``geoserver-mcp``.
 
@@ -12,6 +13,7 @@ Run via ``limen mcp-serve`` (stdio, default) or
 from __future__ import annotations
 
 import os
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from limen.core.logging import get_logger
@@ -117,215 +119,325 @@ these tools read and trigger, they do not decide.
 """
 
 
-def _build_server() -> Any:
-    from fastmcp import FastMCP
+async def tool_radar_rain_at(lon: float, lat: float, hours: int = 1) -> dict[str, Any]:
+    """DPC radar: rain of the last 1/3/6/12/24 h at a point (mm), with its frame
+    and how far the radar can be trusted there. {} = not measured, not dry."""
+    return await radar_rain_at(lon, lat, hours)
 
-    mcp = FastMCP(name=SERVER_NAME, instructions=SERVER_INSTRUCTIONS)
 
-    @mcp.tool()
-    async def tool_radar_rain_at(lon: float, lat: float, hours: int = 1) -> dict[str, Any]:
-        """DPC radar: rain of the last 1/3/6/12/24 h at a point (mm), with its frame
-        and how far the radar can be trusted there. {} = not measured, not dry."""
-        return await radar_rain_at(lon, lat, hours)
+async def tool_radar_area_summary(
+    west: float, south: float, east: float, north: float, hours: int = 1
+) -> dict[str, Any]:
+    """DPC radar: rain over a lon/lat box — max, mean, km² over thresholds."""
+    return await radar_area_summary(west, south, east, north, hours)
 
-    @mcp.tool()
-    async def tool_radar_area_summary(
-        west: float, south: float, east: float, north: float, hours: int = 1
-    ) -> dict[str, Any]:
-        """DPC radar: rain over a lon/lat box — max, mean, km² over thresholds."""
-        return await radar_area_summary(west, south, east, north, hours)
 
-    @mcp.tool()
-    async def tool_radar_storm_now(
-        west: float | None = None,
-        south: float | None = None,
-        east: float | None = None,
-        north: float | None = None,
-    ) -> dict[str, Any]:
-        """DPC radar: storms (≥ 10 mm/h) on the newest frame and where they move."""
-        return await radar_storm_now(west, south, east, north)
+async def tool_radar_storm_now(
+    west: float | None = None,
+    south: float | None = None,
+    east: float | None = None,
+    north: float | None = None,
+) -> dict[str, Any]:
+    """DPC radar: storms (≥ 10 mm/h) on the newest frame and where they move."""
+    return await radar_storm_now(west, south, east, north)
 
-    @mcp.tool()
-    async def tool_radar_rain_ahead(
-        lon: float, lat: float, minutes: int = 60, mm: float = 20.0
-    ) -> dict[str, Any]:
-        """DPC radar NOWCAST (a forecast, 5-120 min): rain ahead at a point and the
-        chance of at least `mm`. Good on where the rain goes, poor on peaks."""
-        return await radar_rain_ahead(lon, lat, minutes, mm)
 
-    @mcp.tool()
-    async def tool_radar_official_alert(
-        lon: float | None = None, lat: float | None = None, place: str | None = None
-    ) -> dict[str, Any]:
-        """The official DPC criticality bulletin level, today and tomorrow."""
-        return await radar_official_alert(lon, lat, place)
+async def tool_radar_rain_ahead(
+    lon: float, lat: float, minutes: int = 60, mm: float = 20.0
+) -> dict[str, Any]:
+    """DPC radar NOWCAST (a forecast, 5-120 min): rain ahead at a point and the
+    chance of at least `mm`. Good on where the rain goes, poor on peaks."""
+    return await radar_rain_ahead(lon, lat, minutes, mm)
 
-    @mcp.tool()
-    async def tool_radar_rarity(lon: float, lat: float, hours: int, mm: float) -> dict[str, Any]:
-        """How rare `mm` of rain in 1/3/6/24 h is at a place (return period, years)."""
-        return radar_rarity(lon, lat, hours, mm)
 
-    @mcp.tool()
-    async def tool_radar_status(
-        lon: float | None = None, lat: float | None = None
-    ) -> dict[str, Any]:
-        """Which DPC radars are reported on/off (a hint, not proof)."""
-        return await radar_status(lon, lat)
+async def tool_radar_official_alert(
+    lon: float | None = None, lat: float | None = None, place: str | None = None
+) -> dict[str, Any]:
+    """The official DPC criticality bulletin level, today and tomorrow."""
+    return await radar_official_alert(lon, lat, place)
 
-    @mcp.tool()
-    async def tool_landslide_zone_rain(
-        cell_id: str | None = None,
-        istat_code: str | None = None,
-        hours: int = 72,
-        until: str | None = None,
-    ) -> dict[str, Any]:
-        """Gauge rain near a landslide zone (cell or comune) against the trigger threshold."""
-        return await landslide_zone_rain(cell_id, istat_code, hours, until)
 
-    @mcp.tool()
-    async def tool_rain_before_landslides(
-        cell_id: str | None = None,
-        istat_code: str | None = None,
-        since: str = "2009-01-01",
-        until: str | None = None,
-        hours_before: int = 72,
-    ) -> dict[str, Any]:
-        """A zone's dated landslides and the gauge rain in the hours before each."""
-        return await rain_before_landslides(cell_id, istat_code, since, until, hours_before)
+async def tool_radar_rarity(lon: float, lat: float, hours: int, mm: float) -> dict[str, Any]:
+    """How rare `mm` of rain in 1/3/6/24 h is at a place (return period, years)."""
+    return radar_rarity(lon, lat, hours, mm)
 
-    @mcp.tool()
-    async def tool_risk_summary(
-        aoi_id: str | None = None, hazard: str | None = None
-    ) -> list[dict[str, Any]]:
-        """Latest assessment summary per AOI (all AOIs when omitted)."""
-        return await risk_summary(aoi_id, hazard)
 
-    @mcp.tool()
-    async def tool_top_risk_cells(
-        limit: int = 10, aoi_id: str | None = None, hazard: str | None = None
-    ) -> list[dict[str, Any]]:
-        """Highest-risk cells from the latest assessments (national ranking)."""
-        return await top_risk_cells(limit=limit, aoi_id=aoi_id, hazard=hazard)
+async def tool_radar_status(lon: float | None = None, lat: float | None = None) -> dict[str, Any]:
+    """Which DPC radars are reported on/off (a hint, not proof)."""
+    return await radar_status(lon, lat)
 
-    @mcp.tool()
-    async def tool_cell_breakdown(cell_id: str, hazard: str | None = None) -> dict[str, Any]:
-        """Per-component breakdown + Italian briefing for one cell."""
-        return await cell_breakdown(cell_id, hazard)
 
-    @mcp.tool()
-    async def tool_recent_alerts(
-        threshold: str = "Moderate",
-        since_hours: int = 24,
-        limit: int = 50,
-        hazard: str | None = None,
-    ) -> list[dict[str, Any]]:
-        """Cells at/above a risk level in the recent window."""
-        return await recent_alerts(
-            threshold=threshold, since_hours=since_hours, limit=limit, hazard=hazard
+async def tool_landslide_zone_rain(
+    cell_id: str | None = None,
+    istat_code: str | None = None,
+    hours: int = 72,
+    until: str | None = None,
+) -> dict[str, Any]:
+    """Gauge rain near a landslide zone (cell or comune) against the trigger threshold."""
+    return await landslide_zone_rain(cell_id, istat_code, hours, until)
+
+
+async def tool_rain_before_landslides(
+    cell_id: str | None = None,
+    istat_code: str | None = None,
+    since: str = "2009-01-01",
+    until: str | None = None,
+    hours_before: int = 72,
+) -> dict[str, Any]:
+    """A zone's dated landslides and the gauge rain in the hours before each."""
+    return await rain_before_landslides(cell_id, istat_code, since, until, hours_before)
+
+
+async def tool_risk_summary(
+    aoi_id: str | None = None, hazard: str | None = None
+) -> list[dict[str, Any]]:
+    """Latest assessment summary per AOI (all AOIs when omitted)."""
+    return await risk_summary(aoi_id, hazard)
+
+
+async def tool_top_risk_cells(
+    limit: int = 10, aoi_id: str | None = None, hazard: str | None = None
+) -> list[dict[str, Any]]:
+    """Highest-risk cells from the latest assessments (national ranking)."""
+    return await top_risk_cells(limit=limit, aoi_id=aoi_id, hazard=hazard)
+
+
+async def tool_cell_breakdown(cell_id: str, hazard: str | None = None) -> dict[str, Any]:
+    """Per-component breakdown + Italian briefing for one cell."""
+    return await cell_breakdown(cell_id, hazard)
+
+
+async def tool_recent_alerts(
+    threshold: str = "Moderate",
+    since_hours: int = 24,
+    limit: int = 50,
+    hazard: str | None = None,
+) -> list[dict[str, Any]]:
+    """Cells at/above a risk level in the recent window."""
+    return await recent_alerts(
+        threshold=threshold, since_hours=since_hours, limit=limit, hazard=hazard
+    )
+
+
+async def tool_hazards() -> dict[str, Any]:
+    """Hazards this deployment can score. Call before passing `hazard`."""
+    return await hazards()
+
+
+async def tool_national_report(hazard: str | None = None) -> dict[str, Any]:
+    """Aggregated national picture + Italian rendering (report_it)."""
+    return await national_report(hazard)
+
+
+async def tool_multi_hazard_summary(
+    cell_id: str | None = None, aoi_id: str | None = None
+) -> dict[str, Any]:
+    """Cross-hazard picture for one cell or one AOI. Give exactly one."""
+    return await multi_hazard_summary(cell_id=cell_id, aoi_id=aoi_id)
+
+
+async def tool_comune_risk(istat_code: str) -> dict[str, Any]:
+    """Rollup di un comune su tutti i pericoli: peggiore, conteggi, esposizione."""
+    return await comune_risk(istat_code)
+
+
+async def tool_top_comuni(limit: int = 10, aoi_id: str | None = None) -> list[dict[str, Any]]:
+    """Comuni ordinati dal peggiore fra tutti i pericoli."""
+    return await top_comuni(limit=limit, aoi_id=aoi_id)
+
+
+async def tool_ems_attivazioni() -> dict[str, Any]:
+    """Attivazioni alluvionali Copernicus EMS in catalogo (acqua osservata, non allerte)."""
+    return await ems_attivazioni()
+
+
+async def tool_ems_registro_comuni(codice: str) -> dict[str, Any]:
+    """Comuni toccati dall'acqua osservata di un'attivazione EMS, km² per comune."""
+    return await ems_registro_comuni(codice)
+
+
+async def tool_run_monitor(
+    aoi_id: str,
+    admin_token: str,
+    cell_limit: int | None = None,
+    hazard: str | None = None,
+) -> dict[str, Any]:
+    """Run the monitoring workflow once for an AOI (admin only)."""
+    try:
+        return await run_monitor(
+            aoi_id, admin_token=admin_token, cell_limit=cell_limit, hazard=hazard
         )
+    except AdminAuthError as exc:
+        log.warning("limen.mcp.run_monitor_denied", reason=str(exc))
+        return {"aoi_id": aoi_id, "error": str(exc)}
 
-    @mcp.tool()
-    async def tool_hazards() -> dict[str, Any]:
-        """Hazards this deployment can score. Call before passing `hazard`."""
-        return await hazards()
 
-    @mcp.tool()
-    async def tool_national_report(hazard: str | None = None) -> dict[str, Any]:
-        """Aggregated national picture + Italian rendering (report_it)."""
-        return await national_report(hazard)
+async def tool_build_report(admin_token: str) -> dict[str, Any]:
+    """Generate the static HTML risk report once, on demand (admin only)."""
+    try:
+        return await build_static_report(admin_token=admin_token)
+    except AdminAuthError as exc:
+        log.warning("limen.mcp.build_report_denied", reason=str(exc))
+        return {"error": str(exc)}
 
-    @mcp.tool()
-    async def tool_multi_hazard_summary(
-        cell_id: str | None = None, aoi_id: str | None = None
-    ) -> dict[str, Any]:
-        """Cross-hazard picture for one cell or one AOI. Give exactly one."""
-        return await multi_hazard_summary(cell_id=cell_id, aoi_id=aoi_id)
 
-    @mcp.tool()
-    async def tool_comune_risk(istat_code: str) -> dict[str, Any]:
-        """Rollup di un comune su tutti i pericoli: peggiore, conteggi, esposizione."""
-        return await comune_risk(istat_code)
+async def tool_forecast_history(
+    admin_token: str,
+    aoi_ids: list[str] | None = None,
+    hazard: str | None = None,
+) -> dict[str, Any]:
+    """Persist the per-cell forecast trend for the UI charts (admin only)."""
+    try:
+        return await run_forecast_history(admin_token=admin_token, aoi_ids=aoi_ids, hazard=hazard)
+    except AdminAuthError as exc:
+        log.warning("limen.mcp.forecast_history_denied", reason=str(exc))
+        return {"error": str(exc)}
 
-    @mcp.tool()
-    async def tool_top_comuni(limit: int = 10, aoi_id: str | None = None) -> list[dict[str, Any]]:
-        """Comuni ordinati dal peggiore fra tutti i pericoli."""
-        return await top_comuni(limit=limit, aoi_id=aoi_id)
 
-    @mcp.tool()
-    async def tool_ems_attivazioni() -> dict[str, Any]:
-        """Attivazioni alluvionali Copernicus EMS in catalogo (acqua osservata, non allerte)."""
-        return await ems_attivazioni()
+#: Gli strumenti di sola lettura, nell'ordine in cui i client li vedono.
+STRUMENTI_LETTURA: tuple[Callable[..., Awaitable[Any]], ...] = (
+    tool_radar_rain_at,
+    tool_radar_area_summary,
+    tool_radar_storm_now,
+    tool_radar_rain_ahead,
+    tool_radar_official_alert,
+    tool_radar_rarity,
+    tool_radar_status,
+    tool_landslide_zone_rain,
+    tool_rain_before_landslides,
+    tool_risk_summary,
+    tool_top_risk_cells,
+    tool_cell_breakdown,
+    tool_recent_alerts,
+    tool_hazards,
+    tool_national_report,
+    tool_multi_hazard_summary,
+    tool_comune_risk,
+    tool_top_comuni,
+    tool_ems_attivazioni,
+    tool_ems_registro_comuni,
+)
+#: Gli strumenti admin (``MCP_ADMIN_TOKEN``, fail-closed): scrivono.
+STRUMENTI_ADMIN: tuple[Callable[..., Awaitable[Any]], ...] = (
+    tool_run_monitor,
+    tool_build_report,
+    tool_forecast_history,
+)
 
-    @mcp.tool()
-    async def tool_ems_registro_comuni(codice: str) -> dict[str, Any]:
-        """Comuni toccati dall'acqua osservata di un'attivazione EMS, km² per comune."""
-        return await ems_registro_comuni(codice)
 
-    @mcp.tool()
-    async def tool_run_monitor(
-        aoi_id: str,
-        admin_token: str,
-        cell_limit: int | None = None,
-        hazard: str | None = None,
-    ) -> dict[str, Any]:
-        """Run the monitoring workflow once for an AOI (admin only)."""
-        try:
-            return await run_monitor(
-                aoi_id, admin_token=admin_token, cell_limit=cell_limit, hazard=hazard
-            )
-        except AdminAuthError as exc:
-            log.warning("limen.mcp.run_monitor_denied", reason=str(exc))
-            return {"aoi_id": aoi_id, "error": str(exc)}
+def _build_server() -> Any:
+    """``limen-ops`` su ``limen_agents.mcp_server.create_server`` (SDK MCP ufficiale).
 
-    @mcp.tool()
-    async def tool_build_report(admin_token: str) -> dict[str, Any]:
-        """Generate the static HTML risk report once, on demand (admin only)."""
-        try:
-            return await build_static_report(admin_token=admin_token)
-        except AdminAuthError as exc:
-            log.warning("limen.mcp.build_report_denied", reason=str(exc))
-            return {"error": str(exc)}
-
-    @mcp.tool()
-    async def tool_forecast_history(
-        admin_token: str,
-        aoi_ids: list[str] | None = None,
-        hazard: str | None = None,
-    ) -> dict[str, Any]:
-        """Persist the per-cell forecast trend for the UI charts (admin only)."""
-        try:
-            return await run_forecast_history(
-                admin_token=admin_token, aoi_ids=aoi_ids, hazard=hazard
-            )
-        except AdminAuthError as exc:
-            log.warning("limen.mcp.forecast_history_denied", reason=str(exc))
-            return {"error": str(exc)}
+    Solo gli strumenti di Limen (``evidence_tools=False``: nessun client delle
+    librerie), con i nomi ``tool_*`` che i client conoscono e le istruzioni
+    di ``limen-ops``; gli admin sono annotati ``WRITES``.
+    """
+    from limen_agents.mcp_server import WRITES, Tool, create_server
 
     from limen.config.settings import get_settings
 
+    estensioni: list[Any] = []
     if get_settings().mcp.eventi:
         from limen.mcp.eventi import EventiLimen
 
-        mcp.add_extension(EventiLimen())
+        estensioni.append(EventiLimen())
         log.info("limen.mcp.eventi", identificatore=EventiLimen.identifier)
-    return mcp
+    return create_server(
+        name=SERVER_NAME,
+        title="limen-ops",
+        instructions=SERVER_INSTRUCTIONS,
+        evidence_tools=False,
+        extra_tools=[
+            *(Tool(fn, name=fn.__name__) for fn in STRUMENTI_LETTURA),
+            *(Tool(fn, name=fn.__name__, annotations=WRITES) for fn in STRUMENTI_ADMIN),
+        ],
+        extensions=estensioni,
+    )
+
+
+_LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _sicurezza_trasporto(host: str) -> Any:
+    """La protezione dal DNS rebinding, come la dava FastMCP.
+
+    Su loopback l'SDK accetta solo ``Host`` e ``Origin`` locali (``None`` gli
+    lascia questo default). Su un indirizzo pubblico (``0.0.0.0`` nel
+    container) i client arrivano con il nome del servizio (``limen-mcp:8766``),
+    che nessuna lista fissa conosce: la protezione dell'SDK resta spenta, come
+    il controllo dell'``Host`` di FastMCP, e il confine è la rete (la porta
+    pubblicata su 127.0.0.1 di default, ``LIMEN_MCP_BIND``). Il controllo
+    dell'``Origin`` che FastMCP faceva comunque lo rifà :class:`_OriginLocale`.
+    """
+    if host in _LOOPBACK:
+        return None
+    from mcp.server.transport_security import TransportSecuritySettings
+
+    return TransportSecuritySettings(enable_dns_rebinding_protection=False)
+
+
+def _nome_host(valore: str) -> str:
+    """``localhost:8766`` → ``localhost``; ``[::1]:8766`` → ``::1``."""
+    if valore.startswith("["):
+        return valore[1:].split("]", 1)[0]
+    return valore.rsplit(":", 1)[0] if valore.count(":") == 1 else valore
+
+
+class _OriginLocale:
+    """Il controllo dell'``Origin`` di FastMCP su un indirizzo pubblico.
+
+    Quando una richiesta arriva per un ``Host`` di loopback (il browser di chi
+    sta sulla macchina, la porta pubblicata su 127.0.0.1), un ``Origin`` di un
+    altro sito è rifiutato con 403: una pagina qualsiasi non può parlare al
+    server dal browser. Con il nome del servizio (``limen-mcp:8766``) o senza
+    ``Origin`` (ogni client MCP non browser) passa tutto, come prima.
+    """
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] == "http":
+            intestazioni = {
+                k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]
+            }
+            origine = intestazioni.get("origin")
+            if origine and _nome_host(intestazioni.get("host", "")) in _LOOPBACK:
+                da = _nome_host(origine.split("://", 1)[-1])
+                if da not in _LOOPBACK:
+                    from starlette.responses import Response
+
+                    await Response("Forbidden Origin", status_code=403)(scope, receive, send)
+                    return
+        await self.app(scope, receive, send)
+
+
+def _app_http(mcp: Any, host: str) -> Any:
+    """L'app Streamable HTTP su ``/mcp``, con le protezioni di :func:`_sicurezza_trasporto`."""
+    app = mcp.streamable_http_app(host=host, transport_security=_sicurezza_trasporto(host))
+    return app if host in _LOOPBACK else _OriginLocale(app)
 
 
 async def run_mcp_server(*, transport: str = "stdio") -> int:
-    """Start FastMCP with the shared asyncpg pool for the process lifetime."""
+    """Start the server with the shared asyncpg pool for the process lifetime."""
     try:
         mcp = _build_server()
     except ImportError as exc:
-        log.warning("limen.mcp.fastmcp_missing", error=str(exc))
+        log.warning("limen.mcp.sdk_missing", error=str(exc))
         return 1
     log.info("limen.mcp.starting", transport=transport, server=SERVER_NAME)
     async with lifespan_pool():
         if transport == "stdio":
-            await mcp.run_async()
+            await mcp.run_stdio_async()
         elif transport == "http":
             host = os.getenv("LIMEN_MCP_HTTP_HOST", "0.0.0.0")
             port = int(os.getenv("LIMEN_MCP_HTTP_PORT", "8766"))
-            await mcp.run_http_async(host=host, port=port)
+            import uvicorn
+
+            config = uvicorn.Config(
+                _app_http(mcp, host), host=host, port=port, log_level=mcp.settings.log_level.lower()
+            )
+            await uvicorn.Server(config).serve()
         else:
             log.error("limen.mcp.bad_transport", transport=transport)
             return 2

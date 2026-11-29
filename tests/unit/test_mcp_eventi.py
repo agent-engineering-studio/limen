@@ -7,9 +7,9 @@ from typing import Any, Literal
 
 import pytest
 
-pytest.importorskip("fastmcp")
+pytest.importorskip("mcp.server.mcpserver")
 
-from fastmcp import Client
+from mcp.client import Client
 from mcp.shared.exceptions import MCPError
 from mcp_types import Request, RequestParams
 from pydantic import TypeAdapter

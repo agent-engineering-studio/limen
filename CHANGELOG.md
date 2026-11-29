@@ -56,6 +56,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+* **Il server MCP `limen-ops` sull'SDK ufficiale, da `limen-agents` 0.1.1.**
+  `limen.mcp.server` usa `limen_agents.mcp_server.create_server` (nome
+  `limen-ops`, le sue istruzioni, `evidence_tools=False`): gli stessi 23
+  strumenti `tool_*` con gli stessi parametri, i tre admin annotati `WRITES`,
+  gli altri di sola lettura. L'estensione Events (`MCP__EVENTI=true`) è
+  un'`Extension` dell'SDK. `limen mcp-serve` resta su stdio o HTTP
+  (`LIMEN_MCP_HTTP_HOST`/`PORT`, 0.0.0.0:8766), con la protezione dal DNS
+  rebinding dell'SDK su loopback e spenta su un indirizzo pubblico, come con
+  FastMCP. Il gruppo `mcp` installa `limen-agents[mcp]` al posto di `fastmcp`.
 * **I modelli linguistici e i controlli di fedeltà da `limen-agents` 0.1.0.**
   `agents.llm_factory` passa per la libreria: i Protocol (`ChatMessage`,
   `ChatClient`, `LlmFactoryError` sono le classi di `limen_agents.llm`), i
