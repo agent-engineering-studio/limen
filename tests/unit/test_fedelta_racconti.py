@@ -325,7 +325,7 @@ def _spesa(monkeypatch: pytest.MonkeyPatch, *, gia: str = "0") -> list[dict[str,
     async def _registra(**kw: Any) -> None:
         registrate.append(kw)
 
-    monkeypatch.setattr(fr.budget, "_cache", None)
+    monkeypatch.setattr(fr.budget, "_tetto", fr.budget._nuovo_tetto())
     monkeypatch.setattr(fr.budget.spesa_llm_repo, "spesa_del_mese", _del_mese)
     monkeypatch.setattr(fr.budget.spesa_llm_repo, "registra", _registra)
     return registrate

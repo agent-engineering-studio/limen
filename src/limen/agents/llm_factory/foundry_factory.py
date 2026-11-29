@@ -10,13 +10,21 @@ Two Foundry surfaces are supported:
 Both ultimately speak the same chat-completions shape, so we reuse the
 OpenAI SDK with a custom ``base_url`` for the Azure OpenAI flavour, and
 the Anthropic SDK with a custom ``base_url`` for the Claude flavour.
+
+The Azure OpenAI client is limen-agents' own. The Claude one stays here: the
+library's raises on an empty or cut answer, while on Foundry Limen has always
+returned whatever text came back, and it keeps doing so.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+
+from limen_agents.llm import openai as _openai
+from limen_agents.llm.anthropic import system_and_body
+from limen_agents.llm.foundry import FOUNDRY_CLAUDE_MAX_TOKENS
+from pydantic import SecretStr
 
 from limen.agents.llm_factory import budget
 from limen.agents.llm_factory.base import (
@@ -26,54 +34,21 @@ from limen.agents.llm_factory.base import (
 )
 from limen.core.logging import get_logger
 
-if TYPE_CHECKING:
-    from pydantic import SecretStr
-
 log = get_logger(__name__)
 
 
-@dataclass
-class FoundryAzureOpenAIChatClient:  # Implements the ChatClient Protocol structurally
-    endpoint: str
-    api_key: SecretStr
-    model: str
+class FoundryAzureOpenAIChatClient(_openai.OpenAIChatClient):
+    """Azure OpenAI on Foundry: limen-agents' OpenAI client on the Foundry endpoint."""
 
-    def __post_init__(self) -> None:
-        try:
-            from openai import AsyncOpenAI
-        except ImportError as e:  # pragma: no cover
-            raise LlmFactoryError(
-                "Foundry (Azure OpenAI) factory requires the 'agents' dependency group: "
-                "`uv sync --group agents`."
-            ) from e
-        self._client = AsyncOpenAI(
-            api_key=self.api_key.get_secret_value(),
-            base_url=self.endpoint.rstrip("/"),
-        )
+    def __init__(self, endpoint: str, api_key: SecretStr, model: str) -> None:
+        super().__init__(api_key=api_key.get_secret_value(), model=model, base_url=endpoint)
 
-    async def chat(
-        self,
-        messages: Sequence[ChatMessage],
-        *,
-        temperature: float = 0.0,
-        max_tokens: int | None = None,
-        response_format: str = "text",
-    ) -> str:
-        from typing import Any
+    @property
+    def endpoint(self) -> str:
+        return self.base_url or ""
 
-        log.debug("foundry.aoai.chat", model=self.model, n_messages=len(messages))
-        kwargs: dict[str, Any] = {
-            "model": self.model,
-            "messages": [{"role": m.role, "content": m.content} for m in messages],
-            "temperature": temperature,
-        }
-        if max_tokens is not None:
-            kwargs["max_tokens"] = max_tokens
-        if response_format == "json_object":
-            kwargs["response_format"] = {"type": "json_object"}
-        resp = await self._client.chat.completions.create(**kwargs)
-        content = resp.choices[0].message.content
-        return content or ""
+    def __repr__(self) -> str:
+        return f"FoundryAzureOpenAIChatClient(endpoint={self.base_url!r}, model={self.model!r})"
 
 
 @dataclass
@@ -109,19 +84,14 @@ class FoundryAnthropicChatClient:  # Implements the ChatClient Protocol structur
     ) -> str:
         from typing import Any
 
-        system_parts = [m.content for m in messages if m.role == "system"]
-        body = [
-            {"role": "user" if m.role == "user" else "assistant", "content": m.content}
-            for m in messages
-            if m.role != "system"
-        ]
+        system, body = system_and_body(messages)
         kwargs: dict[str, Any] = {
             "model": self.model,
             "messages": body,
-            "max_tokens": max_tokens or 1024,
+            "max_tokens": max_tokens or FOUNDRY_CLAUDE_MAX_TOKENS,
         }
-        if system_parts:
-            kwargs["system"] = "\n\n".join(system_parts)
+        if system:
+            kwargs["system"] = system
         log.debug("foundry.anthropic.chat", model=self.model, n_messages=len(messages))
         await budget.verifica(self.model)
         response = await self._client.messages.create(**kwargs)

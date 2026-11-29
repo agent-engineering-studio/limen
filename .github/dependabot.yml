@@ -47,6 +47,7 @@ updates:
           - "regional-raingauges"
           - "cell-terrain"
           - "limen-ml"
+          - "limen-agents"
       python-minor-e-patch:
         update-types: ["minor", "patch"]
 

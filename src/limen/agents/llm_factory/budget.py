@@ -9,13 +9,20 @@ allerte non dipendono dall'LLM.
 
 Se la spesa non si può leggere la chiamata non parte: un tetto che si apre
 quando il database non risponde non è un tetto.
+
+Il conto lo tiene :class:`limen_agents.llm.MonthlyBudget` (la cache di mezzo
+minuto, il costo di ogni chiamata, l'errore di scrittura che non perde la
+risposta) sopra la tabella ``spesa_llm``; qui restano i nomi di Limen, i suoi
+eventi di log (``llm.budget_superato``, ``llm.budget_non_verificabile``) e
+:data:`BUDGET`, il ``Budget`` che i client di limen-agents ricevono.
 """
 
 from __future__ import annotations
 
-import time
 from datetime import UTC, datetime
 from decimal import Decimal
+
+from limen_agents.llm.budget import BudgetExceededError, MonthlyBudget
 
 from limen.config.settings import get_settings
 from limen.core.logging import get_logger
@@ -26,30 +33,76 @@ log = get_logger(__name__)
 # La spesa del mese si rilegge al più ogni mezzo minuto: il briefing fa più
 # chiamate in fila, e il costo di una sola è centesimi di dollaro.
 _CACHE_SECONDI = 30.0
-_cache: tuple[float, Decimal] | None = None
 
 
-class BudgetSuperatoError(RuntimeError):
+class BudgetSuperatoError(BudgetExceededError):
     """Il tetto mensile su Claude è raggiunto, o la spesa non si può leggere."""
 
 
+class _SpesaLlm:
+    """La tabella ``spesa_llm`` come ``SpendStore`` di limen-agents.
+
+    Il repo si cerca a ogni chiamata, non all'import: i test lo sostituiscono.
+    """
+
+    async def month_spend(self) -> Decimal:
+        return await spesa_llm_repo.spesa_del_mese()
+
+    async def record(
+        self,
+        *,
+        origin: str,
+        reference: str | None,
+        model: str,
+        input_tokens: int,
+        output_tokens: int,
+        cost_usd: Decimal,
+    ) -> None:
+        await spesa_llm_repo.registra(
+            origine=origin,
+            riferimento=reference,
+            modello=model,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            costo_usd=cost_usd,
+        )
+
+
+def _costo(modello: str, input_tokens: int, output_tokens: int, batch: bool) -> Decimal | None:
+    return get_settings().llm.costo_usd(modello, input_tokens, output_tokens, batch=batch)
+
+
+def _nuovo_tetto() -> MonthlyBudget:
+    return MonthlyBudget(
+        _SpesaLlm(),
+        limit_usd=lambda: get_settings().llm.anthropic_budget_mensile_usd,
+        cost=_costo,
+        cache_s=_CACHE_SECONDI,
+    )
+
+
+_tetto = _nuovo_tetto()
+
+
+def azzera_cache() -> None:
+    """Dimentica la spesa già letta: la prossima verifica la rilegge."""
+    global _tetto
+    _tetto = _nuovo_tetto()
+
+
 async def spesa_del_mese() -> Decimal:
-    global _cache
-    adesso = time.monotonic()
-    if _cache is not None and adesso - _cache[0] < _CACHE_SECONDI:
-        return _cache[1]
-    spesa = await spesa_llm_repo.spesa_del_mese()
-    _cache = (adesso, spesa)
-    return spesa
+    return await _tetto.month_spend()
 
 
+# `superato` e `verifica` passano da `spesa_del_mese` del modulo, non dal tetto:
+# chi la sostituisce (i job nei test) la sostituisce per tutte e due.
 async def superato() -> bool:
-    return await spesa_del_mese() >= get_settings().llm.anthropic_budget_mensile_usd
+    return await spesa_del_mese() >= _tetto.limit_usd
 
 
 async def verifica(modello: str) -> None:
     """Solleva :class:`BudgetSuperatoError` se una chiamata a Claude non deve partire."""
-    budget = get_settings().llm.anthropic_budget_mensile_usd
+    budget = _tetto.limit_usd
     try:
         spesa = await spesa_del_mese()
     except Exception as exc:
@@ -80,27 +133,45 @@ async def registra(
 
     Un errore qui non fa perdere la risposta, che è già pagata: lo dice il log.
     """
-    global _cache
-    costo = get_settings().llm.costo_usd(
-        modello, input_tokens, output_tokens, batch=batch
-    ) or Decimal(0)
-    try:
-        await spesa_llm_repo.registra(
-            origine=origine,
-            riferimento=riferimento,
-            modello=modello,
+    return await _tetto.record(
+        origin=origine,
+        model=modello,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        batch=batch,
+        reference=riferimento,
+    )
+
+
+class BudgetLimen:
+    """Il ``Budget`` di limen-agents sopra :func:`verifica` e :func:`registra`.
+
+    Le due funzioni si cercano nel modulo a ogni chiamata, così chi le
+    sostituisce (i test) le sostituisce anche per i client della libreria.
+    """
+
+    async def check(self, model: str) -> None:
+        await verifica(model)
+
+    async def record(
+        self,
+        *,
+        origin: str,
+        model: str,
+        input_tokens: int,
+        output_tokens: int,
+        batch: bool = False,
+        reference: str | None = None,
+    ) -> Decimal:
+        return await registra(
+            origine=origin,
+            modello=model,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
-            costo_usd=costo,
+            batch=batch,
+            riferimento=reference,
         )
-    except Exception as exc:
-        log.warning(
-            "llm.spesa_non_registrata",
-            model=modello,
-            costo_usd=str(costo),
-            error=type(exc).__name__,
-        )
-        return costo
-    if _cache is not None:
-        _cache = (_cache[0], _cache[1] + costo)
-    return costo
+
+
+#: Il tetto che i client di limen-agents ricevono dalle fabbriche di Limen.
+BUDGET = BudgetLimen()

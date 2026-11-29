@@ -18,9 +18,16 @@ now set ``LLM__PROVIDER=ollama``.
 The resolver only **constructs** factories whose credentials/SDKs are
 satisfied. That keeps the test path (Stub/Ollama) free of third-party
 SDK imports.
+
+The precedence is the one of :func:`limen_agents.llm.resolve`, but the
+factories are Limen's (``limen_agents.llm.build`` gives one budget to every
+provider, while here only Claude is capped) and the errors name the
+environment variables an operator sets.
 """
 
 from __future__ import annotations
+
+from limen_agents.llm.resolver import sdk_available
 
 from limen.agents.llm_factory.anthropic_factory import AnthropicFactory
 from limen.agents.llm_factory.base import LlmClientFactory, LlmFactoryError
@@ -141,9 +148,7 @@ def _build_llamacpp(settings: Settings) -> LlamaCppFactory:
 
 def _sdk_available(module: str) -> bool:
     """True when ``module`` can be imported (the provider's SDK is installed)."""
-    import importlib.util
-
-    return importlib.util.find_spec(module) is not None
+    return sdk_available(module)
 
 
 def _has_anthropic(settings: Settings) -> bool:

@@ -1,70 +1,70 @@
-"""Ollama (OpenAI-compatible) factory.
+"""Ollama (OpenAI-compatible) factory, over :mod:`limen_agents.llm.selfhosted`.
 
-Ollama exposes an ``/v1/chat/completions`` endpoint that mimics the
-OpenAI shape. We call it directly with the shared httpx client; no
-SDK dependency. Suited for the Aruba VPS deployment where Ollama runs
-as a sibling container.
+Ollama exposes an ``/v1/chat/completions`` endpoint that mimics the OpenAI
+shape. The client is limen-agents' own; Limen gives it its transport,
+:func:`fetch_with_retry` on the shared client. No SDK dependency. Suited for
+the Aruba VPS deployment where Ollama runs as a sibling container.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
-from limen.agents.llm_factory.base import ChatClient, ChatMessage
+import httpx
+from limen_agents.llm import selfhosted as _lib
+
+from limen.agents.llm_factory.base import ChatClient
 from limen.core.logging import get_logger
 from limen.integrations._http import SharedHttpClient, fetch_with_retry
 
 log = get_logger(__name__)
 
+# Generation can take minutes on local models — the shared client's default
+# read timeout is far too short for a full briefing.
+DEFAULT_TIMEOUT_SECONDS = _lib.OLLAMA_TIMEOUT_S
 
-@dataclass
-class OllamaChatClient:  # Implements the ChatClient Protocol structurally
-    base_url: str
-    model: str
-    # Bearer token for Ollama Cloud (https://ollama.com). None ⇒ host Ollama,
-    # which needs no auth. The endpoint shape is identical either way.
-    api_key: str | None = None
-    # Generation can take minutes on local models — the shared client's
-    # default read timeout is far too short for a full briefing.
-    timeout_seconds: float = 300.0
 
-    async def chat(
+async def _post(
+    url: str, payload: Mapping[str, Any], headers: Mapping[str, str] | None, timeout_s: float
+) -> httpx.Response:
+    """Il ``Post`` di limen-agents sul client condiviso di Limen."""
+    client = await SharedHttpClient.get()
+    log.debug("ollama.chat", model=payload.get("model"), url=url)
+    return await fetch_with_retry(
+        "POST",
+        url,
+        client=client,
+        json=dict(payload),
+        headers=dict(headers) if headers is not None else None,
+        timeout=timeout_s,
+    )
+
+
+class OllamaChatClient(_lib.OllamaChatClient):
+    """Ollama sull'host (senza chiave) o Ollama Cloud (una chiave bearer)."""
+
+    def __init__(
         self,
-        messages: Sequence[ChatMessage],
-        *,
-        temperature: float = 0.0,
-        max_tokens: int | None = None,
-        response_format: str = "text",
-    ) -> str:
-        url = f"{self.base_url.rstrip('/')}/v1/chat/completions"
-        payload: dict[str, object] = {
-            "model": self.model,
-            "messages": [{"role": m.role, "content": m.content} for m in messages],
-            "temperature": temperature,
-            "stream": False,
-        }
-        if max_tokens is not None:
-            payload["max_tokens"] = max_tokens
-        if response_format == "json_object":
-            payload["response_format"] = {"type": "json_object"}
-
-        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else None
-        client = await SharedHttpClient.get()
-        log.debug("ollama.chat", model=self.model, url=url, n_messages=len(messages))
-        resp = await fetch_with_retry(
-            "POST",
-            url,
-            client=client,
-            json=payload,
-            headers=headers,
-            timeout=self.timeout_seconds,
+        base_url: str,
+        model: str,
+        api_key: str | None = None,
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    ) -> None:
+        super().__init__(
+            base_url=base_url, model=model, api_key=api_key, timeout_s=timeout_seconds, post=_post
         )
-        data = resp.json()
-        try:
-            return str(data["choices"][0]["message"]["content"])
-        except (KeyError, IndexError, TypeError) as exc:
-            raise RuntimeError(f"unexpected Ollama response shape: {exc}") from exc
+
+    @property
+    def timeout_seconds(self) -> float:
+        return self.timeout_s
+
+    def __repr__(self) -> str:
+        return (
+            f"OllamaChatClient(base_url={self.base_url!r}, model={self.model!r}, "
+            f"timeout_seconds={self.timeout_s!r})"
+        )
 
 
 @dataclass
@@ -76,7 +76,7 @@ class OllamaFactory:  # Implements the LlmClientFactory Protocol structurally
     provider: str = "ollama"
     default_model: str = "qwen2.5:32b"
     api_key: str | None = None
-    timeout_seconds: float = 300.0
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
 
     def create(self, agent_role: str) -> ChatClient:
         model = self.role_models.get(agent_role, self.default_model)
