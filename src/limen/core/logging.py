@@ -33,6 +33,12 @@ def configure_logging(level: str = "INFO", json_output: bool = False) -> None:
         logging.getLogger(rumoroso).setLevel(
             max(logging.WARNING, logging.getLevelName(level.upper()))
         )
+    # Il client llama.cpp di limen-agents scrive il suo `llm.usage` a INFO, senza
+    # i token di ragionamento: Limen scrive il proprio, completo
+    # (`llm_factory.llamacpp_factory`), e due righe per chiamata sarebbero troppe.
+    logging.getLogger("limen_agents.llm.selfhosted").setLevel(
+        max(logging.WARNING, logging.getLevelName(level.upper()))
+    )
 
     shared: list[Processor] = [
         structlog.contextvars.merge_contextvars,

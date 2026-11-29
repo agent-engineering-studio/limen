@@ -1,72 +1,28 @@
-"""OpenAI chat-completions factory.
+"""OpenAI chat-completions factory, over :mod:`limen_agents.llm.openai`.
 
-Uses the official ``openai`` Python SDK (async). Guarded import — the
-factory only constructs the SDK client when the provider is actually
-selected.
+Limen gives the library client the key as a ``SecretStr`` and no budget: the
+monthly cap of :mod:`limen.agents.llm_factory.budget` is on Claude only.
+The SDK is imported when a client is built: the package imports without it.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
-from limen.agents.llm_factory.base import (
-    ChatClient,
-    ChatMessage,
-    LlmFactoryError,
-)
-from limen.core.logging import get_logger
+from limen_agents.llm import openai as _lib
+from pydantic import SecretStr
 
-if TYPE_CHECKING:
-    from pydantic import SecretStr
-
-log = get_logger(__name__)
+from limen.agents.llm_factory.base import ChatClient
 
 
-@dataclass
-class OpenAIChatClient:  # Implements the ChatClient Protocol structurally
-    api_key: SecretStr
-    model: str
-    base_url: str | None = None
+class OpenAIChatClient(_lib.OpenAIChatClient):
+    """Chat completions on OpenAI, or on an OpenAI-compatible ``base_url``."""
 
-    def __post_init__(self) -> None:
-        try:
-            from openai import AsyncOpenAI
-        except ImportError as e:  # pragma: no cover
-            raise LlmFactoryError(
-                "OpenAI factory requires the 'agents' dependency group: `uv sync --group agents`."
-            ) from e
-        if self.base_url:
-            self._client = AsyncOpenAI(
-                api_key=self.api_key.get_secret_value(), base_url=self.base_url
-            )
-        else:
-            self._client = AsyncOpenAI(api_key=self.api_key.get_secret_value())
+    def __init__(self, api_key: SecretStr, model: str, base_url: str | None = None) -> None:
+        super().__init__(api_key=api_key.get_secret_value(), model=model, base_url=base_url)
 
-    async def chat(
-        self,
-        messages: Sequence[ChatMessage],
-        *,
-        temperature: float = 0.0,
-        max_tokens: int | None = None,
-        response_format: str = "text",
-    ) -> str:
-        from typing import Any
-
-        log.debug("openai.chat", model=self.model, n_messages=len(messages))
-        kwargs: dict[str, Any] = {
-            "model": self.model,
-            "messages": [{"role": m.role, "content": m.content} for m in messages],
-            "temperature": temperature,
-        }
-        if max_tokens is not None:
-            kwargs["max_tokens"] = max_tokens
-        if response_format == "json_object":
-            kwargs["response_format"] = {"type": "json_object"}
-        resp = await self._client.chat.completions.create(**kwargs)
-        content = resp.choices[0].message.content
-        return content or ""
+    def __repr__(self) -> str:
+        return f"OpenAIChatClient(model={self.model!r}, base_url={self.base_url!r})"
 
 
 @dataclass

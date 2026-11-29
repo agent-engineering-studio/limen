@@ -56,6 +56,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+* **I modelli linguistici e i controlli di fedeltà da `limen-agents` 0.1.0.**
+  `agents.llm_factory` passa per la libreria: i Protocol (`ChatMessage`,
+  `ChatClient`, `LlmFactoryError` sono le classi di `limen_agents.llm`), i
+  client Anthropic, OpenAI, Azure OpenAI su Foundry, llama.cpp e Ollama
+  (sottoclassi con i nomi di Limen: `SecretStr`, `ruolo`, `timeout_seconds`),
+  e il conto del tetto mensile (`MonthlyBudget` sopra `spesa_llm`). llama.cpp e
+  Ollama usano ancora `fetch_with_retry` sul client condiviso, iniettato come
+  `Post`. `chat_agents.briefing_eval` riesporta `limen_agents.checks`. Restano
+  in Limen il resolver, lo stub, il client Claude su Foundry, il `llm.usage`
+  con i token di ragionamento e il server MCP `limen-ops` (FastMCP).
+  Comportamento invariato; l'avviso di una spesa non registrata ora si chiama
+  `llm.spend_not_recorded`.
 * **Il machine learning da `limen-ml` 0.1.1.** `limen.ml` passa per la
   libreria: la matrice, il suo SHA-256 e la potatura delle colineari
   (`limen_ml.matrix`), i fold spaziali (`limen_ml.folds`), Optuna, la CV, il

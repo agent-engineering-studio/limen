@@ -65,6 +65,10 @@ dependencies = [
     # La matrice, i fold spaziali, le metriche e la deriva; l'addestramento,
     # il servizio e la rete della pioggia con gli extra dei gruppi `ml` e `dl`.
     "limen-ml~=0.1.1",
+    # I modelli linguistici dietro un'interfaccia, il tetto di spesa e i
+    # controlli di fedeltà. Senza extra: gli SDK di Anthropic e OpenAI restano
+    # nei gruppi `agents` e `dev`, come prima (vedi `llm_factory.resolver`).
+    "limen-agents~=0.1.0",
 ]
 
 [project.scripts]
@@ -85,10 +89,9 @@ dev = [
     "testcontainers>=4.15",
     "respx>=0.21",
     # LLM SDKs needed only to exercise the concrete LlmClientFactory
-    # construction paths in tests. Runtime deployment installs them
-    # via the optional `storage`/`agents` route per provider.
-    "anthropic>=0.40",
-    "openai>=1.55",
+    # construction paths in tests (anthropic + openai, from limen-agents).
+    # Runtime deployment installs them via the optional `agents` group.
+    "limen-agents[providers]~=0.1.0",
     "types-reportlab>=5.0.0.20261006",
 ]
 storage = [

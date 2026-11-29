@@ -32,7 +32,7 @@ class Registro:
 
     def spende(self, valore: str) -> None:
         self.spesa = Decimal(valore)
-        budget._cache = None
+        budget.azzera_cache()
 
     async def spesa_del_mese(self) -> Decimal:
         return self.spesa
@@ -44,7 +44,7 @@ class Registro:
 @pytest.fixture
 def registro(monkeypatch: pytest.MonkeyPatch) -> Registro:
     r = Registro()
-    monkeypatch.setattr(budget, "_cache", None)
+    monkeypatch.setattr(budget, "_tetto", budget._nuovo_tetto())
     monkeypatch.setattr(spesa_llm_repo, "spesa_del_mese", r.spesa_del_mese)
     monkeypatch.setattr(spesa_llm_repo, "registra", r.registra)
     return r
@@ -65,7 +65,7 @@ async def test_senza_database_il_tetto_resta_chiuso(monkeypatch: pytest.MonkeyPa
     async def _rotto() -> Decimal:
         raise RuntimeError("DB pool not initialized")
 
-    monkeypatch.setattr(budget, "_cache", None)
+    monkeypatch.setattr(budget, "_tetto", budget._nuovo_tetto())
     monkeypatch.setattr(spesa_llm_repo, "spesa_del_mese", _rotto)
     with pytest.raises(budget.BudgetSuperatoError, match="non leggibile"):
         await budget.verifica("claude-haiku-5-5")
