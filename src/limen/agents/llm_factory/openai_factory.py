@@ -21,9 +21,6 @@ class OpenAIChatClient(_lib.OpenAIChatClient):
     def __init__(self, api_key: SecretStr, model: str, base_url: str | None = None) -> None:
         super().__init__(api_key=api_key.get_secret_value(), model=model, base_url=base_url)
 
-    def __repr__(self) -> str:
-        return f"OpenAIChatClient(model={self.model!r}, base_url={self.base_url!r})"
-
 
 @dataclass
 class OpenAIFactory:  # Implements the LlmClientFactory Protocol structurally

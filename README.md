@@ -579,9 +579,7 @@ Since 0.5 it is also:
 ```
 
 In this repository `.mcp.json` already wires it for Claude Code, through
-`uvx` in an environment of its own: the MCP server needs `mcp>=2.0`, while
-Limen's own MCP server runs on `fastmcp` and `mcp` 1.x, so the two are never
-installed together.
+`uvx` in an environment of its own, apart from Limen.
 
 **How Limen uses it.** `limen geodati-sync`, step 3 of the static data at
 `make init`, downloads with it the IFFI inventory of every region (plus
@@ -1020,7 +1018,7 @@ by what needs them:
 | `ml` | V2 ML engine, training, drift | LightGBM, scikit-learn, MLflow, Optuna, SHAP, ONNX Runtime |
 | `dl` | deep-learning experiments | PyTorch, ONNX |
 | `agents` | the Message Batch faithfulness reviewer | anthropic |
-| `mcp` | MCP server | fastmcp |
+| `mcp` | MCP server | limen-agents[mcp] (official MCP SDK) |
 | `report` | PDF/HTML reports | Jinja2, ReportLab |
 | `copernicus` | EWDS (GloFAS, FWI comparison) | cdsapi, netCDF4 |
 | `radar` | DPC radar archive | numcodecs |

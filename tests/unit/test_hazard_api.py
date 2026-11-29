@@ -149,19 +149,18 @@ def test_a2a_comune_skills_do_not_promise_a_hazard() -> None:
 # ---------------------------------------------------------------------------
 @pytest.mark.asyncio
 async def test_mcp_wrappers_expose_the_hazard_parameter() -> None:
-    """I wrapper `@mcp.tool()` sono il confine che un agente vede.
+    """I wrapper `tool_*` di `mcp/server.py` sono il confine che un agente vede.
 
     Aggiungere il parametro in `mcp/tools.py` senza toccarli lo renderebbe
     irraggiungibile, e nulla lo segnalerebbe: le due firme possono divergere
     in silenzio perché il wrapper chiama per nome.
     """
-    fastmcp = pytest.importorskip("fastmcp")
-    assert fastmcp  # usato solo come gate di disponibilità
+    pytest.importorskip("mcp.server.mcpserver")
 
     from limen.mcp.server import _build_server
 
-    listed = await _build_server()._list_tools()
-    params = {t.name: set((t.parameters or {}).get("properties", {})) for t in listed}
+    listed = await _build_server().list_tools()
+    params = {t.name: set((t.input_schema or {}).get("properties", {})) for t in listed}
 
     for name in (
         "tool_risk_summary",

@@ -40,10 +40,6 @@ class AnthropicChatClient(_lib.AnthropicChatClient):
     def ruolo(self) -> str:
         return self.role
 
-    def __repr__(self) -> str:
-        # La chiave è una `str` nel client della libreria: fuori dal repr.
-        return f"AnthropicChatClient(model={self.model!r}, ruolo={self.role!r})"
-
 
 @dataclass
 class AnthropicFactory:  # Implements the LlmClientFactory Protocol structurally

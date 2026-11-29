@@ -1,4 +1,4 @@
-"""``limen-ops`` MCP tool bodies — plain async functions, no FastMCP here.
+"""``limen-ops`` MCP tool bodies — plain async functions, no MCP SDK here.
 
 Read tools are thin queries over the operational tables (same SQL shapes as
 the public API endpoints). The one mutating tool (``run_monitor``) is gated

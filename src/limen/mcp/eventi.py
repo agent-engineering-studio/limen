@@ -3,7 +3,8 @@
 Protocollo e basta: il catalogo e i payload stanno in ``core/eventi.py``, le
 query a cursore in ``data/repos/eventi_repo.py``. Si registra solo con
 ``MCP__EVENTI=true``: la specifica è una bozza, e se cambia questo file si
-butta senza toccare altro.
+butta senza toccare altro. È un'estensione dell'SDK ufficiale (SEP-2133,
+``mcp.server.extension``), passata a ``create_server(extensions=...)``.
 """
 
 from __future__ import annotations
@@ -11,8 +12,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from fastmcp.server.extensions import MethodBinding, ServerExtension
 from mcp.server.context import ServerRequestContext
+from mcp.server.extension import Extension, MethodBinding
 from mcp.shared.exceptions import MCPError
 from mcp_types import RequestParams
 from pydantic import Field
@@ -55,7 +56,7 @@ async def _poll(_ctx: ServerRequestContext[Any, Any], p: ParametriPoll) -> dict[
         raise MCPError(PARAMETRI_NON_VALIDI, "InvalidParams", str(exc)) from exc
 
 
-class EventiLimen(ServerExtension):
+class EventiLimen(Extension):
     """``events/list`` + ``events/poll``; push e webhook non sono offerti."""
 
     identifier = IDENTIFICATORE

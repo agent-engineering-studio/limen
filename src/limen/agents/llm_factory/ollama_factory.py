@@ -60,12 +60,6 @@ class OllamaChatClient(_lib.OllamaChatClient):
     def timeout_seconds(self) -> float:
         return self.timeout_s
 
-    def __repr__(self) -> str:
-        return (
-            f"OllamaChatClient(base_url={self.base_url!r}, model={self.model!r}, "
-            f"timeout_seconds={self.timeout_s!r})"
-        )
-
 
 @dataclass
 class OllamaFactory:  # Implements the LlmClientFactory Protocol structurally

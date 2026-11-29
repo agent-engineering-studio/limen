@@ -569,9 +569,7 @@ Dalla 0.5 è anche:
 ```
 
 In questo repository `.mcp.json` lo collega già a Claude Code, tramite `uvx`
-in un ambiente suo: il server MCP vuole `mcp>=2.0`, mentre il server MCP di
-Limen gira su `fastmcp` e `mcp` 1.x, quindi i due non si installano mai
-insieme.
+in un ambiente suo, separato da Limen.
 
 **Come la usa Limen.** `limen geodati-sync`, passo 3 dei dati statici di
 `make init`, scarica con lei l'inventario IFFI di ogni regione (più Bolzano e
@@ -941,7 +939,7 @@ raggruppate per chi le usa:
 | `ml` | motore ML V2, addestramento, drift | LightGBM, scikit-learn, MLflow, Optuna, SHAP, ONNX Runtime |
 | `dl` | esperimenti di deep learning | PyTorch, ONNX |
 | `agents` | il revisore di fedeltà in Message Batch | anthropic |
-| `mcp` | server MCP | fastmcp |
+| `mcp` | server MCP | limen-agents[mcp] (SDK MCP ufficiale) |
 | `report` | report PDF/HTML | Jinja2, ReportLab |
 | `copernicus` | EWDS (GloFAS, confronto FWI) | cdsapi, netCDF4 |
 | `radar` | archivio radar DPC | numcodecs |

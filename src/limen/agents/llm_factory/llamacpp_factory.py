@@ -107,12 +107,6 @@ class LlamaCppChatClient(_lib.LlamaCppChatClient):
     def ruolo(self) -> str:
         return self.role
 
-    def __repr__(self) -> str:
-        return (
-            f"LlamaCppChatClient(base_url={self.base_url!r}, model={self.model!r}, "
-            f"timeout_seconds={self.timeout_s!r}, ruolo={self.role!r})"
-        )
-
     async def _posta(
         self,
         url: str,

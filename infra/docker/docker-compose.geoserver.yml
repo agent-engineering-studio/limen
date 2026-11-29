@@ -296,8 +296,8 @@ services:
   # classifica/confronto, popolazione esposta, frane IFFI vicine a un punto,
   # pericolosità in un punto, eventi, siti di monitoraggio. L'agente della
   # mappa li monta con GEO_EXTRA_MCP_SERVERS (geoserver-mcp, sopra).
-  # Un'immagine uv e non quella di Limen: il server vuole `mcp>=2.0`, Limen
-  # sta su fastmcp e `mcp` 1.x. uvx installa al primo avvio; la cache sul
+  # Un'immagine uv e non quella di Limen: il server ha le sue dipendenze.
+  # uvx installa al primo avvio; la cache sul
   # volume evita di rifarlo a ogni riavvio.
   idrogeo-mcp:
     image: ${IDROGEO_MCP_IMAGE:-ghcr.io/astral-sh/uv:0.9-python3.12-bookworm-slim}
