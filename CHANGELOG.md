@@ -56,6 +56,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+* **Il machine learning da `limen-ml` 0.1.1.** `limen.ml` passa per la
+  libreria: la matrice, il suo SHA-256 e la potatura delle colineari
+  (`limen_ml.matrix`), i fold spaziali (`limen_ml.folds`), Optuna, la CV, il
+  confronto degli algoritmi, il modello finale, l'isotonica e SHAP
+  (`limen_ml.train`), AUC-PR, operating point e bande conformi
+  (`limen_ml.metrics`), la deriva e il trigger (`limen_ml.drift`), la rete
+  della pioggia (`limen_ml.rainfall_cnn`). Restano qui gli schemi delle
+  feature, le baseline, il gate di promozione, MLflow e il database. Stessi
+  semi, stesse matrici, stessi fold: le metriche non cambiano. `ml/fire_features`
+  resta com'è, cambiarlo cambia le feature.
+
 * **`ispra-idrogeo` 0.10.1.** Pin `~=0.10.1` (pyproject, `.mcp.json`, il
   servizio `idrogeo-mcp` in compose, README e appendice C). Release di sole
   correzioni, senza cambi di API: sulla Mappa dei dati i punti delle frane

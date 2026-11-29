@@ -4,6 +4,10 @@ End-to-end: fetch samples → spatial-block CV → Optuna AUC-PR tuning →
 LightGBM fit with class weights → isotonic calibration → SHAP
 explainer → MLflow tracking + Model Registry.
 
+The computation (tuning, cross-validation, algorithm comparison, final fit,
+calibration, SHAP) is `limen_ml.train`; the samples from the database, the
+baselines, the promotion gate and MLflow stay here.
+
 The function is designed to be safely callable on an empty dataset
 (early-exit with a warning) so the CLI smoke tests can run on a freshly
 migrated DB without IFFI seeded.
@@ -19,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import structlog
+from limen_ml import train as ml_train
 
 from limen.config.settings import Settings, get_settings
 from limen.core.logging import get_logger
@@ -30,7 +35,7 @@ from limen.data.repos.training_samples_repo import (
     list_blocks,
 )
 from limen.ml.baseline import baseline_for, caine_baseline
-from limen.ml.dataset import TrainingMatrix, matrix_sha, prune_collinear, to_matrix
+from limen.ml.dataset import matrix_sha, prune_collinear, to_matrix
 from limen.ml.feature_store import spatial_block_folds
 from limen.ml.metrics import (
     auc_pr,
@@ -60,222 +65,8 @@ class TrainResult:
 
 
 def _need_minimum_samples(samples: list[TrainingSample]) -> bool:
-    """LightGBM needs both classes and at least a handful of rows."""
-    if len(samples) < 20:
-        return True
-    labels = {int(s.label) for s in samples}
-    return labels != {0, 1}
-
-
-def _class_weight(y: Any) -> dict[int, float]:
-    """Inverse-frequency weight to compensate the heavy 0/1 imbalance."""
-    import numpy as np
-
-    counts = np.bincount(y, minlength=2)
-    total = counts.sum()
-    return {
-        0: float(total / (2.0 * max(counts[0], 1))),
-        1: float(total / (2.0 * max(counts[1], 1))),
-    }
-
-
-def _objective_factory(
-    matrix: TrainingMatrix,
-    fold_blocks: list[list[str]],
-) -> Any:
-    """Build the Optuna objective — AUC-PR averaged across spatial folds."""
-    import lightgbm as lgb
-    import numpy as np
-    import optuna
-    from sklearn.metrics import average_precision_score
-
-    block_to_fold = {b: i for i, fold in enumerate(fold_blocks) for b in fold}
-    fold_idx = np.array([block_to_fold.get(g, 0) for g in matrix.groups])
-    weights = _class_weight(matrix.y)
-
-    def objective(trial: optuna.Trial) -> float:
-        params: dict[str, Any] = {
-            "objective": "binary",
-            "metric": "average_precision",
-            "verbosity": -1,
-            "learning_rate": trial.suggest_float("learning_rate", 0.01, 0.2, log=True),
-            "num_leaves": trial.suggest_int("num_leaves", 15, 127),
-            "min_data_in_leaf": trial.suggest_int("min_data_in_leaf", 5, 50),
-            "feature_fraction": trial.suggest_float("feature_fraction", 0.6, 1.0),
-            "bagging_fraction": trial.suggest_float("bagging_fraction", 0.6, 1.0),
-            "bagging_freq": trial.suggest_int("bagging_freq", 0, 5),
-            "lambda_l1": trial.suggest_float("lambda_l1", 0.0, 1.0),
-            "lambda_l2": trial.suggest_float("lambda_l2", 0.0, 1.0),
-            "n_estimators": trial.suggest_int("n_estimators", 100, 600),
-            "scale_pos_weight": weights[1] / weights[0],
-            "deterministic": True,
-            "force_row_wise": True,
-            "seed": 42,
-        }
-        aucs: list[float] = []
-        for k in range(len(fold_blocks)):
-            train_mask = fold_idx != k
-            val_mask = fold_idx == k
-            if val_mask.sum() == 0 or matrix.y[val_mask].sum() == 0:
-                continue
-            model = lgb.LGBMClassifier(**params)
-            model.fit(matrix.X[train_mask], matrix.y[train_mask])
-            proba = np.asarray(model.predict_proba(matrix.X[val_mask]))[:, 1]
-            aucs.append(float(average_precision_score(matrix.y[val_mask], proba)))
-        return float(np.mean(aucs)) if aucs else 0.0
-
-    return objective
-
-
-def _cv_eval(
-    matrix: TrainingMatrix, fold_blocks: list[list[str]], best_params: dict[str, Any]
-) -> tuple[float, float, float, Any, Any]:
-    """Run the final cross-validated evaluation with the tuned params.
-
-    Returns ``(auc_pr_mean, auc_pr_std, brier_mean, oof_prob, oof_y)``.
-    The out-of-fold probabilities + labels are the calibration training
-    set for the isotonic regressor.
-    """
-    import lightgbm as lgb
-    import numpy as np
-
-    weights = _class_weight(matrix.y)
-    block_to_fold = {b: i for i, fold in enumerate(fold_blocks) for b in fold}
-    fold_idx = np.array([block_to_fold.get(g, 0) for g in matrix.groups])
-    oof_prob = np.zeros(len(matrix.y), dtype=float)
-
-    aucs: list[float] = []
-    briers: list[float] = []
-    for k in range(len(fold_blocks)):
-        train_mask = fold_idx != k
-        val_mask = fold_idx == k
-        if val_mask.sum() == 0:
-            continue
-        params = dict(best_params)
-        params.update(
-            {
-                "objective": "binary",
-                "metric": "average_precision",
-                "verbosity": -1,
-                "scale_pos_weight": weights[1] / weights[0],
-                "deterministic": True,
-                "force_row_wise": True,
-                "seed": 42,
-            }
-        )
-        model = lgb.LGBMClassifier(**params)
-        model.fit(matrix.X[train_mask], matrix.y[train_mask])
-        proba = np.asarray(model.predict_proba(matrix.X[val_mask]))[:, 1]
-        oof_prob[val_mask] = proba
-        if matrix.y[val_mask].sum() > 0:
-            aucs.append(auc_pr(matrix.y[val_mask], proba))
-            briers.append(brier_score(matrix.y[val_mask], proba))
-    return (
-        float(np.mean(aucs)) if aucs else 0.0,
-        float(np.std(aucs)) if aucs else 0.0,
-        float(np.mean(briers)) if briers else 0.0,
-        oof_prob,
-        matrix.y,
-    )
-
-
-def _algorithm_candidates(seed: int, weights: dict[int, float]) -> dict[str, Any]:
-    """I candidati da confrontare sulla **stessa** partizione CV (#68).
-
-    Random Forest, gradient boosting e regressione logistica. XGBoost è nella
-    lista della issue e **non** è qui: LightGBM occupa la stessa nicchia
-    algoritmica — boosting su alberi, dataset tabellare di poche decine di
-    migliaia di righe — ed è già una dipendenza. Un secondo GBDT darebbe un
-    terzo numero senza una terza informazione, al prezzo di una dipendenza in
-    più.
-
-    MaxEnt resta fuori per la ragione che la issue stessa dà: su dati
-    presence-only una Random Forest con un buon campionamento di fondo lo
-    eguaglia, e il campionamento caso-controllo è quello che l'estrazione fa.
-
-    La logistica non è un riempitivo: è il riferimento lineare obbligatorio,
-    l'analogo di Caine per le frane. Se il boosting non la batte, la struttura
-    non-lineare non sta comprando niente.
-    """
-    from sklearn.ensemble import RandomForestClassifier
-    from sklearn.impute import SimpleImputer
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.pipeline import make_pipeline
-    from sklearn.preprocessing import StandardScaler
-
-    return {
-        "random_forest": RandomForestClassifier(
-            n_estimators=300,
-            min_samples_leaf=5,
-            class_weight="balanced",
-            random_state=seed,
-            n_jobs=-1,
-        ),
-        # Standardizzata: la logistica senza scala dà coefficienti dominati
-        # dalla feature con l'unità più grande, e qui convivono indici in
-        # [0,1] e millimetri di pioggia.
-        # La logistica non accetta i non misurati (#698): mediana più una
-        # colonna «mancava», così non li legge come terreno fermo. Foresta e
-        # boosting li gestiscono da soli.
-        "logistic": make_pipeline(
-            SimpleImputer(strategy="median", add_indicator=True),
-            StandardScaler(),
-            LogisticRegression(max_iter=2000, class_weight="balanced", random_state=seed),
-        ),
-        "gradient_boosting": _lightgbm_candidate(seed, weights),
-    }
-
-
-def _lightgbm_candidate(seed: int, weights: dict[int, float]) -> Any:
-    import lightgbm as lgb
-
-    return lgb.LGBMClassifier(
-        objective="binary",
-        verbosity=-1,
-        scale_pos_weight=weights[1] / weights[0],
-        deterministic=True,
-        force_row_wise=True,
-        seed=seed,
-        n_estimators=300,
-    )
-
-
-def _compare_algorithms(
-    matrix: TrainingMatrix, fold_blocks: list[list[str]], *, seed: int
-) -> dict[str, dict[str, float]]:
-    """AUC-PR e Brier di ogni candidato, sulla stessa partizione a blocchi.
-
-    Stessi fold del modello finale: confrontare algoritmi su partizioni
-    diverse misurerebbe la fortuna della partizione.
-    """
-    import numpy as np
-
-    block_to_fold = {b: i for i, fold in enumerate(fold_blocks) for b in fold}
-    fold_idx = np.array([block_to_fold.get(g, 0) for g in matrix.groups])
-    weights = _class_weight(matrix.y)
-
-    out: dict[str, dict[str, float]] = {}
-    for name, estimator in _algorithm_candidates(seed, weights).items():
-        oof = np.zeros(len(matrix.y), dtype=float)
-        covered = np.zeros(len(matrix.y), dtype=bool)
-        for k in range(len(fold_blocks)):
-            train_mask = fold_idx != k
-            val_mask = fold_idx == k
-            if val_mask.sum() == 0 or matrix.y[train_mask].sum() == 0:
-                continue
-            from sklearn.base import clone
-
-            model = clone(estimator)
-            model.fit(matrix.X[train_mask], matrix.y[train_mask])
-            oof[val_mask] = model.predict_proba(matrix.X[val_mask])[:, 1]
-            covered[val_mask] = True
-        if not covered.any():
-            continue
-        out[name] = {
-            "auc_pr": auc_pr(matrix.y[covered], oof[covered]),
-            "brier": brier_score(matrix.y[covered], oof[covered]),
-        }
-    return out
+    """LightGBM needs both classes and at least a handful of rows (`limen_ml.train.too_few`)."""
+    return ml_train.too_few([s.label for s in samples])
 
 
 async def run_training(
@@ -295,7 +86,7 @@ async def run_training(
     s = settings or get_settings()
     try:
         import mlflow
-        import optuna
+        import optuna  # noqa: F401
     except ImportError as exc:
         _log.warning(
             "training.skip.deps_missing",
@@ -344,7 +135,6 @@ async def run_training(
     mlflow.set_tracking_uri(s.scoring.mlflow_tracking_uri)
     prepara_esperimento(s.scoring.mlflow_experiment, s.scoring.mlflow_artifact_root)
     mlflow.set_experiment(s.scoring.mlflow_experiment)
-    optuna.logging.set_verbosity(optuna.logging.WARNING)
 
     with mlflow.start_run() as run:
         mlflow.log_params(
@@ -365,22 +155,21 @@ async def run_training(
         )
         mlflow.set_tag("hazard", hazard.value)
 
-        study = optuna.create_study(
-            direction="maximize",
-            sampler=optuna.samplers.TPESampler(seed=s.training.seed),
+        # Optuna (TPE con il seme della configurazione) sull'AUC-PR media dei
+        # fold spaziali; i modelli della CV hanno il seme fisso `CV_SEED`.
+        best_params = ml_train.tune(
+            matrix,
+            folds,
+            trials=s.training.optuna_trials,
+            timeout_s=s.training.optuna_timeout_seconds,
+            seed=s.training.seed,
             study_name=f"limen-{run.info.run_id}",
         )
-        objective = _objective_factory(matrix, folds)
-        study.optimize(
-            objective,
-            n_trials=s.training.optuna_trials,
-            timeout=s.training.optuna_timeout_seconds,
-        )
-
-        best_params = dict(study.best_params)
         mlflow.log_params({f"best_{k}": v for k, v in best_params.items()})
 
-        auc_pr_mean, auc_pr_std, brier_mean, oof_prob, oof_y = _cv_eval(matrix, folds, best_params)
+        cv = ml_train.cross_validate(matrix, folds, best_params)
+        auc_pr_mean, auc_pr_std, brier_mean = cv.auc_pr_mean, cv.auc_pr_std, cv.brier_mean
+        oof_prob, oof_y = cv.oof_prob, cv.y
 
         baseline_scores = baseline_for(hazard)(samples)
         # `nan` = campione la cui baseline non è calcolabile (per l'incendio,
@@ -405,7 +194,10 @@ async def run_training(
         caine_scores = caine_baseline(samples) if hazard is HazardType.LANDSLIDE else None
         caine_auc = auc_pr(matrix.y, caine_scores) if caine_scores is not None else 0.0
 
-        algorithms = _compare_algorithms(matrix, folds, seed=s.training.seed)
+        # Random Forest, logistica standardizzata (il riferimento lineare: se il
+        # boosting non la batte, la struttura non-lineare non compra niente) e
+        # LightGBM, sugli stessi fold del modello finale (#68).
+        algorithms = ml_train.compare_algorithms(matrix, folds, seed=s.training.seed)
         for name, scores in algorithms.items():
             mlflow.log_metrics(
                 {f"alg_{name}_auc_pr": scores["auc_pr"], f"alg_{name}_brier": scores["brier"]}
@@ -422,7 +214,7 @@ async def run_training(
         tss_05, _, spec_05 = tss(matrix.y, oof_prob, threshold=0.5)
 
         # Calibrator on the out-of-fold predictions.
-        calibrator = _fit_isotonic(oof_prob, oof_y)
+        calibrator = ml_train.fit_isotonic(oof_prob, oof_y)
         calibrated = calibrator.transform(oof_prob)
         brier_calibrated = brier_score(matrix.y, calibrated)
         conformal = conformal_quantiles(matrix.y, calibrated)
@@ -459,21 +251,7 @@ async def run_training(
                 )
 
         # Fit the final model on ALL data using the best params + log it.
-        import lightgbm as lgb
-
-        final_params = dict(best_params)
-        final_params.update(
-            {
-                "objective": "binary",
-                "verbosity": -1,
-                "scale_pos_weight": _class_weight(matrix.y)[1] / _class_weight(matrix.y)[0],
-                "deterministic": True,
-                "force_row_wise": True,
-                "seed": s.training.seed,
-            }
-        )
-        final_model = lgb.LGBMClassifier(**final_params)
-        final_model.fit(matrix.X, matrix.y)
+        final_model = ml_train.fit_final(matrix, best_params, seed=s.training.seed)
 
         # Un nome di modello registrato per pericolo: lo stage di un modello
         # incendio non deve poter promuovere un modello frane.
@@ -492,7 +270,7 @@ async def run_training(
             (tmp / "conformal.json").write_text(json.dumps(conformal))
             with (tmp / "calibrator.pkl").open("wb") as fh:
                 pickle.dump(calibrator, fh)
-            explainer = _build_shap_explainer(final_model, matrix)
+            explainer = ml_train.shap_explainer(final_model)
             if explainer is not None:
                 with (tmp / "shap_explainer.pkl").open("wb") as fh:
                     pickle.dump(explainer, fh)
@@ -537,28 +315,6 @@ async def run_training(
             baseline_auc_pr=baseline_auc,
             validazione_superata=validazione,
         )
-
-
-def _fit_isotonic(y_prob: Any, y_true: Any) -> Any:
-    from sklearn.isotonic import IsotonicRegression
-
-    iso = IsotonicRegression(out_of_bounds="clip")
-    iso.fit(y_prob, y_true)
-    return iso
-
-
-def _build_shap_explainer(model: Any, matrix: TrainingMatrix) -> Any | None:  # noqa: ARG001
-    try:
-        import shap
-    except ImportError:
-        return None
-    try:
-        # Sample to a manageable size — SHAP TreeExplainer doesn't need
-        # the full matrix for the model class.
-        return shap.TreeExplainer(model)
-    except Exception as exc:  # pragma: no cover
-        _log.debug("training.shap.skip", error=str(exc))
-        return None
 
 
 def prepara_esperimento(nome: str, radice_artefatti: str) -> None:

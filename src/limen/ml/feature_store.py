@@ -23,6 +23,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import structlog
+from limen_ml.folds import SpatialBlockGrid, spatial_block_folds
 from shapely.geometry.base import BaseGeometry
 
 from limen.config.settings import Settings, get_settings
@@ -51,22 +52,6 @@ from limen.data.repos.seismic_repo import scosse_per_cella
 from limen.data.repos.training_samples_repo import LabelSource, TrainingSample
 
 _log: structlog.stdlib.BoundLogger = get_logger(__name__)
-
-
-@dataclass(frozen=True, slots=True)
-class SpatialBlockGrid:
-    """Coarse grid used to assign a CV block to each (lon, lat).
-
-    Block id is ``"{lon_index}|{lat_index}"`` — stable, deterministic,
-    and small enough that spatially-adjacent cells get the same block.
-    """
-
-    edge_deg: float
-
-    def block_for(self, lon: float, lat: float) -> str:
-        x = int(lon // self.edge_deg)
-        y = int(lat // self.edge_deg)
-        return f"{x}|{y}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -737,26 +722,6 @@ async def extract_training_samples(
         blocks=len({s.split_block for s in positive_samples + background_samples}),
     )
     return written
-
-
-def spatial_block_folds(blocks: list[str], k: int, *, rng_seed: int = 42) -> list[list[str]]:
-    """Partition ``blocks`` into ``k`` disjoint groups for CV.
-
-    Round-robin assignment after a deterministic shuffle — guarantees
-    every fold contains a mix of geographic regions while keeping
-    spatial autocorrelation between folds at zero (no leakage).
-    """
-    if k < 2:
-        raise ValueError("k must be >= 2")
-    if not blocks:
-        return [[] for _ in range(k)]
-    ordered = sorted(set(blocks))
-    rng = random.Random(rng_seed)
-    rng.shuffle(ordered)
-    folds: list[list[str]] = [[] for _ in range(k)]
-    for i, block in enumerate(ordered):
-        folds[i % k].append(block)
-    return folds
 
 
 __all__ = [
