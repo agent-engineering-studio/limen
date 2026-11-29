@@ -56,6 +56,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+* **La scelta del modello linguistico la fa limen-agents 0.3.** `resolve_llm_factory`
+  chiede il fornitore a `limen_agents.llm.resolver` (`resolve` con `builders`):
+  stesso ordine (`LLM__PROVIDER`, poi Anthropic, OpenAI, Foundry, llama.cpp),
+  stessa prova dell'SDK. Le fabbriche restano quelle di Limen, e così gli
+  eventi di log (`llm.resolver.*`, con `note` e `base_url`) e i messaggi
+  d'errore con le variabili d'ambiente. Dipendenza `limen-agents~=0.3.0`.
 * **Il server MCP `limen-ops` sull'SDK ufficiale, da `limen-agents` 0.1.1.**
   `limen.mcp.server` usa `limen_agents.mcp_server.create_server` (nome
   `limen-ops`, le sue istruzioni, `evidence_tools=False`): gli stessi 23

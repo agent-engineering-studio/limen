@@ -19,15 +19,27 @@ The resolver only **constructs** factories whose credentials/SDKs are
 satisfied. That keeps the test path (Stub/Ollama) free of third-party
 SDK imports.
 
-The precedence is the one of :func:`limen_agents.llm.resolve`, but the
-factories are Limen's (``limen_agents.llm.build`` gives one budget to every
-provider, while here only Claude is capped) and the errors name the
-environment variables an operator sets.
+The decision is limen-agents' own (:func:`limen_agents.llm.resolver.choose`,
+through ``resolve`` with ``builders``): Limen gives it the credentials it has,
+and builds every provider with its own factories (``SecretStr`` keys, the
+``timeout_seconds`` of each role, its transport). It also logs the decisions
+with its own fields, and rewords a missing credential with the environment
+variables an operator sets.
 """
 
 from __future__ import annotations
 
-from limen_agents.llm.resolver import sdk_available
+from collections.abc import Callable
+
+from limen_agents.llm.resolver import (
+    Builder,
+    LlmConfig,
+    MissingCredentialsError,
+    Provider,
+    resolve,
+    sdk_available,
+)
+from pydantic import SecretStr
 
 from limen.agents.llm_factory.anthropic_factory import AnthropicFactory
 from limen.agents.llm_factory.base import LlmClientFactory, LlmFactoryError
@@ -35,7 +47,7 @@ from limen.agents.llm_factory.foundry_factory import FoundryFactory
 from limen.agents.llm_factory.llamacpp_factory import LlamaCppFactory
 from limen.agents.llm_factory.ollama_factory import OllamaFactory
 from limen.agents.llm_factory.openai_factory import OpenAIFactory
-from limen.config.settings import LLMProvider, Settings, get_settings
+from limen.config.settings import Settings, get_settings
 from limen.core.logging import get_logger
 
 log = get_logger(__name__)
@@ -151,64 +163,80 @@ def _sdk_available(module: str) -> bool:
     return sdk_available(module)
 
 
-def _has_anthropic(settings: Settings) -> bool:
-    return settings.anthropic_api_key is not None
+# The error of an explicit provider without credentials, in the words of the
+# environment variables (``MissingCredentialsError.provider`` picks it).
+_MISSING: dict[str, str] = {
+    "anthropic": "LLM__PROVIDER=anthropic but ANTHROPIC_API_KEY is unset",
+    "openai": "LLM__PROVIDER=openai but OPENAI_API_KEY is unset",
+    "foundry": "LLM__PROVIDER=foundry but no Foundry endpoint+key pair is set",
+}
 
 
-def _has_openai(settings: Settings) -> bool:
-    return settings.openai_api_key is not None
+def _secret(value: SecretStr | None) -> str | None:
+    return value.get_secret_value() if value is not None else None
 
 
-def _has_foundry(settings: Settings) -> bool:
-    return (settings.azure_ai_endpoint is not None and settings.azure_ai_api_key is not None) or (
-        (settings.anthropic_foundry_endpoint or settings.foundry_endpoint) is not None
-        and (settings.anthropic_foundry_api_key or settings.foundry_api_key) is not None
+def _config(settings: Settings) -> LlmConfig:
+    """The credentials the decision reads; the factories are built from ``settings``."""
+    return LlmConfig(
+        # LLMProvider's values are limen-agents' Provider names.
+        provider=settings.llm.provider.value if settings.llm.provider is not None else None,
+        anthropic_api_key=_secret(settings.anthropic_api_key),
+        openai_api_key=_secret(settings.openai_api_key),
+        azure_endpoint=settings.azure_ai_endpoint,
+        azure_api_key=_secret(settings.azure_ai_api_key),
+        foundry_anthropic_endpoint=(
+            settings.anthropic_foundry_endpoint or settings.foundry_endpoint
+        ),
+        foundry_anthropic_api_key=_secret(
+            settings.anthropic_foundry_api_key or settings.foundry_api_key
+        ),
+        llamacpp_base_url=settings.llm.llamacpp_base_url,
     )
 
 
+def _builders(settings: Settings) -> dict[Provider, Builder]:
+    return {
+        "anthropic": lambda _c: _build_anthropic(settings),
+        "openai": lambda _c: _build_openai(settings),
+        "foundry": lambda _c: _build_foundry(settings),
+        "ollama": lambda _c: _build_ollama(settings),
+        "llamacpp": lambda _c: _build_llamacpp(settings),
+    }
+
+
+def _on_event(settings: Settings) -> Callable[[str, Provider], None]:
+    """Log each decision as Limen always has, with its own fields."""
+
+    def emit(event: str, provider: Provider) -> None:
+        if event == "llm.resolver.sdk_missing":
+            log.warning(event, provider=provider, note="agents group")
+        elif event == "llm.resolver.fallback":
+            log.info(event, provider=provider, base_url=settings.llm.llamacpp_base_url)
+        else:
+            log.info(event, provider=provider)
+
+    return emit
+
+
 def resolve_llm_factory(settings: Settings | None = None) -> LlmClientFactory:
-    """Return the appropriate factory according to the precedence above."""
+    """Return the appropriate factory according to the precedence above.
+
+    Autodetect: a cloud key selects its provider only if the SDK is actually
+    installed. Otherwise it falls through: in production the image ships
+    without the `agents` group and the local engine (httpx-only, no SDK) is
+    the intended one, so a leaked ANTHROPIC_API_KEY must not crash the
+    non-authoritative LLM path. An explicit provider is honoured whatever the
+    SDK probe says; a missing SDK surfaces later, at client creation.
+    """
     s = settings or get_settings()
-    explicit = s.llm.provider
-
-    if explicit is not None:
-        log.info("llm.resolver.explicit", provider=explicit.value)
-        if explicit is LLMProvider.ANTHROPIC:
-            if not _has_anthropic(s):
-                raise LlmFactoryError("LLM__PROVIDER=anthropic but ANTHROPIC_API_KEY is unset")
-            return _build_anthropic(s)
-        if explicit is LLMProvider.OPENAI:
-            if not _has_openai(s):
-                raise LlmFactoryError("LLM__PROVIDER=openai but OPENAI_API_KEY is unset")
-            return _build_openai(s)
-        if explicit is LLMProvider.FOUNDRY:
-            if not _has_foundry(s):
-                raise LlmFactoryError(
-                    "LLM__PROVIDER=foundry but no Foundry endpoint+key pair is set"
-                )
-            return _build_foundry(s)
-        if explicit is LLMProvider.OLLAMA:
-            return _build_ollama(s)
-        # explicit llama.cpp or anything else
-        return _build_llamacpp(s)
-
-    # Autodetect: a cloud key selects its provider only if the SDK is actually
-    # installed. Otherwise fall through — in production the image ships without
-    # the `agents` group and Ollama (httpx-only, no SDK) is the intended engine,
-    # so a leaked ANTHROPIC_API_KEY must not crash the non-authoritative LLM path.
-    if _has_anthropic(s):
-        if _sdk_available("anthropic"):
-            log.info("llm.resolver.autodetect", provider="anthropic")
-            return _build_anthropic(s)
-        log.warning("llm.resolver.sdk_missing", provider="anthropic", note="agents group")
-    if _has_openai(s):
-        if _sdk_available("openai"):
-            log.info("llm.resolver.autodetect", provider="openai")
-            return _build_openai(s)
-        log.warning("llm.resolver.sdk_missing", provider="openai", note="agents group")
-    if _has_foundry(s):
-        log.info("llm.resolver.autodetect", provider="foundry")
-        return _build_foundry(s)
-
-    log.info("llm.resolver.fallback", provider="llamacpp", base_url=s.llm.llamacpp_base_url)
-    return _build_llamacpp(s)
+    try:
+        return resolve(
+            _config(s),
+            builders=_builders(s),
+            # Late-bound, so a test that patches ``_sdk_available`` is heard.
+            sdk_available=lambda module: _sdk_available(module),
+            on_event=_on_event(s),
+        )
+    except MissingCredentialsError as exc:
+        raise LlmFactoryError(_MISSING[exc.provider]) from None
