@@ -1,15 +1,15 @@
-"""Convert ``training_samples`` rows into the (X, y, group) arrays.
+"""Lo schema delle feature per pericolo, e i campioni nella sua matrice.
 
-Heavy deps (numpy + pandas) are imported lazily so plain code paths
-can ``import limen.ml.dataset`` without the `ml` group installed.
+Lo schema e la regola dei non misurati sono di Limen; la matrice, il suo
+SHA-256 e la potatura delle colineari vengono da `limen_ml.matrix`.
 """
 
 from __future__ import annotations
 
-import hashlib
 import math
-from dataclasses import dataclass
-from typing import Any
+
+from limen_ml import matrix as _matrix
+from limen_ml.matrix import TrainingMatrix, matrix_sha, prune_collinear
 
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.data.repos.training_samples_repo import TrainingSample
@@ -139,132 +139,22 @@ def valore_assente(name: str) -> float:
     return math.nan if name in NON_MISURATA_SE_ASSENTE else 0.0
 
 
-@dataclass(frozen=True, slots=True)
-class TrainingMatrix:
-    """X, y, groups (spatial block) + the ordered feature schema."""
-
-    feature_names: tuple[str, ...]
-    X: Any  # np.ndarray
-    y: Any  # np.ndarray
-    groups: tuple[str, ...]
-
-
-def _flatten(features: dict[str, Any]) -> dict[str, float]:
-    """Appiattisce il vettore, ignorando ciò che non è un numero.
-
-    Un `None` non entra: lo riempie `to_matrix` con `valore_assente`.
-
-    Il dizionario delle feature porta anche gli **input grezzi** che servono a
-    rigiocare il motore V1 sullo stesso campione — `landuse_code` è una
-    stringa CLC. Sono provenienza, non colonne: senza questo filtro un
-    `float("312")` andrebbe a buon fine e infilerebbe un codice di uso del
-    suolo nella matrice come se fosse una grandezza continua.
-    """
-    flat: dict[str, float] = {}
-    for top, child in features.items():
-        if not isinstance(child, dict):
-            continue
-        for k, v in child.items():
-            if isinstance(v, bool) or not isinstance(v, (int, float)):
-                continue
-            flat[f"{top}.{k}"] = float(v)
-    return flat
-
-
 def to_matrix(
     samples: list[TrainingSample], *, hazard: HazardType = DEFAULT_HAZARD
 ) -> TrainingMatrix:
-    """Stack samples into the ordered matrix of the hazard's schema."""
-    import numpy as np
+    """La matrice ordinata dello schema del pericolo: ``limen_ml.matrix.to_matrix``.
 
-    names = features_for(hazard)
-    rows: list[list[float]] = []
-    labels: list[int] = []
-    groups: list[str] = []
-    for s in samples:
-        flat = _flatten(s.features)
-        rows.append([flat.get(name, valore_assente(name)) for name in names])
-        labels.append(int(s.label))
-        groups.append(s.split_block)
-    matrix_x = np.array(rows, dtype=float)
-    labels_y = np.array(labels, dtype=int)
-    return TrainingMatrix(
-        feature_names=names,
-        X=matrix_x,
-        y=labels_y,
-        groups=tuple(groups),
-    )
-
-
-def matrix_sha(matrix: TrainingMatrix) -> str:
-    """SHA-256 della matrice, per la riproducibilità richiesta dalla #68.
-
-    Sui valori **arrotondati a nove decimali** e non sui byte grezzi: BLAS
-    somma in ordine dipendente dal numero di thread, e una differenza
-    nell'ultimo bit di mantissa cambierebbe l'hash senza che il dataset sia
-    cambiato — un controllo che dà falsi allarmi non lo guarda più nessuno.
-    Nove decimali stanno molto sotto la precisione di qualunque feature qui e
-    molto sopra il rumore di somma.
-
-    Include nomi, etichette e blocchi: due matrici con gli stessi numeri ma
-    colonne diverse, o la stessa X con uno split diverso, non sono lo stesso
-    dataset.
+    Una feature che il campione non porta prende `valore_assente`; ciò che non
+    è un numero (un `None`, il codice CLC `landuse_code`, che è provenienza e
+    non una colonna) resta fuori dalla matrice.
     """
-    import numpy as np
-
-    digest = hashlib.sha256()
-    digest.update("|".join(matrix.feature_names).encode("utf-8"))
-    digest.update(b"\x00")
-    rounded = np.round(np.asarray(matrix.X, dtype=float), 9)
-    digest.update(np.ascontiguousarray(rounded).tobytes())
-    digest.update(np.ascontiguousarray(np.asarray(matrix.y, dtype=np.int64)).tobytes())
-    digest.update("|".join(matrix.groups).encode("utf-8"))
-    return digest.hexdigest()
+    return _matrix.to_matrix(samples, features_for(hazard), missing=valore_assente)
 
 
-def prune_collinear(
-    matrix: TrainingMatrix, *, threshold: float
-) -> tuple[TrainingMatrix, list[tuple[str, str, float]]]:
-    """Drop features whose |Pearson r| with an earlier feature exceeds
-    ``threshold``. Canonical order is the priority: the first feature of
-    a collinear pair survives. GBMs tolerate collinearity numerically,
-    but it splits SHAP credit across twins and muddies the breakdown.
-
-    Returns the pruned matrix + the dropped pairs ``(kept, dropped, r)``.
-    """
-    import numpy as np
-
-    x = np.asarray(matrix.X, dtype=float)
-    names = list(matrix.feature_names)
-    # Zero-variance columns produce NaN correlations — treat as 0. Mascherata:
-    # la correlazione di una colonna con dei non misurati (#698) si calcola
-    # sulle righe dove entrambe sono misurate, invece di uscire NaN e quindi 0.
-    with np.errstate(invalid="ignore", divide="ignore"):
-        corr = np.ma.corrcoef(np.ma.masked_invalid(x), rowvar=False).filled(np.nan)
-    corr = np.nan_to_num(corr, nan=0.0)
-
-    dropped: list[tuple[str, str, float]] = []
-    keep: list[int] = []
-    for j in range(len(names)):
-        twin = next(
-            (i for i in keep if abs(corr[i, j]) > threshold),
-            None,
-        )
-        if twin is None:
-            keep.append(j)
-        else:
-            dropped.append((names[twin], names[j], float(corr[twin, j])))
-    if not dropped:
-        return matrix, []
-    return (
-        TrainingMatrix(
-            feature_names=tuple(names[j] for j in keep),
-            X=x[:, keep],
-            y=matrix.y,
-            groups=matrix.groups,
-        ),
-        dropped,
-    )
-
-
-__all__ = ["CANONICAL_FEATURES", "TrainingMatrix", "prune_collinear", "to_matrix"]
+__all__ = [
+    "CANONICAL_FEATURES",
+    "TrainingMatrix",
+    "matrix_sha",
+    "prune_collinear",
+    "to_matrix",
+]

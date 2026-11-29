@@ -222,12 +222,13 @@ def test_il_boosting_distingue_non_misurato_da_fermo() -> None:
 def test_la_logistica_di_confronto_accetta_i_non_misurati() -> None:
     np = pytest.importorskip("numpy")
     pytest.importorskip("sklearn")
+    # I candidati del confronto sono `limen_ml.train.algorithm_candidates`.
     try:
-        from limen.ml.train import _algorithm_candidates
+        from limen_ml.train import algorithm_candidates
     except OSError:
         pytest.skip("lightgbm non caricabile")
     try:
-        candidati = _algorithm_candidates(0, {0: 1.0, 1: 1.0})
+        candidati = algorithm_candidates(np.array([0, 1]), seed=0)
     except (ImportError, OSError):
         pytest.skip("lightgbm non caricabile")
 

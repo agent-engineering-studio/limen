@@ -2474,6 +2474,7 @@ dependencies = [
     { name = "ingv-shakemap" },
     { name = "ispra-idrogeo" },
     { name = "limen-core", extra = ["evidence"] },
+    { name = "limen-ml" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-instrumentation-asyncpg" },
@@ -2515,6 +2516,7 @@ dev = [
     { name = "types-reportlab" },
 ]
 dl = [
+    { name = "limen-ml", extra = ["dl"] },
     { name = "onnx" },
     { name = "torch" },
 ]
@@ -2526,6 +2528,7 @@ mcp = [
 ]
 ml = [
     { name = "lightgbm" },
+    { name = "limen-ml", extra = ["serve", "train"] },
     { name = "mlflow" },
     { name = "numpy" },
     { name = "onnxruntime" },
@@ -2574,6 +2577,7 @@ requires-dist = [
     { name = "ingv-shakemap", specifier = "~=0.5.0" },
     { name = "ispra-idrogeo", specifier = "~=0.17.0" },
     { name = "limen-core", extras = ["evidence"], specifier = "~=0.7.0" },
+    { name = "limen-ml", specifier = "~=0.1.1" },
     { name = "opentelemetry-api", specifier = ">=1.27" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.27" },
     { name = "opentelemetry-instrumentation-asyncpg", specifier = ">=0.48b0" },
@@ -2613,6 +2617,7 @@ dev = [
     { name = "types-reportlab", specifier = ">=5.0.0.20261006" },
 ]
 dl = [
+    { name = "limen-ml", extras = ["dl"], specifier = "~=0.1.1" },
     { name = "onnx", specifier = ">=1.17" },
     { name = "torch", specifier = ">=2.4" },
 ]
@@ -2620,6 +2625,7 @@ docs = [{ name = "zensical", specifier = ">=0.1.0" }]
 mcp = [{ name = "fastmcp", specifier = ">=0.4" }]
 ml = [
     { name = "lightgbm", specifier = ">=4.5" },
+    { name = "limen-ml", extras = ["train", "serve"], specifier = "~=0.1.1" },
     { name = "mlflow", specifier = ">=2.16" },
     { name = "numpy", specifier = ">=2.1" },
     { name = "onnxruntime", specifier = ">=1.20" },
@@ -2661,6 +2667,34 @@ evidence = [
     { name = "httpx" },
     { name = "ingv-shakemap" },
     { name = "ispra-idrogeo" },
+]
+
+[[package]]
+name = "limen-ml"
+version = "0.1.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "limen-core" },
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/82/c4/319033f3a66914018b858df36987664e2783d125fcaefe011a2ded566a69/limen_ml-0.1.1.tar.gz", hash = "sha256:6379c4ea2ab26266b5d5568b01311c8795bbcc4e1109d54ed90b072c5a137c2e", size = 19591, upload-time = "2026-11-29T09:57:28.617Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/df/9c/0d47faa4875370c10889b43f0fca7bb72c01e1bc4ca8b0ca1ded564b739a/limen_ml-0.1.1-py3-none-any.whl", hash = "sha256:ffbb12374a5775da0eed589489ac855c29285d8b5f849b76eb349cb83ed8087a", size = 21583, upload-time = "2026-11-29T09:57:27.613Z" },
+]
+
+[package.optional-dependencies]
+dl = [
+    { name = "onnx" },
+    { name = "torch" },
+]
+serve = [
+    { name = "onnxruntime" },
+]
+train = [
+    { name = "lightgbm" },
+    { name = "optuna" },
+    { name = "scikit-learn" },
+    { name = "shap" },
 ]
 
 [[package]]
