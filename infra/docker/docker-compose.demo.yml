@@ -182,11 +182,10 @@ services:
       IOT__CITTADINI__REGISTRAZIONE__MAX_TOTALI_ORA: ${IOT__CITTADINI__REGISTRAZIONE__MAX_TOTALI_ORA:-20}
       API__PORT: "8080"
       LOG_JSON: "true"
-      # Optional LLM credentials. The provider is pinned below
-      # (LLM__PROVIDER), so setting a key here is not enough on its own —
-      # switch LLM__PROVIDER too, and only with the `agents` group installed.
-      # ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
-      # OPENAI_API_KEY:    ${OPENAI_API_KEY}
+      # Optional LLM credentials: see the LLM backend note below. A key set
+      # here selects that provider (ANTHROPIC_API_KEY is passed further down,
+      # with the other secrets).
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # V2.x — KG advisory grounding. OFF by default. The sidecar is NOT a
       # service of this compose (see the note where it used to be, further
       # down): it runs from its own repo. Default points at its kg-api on the
@@ -216,19 +215,14 @@ services:
       #   host Ollama:  LLM__PROVIDER=ollama + LLM__OLLAMA_BASE_URL=...:11434
       #   Ollama Cloud: LLM__PROVIDER=ollama + https://ollama.com + API key
       #   Claude:       ANTHROPIC_API_KEY (or LLM__PROVIDER=anthropic)
-      # The provider is PINNED here rather than autodetected: the image ships
-      # the anthropic SDK (`agents` group) for the faithfulness reviewer, and
-      # the ANTHROPIC_API_KEY it needs must not turn every role into Claude.
-      #
-      # Default is `llamacpp` — the LiteLLM gateway. It used to be `ollama`,
-      # from when a host Ollama on :11434 was the only local engine; that pin
-      # now contradicts both the code's documented fallback order and the
-      # actual host, where nothing listens on 11434. Both defaults fail the
-      # same way when their engine is absent (connection refused → the
-      # non-authoritative LLM path degrades to the deterministic text, which
-      # is the invariant), so the tie-breaker is which one is right when the
-      # engine IS present.
-      LLM__PROVIDER: ${LLM__PROVIDER:-llamacpp}
+      # The provider follows the keys, as in the code: ANTHROPIC_API_KEY →
+      # Claude, else OPENAI_API_KEY → OpenAI, else FOUNDRY_* → Foundry, else
+      # the inference server at LLM__LLAMACPP_BASE_URL (a gateway on the host
+      # or on another machine). The image ships both cloud SDKs
+      # (limen-agents[providers]), so a key is all it takes. A key selects that
+      # provider for EVERY role, the faithfulness reviewer's ANTHROPIC_API_KEY
+      # included. LLM__PROVIDER still forces a choice when set (e.g. `ollama`).
+      LLM__PROVIDER: ${LLM__PROVIDER:-}
       # Host-Ollama URL differs host vs container, so use an API_-prefixed
       # override (defaults to host.docker.internal). Ollama Cloud / Anthropic
       # need no such split — the key/base are identical everywhere.
