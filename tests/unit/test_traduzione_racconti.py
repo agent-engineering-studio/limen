@@ -61,7 +61,7 @@ class _Client:
 
 async def test_una_traduzione_fedele_si_accetta_con_le_anomalie() -> None:
     client = _Client(_risposta(_EN, ["2 isolated cells"]))
-    out = await TraduttoreRacconti(client).traduci(_IT, ["2 celle isolate"])  # type: ignore[arg-type]  # finto con la sola chat
+    out = await TraduttoreRacconti(client).translate(_IT, ["2 celle isolate"])  # type: ignore[arg-type]  # finto con la sola chat
     assert out is not None
     assert out.testo == _EN
     assert out.anomalies == ["2 isolated cells"]
@@ -70,11 +70,11 @@ async def test_una_traduzione_fedele_si_accetta_con_le_anomalie() -> None:
 async def test_numeri_diversi_json_rotto_o_modello_giu_danno_none() -> None:
     sbagliata = _risposta(_EN.replace("0.45", "0.5"), [])
     for risposta in (sbagliata, "non è json", RuntimeError("gateway giù")):
-        out = await TraduttoreRacconti(_Client(risposta)).traduci(_IT, [])  # type: ignore[arg-type]  # finto
+        out = await TraduttoreRacconti(_Client(risposta)).translate(_IT, [])  # type: ignore[arg-type]  # finto
         assert out is None
     # Anomalie perse per strada: la traduzione non è completa.
     persa = _risposta(_EN, [])
-    assert await TraduttoreRacconti(_Client(persa)).traduci(_IT, ["2 celle"]) is None  # type: ignore[arg-type]  # finto
+    assert await TraduttoreRacconti(_Client(persa)).translate(_IT, ["2 celle"]) is None  # type: ignore[arg-type]  # finto
 
 
 def test_il_testo_deterministico_ha_la_sua_versione_inglese() -> None:
@@ -85,7 +85,7 @@ def test_il_testo_deterministico_ha_la_sua_versione_inglese() -> None:
         "dominant_level": "High",
     }
     for hazard in HazardType:
-        en = deterministic_briefing(**comune, hazard=hazard, lingua="en")
+        en = deterministic_briefing(**comune, hazard=hazard, language="en")
         it = deterministic_briefing(**comune, hazard=hazard)
         assert en != it
         assert "without the narrative model" in en

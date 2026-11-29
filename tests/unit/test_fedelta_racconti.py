@@ -2,21 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from decimal import Decimal
-from types import SimpleNamespace
 from typing import Any, cast
 
-import httpx
 import pytest
-from pydantic import SecretStr
 
 from limen.agents.chat_agents.briefing_eval import allowed_numbers_from_text
 from limen.agents.chat_agents.fedelta import (
     Giudizio,
     Revisione,
-    RevisoreFedelta,
     controllo_numeri,
 )
 from limen.api.jobs import fedelta_racconti as fr
@@ -54,125 +49,6 @@ def test_le_citazioni_non_contano() -> None:
     assert controllo_numeri(testo, INGRESSO).unknown_numbers == []
 
 
-def _risposta(custom_id: str, testo: str | None, *, stop: str = "end_turn") -> Any:
-    content = [SimpleNamespace(type="thinking", thinking="")]
-    if testo is not None:
-        content.append(SimpleNamespace(type="text", text=testo))
-    usage = SimpleNamespace(input_tokens=1500, output_tokens=300)
-    message = SimpleNamespace(content=content, stop_reason=stop, usage=usage)
-    return SimpleNamespace(
-        custom_id=custom_id, result=SimpleNamespace(type="succeeded", message=message)
-    )
-
-
-class _Batches:
-    """Il pezzo di `client.messages.batches` che il revisore usa."""
-
-    def __init__(self, risultati: list[Any], *, giri: int = 0, errore: Exception | None = None):
-        self.risultati = risultati
-        self.giri = giri
-        self.errore = errore
-        self.richieste: list[Any] = []
-        self.annullato = False
-
-    def _batch(self) -> SimpleNamespace:
-        return SimpleNamespace(
-            id="b1", processing_status="ended" if self.giri <= 0 else "in_progress"
-        )
-
-    async def create(self, *, requests: list[Any]) -> SimpleNamespace:
-        if self.errore is not None:
-            raise self.errore
-        self.richieste = requests
-        return self._batch()
-
-    async def retrieve(self, _id: str) -> SimpleNamespace:
-        self.giri -= 1
-        return self._batch()
-
-    async def cancel(self, _id: str) -> None:
-        self.annullato = True
-
-    async def results(self, _id: str) -> AsyncIterator[Any]:
-        async def _gen() -> AsyncIterator[Any]:
-            for r in self.risultati:
-                yield r
-
-        return _gen()
-
-
-def _revisore(batches: _Batches, *, attesa_s: float = 60.0) -> RevisoreFedelta:
-    r = RevisoreFedelta(
-        api_key=SecretStr("sk-test"), model="claude-sonnet-5-5", attesa_massima_s=attesa_s
-    )
-    r._intervallo_s = 0.0
-    r._client = cast(Any, SimpleNamespace(messages=SimpleNamespace(batches=batches)))
-    return r
-
-
-async def test_il_revisore_legge_il_suo_json_nell_ordine_giusto() -> None:
-    # I risultati di un batch arrivano in qualunque ordine: contano i custom_id.
-    batches = _Batches(
-        [
-            _risposta("s1", '{"fedele": true, "problemi": []}'),
-            _risposta("s0", '{"fedele": false, "problemi": ["la pioggia"]}'),
-        ],
-        giri=2,
-    )
-    r = await _revisore(batches).giudica([("t0", INGRESSO), ("t1", INGRESSO)])
-    g = r.giudizi
-    assert (r.batch_id, r.input_tokens, r.output_tokens) == ("b1", 3000, 600)
-    assert g[0] is not None and g[0].fedele is False and g[0].problemi == ["la pioggia"]
-    assert g[1] is not None and g[1].fedele is True
-    params = batches.richieste[0]["params"]
-    assert params["model"] == "claude-sonnet-5-5"
-    assert params["output_config"]["format"]["type"] == "json_schema"
-    assert "temperature" not in params
-
-
-async def test_il_revisore_dice_quanto_ha_consumato(capsys: Any) -> None:
-    batches = _Batches(
-        [
-            _risposta("s0", '{"fedele": true, "problemi": []}'),
-            _risposta("s1", '{"fedele": true, "problemi": []}'),
-            SimpleNamespace(custom_id="s2", result=SimpleNamespace(type="errored")),
-        ]
-    )
-    await _revisore(batches).giudica([("a", INGRESSO), ("b", INGRESSO), ("c", INGRESSO)])
-    riga = next(r for r in capsys.readouterr().out.splitlines() if "fedelta.usage" in r)
-    assert "input_tokens=3000" in riga and "output_tokens=600" in riga and "richieste=3" in riga
-
-
-@pytest.mark.parametrize(
-    "risultato",
-    [
-        _risposta("s0", "non è json"),
-        _risposta("s0", '{"fedele": true, "problemi": ["1", "2", "3", "4", "5", "6"]}'),
-        _risposta("s0", None, stop="refusal"),
-        _risposta("s0", '{"fedele": tr', stop="max_tokens"),
-        SimpleNamespace(custom_id="s0", result=SimpleNamespace(type="errored")),
-    ],
-)
-async def test_un_revisore_che_non_risponde_non_assolve(risultato: Any) -> None:
-    assert (await _revisore(_Batches([risultato])).giudica([("t", INGRESSO)])).giudizi == [None]
-
-
-async def test_un_batch_che_non_parte_non_assolve() -> None:
-    import anthropic
-
-    errore = anthropic.APIConnectionError(request=httpx.Request("POST", "https://x"))
-    batches = _Batches([], errore=errore)
-    r = await _revisore(batches).giudica([("a", INGRESSO), ("b", INGRESSO)])
-    assert r == Revisione([None, None])
-
-
-async def test_un_batch_che_non_finisce_si_annulla() -> None:
-    batches = _Batches([_risposta("s0", '{"fedele": true, "problemi": []}')], giri=10**6)
-    r = await _revisore(batches, attesa_s=0.0).giudica([("t", INGRESSO)])
-    assert r == Revisione([None], "b1")
-    assert batches.annullato
-
-
 def test_il_verdetto() -> None:
     assert fr.verdetto(numeri_sconosciuti=["57"], giudizio={"fedele": True}) is False
     assert fr.verdetto(numeri_sconosciuti=[], giudizio=None) is None
@@ -207,7 +83,7 @@ def _revisore_fisso(risposta: str) -> type:
         def __init__(self, **_kw: Any) -> None:
             pass
 
-        async def giudica(self, coppie: list[tuple[str, str]]) -> Revisione:
+        async def review(self, coppie: list[tuple[str, str]]) -> Revisione:
             g = Giudizio.model_validate_json(risposta)
             return Revisione([g for _ in coppie], "b1", 1_000_000, 100_000)
 

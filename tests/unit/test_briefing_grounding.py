@@ -102,7 +102,8 @@ def _senza_fonte_iffi(monkeypatch: pytest.MonkeyPatch) -> None:
     """Questi test guardano le citazioni del KG: la riga IFFI (#671) ha i suoi."""
     import limen.agents.chat_agents.briefing as modulo
 
-    monkeypatch.setattr(modulo, "affidabilita_regione", lambda _a: None)
+    # Nessuna regione dal seme: niente affidabilità IFFI, niente riga «Fonti» sua.
+    monkeypatch.setattr(modulo, "_cod_reg", lambda _aoi: None)
 
 
 # ---------------------------------------------------------------------------

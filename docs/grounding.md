@@ -143,4 +143,5 @@ docker compose -f infra/docker/docker-compose.demo.yml \
 The sidecar's actual image is owned by the
 `agent-engineering-studio/knowledge-graph` repo — pin a tagged
 version in production. Limen's runtime contract is the narrow
-schema in `src/limen/knowledge/schema.py`.
+schema in `limen_agents.grounding.schema` (limen-agents, re-exported as
+`limen.knowledge.schema`).

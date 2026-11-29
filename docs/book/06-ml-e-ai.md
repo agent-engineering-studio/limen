@@ -547,8 +547,8 @@ riserva.*
       testi stanno in `spiegazioni_regione` (migrazione 064), una riga per
       regione e pericolo, con `ripiego = true` quando sono il testo
       deterministico: la mappa allora non li attribuisce all'AI.
-    - Prompt: `src/limen/agents/chat_agents/prompts/<agente>.<pericolo>.it.md`;
-      `has_narrative(hazard)` in `prompts_registry.py` decide se un pericolo
+    - Prompt: `<agente>.<pericolo>.it.md` in limen-agents
+      (`limen_agents/chat/prompts/`); `has_narrative(hazard)` decide se un pericolo
       ha il racconto. L'elenco chiuso delle cause è l'enum `driver` dello
       schema JSON del RiskAnalyst.
     - Il calcolo orario (`profile="hourly"`) non contiene nodi LLM: misura

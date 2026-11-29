@@ -1,16 +1,14 @@
-"""LLM-backed ChatAgents for the Limen workflow.
+"""Gli agenti che raccontano, da limen-agents (:mod:`limen_agents.chat`).
 
-Two agents:
+* :class:`RiskAnalystAgent` — un :class:`RiskAnalysis` JSON tipato che
+  riassume il breakdown numerico del motore;
+* :class:`BriefingAgent` — il racconto in italiano, con le citazioni del KG
+  e i numeri controllati.
 
-* :class:`RiskAnalystAgent` — produces a strictly-typed
-  :class:`RiskAnalysis` JSON object that summarises the engine's
-  numeric breakdown.
-* :class:`BriefingAgent` — produces a 220-400 word Italian briefing
-  paragraph.
-
-Both agents are **non-authoritative**: they only reformulate the
-deterministic engine's output. Tests assert that they never alter
-``score`` or ``breakdown``.
+Entrambi **non autorevoli**: riformulano soltanto l'uscita del motore
+deterministico, e i test verificano che non cambino mai ``score`` né
+``breakdown``. I moduli di questo pacchetto tengono i nomi con cui Limen li
+importa; la logica e i prompt sono della libreria.
 """
 
 from limen.agents.chat_agents.briefing import BriefingAgent

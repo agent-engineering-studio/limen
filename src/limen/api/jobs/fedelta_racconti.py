@@ -75,9 +75,9 @@ async def controlla_fedelta(settings: Settings) -> dict[str, Any]:
     revisore = RevisoreFedelta(
         api_key=chiave,
         model=modello,
-        attesa_massima_s=llm.fedelta_attesa_massima_minuti * 60,
+        max_wait_s=llm.fedelta_attesa_massima_minuti * 60,
     )
-    revisione = await revisore.giudica([(s.testo, s.ingresso) for s in campione])
+    revisione = await revisore.review([(s.testo, s.ingresso) for s in campione])
     costo = Decimal(0)
     if revisione.batch_id is not None:
         costo = await budget.registra(
@@ -89,7 +89,7 @@ async def controlla_fedelta(settings: Settings) -> dict[str, Any]:
             batch=True,
         )
     esiti: dict[str, int] = {"fedeli": 0, "infedeli": 0, "senza_giudizio": 0}
-    for s, giudizio in zip(campione, revisione.giudizi, strict=True):
+    for s, giudizio in zip(campione, revisione.verdicts, strict=True):
         async with tracked(JOB_FEDELTA_RACCONTI, scope=s.aoi_id) as metrics:
             metrics["hazard"] = s.hazard.value
             numeri = controllo_numeri(s.testo, s.ingresso)

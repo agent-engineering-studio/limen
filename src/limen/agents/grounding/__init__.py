@@ -1,18 +1,15 @@
-"""KG grounding client + briefing integration (V2.x).
+"""KG grounding del briefing (V2.x), da limen-agents (:mod:`limen_agents.grounding`).
 
-Public surface:
+Superficie pubblica:
 
-* :class:`KgClient` — thin async client around the sidecar's
-  ``POST /query`` endpoint. Short timeout, graceful degradation.
-* :class:`GroundingService` — adds an ``app_cache``-backed (region,
-  mechanism) layer so identical queries within the TTL don't hit the
-  sidecar twice.
-* :func:`format_citations` — renders a :class:`GroundingResult` into
-  a Markdown citation block to splice into the briefing.
+* :class:`KgClient` — il client del sidecar (``POST /query``) dalle
+  impostazioni di Limen, sul client HTTP condiviso;
+* :class:`GroundingService` — lo stesso con la cache ``app_cache`` per
+  (regione, meccanismo);
+* :func:`format_citations` — il blocco «Fonti» da accodare al briefing.
 
-The whole module is **advisory only**: every entry point returns an
-empty result on any failure and the BriefingAgent treats an empty
-result as "no citations" without altering numeric breakdown.
+Solo consultivo: ogni errore dà un risultato vuoto, e un risultato vuoto è
+«nessuna citazione», senza toccare i numeri.
 """
 
 from limen.agents.grounding.format import format_citations

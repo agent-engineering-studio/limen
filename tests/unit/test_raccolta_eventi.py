@@ -12,8 +12,6 @@ import pytest
 from limen.agents.chat_agents.estrattore_eventi import (
     EstrattoreEventi,
     EventoEstratto,
-    _eventi,
-    _testo,
 )
 from limen.api.jobs.raccolta_eventi import conferme, quando, raccogli, slug
 from limen.config.settings import LLMSettings, Settings
@@ -221,53 +219,6 @@ def test_esito_come_il_paragrafo_5_della_skill() -> None:
     assert esito(sweep | {"previsione_valutata": False})[0] == "contemporanea"
 
 
-def _risposta(raw: str, stop: str = "end_turn") -> SimpleNamespace:
-    msg = SimpleNamespace(stop_reason=stop, content=[SimpleNamespace(type="text", text=raw)])
-    return SimpleNamespace(
-        custom_id="landslide", result=SimpleNamespace(type="succeeded", message=msg)
-    )
-
-
-def test_un_titolo_inventato_non_e_una_fonte() -> None:
-    raw = (
-        '{"eventi": ['
-        '{"giorno": "2026-10-28", "parte": "ignota", "luogo": "A", "comuni": ["A"],'
-        ' "regione": "Lazio", "titoli": [0, 7]},'
-        '{"giorno": "2026-10-28", "parte": "ignota", "luogo": "B", "comuni": ["B"],'
-        ' "regione": "Lazio", "titoli": [9]}]}'
-    )
-    eventi = _eventi(_testo(_risposta(raw)), n_titoli=3)  # type: ignore[arg-type]
-    assert eventi is not None
-    assert [(e.luogo, e.titoli) for e in eventi] == [("A", [0])]
-    assert _testo(_risposta(raw, stop="max_tokens")) is None  # type: ignore[arg-type]
-
-
-def test_l_innesco_viene_dai_titoli_o_resta_ignoto() -> None:
-    from limen.agents.chat_agents.estrattore_eventi import _SCHEMA
-
-    def raw(extra: str) -> str:
-        return (
-            '{"eventi": [{"giorno": "2026-10-28", "parte": "ignota", "luogo": "A",'
-            f' "comuni": ["A"], "regione": "Lazio", "titoli": [0]{extra}}}]}}'
-        )
-
-    detto = _eventi(raw(', "innesco": "pioggia"'), n_titoli=1)
-    assert detto is not None and detto[0].innesco == "pioggia"
-    # Una risposta di prima della colonna non dice l'innesco: resta ignoto.
-    taciuto = _eventi(raw(""), n_titoli=1)
-    assert taciuto is not None and taciuto[0].innesco == "ignoto"
-    assert _eventi(raw(', "innesco": "vento"'), n_titoli=1) is None
-    evento = _SCHEMA["properties"]["eventi"]["items"]
-    assert evento["properties"]["innesco"]["enum"] == [
-        "pioggia",
-        "sisma",
-        "lavori",
-        "altro",
-        "ignoto",
-    ]
-    assert "innesco" in evento["required"]
-
-
 async def test_l_innesco_arriva_al_candidato(monkeypatch: pytest.MonkeyPatch) -> None:
     from limen.api.jobs import raccolta_eventi as job
     from limen.data.repos.candidati_eventi_repo import Candidato, Salvato
@@ -318,21 +269,6 @@ async def test_senza_modello_o_chiave_la_raccolta_non_parte(
     assert (await raccogli(impostazioni()))["status"] == "skipped"
     senza_chiave = await raccogli(impostazioni(models={"eventi": "claude-sonnet-5-5"}))
     assert senza_chiave["reason"] == "ANTHROPIC_API_KEY assente"
-
-
-async def test_la_conferma_tiene_solo_i_titoli_esistenti_e_senza_risposta_nessuno(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    estrattore = object.__new__(EstrattoreEventi)
-    estrattore._model = "m"  # type: ignore[attr-defined]
-
-    async def esegui(richieste: dict[str, object]) -> dict[str, str]:
-        return {"c0": '{"titoli": [1, 5]}'}
-
-    monkeypatch.setattr(estrattore, "_esegui", esegui)
-    t = Titolo("x", "y", "u", datetime(2026, 10, 28, tzinfo=UTC))
-    casi = [(HazardType.LANDSLIDE, _evento(), [t, t]), (HazardType.LANDSLIDE, _evento(), [t])]
-    assert await estrattore.conferma(casi) == [[1], []]
 
 
 def test_un_buco_del_dato_non_cancella_le_ore_misurate() -> None:
@@ -536,18 +472,6 @@ async def test_un_secondo_incidente_lo_stesso_giorno_ha_il_suo_slug(
     assert scritte == ["2026-10-28-frana-lacedonia-2"]
 
 
-def test_l_elenco_data_i_titoli_in_ora_italiana() -> None:
-    from datetime import UTC, datetime
-
-    from limen.agents.chat_agents.estrattore_eventi import elenco
-    from limen.integrations.notizie.google_news import Titolo
-
-    t = Titolo(
-        "Frana a Lacedonia", "Ottopagine", "https://x/1", datetime(2026, 10, 27, 23, 30, tzinfo=UTC)
-    )
-    assert "2026-10-28" in elenco([t])
-
-
 async def test_se_l_estrazione_finisce_il_tetto_la_conferma_non_parte(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -576,7 +500,7 @@ async def test_se_l_estrazione_finisce_il_tetto_la_conferma_non_parte(
         return {HazardType.LANDSLIDE: [titolo]}
 
     async def estrai(self: Any, titoli: object) -> dict[HazardType, list[EventoEstratto]]:
-        self.consumi.append(Consumo("estrazione", 1000, 100))
+        self.usage.append(Consumo("estrazione", 1000, 100))
         return {HazardType.LANDSLIDE: [_evento()]}
 
     async def conferma(self: Any, casi: list[object]) -> list[list[int]]:
@@ -610,8 +534,8 @@ async def test_se_l_estrazione_finisce_il_tetto_la_conferma_non_parte(
     monkeypatch.setattr(job, "titoli_per_pericolo", titoli_per_pericolo)
     monkeypatch.setattr(job, "cerca_conferme", cerca_conferme)
     monkeypatch.setattr(job, "_registra", registra_evento)
-    monkeypatch.setattr(EstrattoreEventi, "estrai", estrai)
-    monkeypatch.setattr(EstrattoreEventi, "conferma", conferma)
+    monkeypatch.setattr(EstrattoreEventi, "extract", estrai)
+    monkeypatch.setattr(EstrattoreEventi, "confirm", conferma)
     monkeypatch.setattr(job, "connessione_dedicata", _lock(True))
     monkeypatch.setattr(job.candidati_eventi_repo, "in_sospeso", in_sospeso)
 
@@ -628,27 +552,6 @@ def test_l_anticipo_minimo_si_confronta_prima_di_arrotondare() -> None:
     # 5 h 40': arrotondate sarebbero 6, il minimo.
     corsa = {"run_at": (evento - timedelta(hours=5, minutes=40)).isoformat(), "classe": "High"}
     assert esito(_misura(classe_prevista_max="High", corse=[corsa]))[0] != "anticipata"
-
-
-async def test_un_batch_scaduto_e_annullato_conta_i_token_delle_richieste_riuscite() -> None:
-    from pydantic import SecretStr
-
-    from tests.unit.test_fedelta_racconti import _Batches, _risposta
-
-    # Il batch resta in corso oltre l'attesa: si annulla, si aspetta la
-    # chiusura, e la richiesta già riuscita resta pagata e letta.
-    batches = _Batches([_risposta("c0", '{"titoli": [1]}')], giri=1)
-    e = EstrattoreEventi(
-        api_key=SecretStr("sk-test"),
-        model="claude-sonnet-5-5",
-        attesa_massima_s=0.0,
-        intervallo_s=0.0,
-    )
-    e._client = cast(Any, SimpleNamespace(messages=SimpleNamespace(batches=batches)))
-    testi = await e._esegui({"c0": cast(Any, {})})
-    assert batches.annullato
-    assert testi == {"c0": '{"titoli": [1]}'}
-    assert [(c.batch_id, c.input_tokens) for c in e.consumi] == [("b1", 1500)]
 
 
 def test_le_regioni_ammesse_sono_le_aoi_regionali() -> None:
@@ -801,8 +704,8 @@ async def test_un_evento_che_va_in_timeout_non_ferma_gli_altri(
     monkeypatch.setattr(job, "titoli_per_pericolo", titoli_per_pericolo)
     monkeypatch.setattr(job, "cerca_conferme", cerca_conferme)
     monkeypatch.setattr(job, "_registra", registra_evento)
-    monkeypatch.setattr(EstrattoreEventi, "estrai", estrai)
-    monkeypatch.setattr(EstrattoreEventi, "conferma", conferma)
+    monkeypatch.setattr(EstrattoreEventi, "extract", estrai)
+    monkeypatch.setattr(EstrattoreEventi, "confirm", conferma)
     monkeypatch.setattr(job, "connessione_dedicata", _lock(True))
     monkeypatch.setattr(job.candidati_eventi_repo, "in_sospeso", in_sospeso)
 
