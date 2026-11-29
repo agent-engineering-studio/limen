@@ -2299,9 +2299,9 @@ requires-dist = [
     { name = "imageserver-export", specifier = "~=0.3.0" },
     { name = "ingv-shakemap", specifier = "~=0.5.0" },
     { name = "ispra-idrogeo", specifier = "~=0.17.0" },
-    { name = "limen-agents", extras = ["providers", "chat"], specifier = "~=0.4.0" },
-    { name = "limen-core", extras = ["evidence"], specifier = "~=0.9.0" },
-    { name = "limen-ml", specifier = "~=0.1.4" },
+    { name = "limen-agents", extras = ["providers", "chat"], specifier = "~=0.5.0" },
+    { name = "limen-core", extras = ["evidence"], specifier = "~=0.10.0" },
+    { name = "limen-ml", specifier = "~=0.1.5" },
     { name = "opentelemetry-api", specifier = ">=1.27" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.27" },
     { name = "opentelemetry-instrumentation-asyncpg", specifier = ">=0.48b0" },
@@ -2328,7 +2328,7 @@ copernicus = [
     { name = "netcdf4", specifier = ">=1.7" },
 ]
 dev = [
-    { name = "limen-agents", extras = ["providers", "chat"], specifier = "~=0.4.0" },
+    { name = "limen-agents", extras = ["providers", "chat"], specifier = "~=0.5.0" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "pre-commit", specifier = ">=4.0" },
     { name = "pytest", specifier = ">=8.3" },
@@ -2340,15 +2340,15 @@ dev = [
     { name = "types-reportlab", specifier = ">=5.0.0.20261006" },
 ]
 dl = [
-    { name = "limen-ml", extras = ["dl"], specifier = "~=0.1.4" },
+    { name = "limen-ml", extras = ["dl"], specifier = "~=0.1.5" },
     { name = "onnx", specifier = ">=1.17" },
     { name = "torch", specifier = ">=2.4" },
 ]
 docs = [{ name = "zensical", specifier = ">=0.1.0" }]
-mcp = [{ name = "limen-agents", extras = ["mcp"], specifier = "~=0.4.0" }]
+mcp = [{ name = "limen-agents", extras = ["mcp"], specifier = "~=0.5.0" }]
 ml = [
     { name = "lightgbm", specifier = ">=4.5" },
-    { name = "limen-ml", extras = ["train", "serve"], specifier = "~=0.1.4" },
+    { name = "limen-ml", extras = ["train", "serve"], specifier = "~=0.1.5" },
     { name = "mlflow", specifier = ">=2.16" },
     { name = "numpy", specifier = ">=2.1" },
     { name = "onnxruntime", specifier = ">=1.20" },
@@ -2369,15 +2369,15 @@ storage = [{ name = "boto3", specifier = ">=1.35" }]
 
 [[package]]
 name = "limen-agents"
-version = "0.4.0"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
     { name = "limen-core" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/12/04/2ade1bd21610e9a7673be4b51559e7cf23090409d3847a3ba1662a62d929/limen_agents-0.4.0.tar.gz", hash = "sha256:b47ce94491bc6d6575602a67d03d3d5ba4443f57b977038693fedae750f91c0e", size = 71901, upload-time = "2026-11-29T21:30:11.448Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/dd/90/ac7174be5bc990506bf4d5a775f9d2c5b93b832e7b704c92750e7e767c3c/limen_agents-0.5.0.tar.gz", hash = "sha256:8a4deb95feef0834e2216934aadfac0cfa0a1063da36bab512ae64e32427d8d3", size = 75282, upload-time = "2026-11-29T22:32:52.608Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/45/7a/97e8b17d7a92aeda0cbdc1c7ae6aac735d396cf0be10a8973cf63ff2e0d8/limen_agents-0.4.0-py3-none-any.whl", hash = "sha256:161139fb6d0528a227287b844866f202bf47eaf7d87e438b735b2ac7f1e6d48b", size = 88029, upload-time = "2026-11-29T21:30:10.165Z" },
+    { url = "https://files.pythonhosted.org/packages/42/4f/5183279229f885273e09b79e2b8bab177bbe9e2dd1fd71520d0deb4fa8de/limen_agents-0.5.0-py3-none-any.whl", hash = "sha256:dc706cc43005e3e8e3c780dacfcdd1b14283ebb315008e5b09a625e7f3d217d0", size = 90806, upload-time = "2026-11-29T22:32:51.276Z" },
 ]
 
 [package.optional-dependencies]
@@ -2396,7 +2396,7 @@ providers = [
 
 [[package]]
 name = "limen-core"
-version = "0.9.0"
+version = "0.10.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fwi-chain" },
@@ -2404,9 +2404,9 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rainfall-thresholds" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6a/bd/3b0fb34d03863b9cf997eecd193f19db53c12dba63c0944b49e927967e6d/limen_core-0.9.0.tar.gz", hash = "sha256:68ef6b3a93f91cf21975eb894f60d0fba63cf75d20776bb6dc9085552b722b46", size = 108090, upload-time = "2026-11-29T21:15:56.787Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ed/5b/eb31abf2f1b76d1381a450a77cf150f8f949ab3c7d6093464874a945ba85/limen_core-0.10.0.tar.gz", hash = "sha256:09ed5f49472040c4d6d817901d1ed1e5e4cebff6d00f08da1ee138a2ccc37370", size = 113670, upload-time = "2026-11-29T22:26:23.281Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/74/d1/ecb1a40bb5bd6e973e2c8ef04fa4b4611f2e33136c42ee206c88e6a9994b/limen_core-0.9.0-py3-none-any.whl", hash = "sha256:15aa6b0a3f4a6eab3590ffc42e3f9e6dea27076801478f182cc1263d57c06045", size = 121777, upload-time = "2026-11-29T21:15:55.279Z" },
+    { url = "https://files.pythonhosted.org/packages/cf/ad/eb873a71fe646445909cc5310a29d3e421e2358ab56f7b080fdfb0f0e5cf/limen_core-0.10.0-py3-none-any.whl", hash = "sha256:41d09a6b5b52ccd1fa1ca995e59702c5e29d52a2fd2c228c84cd634a93d56ae4", size = 127329, upload-time = "2026-11-29T22:26:22.205Z" },
 ]
 
 [package.optional-dependencies]
@@ -2414,7 +2414,7 @@ evidence = [
     { name = "copernicus-ems", extra = ["geo"] },
     { name = "dpc-radar", extra = ["facts"] },
     { name = "effis-client" },
-    { name = "egms-client", extra = ["raster"] },
+    { name = "egms-client", extra = ["raster", "tables"] },
     { name = "firms-client" },
     { name = "glofas-ewds" },
     { name = "httpx" },
@@ -2427,15 +2427,15 @@ idrogeo = [
 
 [[package]]
 name = "limen-ml"
-version = "0.1.4"
+version = "0.1.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "limen-core" },
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ed/8b/7f6d5831dd519fd14d850d028ceaf33e33b4090a08d8c470bd9d1977e035/limen_ml-0.1.4.tar.gz", hash = "sha256:28a5907e6840e3881adf5b86d7aec50e2a22c8290ee53966c46981b70f86c521", size = 19764, upload-time = "2026-11-29T21:32:03.559Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6f/d7/a1990885531ea46ca507b9be49a968adfbd816f23a9d9497c803d1ca033a/limen_ml-0.1.5.tar.gz", hash = "sha256:d356dd71db7c9ce0a5b391fad8a832e9c834df8642bf50e34a3eccc14b4d7e06", size = 19763, upload-time = "2026-11-29T22:29:06.727Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4d/fd/4010971221c9bc703d2dc852859914380ff98c6fcadd6fcbfd9ee31cf23a/limen_ml-0.1.4-py3-none-any.whl", hash = "sha256:3a7fb92cc95f76f982b5abf2f6fb356804e18f176c9a86c580dea85143a4a2ac", size = 21716, upload-time = "2026-11-29T21:32:02.538Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/24/ce422266a62355d06b7fd69748b69a7993b3b3563399508ba27a02ea4fd3/limen_ml-0.1.5-py3-none-any.whl", hash = "sha256:4534b51351a071ae1bc62b3b3aff049227441d2265196ebcb581799bdbbff087", size = 21715, upload-time = "2026-11-29T22:29:05.788Z" },
 ]
 
 [package.optional-dependencies]
