@@ -24,10 +24,11 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Literal
 
+from limen_core.evidence import Cell, Clients, Evidence, gather, plan
+
 from limen.agents.chat_agents.briefing import BriefingAgent
 from limen.agents.chat_agents.prompts_registry import has_narrative
 from limen.agents.chat_agents.risk_analyst import RiskAnalystAgent, numeri_non_fondati
-from limen.agents.domande_fonti import modelli_per, prepara_domande
 from limen.agents.executors import (
     AlertDispatchExecutor,
     AreaResolverExecutor,
@@ -44,12 +45,11 @@ from limen.agents.executors import (
     ShadowChallengerExecutor,
     StaticFactorsExecutor,
 )
-from limen.agents.fonti_mcp import Evidenza, Fonti, fonti_da_settings
 from limen.agents.grounding.service import GroundingService
 from limen.agents.llm_factory.base import LlmClientFactory
 from limen.agents.workflow_runtime.builder import Workflow, WorkflowBuilder
 from limen.agents.workflow_runtime.executor import Executor, handler
-from limen.config.settings import ScoringMode, Settings, get_settings
+from limen.config.settings import EvidenzeSettings, ScoringMode, Settings, get_settings
 from limen.core.logging import get_logger
 from limen.core.models.context import MonitoringContext
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
@@ -137,27 +137,44 @@ class RiskAnalystNode(Executor):
         llm_factory: LlmClientFactory,
         *,
         min_level: str = "None",
-        fonti: Callable[[], Fonti | None] | None = None,
-        domande: Mapping[str, list[dict[str, object]]] | None = None,
+        evidenze: EvidenzeSettings | None = None,
+        clients: Callable[[], Clients] | None = None,
     ) -> None:
         super().__init__(name="RiskAnalyst")
         self._agent = RiskAnalystAgent(llm_factory.create("RiskAnalyst"))
         self._min_level = min_level
-        # Le fonti MCP delle librerie (#781): una istanza per esecuzione, così
-        # il tetto di tempo vale per l'esecuzione e non per il processo.
-        self._fonti = fonti
-        self._domande = dict(domande or {})
+        # Le evidenze delle librerie (#781), lette da limen-core con le loro
+        # funzioni Python; ``clients`` solo per i test.
+        self._evidenze_conf = evidenze
+        self._clients = clients
 
-    async def _evidenze(self, ctx: MonitoringContext) -> list[Evidenza]:
-        fonti = self._fonti() if self._fonti is not None else None
-        if fonti is None:
+    async def _evidenze(self, ctx: MonitoringContext) -> list[Evidence]:
+        conf = self._evidenze_conf
+        if conf is None or not conf.enabled or ctx.assessment is None:
             return []
-        domande = prepara_domande(modelli_per(ctx.hazard_type.value, self._domande), ctx)
-        evidenze = await fonti.raccogli(domande)
+        celle = [
+            Cell(c.cell_id, *ctx.cell_centroids[c.cell_id])
+            for c in ctx.assessment.top_cells
+            if c.cell_id in ctx.cell_centroids
+        ]
+        hazard = ctx.hazard_type.value
+        asks = plan(
+            hazard,
+            celle,
+            at=ctx.valuation_time,
+            bbox=ctx.bbox,
+            steps=conf.piano.get(hazard),
+        )
+        evidenze = await gather(
+            asks,
+            clients=self._clients() if self._clients is not None else None,
+            timeout_s=conf.timeout_s,
+            budget_s=conf.budget_s,
+        )
         log.info(
             "workflow.risk_analyst.evidenze",
             aoi_id=ctx.aoi_id,
-            domande=len(domande),
+            letture=len(asks),
             evidenze=len(evidenze),
         )
         return evidenze
@@ -192,10 +209,10 @@ class RiskAnalystNode(Executor):
             return ctx.with_update(assessment=updated)
         # Quali fonti l'analista ha letto, senza le risposte: la traccia.
         lette = [
-            {"fonte": e.fonte, "strumento": e.strumento, "argomenti": dict(e.argomenti)}
+            {"fonte": e.source, "lettura": e.reading, "argomenti": dict(e.arguments)}
             for e in evidenze
         ]
-        return ctx.with_update(assessment=updated, notes={**ctx.notes, "evidenze_mcp": lette})
+        return ctx.with_update(assessment=updated, notes={**ctx.notes, "evidenze": lette})
 
 
 class BriefingNode(Executor):
@@ -375,8 +392,7 @@ def build_hazard_workflow(
             RiskAnalystNode(
                 deps.llm_factory,
                 min_level=settings.llm.briefing_min_level,
-                fonti=lambda: fonti_da_settings(settings),
-                domande=settings.fonti_mcp.domande,
+                evidenze=settings.evidenze,
             )
         ).add(
             BriefingNode(

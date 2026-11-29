@@ -47,19 +47,19 @@ dependencies = [
     "aiosmtplib>=3.0",
     "cbor2>=6.1",
     "pmtiles>=3.4",
-    "fwi-chain~=1.4.0",
-    "effis-client[raster]~=0.3.0",
-    "rainfall-thresholds~=0.5.0",
-    "egms-client[raster,tables]~=0.11.0",
-    "firms-client~=0.10.0",
-    "copernicus-ems[cdse]~=0.12.0",
-    "ispra-idrogeo~=0.16.0",
-    "imageserver-export~=0.2.0",
-    "ingv-shakemap~=0.4.0",
-    "dpc-radar[bulletins,nowcast,storms]~=0.6.0",
-    "glofas-ewds~=0.4.0",
+    "fwi-chain~=2.0",
+    "effis-client[raster]~=0.4.0",
+    "rainfall-thresholds~=0.6.0",
+    "egms-client[raster,tables]~=0.12.0",
+    "firms-client~=0.12.0",
+    "copernicus-ems[cdse]~=0.13.0",
+    "ispra-idrogeo~=0.17.0",
+    "imageserver-export~=0.3.0",
+    "ingv-shakemap~=0.5.0",
+    "dpc-radar[bulletins,nowcast,storms]~=0.7.0",
+    "glofas-ewds~=0.5.0",
     # I motori di punteggio e le unioni fra fonti.
-    "limen-core~=0.6.0",
+    "limen-core[evidence]~=0.7.0",
     "regional-raingauges~=0.1.0",
     "cell-terrain~=0.1.0",
 ]
@@ -81,8 +81,6 @@ dev = [
     "pre-commit>=4.0",
     "testcontainers>=4.15",
     "respx>=0.21",
-    # The MCP client of the agents (#781), exercised in tests in-process.
-    "mcp>=2.3",
     # LLM SDKs needed only to exercise the concrete LlmClientFactory
     # construction paths in tests. Runtime deployment installs them
     # via the optional `storage`/`agents` route per provider.
@@ -100,9 +98,6 @@ mcp = [
     # FastMCP — required to actually run Limen's own MCP server
     # (`limen.mcp.server`); without it the server logs and stays off.
     "fastmcp>=0.4",
-    # The official MCP SDK: the client the agents use to read the companion
-    # libraries' MCP servers (#781).
-    "mcp>=2.3",
 ]
 ml = [
     "lightgbm>=4.5",
@@ -128,7 +123,7 @@ report = [
     "jinja2>=3.1",
     "reportlab>=5.0.1",
     # Il resoconto radar di un evento nelle verifiche (#643): mappa e grafico orario.
-    "dpc-radar[report]~=0.6.0",
+    "dpc-radar[report]~=0.7.0",
 ]
 # Il libro (`docs/book/`, `zensical.toml`): `uv run --group docs zensical serve`.
 docs = [

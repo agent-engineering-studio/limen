@@ -17,7 +17,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from limen.config.percorsi import radice_dati
@@ -1159,38 +1159,28 @@ class GeoServerSourceSettings(BaseSettings):
         return db.connection_string, self.schema_name or "sorgenti"
 
 
-class FonteMcpSettings(BaseModel):
-    """Il server MCP di una libreria compagna: ``url`` (HTTP) o ``comando`` (stdio)."""
+class EvidenzeSettings(BaseSettings):
+    """Le evidenze delle librerie per l'analista del rischio (#781).
 
-    model_config = ConfigDict(extra="forbid")
+    Le legge :mod:`limen_core.evidence` con le funzioni Python delle librerie:
+    pioggia radar, frane vicine, terremoti, pericolo incendi, fuochi FIRMS
+    sulle celle in testa. Spento di default: l'analista lavora solo sulla
+    valutazione del motore.
 
-    url: str | None = None
-    comando: list[str] = Field(default_factory=list)
-    attribuzione: str = ""
-
-
-class FontiMcpSettings(BaseSettings):
-    """I server MCP delle librerie letti dagli agenti (#781).
-
-    Spento di default: con ``enabled=false`` o senza server, gli agenti
-    lavorano come prima, solo sulla valutazione del motore. Un server per
-    libreria, per nome, in JSON nell'ambiente::
-
-        FONTI_MCP__ENABLED=true
-        FONTI_MCP__SERVERS='{"dpc_radar": {"url": "http://127.0.0.1:8101/mcp"}}'
+        EVIDENZE__ENABLED=true
+        EVIDENZE__PIANO='{"flood": [["radar_rain", 2, {"hours": 6}]]}'
     """
 
     model_config = SettingsConfigDict(extra="ignore")
 
     enabled: bool = False
-    servers: dict[str, FonteMcpSettings] = Field(default_factory=dict)
-    #: Il tempo massimo di una chiamata.
+    #: Il tempo massimo di una lettura.
     timeout_s: float = Field(default=20.0, gt=0)
-    #: Il tempo massimo di tutte le chiamate di un'esecuzione.
+    #: Il tempo massimo di tutte le letture di un'esecuzione.
     budget_s: float = Field(default=60.0, gt=0)
-    #: Le domande per pericolo (``landslide``, ``flood``, ``wildfire``); un
-    #: pericolo assente usa le predefinite di :mod:`limen.agents.domande_fonti`.
-    domande: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
+    #: Le letture per pericolo, ``[lettura, celle, parametri]``; un pericolo
+    #: assente usa ``limen_core.evidence.DEFAULT_PLAN``.
+    piano: dict[str, list[tuple[str, int, dict[str, Any]]]] = Field(default_factory=dict)
 
 
 class KgSettings(BaseSettings):
@@ -1507,7 +1497,7 @@ class Settings(BaseSettings):
     monitoring: MonitoringSettings = Field(default_factory=MonitoringSettings)
     openmeteo: OpenMeteoSettings = Field(default_factory=OpenMeteoSettings)
     kg: KgSettings = Field(default_factory=KgSettings)
-    fonti_mcp: FontiMcpSettings = Field(default_factory=FontiMcpSettings)
+    evidenze: EvidenzeSettings = Field(default_factory=EvidenzeSettings)
     geoserver_source: GeoServerSourceSettings = Field(default_factory=GeoServerSourceSettings)
     pubblico: PubblicoSettings = Field(default_factory=PubblicoSettings)
     mcp: McpSettings = Field(default_factory=McpSettings)

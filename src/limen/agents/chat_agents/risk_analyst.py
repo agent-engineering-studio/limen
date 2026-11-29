@@ -3,8 +3,8 @@
 Behaviour:
 
 1. Render the engine's :class:`AggregateAssessment` into a compact user
-   message, followed by the evidence read from the libraries' MCP servers
-   (:mod:`limen.agents.fonti_mcp`, #781) when there is any.
+   message, followed by the evidence the libraries give on the top cells
+   (:mod:`limen_core.evidence`, #781) when there is any.
 2. Call the underlying :class:`ChatClient` with ``response_format="json_object"``.
 3. Validate the response against :class:`RiskAnalysis`.
 4. On invalid JSON, send the parser error back to the model with a
@@ -22,11 +22,11 @@ from functools import cache
 from importlib import resources
 from typing import Literal
 
+from limen_core.evidence import Evidence, render
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from limen.agents.chat_agents.briefing_eval import allowed_numbers_from_text, evaluate_briefing
 from limen.agents.chat_agents.prompts_registry import PROMPT_PACKAGE, prompt_file
-from limen.agents.fonti_mcp import Evidenza, rendi_evidenze
 from limen.agents.llm_factory.base import ChatClient, ChatMessage
 from limen.core.logging import get_logger
 from limen.core.models.context import AggregateAssessment, CellRiskRecord
@@ -116,16 +116,16 @@ def _neutral_fallback(reason: str, hazard: HazardType = DEFAULT_HAZARD) -> RiskA
     )
 
 
-def ingresso(assessment: AggregateAssessment, evidenze: Sequence[Evidenza] = ()) -> str:
+def ingresso(assessment: AggregateAssessment, evidenze: Sequence[Evidence] = ()) -> str:
     """Il messaggio che l'analista riceve: il riassunto e, se ci sono, le evidenze."""
     testo = _summarise_for_prompt(assessment)
-    if blocco := rendi_evidenze(evidenze):
+    if blocco := render(evidenze):
         testo += "\n\n" + blocco
     return testo
 
 
 def numeri_non_fondati(
-    analysis: RiskAnalysis, assessment: AggregateAssessment, evidenze: Sequence[Evidenza] = ()
+    analysis: RiskAnalysis, assessment: AggregateAssessment, evidenze: Sequence[Evidence] = ()
 ) -> list[str]:
     """I numeri delle anomalie che non stanno nel messaggio ricevuto (#781).
 
@@ -151,7 +151,7 @@ class RiskAnalystAgent:
         self._client = client
 
     async def analyse(
-        self, assessment: AggregateAssessment, evidenze: Sequence[Evidenza] = ()
+        self, assessment: AggregateAssessment, evidenze: Sequence[Evidence] = ()
     ) -> RiskAnalysis:
         hazard = assessment.hazard_type
         user_msg = ingresso(assessment, evidenze)

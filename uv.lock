@@ -915,14 +915,14 @@ wheels = [
 
 [[package]]
 name = "copernicus-ems"
-version = "0.12.0"
+version = "0.13.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fd/ec/ca7c8a291c5546ca232bcce92fd597bce830c06aa7352deea3b75bec4291/copernicus_ems-0.12.0.tar.gz", hash = "sha256:444439de30a31fe4f6851abb087a2db0117bb87f195a2c8d3b17e4012b894e8e", size = 119075, upload-time = "2026-11-28T15:23:23.941Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/84/e6/f45d222ca6b1d5768cab0e157963e917646983b97fc85d75b4b9f526a9bb/copernicus_ems-0.13.0.tar.gz", hash = "sha256:8a0eb89897b80e101a29b5d3b55add24e1fbf74dace8d11aaa4a50f52fa7489b", size = 117509, upload-time = "2026-11-29T09:13:06.672Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/19/52/301b9d4f3ca3e9585a1d147e589528d9376cc7b56e91d3eac9920959d330/copernicus_ems-0.12.0-py3-none-any.whl", hash = "sha256:7c6b81bf9dacbfbebd172b7ef99ad858776928b12bee87bed12f04dd14ce991d", size = 121873, upload-time = "2026-11-28T15:23:22.531Z" },
+    { url = "https://files.pythonhosted.org/packages/94/75/251eacf7084bd7b4ef7834ac435b5e6dcc412bd0fd36a13f4bdc964342a5/copernicus_ems-0.13.0-py3-none-any.whl", hash = "sha256:e95687b2b9636fc0cc351930c5e9ab7e29a98141e16ae47146aacf28a88c504f", size = 120625, upload-time = "2026-11-29T09:13:05.252Z" },
 ]
 
 [package.optional-dependencies]
@@ -1233,20 +1233,24 @@ wheels = [
 
 [[package]]
 name = "dpc-radar"
-version = "0.6.0"
+version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
     { name = "numpy" },
     { name = "rasterio" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b4/61/4a2f5c1ae48053f7e334d831569097a55ddfdecff1711d05d7bde775b732/dpc_radar-0.6.0.tar.gz", hash = "sha256:c25dd9a35c55a75117e9a58ad7f845dd7982956e42047b8ffad8195d6466c4db", size = 2562219, upload-time = "2026-11-28T14:23:17.944Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/74/d7/3c8b62bfe030f370462ba2430c3733a57a7017837c6895c2c9a4fa004ef6/dpc_radar-0.7.0.tar.gz", hash = "sha256:e16ed3d63e1b988614a4a7ad77c35db656f95d15090934d3a220c399ecdf85a1", size = 2559786, upload-time = "2026-11-29T09:12:26.422Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ff/e2/f6b9076aa8e459a0376127efd1542f71fdee50a2e817a73481d2c8e327df/dpc_radar-0.6.0-py3-none-any.whl", hash = "sha256:ec628fe21d4acc5ae1b35a93d6ff7f15633b12729f3ba2ed2368cceda96c0917", size = 2543007, upload-time = "2026-11-28T14:23:16.197Z" },
+    { url = "https://files.pythonhosted.org/packages/cc/00/7f74f64652ca1cf0504d872ee8c9dfc5cec67364adf1d21c81074c4bb9b8/dpc_radar-0.7.0-py3-none-any.whl", hash = "sha256:7d9fcbb9ea24203a7627acb37d234cbb8bd917a91df1c1840ff73e6e1c724b54", size = 2540037, upload-time = "2026-11-29T09:12:24.627Z" },
 ]
 
 [package.optional-dependencies]
 bulletins = [
+    { name = "shapely" },
+]
+facts = [
+    { name = "scipy" },
     { name = "shapely" },
 ]
 nowcast = [
@@ -1277,14 +1281,14 @@ wheels = [
 
 [[package]]
 name = "effis-client"
-version = "0.3.0"
+version = "0.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/38/9f/d84f2e9212b642aca1710769d538d68ec2a1eea9471fb105a11f3c71d7b9/effis_client-0.3.0.tar.gz", hash = "sha256:a978a72a830b5010eff2266c3073e8e59a7da990eed192a317b38e8426d02664", size = 60253, upload-time = "2026-11-28T15:34:30.605Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5c/bf/5a97df3a5a053ef470892b65f99ce78367f142adf54425b424864b078ae5/effis_client-0.4.0.tar.gz", hash = "sha256:db779a3eb4f48fc7372efc7b87d5e3af3d22901b65f3c80b1a70831e02237faf", size = 59313, upload-time = "2026-11-29T09:12:36.97Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/04/79/dc0685fbfd6016e0d4faf6d4710cf99594b23ba40273f909dbd675e69f4d/effis_client-0.3.0-py3-none-any.whl", hash = "sha256:e756fba21e0961c7f884bafe226a9ef011f8bf66add89f4173c24b8cf7053403", size = 51630, upload-time = "2026-11-28T15:34:29.36Z" },
+    { url = "https://files.pythonhosted.org/packages/62/a1/3e4690b041721ac0ba38746d6274b097c710ebe321b9589deeadf1ccd220/effis_client-0.4.0-py3-none-any.whl", hash = "sha256:dff4432077224934e9f2bf5803113c6bcaef0c496a4aa1a6f048270a1ff5c674", size = 49822, upload-time = "2026-11-29T09:12:35.7Z" },
 ]
 
 [package.optional-dependencies]
@@ -1295,15 +1299,15 @@ raster = [
 
 [[package]]
 name = "egms-client"
-version = "0.11.0"
+version = "0.12.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography" },
     { name = "httpx" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/93/74/0efd9a73076230cc5fac8a91263ef83914f087313fb5f16cf573fa32ec83/egms_client-0.11.0.tar.gz", hash = "sha256:9576357a01c9be89c81d07288f0c88bd74d94969e96f9f8da8a16f9b2e034d49", size = 113321, upload-time = "2026-11-28T15:24:32.372Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/69/d1/359ec7a1739208cf2640b7e2db44577a3ec6efee9854f31b401655b7f079/egms_client-0.12.0.tar.gz", hash = "sha256:f7cbe986cd0024b8bee8d3afa4c47e67e37a137a9ac7489f1ff03a531075f02c", size = 116158, upload-time = "2026-11-29T09:13:23.369Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/16/5a/9ece485e55727d85cd5c03b7abcd0af703a526b07e842d8df831d8216abd/egms_client-0.11.0-py3-none-any.whl", hash = "sha256:a6d5dee67f0ed72b2fcb8218484a5c8c8164cafc1cfea218d6bbe29e063e9c4c", size = 103518, upload-time = "2026-11-28T15:24:31.099Z" },
+    { url = "https://files.pythonhosted.org/packages/71/53/d6e10d65a338d15cff271a37e768f85260bc8a391e05c2b1769029b49b90/egms_client-0.12.0-py3-none-any.whl", hash = "sha256:eb92d648f1356a8919a5a28dadb7fc5e3d079924db07aecdff5994235fb2360e", size = 107049, upload-time = "2026-11-29T09:13:22.077Z" },
 ]
 
 [package.optional-dependencies]
@@ -1440,14 +1444,14 @@ wheels = [
 
 [[package]]
 name = "firms-client"
-version = "0.10.0"
+version = "0.12.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7e/c0/41de0e559d5b12982ce993cf265b7b38360e2ba9c7fea522b42d184ded63/firms_client-0.10.0.tar.gz", hash = "sha256:c6e824a402d09e979c5b7b46dbf9bdeabcf3aaedc4fcb213a111a004192c283f", size = 113487, upload-time = "2026-11-28T14:28:31.832Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f5/ef/b1f4e2cf4e8e3daf7ea25ad044d86c3707673a591787a3f50f597a015d80/firms_client-0.12.0.tar.gz", hash = "sha256:599643c872c542b1d0f475d7ec7a4fe67b9f08659c615cb35204f4bfe4d8613e", size = 120111, upload-time = "2026-11-29T09:40:56.823Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4f/3d/9336192a22333cd0ca7699ff8dd444b05a2cfeef13e08b4f8e523db79b88/firms_client-0.10.0-py3-none-any.whl", hash = "sha256:b211a9b7b32525da60641443d6c29d574214fb390ae74cb94d28b82077ce654d", size = 103422, upload-time = "2026-11-28T14:28:30.57Z" },
+    { url = "https://files.pythonhosted.org/packages/63/24/3b8528c2ea4891c6e093053a3d51c9431e75ac7607941b3901d46cfa8397/firms_client-0.12.0-py3-none-any.whl", hash = "sha256:39c8bbc59cccd7b12fcce6f4233a954d4cc14af1df67f6150cd4b580b8e7edde", size = 110186, upload-time = "2026-11-29T09:40:55.328Z" },
 ]
 
 [[package]]
@@ -1629,11 +1633,11 @@ wheels = [
 
 [[package]]
 name = "fwi-chain"
-version = "1.4.0"
+version = "2.0.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/4e/42/8ffc556e87fac5600424715db3cfa34f59c6774bd3c1883b9e2ff633bdf9/fwi_chain-1.4.0.tar.gz", hash = "sha256:ba6e3f8027a4ac9e60ffc7b0712c4db68cb22cc221cfae3af89bfba85fb20349", size = 38917, upload-time = "2026-11-28T17:42:49.056Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ff/95/f833a6671a59e8c4af0e573232cc68668ba68b334c01d5a6b5ff07211241/fwi_chain-2.0.0.tar.gz", hash = "sha256:5172807c50f04248b9d7330f711559c8bf5b5ca45b7a6b2879a1b8830b5d573f", size = 37923, upload-time = "2026-11-29T09:12:43.856Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d4/85/3c783749524a0ef2efa96ecd819993bdc8a9f6836fe492e6ce578ac398dd/fwi_chain-1.4.0-py3-none-any.whl", hash = "sha256:31a853940fcaec8d9b5fe3823daa9af834f1ba6746a667e4ef56ade10afb47e9", size = 38668, upload-time = "2026-11-28T17:42:48.064Z" },
+    { url = "https://files.pythonhosted.org/packages/02/e4/9ec5b4d09c59e5d2de96e20b5ea5a984d67eced36016e5c85fb814120706/fwi_chain-2.0.0-py3-none-any.whl", hash = "sha256:141d099fe958a0d76147c83f6bd2e4c57e64d0500fd5946d9eda935478b27ae2", size = 36972, upload-time = "2026-11-29T09:12:42.702Z" },
 ]
 
 [[package]]
@@ -1692,14 +1696,14 @@ wheels = [
 
 [[package]]
 name = "glofas-ewds"
-version = "0.4.0"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/23/86/c6c394273575b4444f4c783d077fcf6459fee54ad07c6441ad17e40a9691/glofas_ewds-0.4.0.tar.gz", hash = "sha256:1ebdafce7747d8279a6a777dad5217667648f2e38271eae1c4be23c2aee71f3f", size = 69657, upload-time = "2026-11-28T17:40:56.196Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/18/a9/676095ace1b6517cb407703a61c6d1ceb6f1a4abca27a3d7b3f197bdeb98/glofas_ewds-0.5.0.tar.gz", hash = "sha256:b6e80330f3e8ee056f594bdae40ba03f5557fc543e1f0c8a4e67a942d17b1d8d", size = 68329, upload-time = "2026-11-29T09:12:18.253Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f8/92/3388c14b205eddc11b1dc9b817eeb1a97511fe0bfb4f3bd9edf25a082909/glofas_ewds-0.4.0-py3-none-any.whl", hash = "sha256:da1714861302970f14bd4f6a9cbe8229d14755059b7c1d282318a26a98ce4ea2", size = 69224, upload-time = "2026-11-28T17:40:54.899Z" },
+    { url = "https://files.pythonhosted.org/packages/e2/c6/e0b3b44e826b449173943c0046419354e18a013bf39f83d11493fe74ef00/glofas_ewds-0.5.0-py3-none-any.whl", hash = "sha256:92bea1217046ae4b1d5a92ddaf8aa977ffd4b25837417f8a86bc08285db4698f", size = 67364, upload-time = "2026-11-29T09:12:16.66Z" },
 ]
 
 [[package]]
@@ -1980,16 +1984,16 @@ wheels = [
 
 [[package]]
 name = "imageserver-export"
-version = "0.2.0"
+version = "0.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
     { name = "numpy" },
     { name = "rasterio" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c5/d4/94124a63981aa449cdd1eeb417cb043c4539c6fa0acf0e76f9674acd0dec/imageserver_export-0.2.0.tar.gz", hash = "sha256:6012e6c265eef101036247ad2dbee3dee329372a369ec2f84a9be5fa9b85c281", size = 35966, upload-time = "2026-11-04T10:00:31.958Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5d/2b/a506f7181147c03efebf17498089e6fb213fc2f8bd2689f7037fd4620b12/imageserver_export-0.3.0.tar.gz", hash = "sha256:53e4077f4e6742070b31db693250ba96b95831c8b88e9ac06f0453c9a309912a", size = 35155, upload-time = "2026-11-29T09:13:25.548Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8d/17/9ebd18dc41f28af6cc8dbb83380e9976037d81f0efdd6a27fa7119fcf495/imageserver_export-0.2.0-py3-none-any.whl", hash = "sha256:96008f5b998852b4bd66181a2b873ce91c28985cc209b47567035b2870c24cfd", size = 34064, upload-time = "2026-11-04T10:00:30.428Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/9b/147fc0f63cfe742c7270b4859ba6fe0a9ebe3f13ac2b0c909f2a94335586/imageserver_export-0.3.0-py3-none-any.whl", hash = "sha256:5acbd571b8c4ffe8173d7bc8d912e52efd71c435e46fa89b0cf97f69912e9fc5", size = 33243, upload-time = "2026-11-29T09:13:24.274Z" },
 ]
 
 [[package]]
@@ -2006,15 +2010,15 @@ wheels = [
 
 [[package]]
 name = "ingv-shakemap"
-version = "0.4.0"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/91/7f/9e44b38fad6ead7a95d29ffde3ddb8645f47eec39907d4bb154014b9d97a/ingv_shakemap-0.4.0.tar.gz", hash = "sha256:7a8d7bc930f9eb615da7922dea45c3250e368931edbcbe85ebfe3a067e59cfb1", size = 209461, upload-time = "2026-11-28T15:28:19.391Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f4/12/c766657e0bd1fd5f805da33a7faff61948b0ce5712ebdbd0baf7c8319c45/ingv_shakemap-0.5.0.tar.gz", hash = "sha256:9f64b10eab7e61b3b1abc336be8a7dec941d07ed9fbfd23687563aa857533ca2", size = 208017, upload-time = "2026-11-29T09:12:13.778Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/54/05/ae588e15ffcacc5e8016b2903b302001c7626af073befea8270afa39d3ad/ingv_shakemap-0.4.0-py3-none-any.whl", hash = "sha256:64375ae110e0436e449828edeedd21af7bcf3a1bf9fa3d257ed56bdfb970bdfb", size = 203105, upload-time = "2026-11-28T15:28:17.868Z" },
+    { url = "https://files.pythonhosted.org/packages/d5/1f/16d47f5d3945723084c5b4ff9d91d11d11f474f0dc0776ba6e4ed0d76790/ingv_shakemap-0.5.0-py3-none-any.whl", hash = "sha256:94d8c1790d5ab7f3ee1f950b81d9024abcf6b79698a550f938ea5fe384fb8829", size = 200522, upload-time = "2026-11-29T09:12:12.271Z" },
 ]
 
 [[package]]
@@ -2028,14 +2032,14 @@ wheels = [
 
 [[package]]
 name = "ispra-idrogeo"
-version = "0.16.0"
+version = "0.17.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e4/49/7feab33de7f2b51c6f9b796e39ca3260e68ed097a1233fdb9d42a5c448e5/ispra_idrogeo-0.16.0.tar.gz", hash = "sha256:04b51ffa5ef952e7ef8a2a2d4460f070abc4d5c25279b78894a90d08abc9d1be", size = 291295, upload-time = "2026-11-28T15:44:58.124Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/29/23/a0c80abd020d843c75ff400607a6b853649892f8514b7e822bc5b4072154/ispra_idrogeo-0.17.0.tar.gz", hash = "sha256:54e5ef4203c15a102504aed32c65f1ca39f88c0f38377e95d4a781cce277f0e3", size = 287615, upload-time = "2026-11-29T09:12:17.52Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e2/88/aff56cf8a2e84d99592f461cca15685dccf5ff7481bfd413b5aea4378516/ispra_idrogeo-0.16.0-py3-none-any.whl", hash = "sha256:16323957dffa64313896aace5d51fbede24fcc9db7a2f96362248da8b1ab5310", size = 268280, upload-time = "2026-11-28T15:44:56.599Z" },
+    { url = "https://files.pythonhosted.org/packages/42/4b/1c47cae6dcd12a663f3de271ec2012e43b753b65dc686030c275758cef89/ispra_idrogeo-0.17.0-py3-none-any.whl", hash = "sha256:7a1af15ea7e746c3e77220d3c87b28b0969922245862308e4866d2a88293dfc9", size = 265745, upload-time = "2026-11-29T09:12:16.199Z" },
 ]
 
 [[package]]
@@ -2469,7 +2473,7 @@ dependencies = [
     { name = "imageserver-export" },
     { name = "ingv-shakemap" },
     { name = "ispra-idrogeo" },
-    { name = "limen-core" },
+    { name = "limen-core", extra = ["evidence"] },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-instrumentation-asyncpg" },
@@ -2499,7 +2503,6 @@ copernicus = [
 ]
 dev = [
     { name = "anthropic" },
-    { name = "mcp" },
     { name = "mypy" },
     { name = "openai" },
     { name = "pre-commit" },
@@ -2520,7 +2523,6 @@ docs = [
 ]
 mcp = [
     { name = "fastmcp" },
-    { name = "mcp" },
 ]
 ml = [
     { name = "lightgbm" },
@@ -2556,22 +2558,22 @@ requires-dist = [
     { name = "asyncpg", specifier = ">=0.30,!=0.32.*" },
     { name = "cbor2", specifier = ">=6.1" },
     { name = "cell-terrain", specifier = "~=0.1.0" },
-    { name = "copernicus-ems", extras = ["cdse"], specifier = "~=0.12.0" },
+    { name = "copernicus-ems", extras = ["cdse"], specifier = "~=0.13.0" },
     { name = "cryptography", specifier = ">=43" },
-    { name = "dpc-radar", extras = ["bulletins", "nowcast", "storms"], specifier = "~=0.6.0" },
-    { name = "effis-client", extras = ["raster"], specifier = "~=0.3.0" },
-    { name = "egms-client", extras = ["raster", "tables"], specifier = "~=0.11.0" },
+    { name = "dpc-radar", extras = ["bulletins", "nowcast", "storms"], specifier = "~=0.7.0" },
+    { name = "effis-client", extras = ["raster"], specifier = "~=0.4.0" },
+    { name = "egms-client", extras = ["raster", "tables"], specifier = "~=0.12.0" },
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "firms-client", specifier = "~=0.10.0" },
-    { name = "fwi-chain", specifier = "~=1.4.0" },
+    { name = "firms-client", specifier = "~=0.12.0" },
+    { name = "fwi-chain", specifier = "~=2.0" },
     { name = "geoalchemy2", specifier = ">=0.15" },
     { name = "geopandas", specifier = ">=1.0" },
-    { name = "glofas-ewds", specifier = "~=0.4.0" },
+    { name = "glofas-ewds", specifier = "~=0.5.0" },
     { name = "httpx", specifier = ">=0.27" },
-    { name = "imageserver-export", specifier = "~=0.2.0" },
-    { name = "ingv-shakemap", specifier = "~=0.4.0" },
-    { name = "ispra-idrogeo", specifier = "~=0.16.0" },
-    { name = "limen-core", specifier = "~=0.6.0" },
+    { name = "imageserver-export", specifier = "~=0.3.0" },
+    { name = "ingv-shakemap", specifier = "~=0.5.0" },
+    { name = "ispra-idrogeo", specifier = "~=0.17.0" },
+    { name = "limen-core", extras = ["evidence"], specifier = "~=0.7.0" },
     { name = "opentelemetry-api", specifier = ">=1.27" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.27" },
     { name = "opentelemetry-instrumentation-asyncpg", specifier = ">=0.48b0" },
@@ -2582,7 +2584,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.9" },
     { name = "pydantic-settings", specifier = ">=2.5" },
     { name = "pyyaml", specifier = ">=6.0" },
-    { name = "rainfall-thresholds", specifier = "~=0.5.0" },
+    { name = "rainfall-thresholds", specifier = "~=0.6.0" },
     { name = "rasterio", specifier = ">=1.3" },
     { name = "regional-raingauges", specifier = "~=0.1.0" },
     { name = "shapely", specifier = ">=2.0" },
@@ -2599,7 +2601,6 @@ copernicus = [
 ]
 dev = [
     { name = "anthropic", specifier = ">=0.40" },
-    { name = "mcp", specifier = ">=2.3" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "openai", specifier = ">=1.55" },
     { name = "pre-commit", specifier = ">=4.0" },
@@ -2616,10 +2617,7 @@ dl = [
     { name = "torch", specifier = ">=2.4" },
 ]
 docs = [{ name = "zensical", specifier = ">=0.1.0" }]
-mcp = [
-    { name = "fastmcp", specifier = ">=0.4" },
-    { name = "mcp", specifier = ">=2.3" },
-]
+mcp = [{ name = "fastmcp", specifier = ">=0.4" }]
 ml = [
     { name = "lightgbm", specifier = ">=4.5" },
     { name = "mlflow", specifier = ">=2.16" },
@@ -2634,7 +2632,7 @@ ml = [
 pluviometri = [{ name = "pyarrow", specifier = ">=21" }]
 radar = [{ name = "numcodecs", specifier = ">=0.13" }]
 report = [
-    { name = "dpc-radar", extras = ["report"], specifier = "~=0.6.0" },
+    { name = "dpc-radar", extras = ["report"], specifier = "~=0.7.0" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "reportlab", specifier = ">=5.0.1" },
 ]
@@ -2642,7 +2640,7 @@ storage = [{ name = "boto3", specifier = ">=1.35" }]
 
 [[package]]
 name = "limen-core"
-version = "0.6.0"
+version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fwi-chain" },
@@ -2650,9 +2648,19 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rainfall-thresholds" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/bd/7a/0c363b591809e03425e5bcce6266509a2d97f03cd044f67f858f8af3fa85/limen_core-0.6.0.tar.gz", hash = "sha256:4a884df435faab5301b7d7b62adcb6caf44420b1fff3f036c55cfb3620db33d7", size = 98113, upload-time = "2026-11-28T20:19:44.957Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/43/cb/d4d9b65009f55d1c1a6242011f8ae55da49135f15b807ed2eedf1b0caa59/limen_core-0.7.0.tar.gz", hash = "sha256:ac1938e9e428479effdc2a1ab2aeb3c93208903f7d40cba4851ad1d3789f32fb", size = 102424, upload-time = "2026-11-29T09:54:01.114Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a5/dd/364506738cdb38703bfb4e59f60bc25c247f81425c17be35652a0a381d95/limen_core-0.6.0-py3-none-any.whl", hash = "sha256:d8d18d0fcbb12507c2dd9ced9bb85462e019c19b45e77285e1eaef12d0ac8971", size = 110564, upload-time = "2026-11-28T20:19:43.666Z" },
+    { url = "https://files.pythonhosted.org/packages/eb/c8/844a3f80416533ad0034f2f182409f91fb7171a90ca93b0fc4b4ef93218d/limen_core-0.7.0-py3-none-any.whl", hash = "sha256:9ea79bbaff1d08d3ca6583946fe56337382823a1c973978ed1aa9b8905563b11", size = 115173, upload-time = "2026-11-29T09:53:59.7Z" },
+]
+
+[package.optional-dependencies]
+evidence = [
+    { name = "dpc-radar", extra = ["facts"] },
+    { name = "effis-client" },
+    { name = "firms-client" },
+    { name = "httpx" },
+    { name = "ingv-shakemap" },
+    { name = "ispra-idrogeo" },
 ]
 
 [[package]]
@@ -4776,11 +4784,11 @@ wheels = [
 
 [[package]]
 name = "rainfall-thresholds"
-version = "0.5.0"
+version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/6e/2c/c65a2c5df7ec7ce3eb223064b93dd9293a212cafe6deacd1e6e9103d4732/rainfall_thresholds-0.5.0.tar.gz", hash = "sha256:c05ddaba42eb9179d558fa545a72cd59ff2449e6683a4004947a340dfce4c3f9", size = 58033, upload-time = "2026-11-28T15:23:20.192Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6d/5d/0323b1fd2ac12f943970e9c55b83f0c4582ff02668a79dcd165d2525cdf5/rainfall_thresholds-0.6.0.tar.gz", hash = "sha256:d00a63a5400635de7d85c8cc2ad6af0fa3388ed9405c2d94736e33aaee99c943", size = 55933, upload-time = "2026-11-29T09:11:57.837Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b0/92/7d14c0a0d6a496cd70bfe13bd136721f78d602efe980312f2df2f9127b65/rainfall_thresholds-0.5.0-py3-none-any.whl", hash = "sha256:839022a8e7a8e0ff433764b791fc6fd8cb18b666db3c83523d77ed593d716966", size = 52829, upload-time = "2026-11-28T15:23:19.068Z" },
+    { url = "https://files.pythonhosted.org/packages/1d/cf/431fafbd91d0716a546ad2a684fd9650bd830c1ad6235238b49ac6d53c90/rainfall_thresholds-0.6.0-py3-none-any.whl", hash = "sha256:d7b97dab1f2281567a07982ed55a32bb07b8a826979b8d981a8f8480f9f8943b", size = 49921, upload-time = "2026-11-29T09:11:56.466Z" },
 ]
 
 [[package]]
