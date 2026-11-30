@@ -14,8 +14,10 @@ from limen.agents.chat_agents.fedelta import (
     Revisione,
     controllo_numeri,
 )
+from limen.agents.llm_factory.resolver import resolve_llm_factory
 from limen.api.jobs import fedelta_racconti as fr
-from limen.config.settings import LLMSettings, Settings
+from limen.config.settings import LLMProvider, LLMSettings, Settings
+from limen.core.llm_resolver import resolve_provider
 from limen.core.models.hazard import HazardType
 from limen.data.repos.spiegazioni_repo import DaGiudicare
 
@@ -75,7 +77,31 @@ async def test_una_variabile_vuota_non_accende_il_revisore() -> None:
 
 async def test_senza_chiave_anthropic_non_gira() -> None:
     out = await fr.controlla_fedelta(_settings(models={"fedelta": "claude-sonnet-5-5"}))
-    assert out["status"] == "skipped" and out["reason"] == "ANTHROPIC_API_KEY assente"
+    assert out["status"] == "skipped" and "ANTHROPIC_API_KEY" in out["reason"]
+
+
+def test_la_chiave_del_revisore_vince_su_quella_generale() -> None:
+    s = _settings(chiave="sk-generale", fedelta_anthropic_api_key="sk-revisore")
+    chiave = fr.chiave_revisore(s)
+    assert chiave is not None and chiave.get_secret_value() == "sk-revisore"
+
+
+def test_senza_chiave_del_revisore_ripiega_su_anthropic_api_key() -> None:
+    # Una variabile vuota (il compose passa `${...:-}`) conta come assente.
+    s = _settings(chiave="sk-generale", fedelta_anthropic_api_key="  ")
+    chiave = fr.chiave_revisore(s)
+    assert chiave is not None and chiave.get_secret_value() == "sk-generale"
+
+
+def test_la_chiave_del_revisore_non_sposta_il_provider() -> None:
+    # Con la sola chiave del revisore gli altri ruoli restano sul motore
+    # locale: il resolver legge ANTHROPIC_API_KEY, non questa.
+    s = _settings(fedelta_anthropic_api_key="sk-revisore")
+    assert resolve_provider(s).provider is LLMProvider.LLAMACPP
+    assert resolve_llm_factory(s).provider == "llamacpp"
+    chiave = fr.chiave_revisore(s)
+    assert chiave is not None and chiave.get_secret_value() == "sk-revisore"
+    assert "sk-revisore" not in repr(s.llm)
 
 
 def _revisore_fisso(risposta: str) -> type:

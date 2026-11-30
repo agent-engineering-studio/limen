@@ -220,8 +220,10 @@ services:
       # the inference server at LLM__LLAMACPP_BASE_URL (a gateway on the host
       # or on another machine). The image ships both cloud SDKs
       # (limen-agents[providers]), so a key is all it takes. A key selects that
-      # provider for EVERY role, the faithfulness reviewer's ANTHROPIC_API_KEY
-      # included. LLM__PROVIDER still forces a choice when set (e.g. `ollama`).
+      # provider for EVERY role. To give Claude to the faithfulness reviewer
+      # only, set LLM__FEDELTA_ANTHROPIC_API_KEY instead of ANTHROPIC_API_KEY:
+      # the resolver does not read it, so the other roles stay on the
+      # inference server. LLM__PROVIDER still forces a choice when set.
       LLM__PROVIDER: ${LLM__PROVIDER:-}
       # Host-Ollama URL differs host vs container, so use an API_-prefixed
       # override (defaults to host.docker.internal). Ollama Cloud / Anthropic
@@ -270,9 +272,12 @@ services:
       LLM__MODELS__SCORER: ${LLM__MODELS__SCORER:-fast}
       LLM__MODELS__SUMMARIZER: ${LLM__MODELS__SUMMARIZER:-fast}
       # The evening faithfulness reviewer (docs/inference.md): a Claude id,
-      # sent straight to the Message Batches API with ANTHROPIC_API_KEY, not
-      # through the gateway. Empty = off.
+      # sent straight to the Message Batches API, not through the gateway.
+      # Empty = off. Its key is LLM__FEDELTA_ANTHROPIC_API_KEY, the reviewer's
+      # own (it does not switch the other roles to Claude); empty falls back
+      # to ANTHROPIC_API_KEY.
       LLM__MODELS__FEDELTA: ${LLM__MODELS__FEDELTA:-}
+      LLM__FEDELTA_ANTHROPIC_API_KEY: ${LLM__FEDELTA_ANTHROPIC_API_KEY:-}
       LLM__FEDELTA_CAMPIONE: ${LLM__FEDELTA_CAMPIONE:-4}
       LLM__FEDELTA_ORA_UTC: ${LLM__FEDELTA_ORA_UTC:-21}
       LLM__FEDELTA_ATTESA_MASSIMA_MINUTI: ${LLM__FEDELTA_ATTESA_MASSIMA_MINUTI:-120}

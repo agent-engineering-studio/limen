@@ -1,7 +1,8 @@
 """``limen fedelta-racconti`` — il revisore serale, lanciato a mano.
 
 Lo stesso controllo del job `limen-fedelta-racconti`, con le stesse regole:
-gira solo se `LLM__MODELS__FEDELTA` e `ANTHROPIC_API_KEY` sono dichiarati.
+gira solo se `LLM__MODELS__FEDELTA` e una chiave Anthropic sono dichiarati
+(`LLM__FEDELTA_ANTHROPIC_API_KEY`, o in mancanza `ANTHROPIC_API_KEY`).
 Serve a provarlo senza aspettare lo scheduler.
 """
 

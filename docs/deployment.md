@@ -30,6 +30,7 @@ ripristino dal backup notturno o uno stack nuovo. Dettagli nel README,
 | `LLM__PROVIDER` | Override opzionale: `anthropic` / `openai` / `foundry` / `ollama` / `llamacpp`. |
 | `LLM__LLAMACPP_BASE_URL` | Server llama.cpp/llama-swap self-hosted. Default `http://127.0.0.1:8080`. |
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `FOUNDRY_*` / `AZURE_AI_*` / `ANTHROPIC_FOUNDRY_*` | Credenziali provider. Precedenza del resolver: Anthropic → OpenAI → Foundry → llama.cpp. Impostare `ANTHROPIC_API_KEY` *è* la configurazione che attiva Claude. |
+| `LLM__FEDELTA_ANTHROPIC_API_KEY` | Chiave Anthropic del solo revisore serale (`limen-fedelta-racconti`). Vince su `ANTHROPIC_API_KEY`, che resta il ripiego; il resolver non la legge, quindi gli altri ruoli restano sul motore locale. Vedi [`inference.md`](./inference.md). |
 | `LLM__OLLAMA_BASE_URL` | LLM locale di fallback, default `http://localhost:11434`. |
 | `NOTIFICATIONS__ENABLED_CHANNELS` | Array JSON, es. `["mqtt","email"]`. |
 | `NOTIFICATIONS__TELEGRAM__*` / `__MQTT__*` / `__EMAIL__*` | Configurazione per canale. |
