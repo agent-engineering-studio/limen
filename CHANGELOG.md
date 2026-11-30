@@ -8,6 +8,28 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+* **L'analista del rischio sceglie da sé le letture, dove il fornitore lo
+  permette (#781, fase 2).** Con `EVIDENZE__STRUMENTI=true` (spento di
+  default) `RiskAnalystNode` usa il ciclo a strumenti di limen-agents 0.6: su
+  Anthropic, OpenAI e Foundry (Claude e Azure OpenAI) il modello chiama gli
+  strumenti di sola lettura sulle celle in testa (pioggia radar, frane IFFI,
+  terremoti, portate, attivazioni EMS, movimento del suolo, incendi), entro
+  `EVIDENZE__STRUMENTI_MAX_GIRI` (3), `_MAX_CHIAMATE` (8), `_TIMEOUT_S` (20),
+  `_BUDGET_S` (120) e `_DISTANZA_KM` (50); `_PER_PERICOLO` cambia la tabella
+  degli strumenti. Con llama.cpp, Ollama o lo stub, o se il ciclo fallisce,
+  l'analista torna al piano della fase 1 (`EVIDENZE__ENABLED`), letto solo
+  allora. Il controllo dei numeri non fondati vale anche per quello che gli
+  strumenti hanno letto; `notes["analista"]` e il log
+  `workflow.risk_analyst.percorso` dicono il percorso, perché si è tornati al
+  piano e quante chiamate, senza chiavi né prompt. Il Claude di Foundry di
+  Limen ha ora `chat_with_tools`, con il tetto di spesa mensile. Spento, il
+  nodo è quello di prima.
+* **`limen-ops` porta anche i dati aperti.** Con `MCP__DATI_APERTI=true`
+  (default) il server MCP aggiunge ai 23 `tool_*` i 14 strumenti di sola
+  lettura di limen-agents (`rain_at`, `flood_water`, `flood_activation_summary`,
+  `ground_motion_before`, `evidence`, `check_numbers`, …), e alle sue
+  istruzioni le regole delle fonti. `false` torna ai soli `tool_*`.
+
 * **`dpc-radar` 0.3.0, e lo stato dei radar.** `integrations.dpc.client.get_radar_status(at=None)`
   dice quali radar il visualizzatore del DPC dà per accesi, ora o a un'ora
   delle ultime due settimane; `None` se non si sa. Passa dal client condiviso

@@ -251,6 +251,18 @@ disabled, and the tool answers with an error instead of acting):
 | `tool_build_report(admin_token)` | Builds the static HTML report on demand (idempotent). |
 | `tool_forecast_history(admin_token, aoi_ids?)` | Stores the forecast trend (+24/48/72h) for the UI charts. |
 
+Open-data tools (with `MCP__DATI_APERTI=true`, the default): next to the
+`tool_*` ones the server carries limen-agents' fourteen read-only tools,
+which read the public sources without going through Limen's scores:
+`rain_at`, `storms_now`, `landslides_near`, `earthquakes_near`,
+`fire_danger`, `fires_in_area`, `river_discharge`, `flood_activations`,
+`flood_activation_summary`, `flood_water`, `ground_motion`,
+`ground_motion_before`, `evidence` and `check_numbers`. The server's
+instructions add the rules of each source (null means not measured, no
+reading is an alert, quote the attribution). The keys are the environment's
+(`FIRMS_MAP_KEY`, `EGMS_SERVICE_KEY`): without one, that source answers with
+an error. `MCP__DATI_APERTI=false` leaves the `tool_*` ones only.
+
 Registering in a gateway:
 
 ```
