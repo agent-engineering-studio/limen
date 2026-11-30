@@ -56,6 +56,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+* **Le soglie a carico del backtest vengono da `limen-core` 0.11.** `_soglia_a_carico`
+  e `_soglia_quota` di `cli/backtest.py` chiamano `cutoff_for_share` e
+  `cutoff_at_most` di `limen_core.verification`, con le stesse risposte (le
+  copie di Limen sono congelate e confrontate nei test di limen-core). I numeri
+  pubblicati non cambiano.
+
 * **La scelta del modello linguistico la fa limen-agents 0.3.** `resolve_llm_factory`
   chiede il fornitore a `limen_agents.llm.resolver` (`resolve` con `builders`):
   stesso ordine (`LLM__PROVIDER`, poi Anthropic, OpenAI, Foundry, llama.cpp),

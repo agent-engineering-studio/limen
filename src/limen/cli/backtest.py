@@ -132,7 +132,6 @@ Configuration knobs (env vars, kept off the dispatcher for parity with
 from __future__ import annotations
 
 import asyncio
-import heapq
 import math
 import os
 from array import array
@@ -143,6 +142,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 from zoneinfo import ZoneInfo
 
+from limen_core.verification import cutoff_at_most, cutoff_for_share
 from pydantic import ValidationError
 
 from limen.cli import provenienza
@@ -488,14 +488,11 @@ def _match_truth(
 
 def _soglia_a_carico(valori: list[float], carico: float) -> tuple[float, float]:
     """La soglia che accende la quota ``carico`` di ``valori``, e la quota che
-    accende davvero (a pari merito può superarla; lo zero non si accende)."""
-    ordinati = sorted(valori, reverse=True)
-    k = max(1, round(carico * len(ordinati)))
-    soglia = ordinati[k - 1] if ordinati else 0.0
-    if soglia <= 0.0:
-        soglia = min((x for x in ordinati if x > 0.0), default=math.inf)
-    effettivo = sum(x >= soglia for x in ordinati) / len(ordinati) if ordinati else 0.0
-    return soglia, effettivo
+    accende davvero (a pari merito può superarla; lo zero non si accende).
+
+    È ``limen_core.verification.cutoff_for_share``, con le stesse risposte.
+    """
+    return cutoff_for_share(valori, carico)
 
 
 @dataclass(frozen=True, slots=True)
@@ -893,16 +890,10 @@ def _soglia_quota(per_ora: list[array[float]], quota: float) -> float:
     sul k-esimo sforerebbe la quota, la soglia sale al valore distinto
     successivo, così lo sfidante non vince accendendo più della V1 (#483). Una
     quota zero non accende niente, e nemmeno lo zero.
+
+    È ``limen_core.verification.cutoff_at_most``, con le stesse risposte.
     """
-    n = sum(len(r) for r in per_ora)
-    k = round(quota * n)
-    if k == 0:
-        return math.inf
-    primi = heapq.nlargest(k + 1, (v for r in per_ora for v in r))
-    soglia = primi[k - 1]
-    if len(primi) > k and primi[k] == soglia:
-        soglia = min((v for v in primi[:k] if v > soglia), default=math.inf)
-    return soglia if soglia > 0.0 else math.inf
+    return cutoff_at_most(per_ora, quota)
 
 
 def _write_report(
