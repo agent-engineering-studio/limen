@@ -599,7 +599,9 @@ stesso. Il consumo (non i dollari) è pubblico: in alto sulla mappa compare
       5.5, diverso dall'autore Haiku 5.5), campione `LLM__FEDELTA_CAMPIONE`
       (4) alle `LLM__FEDELTA_ORA_UTC` (21), attesa massima
       `LLM__FEDELTA_ATTESA_MASSIMA_MINUTI` (120). È l'unica chiamata che non
-      passa dal gateway.
+      passa dal gateway. Chiave: `LLM__FEDELTA_ANTHROPIC_API_KEY` (solo del
+      revisore, non sposta il provider degli altri ruoli), in mancanza
+      `ANTHROPIC_API_KEY`.
     - Tetto: `LLM__ANTHROPIC_BUDGET_MENSILE_USD` (10),
       `src/limen/agents/llm_factory/budget.py`, `BudgetSuperatoError`;
       registro `spesa_llm` (migrazione 083). I dollari si leggono solo con

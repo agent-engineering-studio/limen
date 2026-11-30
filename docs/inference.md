@@ -84,7 +84,7 @@ LLM__FEDELTA_ATTESA_MASSIMA_MINUTI=120
 
 Non passa dal gateway: tutto il campione va in **un solo Message Batch**
 (metà prezzo, nessuno aspetta il verdetto) con l'SDK `anthropic` (gruppo
-`agents`, nell'immagine) e `ANTHROPIC_API_KEY`. Il job aspetta che il batch
+`agents`, nell'immagine) e una chiave Anthropic. Il job aspetta che il batch
 finisca; oltre l'attesa massima lo annulla e i verdetti restano a `null`. Il
 JSON del giudizio è vincolato da uno schema (output strutturati), quindi una
 risposta malformata non c'è più — un rifiuto o un `max_tokens` sì, e valgono
@@ -105,7 +105,14 @@ venti minuti di prefill per giudizio, 21 GB di RAM di picco, e il 28/10/2026,
 acceso di giorno da un timer `Persistent=true` dopo un riavvio, ha mandato
 la macchina in OOM e trascinato via `limen`. Sonnet in batch, sui quattro
 giudizi a sera, costa circa un dollaro e mezzo al mese. Senza `LLM__MODELS__FEDELTA`
-o senza `ANTHROPIC_API_KEY` il job non gira.
+o senza una chiave Anthropic il job non gira.
+
+**La chiave.** Il revisore usa prima `LLM__FEDELTA_ANTHROPIC_API_KEY`, la sua,
+e se è vuota ripiega su `ANTHROPIC_API_KEY`. La differenza è nel resto di
+Limen: `ANTHROPIC_API_KEY` sposta su Claude **tutti** i ruoli (il provider
+segue le chiavi), mentre la chiave del revisore il resolver non la legge.
+Con solo questa, il briefing e gli altri ruoli restano sul motore locale
+(`LLM__LLAMACPP_BASE_URL`) o su OpenAI, e Claude lo paga solo il revisore.
 
 ## Il tetto di spesa su Claude
 

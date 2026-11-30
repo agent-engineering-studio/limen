@@ -17,6 +17,8 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
+from pydantic import SecretStr
+
 from limen.agents.chat_agents.fedelta import RevisoreFedelta, controllo_numeri
 from limen.agents.llm_factory import budget
 from limen.api.dependencies import AppDependencies
@@ -48,6 +50,26 @@ def verdetto(*, numeri_sconosciuti: list[str], giudizio: dict[str, Any] | None) 
     return bool(giudizio["fedele"])
 
 
+_SENZA_CHIAVE = "LLM__FEDELTA_ANTHROPIC_API_KEY e ANTHROPIC_API_KEY assenti"
+
+
+def chiave_revisore(settings: Settings) -> SecretStr | None:
+    """La chiave con cui il revisore chiama Claude, o ``None`` se non c'è.
+
+    Prima ``LLM__FEDELTA_ANTHROPIC_API_KEY``, la chiave del solo revisore;
+    poi ``ANTHROPIC_API_KEY``, perché i deploy che usano quella continuino a
+    girare. La prima non la legge il resolver dei provider: impostata da
+    sola, accende il revisore senza spostare su Claude gli altri ruoli.
+
+    Il compose passa le due variabili come ``${...:-}``: vuota conta come
+    assente.
+    """
+    for chiave in (settings.llm.fedelta_anthropic_api_key, settings.anthropic_api_key):
+        if chiave is not None and chiave.get_secret_value().strip():
+            return chiave
+    return None
+
+
 async def controlla_fedelta(settings: Settings) -> dict[str, Any]:
     llm = settings.llm
     modello = llm.models.fedelta.strip()
@@ -55,10 +77,9 @@ async def controlla_fedelta(settings: Settings) -> dict[str, Any]:
     # e una variabile vuota è comunque «dichiarata» per pydantic.
     if "fedelta" not in llm.models.model_fields_set or not modello:
         return {"status": "skipped", "reason": "LLM__MODELS__FEDELTA non dichiarato"}
-    chiave = settings.anthropic_api_key
-    # Anche qui il compose passa `${ANTHROPIC_API_KEY:-}`: vuota è assente.
-    if chiave is None or not chiave.get_secret_value().strip():
-        return {"status": "skipped", "reason": "ANTHROPIC_API_KEY assente", "model": modello}
+    chiave = chiave_revisore(settings)
+    if chiave is None:
+        return {"status": "skipped", "reason": _SENZA_CHIAVE, "model": modello}
     if modello not in llm.anthropic_prezzi_usd_mtok:
         log.warning("llm.prezzo_sconosciuto", model=modello)
         return {"status": "skipped", "reason": "prezzo del modello sconosciuto", "model": modello}

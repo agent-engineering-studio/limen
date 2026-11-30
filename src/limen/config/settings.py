@@ -258,6 +258,11 @@ class LLMSettings(BaseSettings):
     # minuti, ma l'API si riserva fino a 24 ore: oltre questo tetto i verdetti
     # restano a null, come per un revisore che non risponde.
     fedelta_attesa_massima_minuti: int = Field(default=120, ge=1)
+    # La chiave Anthropic del solo revisore (LLM__FEDELTA_ANTHROPIC_API_KEY).
+    # Vince su ANTHROPIC_API_KEY, che resta il ripiego. Il resolver dei
+    # provider non la legge: con solo questa chiave gli altri ruoli restano
+    # sul motore locale (o su OpenAI), e Claude lo usa solo il revisore.
+    fedelta_anthropic_api_key: SecretStr | None = None
 
     # Il tetto mensile, in dollari, di **tutto** quello che Limen spende su
     # Claude: le chiamate dal gateway e quelle dirette (il revisore e la
