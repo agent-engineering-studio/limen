@@ -15,7 +15,7 @@ from decimal import Decimal
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -23,6 +23,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from limen.config.percorsi import radice_dati
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.core.models.risk import RiskLevel
+
+if TYPE_CHECKING:
+    from limen_agents.llm.tool_loop import ToolLoopLimits
 
 
 class ObjectStoreBackend(StrEnum):
@@ -1182,6 +1185,18 @@ class EvidenzeSettings(BaseSettings):
 
         EVIDENZE__ENABLED=true
         EVIDENZE__PIANO='{"flood": [["radar_rain", 2, {"hours": 6}]]}'
+
+    **Gli strumenti** (fase 2 di #781, spenti di default). Con
+    ``EVIDENZE__STRUMENTI=true`` e un fornitore che sa chiamare strumenti
+    (Anthropic, OpenAI, Foundry) l'analista sceglie da sé le letture sulle
+    celle in testa, in un ciclo limitato da giri, chiamate e tempi
+    (``limen_agents.llm.tool_loop.ToolLoopLimits``). Con un fornitore che non
+    li sa chiamare (llama.cpp, Ollama, lo stub), o se il ciclo fallisce,
+    l'analista torna al piano qui sopra: le letture di ``EVIDENZE__ENABLED``,
+    fatte solo allora.
+
+        EVIDENZE__STRUMENTI=true
+        EVIDENZE__STRUMENTI_PER_PERICOLO='{"landslide": ["radar_rain", "landslides_near"]}'
     """
 
     model_config = SettingsConfigDict(extra="ignore")
@@ -1194,6 +1209,53 @@ class EvidenzeSettings(BaseSettings):
     #: Le letture per pericolo, ``[lettura, celle, parametri]``; un pericolo
     #: assente usa ``limen_core.evidence.DEFAULT_PLAN``.
     piano: dict[str, list[tuple[str, int, dict[str, Any]]]] = Field(default_factory=dict)
+
+    #: L'analista sceglie le letture da sé, dove il fornitore lo permette.
+    strumenti: bool = False
+    #: I giri del modello che possono chiedere strumenti (uno in più risponde).
+    strumenti_max_giri: int = Field(default=3, ge=0, le=10)
+    #: Le chiamate a strumenti di tutta un'analisi.
+    strumenti_max_chiamate: int = Field(default=8, ge=0, le=50)
+    #: Il tempo massimo di una chiamata a uno strumento.
+    strumenti_timeout_s: float = Field(default=20.0, gt=0)
+    #: Il tempo massimo di tutto il ciclo, chiamate al modello comprese.
+    strumenti_budget_s: float = Field(default=120.0, gt=0)
+    #: Quanto lontano dalle celle in testa un punto può essere letto.
+    strumenti_distanza_km: float = Field(default=50.0, gt=0, le=500)
+    #: Gli strumenti per pericolo (nomi di ``limen_agents.evidence_tools.
+    #: READING_TOOLS``); un pericolo assente usa ``DEFAULT_TOOLS``.
+    strumenti_per_pericolo: dict[str, list[str]] = Field(default_factory=dict)
+
+    @field_validator("strumenti_per_pericolo")
+    @classmethod
+    def _strumenti_noti(cls, valore: dict[str, list[str]]) -> dict[str, list[str]]:
+        # Un nome sbagliato si scopre all'avvio, non a metà di un'analisi.
+        from limen_agents.evidence_tools import READING_TOOLS
+
+        pericoli = {h.value for h in HazardType}
+        if fuori := sorted(set(valore) - pericoli):
+            raise ValueError(f"pericoli sconosciuti {fuori}; sono {sorted(pericoli)}")
+        ignoti = sorted({n for nomi in valore.values() for n in nomi} - set(READING_TOOLS))
+        if ignoti:
+            raise ValueError(f"strumenti sconosciuti {ignoti}; sono {sorted(READING_TOOLS)}")
+        return valore
+
+    def limiti_strumenti(self) -> ToolLoopLimits:
+        """I limiti del ciclo come ``ToolLoopLimits`` di limen-agents."""
+        from limen_agents.llm.tool_loop import ToolLoopLimits
+
+        return ToolLoopLimits(
+            max_rounds=self.strumenti_max_giri,
+            max_tool_calls=self.strumenti_max_chiamate,
+            tool_timeout_s=self.strumenti_timeout_s,
+            total_timeout_s=self.strumenti_budget_s,
+        )
+
+    def tabella_strumenti(self) -> dict[str, tuple[str, ...]]:
+        """Gli strumenti per pericolo: i default di limen-agents, sovrascritti dalla tabella."""
+        from limen_agents.evidence_tools import DEFAULT_TOOLS
+
+        return {**DEFAULT_TOOLS, **{k: tuple(v) for k, v in self.strumenti_per_pericolo.items()}}
 
 
 class KgSettings(BaseSettings):
@@ -1380,6 +1442,13 @@ class McpSettings(BaseSettings):
     # L'estensione sperimentale MCP Events (#371), solo poll: spenta finché la
     # specifica è una bozza. `MCP__EVENTI=true` la annuncia nelle capability.
     eventi: bool = False
+    # Gli strumenti di sola lettura sui dati aperti di limen-agents (pioggia
+    # radar, frane IFFI, terremoti, incendi, portate, attivazioni EMS,
+    # movimento del suolo, `evidence`, `check_numbers`) accanto ai `tool_*`
+    # di Limen. Nessuna credenziale propria: le chiavi (FIRMS, EGMS) sono
+    # quelle dell'ambiente, e senza una chiave quella fonte risponde di no.
+    # `MCP__DATI_APERTI=false` lascia solo gli strumenti di Limen.
+    dati_aperti: bool = True
 
 
 class VerifySettings(BaseSettings):

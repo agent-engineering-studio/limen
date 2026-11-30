@@ -197,6 +197,16 @@ services:
       KG__THREAD_ID: landslide-kb
       KG__TIMEOUT_SECONDS: "3.0"
       KG__CACHE_TTL_SECONDS: "3600"
+      # Le evidenze delle librerie per l'analista del rischio (#781), spente di
+      # default: il piano (fase 1) e gli strumenti scelti dal modello (fase 2,
+      # solo con Anthropic, OpenAI o Foundry; con gli altri si torna al piano).
+      EVIDENZE__ENABLED: ${EVIDENZE__ENABLED:-false}
+      EVIDENZE__STRUMENTI: ${EVIDENZE__STRUMENTI:-false}
+      EVIDENZE__STRUMENTI_MAX_GIRI: ${EVIDENZE__STRUMENTI_MAX_GIRI:-3}
+      EVIDENZE__STRUMENTI_MAX_CHIAMATE: ${EVIDENZE__STRUMENTI_MAX_CHIAMATE:-8}
+      EVIDENZE__STRUMENTI_TIMEOUT_S: ${EVIDENZE__STRUMENTI_TIMEOUT_S:-20}
+      EVIDENZE__STRUMENTI_BUDGET_S: ${EVIDENZE__STRUMENTI_BUDGET_S:-120}
+      EVIDENZE__STRUMENTI_DISTANZA_KM: ${EVIDENZE__STRUMENTI_DISTANZA_KM:-50}
       # I vettori ISPRA e ISTAT si leggono dal database di Limen, schema
       # `sorgenti` (#426): vuoti ⇒ quello. API_-prefixed perché il
       # GEOSERVER_SOURCE__DB_DSN del .env è per `uv run` sull'host
@@ -481,6 +491,9 @@ services:
       IOT__CITTADINI__DB_PASSWORD: ""
       # Unset ⇒ the run_monitor admin tool is disabled (fail-closed).
       MCP_ADMIN_TOKEN: ${MCP_ADMIN_TOKEN:-}
+      # I 14 strumenti di sola lettura sui dati aperti di limen-agents accanto
+      # ai tool_* (default acceso); false lascia solo quelli di Limen.
+      MCP__DATI_APERTI: ${MCP__DATI_APERTI:-true}
       LOG_JSON: "true"
     # Come api e worker: su Docker Engine per Linux host.docker.internal non
     # esiste da solo, e senza questa riga il gateway LLM dell'ambiente

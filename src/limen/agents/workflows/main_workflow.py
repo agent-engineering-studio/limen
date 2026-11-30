@@ -28,7 +28,7 @@ from limen_core.evidence import Cell, Clients, Evidence, gather, plan
 
 from limen.agents.chat_agents.briefing import BriefingAgent
 from limen.agents.chat_agents.prompts_registry import has_narrative
-from limen.agents.chat_agents.risk_analyst import RiskAnalystAgent, numeri_non_fondati
+from limen.agents.chat_agents.risk_analyst import AnalystRun, RiskAnalystAgent
 from limen.agents.executors import (
     AlertDispatchExecutor,
     AreaResolverExecutor,
@@ -141,22 +141,74 @@ class RiskAnalystNode(Executor):
         clients: Callable[[], Clients] | None = None,
     ) -> None:
         super().__init__(name="RiskAnalyst")
-        self._agent = RiskAnalystAgent(llm_factory.create("RiskAnalyst"))
+        client = llm_factory.create("RiskAnalyst")
+        # L'agente di sempre: con gli strumenti spenti è l'unico, con gli
+        # strumenti accesi è il ripiego se il loro percorso si rompe.
+        self._agent = RiskAnalystAgent(client)
+        # Gli strumenti (fase 2 di #781): l'analista sceglie le letture da sé
+        # se il fornitore sa chiamare strumenti, altrimenti torna al piano.
+        self._agent_strumenti: RiskAnalystAgent | None = None
+        if evidenze is not None and evidenze.strumenti:
+            self._agent_strumenti = RiskAnalystAgent(
+                client,
+                use_tools=True,
+                tool_limits=evidenze.limiti_strumenti(),
+                tools=evidenze.tabella_strumenti(),
+                clients=clients,
+                max_distance_km=evidenze.strumenti_distanza_km,
+            )
         self._min_level = min_level
         # Le evidenze delle librerie (#781), lette da limen-core con le loro
         # funzioni Python; ``clients`` solo per i test.
         self._evidenze_conf = evidenze
         self._clients = clients
 
-    async def _evidenze(self, ctx: MonitoringContext) -> list[Evidence]:
-        conf = self._evidenze_conf
-        if conf is None or not conf.enabled or ctx.assessment is None:
+    @staticmethod
+    def _celle(ctx: MonitoringContext) -> list[Cell]:
+        """Le celle in testa che hanno un centroide, nell'ordine del motore."""
+        if ctx.assessment is None:
             return []
-        celle = [
+        return [
             Cell(c.cell_id, *ctx.cell_centroids[c.cell_id])
             for c in ctx.assessment.top_cells
             if c.cell_id in ctx.cell_centroids
         ]
+
+    async def _analisi(self, ctx: MonitoringContext) -> AnalystRun:
+        """L'analisi e come è stata fatta.
+
+        Le letture del piano (fase 1) passano come funzione: con gli strumenti
+        accesi si fanno solo se il percorso con gli strumenti non risponde.
+        """
+        assert ctx.assessment is not None
+
+        async def piano() -> list[Evidence]:
+            return await self._evidenze(ctx)
+
+        if self._agent_strumenti is not None:
+            try:
+                return await self._agent_strumenti.analyse_traced(
+                    ctx.assessment,
+                    piano,
+                    cells=self._celle(ctx),
+                    at=ctx.valuation_time,
+                    bbox=ctx.bbox,
+                )
+            except Exception as exc:
+                # Il nodo non è autoritativo: un guasto degli strumenti (un
+                # client di libreria che non si apre) non ferma il flusso.
+                log.warning(
+                    "workflow.risk_analyst.strumenti_errore",
+                    aoi_id=ctx.aoi_id,
+                    errore=type(exc).__name__,
+                )
+        return await self._agent.analyse_traced(ctx.assessment, piano)
+
+    async def _evidenze(self, ctx: MonitoringContext) -> list[Evidence]:
+        conf = self._evidenze_conf
+        if conf is None or not conf.enabled or ctx.assessment is None:
+            return []
+        celle = self._celle(ctx)
         hazard = ctx.hazard_type.value
         asks = plan(
             hazard,
@@ -187,13 +239,31 @@ class RiskAnalystNode(Executor):
         if not _llm_worthwhile(ctx, self._min_level):
             log.info("workflow.risk_analyst.skip", reason="below_min_level", aoi_id=ctx.aoi_id)
             return ctx
-        evidenze = await self._evidenze(ctx)
-        analysis = await self._agent.analyse(ctx.assessment, evidenze)
-        if fuori := numeri_non_fondati(analysis, ctx.assessment, evidenze):
+        run = await self._analisi(ctx)
+        analysis, evidenze = run.analysis, run.evidence
+        if fuori := list(run.ungrounded):
             # Il controllo di fedeltà dell'analisi: un numero nelle anomalie
-            # che non sta né nel riassunto né nelle evidenze. Non si corregge:
-            # si dice.
+            # che non sta né nel riassunto né nelle evidenze (quelle del piano
+            # o quelle lette dagli strumenti). Non si corregge: si dice.
             log.warning("risk_analyst.numeri_non_fondati", aoi_id=ctx.aoi_id, numeri=fuori)
+        notes = dict(ctx.notes)
+        if self._agent_strumenti is not None:
+            # Come è andata con gli strumenti: il percorso, perché si è tornati
+            # al piano, quante chiamate. Senza chiavi né prompt.
+            notes["analista"] = {
+                "percorso": run.path,
+                "ripiego": run.fallback_reason[:200] if run.fallback_reason else None,
+                "chiamate_strumenti": run.tool_calls,
+                "errori_strumenti": run.tool_errors,
+            }
+            log.info(
+                "workflow.risk_analyst.percorso",
+                aoi_id=ctx.aoi_id,
+                percorso=run.path,
+                ripiego=notes["analista"]["ripiego"],
+                chiamate=run.tool_calls,
+                errori=run.tool_errors,
+            )
         from limen.core.models.context import RiskAnalysisDTO
 
         analysis_dto = RiskAnalysisDTO.model_validate(analysis.model_dump())
@@ -205,14 +275,15 @@ class RiskAnalystNode(Executor):
             anomalies=len(analysis_dto.anomalies),
         )
         updated = ctx.assessment.model_copy(update={"analysis": analysis_dto})
-        if not evidenze:
+        if evidenze:
+            # Quali fonti l'analista ha letto, senza le risposte: la traccia.
+            notes["evidenze"] = [
+                {"fonte": e.source, "lettura": e.reading, "argomenti": dict(e.arguments)}
+                for e in evidenze
+            ]
+        if notes == ctx.notes:
             return ctx.with_update(assessment=updated)
-        # Quali fonti l'analista ha letto, senza le risposte: la traccia.
-        lette = [
-            {"fonte": e.source, "lettura": e.reading, "argomenti": dict(e.arguments)}
-            for e in evidenze
-        ]
-        return ctx.with_update(assessment=updated, notes={**ctx.notes, "evidenze": lette})
+        return ctx.with_update(assessment=updated, notes=notes)
 
 
 class BriefingNode(Executor):

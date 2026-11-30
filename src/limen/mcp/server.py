@@ -6,6 +6,11 @@ Thin wrapper around :mod:`limen.mcp.tools`, served by limen-agents'
 gated by ``MCP_ADMIN_TOKEN`` (fail-closed). Designed to be registered in an
 agent gateway (e.g. OpenClaw) next to ``idrogeo-mcp`` and ``geoserver-mcp``.
 
+With ``MCP__DATI_APERTI`` (on by default) the server also carries
+limen-agents' fourteen read-only tools on the open data (radar rain, IFFI
+landslides, earthquakes, fire danger, FIRMS, GloFAS, Copernicus EMS, EGMS,
+``evidence``, ``check_numbers``), with their rules in the instructions.
+
 Run via ``limen mcp-serve`` (stdio, default) or
 ``limen mcp-serve --transport http`` (streamable HTTP on :8766).
 """
@@ -325,28 +330,59 @@ STRUMENTI_ADMIN: tuple[Callable[..., Awaitable[Any]], ...] = (
 )
 
 
-def _build_server() -> Any:
+#: Tra le istruzioni di ``limen-ops`` e quelle dei dati aperti di limen-agents.
+PONTE_DATI_APERTI = """Open-data tools (no `tool_` prefix: rain_at, storms_now, landslides_near,
+earthquakes_near, fire_danger, fires_in_area, river_discharge,
+flood_activations, flood_activation_summary, flood_water, ground_motion,
+ground_motion_before, evidence, check_numbers) read the public sources
+directly, through limen-agents. They are read-only and know nothing of
+Limen's scores: for the assessment of a place use the `tool_*` tools above,
+for what a source measured there use these. Their rules follow.
+"""
+
+
+def istruzioni(dati_aperti: bool) -> str:
+    """Le istruzioni di ``limen-ops``: le sue, e con i dati aperti anche quelle di limen-agents.
+
+    ``create_server`` usa ``instructions`` al posto delle sue: senza unirle
+    il modello non leggerebbe le regole delle fonti (``ANSWER_RULES`` di ogni
+    libreria e ``READING_RULES``).
+    """
+    if not dati_aperti:
+        return SERVER_INSTRUCTIONS
+    from limen_agents.mcp_server import default_instructions
+
+    return "\n\n".join([SERVER_INSTRUCTIONS.rstrip(), PONTE_DATI_APERTI, default_instructions()])
+
+
+def _build_server(*, dati_aperti: bool | None = None) -> Any:
     """``limen-ops`` su ``limen_agents.mcp_server.create_server`` (SDK MCP ufficiale).
 
-    Solo gli strumenti di Limen (``evidence_tools=False``: nessun client delle
-    librerie), con i nomi ``tool_*`` che i client conoscono e le istruzioni
-    di ``limen-ops``; gli admin sono annotati ``WRITES``.
+    Gli strumenti di Limen con i nomi ``tool_*`` che i client conoscono (gli
+    admin annotati ``WRITES``) e, con ``MCP__DATI_APERTI`` (default acceso),
+    i quattordici strumenti di sola lettura di limen-agents sui dati aperti:
+    il server apre allora i client delle librerie nel suo lifespan, pigri
+    (nessuna connessione finché uno strumento non legge).
     """
     from limen_agents.mcp_server import WRITES, Tool, create_server
 
     from limen.config.settings import get_settings
 
+    settings = get_settings()
+    if dati_aperti is None:
+        dati_aperti = settings.mcp.dati_aperti
     estensioni: list[Any] = []
-    if get_settings().mcp.eventi:
+    if settings.mcp.eventi:
         from limen.mcp.eventi import EventiLimen
 
         estensioni.append(EventiLimen())
         log.info("limen.mcp.eventi", identificatore=EventiLimen.identifier)
+    log.info("limen.mcp.dati_aperti", acceso=dati_aperti)
     return create_server(
         name=SERVER_NAME,
         title="limen-ops",
-        instructions=SERVER_INSTRUCTIONS,
-        evidence_tools=False,
+        instructions=istruzioni(dati_aperti),
+        evidence_tools=dati_aperti,
         extra_tools=[
             *(Tool(fn, name=fn.__name__) for fn in STRUMENTI_LETTURA),
             *(Tool(fn, name=fn.__name__, annotations=WRITES) for fn in STRUMENTI_ADMIN),

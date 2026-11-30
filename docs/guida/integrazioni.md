@@ -256,6 +256,18 @@ agire):
 | `tool_build_report(admin_token)` | Genera il report HTML statico on-demand (idempotente). |
 | `tool_forecast_history(admin_token, aoi_ids?)` | Persiste il trend di previsione (+24/48/72h) per i grafici UI. |
 
+Strumenti sui dati aperti (con `MCP__DATI_APERTI=true`, il default): accanto
+ai `tool_*` il server porta i quattordici strumenti di sola lettura di
+limen-agents, che leggono le fonti pubbliche senza passare dai punteggi di
+Limen: `rain_at`, `storms_now`, `landslides_near`, `earthquakes_near`,
+`fire_danger`, `fires_in_area`, `river_discharge`, `flood_activations`,
+`flood_activation_summary`, `flood_water`, `ground_motion`,
+`ground_motion_before`, `evidence` e `check_numbers`. Le istruzioni del
+server aggiungono le regole di ogni fonte (null vuol dire non misurato,
+nessuna lettura è un'allerta, si cita l'attribuzione). Le chiavi sono quelle
+dell'ambiente (`FIRMS_MAP_KEY`, `EGMS_SERVICE_KEY`): senza, quella fonte
+risponde con un errore. `MCP__DATI_APERTI=false` lascia solo i `tool_*`.
+
 Registrazione in un gateway:
 
 ```

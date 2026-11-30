@@ -54,7 +54,7 @@ def _dati(risultato: Any) -> Any:
 
 
 async def test_nomi_istruzioni_e_annotazioni() -> None:
-    async with Client(server._build_server()) as client:
+    async with Client(server._build_server(dati_aperti=False)) as client:
         assert client.server_info is not None and client.server_info.name == "limen-ops"
         assert client.instructions == server.SERVER_INSTRUCTIONS
         strumenti = (await client.list_tools()).tools
@@ -80,6 +80,68 @@ async def test_una_chiamata_e_il_token_admin(monkeypatch: pytest.MonkeyPatch) ->
         assert _dati(await client.call_tool("tool_hazards", {})) == {"enabled": ["landslide"]}
         negato = _dati(await client.call_tool("tool_build_report", {"admin_token": "x"}))
         assert "error" in negato
+
+
+#: Gli strumenti di limen-agents sui dati aperti (``MCP__DATI_APERTI``).
+_DATI_APERTI = [
+    "rain_at",
+    "storms_now",
+    "landslides_near",
+    "earthquakes_near",
+    "fire_danger",
+    "fires_in_area",
+    "river_discharge",
+    "flood_activations",
+    "flood_activation_summary",
+    "flood_water",
+    "ground_motion",
+    "ground_motion_before",
+    "evidence",
+    "check_numbers",
+]
+
+
+async def test_i_dati_aperti_accanto_agli_strumenti_di_limen() -> None:
+    from limen_agents.mcp_server import READING_RULES, default_instructions
+
+    async with Client(server._build_server(dati_aperti=True)) as client:
+        strumenti = (await client.list_tools()).tools
+        nomi = [t.name for t in strumenti]
+        # Nessun nome in comune: i 14 di limen-agents, poi i 23 di Limen, tutti.
+        assert nomi == [*_DATI_APERTI, *_NOMI]
+        assert len(set(nomi)) == len(nomi) == 37
+        for t in strumenti:
+            if t.name in _DATI_APERTI:
+                assert t.annotations is not None and t.annotations.read_only_hint, t.name
+        # Le istruzioni: quelle di limen-ops, poi le regole delle fonti.
+        assert client.instructions is not None
+        assert client.instructions.startswith(server.SERVER_INSTRUCTIONS.rstrip())
+        assert server.PONTE_DATI_APERTI in client.instructions
+        assert client.instructions.endswith(default_instructions())
+        assert READING_RULES in client.instructions
+
+
+async def test_dati_aperti_dalle_impostazioni(monkeypatch: pytest.MonkeyPatch) -> None:
+    from limen.config import settings as impostazioni
+
+    for valore, attesi in (("false", 23), ("true", 37)):
+        monkeypatch.setenv("MCP__DATI_APERTI", valore)
+        impostazioni.get_settings.cache_clear()
+        try:
+            async with Client(server._build_server()) as client:
+                assert len((await client.list_tools()).tools) == attesi
+        finally:
+            impostazioni.get_settings.cache_clear()
+
+
+async def test_uno_strumento_dei_dati_aperti_risponde() -> None:
+    # check_numbers non legge la rete: prova che il lifespan apre i client
+    # delle librerie e che lo strumento gira dentro limen-ops.
+    async with Client(server._build_server(dati_aperti=True)) as client:
+        risultato = await client.call_tool(
+            "check_numbers", {"text": "piovono 12.4 mm, poi 48.6 mm", "source": '{"mm": 12.4}'}
+        )
+        assert _dati(risultato)["not_in_the_source"] == ["48.6"]
 
 
 def test_la_protezione_dal_rebinding_segue_l_indirizzo() -> None:
