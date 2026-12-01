@@ -1,8 +1,8 @@
 # Limen — IRENE, il nowcast appreso di FBK per l'ARCO Data Hub (dpc-radar#55).
 #
-# Opt-in: si attiva solo con il profilo `irene`, quindi `make up` non lo
-# tocca. Va avviato DOPO lo stack operativo: si attacca alla rete
-# `limen_default`, che è `make up` a creare.
+# Parte con `make up`, alla fine, dopo lo stack operativo: si attacca alla
+# rete `limen_default`, che è `make up` a creare. LIMEN_IRENE=0 nel .env lo
+# toglie da `make up`; se non parte, `make up` va avanti senza.
 #
 #   make irene-up        scarica i pesi (la prima volta), li verifica e avvia
 #   make irene-check     /health e /model/info
@@ -12,9 +12,9 @@
 # IRENE") dice che IRENE è meglio del nowcast per estrapolazione sulla
 # pioggia diffusa e sulla probabilità fino a un'ora, non sulla pioggia forte
 # e non oltre l'ora. La decisione è un motore facoltativo, via HTTP, solo
-# fino a 60 minuti; il nowcast di dpc-radar resta quello predefinito. Finché
-# dpc-radar non sa chiedere a questo servizio, nessuno lo chiama: lo stack
-# è pronto per quando servirà, e intanto si interroga a mano.
+# fino a 60 minuti; il nowcast di dpc-radar resta quello predefinito.
+# dpc_radar.irene (dpc-radar 0.8) lo chiama su http://irene:8000 dalla rete
+# dello stack, o su http://127.0.0.1:8086 dall'host.
 #
 # I pesi. Non li ridistribuiamo: `irene-pesi` li scarica da Hugging Face,
 # fermi allo stesso commit del codice, sulla macchina di chi accende il

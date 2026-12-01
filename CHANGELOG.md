@@ -8,6 +8,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+* **IRENE parte con `make up` (dpc-radar#55).** Alla fine dello stack, dopo il
+  seed; `make down` lo ferma. `LIMEN_IRENE=0` nel `.env` lo toglie da
+  `make up`; se non parte (memoria, rete), `make up` lo dice e va avanti senza.
 * **dpc-radar 0.8.0 e limen-core 0.11.1.** dpc-radar 0.8.0 aggiunge
   `dpc_radar.irene`, il motore IRENE facoltativo via HTTP (dpc-radar#55), che lo
   stack `make irene-up` serve; limen-core 0.11.1 è la stessa 0.11 che accetta
@@ -15,14 +18,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-* **IRENE, il nowcast appreso di FBK, come stack opt-in (dpc-radar#55).**
+* **IRENE, il nowcast appreso di FBK, come stack docker (dpc-radar#55).**
   `make irene-up` costruisce il servizio dal repository Hugging Face fermo al
   commit `6a37e54`, scarica i pesi (770 MB) sulla macchina e ne verifica lo
   sha256, e lo avvia in un container senza privilegi, in sola lettura, con
   7 GB di memoria, su `127.0.0.1:8086` e come `irene:8000` sulla rete dello
-  stack. Fuori da `make up`. Nessuno lo chiama ancora: aspetta il motore
-  HTTP di dpc-radar, che a sua volta aspetta le risposte degli autori sulla
-  licenza dei pesi.
+  stack. Lo chiama `dpc_radar.irene` (dpc-radar 0.8). Gli autori non hanno
+  ancora detto se la licenza del codice copre anche i pesi.
 
 * **L'analista del rischio sceglie da sé le letture, dove il fornitore lo
   permette (#781, fase 2).** Con `EVIDENZE__STRUMENTI=true` (spento di

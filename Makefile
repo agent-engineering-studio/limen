@@ -48,10 +48,13 @@ COMPOSE_GS   := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_GEOSERVER) -
 COMPOSE_MT   := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_METEO)
 COMPOSE_BK   := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_BACKUP)
 COMPOSE_SN   := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_SENSORI)
-# IRENE, il nowcast appreso di FBK (dpc-radar#55): fuori da `make up`, perche'
-# scarica 770 MB di pesi e chiede 7 GB di memoria. Progetto suo, sulla rete
-# dello stack operativo.
+# IRENE, il nowcast appreso di FBK (dpc-radar#55). Progetto suo, sulla rete
+# dello stack operativo. Parte con `make up`, alla fine; la prima volta scarica
+# 770 MB di pesi e chiede 7 GB di memoria, quindi un host che non li ha lo
+# spegne con LIMEN_IRENE=0 nel .env. Se non parte, `make up` lo dice e va
+# avanti: lo stack non dipende da lui.
 COMPOSE_IR   := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_IRENE)
+IRENE_IN_UP  := $(if $(shell grep -s '^LIMEN_IRENE=0' .env),,1)
 
 # Il bootstrap GeoServer legge una directory di dataset montata dall'host. Chi
 # l'ha clonata è di norma chi lancia `make`, quindi gli si passa il proprio
@@ -162,7 +165,7 @@ help:
 	@echo "  make meteo-up           istanza Open-Meteo propria (profilo meteo, opt-in)"
 	@echo "  make meteo-sync         un sync a mano (quello continuo gira in meteo-up)"
 	@echo "  make meteo-check        quali variabili rispondono davvero"
-	@echo "  make irene-up           IRENE, nowcast appreso di FBK (profilo irene, opt-in)"
+	@echo "  make irene-up           IRENE, nowcast appreso di FBK (parte anche con make up; LIMEN_IRENE=0 lo spegne)"
 	@echo "  make irene-check        IRENE risponde? quale modello ha caricato?"
 	@echo "  make sensori-ca-init    CA dei sensori + certificati di server e ingestore (#260)"
 	@echo "  make sensori-up         broker MQTT dei sensori (profilo sensori, opt-in)"
@@ -226,6 +229,7 @@ up-stack: gs-volumes
 	done
 	@echo "[up] seed (AOIs + griglia) nel container"
 	docker compose $(COMPOSE_ALL) exec -T api limen seed
+	$(if $(IRENE_IN_UP),@$(MAKE) --no-print-directory irene-up || echo "[up] IRENE non è partito: lo stack va avanti senza (make irene-logs; LIMEN_IRENE=0 nel .env per non avviarlo)")
 	@echo ""
 	@echo "[up] Stack ready:"
 	@echo "   API      http://localhost:8080/docs      Frontend  http://localhost:5173"
@@ -296,6 +300,7 @@ deploy:
 
 down:
 	docker compose $(COMPOSE_ALL) $(UP_PROFILES) down
+	-@docker compose $(COMPOSE_IR) --profile irene down 2>/dev/null
 
 # Bring EVERY image in the stack up to date (native arch, local testing).
 # Two steps, because the stack has two kinds of image:
