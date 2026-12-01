@@ -1,0 +1,106 @@
+# Limen — IRENE, il nowcast appreso di FBK per l'ARCO Data Hub (dpc-radar#55).
+#
+# Opt-in: si attiva solo con il profilo `irene`, quindi `make up` non lo
+# tocca. Va avviato DOPO lo stack operativo: si attacca alla rete
+# `limen_default`, che è `make up` a creare.
+#
+#   make irene-up        scarica i pesi (la prima volta), li verifica e avvia
+#   make irene-check     /health e /model/info
+#   make irene-down
+#
+# Cosa è, e cosa no. La misura in dpc-radar (docs/api/nowcast.md, "Against
+# IRENE") dice che IRENE è meglio del nowcast per estrapolazione sulla
+# pioggia diffusa e sulla probabilità fino a un'ora, non sulla pioggia forte
+# e non oltre l'ora. La decisione è un motore facoltativo, via HTTP, solo
+# fino a 60 minuti; il nowcast di dpc-radar resta quello predefinito. Finché
+# dpc-radar non sa chiedere a questo servizio, nessuno lo chiama: lo stack
+# è pronto per quando servirà, e intanto si interroga a mano.
+#
+# I pesi. Non li ridistribuiamo: `irene-pesi` li scarica da Hugging Face,
+# fermi allo stesso commit del codice, sulla macchina di chi accende il
+# profilo, e controlla lo sha256. Sono un pickle (caricarlo esegue codice):
+# per questo girano solo in questo container, senza privilegi, mai nel
+# processo di Limen. La licenza del codice è BSD-2-Clause; se copra anche i
+# pesi gli autori non l'hanno ancora detto. Chi accende il profilo lo sa.
+#
+# Il costo, misurato su CPU (Apple M, 8 thread): 18,6 secondi per membro e
+# per due ore. Con 3 membri e un'ora, l'uso deciso, circa 30 secondi.
+# Memoria: oltre 6 GB al caricamento con 3 membri per richiesta; 10 membri
+# in una richiesta sola esauriscono 7 GB.
+
+name: limen-irene
+
+x-irene-commit: &irene-commit 6a37e54cebe0b5bb876490e88d4facc13197666e
+
+services:
+
+  irene-pesi:
+    # Scarica model.ckpt una volta sola nel volume, e lo verifica ogni volta.
+    image: curlimages/curl:8.11.1
+    container_name: limen-irene-pesi
+    profiles: ["irene"]
+    # root nel container, perché il volume nuovo è di root; senza capacità.
+    user: "0:0"
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      IRENE_COMMIT: *irene-commit
+      IRENE_SHA256: 58df5c2d43e131b632ec9cf41e66465b7c7167202a851a4aaa84951308f74699
+    volumes:
+      - irene-pesi:/pesi
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if [ ! -f /pesi/model.ckpt ]; then
+          curl -fL --retry 3 -o /pesi/model.ckpt.part \
+            "https://huggingface.co/it4lia/irene/resolve/$${IRENE_COMMIT}/model.ckpt"
+          mv /pesi/model.ckpt.part /pesi/model.ckpt
+        fi
+        echo "$${IRENE_SHA256}  /pesi/model.ckpt" | sha256sum -c -
+
+  irene:
+    build:
+      context: ../irene
+      args:
+        IRENE_COMMIT: *irene-commit
+    image: limen-irene:6a37e54
+    container_name: limen-irene
+    restart: unless-stopped
+    profiles: ["irene"]
+    depends_on:
+      irene-pesi:
+        condition: service_completed_successfully
+    environment:
+      OMP_NUM_THREADS: "${IRENE_THREADS:-4}"
+      # Il filesystem è in sola lettura: le cache di torch vanno in /tmp.
+      HOME: /tmp
+    volumes:
+      - irene-pesi:/pesi:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: "${IRENE_MEMORIA:-7g}"
+    networks:
+      # Dagli altri container: `irene:8000`.
+      - limen
+    ports:
+      # Solo per l'host, come ogni altra porta pubblicata (vedi meteo).
+      - "${LIMEN_IRENE_BIND:-127.0.0.1}:8086:8000"
+    healthcheck:
+      test: ["CMD", "/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      # Il caricamento dei pesi richiede qualche decina di secondi.
+      start_period: 120s
+
+networks:
+  limen:
+    name: limen_default
+    external: true
+
+volumes:
+  irene-pesi:
+    name: limen-irene-pesi

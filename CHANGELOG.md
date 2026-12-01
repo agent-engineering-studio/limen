@@ -8,6 +8,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+* **IRENE, il nowcast appreso di FBK, come stack opt-in (dpc-radar#55).**
+  `make irene-up` costruisce il servizio dal repository Hugging Face fermo al
+  commit `6a37e54`, scarica i pesi (770 MB) sulla macchina e ne verifica lo
+  sha256, e lo avvia in un container senza privilegi, in sola lettura, con
+  7 GB di memoria, su `127.0.0.1:8086` e come `irene:8000` sulla rete dello
+  stack. Fuori da `make up`. Nessuno lo chiama ancora: aspetta il motore
+  HTTP di dpc-radar, che a sua volta aspetta le risposte degli autori sulla
+  licenza dei pesi.
+
 * **L'analista del rischio sceglie da sé le letture, dove il fornitore lo
   permette (#781, fase 2).** Con `EVIDENZE__STRUMENTI=true` (spento di
   default) `RiskAnalystNode` usa il ciclo a strumenti di limen-agents 0.6: su
