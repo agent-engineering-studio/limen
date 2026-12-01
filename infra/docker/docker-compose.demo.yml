@@ -749,7 +749,14 @@ configs:
     # `$$` è un `$` per Caddy: compose interpola il resto. Un dominio non
     # impostato dà `localhost`, con un certificato interno di Caddy.
     content: |
-      ${LIMEN_DOMINIO:-localhost} {
+      # Verso un IP il client non manda SNI: default_sni gli dà il
+      # certificato di 127.0.0.1 invece di chiudere la connessione.
+      {
+        default_sni 127.0.0.1
+      }
+
+      # Le rotte, una volta sola: le importano i due blocchi in fondo.
+      (limen) {
         encode zstd gzip
         # HSTS solo su un nome vero: su localhost il browser lo applica a
         # ogni porta dell'host, e Safari poi forza https anche sui servizi
@@ -823,6 +830,19 @@ configs:
         handle {
           reverse_proxy frontend-static:80
         }
+      }
+
+      # 127.0.0.1 accanto al dominio: senza, http://127.0.0.1 rimanda a
+      # https://127.0.0.1, dove Caddy non ha certificato, e la SPA resta
+      # senza API («Connessione assente»). Blocco a parte con `tls internal`:
+      # Caddy 2.8 applica default_sni solo a una policy TLS esplicita, e
+      # metterla sul dominio gli toglierebbe Let's Encrypt.
+      ${LIMEN_DOMINIO:-localhost} {
+        import limen
+      }
+      127.0.0.1 {
+        tls internal
+        import limen
       }
 
 secrets:

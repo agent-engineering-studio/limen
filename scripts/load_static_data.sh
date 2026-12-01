@@ -312,6 +312,38 @@ else
   echo "  saltato: la cartella dei dati di base non si crea (vedi sopra)"
 fi
 
+# I due raster che l'EEA serve senza account (impermeabilizzazione e acqua
+# temporanea, #420): li scaricava solo la pagina di installazione, così
+# `make up` su un host nuovo li lasciava fuori. Con il file già lì non vanno in
+# rete; il riquadro viene dalle AOI, che up-stack ha già seminato.
+if [ "$SCARICA" = 1 ]; then
+  for quadrupla in \
+    "LIMEN_IMPERVIOUSNESS_RASTER:LIMEN_IMPERVIOUSNESS_DEST:imperviousness-fetch:$RADICE/sealing/clms_imd_2018/imd_2018_100m.tif" \
+    "LIMEN_WATER_WETNESS_RASTER:LIMEN_WATER_WETNESS_DEST:water-wetness-fetch:$RADICE/water_wetness/hrl_ww_2018/ww_2018_50m.tif"; do
+    IFS=: read -r v dest_var comando percorso <<<"$quadrupla"
+    [ -n "${!v:-}" ] && [ -e "${!v}" ] && continue
+    mkdir -p "$(dirname "$percorso")"
+    if [ "$MODO" = docker ]; then
+      cartella="$(cd "$(dirname "$percorso")" && pwd)"
+      percorso="$cartella/$(basename "$percorso")"
+      # Una tantum in scrittura: solo il download ci scrive.
+      CONTAINER_PRIMA=(${CONTAINER[@]+"${CONTAINER[@]}"})
+      CONTAINER+=(-v "$cartella:$cartella" -e "$dest_var=$percorso")
+      limen "$comando" || echo "  ($comando non completato: il prossimo giro riprende le tessere)"
+      CONTAINER=(${CONTAINER_PRIMA[@]+"${CONTAINER_PRIMA[@]}"})
+    else
+      export "$dest_var=$percorso"
+      limen "$comando" || echo "  ($comando non completato: il prossimo giro riprende le tessere)"
+    fi
+    if [ -e "$percorso" ]; then
+      export "$v=$percorso"
+      if [ "$MODO" = docker ]; then
+        CONTAINER+=(-v "$(dirname "$percorso"):$(dirname "$percorso"):ro" -e "$v=$percorso")
+      fi
+    fi
+  done
+fi
+
 say "4/7  Sorgenti"
 if [ "$geodati_fatto" -eq 1 ] && [ -z "$DSN_VETTORI" ]; then
   # Gli shapefile nel database di Limen (#426): quelli che geoserver-sync,
