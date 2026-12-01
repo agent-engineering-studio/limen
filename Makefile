@@ -25,6 +25,7 @@ COMPOSE_GEOSERVER := infra/docker/docker-compose.geoserver.yml
 COMPOSE_METEO := infra/docker/docker-compose.meteo.yml
 COMPOSE_BACKUP := infra/docker/docker-compose.backup.yml
 COMPOSE_SENSORI := infra/docker/docker-compose.sensori.yml
+COMPOSE_IRENE := infra/docker/docker-compose.irene.yml
 # Unified stack: operational services + GeoServer, one project, one network.
 # Repo-root .env feeds compose ${VAR} interpolation (e.g. SCORING__MODE);
 # without --env-file compose only reads infra/docker/.env, which doesn't exist.
@@ -47,6 +48,10 @@ COMPOSE_GS   := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_GEOSERVER) -
 COMPOSE_MT   := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_METEO)
 COMPOSE_BK   := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_BACKUP)
 COMPOSE_SN   := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_SENSORI)
+# IRENE, il nowcast appreso di FBK (dpc-radar#55): fuori da `make up`, perche'
+# scarica 770 MB di pesi e chiede 7 GB di memoria. Progetto suo, sulla rete
+# dello stack operativo.
+COMPOSE_IR   := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_IRENE)
 
 # Il bootstrap GeoServer legge una directory di dataset montata dall'host. Chi
 # l'ha clonata è di norma chi lancia `make`, quindi gli si passa il proprio
@@ -104,6 +109,7 @@ BUILD_PROFILES ?= --profile geoserver --profile frontend
         observability observability-down \
         geoserver-up geoserver-down geoserver-init geoserver-logs geoserver-sync dtm-vrt osm-data radar-data \
         meteo-up meteo-down meteo-sync meteo-check meteo-logs \
+        irene-up irene-down irene-check irene-logs \
         sensori-ca-init sensori-up sensori-down sensori-logs sensori-check sensori-crl \
         test test-unit test-integration test-frontend \
         lint format typecheck check clean deploy
@@ -156,6 +162,8 @@ help:
 	@echo "  make meteo-up           istanza Open-Meteo propria (profilo meteo, opt-in)"
 	@echo "  make meteo-sync         un sync a mano (quello continuo gira in meteo-up)"
 	@echo "  make meteo-check        quali variabili rispondono davvero"
+	@echo "  make irene-up           IRENE, nowcast appreso di FBK (profilo irene, opt-in)"
+	@echo "  make irene-check        IRENE risponde? quale modello ha caricato?"
 	@echo "  make sensori-ca-init    CA dei sensori + certificati di server e ingestore (#260)"
 	@echo "  make sensori-up         broker MQTT dei sensori (profilo sensori, opt-in)"
 	@echo "  make sensori-check      anonimo, CA estranea, ACL, revoca: tutto rifiutato?"
@@ -582,6 +590,20 @@ meteo-sync:
 # risponde anche a volume vuoto.
 meteo-check:
 	./scripts/openmeteo_sync.sh --check
+
+# IRENE (dpc-radar#55). La prima volta scarica i pesi da Hugging Face e li
+# verifica (sha256); ogni avvio li riverifica.
+irene-up:
+	docker compose $(COMPOSE_IR) --profile irene up -d --build
+
+irene-down:
+	docker compose $(COMPOSE_IR) --profile irene down
+
+irene-logs:
+	docker compose $(COMPOSE_IR) --profile irene logs -f irene
+
+irene-check:
+	@curl -sf http://127.0.0.1:8086/health && echo && curl -sf http://127.0.0.1:8086/model/info && echo
 
 # Broker MQTT dei sensori (#260). La CA e le chiavi stanno in
 # $LIMEN_SENSORI_DIR, fuori dal repo; il compose lo legge dal .env.
