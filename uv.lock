@@ -1094,16 +1094,16 @@ wheels = [
 
 [[package]]
 name = "dpc-radar"
-version = "0.7.0"
+version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
     { name = "numpy" },
     { name = "rasterio" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/74/d7/3c8b62bfe030f370462ba2430c3733a57a7017837c6895c2c9a4fa004ef6/dpc_radar-0.7.0.tar.gz", hash = "sha256:e16ed3d63e1b988614a4a7ad77c35db656f95d15090934d3a220c399ecdf85a1", size = 2559786, upload-time = "2026-11-29T09:12:26.422Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d8/b6/f4b3c69f496595e7a28e0730f52e0f54fc4919b193368f00ea98e21b9ff2/dpc_radar-0.8.0.tar.gz", hash = "sha256:e24847970c2a2e9cc277cb55f7989de43e5d2a20030e77032c8411b01471aad9", size = 2562846, upload-time = "2026-12-01T18:08:48.909Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cc/00/7f74f64652ca1cf0504d872ee8c9dfc5cec67364adf1d21c81074c4bb9b8/dpc_radar-0.7.0-py3-none-any.whl", hash = "sha256:7d9fcbb9ea24203a7627acb37d234cbb8bd917a91df1c1840ff73e6e1c724b54", size = 2540037, upload-time = "2026-11-29T09:12:24.627Z" },
+    { url = "https://files.pythonhosted.org/packages/38/53/cd057e179c1315ce797577b82fa9be8fa0161a430c07a559b28acb9bf1f4/dpc_radar-0.8.0-py3-none-any.whl", hash = "sha256:2b2609748257436b3089529d7b7b111c21ad032f03aef1868f3bd9219ceb1615", size = 2543596, upload-time = "2026-12-01T18:08:47.355Z" },
 ]
 
 [package.optional-dependencies]
@@ -2286,7 +2286,7 @@ requires-dist = [
     { name = "cell-terrain", specifier = "~=0.1.0" },
     { name = "copernicus-ems", extras = ["cdse"], specifier = "~=0.13.0" },
     { name = "cryptography", specifier = ">=43" },
-    { name = "dpc-radar", extras = ["bulletins", "nowcast", "storms"], specifier = "~=0.7.0" },
+    { name = "dpc-radar", extras = ["bulletins", "nowcast", "storms"], specifier = "~=0.8.0" },
     { name = "effis-client", extras = ["raster"], specifier = "~=0.4.0" },
     { name = "egms-client", extras = ["raster", "tables"], specifier = "~=0.12.0" },
     { name = "fastapi", specifier = ">=0.115" },
@@ -2300,7 +2300,7 @@ requires-dist = [
     { name = "ingv-shakemap", specifier = "~=0.5.0" },
     { name = "ispra-idrogeo", specifier = "~=0.17.0" },
     { name = "limen-agents", extras = ["providers", "chat"], specifier = "~=0.6.0" },
-    { name = "limen-core", extras = ["evidence"], specifier = "~=0.11.0" },
+    { name = "limen-core", extras = ["evidence"], specifier = "~=0.11.1" },
     { name = "limen-ml", specifier = "~=0.1.6" },
     { name = "opentelemetry-api", specifier = ">=1.27" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.27" },
@@ -2361,7 +2361,7 @@ ml = [
 pluviometri = [{ name = "pyarrow", specifier = ">=21" }]
 radar = [{ name = "numcodecs", specifier = ">=0.13" }]
 report = [
-    { name = "dpc-radar", extras = ["report"], specifier = "~=0.7.0" },
+    { name = "dpc-radar", extras = ["report"], specifier = "~=0.8.0" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "reportlab", specifier = ">=5.0.1" },
 ]
@@ -2396,7 +2396,7 @@ providers = [
 
 [[package]]
 name = "limen-core"
-version = "0.11.0"
+version = "0.11.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fwi-chain" },
@@ -2404,9 +2404,9 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rainfall-thresholds" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0a/af/67f5c5c0d6f77dc746a81577279b99595d42276b53c6f06cf371e8880191/limen_core-0.11.0.tar.gz", hash = "sha256:d1db98877b35beda8e07fa26089bbb16dea9050b96d41ba23e5b57dcdd8fecd3", size = 114686, upload-time = "2026-11-30T13:31:52.157Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0c/cc/60d006c07d4babcff2d709d2dd0c4482cc455eae0115cb485b09642f79e1/limen_core-0.11.1.tar.gz", hash = "sha256:027a1c4a7eb2b28c8adc7e92b756cca169bf8b0adfefd810767832b9fc1cc2ef", size = 114680, upload-time = "2026-12-01T18:39:19.537Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ab/64/b3de1b0ad877a0fd59205725a8e633410e8ff53521bd33b9bddde470dbee/limen_core-0.11.0-py3-none-any.whl", hash = "sha256:2718c2cde5aca26be0385a7f383023264327ebd758cc868002defa0859eba24b", size = 128348, upload-time = "2026-11-30T13:31:50.765Z" },
+    { url = "https://files.pythonhosted.org/packages/51/8d/98e35c7ff3c6971e39e3b90aa3f4f39327a5e6eac8d58b7aa9a737ae489b/limen_core-0.11.1-py3-none-any.whl", hash = "sha256:324e7a6beb58d3f3b3302d61077f0aa1f86f2c125e6c7aee4e51c091c9abe391", size = 128348, upload-time = "2026-12-01T18:39:18.396Z" },
 ]
 
 [package.optional-dependencies]

@@ -6,6 +6,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+* **dpc-radar 0.8.0 e limen-core 0.11.1.** dpc-radar 0.8.0 aggiunge
+  `dpc_radar.irene`, il motore IRENE facoltativo via HTTP (dpc-radar#55), che lo
+  stack `make irene-up` serve; limen-core 0.11.1 è la stessa 0.11 che accetta
+  dpc-radar 0.8. Nient'altro cambia per Limen.
+
 ### Added
 
 * **IRENE, il nowcast appreso di FBK, come stack opt-in (dpc-radar#55).**

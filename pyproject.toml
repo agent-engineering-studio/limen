@@ -56,10 +56,10 @@ dependencies = [
     "ispra-idrogeo~=0.17.0",
     "imageserver-export~=0.3.0",
     "ingv-shakemap~=0.5.0",
-    "dpc-radar[bulletins,nowcast,storms]~=0.7.0",
+    "dpc-radar[bulletins,nowcast,storms]~=0.8.0",
     "glofas-ewds~=0.5.0",
     # I motori di punteggio e le unioni fra fonti.
-    "limen-core[evidence]~=0.11.0",
+    "limen-core[evidence]~=0.11.1",
     "regional-raingauges~=0.1.0",
     "cell-terrain~=0.1.0",
     # La matrice, i fold spaziali, le metriche e la deriva; l'addestramento,
@@ -135,7 +135,7 @@ report = [
     "jinja2>=3.1",
     "reportlab>=5.0.1",
     # Il resoconto radar di un evento nelle verifiche (#643): mappa e grafico orario.
-    "dpc-radar[report]~=0.7.0",
+    "dpc-radar[report]~=0.8.0",
 ]
 # Il libro (`docs/book/`, `zensical.toml`): `uv run --group docs zensical serve`.
 docs = [
