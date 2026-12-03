@@ -8,6 +8,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+* **effis-client 0.5.0 e limen-core 0.11.2 (#714).** I perimetri EFFIS si
+  leggono **pagina per pagina** (`read_pages` di effis-client, con il retry di
+  `_http`): il server si ferma a `maxfeatures` e la finestra di date si
+  applica dopo, quindi una sola pagina poteva perdere in silenzio incendi
+  dentro la finestra (effis-client#13). Le pagine di `ms:modis.ba.poly`
+  arrivano corte e sovrapposte: si uniscono per id e il ciclo finisce su una
+  pagina vuota, una richiesta in più per sincronizzazione. Il pericolo
+  incendio dell'evidenza (`Facts.danger`, via limen-core) porta ora
+  `issued_at` e `lead_days` per giorno e scrive la classe in minuscolo
+  (`"very high"`), da limen-common.
 * **IRENE parte con `make up` (dpc-radar#55).** Alla fine dello stack, dopo il
   seed; `make down` lo ferma. `LIMEN_IRENE=0` nel `.env` lo toglie da
   `make up`; se non parte (memoria, rete), `make up` lo dice e va avanti senza.
