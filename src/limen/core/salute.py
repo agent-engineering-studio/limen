@@ -23,11 +23,11 @@ def in_errore(ultimo_ok: datetime | None, ultimo_errore: datetime | None) -> boo
 
 
 def cause(pericolo: HazardType, fonti_in_errore: Iterable[str]) -> list[str]:
-    """Le fonti in errore da cui dipende il pericolo, per nome."""
+    """Le fonti in errore da cui dipende il pericolo, per nome: le dinamiche sole."""
     return [
         FONTI[f].nome
         for f in sorted(fonti_in_errore)
-        if f in FONTI and pericolo in FONTI[f].pericoli
+        if f in FONTI and pericolo in FONTI[f].pericoli and not FONTI[f].statica
     ]
 
 
