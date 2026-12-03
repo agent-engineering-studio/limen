@@ -8,6 +8,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+* **L'analista dice cosa non ha letto.** Il piano delle evidenze passa da
+  `gather` a `gather_report` (limen-core 0.15): una lettura chiesta e non
+  riuscita (timeout, errore, fonte non configurata, budget finito) arriva
+  all'analista come `NOT READ`, con il perché, invece di sparire; una fonte
+  muta non si legge più come «niente pioggia». Resta nella traccia in
+  `notes["evidenze_non_lette"]`. Con limen-agents 0.6.4.
+
 * **limen-core 0.15.0**, con limen-agents 0.6.3, limen-ml 0.1.9,
   copernicus-ems 0.14.0 e dpc-radar 0.9.0 (le versioni che limen-core 0.15
   chiede).
