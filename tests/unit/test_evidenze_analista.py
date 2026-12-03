@@ -102,6 +102,41 @@ async def test_the_node_reads_the_libraries_and_leaves_a_trace(
     }
 
 
+async def test_una_lettura_non_riuscita_si_dice(monkeypatch: pytest.MonkeyPatch) -> None:
+    # gather_report (limen-core 0.15): una fonte muta arriva all'analista come
+    # NOT READ, e resta nella traccia; non si confonde con «niente pioggia».
+    from dpc_radar import facts
+    from limen_core.evidence import Clients
+
+    async def rain_at(self: Any, lon: float, lat: float, hours: int = 1) -> dict[str, Any]:
+        if lon > 15.2:
+            raise RuntimeError("radar giù")
+        return {"mm": 31.4, "hours": hours}
+
+    monkeypatch.setattr(facts.Facts, "rain_at", rain_at)
+
+    class _Radar:
+        async def __aenter__(self) -> _Radar:
+            return self
+
+        async def __aexit__(self, *_: object) -> None:
+            return None
+
+    factory = StubLlmClientFactory()
+    node = RiskAnalystNode(
+        factory,
+        evidenze=EvidenzeSettings(enabled=True, piano={"landslide": [("radar_rain", 2, {})]}),
+        clients=lambda: Clients(radar=_Radar),
+    )
+    out = await node.run(_ctx())
+    message = factory.create("RiskAnalyst").calls[0][-1].content  # type: ignore[attr-defined]
+    assert '{"mm":31.4,"hours":24}' in message
+    assert "dpc_radar.radar_rain(cell c2): NOT READ" in message
+    assert out.notes["evidenze_non_lette"] == [
+        {"fonte": "dpc_radar", "lettura": "radar_rain", "cella": "c2", "perche": "failed"}
+    ]
+
+
 async def test_without_evidence_the_node_is_unchanged() -> None:
     off, none = StubLlmClientFactory(), StubLlmClientFactory()
     await RiskAnalystNode(off, evidenze=EvidenzeSettings(enabled=False)).run(_ctx())

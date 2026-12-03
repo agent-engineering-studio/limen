@@ -24,7 +24,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Literal
 
-from limen_core.evidence import Cell, Clients, Evidence, gather, plan
+from limen_core.evidence import Cell, Clients, Gathered, gather_report, plan
 
 from limen.agents.chat_agents.briefing import BriefingAgent
 from limen.agents.chat_agents.prompts_registry import has_narrative
@@ -182,7 +182,7 @@ class RiskAnalystNode(Executor):
         """
         assert ctx.assessment is not None
 
-        async def piano() -> list[Evidence]:
+        async def piano() -> Gathered:
             return await self._evidenze(ctx)
 
         if self._agent_strumenti is not None:
@@ -204,10 +204,11 @@ class RiskAnalystNode(Executor):
                 )
         return await self._agent.analyse_traced(ctx.assessment, piano)
 
-    async def _evidenze(self, ctx: MonitoringContext) -> list[Evidence]:
+    async def _evidenze(self, ctx: MonitoringContext) -> Gathered:
+        """Le letture del piano e quelle non riuscite, che l'analista legge come non lette."""
         conf = self._evidenze_conf
         if conf is None or not conf.enabled or ctx.assessment is None:
-            return []
+            return Gathered(evidence=[], missing=[])
         celle = self._celle(ctx)
         hazard = ctx.hazard_type.value
         asks = plan(
@@ -217,7 +218,7 @@ class RiskAnalystNode(Executor):
             bbox=ctx.bbox,
             steps=conf.piano.get(hazard),
         )
-        evidenze = await gather(
+        letto = await gather_report(
             asks,
             clients=self._clients() if self._clients is not None else None,
             timeout_s=conf.timeout_s,
@@ -227,9 +228,10 @@ class RiskAnalystNode(Executor):
             "workflow.risk_analyst.evidenze",
             aoi_id=ctx.aoi_id,
             letture=len(asks),
-            evidenze=len(evidenze),
+            evidenze=len(letto.evidence),
+            non_lette=len(letto.missing),
         )
-        return evidenze
+        return letto
 
     @handler
     async def run(self, ctx: MonitoringContext) -> MonitoringContext:
@@ -280,6 +282,13 @@ class RiskAnalystNode(Executor):
             notes["evidenze"] = [
                 {"fonte": e.source, "lettura": e.reading, "argomenti": dict(e.arguments)}
                 for e in evidenze
+            ]
+        if run.missing:
+            # E quelle chieste e non lette, con il perché: una fonte muta non
+            # è una fonte che non ha trovato niente (limen-core #19).
+            notes["evidenze_non_lette"] = [
+                {"fonte": m.source, "lettura": m.reading, "cella": m.cell, "perche": m.why}
+                for m in run.missing
             ]
         if notes == ctx.notes:
             return ctx.with_update(assessment=updated)
