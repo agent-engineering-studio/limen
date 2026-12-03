@@ -51,7 +51,7 @@ dependencies = [
     "effis-client[raster]~=0.5.0",
     "rainfall-thresholds~=0.7.0",
     "egms-client[raster,tables]~=0.13.0",
-    "firms-client~=0.12.0",
+    "firms-client~=0.13.0",
     "copernicus-ems[cdse]~=0.13.0",
     "ispra-idrogeo~=0.17.0",
     "imageserver-export~=0.4.0",
@@ -340,3 +340,9 @@ exclude_also = [
     "if __name__ == .__main__.:",
     "# pragma: no cover",
 ]
+
+[tool.uv]
+# Provvisorio: limen-core 0.13.0 chiede firms-client~=0.12.0 nell'extra
+# `evidence`. limen-core 0.13.1 (limen-core#41, già su main) accetta la 0.13:
+# appena è su PyPI si alza `limen-core[evidence]~=0.13.1` e questa riga va via.
+override-dependencies = ["firms-client~=0.13.0"]

@@ -36,6 +36,9 @@ resolution-markers = [
     "python_full_version < '3.13' and platform_machine == 's390x' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
+[manifest]
+overrides = [{ name = "firms-client", specifier = "~=0.13.0" }]
+
 [[package]]
 name = "affine"
 version = "2.4.0"
@@ -1214,14 +1217,15 @@ wheels = [
 
 [[package]]
 name = "firms-client"
-version = "0.12.0"
+version = "0.13.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
+    { name = "limen-common", extra = ["http"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f5/ef/b1f4e2cf4e8e3daf7ea25ad044d86c3707673a591787a3f50f597a015d80/firms_client-0.12.0.tar.gz", hash = "sha256:599643c872c542b1d0f475d7ec7a4fe67b9f08659c615cb35204f4bfe4d8613e", size = 120111, upload-time = "2026-11-29T09:40:56.823Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/28/b1/e83ff911683d53effe76a0e1f18eaddaf839a4dff9d0e3c892bb01230d43/firms_client-0.13.0.tar.gz", hash = "sha256:4033e993d4ba97a46daa1b07bfc289602304a2123230d84db6dc9cb31218b5d6", size = 183678, upload-time = "2026-12-03T11:47:26.687Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/63/24/3b8528c2ea4891c6e093053a3d51c9431e75ac7607941b3901d46cfa8397/firms_client-0.12.0-py3-none-any.whl", hash = "sha256:39c8bbc59cccd7b12fcce6f4233a954d4cc14af1df67f6150cd4b580b8e7edde", size = 110186, upload-time = "2026-11-29T09:40:55.328Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/11/17b886676ea838e322428bdfd30570feb8cbbc3ee9dae6058d9814f02f06/firms_client-0.13.0-py3-none-any.whl", hash = "sha256:482f58d84f0796556051dba355a2858b2f89bc17caa157d23a52ac4e98539386", size = 166797, upload-time = "2026-12-03T11:47:25.263Z" },
 ]
 
 [[package]]
@@ -2298,7 +2302,7 @@ requires-dist = [
     { name = "effis-client", extras = ["raster"], specifier = "~=0.5.0" },
     { name = "egms-client", extras = ["raster", "tables"], specifier = "~=0.13.0" },
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "firms-client", specifier = "~=0.12.0" },
+    { name = "firms-client", specifier = "~=0.13.0" },
     { name = "fwi-chain", specifier = "~=2.1" },
     { name = "geoalchemy2", specifier = ">=0.15" },
     { name = "geopandas", specifier = ">=1.0" },

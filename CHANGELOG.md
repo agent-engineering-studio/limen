@@ -8,6 +8,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+* **firms-client 0.13.0 (#714).** Limen non chiama nessuna delle funzioni
+  che ora chiedono `today=`, né il `RetryPolicy` della libreria: il codice
+  non cambia. Cambia un'etichetta: la maschera delle fonti fisse dà ora
+  `detection_type = 1` a una rilevazione quasi in tempo reale entro 8 km
+  dalla cima di un vulcano attivo (Etna, Stromboli) che cade fuori dalle
+  celle fisse imparate, dove prima restava `NULL`. Quei punti non contano più
+  fra i fuochi che fanno ricalcolare una regione (`aoi_hotspot_counts`).
+  `select()` scarta i punti vicini ai vulcani solo con `vegetation_only`, che
+  Limen non usa; lo storico tiene il tipo degli archivi NASA: nessun numero
+  di backtest o di misura cambia. La sorgente predefinita della libreria
+  passa al NOAA-20 (il VIIRS S-NPP NRT tace dal 2 novembre 2026): Limen ha
+  la sua lista (`FIRMS__SOURCES`, S-NPP, NOAA-20 e NOAA-21). Finché
+  limen-core 0.13.1 (che accetta firms-client 0.13 nell'extra `evidence`)
+  non è su PyPI, un `override-dependencies` provvisorio in `[tool.uv]`.
 * **effis-client 0.5.0 e limen-core 0.11.2 (#714).** I perimetri EFFIS si
   leggono **pagina per pagina** (`read_pages` di effis-client, con il retry di
   `_http`): il server si ferma a `maxfeatures` e la finestra di date si

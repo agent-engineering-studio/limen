@@ -484,7 +484,10 @@ l'indice sia affidabile, e Limen lo ricostruisce dall'archivio meteo. Il
   in fretta di un incendio e di un versante appena bruciato, che frana più
   facilmente. Una lezione: senza filtrare il tipo di sorgente, la cella più
   «incendiata» d'Italia era l'acciaieria di Taranto, con 3.308 giorni di
-  fuoco.
+  fuoco. Il vulcano è l'altra trappola: dalla versione 0.13 di firms-client
+  un punto quasi in tempo reale entro 8 km dalla cima dell'Etna o dello
+  Stromboli conta come vulcano, non come incendio
+  ([capitolo 2](02-le-librerie.md)).
 - **I terremoti** (INGV) entrano nella frana: lo scuotimento al suolo di un
   evento forte, che si attenua con il passare dei giorni.
 - **Il movimento del suolo** (Copernicus EGMS) misura dal satellite, al
