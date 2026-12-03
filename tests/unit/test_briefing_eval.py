@@ -102,8 +102,13 @@ def test_i_numeri_di_pioggia_del_racconto_si_controllano_contro_l_evento() -> No
     assert log[0]["numeri"] == ["99 mm"]
 
 
-def test_un_testo_che_il_controllo_non_sa_leggere_non_ferma_il_racconto() -> None:
-    """Una data scritta «10.10.26» fa sollevare ValueError alla libreria."""
+def test_una_data_nel_testo_non_ferma_il_racconto() -> None:
+    """Una data scritta «10.10.26» non ferma il racconto.
+
+    Da limen-core 0.12 il controllo è quello condiviso di limen-common: la
+    data non solleva più ValueError, «10.10» è segnalato come un numero che
+    non è nei fatti. Resta un avviso; i 145 mm sono trovati.
+    """
     import structlog
 
     from limen.agents.chat_agents.briefing import controlla_pioggia
@@ -111,4 +116,6 @@ def test_un_testo_che_il_controllo_non_sa_leggere_non_ferma_il_racconto() -> Non
     fatti = [{"cumulated_mm": 145}]
     with structlog.testing.capture_logs() as log:
         controlla_pioggia("Sono caduti 145 mm il 10.10.26.", fatti, "")
-    assert [e["event"] for e in log] == ["briefing.pioggia.controllo_fallito"]
+    assert [(e["event"], e.get("numeri")) for e in log] == [
+        ("briefing.pioggia.numeri_non_trovati", ["10.10"])
+    ]

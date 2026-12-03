@@ -1179,9 +1179,12 @@ class EvidenzeSettings(BaseSettings):
     Dalla 0.8 di limen-core il piano di default legge anche ``river_discharge``
     e ``flood_activations`` per le alluvioni e ``ground_motion`` per le frane.
     ``river_discharge`` legge l'archivio GloFAS su disco
-    (``$DATA_ROOT/glofas-ewds``); ``ground_motion`` vuole la chiave CLMS in
-    ``EGMS_SERVICE_KEY`` o ``EGMS_SERVICE_KEY_FILE``. Senza, quelle letture
-    restano fuori come una fonte spenta.
+    (``$GLOFAS_EWDS_DATA_DIR``, altrimenti ``$DATA_ROOT/glofas-ewds``);
+    ``ground_motion`` vuole la chiave CLMS in ``EGMS_SERVICE_KEY`` o
+    ``EGMS_SERVICE_KEY_FILE``. Senza, quelle letture restano fuori come una
+    fonte spenta. Dalla 0.13 il piano di default legge anche ``land_cover``
+    (imperviousness per le alluvioni, copertura arborea per gli incendi) sulle
+    prime tre celle: fino a tre richieste EEA in più per corsa.
 
         EVIDENZE__ENABLED=true
         EVIDENZE__PIANO='{"flood": [["radar_rain", 2, {"hours": 6}]]}'
