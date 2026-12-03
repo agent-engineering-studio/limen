@@ -391,6 +391,24 @@ kinematic:
   weights:
     k:                    0.20    # share of the final score when K is active
 
+# Sensori misurati (limen-core 0.15, #20): ogni lettura con la sua unità e scala.
+sensor_scales:
+  rainfall:
+    unit: mm
+    # La lettura è la pioggia sommata in un bucket di `sensor_features_hourly`
+    # (un'ora). Il motore la legge come un evento di `bucket_hours` ore e la
+    # confronta con la curva di Caine della cella (`caine.macroregions`,
+    # ITALICA T5), come la pioggia di modello: una decade sopra la curva = 1.
+    # Non è un numero fisico nuovo, è la durata del bucket.
+    bucket_hours: 1.0
+  pore_pressure:
+    unit: kPa
+    # DA TARARE: nessuna fonte. 60 kPa è il numero che il motore usava già
+    # (era `api.sigmoid_sigma_mm` = 60, letto come kPa), tenuto perché i
+    # punteggi non si muovano; ora ha la sua unità e non segue più l'API.
+    # Va tarato per sito (dipende da profondità del piezometro e versante).
+    scale_kpa: 60.0
+
 # Final classification cutoffs. Inclusive lower bound, exclusive upper
 # bound, except for the final class which is inclusive on both sides.
 classes:

@@ -356,7 +356,12 @@ def _bundle_to_feature_row(bundle: CellFeatureBundle, *, names: list[str]) -> li
     from limen.ml.rain_features import compute_rain_aggregates
 
     rain = compute_rain_aggregates(
-        [(s.timestamp, s.precipitation_mm) for s in bundle.dynamic.rainfall.samples],
+        # An hour not measured (None, limen-core 0.15) is left out, as an absent sample was.
+        [
+            (s.timestamp, s.precipitation_mm)
+            for s in bundle.dynamic.rainfall.samples
+            if s.precipitation_mm is not None
+        ],
         as_of=bundle.dynamic.valuation_time,
     )
     flat: dict[str, float] = {

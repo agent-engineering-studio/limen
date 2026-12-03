@@ -52,25 +52,25 @@ dependencies = [
     "rainfall-thresholds~=0.7.0",
     "egms-client[raster,tables]~=0.13.0",
     "firms-client~=0.13.0",
-    "copernicus-ems[cdse]~=0.13.0",
+    "copernicus-ems[cdse]~=0.14.0",
     "ispra-idrogeo~=0.17.0",
     "imageserver-export~=0.4.0",
     "ingv-shakemap~=0.6.0",
-    "dpc-radar[bulletins,nowcast,storms]~=0.8.0",
+    "dpc-radar[bulletins,nowcast,storms]~=0.9.0",
     "glofas-ewds~=0.6.0",
     # I motori di punteggio e le unioni fra fonti.
-    "limen-core[evidence]~=0.13.1",
+    "limen-core[evidence]~=0.15.0",
     "regional-raingauges~=0.1.0",
     "cell-terrain~=0.1.0",
     # La matrice, i fold spaziali, le metriche e la deriva; l'addestramento,
     # il servizio e la rete della pioggia con gli extra dei gruppi `ml` e `dl`.
-    "limen-ml~=0.1.8",
+    "limen-ml~=0.1.9",
     # I modelli linguistici dietro un'interfaccia, il tetto di spesa, i
     # controlli di fedeltà e (extra `chat`) gli agenti che raccontano e il
     # grounding sul KG. Gli SDK di Anthropic e OpenAI (`providers`) sono
     # sempre installati: una chiave nell'ambiente sceglie il suo fornitore,
     # senza chiavi si usa il server di inferenza (vedi `llm_factory.resolver`).
-    "limen-agents[providers,chat]~=0.6.2",
+    "limen-agents[providers,chat]~=0.6.3",
 ]
 
 [project.scripts]
@@ -93,7 +93,7 @@ dev = [
     # LLM SDKs needed only to exercise the concrete LlmClientFactory
     # construction paths in tests (anthropic + openai, from limen-agents).
     # Runtime deployment installs them via the optional `agents` group.
-    "limen-agents[providers,chat]~=0.6.2",
+    "limen-agents[providers,chat]~=0.6.3",
     "types-reportlab>=5.0.0.20261006",
 ]
 storage = [
@@ -106,11 +106,11 @@ mcp = [
     # The official MCP SDK through limen-agents' `create_server` — required to
     # actually run Limen's own MCP server (`limen.mcp.server`); without it the
     # server logs and stays off.
-    "limen-agents[mcp]~=0.6.2",
+    "limen-agents[mcp]~=0.6.3",
 ]
 ml = [
     # Tuning, CV, confronto, calibrazione e SHAP (`train`); la rete ONNX (`serve`).
-    "limen-ml[train,serve]~=0.1.8",
+    "limen-ml[train,serve]~=0.1.9",
     "lightgbm>=4.5",
     "scikit-learn>=1.5",
     "mlflow>=2.16",
@@ -127,7 +127,7 @@ ml = [
     "pandas>=2.2",
 ]
 dl = [
-    "limen-ml[dl]~=0.1.8",
+    "limen-ml[dl]~=0.1.9",
     "torch>=2.4",
     "onnx>=1.17",
 ]
@@ -135,7 +135,7 @@ report = [
     "jinja2>=3.1",
     "reportlab>=5.0.1",
     # Il resoconto radar di un evento nelle verifiche (#643): mappa e grafico orario.
-    "dpc-radar[report]~=0.8.0",
+    "dpc-radar[report]~=0.9.0",
 ]
 # Il libro (`docs/book/`, `zensical.toml`): `uv run --group docs zensical serve`.
 docs = [

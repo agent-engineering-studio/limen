@@ -8,6 +8,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+* **limen-core 0.15.0**, con limen-agents 0.6.3, limen-ml 0.1.9,
+  copernicus-ems 0.14.0 e dpc-radar 0.9.0 (le versioni che limen-core 0.15
+  chiede).
+  - La frana dice quali segnali del giorno sono arrivati (`pioggia`, `api`,
+    `umidita_suolo`, `soglia_regionale`, `pericolo_idraulico`): hanno un nome
+    in `NOMI_SEGNALI` e entrano nella completezza. `pai`, che limen-core dà
+    pure come segnale, non si conta due volte: è già un dato di base.
+  - Una cella di frana senza pioggia ora si salva con `measured = false`.
+  - `RainfallSample.precipitation_mm` può essere `None` (un'ora non
+    misurata): `ml_engine` e `backtest.rain_was_measured` la lasciano fuori,
+    come prima lasciavano fuori un campione assente.
+  - `landslide.yaml` ha il blocco `sensor_scales`: la pioggia di un sensore
+    si confronta con la curva di Caine della cella e non satura più a 2 mm
+    (con `italy_default`, 2/20/80 mm valgono 0/0,44/1 invece di 1/1/1). La
+    pressione dei pori resta divisa per 60, ora in kPa.
+
 * **firms-client 0.13.0 (#714).** Limen non chiama nessuna delle funzioni
   che ora chiedono `today=`, né il `RetryPolicy` della libreria: il codice
   non cambia. Cambia un'etichetta: la maschera delle fonti fisse dà ora

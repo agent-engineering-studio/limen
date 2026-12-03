@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from limen.core.scoring.api import _sigmoid, api_factor, api_kohler_linsley
+from limen.core.scoring.api import api_factor, api_kohler_linsley
 from limen.core.scoring.regional_thresholds import load_regional_thresholds
 
 
@@ -63,9 +63,3 @@ def test_api_factor_uses_the_node_sigma_with_a_floor(thresholds) -> None:
     assert api_factor(100.0, api=thresholds.api, baseline_mm=50.0, sigma_mm=1.0) == (
         pytest.approx(api_factor(100.0, api=thresholds.api, baseline_mm=50.0, sigma_mm=minimo))
     )
-
-
-def test_sigmoid_centred_at_zero() -> None:
-    assert _sigmoid(0.0) == pytest.approx(0.5)
-    assert _sigmoid(100.0) == pytest.approx(1.0)
-    assert _sigmoid(-100.0) == pytest.approx(0.0)
