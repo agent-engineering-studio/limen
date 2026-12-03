@@ -36,9 +36,6 @@ resolution-markers = [
     "python_full_version < '3.13' and platform_machine == 's390x' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
-[manifest]
-overrides = [{ name = "firms-client", specifier = "~=0.13.0" }]
-
 [[package]]
 name = "affine"
 version = "2.4.0"
@@ -2312,7 +2309,7 @@ requires-dist = [
     { name = "ingv-shakemap", specifier = "~=0.6.0" },
     { name = "ispra-idrogeo", specifier = "~=0.17.0" },
     { name = "limen-agents", extras = ["providers", "chat"], specifier = "~=0.6.2" },
-    { name = "limen-core", extras = ["evidence"], specifier = "~=0.13.0" },
+    { name = "limen-core", extras = ["evidence"], specifier = "~=0.13.1" },
     { name = "limen-ml", specifier = "~=0.1.8" },
     { name = "opentelemetry-api", specifier = ">=1.27" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.27" },
@@ -2422,7 +2419,7 @@ http = [
 
 [[package]]
 name = "limen-core"
-version = "0.13.0"
+version = "0.13.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fwi-chain" },
@@ -2430,9 +2427,9 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rainfall-thresholds" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/74/7f/db21f4faa86f8c81264ccadd3e49fe278148f5480de5952fa0357b07157a/limen_core-0.13.0.tar.gz", hash = "sha256:23198cbee32cd1ee805280e03aa61bc250b853f7f1cbadffc9176087b92f3cc9", size = 115554, upload-time = "2026-12-03T10:52:10.545Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c7/a6/5b92170dbdaec4fb9eef6ad130f76b8506faa4413920fcd731406a74b9d4/limen_core-0.13.1.tar.gz", hash = "sha256:a04b77f9df81a83c786e70a6a32cd9d72744e08e297faff02ada8c0458608288", size = 115541, upload-time = "2026-12-03T12:37:21.99Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/81/d4/0ea3dfe3ae3a1db183d9b7a31b825f35ce03da371003c6b2ff8c591d27bf/limen_core-0.13.0-py3-none-any.whl", hash = "sha256:c0f64a1c625ece146d8fc456f409cd002e8a54011e4f067850e08c48744efa23", size = 129204, upload-time = "2026-12-03T10:52:09.282Z" },
+    { url = "https://files.pythonhosted.org/packages/1d/bf/2918a28769d4253b9ffe9e97f3f0131dbf8cf601205a0323de475f657b40/limen_core-0.13.1-py3-none-any.whl", hash = "sha256:0f70a00ffa08a6175885949e6e0a2b74c09464a645a657f19c0f33d5034dfb7a", size = 129202, upload-time = "2026-12-03T12:37:20.729Z" },
 ]
 
 [package.optional-dependencies]

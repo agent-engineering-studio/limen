@@ -19,9 +19,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Limen non usa; lo storico tiene il tipo degli archivi NASA: nessun numero
   di backtest o di misura cambia. La sorgente predefinita della libreria
   passa al NOAA-20 (il VIIRS S-NPP NRT tace dal 2 novembre 2026): Limen ha
-  la sua lista (`FIRMS__SOURCES`, S-NPP, NOAA-20 e NOAA-21). Finché
-  limen-core 0.13.1 (che accetta firms-client 0.13 nell'extra `evidence`)
-  non è su PyPI, un `override-dependencies` provvisorio in `[tool.uv]`.
+  la sua lista (`FIRMS__SOURCES`, S-NPP, NOAA-20 e NOAA-21). Con
+  `limen-core[evidence]~=0.13.1`, che accetta firms-client 0.13 nell'extra
+  `evidence`.
 * **effis-client 0.5.0 e limen-core 0.11.2 (#714).** I perimetri EFFIS si
   leggono **pagina per pagina** (`read_pages` di effis-client, con il retry di
   `_http`): il server si ferma a `maxfeatures` e la finestra di date si
