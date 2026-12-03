@@ -32,6 +32,7 @@ def _registro_vuoto(monkeypatch: pytest.MonkeyPatch) -> None:
         ("https://maps.effis.emergency.copernicus.eu/gwis", "effis"),
         ("https://firms.modaps.eosdis.nasa.gov/api/area", "firms"),
         ("https://webservices.ingv.it/fdsnws/event/1/query", "ingv"),
+        ("https://image.discomap.eea.europa.eu/arcgis/rest/services/GioLandPublic", "eea"),
         ("https://news.google.com/rss", None),
     ],
 )

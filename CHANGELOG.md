@@ -28,6 +28,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+* **L'EEA nella pagina «Salute» (#618).** L'ImageServer dell'EEA (Copernicus
+  Land: impermeabilizzazione e acqua temporanea dell'alluvione) è una fonte di
+  `salute_fonti`. Le sue chiamate partono solo con l'ingest, via
+  `imageserver-export`, quindi un nuovo job `limen-verifica-eea` lo interroga
+  ogni giorno alle 05:40 UTC: una richiesta `?f=json` di pochi KB, senza
+  ritentare. Conta come raggiungibile solo un 200 che è la descrizione del
+  layer: il 3 dicembre 2026 il servizio rispondeva 503 con una pagina HTML di
+  manutenzione su ogni host `discomap`. Un servizio sospeso è un avviso del job,
+  non un errore. `limen data-status` elenca le fonti esterne il cui ultimo esito
+  è un errore, da guardare prima di un `make imperviousness-data`.
+
 * **IRENE, il nowcast appreso di FBK, come stack docker (dpc-radar#55).**
   `make irene-up` costruisce il servizio dal repository Hugging Face fermo al
   commit `6a37e54`, scarica i pesi (770 MB) sulla macchina e ne verifica lo

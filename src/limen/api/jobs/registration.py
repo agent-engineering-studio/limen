@@ -32,6 +32,7 @@ from limen.api.jobs.nightly import run_nightly_pipeline
 from limen.api.jobs.nowcast_monitoring import run_nowcast_monitoring
 from limen.api.jobs.partitions import run_partitions_job
 from limen.api.jobs.raccolta_eventi import run_raccolta_eventi
+from limen.api.jobs.verifica_eea import run_verifica_eea
 from limen.config.settings import ForecastSettings
 from limen.core.logging import get_logger
 
@@ -57,6 +58,7 @@ from limen.api.jobs.ids import (  # noqa: E402
     JOB_NOWCAST_MONITORING,
     JOB_PARTITIONS,
     JOB_RACCOLTA_EVENTI,
+    JOB_VERIFICA_EEA,
 )
 
 # Lo sweep orario non aspetta un intervallo intero dopo l'avvio: ogni deploy o
@@ -354,6 +356,19 @@ async def register_jobs(scheduler: AsyncScheduler, deps: AppDependencies) -> lis
     )
     registered.append(JOB_RACCOLTA_EVENTI)
     log.info("scheduler.registered", job=JOB_RACCOLTA_EVENTI, hour_utc=ora_raccolta)
+
+    # Se l'EEA risponde, una volta al giorno (la pagina «Salute»): le sue
+    # chiamate partono solo con l'ingest, e senza la sonda un servizio sospeso
+    # si scoprirebbe all'ingest successivo. Una richiesta di pochi KB.
+    await scheduler.add_schedule(
+        track_job(JOB_VERIFICA_EEA)(run_verifica_eea),
+        args=(deps,),
+        trigger=CronTrigger(hour=5, minute=40),
+        id=JOB_VERIFICA_EEA,
+        conflict_policy=ConflictPolicy.replace,
+    )
+    registered.append(JOB_VERIFICA_EEA)
+    log.info("scheduler.registered", job=JOB_VERIFICA_EEA, cron="05:40 UTC")
 
     # La notte in un job solo: shadow, drift, retrain, forecast history,
     # partizioni, retention. Gli schedule autonomi dei primi quattro non

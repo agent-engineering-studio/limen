@@ -20,8 +20,11 @@ from limen.config.catalogo_dati import CatalogoDati, carica_catalogo
 from limen.core.installazione import regioni_da_verificare, regioni_senza
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
+from limen.core.salute import in_errore
 from limen.data.db import lifespan_pool
-from limen.data.repos import copertura_repo
+from limen.data.repos import copertura_repo, salute_repo
+from limen.data.repos.salute_repo import RigaFonte
+from limen.integrations.salute import FONTI
 
 log = get_logger(__name__)
 
@@ -83,6 +86,20 @@ _TABELLE = tuple(v for v in _CATALOGO.voci if v.misura.tabella is not None)
 _CONTATE_SUI_VERI = frozenset(v.id for v in _CATALOGO.voci if v.misura.conta == "veri")
 
 
+def fonti_in_errore(righe: list[RigaFonte]) -> list[str]:
+    """Una riga per ogni fonte il cui ultimo esito è un errore, come la pagina «Salute».
+
+    Prima di un ingest è la domanda utile: un ``make imperviousness-data``
+    lanciato mentre l'EEA è sospeso fallisce dopo minuti di tentativi.
+    """
+    return [
+        f"{FONTI[r.fonte].nome if r.fonte in FONTI else r.fonte}: {r.errore or 'errore'}"
+        + (f" (dal {r.ultimo_errore:%d/%m/%Y %H:%M} UTC)" if r.ultimo_errore else "")
+        for r in sorted(righe, key=lambda r: r.fonte)
+        if in_errore(r.ultimo_ok, r.ultimo_errore)
+    ]
+
+
 def _bar(pct: float, width: int = 20) -> str:
     filled = round(pct * width)
     return "#" * filled + "." * (width - filled)
@@ -91,6 +108,7 @@ def _bar(pct: float, width: int = 20) -> str:
 async def run() -> int:
     async with lifespan_pool():
         copertura = await copertura_repo.leggi(_CATALOGO)
+        righe_fonti = await salute_repo.fonti()
     total = copertura.celle_totali
     aois = copertura.regioni
     if total == 0:
@@ -159,6 +177,11 @@ async def run() -> int:
         for v in _CATALOGO.voci:
             if sospette.get(v.id):
                 print(f"  {v.nome:34s} {', '.join(sospette[v.id])}")
+
+    if errori := fonti_in_errore(righe_fonti):
+        print("\nFonti esterne in errore (ultimo esito, pagina «Salute»)\n")
+        for riga in errori:
+            print(f"  {riga}")
 
     unset = sorted(
         {

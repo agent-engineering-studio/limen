@@ -28,6 +28,9 @@ class Fonte:
     id: str
     nome: str
     pericoli: tuple[HazardType, ...]
+    #: Una fonte di dati statici (scaricati una volta, all'ingest) non lascia
+    #: celle «non misurate» quando è giù: non è fra le loro cause.
+    statica: bool = False
 
 
 _TUTTI = (HazardType.LANDSLIDE, HazardType.FLOOD, HazardType.WILDFIRE)
@@ -44,6 +47,12 @@ FONTI: dict[str, Fonte] = {
         Fonte("effis", "EFFIS (incendi e FWI europeo)", (HazardType.WILDFIRE,)),
         Fonte("firms", "NASA FIRMS (fuochi attivi)", (HazardType.WILDFIRE,)),
         Fonte("ingv", "INGV (terremoti)", (HazardType.LANDSLIDE,)),
+        Fonte(
+            "eea",
+            "EEA Copernicus Land (impermeabilizzazione, acqua e umido)",
+            (HazardType.FLOOD,),
+            statica=True,
+        ),
     )
 }
 
@@ -83,6 +92,8 @@ def fonte_di(url: str) -> str | None:
         return "firms"
     if host.endswith("ingv.it"):
         return "ingv"
+    if host.endswith("discomap.eea.europa.eu"):
+        return "eea"
     return None
 
 

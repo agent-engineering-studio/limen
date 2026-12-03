@@ -27,6 +27,7 @@ JOB_DPC_BOLLETTINI = "limen-dpc-bollettini"
 JOB_INGV_SYNC = "limen-ingv-sync"
 JOB_FEDELTA_RACCONTI = "limen-fedelta-racconti"
 JOB_RACCOLTA_EVENTI = "limen-raccolta-eventi"
+JOB_VERIFICA_EEA = "limen-verifica-eea"
 #: Il battito del worker (`limen worker`): porta anche lo spazio su disco (#408).
 JOB_WORKER_HEARTBEAT = "limen-worker-heartbeat"
 #: Un buco fra due battiti, scritto al risveglio (#655).
@@ -53,6 +54,7 @@ __all__ = [
     "JOB_NOWCAST_MONITORING",
     "JOB_PARTITIONS",
     "JOB_RACCOLTA_EVENTI",
+    "JOB_VERIFICA_EEA",
     "JOB_WORKER_HEARTBEAT",
     "JOB_WORKER_INTERRUZIONE",
 ]
