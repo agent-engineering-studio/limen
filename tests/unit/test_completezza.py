@@ -90,3 +90,23 @@ def test_tutto_presente_per_ogni_pericolo() -> None:
         c = completezza(dati, {"x": True})
         assert (c.presenti, c.totali) == (len(colonne) + 1, len(colonne) + 1)
         assert c.lettura == f"{c.totali} ingredienti su {c.totali}, tutti presenti"
+
+
+def test_la_pai_non_si_conta_due_volte() -> None:
+    # limen-core 0.15 dà `pai` tra i segnali della frana; è già un dato di base.
+    dati = dati_di_base(CAT, HazardType.LANDSLIDE, {}, {}, {})
+    con = completezza(dati, {"pioggia": True, "pai": False})
+    senza = completezza(dati, {"pioggia": True})
+    assert (con.presenti, con.totali, con.segnali_mancanti) == (
+        senza.presenti,
+        senza.totali,
+        senza.segnali_mancanti,
+    )
+
+
+def test_i_segnali_della_frana_hanno_un_nome() -> None:
+    c = completezza([], {"api": False, "umidita_suolo": False, "soglia_regionale": False})
+    assert c.lettura == (
+        "0 ingredienti su 3; mancano: indice di pioggia antecedente, umidità del suolo, "
+        "soglia di pioggia della macroregione (usata quella nazionale)"
+    )

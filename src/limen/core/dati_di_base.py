@@ -135,7 +135,16 @@ NOMI_SEGNALI = {
     "fwi": "catena FWI (meteo degli ultimi giorni)",
     "pioggia": "pioggia prevista e osservata",
     "portata": "portata del fiume (GloFAS)",
+    # limen-core 0.15 (#19, #21): gli altri segnali della frana.
+    "api": "indice di pioggia antecedente",
+    "umidita_suolo": "umidità del suolo",
+    "soglia_regionale": "soglia di pioggia della macroregione (usata quella nazionale)",
+    "pericolo_idraulico": "pericolosità idraulica",
 }
+
+#: Segnali che ripetono un dato di base già contato in :func:`dati_di_base`:
+#: la PAI è uno strato caricato o no nella regione, non un segnale del giorno.
+SEGNALI_GIA_DATI = frozenset({"pai"})
 
 
 class Completezza(BaseModel):
@@ -160,6 +169,7 @@ class Completezza(BaseModel):
 
 
 def completezza(dati: list[DatoDiBase], segnali: Mapping[str, bool]) -> Completezza:
+    segnali = {s: v for s, v in segnali.items() if s not in SEGNALI_GIA_DATI}
     dati_mancanti = [d for d in dati if d.stato is StatoDato.NON_CARICATO]
     segnali_mancanti = [s for s, arrivato in segnali.items() if not arrivato]
     totali = len(dati) + len(segnali)

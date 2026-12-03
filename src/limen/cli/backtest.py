@@ -1078,7 +1078,11 @@ def rain_was_measured(node_rainfall: list[list[RainfallSample]]) -> bool:
     a null as 0 mm: indistinguishable, per sample, from a dry hour. Over a
     whole region and a whole window, though, all-zero is not a climate.
     """
-    return any(s.precipitation_mm > 0 for series in node_rainfall for s in series)
+    return any(
+        s.precipitation_mm is not None and s.precipitation_mm > 0
+        for series in node_rainfall
+        for s in series
+    )
 
 
 async def _fetch_rainfall_grid(

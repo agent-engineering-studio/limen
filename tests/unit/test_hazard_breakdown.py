@@ -100,6 +100,8 @@ def test_landslide_breakdown_keeps_the_keys_consumers_read() -> None:
         "slope",
         "pai",
         "litho_weight",
+        # limen-core 0.15 (#19): i termini statici senza dato.
+        "ignoti",
     }
     # Il livello superiore non guadagna nulla.
     assert set(dumped) == {
