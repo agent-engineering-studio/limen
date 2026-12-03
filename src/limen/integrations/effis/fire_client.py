@@ -31,11 +31,12 @@ from typing import TYPE_CHECKING, Any
 import httpx
 from effis_client import (
     DEFAULT_MAX_FEATURES,
+    DEFAULT_MAX_PAGES,
     EFFIS_WFS_URL,
     MODIS_LAYER,
     EffisError,
-    parse_perimeters,
     perimeters_params,
+    read_pages,
 )
 from tenacity import RetryError
 
@@ -77,11 +78,13 @@ class EffisHttpClient:
         typename: str = DEFAULT_TYPENAME,
         http_client: httpx.AsyncClient | None = None,
         max_features: int = DEFAULT_MAX_FEATURES,
+        max_pages: int = DEFAULT_MAX_PAGES,
     ) -> None:
         self._wfs_url = wfs_url
         self._typename = typename
         self._http = http_client
         self._max_features = max_features
+        self._max_pages = max_pages
 
     async def _client(self) -> httpx.AsyncClient:
         return self._http if self._http is not None else await SharedHttpClient.get()
@@ -95,6 +98,13 @@ class EffisHttpClient:
     ) -> Iterable[dict[str, Any]]:
         """Return burnt-area features intersecting ``bbox`` for ``[start, end]``.
 
+        Every page is read (``read_pages`` of effis-client): the server
+        stops at ``maxfeatures`` and the date window is applied after it, so
+        one page could drop fires inside the window without a word (#714,
+        effis-client#13). The pages of ``ms:modis.ba.poly`` come short and
+        overlap: they are merged by id and the loop ends on an empty page.
+        Each request goes through Limen's retry.
+
         On terminal failure, returns ``[]`` and logs ``integration.degraded``.
         """
         params = perimeters_params(bbox, layer=self._typename, max_features=self._max_features)
@@ -104,9 +114,20 @@ class EffisHttpClient:
             start=start.isoformat(),
             end=end.isoformat(),
         )
+        client = await self._client()
+
+        async def page(page_params: dict[str, str]) -> bytes:
+            resp = await fetch_with_retry("GET", self._wfs_url, client=client, params=page_params)
+            return b"" if resp.status_code == 204 else resp.content
+
         try:
-            resp = await fetch_with_retry(
-                "GET", self._wfs_url, client=await self._client(), params=params
+            result = await read_pages(
+                page,
+                params,
+                start=start,
+                end=end,
+                max_features=self._max_features,
+                max_pages=self._max_pages,
             )
         except _DEGRADATION_EXC as exc:
             log.warning(
@@ -116,27 +137,22 @@ class EffisHttpClient:
                 error_type=type(exc).__name__,
             )
             return []
-
-        if resp.status_code == 204:
-            return []
-        try:
-            result = parse_perimeters(
-                resp.content, start=start, end=end, max_features=self._max_features
-            )
         except EffisError as exc:
-            log.warning("effis.perimeters.bad_payload", status=resp.status_code, error=str(exc))
+            log.warning("effis.perimeters.bad_payload", error=str(exc))
             return []
         if result.truncated:
-            # The local date filter then worked on a truncated set, and the
-            # gap would look like "no fires that summer".
+            # max_pages pages all added fires: the local date filter worked on
+            # a partial set, and a gap would look like "no fires that summer".
             log.warning(
                 "effis.perimeters.truncated",
                 count=result.fetched,
+                pages=result.pages,
                 max_features=self._max_features,
             )
         log.info(
             "effis.perimeters.fetched",
             fetched=result.fetched,
+            pages=result.pages,
             in_window=len(result.features),
             start=start.isoformat(),
             end=end.isoformat(),
