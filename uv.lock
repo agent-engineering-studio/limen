@@ -1214,14 +1214,15 @@ wheels = [
 
 [[package]]
 name = "firms-client"
-version = "0.12.0"
+version = "0.13.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
+    { name = "limen-common", extra = ["http"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f5/ef/b1f4e2cf4e8e3daf7ea25ad044d86c3707673a591787a3f50f597a015d80/firms_client-0.12.0.tar.gz", hash = "sha256:599643c872c542b1d0f475d7ec7a4fe67b9f08659c615cb35204f4bfe4d8613e", size = 120111, upload-time = "2026-11-29T09:40:56.823Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/28/b1/e83ff911683d53effe76a0e1f18eaddaf839a4dff9d0e3c892bb01230d43/firms_client-0.13.0.tar.gz", hash = "sha256:4033e993d4ba97a46daa1b07bfc289602304a2123230d84db6dc9cb31218b5d6", size = 183678, upload-time = "2026-12-03T11:47:26.687Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/63/24/3b8528c2ea4891c6e093053a3d51c9431e75ac7607941b3901d46cfa8397/firms_client-0.12.0-py3-none-any.whl", hash = "sha256:39c8bbc59cccd7b12fcce6f4233a954d4cc14af1df67f6150cd4b580b8e7edde", size = 110186, upload-time = "2026-11-29T09:40:55.328Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/11/17b886676ea838e322428bdfd30570feb8cbbc3ee9dae6058d9814f02f06/firms_client-0.13.0-py3-none-any.whl", hash = "sha256:482f58d84f0796556051dba355a2858b2f89bc17caa157d23a52ac4e98539386", size = 166797, upload-time = "2026-12-03T11:47:25.263Z" },
 ]
 
 [[package]]
@@ -2298,7 +2299,7 @@ requires-dist = [
     { name = "effis-client", extras = ["raster"], specifier = "~=0.5.0" },
     { name = "egms-client", extras = ["raster", "tables"], specifier = "~=0.13.0" },
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "firms-client", specifier = "~=0.12.0" },
+    { name = "firms-client", specifier = "~=0.13.0" },
     { name = "fwi-chain", specifier = "~=2.1" },
     { name = "geoalchemy2", specifier = ">=0.15" },
     { name = "geopandas", specifier = ">=1.0" },
@@ -2308,7 +2309,7 @@ requires-dist = [
     { name = "ingv-shakemap", specifier = "~=0.6.0" },
     { name = "ispra-idrogeo", specifier = "~=0.17.0" },
     { name = "limen-agents", extras = ["providers", "chat"], specifier = "~=0.6.2" },
-    { name = "limen-core", extras = ["evidence"], specifier = "~=0.13.0" },
+    { name = "limen-core", extras = ["evidence"], specifier = "~=0.13.1" },
     { name = "limen-ml", specifier = "~=0.1.8" },
     { name = "opentelemetry-api", specifier = ">=1.27" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.27" },
@@ -2418,7 +2419,7 @@ http = [
 
 [[package]]
 name = "limen-core"
-version = "0.13.0"
+version = "0.13.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fwi-chain" },
@@ -2426,9 +2427,9 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rainfall-thresholds" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/74/7f/db21f4faa86f8c81264ccadd3e49fe278148f5480de5952fa0357b07157a/limen_core-0.13.0.tar.gz", hash = "sha256:23198cbee32cd1ee805280e03aa61bc250b853f7f1cbadffc9176087b92f3cc9", size = 115554, upload-time = "2026-12-03T10:52:10.545Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c7/a6/5b92170dbdaec4fb9eef6ad130f76b8506faa4413920fcd731406a74b9d4/limen_core-0.13.1.tar.gz", hash = "sha256:a04b77f9df81a83c786e70a6a32cd9d72744e08e297faff02ada8c0458608288", size = 115541, upload-time = "2026-12-03T12:37:21.99Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/81/d4/0ea3dfe3ae3a1db183d9b7a31b825f35ce03da371003c6b2ff8c591d27bf/limen_core-0.13.0-py3-none-any.whl", hash = "sha256:c0f64a1c625ece146d8fc456f409cd002e8a54011e4f067850e08c48744efa23", size = 129204, upload-time = "2026-12-03T10:52:09.282Z" },
+    { url = "https://files.pythonhosted.org/packages/1d/bf/2918a28769d4253b9ffe9e97f3f0131dbf8cf601205a0323de475f657b40/limen_core-0.13.1-py3-none-any.whl", hash = "sha256:0f70a00ffa08a6175885949e6e0a2b74c09464a645a657f19c0f33d5034dfb7a", size = 129202, upload-time = "2026-12-03T12:37:20.729Z" },
 ]
 
 [package.optional-dependencies]

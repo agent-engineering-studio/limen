@@ -269,6 +269,29 @@ misurati». Scrive sempre che non è un'allerta. Non è un'alternativa a Limen:
 guarda solo il fuoco visto dal satellite, mentre il quadro dei pericoli, con
 il meteo e il terreno, resta qui.
 
+**I vulcani, e niente orologio.** Dalla versione 0.13 (3 dicembre 2026) la
+libreria conosce i vulcani attivi: i 174 con un'eruzione dal 2012 nel
+catalogo dello Smithsonian, in Italia l'Etna e lo Stromboli. Un punto caldo
+entro 8 km dalla cima non conta come incendio, anche quando la NASA lo
+chiama fuoco di vegetazione: per il satellite una colata di lava è un fuoco.
+Il raggio è misurato sull'Etna, 2012-2025: entro 8 km solo un punto su tre
+cade fra giugno e settembre (157 su 473); fra 10 e 15 km sono da tre su
+quattro in su, la stagione degli incendi. La colata del 2025 arriva a 5,2 km
+dalla cima. Sull'Italia del 2025 i fuochi del VIIRS S-NPP passano da 14.880 a
+14.805. In Limen cambia una cosa sola. Un punto quasi in tempo reale vicino
+all'Etna o allo Stromboli, che arriva senza tipo, ora è «vulcano»: non conta
+più fra i fuochi che fanno ricalcolare subito una regione. Lo storico tiene
+il tipo scritto dalla NASA, e nessun numero dei backtest cambia.
+
+La stessa versione non legge più l'orologio: una funzione che vuol dire
+«l'anno scorso» chiede la data a chi la chiama. Toglie la chiave della NASA
+da ogni messaggio di errore e da ogni riga di log. E cambia il satellite
+predefinito: il VIIRS S-NPP quasi in tempo reale non manda dati dal 2
+novembre 2026, e la libreria usa il NOAA-20. Limen li chiede già tutti e tre
+(S-NPP, NOAA-20, NOAA-21), quindi non perde niente. I numeri vengono dal
+[registro delle modifiche](https://github.com/agent-engineering-studio/firms-client/blob/main/CHANGELOG.md)
+della libreria.
+
 ### imageserver-export: le mappe europee del suolo
 
 *Documentazione: [agentengineering.it/imageserver-export](https://agentengineering.it/imageserver-export/) · codice su [GitHub](https://github.com/agent-engineering-studio/imageserver-export).*

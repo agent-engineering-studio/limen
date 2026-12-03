@@ -51,7 +51,7 @@ dependencies = [
     "effis-client[raster]~=0.5.0",
     "rainfall-thresholds~=0.7.0",
     "egms-client[raster,tables]~=0.13.0",
-    "firms-client~=0.12.0",
+    "firms-client~=0.13.0",
     "copernicus-ems[cdse]~=0.13.0",
     "ispra-idrogeo~=0.17.0",
     "imageserver-export~=0.4.0",
@@ -59,7 +59,7 @@ dependencies = [
     "dpc-radar[bulletins,nowcast,storms]~=0.8.0",
     "glofas-ewds~=0.6.0",
     # I motori di punteggio e le unioni fra fonti.
-    "limen-core[evidence]~=0.13.0",
+    "limen-core[evidence]~=0.13.1",
     "regional-raingauges~=0.1.0",
     "cell-terrain~=0.1.0",
     # La matrice, i fold spaziali, le metriche e la deriva; l'addestramento,

@@ -75,7 +75,9 @@ def parse_hotspot_csv(
     The area API (NRT) has no ``type`` column, so without ``static_mask``
     the ILVA, the refineries and Etna arrive as ``NULL`` like any wildfire.
     The mask, learned from the archives, gives those rows the ``type`` of
-    the static cell they fall in; rows that already carry one are untouched.
+    the static cell they fall in, and (firms-client 0.13) ``type`` 1 within
+    8 km of an active volcano, Etna and Stromboli; rows that already carry
+    one are untouched.
     """
     rows = parse_csv(payload)
     if static_mask is not None:
