@@ -8,6 +8,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+* **limen-core 0.16.0**, con limen-agents 0.6.5 e limen-ml 0.1.10. Le
+  novità di limen-core (pioggia radar per l'innesco, affidabilità IFFI,
+  modello unico di piena, mappe ShakeMap automatiche e stime, predittori
+  statici, harness di backtest) entrano come campi e opzioni facoltativi,
+  tutti spenti: Limen non li riempie né li accende ancora, e i punteggi
+  restano quelli di prima. L'unica differenza: una cella di frana con
+  pericolosità idraulica e pioggia o portata esattamente 0,0 ha ora un
+  piccolo bonus H (circa +0,0005 sul punteggio), perché 0,0 non si legge più
+  come «mancante». Il lavoro sulla suscettibilità senza IFFI prosegue in
+  #815.
+
 * **L'analista dice cosa non ha letto.** Il piano delle evidenze passa da
   `gather` a `gather_report` (limen-core 0.15): una lettura chiesta e non
   riuscita (timeout, errore, fonte non configurata, budget finito) arriva
