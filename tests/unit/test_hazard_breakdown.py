@@ -102,6 +102,11 @@ def test_landslide_breakdown_keeps_the_keys_consumers_read() -> None:
         "litho_weight",
         # limen-core 0.15 (#19): i termini statici senza dato.
         "ignoti",
+        # limen-core 0.16: lo strato e la correzione IFFI (#22), gli strati
+        # statici che la cella non ha (#28). Facoltativi, None di default.
+        "iffi_strato",
+        "iffi_correzione",
+        "strati_ignoti",
     }
     # Il livello superiore non guadagna nulla.
     assert set(dumped) == {
