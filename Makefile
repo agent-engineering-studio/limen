@@ -220,6 +220,9 @@ up-stack: gs-volumes
 	  echo "     echo DB__TILES_PASSWORD=\$$(openssl rand -hex 24) >> .env"; exit 1; }
 	$(if $(REGISTRO),@$(MAKE) --no-print-directory pull)
 	docker compose $(COMPOSE_ALL) $(UP_PROFILES) up -d $(UP_BUILD)
+	@# Senza l'istanza meteo propria ogni sweep degrada: pioggia «non misurata»
+	@# per le frane, nessuna catena FWI per gli incendi (2026-12-04).
+	@$(MAKE) --no-print-directory meteo-up || echo "[up] Open-Meteo non è partito: gli sweep girano senza pioggia (make meteo-logs, make meteo-check)"
 	@echo "[up] waiting for the API to become ready…"
 	@for i in $$(seq 1 40); do \
 	  docker compose $(COMPOSE_ALL) exec -T api python -c \
