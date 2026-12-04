@@ -128,7 +128,13 @@ def _carico(c: Carico | None) -> str:
     return (
         f"- Carico: **{c.quota:.1%}** dei comuni-giorno con una previsione ≥ Moderato "
         f"({c.comuni_giorno_sopra} su {c.comuni * c.giorni}: {c.comuni} comuni per "
-        f"{c.giorni} giorni, {c.dal_giorno} → {c.al_giorno}), sfondo compreso"
+        f"{c.giorni} giorni, {c.dal_giorno} → {c.al_giorno}), sfondo compreso; "
+        + (
+            "col solo orizzonte +24 h, il metro del backtest: —"
+            if c.quota_24h is None
+            else f"**{c.quota_24h:.1%}** col solo orizzonte +24 h, il metro del backtest "
+            f"({c.comuni_giorno_sopra_24h} su {c.comuni * c.giorni_24h})"
+        )
     )
 
 
@@ -211,6 +217,7 @@ async def run() -> int:
             quota_apparenti=s.quota_apparenti,
             tasso_di_base=s.tasso_di_base,
             carico=s.carico.quota if s.carico else None,
+            carico_24h=s.carico.quota_24h if s.carico else None,
         )
     log.info("verifiche_report.done", report=str(path), eventi=len(righe))
     return 0

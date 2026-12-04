@@ -39,8 +39,8 @@ _DEFAULT_HORIZONS = (24, 48, 72)
 _INSERT_SQL = """
 INSERT INTO risk_assessments (
     cell_id, computed_at, hazard_type, horizon, score, class, factors,
-    explanation, pipeline_version, dataset_versions
-) VALUES ($1, now(), $2, $3, $4, $5, $6::jsonb, '{}'::jsonb, $7, ARRAY[]::bigint[])
+    explanation, pipeline_version, dataset_versions, measured
+) VALUES ($1, now(), $2, $3, $4, $5, $6::jsonb, '{}'::jsonb, $7, ARRAY[]::bigint[], $8)
 """
 
 
@@ -156,6 +156,10 @@ async def persist_forecast_run(
                 c.level.value,
                 json.dumps(factors, default=str),
                 pipeline_version,
+                # Senza pioggia una frana è la sola predisposizione statica: un
+                # Moderato che il carico e gli eventi colti non devono contare
+                # (#345, 4/12: Open-Meteo spento, 34 % delle celle a Moderato).
+                c.breakdown.measured(),
             )
         await conn.execute(
             _LATEST_DELETE_SQL,
