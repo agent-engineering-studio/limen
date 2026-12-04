@@ -262,7 +262,9 @@ def test_la_previsione_per_comune_tiene_anche_lo_zero() -> None:
 
     # Zero, ma c'è: e con la pioggia più alta fra le celle del comune.
     assert out["065001"] == (0.0, "None", 12.6)
-    assert out["065002"] == (0.0, "None", None)
+    # Senza pioggia né portata lo zero non è misurato (#345): il comune resta
+    # senza riga, cioè non valutato, invece di passare per calmo.
+    assert "065002" not in out
 
 
 def test_una_cella_vale_anche_per_il_comune_troppo_piccolo() -> None:

@@ -163,6 +163,7 @@ WHERE cc.istat_code = ANY($1::text[])
   -- Un bersaglio nel passato non è una previsione. Succede se la corsa
   -- notturna salta: il +24 h di ieri scade e resterebbe qui come «futuro».
   AND lf.target_at > now()
+  AND lf.measured IS NOT FALSE
 GROUP BY 1, 2, 3
 """
 
@@ -174,6 +175,7 @@ FROM latest_forecast lf
 JOIN cell_comune_tutte cc ON cc.cell_id = lf.cell_id
 LEFT JOIN cell_static_factors f ON f.cell_id = lf.cell_id
 WHERE lf.target_at > now()
+  AND lf.measured IS NOT FALSE
   AND ($4::text IS NULL OR lf.hazard_type::text = $4)
 GROUP BY 1
 """
