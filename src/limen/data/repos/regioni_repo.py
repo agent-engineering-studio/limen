@@ -43,7 +43,7 @@ SELECT DISTINCT ON (g.aoi_id, lf.hazard_type)
        g.aoi_id, lf.hazard_type::text AS hazard, lf.score, lf.class, lf.target_at
 FROM latest_forecast lf
 JOIN grid_cells g ON g.id = lf.cell_id
-WHERE lf.target_at > now()
+WHERE lf.target_at > now() AND lf.measured IS NOT FALSE
 ORDER BY g.aoi_id, lf.hazard_type, lf.score DESC
 """
 

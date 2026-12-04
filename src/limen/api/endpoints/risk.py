@@ -436,6 +436,7 @@ _CELL_FORECAST_SQL = """
 SELECT run_at AS computed_at, '+' || horizon_h || 'h' AS horizon, score, class
 FROM latest_forecast
 WHERE cell_id = $1 AND hazard_type = $2 AND target_at > now()
+  AND measured IS NOT FALSE
 ORDER BY horizon_h
 """
 

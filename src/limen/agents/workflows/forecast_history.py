@@ -54,13 +54,16 @@ WHERE hazard_type = $1 AND horizon_h = $2 AND cell_id = ANY($3::text[])
 """
 
 _LATEST_UPSERT_SQL = """
-INSERT INTO latest_forecast (cell_id, hazard_type, horizon_h, score, class, run_at, target_at)
+INSERT INTO latest_forecast
+    (cell_id, hazard_type, horizon_h, score, class, run_at, target_at, measured)
 SELECT u.cell_id, $1::hazard_type, $2, u.score, u.class, now(),
-       now() + make_interval(hours => $2)
-FROM unnest($3::text[], $4::float8[], $5::text[]) AS u(cell_id, score, class)
+       now() + make_interval(hours => $2), u.measured
+FROM unnest($3::text[], $4::float8[], $5::text[], $6::bool[])
+     AS u(cell_id, score, class, measured)
 ON CONFLICT (cell_id, hazard_type, horizon_h) DO UPDATE
 SET score = EXCLUDED.score, class = EXCLUDED.class,
-    run_at = EXCLUDED.run_at, target_at = EXCLUDED.target_at
+    run_at = EXCLUDED.run_at, target_at = EXCLUDED.target_at,
+    measured = EXCLUDED.measured
 """
 
 
@@ -85,7 +88,10 @@ def per_comune(
 ) -> dict[str, tuple[float, str, float | None]]:
     """Pure: per comune, il punteggio più alto, la sua classe e la pioggia.
 
-    Tutte le celle, non solo quelle sopra soglia: è il punto della tabella.
+    Tutte le celle misurate, non solo quelle sopra soglia: è il punto della
+    tabella. Una cella non misurata (senza pioggia, #345) non entra: il suo
+    punteggio è la sola predisposizione, e un comune fatto solo di celle così
+    resta senza riga, cioè non valutato.
     La pioggia c'è solo per l'alluvione — è il suo breakdown a portarla — e
     per gli altri pericoli resta ``None``. Una cella può valere per più
     comuni: quella che contiene il centro e, per i comuni troppo piccoli per
@@ -95,6 +101,8 @@ def per_comune(
 
     out: dict[str, tuple[float, str, float | None]] = {}
     for c in cell_results:
+        if not c.breakdown.measured():
+            continue
         pioggia = c.breakdown.rain_mm if isinstance(c.breakdown, FloodBreakdown) else None
         for istat in comuni_of.get(c.cell_id, []):
             corrente = out.get(istat)
@@ -121,6 +129,18 @@ def cells_to_persist(
     return [c for c in cell_results if at_or_above(c.level, floor)]
 
 
+def cells_to_show(
+    cell_results: list[CellRiskRecord], *, floor: RiskLevel = _DEFAULT_FLOOR
+) -> list[CellRiskRecord]:
+    """Pure: the cells of ``latest_forecast``: ≥ floor, and every unmeasured one.
+
+    Senza riga una cella è «prevista sotto Moderato»: una cella non misurata
+    sotto soglia ci finirebbe come calma. Con la riga e ``measured`` falso la
+    mappa la mostra grigia (#345).
+    """
+    return [c for c in cell_results if at_or_above(c.level, floor) or not c.breakdown.measured()]
+
+
 async def persist_forecast_run(
     conn: Any,
     horizon_h: int,
@@ -141,9 +161,9 @@ async def persist_forecast_run(
     `latest_forecast`, e i lettori leggono quello.
     """
     keep = cells_to_persist(cell_results, floor=floor)
+    show = cells_to_show(cell_results, floor=floor)
     horizon = f"+{horizon_h}h"
     pipeline_version = f"v1-forecast+{horizon_h}h"
-    cell_ids = [c.cell_id for c in keep]
     async with conn.transaction():
         for c in keep:
             factors = c.breakdown.factors_payload()
@@ -171,9 +191,10 @@ async def persist_forecast_run(
             _LATEST_UPSERT_SQL,
             hazard.value,
             horizon_h,
-            cell_ids,
-            [float(c.score) for c in keep],
-            [c.level.value for c in keep],
+            [c.cell_id for c in show],
+            [float(c.score) for c in show],
+            [c.level.value for c in show],
+            [c.breakdown.measured() for c in show],
         )
         righe = await conn.fetch(
             "SELECT cell_id, istat_code FROM cell_comune_tutte WHERE cell_id = ANY($1::text[])",
@@ -183,9 +204,14 @@ async def persist_forecast_run(
         for r in righe:
             comuni_of.setdefault(str(r["cell_id"]), []).append(str(r["istat_code"]))
         comuni = per_comune(cell_results, comuni_of)
+        # Tutti i comuni valutati, non solo quelli rimasti: un comune fatto di
+        # sole celle non misurate deve perdere la riga della corsa prima, non
+        # tenerla come se fosse di oggi (#345).
+        valutati = sorted({i for v in comuni_of.values() for i in v})
+        if valutati:
+            await conn.execute(_COMUNE_DELETE_SQL, hazard.value, horizon_h, valutati)
         if comuni:
             codici = list(comuni)
-            await conn.execute(_COMUNE_DELETE_SQL, hazard.value, horizon_h, codici)
             await conn.execute(
                 _COMUNE_INSERT_SQL,
                 hazard.value,
