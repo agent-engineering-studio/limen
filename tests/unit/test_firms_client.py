@@ -190,3 +190,25 @@ def test_a_custom_base_url_replaces_the_public_one() -> None:
         source="VIIRS_SNPP_NRT", bbox=(6.0, 36.0, 19.0, 47.6), day_range=2, on_date=None
     )
     assert url == "https://mirror.example/api/area/csv/K/VIIRS_SNPP_NRT/6,36,19,47.6/2"
+
+
+def _archive_csv(*rows: tuple[float, float, int]) -> str:
+    header = _VIIRS_HEADER + ",type"
+    lines = [f"{_viirs_row(lat=lat, lon=lon)},{kind}" for lat, lon, kind in rows]
+    return "\n".join([header, *lines]) + "\n"
+
+
+def test_archive_vegetation_near_an_active_volcano_becomes_volcanic() -> None:
+    """#810: gli archivi chiamano `type` 0 anche la lava dell'Etna."""
+    lava, flank, industry = parse_hotspot_csv(
+        _archive_csv((37.75, 15.03, 0), (37.75, 15.20, 0), (37.75, 15.02, 2)),
+        source="VIIRS_SNPP_SP",
+    )
+    assert lava.detection_type == 1
+    assert flank.detection_type == 0
+    assert industry.detection_type == 2
+
+
+def test_nrt_row_without_type_near_stromboli_is_volcanic() -> None:
+    (h,) = parse_hotspot_csv(_viirs_csv(_viirs_row(lat=38.79, lon=15.21)), source="VIIRS_SNPP_NRT")
+    assert h.detection_type == 1

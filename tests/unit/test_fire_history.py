@@ -16,6 +16,7 @@ non richiedono rete:
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -412,3 +413,9 @@ async def test_an_unchanged_archive_skips_writes_but_refreshes_the_report(
     assert not {"record", "upsert", "rebuild", "density", "frp"} & set(db.calls)
     assert db.calls.count("agreement") == 2
     assert (tmp_path / "fire_history_italy.md").exists()
+
+
+def test_hotspots_hash_changes_when_the_class_changes() -> None:
+    """#810: una nuova regola di classe deve rifare eventi e densità."""
+    a = _hotspot(date(2024, 8, 1))
+    assert cli._hotspots_hash([a]) != cli._hotspots_hash([replace(a, detection_type=1)])

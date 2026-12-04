@@ -89,10 +89,20 @@ def _year_bounds() -> tuple[int, int]:
 
 
 def _hotspots_hash(hotspots: list[FireHotspot]) -> str:
-    """Hash sulla chiave naturale, indipendente dall'ordine di scarico."""
+    """Hash sulla chiave naturale e sulla classe, indipendente dall'ordine di
+    scarico. La classe c'è perché una regola nuova (i vulcani, #810) cambia
+    `detection_type` su detection già in tabella: senza, il secondo giro
+    salterebbe e gli eventi e la densità resterebbero quelli di prima."""
     canonical = sorted(
         json.dumps(
-            [h.source, h.acq_date.isoformat(), h.acq_time, h.latitude, h.longitude],
+            [
+                h.source,
+                h.acq_date.isoformat(),
+                h.acq_time,
+                h.latitude,
+                h.longitude,
+                h.detection_type,
+            ],
             separators=(",", ":"),
         )
         for h in hotspots
@@ -217,8 +227,10 @@ def _write_report(
         "Taranto, con 3.308 giorni-incendio su ~4.700 giorni d'archivio: "
         "un'acciaieria è una detection ad alta confidenza e alta potenza "
         "radiativa, perché è davvero calda, e il filtro di qualità non la "
-        "distingue da un rogo. Escluse anche le sorgenti vulcaniche (Etna) e "
-        "quelle offshore. Con il filtro il massimo scende a 184 giorni.",
+        "distingue da un rogo. Escluse anche le sorgenti offshore e ogni "
+        "detection entro 8 km dalla cima di un vulcano attivo (Etna, Stromboli): "
+        "gli archivi chiamano vegetazione anche parte delle colate di lava. "
+        "Con il filtro il massimo scende a 184 giorni.",
         "",
         "> **La vegetazione include le stoppie.** I massimi residui in "
         "Lombardia e Piemonte sono bruciature di residui colturali: sono "
