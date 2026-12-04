@@ -33,12 +33,21 @@ class Carico:
     giorni: int
     dal_giorno: date
     al_giorno: date
+    #: Gli stessi col solo orizzonte +24 h, sui giorni che quell'orizzonte
+    #: ha guardato: il metro del backtest.
+    comuni_giorno_sopra_24h: int = 0
+    giorni_24h: int = 0
 
     @property
     def quota(self) -> float | None:
         """``None`` senza comuni-giorno valutati: non misurato non è zero."""
         totale = self.comuni * self.giorni
         return self.comuni_giorno_sopra / totale if totale else None
+
+    @property
+    def quota_24h(self) -> float | None:
+        totale = self.comuni * self.giorni_24h
+        return self.comuni_giorno_sopra_24h / totale if totale else None
 
 
 @cache
@@ -58,6 +67,8 @@ async def misura(*, dal: datetime | None, al: datetime | None) -> dict[HazardTyp
             giorni=int(r["giorni"]),
             dal_giorno=r["dal_giorno"],
             al_giorno=r["al_giorno"],
+            comuni_giorno_sopra_24h=int(r["comuni_giorno_sopra_24h"]),
+            giorni_24h=int(r["giorni_24h"]),
         )
         for r in rows
     }
@@ -80,7 +91,8 @@ async def classi_previste(
 
     ``cella → pericolo → classi``; una cella assente era prevista sotto
     Moderato. ``None`` se in quelle 72 ore nessuna corsa previsionale è
-    riuscita: senza previsione il giorno non è calmo, è non valutato.
+    riuscita, o se un pericolo ha solo righe non misurate (senza pioggia,
+    #345): senza previsione il giorno non è calmo, è non valutato.
     """
     async with acquire() as conn:
         corse = await conn.fetchval(
@@ -100,7 +112,13 @@ async def classi_previste(
             [p.value for p in pericoli],
             timeout=ATTESA_S,
         )
+    ciechi = {r["hazard"] for r in rows if not r["misurata"]} - {
+        r["hazard"] for r in rows if r["misurata"]
+    }
+    if ciechi:
+        return None
     out: dict[str, dict[HazardType, list[str]]] = defaultdict(lambda: defaultdict(list))
     for r in rows:
-        out[r["cell_id"]][HazardType(r["hazard"])].append(r["class"])
+        if r["misurata"]:
+            out[r["cell_id"]][HazardType(r["hazard"])].append(r["class"])
     return out

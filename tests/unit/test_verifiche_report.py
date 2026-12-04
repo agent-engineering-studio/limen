@@ -98,6 +98,8 @@ def _carico(sopra: int, *, comuni: int = 100, giorni: int = 10) -> Carico:
         giorni=giorni,
         dal_giorno=date(2026, 10, 1),
         al_giorno=date(2026, 10, 10),
+        comuni_giorno_sopra_24h=sopra // 5,
+        giorni_24h=giorni,
     )
 
 
@@ -114,6 +116,7 @@ def test_il_carico_sta_accanto_agli_eventi_colti(
     testo = scrivi_report([frana, alluvione], righe, dal=None, al=None).read_text(encoding="utf-8")
     assert "- Carico: **12.5%** dei comuni-giorno" in testo
     assert "(125 su 1000: 100 comuni per 10 giorni, 2026-10-01 → 2026-10-10)" in testo
+    assert "**2.5%** col solo orizzonte +24 h, il metro del backtest (25 su 1000)" in testo
     assert "- Carico: — (nessun giorno di previsioni valutato nella finestra)" in testo
 
 

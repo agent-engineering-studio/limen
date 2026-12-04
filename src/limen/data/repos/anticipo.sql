@@ -21,11 +21,14 @@ celle AS (
 ),
 -- Le corse previsionali (+24/+48/+72 h) il cui momento-obiettivo cade
 -- nell'intorno dell'evento. Lo storico tiene solo le celle ≥ Moderato:
--- nessuna riga = previsto sotto Moderato, non «non calcolato».
-previste AS (
+-- nessuna riga = previsto sotto Moderato, non «non calcolato». Una riga non
+-- misurata (senza pioggia, #345) non è una previsione: resta fuori dalle
+-- corse, e se è l'unica cosa che c'era la previsione è «non valutata»
+-- (`previsione_valutata`), non «sotto Moderato».
+tutte_previste AS (
     SELECT ra.computed_at AS run_at,
            ltrim(rtrim(ra.horizon, 'h'), '+')::int AS horizon_h,
-           ra.cell_id, ra.score, ra.class, ra.factors
+           ra.cell_id, ra.score, ra.class, ra.factors, ra.measured IS NOT FALSE AS misurata
     FROM risk_assessments ra, ev
     WHERE ra.hazard_type = $2::hazard_type
       AND ra.horizon LIKE '+%'
@@ -33,6 +36,10 @@ previste AS (
       AND ra.cell_id IN (SELECT cell_id FROM celle)
       AND ra.computed_at + make_interval(hours => ltrim(rtrim(ra.horizon, 'h'), '+')::int)
           BETWEEN ev.t - ev.tol AND ev.t + ev.tol
+),
+previste AS (
+    SELECT run_at, horizon_h, cell_id, score, class, factors
+    FROM tutte_previste WHERE misurata
 ),
 corse AS (
     SELECT DISTINCT ON (run_at, horizon_h)
@@ -161,7 +168,9 @@ SELECT json_build_object(
           AND jr.status = 'ok'
           AND jr.started_at BETWEEN ev.t - interval '80 hours' - ev.tol AND ev.t
           AND jr.started_at + make_interval(hours => h)
-              BETWEEN ev.t - ev.tol AND ev.t + ev.tol),
+              BETWEEN ev.t - ev.tol AND ev.t + ev.tol)
+        AND NOT (EXISTS (SELECT 1 FROM tutte_previste WHERE NOT misurata)
+                 AND NOT EXISTS (SELECT 1 FROM previste)),
     -- Né le partizioni (`partizioni_dal`) dicono se il fondo è stato misurato:
     -- sono di tutti i pericoli. Un pericolo acceso due giorni prima non ha
     -- fondo, e un fondo mai misurato si leggerebbe come un fondo basso.

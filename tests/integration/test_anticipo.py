@@ -151,3 +151,69 @@ async def test_la_previsione_e_valutata_se_una_corsa_riuscita_puntava_all_evento
     finally:
         async with acquire() as conn:
             await conn.execute("DELETE FROM job_runs WHERE host = 'test'")
+
+
+async def test_una_previsione_senza_pioggia_non_e_una_previsione(
+    reset_db: None, pg_pool: object
+) -> None:
+    """#345: la sola riga non misurata non coglie l'evento, e non lo fa mancare."""
+    from limen.api.jobs.ids import JOB_FORECAST_HISTORY
+
+    evento = datetime.now(UTC) - timedelta(hours=2)
+    partenza = evento - timedelta(hours=48)
+    async with acquire() as conn:
+        await conn.execute("SELECT ensure_partitions('risk_assessments', 3)")
+        await conn.execute(
+            "SELECT ensure_partitions('risk_assessments', $1::date, $2::date)",
+            partenza.date(),
+            evento.date(),
+        )
+        await conn.execute(
+            "INSERT INTO aoi (id, name, kind, geom) VALUES ('it-prova', 'p', 'region',"
+            " ST_Multi(ST_MakeEnvelope(15, 41, 15.1, 41.1, 4326)))"
+        )
+        await conn.execute(
+            "INSERT INTO comuni (istat_code, name, aoi_id, geom) VALUES ('099001', 'Prova',"
+            " 'it-prova', ST_Multi(ST_MakeEnvelope(15, 41, 15.1, 41.1, 4326)))"
+        )
+        await conn.execute(
+            "INSERT INTO grid_cells (id, aoi_id, row_idx, col_idx, geom, area_km2) VALUES"
+            " ('c-prova', 'it-prova', 0, 0, ST_MakeEnvelope(15, 41, 15.01, 41.01, 4326), 1)"
+        )
+        await conn.execute(
+            "INSERT INTO cell_comune (cell_id, istat_code) VALUES ('c-prova', '099001')"
+        )
+        await conn.execute(
+            "INSERT INTO job_runs (job_id, scope, host, status, started_at)"
+            " VALUES ($1, 'all', 'test', 'ok', $2)",
+            JOB_FORECAST_HISTORY,
+            partenza,
+        )
+
+    async def riga(misurata: bool) -> None:
+        async with acquire() as conn:
+            await conn.execute(
+                "INSERT INTO risk_assessments (cell_id, hazard_type, score, class, factors,"
+                " computed_at, horizon, pipeline_version, measured) VALUES ('c-prova',"
+                " 'landslide', 0.45, 'Moderate', '{}'::jsonb, $1, '+48h', 'v1-forecast', $2)",
+                partenza,
+                misurata,
+            )
+
+    async def misura() -> dict[str, object]:
+        return await anticipo_repo.misura(
+            comuni=["099001"], hazard=HazardType.LANDSLIDE, evento_at=evento, tolleranza_ore=12
+        )
+
+    try:
+        await riga(False)
+        m = await misura()
+        assert m["classe_prevista_max"] is None
+        assert m["previsione_valutata"] is False
+        await riga(True)
+        m = await misura()
+        assert m["classe_prevista_max"] == "Moderate"
+        assert m["previsione_valutata"] is True
+    finally:
+        async with acquire() as conn:
+            await conn.execute("DELETE FROM job_runs WHERE host = 'test'")

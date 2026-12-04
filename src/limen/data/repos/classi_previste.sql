@@ -10,8 +10,11 @@
 -- quel giorno, su una cella. Lo storico tiene le righe previsionali solo da
 -- Moderato in su: una cella che qui non c'è era prevista sotto Moderato. Le
 -- corse partono al più 72 ore prima del loro obiettivo, da cui il limite
--- inferiore su computed_at (le partizioni sono per giorno).
-SELECT DISTINCT ra.cell_id, ra.hazard_type::text AS hazard, ra.class
+-- inferiore su computed_at (le partizioni sono per giorno). Una riga non
+-- misurata (senza pioggia, #345) torna con `misurata` falso: il chiamante
+-- non la conta, e un pericolo che ha solo righe così non è stato valutato.
+SELECT DISTINCT ra.cell_id, ra.hazard_type::text AS hazard, ra.class,
+       ra.measured IS NOT FALSE AS misurata
 FROM risk_assessments ra
 WHERE ra.horizon LIKE '+%'
   AND ra.hazard_type::text = ANY($3::text[])
