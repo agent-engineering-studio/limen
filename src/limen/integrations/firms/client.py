@@ -27,12 +27,21 @@ from __future__ import annotations
 
 import csv
 import io
+from dataclasses import replace
 from datetime import date
 from typing import TYPE_CHECKING
 
 import httpx
+from firms_client import (
+    ACTIVE_VOLCANO,
+    VEGETATION_FIRE,
+    Hotspot,
+    area_url,
+    near_volcano,
+    parse_csv,
+    select,
+)
 from firms_client import ConfidenceLevel as ConfidenceLevel
-from firms_client import area_url, parse_csv, select
 from firms_client.sources import AREA_API_BASE
 from tenacity import RetryError
 
@@ -78,10 +87,15 @@ def parse_hotspot_csv(
     the static cell they fall in, and (firms-client 0.13) ``type`` 1 within
     8 km of an active volcano, Etna and Stromboli; rows that already carry
     one are untouched.
+
+    The archives do carry ``type``, and call part of a lava flow ``type`` 0:
+    any row within ``firms_client.VOLCANO_RADIUS_KM`` of an active volcano is
+    labelled ``type`` 1 here, whatever it said (#810).
     """
     rows = parse_csv(payload)
     if static_mask is not None:
         rows = static_mask.label(rows)
+    rows = [_volcanic(h) for h in rows]
     kept = select(
         rows,
         vegetation_only=False,
@@ -113,6 +127,14 @@ def parse_hotspot_csv(
         )
         for h in kept
     ]
+
+
+def _volcanic(h: Hotspot) -> Hotspot:
+    if h.detection_type not in (None, VEGETATION_FIRE):
+        return h
+    if near_volcano(h.latitude, h.longitude) is None:
+        return h
+    return replace(h, detection_type=ACTIVE_VOLCANO)
 
 
 class FirmsHttpClient:
