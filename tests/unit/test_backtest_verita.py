@@ -82,13 +82,36 @@ def test_per_comune_conta_comuni_giorno_e_la_finestra_di_72_ore() -> None:
     # Due comuni-giorno ≥ Moderato su dieci comuni per cinque giorni italiani
     # (le 96 ore UTC toccano il 1°-5 novembre a Roma).
     assert c.carico_classe == pytest.approx(2 / 50)
-    # Il 10 % dei comuni-giorno accende anche i calmi a 0,1, ma «fuori» resta
-    # mancato: è sopra soglia solo prima della finestra.
-    assert c.soglia_carico == 0.1
+    # Il 10 % sono cinque comuni-giorno: i calmi a 0,1 sono quaranta pari
+    # merito e accenderli tutti supererebbe il carico, quindi la soglia sale a
+    # 0,4. «fuori» resta mancato: è sopra soglia solo prima della finestra.
+    assert c.soglia_carico == 0.4
+    assert c.carico_effettivo == pytest.approx(2 / 50)
     assert c.colti_carico == 1
     # Un comune senza celle nel backtest non è un evento colto.
     vuoto = per_comune({}, ore, {"x": frana}, soglia_classe=0.35, finestra_ore=72, carico=0.1)
     assert (vuoto.eventi, vuoto.colti_carico) == (1, 0)
+
+
+def test_a_pari_merito_il_carico_non_supera_il_dieci_per_cento() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from limen.cli.backtest import per_comune
+
+    # Il caso della Liguria (C9): quasi tutti i comuni-giorno sul tetto del
+    # cancello, 0,34. La soglia «per quota» li accendeva tutti.
+    ore = [datetime(2019, 11, 1, tzinfo=UTC) + timedelta(hours=h) for h in range(96)]
+    orario = {f"c{k}": [0.34] * 96 for k in range(9)} | {"alto": [0.6] * 96}
+    c = per_comune(orario, ore, {"alto": ore[90]}, soglia_classe=0.35, finestra_ore=72, carico=0.1)
+    assert c.soglia_carico == 0.6
+    assert c.carico_effettivo <= 0.1 + 1e-9
+    assert c.colti_carico == 1
+    tutti_pari = {f"c{k}": [0.34] * 96 for k in range(10)}
+    nessuna = per_comune(
+        tutti_pari, ore, {"c0": ore[90]}, soglia_classe=0.35, finestra_ore=72, carico=0.1
+    )
+    assert nessuna.soglia_carico == float("inf")
+    assert (nessuna.carico_effettivo, nessuna.colti_carico) == (0.0, 0)
 
 
 def test_il_report_per_comune_dice_il_traguardo() -> None:
