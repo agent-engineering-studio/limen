@@ -13,24 +13,62 @@ import pytest
 
 from limen.cli import backtest, lab
 from limen.config.settings import LabSettings
+from limen.core import lab as core_lab
 from limen.data.repos import esperimenti_repo as repo
 
 
-def test_solo_variabili_del_backtest_e_una_regione() -> None:
+def test_solo_variabili_del_comando_e_una_regione() -> None:
     ok = {"LIMEN_BACKTEST_AOI": "it-liguria", "LIMEN_BACKTEST_PIOGGIA": "emessa"}
-    assert lab.valida_parametri(ok) == ok
+    assert core_lab.valida("backtest", ok, []) == ok
     with pytest.raises(lab.ParametriNonValidiError, match="DB__DSN"):
-        lab.valida_parametri({**ok, "DB__DSN": "postgresql://altrove"})
+        core_lab.valida("backtest", {**ok, "DB__DSN": "postgresql://altrove"}, [])
     with pytest.raises(lab.ParametriNonValidiError, match="una sola regione"):
-        lab.valida_parametri({"LIMEN_BACKTEST_AOI": "it-liguria,it-piemonte"})
+        core_lab.valida("backtest", {"LIMEN_BACKTEST_AOI": "it-liguria,it-piemonte"}, [])
     with pytest.raises(lab.ParametriNonValidiError, match="una sola regione"):
-        lab.valida_parametri({"LIMEN_BACKTEST_PIOGGIA": "emessa"})
+        core_lab.valida("backtest", {"LIMEN_BACKTEST_PIOGGIA": "emessa"}, [])
+    with pytest.raises(lab.ParametriNonValidiError, match="LIMEN_BACKTEST_AOI"):
+        core_lab.valida("backtest-flood", {"LIMEN_BACKTEST_AOI": "it-liguria"}, [])
+    assert core_lab.valida("backtest-flood", {"LIMEN_BACKTEST_FLOOD_AOI": "it-lombardia"}, [])
+
+
+def test_solo_comandi_di_misura_e_opzioni_solo_a_chi_le_prende() -> None:
+    with pytest.raises(lab.ParametriNonValidiError, match="non ammesso"):
+        core_lab.valida("migrate", {}, [])
+    with pytest.raises(lab.ParametriNonValidiError, match="non prende opzioni"):
+        core_lab.valida("verifiche-report", {}, ["--tutto"])
+    assert core_lab.valida("misura", {}, ["--pericolo", "wildfire"]) == {}
 
 
 def test_lo_sfidante_non_passa_perche_promuove() -> None:
     """Quel backtest scrive il tag ``promoted``: la promozione è umana."""
     with pytest.raises(lab.ParametriNonValidiError, match="SFIDANTE"):
-        lab.valida_parametri({"LIMEN_BACKTEST_AOI": "it-liguria", "LIMEN_BACKTEST_SFIDANTE": "3"})
+        core_lab.valida(
+            "backtest", {"LIMEN_BACKTEST_AOI": "it-liguria", "LIMEN_BACKTEST_SFIDANTE": "3"}, []
+        )
+
+
+def test_il_programma_versionato_si_carica_e_ogni_corsa_e_eseguibile() -> None:
+    p = core_lab.programma()
+    numeri = [i.numero for i in p.issue]
+    assert len(numeri) == len(set(numeri))
+    assert {712, 713, 714, 825, 826} <= set(numeri)
+    for issue in p.issue:
+        for corsa in issue.corse:
+            core_lab.valida(corsa.comando, corsa.parametri, corsa.argomenti)
+
+
+def test_un_issue_ha_corse_o_il_motivo_del_blocco() -> None:
+    with pytest.raises(ValueError, match="uno dei due"):
+        core_lab.leggi_programma("issue: [{numero: 1, titolo: x}]")
+    with pytest.raises(ValueError, match="non ammesso"):
+        core_lab.leggi_programma(
+            "issue: [{numero: 1, titolo: x, corse: [{nome: a, comando: migrate}]}]"
+        )
+    with pytest.raises(ValueError, match="ripetuti"):
+        core_lab.leggi_programma(
+            "issue: [{numero: 1, titolo: x, corse: [{nome: a, comando: verifiche-report},"
+            " {nome: a, comando: shadow-report}]}]"
+        )
 
 
 def test_i_parametri_dalla_riga_di_comando() -> None:
@@ -164,6 +202,12 @@ def test_senza_report_la_corsa_non_e_finita(tmp_path: Path) -> None:
         lab.risultato(tmp_path)
 
 
+def test_un_comando_senza_metriche_ha_il_suo_report(tmp_path: Path) -> None:
+    (tmp_path / "verifiche_2026-12-05.md").write_text("# verifiche", encoding="utf-8")
+    metriche, report, prov = lab.risultato(tmp_path)
+    assert (metriche, report, prov) == (None, "# verifiche", None)
+
+
 class _Registro:
     def __init__(self) -> None:
         self.avanzamenti: list[dict[str, Any]] = []
@@ -176,15 +220,19 @@ class _Registro:
         self.chiusura = kw
 
 
-def _esperimento(parametri: dict[str, str]) -> repo.Esperimento:
+def _esperimento(
+    parametri: dict[str, str], comando: str = "backtest", argomenti: list[str] | None = None
+) -> repo.Esperimento:
     adesso = datetime.now(UTC)
     return repo.Esperimento(
         id=7,
         nome="prova",
         descrizione="",
         hazard_type="landslide",
-        comando="backtest",
+        comando=comando,
         parametri=parametri,
+        argomenti=argomenti or [],
+        issue=None,
         stato="in_corso",
         priorita=0,
         creato_at=adesso,
@@ -207,7 +255,8 @@ def _figlio_finto(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, codice: str) 
     vero = lab.asyncio.create_subprocess_exec
 
     async def _exec(*_args: Any, **kw: Any) -> Any:
-        return await vero(sys.executable, str(script), **kw)
+        # Il finto riceve comando e opzioni come il vero `limen.cli.main`.
+        return await vero(sys.executable, str(script), *_args[3:], **kw)
 
     monkeypatch.setattr(lab.asyncio, "create_subprocess_exec", _exec)
 
@@ -238,6 +287,25 @@ async def test_una_corsa_riuscita_porta_avanzamento_e_metriche(
     assert registro.chiusura["metriche"] == {"per_comune": {"eventi": 1}}
     assert registro.chiusura["report"] == "# report"
     assert (tmp_path / "lab" / "7" / "corsa.log").exists()
+
+
+async def test_le_opzioni_arrivano_al_comando_e_basta_il_report(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    registro = _Registro()
+    monkeypatch.setattr(repo, "avanza", registro.avanza)
+    monkeypatch.setattr(repo, "chiudi", registro.chiudi)
+    _figlio_finto(
+        monkeypatch,
+        tmp_path,
+        "import os, pathlib, sys\n"
+        "d = pathlib.Path(os.environ['LIMEN_REPORTS_DIR'])\n"
+        "(d / 'misura.md').write_text(' '.join(sys.argv[1:]))\n",
+    )
+    e = _esperimento({}, comando="misura", argomenti=["--pericolo", "wildfire"])
+    assert await lab.esegui_uno(e, LabSettings(cartella=tmp_path / "lab")) == "finito"
+    assert registro.chiusura["report"] == "misura --pericolo wildfire"
+    assert registro.chiusura["metriche"] is None
 
 
 async def test_una_corsa_che_muore_e_fallita_con_le_ultime_righe(

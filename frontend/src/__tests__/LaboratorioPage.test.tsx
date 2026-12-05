@@ -1,14 +1,16 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import LaboratorioPage, {
   coltiACarico,
   obiettivoRaggiunto,
   quotaFatta,
+  regione,
+  statoIssue,
 } from "../components/LaboratorioPage";
 import { defaultApiClient } from "../lib/api-client";
 import { render as renderLingua } from "../test-utils";
-import type { Esperimento, MetrichePerComune } from "../types";
+import type { Esperimento, IssueProgramma, MetrichePerComune } from "../types";
 
 const COMUNI: MetrichePerComune = {
   eventi: 9,
@@ -30,6 +32,8 @@ function esperimento(over: Partial<Esperimento>): Esperimento {
     descrizione: "",
     hazard_type: "landslide",
     comando: "backtest",
+    argomenti: [],
+    issue: 712,
     parametri: {
       LIMEN_BACKTEST_AOI: "it-liguria",
       LIMEN_BACKTEST_START: "2024-02-03T00:00Z",
@@ -52,16 +56,53 @@ function esperimento(over: Partial<Esperimento>): Esperimento {
   };
 }
 
+const PROGRAMMA: IssueProgramma[] = [
+  {
+    numero: 712,
+    titolo: "Frana",
+    pericolo: "landslide",
+    bloccata: null,
+    corse: ["C9 Liguria +24 h", "C9 Liguria +48 h", "mai partita"].map(
+      (nome) => ({
+        nome,
+        comando: "backtest",
+        parametri: {},
+        argomenti: [],
+        pericolo: "landslide",
+        priorita: 0,
+        descrizione: "",
+      }),
+    ),
+  },
+  {
+    numero: 826,
+    titolo: "Benchmark",
+    pericolo: null,
+    bloccata: "manca il protocollo",
+    corse: [],
+  },
+];
+
+beforeEach(() => {
+  vi.spyOn(defaultApiClient, "getProgrammaLab").mockResolvedValue({
+    issue: PROGRAMMA,
+  });
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe("laboratorio (pure)", () => {
   it("dice quanto è avanti una corsa solo se lo sa", () => {
-    expect(quotaFatta(esperimento({ avanzamento: { ore_fatte: 1200, ore_totali: 8000 } }))).toBe(
-      0.15,
-    );
-    expect(quotaFatta(esperimento({ avanzamento: { fase: "backtest.aoi.loaded" } }))).toBeNull();
+    expect(
+      quotaFatta(
+        esperimento({ avanzamento: { ore_fatte: 1200, ore_totali: 8000 } }),
+      ),
+    ).toBe(0.15);
+    expect(
+      quotaFatta(esperimento({ avanzamento: { fase: "backtest.aoi.loaded" } })),
+    ).toBeNull();
   });
 
   it("non dà una quota colta senza eventi", () => {
@@ -72,7 +113,44 @@ describe("laboratorio (pure)", () => {
   it("l'obiettivo vuole il 90 % colto e il carico sotto il tetto", () => {
     expect(obiettivoRaggiunto(COMUNI)).toBe(false);
     expect(obiettivoRaggiunto({ ...COMUNI, colti_carico: 9 })).toBe(true);
-    expect(obiettivoRaggiunto({ ...COMUNI, colti_carico: 9, carico_effettivo: 0.12 })).toBe(false);
+    expect(
+      obiettivoRaggiunto({
+        ...COMUNI,
+        colti_carico: 9,
+        carico_effettivo: 0.12,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("programma (pure)", () => {
+  it("trova la regione in qualunque comando", () => {
+    expect(regione(esperimento({}))).toBe("it-liguria");
+    expect(
+      regione(
+        esperimento({
+          comando: "backtest-flood",
+          parametri: { LIMEN_BACKTEST_FLOOD_AOI: "it-lombardia" },
+        }),
+      ),
+    ).toBe("it-lombardia");
+    expect(
+      regione(esperimento({ comando: "verifiche-report", parametri: {} })),
+    ).toBeNull();
+  });
+
+  it("conta le corse di un'issue per stato, e quelle mai partite", () => {
+    const corse = [
+      esperimento({ id: 1, nome: "C9 Liguria +24 h", stato: "finito" }),
+      esperimento({ id: 2, nome: "C9 Liguria +48 h", stato: "in_corso" }),
+    ];
+    expect(statoIssue(PROGRAMMA[0]!, corse)).toEqual({
+      finito: 1,
+      in_corso: 1,
+      in_coda: 0,
+      fallito: 0,
+      assente: 1,
+    });
   });
 });
 
@@ -112,26 +190,60 @@ describe("LaboratorioPage", () => {
       ],
     });
     render(<LaboratorioPage />);
-    await waitFor(() => expect(screen.getByText("C9 Liguria +48 h")).toBeInTheDocument());
-    expect(screen.getByText(/50 % · 4000 di 8000 ore rigiocate/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByText("C9 Liguria +48 h")).toBeInTheDocument(),
+    );
+    expect(
+      screen.getByText(/50 % · 4000 di 8000 ore rigiocate/),
+    ).toBeInTheDocument();
     expect(screen.getByText("C9 Lombardia +24 h")).toBeInTheDocument();
     expect(screen.getByText(/44 % \(4\) · 9\.6 %/)).toBeInTheDocument();
     expect(screen.getByText("NO-GO")).toBeInTheDocument();
     expect(screen.getByText(/obiettivo di ricerca/)).toBeInTheDocument();
   });
 
-  it("dice che non ci sono esperimenti invece di una tabella vuota", async () => {
-    vi.spyOn(defaultApiClient, "getEsperimenti").mockResolvedValue({ esperimenti: [] });
+  it("mostra il programma: corse per issue e il motivo di quelle bloccate", async () => {
+    vi.spyOn(defaultApiClient, "getEsperimenti").mockResolvedValue({
+      esperimenti: [
+        esperimento({ id: 1, nome: "C9 Liguria +24 h", stato: "finito" }),
+      ],
+    });
     render(<LaboratorioPage />);
     await waitFor(() =>
-      expect(screen.getByText("Nessun esperimento in coda né eseguito.")).toBeInTheDocument(),
+      expect(screen.getByText("Programma per issue")).toBeInTheDocument(),
+    );
+    expect(
+      screen.getByText("1 finite · 2 da mettere in coda"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/manca il protocollo/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "#826" })).toHaveAttribute(
+      "href",
+      "https://github.com/agent-engineering-studio/limen/issues/826",
+    );
+  });
+
+  it("dice che non ci sono esperimenti invece di una tabella vuota", async () => {
+    vi.spyOn(defaultApiClient, "getEsperimenti").mockResolvedValue({
+      esperimenti: [],
+    });
+    render(<LaboratorioPage />);
+    await waitFor(() =>
+      expect(
+        screen.getByText("Nessun esperimento in coda né eseguito."),
+      ).toBeInTheDocument(),
     );
   });
 
   it("in inglese", async () => {
-    vi.spyOn(defaultApiClient, "getEsperimenti").mockResolvedValue({ esperimenti: [] });
+    vi.spyOn(defaultApiClient, "getEsperimenti").mockResolvedValue({
+      esperimenti: [],
+    });
     renderLingua(<LaboratorioPage />, { lingua: "en" });
     expect(screen.getByText("Experiments on the engine")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText("No experiment queued or run.")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(
+        screen.getByText("No experiment queued or run."),
+      ).toBeInTheDocument(),
+    );
   });
 });

@@ -66,3 +66,39 @@ async def test_al_riavvio_le_corse_a_meta_sono_fallite_e_la_coda_resta(
     assert await repo.annulla(in_coda)
     assert not await repo.annulla(a_meta)
     assert await repo.prendi_prossimo() is None
+
+
+async def test_il_programma_non_rimette_in_coda_una_misura_che_conosce(
+    reset_db: None, pg_pool: object
+) -> None:
+    primo = await repo.aggiungi(
+        nome="#825 verifiche",
+        hazard=None,
+        comando="verifiche-report",
+        parametri={},
+        issue=825,
+        solo_se_nuovo=True,
+    )
+    assert primo is not None
+    assert await repo.prendi_prossimo() is not None
+    await repo.chiudi(primo, stato="fallito", errore="x")
+    rifatto = await repo.aggiungi(
+        nome="#825 verifiche",
+        hazard=None,
+        comando="verifiche-report",
+        parametri={},
+        solo_se_nuovo=True,
+    )
+    assert rifatto is None
+    misura = await repo.aggiungi(
+        nome="pendenza",
+        hazard="wildfire",
+        comando="misura",
+        parametri={},
+        argomenti=["--pericolo", "wildfire"],
+        issue=714,
+    )
+    e = await repo.dettaglio(misura or 0)
+    assert e is not None and e.argomenti == ["--pericolo", "wildfire"] and e.issue == 714
+    [vecchio] = [x for x in await repo.lista() if x.id == primo]
+    assert vecchio.hazard_type is None and vecchio.issue == 825

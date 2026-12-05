@@ -8,11 +8,16 @@
     limen lab decidi 12 NO-GO --nota "carico 31 %, sopra il 10 %"
     limen lab esegui          # il container limen-lab: la coda, una corsa alla volta
 
-Ogni esperimento è un ``limen backtest`` in un processo figlio, con le sue
-variabili ``LIMEN_BACKTEST_*`` e una cartella propria per report, metriche e
-log. Il figlio scrive i log in JSON; il runner ne legge le righe
-``backtest.avanzamento`` e le porta nel database, dove la pagina
-``#/laboratorio`` le mostra mentre la corsa avanza.
+    limen lab programma       # mette in coda le corse nuove del programma
+
+Ogni esperimento è un comando di misura di ``limen`` (``backtest``,
+``backtest-flood``, ``backtest-wildfire``, ``verifiche-report``, …: l'elenco
+e le sue regole sono in ``limen.core.lab``) in un processo figlio, con le sue
+variabili ``LIMEN_*`` e una cartella propria per report, metriche e log. Il
+figlio scrive i log in JSON; il runner ne legge le righe di avanzamento e le
+porta nel database, dove la pagina ``#/laboratorio`` le mostra mentre la corsa
+avanza. All'avvio il container mette in coda le corse nuove del programma
+(``config/lab_programma.yaml``), una per issue di misura.
 
 Il laboratorio misura e basta. ``LIMEN_BACKTEST_SFIDANTE`` non è ammesso,
 perché quel backtest scrive il tag ``promoted`` di MLflow, e la promozione è
@@ -34,37 +39,15 @@ from pathlib import Path
 from typing import Any
 
 from limen.config.settings import LabSettings, get_settings
+from limen.core.lab import COMANDI, PREFISSI_DI_MISURA, ParametriNonValidiError, programma, valida
 from limen.core.logging import get_logger
+from limen.core.models.hazard import HazardType
 from limen.data.repos import esperimenti_repo as repo
 
 log = get_logger(__name__)
 
-PREFISSO_AMMESSO = "LIMEN_BACKTEST_"
-
-#: Ammesse per prefisso ma non nel laboratorio: lo sfidante promuove (vedi sopra).
-VIETATE = frozenset({"LIMEN_BACKTEST_SFIDANTE"})
-
 #: Quante righe finali dell'output finiscono nell'errore di una corsa fallita.
 RIGHE_ERRORE = 30
-
-
-class ParametriNonValidiError(ValueError):
-    """Un parametro che il laboratorio non passa al backtest."""
-
-
-def valida_parametri(parametri: Mapping[str, str]) -> dict[str, str]:
-    """Solo variabili ``LIMEN_BACKTEST_*``, e una sola regione.
-
-    Una regione per esperimento: le metriche di una riga sono quelle di un
-    report. Un confronto fra regioni sono più righe.
-    """
-    fuori = sorted(k for k in parametri if not k.startswith(PREFISSO_AMMESSO) or k in VIETATE)
-    if fuori:
-        raise ParametriNonValidiError(f"parametri non ammessi nel laboratorio: {', '.join(fuori)}")
-    aoi = parametri.get("LIMEN_BACKTEST_AOI", "").strip()
-    if not aoi or "," in aoi:
-        raise ParametriNonValidiError("serve LIMEN_BACKTEST_AOI con una sola regione")
-    return dict(parametri)
 
 
 def leggi_parametri(coppie: list[str]) -> dict[str, str]:
@@ -97,27 +80,38 @@ def avanzamento_da_riga(riga: str) -> dict[str, Any] | None:
             "ore_fatte": evento.get("ore_fatte"),
             "ore_totali": evento.get("ore_totali"),
         }
-    if nome.startswith(("backtest.", "openmeteo.snapshot")):
+    if nome.startswith(("backtest", "openmeteo.snapshot", "misura", "verifiche", "shadow")):
         return {"fase": nome}
     return None
 
 
-def risultato(cartella: Path) -> tuple[dict[str, Any], str, dict[str, Any] | None]:
+def risultato(
+    cartella: Path,
+) -> tuple[dict[str, Any] | None, str, dict[str, Any] | None]:
     """Metriche, report e provenienza della corsa, dalla sua cartella.
 
-    Solleva ``FileNotFoundError`` se il backtest è uscito senza report: una
-    corsa senza numeri non è finita.
+    Il backtest delle frane scrive le metriche accanto al report; gli altri
+    comandi solo il report, e allora le metriche sono ``None``. Più report
+    (una misura per regione) diventano un testo solo. Solleva
+    ``FileNotFoundError`` se il comando è uscito senza report: una corsa senza
+    numeri non è finita.
     """
     metriche = sorted(cartella.glob("*.metriche.json"))
-    if len(metriche) != 1:
+    if len(metriche) > 1:
         raise FileNotFoundError(f"attese le metriche di un report, trovate {len(metriche)}")
-    base = metriche[0].name.removesuffix(".metriche.json")
-    report = cartella / f"{base}.md"
-    gemello = cartella / f"{base}.provenienza.json"
+    if metriche:
+        base = metriche[0].name.removesuffix(".metriche.json")
+        reports = [cartella / f"{base}.md"]
+    else:
+        reports = sorted(cartella.glob("*.md"))
+        if not reports:
+            raise FileNotFoundError("il comando non ha scritto nessun report")
+    gemello = reports[0].with_name(reports[0].name.removesuffix(".md") + ".provenienza.json")
     prov = json.loads(gemello.read_text(encoding="utf-8")) if gemello.exists() else None
+    testo = "\n\n---\n\n".join(r.read_text(encoding="utf-8") for r in reports)
     return (
-        json.loads(metriche[0].read_text(encoding="utf-8")),
-        report.read_text(encoding="utf-8"),
+        json.loads(metriche[0].read_text(encoding="utf-8")) if metriche else None,
+        testo,
         prov,
     )
 
@@ -127,13 +121,13 @@ def ambiente(
 ) -> dict[str, str]:
     """Pure: l'ambiente del figlio. I log in JSON, perché il runner li legge.
 
-    Le ``LIMEN_BACKTEST_*`` del processo non passano: le sole sono quelle della
-    riga. Una ``LIMEN_BACKTEST_SFIDANTE`` rimasta nella shell trasformerebbe
-    ogni corsa in un backtest che promuove, e una ``_START`` ereditata
+    Le variabili di misura del processo (``PREFISSI_DI_MISURA``) non passano:
+    le sole sono quelle della riga. Una ``LIMEN_BACKTEST_SFIDANTE`` rimasta
+    nella shell trasformerebbe ogni corsa in un backtest che promuove, e una ``_START`` ereditata
     cambierebbe la misura senza comparire fra i parametri mostrati.
     """
     return {
-        **{k: v for k, v in base.items() if not k.startswith(PREFISSO_AMMESSO)},
+        **{k: v for k, v in base.items() if not k.startswith(PREFISSI_DI_MISURA)},
         **parametri,
         "LOG_JSON": "true",
         "LIMEN_REPORTS_DIR": str(cartella),
@@ -143,7 +137,7 @@ def ambiente(
 async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings) -> str:
     """Una corsa: il figlio, l'avanzamento nel database, l'esito. Ritorna lo stato."""
     try:
-        parametri = valida_parametri(esperimento.parametri)
+        parametri = valida(esperimento.comando, esperimento.parametri, esperimento.argomenti)
     except ParametriNonValidiError as exc:
         await repo.chiudi(esperimento.id, stato="fallito", errore=str(exc))
         return "fallito"
@@ -157,6 +151,7 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings) -> str:
         "-m",
         "limen.cli.main",
         esperimento.comando,
+        *esperimento.argomenti,
         env=ambiente(os.environ, parametri, cartella),
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
@@ -218,6 +213,26 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings) -> str:
     return "finito"
 
 
+async def accoda_programma() -> int:
+    """Le corse del programma che il registro non conosce ancora. Ritorna quante."""
+    nuove = 0
+    for issue in programma().issue:
+        for corsa in issue.corse:
+            nuovo = await repo.aggiungi(
+                nome=corsa.nome,
+                hazard=corsa.pericolo,
+                comando=corsa.comando,
+                parametri=corsa.parametri,
+                argomenti=corsa.argomenti,
+                issue=issue.numero,
+                descrizione=corsa.descrizione,
+                priorita=corsa.priorita,
+                solo_se_nuovo=True,
+            )
+            nuove += nuovo is not None
+    return nuove
+
+
 async def esegui(cfg: LabSettings) -> int:
     """Il ciclo del container: la coda, una corsa alla volta, finché non lo fermano."""
     from limen.cli.worker import _wait_for_schema
@@ -229,6 +244,9 @@ async def esegui(cfg: LabSettings) -> int:
         if not await _wait_for_schema():
             log.error("lab.schema.mancante")
             return 1
+        nuove = await accoda_programma()
+        if nuove:
+            log.info("lab.programma.in_coda", corse=nuove)
         persi = await repo.interrotti()
         if persi:
             log.warning("lab.interrotti", esperimenti=persi)
@@ -285,9 +303,12 @@ async def run(args: Any) -> int:
     if args.azione == "aggiungi":
         try:
             parametri = leggi_parametri(args.parametro or [])
-            if args.aoi:
-                parametri["LIMEN_BACKTEST_AOI"] = args.aoi
-            parametri = valida_parametri(parametri)
+            variabile_aoi = COMANDI[args.comando].aoi
+            if args.aoi and variabile_aoi is None:
+                raise ParametriNonValidiError(f"{args.comando} non prende una regione")
+            if args.aoi and variabile_aoi is not None:
+                parametri[variabile_aoi] = args.aoi
+            parametri = valida(args.comando, parametri, args.argomento or [])
         except ParametriNonValidiError as exc:
             sys.stderr.write(f"{exc}\n")
             return 2
@@ -295,13 +316,19 @@ async def run(args: Any) -> int:
             repo.aggiungi(
                 nome=args.nome,
                 hazard=args.pericolo,
-                comando="backtest",
+                comando=args.comando,
                 parametri=parametri,
+                argomenti=args.argomento or [],
+                issue=args.issue,
                 descrizione=args.descrizione or "",
                 priorita=args.priorita,
             )
         )
         sys.stdout.write(f"In coda: esperimento {nuovo}.\n")
+        return 0
+    if args.azione == "programma":
+        nuove = await _con_pool(accoda_programma())
+        sys.stdout.write(f"Programma: {nuove} corse nuove in coda.\n")
         return 0
     if args.azione == "lista":
         esperimenti = await _con_pool(repo.lista())
@@ -323,15 +350,22 @@ def aggiungi_parser(sub: Any) -> None:
         "lab", help="il laboratorio degli esperimenti: coda, corse, decisioni (#834)"
     )
     azioni = lab.add_subparsers(dest="azione", required=True)
-    agg = azioni.add_parser("aggiungi", help="mette un backtest in coda")
+    agg = azioni.add_parser("aggiungi", help="mette una misura in coda")
     agg.add_argument("nome")
-    agg.add_argument("--aoi", help="la regione (LIMEN_BACKTEST_AOI)")
-    agg.add_argument("--pericolo", default="landslide", choices=["landslide"])
+    agg.add_argument("--comando", default="backtest", choices=list(COMANDI))
+    agg.add_argument("--aoi", help="la regione, nella variabile del comando")
+    agg.add_argument("--pericolo", choices=[h.value for h in HazardType])
+    agg.add_argument("--issue", type=int, help="l'issue GitHub che la misura serve")
+    agg.add_argument("-p", "--parametro", action="append", help="LIMEN_X=valore, ripetibile")
     agg.add_argument(
-        "-p", "--parametro", action="append", help="LIMEN_BACKTEST_X=valore, ripetibile"
+        "-a",
+        "--argomento",
+        action="append",
+        help="opzione del comando, es. --argomento=--stima (misura, misura-coltivi)",
     )
     agg.add_argument("--descrizione")
     agg.add_argument("--priorita", type=int, default=0)
+    azioni.add_parser("programma", help="mette in coda le corse nuove del programma")
     azioni.add_parser("lista", help="in corso, coda e risultati")
     ann = azioni.add_parser("annulla", help="toglie un esperimento dalla coda")
     ann.add_argument("id", type=int)
@@ -343,7 +377,7 @@ def aggiungi_parser(sub: Any) -> None:
 
 
 __all__ = [
-    "ParametriNonValidiError",
+    "accoda_programma",
     "aggiungi_parser",
     "ambiente",
     "avanzamento_da_riga",
@@ -352,5 +386,4 @@ __all__ = [
     "leggi_parametri",
     "risultato",
     "run",
-    "valida_parametri",
 ]

@@ -12,19 +12,27 @@
 -- `decisione` la scrive solo una persona (`limen lab decidi`). La promozione
 -- automatica è vietata (CLAUDE.md, «Promotion gate is operator-driven»).
 --
--- `parametri` sono solo le variabili `LIMEN_BACKTEST_*` del comando: il
--- runner rifiuta tutto il resto, quindi una riga non può cambiare l'ambiente
--- del processo oltre la misura. `metriche` è il `.metriche.json` che il
--- backtest scrive accanto al report; `report` e `provenienza` sono il report
--- e il suo gemello, perché la pagina li mostri senza leggere il disco.
+-- `comando` è un comando di misura di `limen` (backtest, backtest-flood,
+-- backtest-wildfire, verifiche-report, …); quali e con quali variabili lo
+-- dice il runner, che rifiuta il resto: una riga non può cambiare l'ambiente
+-- del processo oltre la misura, e un comando nuovo non chiede una migrazione.
+-- `parametri` sono le sue variabili `LIMEN_*`, `argomenti` le opzioni della
+-- riga di comando. `issue` è l'issue GitHub della misura: il programma del
+-- laboratorio (`config/lab_programma.yaml`) mette in coda le sue righe da
+-- solo. `metriche` è il `.metriche.json` che il backtest scrive accanto al
+-- report, quando c'è; `report` e `provenienza` sono il report e il suo
+-- gemello, perché la pagina li mostri senza leggere il disco.
 
 CREATE TABLE IF NOT EXISTS esperimenti (
     id           bigserial PRIMARY KEY,
     nome         text        NOT NULL,
     descrizione  text        NOT NULL DEFAULT '',
-    hazard_type  hazard_type NOT NULL,
-    comando      text        NOT NULL CHECK (comando IN ('backtest')),
+    -- NULL: una misura su tutti i pericoli (il registro delle verifiche).
+    hazard_type  hazard_type,
+    comando      text        NOT NULL,
     parametri    jsonb       NOT NULL DEFAULT '{}'::jsonb,
+    argomenti    text[]      NOT NULL DEFAULT '{}',
+    issue        integer,
     stato        text        NOT NULL DEFAULT 'in_coda'
                  CHECK (stato IN ('in_coda', 'in_corso', 'finito', 'fallito', 'annullato')),
     priorita     integer     NOT NULL DEFAULT 0,
@@ -50,3 +58,6 @@ CREATE TABLE IF NOT EXISTS esperimenti (
 -- La coda: il prossimo è il più prioritario, poi il più vecchio.
 CREATE INDEX IF NOT EXISTS esperimenti_coda_idx
     ON esperimenti (priorita DESC, creato_at, id) WHERE stato = 'in_coda';
+
+-- Il programma rimette in coda una misura solo se non c'è già, per nome.
+CREATE INDEX IF NOT EXISTS esperimenti_nome_idx ON esperimenti (nome);

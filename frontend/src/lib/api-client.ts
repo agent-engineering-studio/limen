@@ -41,6 +41,7 @@ import type {
   ShadowSummaryResponse,
   Esperimento,
   EsperimentiResponse,
+  ProgrammaLab,
 } from "../types";
 
 export class ApiClientError extends Error {
@@ -322,6 +323,10 @@ export class ApiClient {
 
   getEsperimento(id: number, signal?: AbortSignal): Promise<Esperimento> {
     return this.request<Esperimento>(`/api/lab/esperimenti/${id}`, {}, signal);
+  }
+
+  getProgrammaLab(signal?: AbortSignal): Promise<ProgrammaLab> {
+    return this.request<ProgrammaLab>("/api/lab/programma", {}, signal);
   }
 
   getShadowSummary(signal?: AbortSignal): Promise<ShadowSummaryResponse> {

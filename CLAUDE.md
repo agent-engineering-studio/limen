@@ -236,9 +236,12 @@ uv run limen misura-coltivi      # crop_burning_share recomputed up to the estim
 uv run limen importa-eventi F --ente N --licenza L  # an authority's dated events (CSV/GeoJSON) → verifiche_eventi (#509)
 uv run limen archivia-report R.md  # a measurement report + its provenance (commit, model_version, env) → docs/misure (#481)
 uv run limen lab aggiungi "nome" --aoi it-liguria -p LIMEN_BACKTEST_START=… -p LIMEN_BACKTEST_END=…
-                                # queue a backtest for the limen-lab container (#834); `lab lista`,
-                                # `lab annulla ID`, `lab decidi ID GO|NO-GO --nota …` (the human decision);
-                                # progress and results on #/laboratorio
+                                # queue a measurement for the limen-lab container (#834): backtest,
+                                # backtest-flood/-wildfire, verifiche-report, shadow-report, misura(-coltivi)
+                                # (`--comando`, rules in core/lab.py); the container queues by itself the
+                                # runs of config/lab_programma.yaml (one entry per measurement issue,
+                                # or why it is blocked); `lab programma`, `lab lista`, `lab annulla ID`,
+                                # `lab decidi ID GO|NO-GO --nota …` (the human decision); #/laboratorio
 uv run limen anticipo 077014 wildfire 2026-10-10T15:00+02:00   # how early Limen saw an event (JSON)
 
 make data-status            # the same report

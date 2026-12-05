@@ -998,9 +998,11 @@ export interface Esperimento {
   id: number;
   nome: string;
   descrizione: string;
-  hazard_type: string;
+  hazard_type: string | null;
   comando: string;
   parametri: Record<string, string>;
+  argomenti: string[];
+  issue: number | null;
   stato: StatoEsperimento;
   priorita: number;
   creato_at: string;
@@ -1018,4 +1020,28 @@ export interface Esperimento {
 
 export interface EsperimentiResponse {
   esperimenti: Esperimento[];
+}
+
+/** Una misura del programma del laboratorio: diventa un esperimento con lo stesso nome. */
+export interface CorsaProgramma {
+  nome: string;
+  comando: string;
+  parametri: Record<string, string>;
+  argomenti: string[];
+  pericolo: string | null;
+  priorita: number;
+  descrizione: string;
+}
+
+/** Un'issue di misura: le sue corse, o perché oggi non ne ha. */
+export interface IssueProgramma {
+  numero: number;
+  titolo: string;
+  pericolo: string | null;
+  bloccata: string | null;
+  corse: CorsaProgramma[];
+}
+
+export interface ProgrammaLab {
+  issue: IssueProgramma[];
 }

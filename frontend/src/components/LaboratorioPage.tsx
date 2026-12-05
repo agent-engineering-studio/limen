@@ -1,15 +1,22 @@
-// Il laboratorio (#834): gli esperimenti che misurano le varianti del motore
-// contro la v1, mentre girano e quando hanno finito. In sola lettura, come
-// tutta la mappa: la coda e le decisioni sono comandi (`limen lab`), non
-// pulsanti. I numeri sono quelli del report di ogni corsa, letti dal suo
-// `.metriche.json`, mai ricalcolati qui.
+// Il laboratorio (#834): il programma delle issue che misurano quanto Limen
+// prevede, e gli esperimenti che le misurano, mentre girano e quando hanno
+// finito. In sola lettura, come tutta la mappa: la coda e le decisioni sono
+// comandi (`limen lab`), non pulsanti. I numeri sono quelli del report di ogni
+// corsa, letti dal suo `.metriche.json`, mai ricalcolati qui.
 
 import { useEffect, useState } from "react";
 import type { JSX } from "react";
 
 import { defaultApiClient } from "../lib/api-client";
 import { testi, useLocale, useTesti } from "../lib/i18n";
-import type { Esperimento, MetrichePerComune } from "../types";
+import type {
+  Esperimento,
+  IssueProgramma,
+  MetrichePerComune,
+  ProgrammaLab,
+} from "../types";
+
+const ISSUE_URL = "https://github.com/agent-engineering-studio/limen/issues/";
 
 /** Ogni quanto si rileggono gli esperimenti: un backtest avanza di un giorno in pochi secondi. */
 export const AGGIORNA_MS = 30_000;
@@ -23,17 +30,46 @@ export function quotaFatta(e: Esperimento): number | null {
   return Math.min(1, a.ore_fatte / a.ore_totali);
 }
 
+/** Pure: la regione di una corsa, qualunque sia il comando (`LIMEN_…_AOI`). */
+export function regione(e: Esperimento): string | null {
+  if (e.metriche?.aoi) return e.metriche.aoi;
+  const chiave = Object.keys(e.parametri).find((k) => k.endsWith("_AOI"));
+  return chiave ? (e.parametri[chiave] ?? null) : null;
+}
+
+/** Pure: quante corse di un'issue sono in ciascuno stato; una corsa mai partita è «da mettere in coda». */
+export function statoIssue(
+  issue: IssueProgramma,
+  esperimenti: Esperimento[],
+): Record<"finito" | "in_corso" | "in_coda" | "fallito" | "assente", number> {
+  const conta = { finito: 0, in_corso: 0, in_coda: 0, fallito: 0, assente: 0 };
+  for (const corsa of issue.corse) {
+    const e = esperimenti.find((x) => x.nome === corsa.nome);
+    if (!e) conta.assente += 1;
+    else if (e.stato === "annullato") conta.fallito += 1;
+    else conta[e.stato] += 1;
+  }
+  return conta;
+}
+
 /** Pure: la quota dei comuni colti con il carico fissato, o null senza eventi. */
-export function coltiACarico(c: MetrichePerComune | null | undefined): number | null {
+export function coltiACarico(
+  c: MetrichePerComune | null | undefined,
+): number | null {
   if (!c || c.eventi === 0) return null;
   return c.colti_carico / c.eventi;
 }
 
 /** Pure: l'obiettivo dell'epica raggiunto? Mai vero senza eventi né sopra il carico. */
-export function obiettivoRaggiunto(c: MetrichePerComune | null | undefined): boolean {
+export function obiettivoRaggiunto(
+  c: MetrichePerComune | null | undefined,
+): boolean {
   const colti = coltiACarico(c);
   return (
-    c != null && colti != null && colti >= c.obiettivo && c.carico_effettivo <= c.carico_massimo + 1e-9
+    c != null &&
+    colti != null &&
+    colti >= c.obiettivo &&
+    c.carico_effettivo <= c.carico_massimo + 1e-9
   );
 }
 
@@ -44,16 +80,33 @@ const T = testi(
     titolo: "Esperimenti sul motore",
     lede: (
       <>
-        Ogni esperimento rigioca un periodo passato con una variante del motore e la misura sulle
-        frane vere, con il metro dell&apos;epica #345: quanti comuni colpiti erano già in allerta
-        entro 72 ore, e quanti comuni-giorno in allerta è costato. Il 90 % con il 10 % è un{" "}
-        <strong>obiettivo di ricerca</strong>, non una prestazione raggiunta. Nessun esperimento
-        cambia la mappa: decide una persona.
+        Il laboratorio è un servizio a sé (il container <code>limen-lab</code>)
+        che, una misura alla volta, rigioca periodi passati e confronta le
+        previsioni con gli eventi veri, per ognuna delle issue che cercano di
+        alzare la quota prevista. Per le frane usa il metro dell&apos;epica
+        #345: quanti comuni colpiti erano già in allerta entro 72 ore, e quanti
+        comuni-giorno in allerta è costato. Il 90 % con il 10 % è un{" "}
+        <strong>obiettivo di ricerca</strong>, non una prestazione raggiunta.
+        Nessun esperimento cambia la mappa: decide una persona.
       </>
     ),
     caricamento: "Caricamento degli esperimenti…",
     errore: "Impossibile leggere gli esperimenti.",
     vuoto: "Nessun esperimento in coda né eseguito.",
+    programma: "Programma per issue",
+    programmaLede:
+      "Le issue che misurano quanto Limen prevede. Il laboratorio mette in coda da solo le loro corse; quelle bloccate dicono che cosa manca.",
+    bloccata: "bloccata",
+    contaStati: (c: Record<string, number>) =>
+      [
+        c.finito && `${c.finito} finite`,
+        c.in_corso && `${c.in_corso} in corso`,
+        c.in_coda && `${c.in_coda} in coda`,
+        c.fallito && `${c.fallito} fallite o annullate`,
+        c.assente && `${c.assente} da mettere in coda`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
     inCorso: "In corso",
     inCoda: "In coda",
     risultati: "Risultati",
@@ -64,10 +117,11 @@ const T = testi(
     nome: "Esperimento",
     regione: "Regione",
     periodo: "Periodo",
-    comuni: "Comuni con frana",
+    comuni: "Comuni colpiti",
     colti: "Colti ≥ Moderato",
     carico: "Comuni-giorno in allerta",
-    coltiCarico: (c: number) => `Colti con il ${Math.round(c * 100)} % di carico`,
+    coltiCarico: (c: number) =>
+      `Colti con il ${Math.round(c * 100)} % di carico`,
     coltiCaricoBreve: "Colti a carico fisso",
     decisione: "Decisione",
     daDecidere: "da decidere",
@@ -80,8 +134,10 @@ const T = testi(
     parametri: "Parametri",
     nota: (
       <>
-        Le righe si aggiornano da sole ogni 30 secondi. Gli esperimenti si mettono in coda con{" "}
-        <code>limen lab aggiungi</code> e si decidono con <code>limen lab decidi</code>.
+        Le righe si aggiornano da sole ogni 30 secondi. Il programma è{" "}
+        <code>config/lab_programma.yaml</code>; una misura in più si mette in
+        coda con <code>limen lab aggiungi</code> e si decide con{" "}
+        <code>limen lab decidi</code>.
       </>
     ),
   },
@@ -91,16 +147,33 @@ const T = testi(
     titolo: "Experiments on the engine",
     lede: (
       <>
-        Each experiment replays a past period with a variant of the engine and measures it against
-        real landslides, with epic #345&apos;s yardstick: how many hit municipalities were already
-        on alert within 72 hours, and how many municipality-days on alert it cost. 90 % at 10 % is
-        a <strong>research goal</strong>, not an achieved performance. No experiment changes the
-        map: a person decides.
+        The laboratory is a service of its own (the <code>limen-lab</code>{" "}
+        container) that, one measurement at a time, replays past periods and
+        compares the forecasts with real events, for each issue trying to raise
+        the share forecast. For landslides it uses epic #345&apos;s yardstick:
+        how many hit municipalities were already on alert within 72 hours, and
+        how many municipality-days on alert it cost. 90 % at 10 % is a{" "}
+        <strong>research goal</strong>, not an achieved performance. No
+        experiment changes the map: a person decides.
       </>
     ),
     caricamento: "Loading experiments…",
     errore: "Could not read the experiments.",
     vuoto: "No experiment queued or run.",
+    programma: "Programme by issue",
+    programmaLede:
+      "The issues that measure how much Limen forecasts. The laboratory queues their runs by itself; blocked ones say what is missing.",
+    bloccata: "blocked",
+    contaStati: (c: Record<string, number>) =>
+      [
+        c.finito && `${c.finito} done`,
+        c.in_corso && `${c.in_corso} running`,
+        c.in_coda && `${c.in_coda} queued`,
+        c.fallito && `${c.fallito} failed or cancelled`,
+        c.assente && `${c.assente} not yet queued`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
     inCorso: "Running",
     inCoda: "Queued",
     risultati: "Results",
@@ -111,7 +184,7 @@ const T = testi(
     nome: "Experiment",
     regione: "Region",
     periodo: "Period",
-    comuni: "Municipalities with a landslide",
+    comuni: "Municipalities hit",
     colti: "Caught ≥ Moderate",
     carico: "Municipality-days on alert",
     coltiCarico: (c: number) => `Caught at ${Math.round(c * 100)} % load`,
@@ -127,8 +200,10 @@ const T = testi(
     parametri: "Parameters",
     nota: (
       <>
-        Rows refresh by themselves every 30 seconds. Experiments are queued with{" "}
-        <code>limen lab aggiungi</code> and decided with <code>limen lab decidi</code>.
+        Rows refresh by themselves every 30 seconds. The programme is{" "}
+        <code>config/lab_programma.yaml</code>; one more measurement is queued
+        with <code>limen lab aggiungi</code> and decided with{" "}
+        <code>limen lab decidi</code>.
       </>
     ),
   },
@@ -139,16 +214,23 @@ function Quando({ iso }: { iso: string }): JSX.Element {
   const d = new Date(iso);
   return (
     <time dateTime={iso}>
-      {d.toLocaleString(loc, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+      {d.toLocaleString(loc, {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      })}
     </time>
   );
 }
 
 function periodo(e: Esperimento): string {
   const m = e.metriche;
-  const inizio = m?.inizio ?? e.parametri.LIMEN_BACKTEST_START ?? "";
-  const fine = m?.fine ?? e.parametri.LIMEN_BACKTEST_END ?? "";
-  return `${inizio.slice(0, 10)} → ${fine.slice(0, 10)}`;
+  const voce = (fine: string): string =>
+    Object.entries(e.parametri).find(([k]) => k.endsWith(fine))?.[1] ?? "";
+  const inizio = m?.inizio ?? voce("_START");
+  const fine = m?.fine ?? voce("_END");
+  return inizio || fine ? `${inizio.slice(0, 10)} → ${fine.slice(0, 10)}` : "—";
 }
 
 function InCorso({ e }: { e: Esperimento }): JSX.Element {
@@ -157,21 +239,34 @@ function InCorso({ e }: { e: Esperimento }): JSX.Element {
   const a = e.avanzamento;
   return (
     <li className="lab-corsa">
-      <strong>{e.nome}</strong> · {e.parametri.LIMEN_BACKTEST_AOI}
+      <strong>{e.nome}</strong>
+      {regione(e) && <> · {regione(e)}</>}
       {e.descrizione && <p className="shadow-muted">{e.descrizione}</p>}
       {quota != null ? (
         <>
           <progress max={1} value={quota} aria-label={e.nome} />{" "}
           <span>
-            {Math.round(quota * 100)} % · {t.ore(a?.ore_fatte ?? 0, a?.ore_totali ?? 0)}
+            {Math.round(quota * 100)} % ·{" "}
+            {t.ore(a?.ore_fatte ?? 0, a?.ore_totali ?? 0)}
           </span>
         </>
       ) : (
         a?.fase && <span className="shadow-muted">{t.fase(a.fase)}</span>
       )}
       <p className="shadow-muted">
-        {e.iniziato_at && <>{t.iniziato}<Quando iso={e.iniziato_at} /></>}
-        {a?.aggiornato && <> · {t.aggiornato}<Quando iso={a.aggiornato} /></>}
+        {e.iniziato_at && (
+          <>
+            {t.iniziato}
+            <Quando iso={e.iniziato_at} />
+          </>
+        )}
+        {a?.aggiornato && (
+          <>
+            {" "}
+            · {t.aggiornato}
+            <Quando iso={a.aggiornato} />
+          </>
+        )}
       </p>
     </li>
   );
@@ -179,10 +274,16 @@ function InCorso({ e }: { e: Esperimento }): JSX.Element {
 
 function Esito({ e }: { e: Esperimento }): JSX.Element {
   const t = useTesti(T);
-  if (e.stato === "fallito") return <span className="lab-esito lab-fallito">{t.fallito}</span>;
-  if (e.stato === "annullato") return <span className="shadow-muted">{t.annullato}</span>;
+  if (e.stato === "fallito")
+    return <span className="lab-esito lab-fallito">{t.fallito}</span>;
+  if (e.stato === "annullato")
+    return <span className="shadow-muted">{t.annullato}</span>;
   if (e.decisione) {
-    return <span className={`lab-esito lab-${e.decisione.toLowerCase()}`}>{e.decisione}</span>;
+    return (
+      <span className={`lab-esito lab-${e.decisione.toLowerCase()}`}>
+        {e.decisione}
+      </span>
+    );
   }
   return <span className="shadow-muted">{t.daDecidere}</span>;
 }
@@ -198,24 +299,37 @@ function Riga({ e }: { e: Esperimento }): JSX.Element {
           <strong>{e.nome}</strong>
           {e.descrizione && <div className="shadow-muted">{e.descrizione}</div>}
         </td>
-        <td>{e.metriche?.aoi ?? e.parametri.LIMEN_BACKTEST_AOI}</td>
+        <td>{regione(e) ?? "—"}</td>
         <td>{periodo(e)}</td>
         <td>{c ? c.eventi : "—"}</td>
-        <td>{c && c.eventi ? `${pct(c.colti_classe / c.eventi, 0)} (${c.colti_classe})` : "—"}</td>
+        <td>
+          {c && c.eventi
+            ? `${pct(c.colti_classe / c.eventi, 0)} (${c.colti_classe})`
+            : "—"}
+        </td>
         <td>{c ? pct(c.carico_classe) : "—"}</td>
         <td>
           {colti == null ? (
-            c ? <span className="shadow-muted">{t.nonMisurato}</span> : "—"
+            c ? (
+              <span className="shadow-muted">{t.nonMisurato}</span>
+            ) : (
+              "—"
+            )
           ) : (
             <>
-              {pct(colti, 0)} ({c?.colti_carico}) · {pct(c?.carico_effettivo ?? 0)}
-              {obiettivoRaggiunto(c) && <span className="lab-esito lab-go"> {t.obiettivo}</span>}
+              {pct(colti, 0)} ({c?.colti_carico}) ·{" "}
+              {pct(c?.carico_effettivo ?? 0)}
+              {obiettivoRaggiunto(c) && (
+                <span className="lab-esito lab-go"> {t.obiettivo}</span>
+              )}
             </>
           )}
         </td>
         <td>
           <Esito e={e} />
-          {e.decisione_nota && <div className="shadow-muted">{e.decisione_nota}</div>}
+          {e.decisione_nota && (
+            <div className="shadow-muted">{e.decisione_nota}</div>
+          )}
         </td>
       </tr>
       <tr className="lab-dettagli">
@@ -241,13 +355,18 @@ function Dettagli({ e }: { e: Esperimento }): JSX.Element {
     return () => ctl.abort();
   }, [aperto, report, e.id, e.stato]);
   return (
-    <details onToggle={(ev) => setAperto((ev.target as HTMLDetailsElement).open)}>
+    <details
+      onToggle={(ev) => setAperto((ev.target as HTMLDetailsElement).open)}
+    >
       <summary>{t.dettagli}</summary>
       <p className="shadow-muted">
-        {t.parametri}:{" "}
-        {Object.entries(e.parametri)
-          .map(([k, v]) => `${k.replace("LIMEN_BACKTEST_", "")}=${v}`)
-          .join(" · ")}
+        {t.parametri}: <code>limen {e.comando}</code>{" "}
+        {[
+          ...Object.entries(e.parametri).map(
+            ([k, v]) => `${k.replace("LIMEN_", "")}=${v}`,
+          ),
+          ...e.argomenti,
+        ].join(" · ")}
         {e.provenienza?.commit && (
           <>
             {" "}
@@ -261,10 +380,62 @@ function Dettagli({ e }: { e: Esperimento }): JSX.Element {
   );
 }
 
+function Programma({
+  programma,
+  esperimenti,
+}: {
+  programma: ProgrammaLab;
+  esperimenti: Esperimento[];
+}): JSX.Element {
+  const t = useTesti(T);
+  return (
+    <section>
+      <h3>{t.programma}</h3>
+      <p className="shadow-muted">{t.programmaLede}</p>
+      <ul className="lab-programma">
+        {programma.issue.map((i) => (
+          <li
+            key={i.numero}
+            className={i.bloccata ? "lab-bloccata" : undefined}
+          >
+            <a
+              href={`${ISSUE_URL}${i.numero}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              #{i.numero}
+            </a>{" "}
+            {i.titolo}
+            <div className="shadow-muted">
+              {i.bloccata ? (
+                <>
+                  <strong>{t.bloccata}</strong>: {i.bloccata}
+                </>
+              ) : (
+                t.contaStati(statoIssue(i, esperimenti))
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function LaboratorioPage(): JSX.Element {
   const t = useTesti(T);
   const [dati, setDati] = useState<Esperimento[] | null>(null);
   const [errore, setErrore] = useState(false);
+  const [programma, setProgramma] = useState<ProgrammaLab | null>(null);
+
+  useEffect(() => {
+    const ctl = new AbortController();
+    defaultApiClient
+      .getProgrammaLab(ctl.signal)
+      .then(setProgramma)
+      .catch(() => setProgramma(null));
+    return () => ctl.abort();
+  }, []);
 
   useEffect(() => {
     let ctl = new AbortController();
@@ -291,7 +462,8 @@ export default function LaboratorioPage(): JSX.Element {
 
   const inCorso = dati?.filter((e) => e.stato === "in_corso") ?? [];
   const inCoda = dati?.filter((e) => e.stato === "in_coda") ?? [];
-  const finiti = dati?.filter((e) => !["in_corso", "in_coda"].includes(e.stato)) ?? [];
+  const finiti =
+    dati?.filter((e) => !["in_corso", "in_coda"].includes(e.stato)) ?? [];
 
   return (
     <div className="explainer sci" aria-label={t.pagina}>
@@ -301,8 +473,15 @@ export default function LaboratorioPage(): JSX.Element {
         <p className="exp-lede">{t.lede}</p>
       </header>
       {errore && <p role="alert">{t.errore}</p>}
-      {dati == null && !errore && <p className="shadow-muted">{t.caricamento}</p>}
-      {dati != null && dati.length === 0 && <p className="shadow-muted">{t.vuoto}</p>}
+      {dati == null && !errore && (
+        <p className="shadow-muted">{t.caricamento}</p>
+      )}
+      {dati != null && dati.length === 0 && (
+        <p className="shadow-muted">{t.vuoto}</p>
+      )}
+      {programma && dati && (
+        <Programma programma={programma} esperimenti={dati} />
+      )}
       {inCorso.length > 0 && (
         <section>
           <h3>{t.inCorso}</h3>
@@ -321,7 +500,8 @@ export default function LaboratorioPage(): JSX.Element {
           <ol className="lab-lista">
             {inCoda.map((e) => (
               <li key={e.id}>
-                <strong>{e.nome}</strong> · {e.parametri.LIMEN_BACKTEST_AOI} · {periodo(e)}
+                <strong>{e.nome}</strong>
+                {regione(e) && <> · {regione(e)}</>}
               </li>
             ))}
           </ol>
@@ -342,7 +522,9 @@ export default function LaboratorioPage(): JSX.Element {
                   <th>{t.carico}</th>
                   <th>
                     {finiti[0]?.metriche?.per_comune
-                      ? t.coltiCarico(finiti[0].metriche.per_comune.carico_massimo)
+                      ? t.coltiCarico(
+                          finiti[0].metriche.per_comune.carico_massimo,
+                        )
                       : t.coltiCaricoBreve}
                   </th>
                   <th>{t.decisione}</th>

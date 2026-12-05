@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Response
 
+from limen.core.lab import programma as programma_lab
 from limen.data.repos import esperimenti_repo
 
 router = APIRouter(tags=["lab"])
@@ -33,3 +34,13 @@ async def esperimento(esperimento_id: int, response: Response) -> dict[str, Any]
     if e is None:
         raise HTTPException(status_code=404, detail="esperimento non trovato")
     return asdict(e)
+
+
+@router.get("/api/lab/programma")
+async def programma() -> dict[str, Any]:
+    """Le issue di misura del laboratorio: le loro corse, o perché oggi non ne hanno.
+
+    Le corse si legano agli esperimenti per nome; lo stato di ciascuna è nella
+    lista degli esperimenti.
+    """
+    return programma_lab().model_dump(mode="json")

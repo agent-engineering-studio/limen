@@ -23,9 +23,11 @@ class Esperimento:
     id: int
     nome: str
     descrizione: str
-    hazard_type: str
+    hazard_type: str | None
     comando: str
     parametri: dict[str, str]
+    argomenti: list[str]
+    issue: int | None
     stato: str
     priorita: int
     creato_at: datetime
@@ -43,7 +45,7 @@ class Esperimento:
 
 _COLONNE = """
     id, nome, descrizione, hazard_type::text AS hazard_type, comando, parametri,
-    stato, priorita, creato_at, iniziato_at, finito_at, avanzamento, metriche,
+    argomenti, issue, stato, priorita, creato_at, iniziato_at, finito_at, avanzamento, metriche,
     provenienza, errore, decisione, decisione_nota, decisione_at
 """
 
@@ -60,6 +62,8 @@ def _da_riga(r: Any, *, report: bool = False) -> Esperimento:
         hazard_type=r["hazard_type"],
         comando=r["comando"],
         parametri=_json(r["parametri"]) or {},
+        argomenti=list(r["argomenti"]),
+        issue=r["issue"],
         stato=r["stato"],
         priorita=r["priorita"],
         creato_at=r["creato_at"],
@@ -79,17 +83,27 @@ def _da_riga(r: Any, *, report: bool = False) -> Esperimento:
 async def aggiungi(
     *,
     nome: str,
-    hazard: str,
+    hazard: str | None,
     comando: str,
     parametri: dict[str, str],
+    argomenti: list[str] | None = None,
+    issue: int | None = None,
     descrizione: str = "",
     priorita: int = 0,
-) -> int:
+    solo_se_nuovo: bool = False,
+) -> int | None:
+    """Mette in coda; con ``solo_se_nuovo`` non fa niente se il nome c'è già.
+
+    Il programma lo chiama a ogni avvio del container: una misura già in coda,
+    corsa o fallita non torna in coda da sola. Rimetterla è una scelta.
+    """
     async with acquire() as conn:
-        nuovo: int = await conn.fetchval(
+        nuovo: int | None = await conn.fetchval(
             """
-            INSERT INTO esperimenti (nome, descrizione, hazard_type, comando, parametri, priorita)
-            VALUES ($1, $2, $3::hazard_type, $4, $5::jsonb, $6)
+            INSERT INTO esperimenti
+                (nome, descrizione, hazard_type, comando, parametri, argomenti, issue, priorita)
+            SELECT $1, $2, $3::hazard_type, $4, $5::jsonb, $6, $7, $8
+            WHERE NOT $9 OR NOT EXISTS (SELECT 1 FROM esperimenti WHERE nome = $1)
             RETURNING id
             """,
             nome,
@@ -97,7 +111,10 @@ async def aggiungi(
             hazard,
             comando,
             json.dumps(parametri),
+            argomenti or [],
+            issue,
             priorita,
+            solo_se_nuovo,
         )
     return nuovo
 

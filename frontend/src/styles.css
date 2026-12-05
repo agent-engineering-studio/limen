@@ -1934,6 +1934,19 @@ h3 {
   color: var(--warn);
   background: var(--warn-bg);
 }
+.lab-programma {
+  list-style: none;
+  padding: 0;
+}
+.lab-programma li {
+  margin: 8px 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--panel-border);
+}
+/* Bloccata è scritto accanto: il bordo tratteggiato non è l'unico segno. */
+.lab-programma li.lab-bloccata {
+  border-left-style: dashed;
+}
 
 /* --- Mappa divergenza (area diagnostica ML, #26) --- */
 .divergence-map-wrap {

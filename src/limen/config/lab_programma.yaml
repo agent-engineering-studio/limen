@@ -1,0 +1,165 @@
+# Il programma del laboratorio (#834): le issue che misurano quanto Limen
+# prevede, ognuna con le sue corse o con il motivo per cui oggi non ne ha.
+#
+# Il container `limen-lab` mette in coda a ogni avvio le corse che non
+# conosce ancora (per nome): una corsa già in coda, finita o fallita non torna
+# in coda da sola, e rimetterla è `limen lab aggiungi`. Una corsa nuova è una
+# riga qui, con un nome nuovo. Le regole su comandi e variabili sono in
+# `limen.core.lab`: il programma non può chiedere una misura che il runner
+# rifiuterebbe, perché non si carica.
+#
+# Il laboratorio misura e basta: niente qui cambia una soglia del motore. Una
+# misura che convince diventa una proposta, e la decisione è `limen lab decidi`.
+
+issue:
+  - numero: 825
+    titolo: "Ground Truth indipendente — catalogo verificato multirischio"
+    corse:
+      - nome: "#825 Registro delle verifiche: esiti per pericolo e frequenza di base"
+        comando: verifiche-report
+        priorita: 20
+
+  - numero: 833
+    titolo: "ML Readiness — riproducibilità, feature store, MLflow e shadow mode"
+    pericolo: landslide
+    corse:
+      - nome: "#833 Sfidante ML in ombra contro la V1"
+        comando: shadow-report
+        pericolo: landslide
+        priorita: 20
+
+  - numero: 712
+    titolo: "Frana: ≥ 80 % delle frane entro 72 h con ≤ 10 % di comuni-giorno in allerta"
+    pericolo: landslide
+    corse:
+      - nome: "#712 Frane · Liguria 2024 · V1"
+        comando: backtest
+        pericolo: landslide
+        priorita: 10
+        parametri:
+          LIMEN_BACKTEST_AOI: it-liguria
+          LIMEN_BACKTEST_START: "2024-01-01T00:00Z"
+          LIMEN_BACKTEST_END: "2024-12-31T23:00Z"
+      - nome: "#712 Frane · Lombardia 2024 · V1"
+        comando: backtest
+        pericolo: landslide
+        priorita: 10
+        parametri:
+          LIMEN_BACKTEST_AOI: it-lombardia
+          LIMEN_BACKTEST_START: "2024-01-01T00:00Z"
+          LIMEN_BACKTEST_END: "2024-12-31T23:00Z"
+      - nome: "#712 Frane · Piemonte 2024 · V1"
+        comando: backtest
+        pericolo: landslide
+        priorita: 10
+        parametri:
+          LIMEN_BACKTEST_AOI: it-piemonte
+          LIMEN_BACKTEST_START: "2024-01-01T00:00Z"
+          LIMEN_BACKTEST_END: "2024-12-31T23:00Z"
+
+  - numero: 713
+    titolo: "Alluvione: falsi allarmi ≤ 30 %, poi 90 % entro 72 h con ≤ 10 % di comuni-giorno"
+    pericolo: flood
+    corse:
+      - nome: "#713 Alluvioni · Emilia-Romagna 2023-24 · EMS"
+        comando: backtest-flood
+        pericolo: flood
+        priorita: 10
+        parametri:
+          LIMEN_BACKTEST_FLOOD_AOI: it-emilia-romagna
+          LIMEN_BACKTEST_FLOOD_START: "2023-04-18T00:00+00:00"
+          LIMEN_BACKTEST_FLOOD_END: "2024-10-23T23:00+00:00"
+      - nome: "#713 Alluvioni · Lombardia 2024-25 · EMS"
+        comando: backtest-flood
+        pericolo: flood
+        priorita: 10
+        parametri:
+          LIMEN_BACKTEST_FLOOD_AOI: it-lombardia
+          LIMEN_BACKTEST_FLOOD_START: "2024-04-30T00:00+00:00"
+          LIMEN_BACKTEST_FLOOD_END: "2025-09-25T23:00+00:00"
+
+  - numero: 714
+    titolo: "Incendio: 90 % delle celle bruciate entro 72 h con ≤ 10 % del territorio in allerta"
+    pericolo: wildfire
+    corse:
+      - nome: "#714 Coltivi sotto i fuochi: anticipano gli incendi al Nord?"
+        comando: misura-coltivi
+        pericolo: wildfire
+        priorita: 20
+      - nome: "#714 Incendi · Liguria 2025 · da Moderato"
+        comando: backtest-wildfire
+        pericolo: wildfire
+        priorita: 10
+        parametri:
+          LIMEN_BACKTEST_WILDFIRE_AOI: it-liguria
+          LIMEN_BACKTEST_WILDFIRE_START: "2025-01-01"
+          LIMEN_BACKTEST_WILDFIRE_END: "2025-12-31"
+          LIMEN_BACKTEST_WILDFIRE_LEVEL: Moderate
+      - nome: "#714 Incendi · Lombardia 2025 · da Moderato"
+        comando: backtest-wildfire
+        pericolo: wildfire
+        priorita: 10
+        parametri:
+          LIMEN_BACKTEST_WILDFIRE_AOI: it-lombardia
+          LIMEN_BACKTEST_WILDFIRE_START: "2025-01-01"
+          LIMEN_BACKTEST_WILDFIRE_END: "2025-12-31"
+          LIMEN_BACKTEST_WILDFIRE_LEVEL: Moderate
+
+  - numero: 826
+    titolo: "Benchmark Framework — validazione riproducibile Champion–Challenger"
+    bloccata: >-
+      Il protocollo (soglie scelte su un periodo di calibrazione, verificate su
+      uno di prova separato) è in costruzione sul branch research/benchmark-framework:
+      quando c'è, le sue corse entrano qui e il laboratorio cerca le soglie da solo.
+
+  - numero: 828
+    titolo: "Adaptive Risk Engine — modelli regionali e affidabilità dei dati"
+    bloccata: >-
+      Una soglia per regione si sceglie solo con il protocollo di #826 e il
+      catalogo di #825: senza, si adatta ai dati che deve giudicare.
+
+  - numero: 829
+    titolo: "Historical Event Memory — analoghi spazio-temporali senza leakage"
+    bloccata: >-
+      Serve il catalogo di #825 deduplicato e diviso per episodi: altrimenti
+      gli analoghi copiano gli eventi del periodo di prova.
+
+  - numero: 832
+    titolo: "Failure Intelligence — diagnosi verificabile di errori e mancati allarmi"
+    bloccata: >-
+      Il dossier dei mancati non ha ancora un comando di misura; l'elenco dei
+      mancati lo dà intanto il registro delle verifiche (#825).
+
+  - numero: 827
+    titolo: "Multi-model Weather Intelligence — skill meteorologica e ensemble"
+    bloccata: >-
+      Serve la previsione di ciascun modello meteo archiviata sul periodo del
+      backtest; oggi si rigioca solo la pioggia emessa di un modello (C9, #851).
+
+  - numero: 860
+    titolo: "Weather Intelligence · Shadow e benchmark di equivalenza"
+    bloccata: >-
+      Serve l'istanza meteo autonoma (#853–#855) da confrontare con quella
+      attuale.
+
+  - numero: 643
+    titolo: "Radar: limiti aperti dopo il lavoro su dpc-radar"
+    bloccata: >-
+      L'archivio radar SRI su disco copre solo il 2018-19: una misura su quegli
+      anni non dice niente del motore di oggi.
+
+  - numero: 824
+    titolo: "Laboratorio di suscettibilità — S contro FR"
+    bloccata: >-
+      Si misura in limen-core (branch feat/susceptibility-lab): i risultati
+      entrano qui come report quando esistono le predizioni per cella.
+
+  - numero: 830
+    titolo: "Earth Observation AI — foundation model e qualità delle evidenze satellitari"
+    bloccata: >-
+      Nessun modello EO gira dentro Limen (niente torch nell'app): la misura va
+      fatta nella libreria e portata qui come report.
+
+  - numero: 831
+    titolo: "Geo-Spatial Graph Intelligence — connettività idrologica e territoriale"
+    bloccata: "Non c'è ancora un comando di misura."

@@ -20,6 +20,8 @@ _E = repo.Esperimento(
     hazard_type="landslide",
     comando="backtest",
     parametri={"LIMEN_BACKTEST_AOI": "it-liguria"},
+    argomenti=[],
+    issue=712,
     stato="finito",
     priorita=0,
     creato_at=_ADESSO,
@@ -69,3 +71,11 @@ def test_il_dettaglio_ha_il_report_e_un_id_ignoto_e_404(monkeypatch: pytest.Monk
 def test_non_si_scrive_niente_dalla_mappa() -> None:
     c = _client()
     assert c.post("/api/lab/esperimenti", json={}).status_code == 405
+
+
+def test_il_programma_dice_per_ogni_issue_le_corse_o_perche_e_bloccata() -> None:
+    r = _client().get("/api/lab/programma")
+    assert r.status_code == 200
+    issue = {i["numero"]: i for i in r.json()["issue"]}
+    assert issue[712]["corse"] and issue[712]["bloccata"] is None
+    assert issue[826]["corse"] == [] and issue[826]["bloccata"]
