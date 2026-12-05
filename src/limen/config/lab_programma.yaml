@@ -69,6 +69,7 @@ issue:
           LIMEN_BACKTEST_FLOOD_AOI: it-emilia-romagna
           LIMEN_BACKTEST_FLOOD_START: "2023-04-18T00:00+00:00"
           LIMEN_BACKTEST_FLOOD_END: "2024-10-23T23:00+00:00"
+          LIMEN_BACKTEST_FLOOD_PORTATE: ewds
       - nome: "#713 Alluvioni · Lombardia 2024-25 · EMS"
         comando: backtest-flood
         pericolo: flood
@@ -77,6 +78,7 @@ issue:
           LIMEN_BACKTEST_FLOOD_AOI: it-lombardia
           LIMEN_BACKTEST_FLOOD_START: "2024-04-30T00:00+00:00"
           LIMEN_BACKTEST_FLOOD_END: "2025-09-25T23:00+00:00"
+          LIMEN_BACKTEST_FLOOD_PORTATE: ewds
 
   - numero: 714
     titolo: "Incendio: 90 % delle celle bruciate entro 72 h con ≤ 10 % del territorio in allerta"

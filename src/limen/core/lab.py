@@ -33,6 +33,8 @@ class Comando:
     prefissi: tuple[str, ...]
     aoi: str | None = None
     vietate: frozenset[str] = field(default_factory=frozenset)
+    #: Variabili con un valore imposto: senza, il comando non parte.
+    obbligatorie: Mapping[str, str] = field(default_factory=dict)
     argomenti: bool = False
 
 
@@ -44,10 +46,15 @@ COMANDI: dict[str, Comando] = {
         aoi="LIMEN_BACKTEST_AOI",
         vietate=frozenset({"LIMEN_BACKTEST_SFIDANTE"}),
     ),
-    "backtest-flood": Comando(("LIMEN_BACKTEST_FLOOD_",), aoi="LIMEN_BACKTEST_FLOOD_AOI"),
-    "backtest-wildfire": Comando(
-        ("LIMEN_BACKTEST_WILDFIRE_", "LIMEN_FWI_CLIM_FINO"), aoi="LIMEN_BACKTEST_WILDFIRE_AOI"
+    # Le portate dall'EWDS, mai dall'API pubblica di GloFAS: un backtest di
+    # due anni su una regione sono decine di migliaia di chiamate, e un 429 su
+    # quell'API spegne il ramo fluviale della produzione fino a mezzanotte.
+    "backtest-flood": Comando(
+        ("LIMEN_BACKTEST_FLOOD_",),
+        aoi="LIMEN_BACKTEST_FLOOD_AOI",
+        obbligatorie={"LIMEN_BACKTEST_FLOOD_PORTATE": "ewds"},
     ),
+    "backtest-wildfire": Comando(("LIMEN_BACKTEST_WILDFIRE_",), aoi="LIMEN_BACKTEST_WILDFIRE_AOI"),
     "verifiche-report": Comando(("LIMEN_VERIFICHE_",)),
     "shadow-report": Comando(("LIMEN_SHADOW_",)),
     "misura": Comando((), argomenti=True),
@@ -79,6 +86,9 @@ def valida(comando: str, parametri: Mapping[str, str], argomenti: list[str]) -> 
     fuori = sorted(k for k in parametri if not k.startswith(regola.prefissi) or k in regola.vietate)
     if fuori:
         raise ParametriNonValidiError(f"parametri non ammessi per {comando}: {', '.join(fuori)}")
+    for chiave, valore in regola.obbligatorie.items():
+        if parametri.get(chiave, "").strip() != valore:
+            raise ParametriNonValidiError(f"{comando} vuole {chiave}={valore}")
     if argomenti and not regola.argomenti:
         raise ParametriNonValidiError(f"{comando} non prende opzioni: usa i parametri LIMEN_*")
     if regola.aoi is not None:

@@ -8,7 +8,7 @@ la scrive solo `limen lab decidi`: nessun codice qui la deriva dalle metriche.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
@@ -80,43 +80,64 @@ def _da_riga(r: Any, *, report: bool = False) -> Esperimento:
     )
 
 
-async def aggiungi(
-    *,
-    nome: str,
-    hazard: str | None,
-    comando: str,
-    parametri: dict[str, str],
-    argomenti: list[str] | None = None,
-    issue: int | None = None,
-    descrizione: str = "",
-    priorita: int = 0,
-    solo_se_nuovo: bool = False,
-) -> int | None:
-    """Mette in coda; con ``solo_se_nuovo`` non fa niente se il nome c'è già.
+_INSERISCI = """
+    INSERT INTO esperimenti
+        (nome, descrizione, hazard_type, comando, parametri, argomenti, issue, priorita)
+    VALUES ($1, $2, $3::hazard_type, $4, $5::jsonb, $6, $7, $8)
+    RETURNING id
+"""
+
+
+@dataclass(frozen=True, slots=True)
+class Nuova:
+    """Una misura da mettere in coda."""
+
+    nome: str
+    hazard: str | None
+    comando: str
+    parametri: dict[str, str]
+    argomenti: list[str] = field(default_factory=list)
+    issue: int | None = None
+    descrizione: str = ""
+    priorita: int = 0
+
+
+def _valori(n: Nuova) -> tuple[Any, ...]:
+    return (
+        n.nome,
+        n.descrizione,
+        n.hazard,
+        n.comando,
+        json.dumps(n.parametri),
+        n.argomenti,
+        n.issue,
+        n.priorita,
+    )
+
+
+async def aggiungi(nuova: Nuova) -> int:
+    async with acquire() as conn:
+        nuovo: int = await conn.fetchval(_INSERISCI, *_valori(nuova))
+    return nuovo
+
+
+async def accoda_se_nuove(nuove: list[Nuova]) -> int:
+    """Mette in coda quelle il cui nome il registro non conosce. Ritorna quante.
 
     Il programma lo chiama a ogni avvio del container: una misura già in coda,
-    corsa o fallita non torna in coda da sola. Rimetterla è una scelta.
+    corsa o fallita non torna in coda da sola, e rimetterla è una scelta. Il
+    lock rende la cosa sicura se `limen lab programma` gira nello stesso
+    momento: due chiamate non inseriscono due volte la stesso nome.
     """
-    async with acquire() as conn:
-        nuovo: int | None = await conn.fetchval(
-            """
-            INSERT INTO esperimenti
-                (nome, descrizione, hazard_type, comando, parametri, argomenti, issue, priorita)
-            SELECT $1, $2, $3::hazard_type, $4, $5::jsonb, $6, $7, $8
-            WHERE NOT $9 OR NOT EXISTS (SELECT 1 FROM esperimenti WHERE nome = $1)
-            RETURNING id
-            """,
-            nome,
-            descrizione,
-            hazard,
-            comando,
-            json.dumps(parametri),
-            argomenti or [],
-            issue,
-            priorita,
-            solo_se_nuovo,
-        )
-    return nuovo
+    fatte = 0
+    async with acquire() as conn, conn.transaction():
+        await conn.execute("SELECT pg_advisory_xact_lock(hashtext('limen-lab-programma'))")
+        for n in nuove:
+            if await conn.fetchval("SELECT 1 FROM esperimenti WHERE nome = $1", n.nome):
+                continue
+            await conn.fetchval(_INSERISCI, *_valori(n))
+            fatte += 1
+    return fatte
 
 
 async def lista(limite: int = 200) -> list[Esperimento]:
@@ -241,6 +262,8 @@ __all__ = [
     "DECISIONI",
     "STATI",
     "Esperimento",
+    "Nuova",
+    "accoda_se_nuove",
     "aggiungi",
     "annulla",
     "avanza",

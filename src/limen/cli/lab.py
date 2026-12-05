@@ -131,6 +131,8 @@ def ambiente(
         **parametri,
         "LOG_JSON": "true",
         "LIMEN_REPORTS_DIR": str(cartella),
+        "LIMEN_SENZA_DOTENV": "1",
+        "LIMEN_SENZA_MIGRAZIONI": "1",
     }
 
 
@@ -215,10 +217,9 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings) -> str:
 
 async def accoda_programma() -> int:
     """Le corse del programma che il registro non conosce ancora. Ritorna quante."""
-    nuove = 0
-    for issue in programma().issue:
-        for corsa in issue.corse:
-            nuovo = await repo.aggiungi(
+    return await repo.accoda_se_nuove(
+        [
+            repo.Nuova(
                 nome=corsa.nome,
                 hazard=corsa.pericolo,
                 comando=corsa.comando,
@@ -227,10 +228,11 @@ async def accoda_programma() -> int:
                 issue=issue.numero,
                 descrizione=corsa.descrizione,
                 priorita=corsa.priorita,
-                solo_se_nuovo=True,
             )
-            nuove += nuovo is not None
-    return nuove
+            for issue in programma().issue
+            for corsa in issue.corse
+        ]
+    )
 
 
 async def esegui(cfg: LabSettings) -> int:
@@ -314,14 +316,16 @@ async def run(args: Any) -> int:
             return 2
         nuovo = await _con_pool(
             repo.aggiungi(
-                nome=args.nome,
-                hazard=args.pericolo,
-                comando=args.comando,
-                parametri=parametri,
-                argomenti=args.argomento or [],
-                issue=args.issue,
-                descrizione=args.descrizione or "",
-                priorita=args.priorita,
+                repo.Nuova(
+                    nome=args.nome,
+                    hazard=args.pericolo,
+                    comando=args.comando,
+                    parametri=parametri,
+                    argomenti=args.argomento or [],
+                    issue=args.issue,
+                    descrizione=args.descrizione or "",
+                    priorita=args.priorita,
+                )
             )
         )
         sys.stdout.write(f"In coda: esperimento {nuovo}.\n")

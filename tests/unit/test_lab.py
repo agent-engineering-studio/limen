@@ -28,7 +28,23 @@ def test_solo_variabili_del_comando_e_una_regione() -> None:
         core_lab.valida("backtest", {"LIMEN_BACKTEST_PIOGGIA": "emessa"}, [])
     with pytest.raises(lab.ParametriNonValidiError, match="LIMEN_BACKTEST_AOI"):
         core_lab.valida("backtest-flood", {"LIMEN_BACKTEST_AOI": "it-liguria"}, [])
-    assert core_lab.valida("backtest-flood", {"LIMEN_BACKTEST_FLOOD_AOI": "it-lombardia"}, [])
+    flood = {"LIMEN_BACKTEST_FLOOD_AOI": "it-lombardia", "LIMEN_BACKTEST_FLOOD_PORTATE": "ewds"}
+    assert core_lab.valida("backtest-flood", flood, []) == flood
+
+
+def test_le_portate_vengono_dall_ewds_mai_dall_api_pubblica() -> None:
+    """Un backtest delle alluvioni sull'API pubblica brucia la quota GloFAS della produzione."""
+    with pytest.raises(lab.ParametriNonValidiError, match="PORTATE=ewds"):
+        core_lab.valida("backtest-flood", {"LIMEN_BACKTEST_FLOOD_AOI": "it-lombardia"}, [])
+    with pytest.raises(lab.ParametriNonValidiError, match="PORTATE=ewds"):
+        core_lab.valida(
+            "backtest-flood",
+            {
+                "LIMEN_BACKTEST_FLOOD_AOI": "it-lombardia",
+                "LIMEN_BACKTEST_FLOOD_PORTATE": "open-meteo",
+            },
+            [],
+        )
 
 
 def test_solo_comandi_di_misura_e_opzioni_solo_a_chi_le_prende() -> None:
@@ -104,6 +120,8 @@ def test_l_ambiente_del_figlio_porta_i_log_json_e_la_cartella(tmp_path: Path) ->
         "LIMEN_BACKTEST_AOI": "it-liguria",
         "LOG_JSON": "true",
         "LIMEN_REPORTS_DIR": str(tmp_path),
+        "LIMEN_SENZA_DOTENV": "1",
+        "LIMEN_SENZA_MIGRAZIONI": "1",
     }
 
 
@@ -343,6 +361,9 @@ def test_le_variabili_del_backtest_della_shell_non_passano(tmp_path: Path) -> No
     assert "LIMEN_BACKTEST_SFIDANTE" not in env
     assert "LIMEN_BACKTEST_START" not in env
     assert env["LIMEN_BACKTEST_AOI"] == "it-liguria"
+    # Né il .env del checkout le rimette, né il figlio migra al posto dell'API.
+    assert env["LIMEN_SENZA_DOTENV"] == "1"
+    assert env["LIMEN_SENZA_MIGRAZIONI"] == "1"
 
 
 async def test_una_riga_con_parametri_non_ammessi_non_parte(

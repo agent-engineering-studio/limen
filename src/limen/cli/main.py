@@ -568,7 +568,13 @@ def _load_dotenv() -> None:
     ``os.getenv`` calls (e.g. LIMEN_DEM_RASTER in the DEM/CORINE/geological
     sync jobs) do not. ``override=False`` keeps real env vars (Docker,
     shell) authoritative over the file.
+
+    ``LIMEN_SENZA_DOTENV=1`` skips it: the lab runner (#834) strips the
+    measurement knobs from its child's environment, and ``override=False``
+    would put back any the file sets — a ``LIMEN_BACKTEST_SFIDANTE`` among them.
     """
+    if os.getenv("LIMEN_SENZA_DOTENV") == "1":
+        return
     try:
         from dotenv import load_dotenv
     except ImportError:  # pragma: no cover — python-dotenv ships with pydantic-settings
