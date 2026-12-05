@@ -133,6 +133,10 @@ Configuration knobs (env vars, kept off the dispatcher for parity with
   anticipo dello sfidante, sommati sulle AOI, decidono la metà del gate di
   promozione che la validazione incrociata non può misurare, e il tag
   ``promoted`` sul run. Lo stage non si sposta: resta un comando dell'operatore.
+* ``LIMEN_BACKTEST_SERIE``       — un'etichetta (``V1``, ``cancello-0.3``…): ogni AOI
+  scrive anche la sua serie comune-giorno, il massimo del giorno italiano per
+  comune, in ``serie_landslide_<aoi>_<inizio>_<fine>_<etichetta>.csv.gz``. È
+  l'ingresso di ``limen benchmark`` (#826); lo sfidante ML usa il suo nome.
 """
 
 from __future__ import annotations
@@ -162,6 +166,7 @@ from limen.cli.clima_pioggia import (
 )
 from limen.cli.clima_pioggia import leggi as leggi_clima
 from limen.config.percorsi import radice_dati
+from limen.core.benchmark import serie_csv_gz, serie_da_orario
 from limen.core.logging import get_logger
 from limen.core.models.risk import (
     CellFeatureBundle,
@@ -795,6 +800,10 @@ def _evaluate(
                 if sf.cell_id in alert_times:
                     alert_times[sf.cell_id].append(t)
 
+    etichetta = os.getenv("LIMEN_BACKTEST_SERIE", "").strip()
+    if orario and etichetta:
+        scrivi_serie(aoi_id, start, end, etichetta if motore == "V1" else motore, orario, hours)
+
     soglia_carico: float | None = None
     if carico is not None:
         soglia_carico = _soglia_quota(per_ora, carico)
@@ -909,6 +918,22 @@ def _soglia_quota(per_ora: list[array[float]], quota: float) -> float:
     È ``limen_core.verification.cutoff_at_most``, con le stesse risposte.
     """
     return cutoff_at_most(per_ora, quota)
+
+
+def scrivi_serie(
+    aoi_id: str,
+    start: datetime,
+    end: datetime,
+    etichetta: str,
+    orario: Mapping[str, list[float]],
+    hours: list[datetime],
+) -> Path:
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    nome = etichetta.replace("/", "-").replace(" ", "_")
+    out = REPORTS_DIR / f"serie_landslide_{aoi_id}_{start.date()}_{end.date()}_{nome}.csv.gz"
+    out.write_bytes(serie_csv_gz("landslide", etichetta, serie_da_orario(orario, hours)))
+    log.info("backtest.serie", percorso=str(out), comuni=len(orario))
+    return out
 
 
 def _write_report(
@@ -1898,6 +1923,7 @@ async def run() -> int:
                         configurazione=configurazione,
                         scosse=scosse,
                         api_riferimento=api_riferimento,
+                        cella_comune=await _fetch_cella_comune(aoi_id),
                         thresholds=soglie,
                         engine=sfidante,
                         carico=metrics.esito().quota_allertate,

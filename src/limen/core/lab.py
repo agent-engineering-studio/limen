@@ -59,6 +59,8 @@ COMANDI: dict[str, Comando] = {
     "shadow-report": Comando(("LIMEN_SHADOW_",)),
     "misura": Comando((), argomenti=True),
     "misura-coltivi": Comando((), argomenti=True),
+    "catalogo-verita": Comando(()),
+    "benchmark": Comando(("LIMEN_BENCHMARK_",)),
 }
 
 #: Le variabili che nessun figlio eredita dalla shell del runner: le sole sono

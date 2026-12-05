@@ -234,10 +234,15 @@ uv run limen misura --pericolo wildfire --feature slope_deg --stima 2021-2023 --
                                 # read-only stratified AUC + observed/expected of a per-cell feature (#480)
 uv run limen misura-coltivi      # crop_burning_share recomputed up to the estimation end vs EFFIS after (#714)
 uv run limen importa-eventi F --ente N --licenza L  # an authority's dated events (CSV/GeoJSON) → verifiche_eventi (#509)
+uv run limen catalogo-verita    # the truth catalogue: sources merged, duplicates, episodes, frozen periods (#825)
+uv run limen benchmark          # champion vs challengers on comune-day series (LIMEN_BACKTEST_SERIE):
+                                # threshold from calibration days only, measured on test days,
+                                # episode-cluster bootstrap (env: LIMEN_BENCHMARK_SERIE / _PERICOLO) (#826)
 uv run limen archivia-report R.md  # a measurement report + its provenance (commit, model_version, env) → docs/misure (#481)
 uv run limen lab aggiungi "nome" --aoi it-liguria -p LIMEN_BACKTEST_START=… -p LIMEN_BACKTEST_END=…
                                 # queue a measurement for the limen-lab container (#834): backtest,
-                                # backtest-flood/-wildfire, verifiche-report, shadow-report, misura(-coltivi)
+                                # backtest-flood/-wildfire, verifiche-report, shadow-report, misura(-coltivi),
+                                # catalogo-verita, benchmark
                                 # (`--comando`, rules in core/lab.py); the container queues by itself the
                                 # runs of config/lab_programma.yaml (one entry per measurement issue,
                                 # or why it is blocked); `lab programma`, `lab lista`, `lab annulla ID`,

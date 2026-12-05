@@ -18,6 +18,9 @@ issue:
       - nome: "#825 Registro delle verifiche: esiti per pericolo e frequenza di base"
         comando: verifiche-report
         priorita: 20
+      - nome: "#825 Catalogo degli eventi veri, con impronta"
+        comando: catalogo-verita
+        priorita: 20
 
   - numero: 833
     titolo: "ML Readiness — riproducibilità, feature store, MLflow e shadow mode"
@@ -40,6 +43,7 @@ issue:
           LIMEN_BACKTEST_AOI: it-liguria
           LIMEN_BACKTEST_START: "2024-01-01T00:00Z"
           LIMEN_BACKTEST_END: "2024-12-31T23:00Z"
+          LIMEN_BACKTEST_SERIE: V1
       - nome: "#712 Frane · Lombardia 2024 · V1"
         comando: backtest
         pericolo: landslide
@@ -48,6 +52,7 @@ issue:
           LIMEN_BACKTEST_AOI: it-lombardia
           LIMEN_BACKTEST_START: "2024-01-01T00:00Z"
           LIMEN_BACKTEST_END: "2024-12-31T23:00Z"
+          LIMEN_BACKTEST_SERIE: V1
       - nome: "#712 Frane · Piemonte 2024 · V1"
         comando: backtest
         pericolo: landslide
@@ -56,6 +61,7 @@ issue:
           LIMEN_BACKTEST_AOI: it-piemonte
           LIMEN_BACKTEST_START: "2024-01-01T00:00Z"
           LIMEN_BACKTEST_END: "2024-12-31T23:00Z"
+          LIMEN_BACKTEST_SERIE: V1
 
   - numero: 713
     titolo: "Alluvione: falsi allarmi ≤ 30 %, poi 90 % entro 72 h con ≤ 10 % di comuni-giorno"
@@ -109,10 +115,45 @@ issue:
 
   - numero: 826
     titolo: "Benchmark Framework — validazione riproducibile Champion–Challenger"
-    bloccata: >-
-      Il protocollo (soglie scelte su un periodo di calibrazione, verificate su
-      uno di prova separato) è in costruzione sul branch research/benchmark-framework:
-      quando c'è, le sue corse entrano qui e il laboratorio cerca le soglie da solo.
+    pericolo: landslide
+    corse:
+      - nome: "#826 Frane · Liguria 2019 (calibrazione) · V1"
+        comando: backtest
+        pericolo: landslide
+        priorita: 5
+        parametri:
+          LIMEN_BACKTEST_AOI: it-liguria
+          LIMEN_BACKTEST_START: "2019-01-01T00:00Z"
+          LIMEN_BACKTEST_END: "2019-12-24T23:00Z"
+          LIMEN_BACKTEST_SERIE: V1
+      - nome: "#826 Frane · Lombardia 2019 (calibrazione) · V1"
+        comando: backtest
+        pericolo: landslide
+        priorita: 5
+        parametri:
+          LIMEN_BACKTEST_AOI: it-lombardia
+          LIMEN_BACKTEST_START: "2019-01-01T00:00Z"
+          LIMEN_BACKTEST_END: "2019-12-24T23:00Z"
+          LIMEN_BACKTEST_SERIE: V1
+      - nome: "#826 Frane · Piemonte 2019 (calibrazione) · V1"
+        comando: backtest
+        pericolo: landslide
+        priorita: 5
+        parametri:
+          LIMEN_BACKTEST_AOI: it-piemonte
+          LIMEN_BACKTEST_START: "2019-01-01T00:00Z"
+          LIMEN_BACKTEST_END: "2019-12-24T23:00Z"
+          LIMEN_BACKTEST_SERIE: V1
+      # Dopo i backtest (priorità più bassa: il laboratorio corre una misura
+      # alla volta, in ordine di priorità). Le serie stanno nelle cartelle delle
+      # corse, sotto LAB__CARTELLA del container.
+      - nome: "#826 Benchmark frane · Liguria, Lombardia, Piemonte · 2019 contro 2024"
+        comando: benchmark
+        pericolo: landslide
+        priorita: 0
+        parametri:
+          LIMEN_BENCHMARK_PERICOLO: landslide
+          LIMEN_BENCHMARK_SERIE: "/var/lib/limen/reports/lab/*/serie_landslide_*_V1.csv.gz"
 
   - numero: 828
     titolo: "Adaptive Risk Engine — modelli regionali e affidabilità dei dati"
