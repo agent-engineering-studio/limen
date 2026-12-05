@@ -125,8 +125,14 @@ Test (`tests/unit/test_benchmark.py`, 18). Controllano che:
 ## Misure
 
 **Nessuna eseguita.** Due corse C9 occupano le due corse parallele che questo
-host regge. Le prime serie, Liguria 2019 in calibrazione e 2024 in prova,
-entrano nel programma del laboratorio (#834) appena #864 e #865 sono unite.
+host regge. Le misure sono nel programma del laboratorio
+(`config/lab_programma.yaml`):
+
+- i backtest 2024 della #712 (Liguria, Lombardia, Piemonte) scrivono la serie
+  di prova;
+- la #826 aggiunge gli stessi backtest sul 2019, la serie di calibrazione;
+- `limen benchmark` corre per ultimo, con la priorità più bassa.
+
 Qui non si riporta nessun numero che non sia stato misurato.
 
 ## Proposta di decisione (la decide una persona)

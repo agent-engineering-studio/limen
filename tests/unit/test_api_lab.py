@@ -78,4 +78,4 @@ def test_il_programma_dice_per_ogni_issue_le_corse_o_perche_e_bloccata() -> None
     assert r.status_code == 200
     issue = {i["numero"]: i for i in r.json()["issue"]}
     assert issue[712]["corse"] and issue[712]["bloccata"] is None
-    assert issue[826]["corse"] == [] and issue[826]["bloccata"]
+    assert issue[828]["corse"] == [] and issue[828]["bloccata"]
