@@ -457,6 +457,14 @@ aneddoto, non una statistica: il primo lavoro è allargare il registro.
     7 novembre 2026 in `limen-data/reports/`). Non rifà le misure: quelle
     costano ore di replica e quote delle API esterne.
 
+## Dal backtest al programma Limen 90
+
+Il [capitolo 11](11-architettura-evolutiva.md) estende il metodo di questo
+capitolo in un'architettura evolutiva: verità indipendente, replay dei dati
+come erano disponibili all'ora della previsione, confronto a carico fisso e
+registrazione delle decisioni GO/NO-GO. La misura resta distinta per pericolo,
+orizzonte e unità statistica; il 90 % è un obiettivo, non un risultato acquisito.
+
 ## Gap e come chiuderli
 
 | Che cosa manca | Perché conta | Come chiuderlo | Stato |
