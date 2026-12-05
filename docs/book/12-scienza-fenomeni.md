@@ -5,7 +5,7 @@
 
 ## Pericolo, esposizione, vulnerabilità e rischio
 
-La pericolosità descrive la possibilità e l'intensità di un fenomeno in un luogo e periodo. L'esposizione riguarda persone, beni e infrastrutture presenti; la vulnerabilità descrive la loro propensione a subire danni. Il rischio riguarda le conseguenze attese. La relazione concettuale rischio = funzione di pericolo, esposizione e vulnerabilità non autorizza a moltiplicare tre indicatori arbitrari. Limen stima soprattutto condizioni di pericolo: non produce una stima completa delle perdite.
+La pericolosità descrive la possibilità e l'intensità di un fenomeno in un luogo e periodo. L'esposizione riguarda persone, beni e infrastrutture presenti; la vulnerabilità descrive la loro propensione a subire danni. Il rischio riguarda le conseguenze attese. La relazione concettuale rischio = funzione di pericolo, esposizione, vulnerabilità e capacità di risposta non autorizza a moltiplicare tre indicatori arbitrari. Limen stima soprattutto condizioni di pericolo: non produce una stima completa delle perdite.
 
 ## Frane: quando il versante perde equilibrio
 
@@ -46,5 +46,5 @@ flowchart TD
 
 ## Per approfondire
 - [Bibliografia del libro](appendice-b-bibliografia.md), sezioni frane, alluvioni e incendi.
-- [UNDRR: terminologia del rischio](https://www.undrr.org/terminology).
+- [UNDRR: definizione di rischio di disastri](https://www.undrr.org/terminology/disaster-risk).
 - [USGS: Landslide Handbook](https://pubs.usgs.gov/circ/1325/).
