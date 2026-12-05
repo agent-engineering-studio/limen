@@ -28,6 +28,25 @@ Un grafo G = (V,E) rappresenta nodi e archi. Nel drenaggio gli archi possono seg
 ??? note "Per chi sviluppa"
     Mantenere formule, unità e parametri versionati; verificare denominatori nulli e valori mancanti. Usare limen_core.backtest e #826 per misure appaiate e split congelati.
 
+## Dal concetto al codice
+
+| Concetto | Punto di ingresso nel codice | Stato della revisione |
+|---|---|---|
+| Soglia I–D | [rainfall_thresholds.threshold.PowerLawThreshold](https://github.com/agent-engineering-studio/rainfall-thresholds/blob/main/src/rainfall_thresholds/threshold.py) | Contratto delle unità; validazione dei non finiti proposta nella [#38](https://github.com/agent-engineering-studio/rainfall-thresholds/issues/38) |
+| ROC-AUC e contingenza | [limen_core.verification](https://github.com/agent-engineering-studio/limen-core/blob/main/src/limen_core/verification.py) | Distinguere denominatori e non misurato |
+| Tetto di carico e split | [limen_core.backtest](https://github.com/agent-engineering-studio/limen-core/blob/main/src/limen_core/backtest.py) | La parità storica usa arrotondamento del conteggio; il contratto strettamente ≤10 % richiede il floor e un test indipendente |
+| D8 e TWI | [limen_core.terrain](https://github.com/agent-engineering-studio/limen-core/blob/main/src/limen_core/terrain.py) | DEM, cell size, nodata e bordo espliciti |
+| Skill delle probabilità | [glofas_ewds.skill](https://github.com/agent-engineering-studio/glofas-ewds/blob/main/src/glofas_ewds/skill.py) | Riferimento alla rianalisi, non osservazione idrometrica indipendente |
+
+Un limite concreto della verifica attuale: con sei score positivi distinti,
+arrotondare 0,10 × 6 a 1 permette di segnalare 1/6, cioè il 16,7 %.
+Il tetto matematico ammette invece al massimo floor(0,10 × 6) = 0.
+La [limen-core#62](https://github.com/agent-engineering-studio/limen-core/issues/62)
+documenta questa differenza, il cutoff interpolato del recall e il caso
+di calibrazione sul test quando manca il training. Sono problemi del
+protocollo di misura, non prove di un errore in ogni previsione di Limen.
+La semantica storica resta distinta dalla futura modalità rigorosa.
+
 ## Prova tu
 Il [laboratorio didattico](21-laboratorio-didattico.md) permette di variare recall, carico, soglie e membri ensemble senza modificare Limen.
 
