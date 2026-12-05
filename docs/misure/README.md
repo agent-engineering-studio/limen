@@ -6,6 +6,7 @@ riscrive questo indice: non modificarlo a mano.
 
 | generato | report | versioni | commit | comando |
 |---|---|---|---|---|
+| 2026-12-05 | [catalogo_verita_2026-12-05.md](catalogo_verita_2026-12-05.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `8ba21c65120a` | `main.py catalogo-verita` |
 | 2026-11-26 | [backtest_wildfire_it-valle-d-aosta_2026-01-01_2026-11-25_Moderate-tetto95-35.md](backtest_wildfire_it-valle-d-aosta_2026-01-01_2026-11-25_Moderate-tetto95-35.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `89882ad5b114` | `limen backtest-wildfire` |
 | 2026-11-26 | [backtest_wildfire_it-trentino-alto-adige_2026-01-01_2026-11-25_Moderate-tetto95-35.md](backtest_wildfire_it-trentino-alto-adige_2026-01-01_2026-11-25_Moderate-tetto95-35.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `89882ad5b114` | `limen backtest-wildfire` |
 | 2026-11-26 | [backtest_wildfire_it-friuli-venezia-giulia_2026-01-01_2026-11-25_Moderate-tetto95-35.md](backtest_wildfire_it-friuli-venezia-giulia_2026-01-01_2026-11-25_Moderate-tetto95-35.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `89882ad5b114` | `limen backtest-wildfire` |

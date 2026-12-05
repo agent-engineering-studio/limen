@@ -15,6 +15,7 @@ Usage:
     limen registra-verifica  Fact check: un evento verificato entra nel registro (074).
     limen resoconto-radar    Il radar DPC di un evento verificato, in quattro file (#643).
     limen verifiche-report   Eventi verificati contro le previsioni, col tasso di base.
+    limen catalogo-verita    Il catalogo degli eventi veri, versionato, con i periodi (#825).
     limen qualita-dati       Job fermi o falliti e celle non misurate, in parole (#421).
     limen glofas-soglie      Soglie GloFAS dei periodi di ritorno per nodo (#522).
     limen raccolta-eventi    Gli eventi della stampa, dai titoli al registro (#347).
@@ -82,6 +83,7 @@ from limen.cli.bootstrap_static import run as _run_bootstrap_static
 from limen.cli.calibrate import run as _run_calibrate
 from limen.cli.carica_vettori import FORZA_ENV as VETTORI_FORZA_ENV
 from limen.cli.carica_vettori import run as _run_carica_vettori
+from limen.cli.catalogo_verita import run as _run_catalogo_verita
 from limen.cli.catasti_incendi import run as _run_catasti_incendi
 from limen.cli.clima_pioggia import run as _run_clima_pioggia
 from limen.cli.data_status import run as _run_data_status
@@ -400,6 +402,10 @@ def _build_parser() -> argparse.ArgumentParser:
         "(env: LIMEN_VERIFICHE_DAL / _AL)",
     )
     sub.add_parser(
+        "catalogo-verita",
+        help="il catalogo degli eventi veri: fonti unite, doppioni, episodi, periodi (#825)",
+    )
+    sub.add_parser(
         "shadow-report",
         help="champion vs ML-challenger comparison report (LIMEN_SHADOW_SINCE / _AOI)",
     )
@@ -637,6 +643,7 @@ def main(argv: list[str] | None = None) -> int:
         "train": _run_train,
         "shadow-report": _run_shadow_report,
         "verifiche-report": _run_verifiche_report,
+        "catalogo-verita": _run_catalogo_verita,
         "glofas-soglie": _run_glofas_soglie,
         "qualita-dati": _run_qualita_dati,
         "radar-archivio": _run_radar_archivio,

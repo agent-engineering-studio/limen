@@ -1,0 +1,241 @@
+"""``limen catalogo-verita`` — il catalogo degli eventi veri, versionato (#825).
+
+Legge in sola lettura le frane (FraneItalia, e-ITALICA, i rilievi del 2022 e
+del 2023, la cronaca), le aree allagate di Copernicus EMS, i catasti degli
+incendi e la cronaca verificata di alluvioni e incendi; le colloca nel comune
+ISTAT dalla geometria, toglie i doppioni fra fonti, raggruppa gli episodi e
+assegna a ciascuno il periodo di calibrazione, prova o esercizio
+(``config/catalogo_verita.yaml``). Scrive in ``LIMEN_REPORTS_DIR``:
+
+* ``catalogo_verita_<impronta>.csv.gz`` — il catalogo, una riga per evento;
+* ``catalogo_verita_<impronta>.manifest.json`` — impronta, configurazione,
+  conteggi e SHA-256 del CSV: ciò che un benchmark (#826) cita per dire su
+  quale verità ha misurato;
+* ``catalogo_verita_<data>.md`` — il report, con la provenienza.
+
+Non scrive nel database e non tocca il punteggio.
+"""
+
+from __future__ import annotations
+
+import csv
+import gzip
+import hashlib
+import io
+import json
+import os
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict
+from datetime import UTC, datetime
+from pathlib import Path
+
+from limen.cli import provenienza
+from limen.core.catalogo_verita import (
+    Configurazione,
+    Conteggi,
+    Evento,
+    configurazione,
+    conteggi,
+    deduplica,
+    episodi,
+    impronta,
+    riga,
+)
+from limen.core.logging import get_logger
+from limen.core.models.hazard import HazardType
+from limen.data.db import lifespan_pool
+from limen.data.repos import catalogo_verita_repo
+
+log = get_logger(__name__)
+
+REPORTS_DIR = Path(os.getenv("LIMEN_REPORTS_DIR", "reports"))
+_COLONNE = (
+    "hazard",
+    "quando",
+    "istat",
+    "regione",
+    "precisione_ora",
+    "precisione_luogo",
+    "fonte",
+    "chiave",
+    "fonti",
+    "segnalazioni",
+    "episodio",
+    "periodo",
+)
+_NOMI = {
+    HazardType.LANDSLIDE: "Frane",
+    HazardType.FLOOD: "Alluvioni",
+    HazardType.WILDFIRE: "Incendi",
+}
+
+
+def csv_gz(eventi: Sequence[Evento]) -> bytes:
+    """Pure: il catalogo in CSV compresso, byte per byte uguale a parità di eventi."""
+    testo = io.StringIO()
+    w = csv.DictWriter(testo, fieldnames=_COLONNE, lineterminator="\n")
+    w.writeheader()
+    for e in eventi:
+        w.writerow(riga(e))
+    # mtime=0: lo stesso catalogo dà lo stesso file, e lo stesso SHA-256.
+    return gzip.compress(testo.getvalue().encode("utf-8"), mtime=0)
+
+
+def _pct(x: float | None) -> str:
+    return "—" if x is None else f"±{x * 100:.1f} punti"
+
+
+def corpo_report(
+    tutti: Sequence[Conteggi],
+    cfg: Configurazione,
+    *,
+    firma: str,
+    fuori: Mapping[str, int],
+) -> str:
+    righe = [
+        "# Catalogo degli eventi veri (#825)",
+        "",
+        f"Impronta del catalogo: `{firma}`. Un evento è un pericolo in un comune in un",
+        "momento; segnalazioni dello stesso pericolo nello stesso comune entro",
+        f"{cfg.doppione_ore:g} h sono un evento solo. Un episodio raccoglie gli eventi di",
+        f"una regione separati da meno di {cfg.episodio_ore:g} h, ed è l'unità degli",
+        "intervalli di confidenza.",
+        "",
+        "## Per pericolo",
+        "",
+        "| | " + " | ".join(_NOMI[c.hazard] for c in tutti) + " |",
+        "|---|" + "---|" * len(tutti),
+        "| segnalazioni | " + " | ".join(str(c.segnalazioni) for c in tutti) + " |",
+        "| eventi (comune-evento) | " + " | ".join(str(c.eventi) for c in tutti) + " |",
+        "| doppioni tolti | " + " | ".join(str(c.doppioni_tolti) for c in tutti) + " |",
+        "| eventi confermati da più fonti | "
+        + " | ".join(str(c.confermati_da_piu_fonti) for c in tutti)
+        + " |",
+    ]
+    for periodo in ("calibrazione", "prova", "esercizio", "escluso"):
+        righe.append(
+            f"| episodi in {periodo} | "
+            + " | ".join(str(c.episodi.get(periodo, 0)) for c in tutti)
+            + " |"
+        )
+    righe += [
+        "| precisione su un 90 % colto, in prova | "
+        + " | ".join(_pct(c.precisione_al_90_in_prova) for c in tutti)
+        + " |",
+        f"| episodi in prova contro l'obiettivo di {cfg.episodi_obiettivo} | "
+        + " | ".join(
+            "raggiunto"
+            if c.episodi.get("prova", 0) >= cfg.episodi_obiettivo
+            else f"mancano {cfg.episodi_obiettivo - c.episodi.get('prova', 0)}"
+            for c in tutti
+        )
+        + " |",
+        "| regioni con almeno un evento | "
+        + " | ".join(str(len(c.per_regione)) for c in tutti)
+        + " |",
+        "",
+        "La precisione è la mezza ampiezza dell'intervallo di Wilson al 95 % su una quota",
+        "colta del 90 %, contando gli episodi e non gli eventi: dice quanto finemente il",
+        "periodo di prova può distinguere «90 %» da quello che gli sta vicino.",
+        "",
+        "## Periodi",
+        "",
+        "| pericolo | calibrazione | prova | esercizio |",
+        "|---|---|---|---|",
+    ]
+    for c in tutti:
+        p = cfg.periodi[c.hazard]
+        righe.append(
+            f"| {_NOMI[c.hazard]} | "
+            + " | ".join(f"{p[n][0]} → {p[n][1]}" for n in ("calibrazione", "prova", "esercizio"))
+            + " |"
+        )
+    righe += [
+        "",
+        "Un episodio a cavallo di due periodi, o nel vuoto fra l'uno e l'altro, è",
+        "«escluso»: non sta né in calibrazione né in prova.",
+        "",
+    ]
+    for c in tutti:
+        righe += [
+            f"## {_NOMI[c.hazard]}: copertura",
+            "",
+            "Per fonte (un evento confermato conta per ogni sua fonte): "
+            + ", ".join(f"{k} {v}" for k, v in c.per_fonte.items())
+            + ".",
+            "",
+            "Per stagione: " + ", ".join(f"{k} {v}" for k, v in c.per_stagione.items()) + ".",
+            "",
+            "Per regione: " + ", ".join(f"{k} {v}" for k, v in c.per_regione.items()) + ".",
+            "",
+            "Per anno: " + ", ".join(f"{k} {v}" for k, v in c.per_anno.items()) + ".",
+            "",
+        ]
+    righe += [
+        "## Fonti",
+        "",
+        "| fonte | pericolo | raccolta | licenza | indipendente da Limen |",
+        "|---|---|---|---|---|",
+    ]
+    for nome, f in cfg.fonti.items():
+        righe.append(
+            f"| {nome} | {f.pericolo.value if f.pericolo else 'alluvione, incendio'} | "
+            f"{f.raccolta} | {f.licenza} | {'sì' if f.indipendente_da_limen else 'no'} |"
+        )
+    righe += ["", "## Fuori dai comuni", ""]
+    if fuori:
+        righe += [
+            "Righe che non cadono in nessun comune (mare, estero, coordinate sbagliate),",
+            "lasciate fuori dal catalogo: "
+            + ", ".join(f"{k} {v}" for k, v in sorted(fuori.items()))
+            + ".",
+        ]
+    else:
+        righe.append("Nessuna.")
+    return "\n".join(righe) + "\n"
+
+
+async def run() -> int:
+    cfg = configurazione()
+    async with lifespan_pool():
+        lettura = await catalogo_verita_repo.leggi()
+    if not lettura.segnalazioni:
+        log.warning("catalogo_verita.vuoto")
+        return 1
+    eventi = episodi(deduplica(lettura.segnalazioni, cfg), cfg)
+    firma = impronta(eventi, cfg)
+    tutti = [conteggi(lettura.segnalazioni, eventi, h) for h in HazardType]
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    base = f"catalogo_verita_{firma[:12]}"
+    dati = csv_gz(eventi)
+    (REPORTS_DIR / f"{base}.csv.gz").write_bytes(dati)
+    manifest = {
+        "impronta": firma,
+        "catalogo": f"{base}.csv.gz",
+        "sha256_csv_gz": hashlib.sha256(dati).hexdigest(),
+        "eventi": len(eventi),
+        "configurazione": cfg.model_dump(mode="json"),
+        "conteggi": [asdict(c) for c in tutti],
+        "fuori_dai_comuni": lettura.fuori_dai_comuni,
+        "provenienza": provenienza.provenienza(),
+    }
+    (REPORTS_DIR / f"{base}.manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8"
+    )
+    report = provenienza.scrivi_report(
+        REPORTS_DIR / f"catalogo_verita_{datetime.now(UTC).date()}.md",
+        corpo_report(tutti, cfg, firma=firma, fuori=lettura.fuori_dai_comuni),
+    )
+    for c in tutti:
+        log.info(
+            "catalogo_verita.pericolo",
+            hazard=c.hazard.value,
+            eventi=c.eventi,
+            doppioni=c.doppioni_tolti,
+            episodi=c.episodi,
+        )
+    log.info("catalogo_verita.done", report=str(report), impronta=firma, eventi=len(eventi))
+    return 0
+
+
+__all__ = ["corpo_report", "csv_gz", "run"]

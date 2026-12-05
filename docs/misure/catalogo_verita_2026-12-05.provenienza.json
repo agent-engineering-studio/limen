@@ -1,0 +1,15 @@
+{
+  "report": "catalogo_verita_2026-12-05.md",
+  "generato": "2026-12-05T17:09:33+00:00",
+  "limen": "0.1.0",
+  "commit": "8ba21c65120ab9c7982d9950402c248bd3b36d47",
+  "versioni": {
+    "landslide": "limen-deterministic-v1.1",
+    "flood": "flood-v1.4.0",
+    "wildfire": "wildfire-v1.1.1"
+  },
+  "comando": "main.py catalogo-verita",
+  "ambiente": {
+    "LIMEN_REPORTS_DIR": "<percorso locale>"
+  }
+}
