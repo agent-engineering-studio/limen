@@ -34,6 +34,31 @@ def test_il_protocollo_versionato_si_carica() -> None:
     assert 0 in P.anticipi_giorni
 
 
+def test_carico_e_obiettivo_sono_quelli_dello_yaml_delle_frane() -> None:
+    from limen.core.scoring.regional_thresholds import load_regional_thresholds
+
+    comuni = load_regional_thresholds().calibration.backtest.comuni
+    assert comuni is not None
+    assert (P.carico_massimo, P.obiettivo) == (comuni.carico_massimo, comuni.obiettivo)
+    assert P.finestra_giorni * 24 == comuni.finestra_ore
+
+
+def test_i_giorni_tagliati_dalla_finestra_restano_fuori() -> None:
+    ore = [datetime(2021, 1, 1, 0, tzinfo=UTC) + timedelta(hours=h) for h in range(48)]
+    serie = bm.serie_da_orario({"A": [0.1] * 48}, ore)
+    # UTC 00 = 01 italiane: il 1° gennaio non ha la mezzanotte, il 3 non ha le 23.
+    assert list(serie["A"]) == [date(2021, 1, 2)]
+
+
+def test_un_evento_d_inizio_prova_vede_le_allerte_della_calibrazione() -> None:
+    d = PROVA[0]
+    serie = _serie({"A": {d - timedelta(days=1): 0.9, d: 0.1}})
+    v = bm.valuta(serie, [_ev("A", d), _ev("Z", d)], 0.5, PROVA, 3)
+    assert [(e.esito, e.anticipo) for e in v.esiti] == [("colto", 1)]
+    # Il giorno di calibrazione non entra nel carico; l'evento di Z non è nelle serie.
+    assert (v.comuni_giorno, v.in_allerta, v.fuori_serie) == (1, 0, 1)
+
+
 def test_la_soglia_viene_solo_dalla_calibrazione() -> None:
     cal = {g: i / 20 for i, g in enumerate(CAL)}
     prima = _serie({"A": {**cal, **dict.fromkeys(PROVA, 0.1)}})
@@ -124,9 +149,10 @@ def test_la_serie_si_rilegge_e_ha_sempre_gli_stessi_byte() -> None:
 
 
 def test_il_giorno_e_quello_italiano() -> None:
-    ore = [datetime(2021, 1, 1, 22, tzinfo=UTC), datetime(2021, 1, 1, 23, tzinfo=UTC)]
-    serie = bm.serie_da_orario({"A": [0.2, 0.7]}, ore)
-    assert serie == {"A": {date(2021, 1, 1): 0.2, date(2021, 1, 2): 0.7}}
+    ore = [datetime(2020, 12, 31, 23, tzinfo=UTC) + timedelta(hours=h) for h in range(24)]
+    serie = bm.serie_da_orario({"A": [0.2] * 23 + [0.7]}, ore)
+    # Dalla mezzanotte italiana alle 23 italiane: il 1° gennaio, intero.
+    assert serie == {"A": {date(2021, 1, 1): 0.7}}
 
 
 def test_le_serie_di_piu_aoi_si_uniscono_e_i_conflitti_fermano() -> None:
@@ -177,8 +203,10 @@ def test_il_report_dice_protocollo_e_confronto() -> None:
 
 def test_il_backtest_scrive_la_serie(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(bt, "REPORTS_DIR", tmp_path)
-    ore = [datetime(2021, 1, 1, 10, tzinfo=UTC), datetime(2021, 1, 1, 11, tzinfo=UTC)]
-    out = bt.scrivi_serie("it-liguria", ore[0], ore[1], "cancello 0.3", {"010025": [0.1, 0.4]}, ore)
-    assert out.name == "serie_landslide_it-liguria_2021-01-01_2021-01-01_cancello_0.3.csv.gz"
+    ore = [datetime(2020, 12, 31, 23, tzinfo=UTC) + timedelta(hours=h) for h in range(24)]
+    out = bt.scrivi_serie(
+        "it-liguria", ore[0], ore[-1], "cancello 0.3", {"010025": [0.1] * 23 + [0.4]}, ore
+    )
+    assert out.name == "serie_landslide_it-liguria_2020-12-31_2021-01-01_cancello_0.3.csv.gz"
     letta = bm.leggi_serie_csv_gz(out.read_bytes())
     assert letta == {("landslide", "cancello 0.3"): {"010025": {date(2021, 1, 1): 0.4}}}

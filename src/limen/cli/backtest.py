@@ -1755,6 +1755,7 @@ async def run() -> int:
                         configurazione=configurazione,
                         scosse=scosse,
                         api_riferimento=api_riferimento,
+                        cella_comune=await _fetch_cella_comune(aoi_id),
                         thresholds=soglie,
                         engine=sfidante,
                         carico=metrics.esito().quota_allertate,

@@ -80,7 +80,7 @@ Il protocollo, `config/benchmark.yaml`, è fissato prima di qualunque misura:
    Escono il report `.md` con la provenienza e il `.metriche.json` che il
    laboratorio (#834) legge.
 
-Test (`tests/unit/test_benchmark.py`, 15). Controllano che:
+Test (`tests/unit/test_benchmark.py`, 18). Controllano che:
 
 - cambiare i punteggi di prova non sposta la soglia;
 - senza calibrazione non c'è soglia;
@@ -92,7 +92,11 @@ Test (`tests/unit/test_benchmark.py`, 15). Controllano che:
   contro se stesso;
 - le serie si rileggono byte per byte, nel giorno italiano;
 - serie in conflitto fermano il comando;
-- i periodi sono quelli del catalogo.
+- i periodi sono quelli del catalogo;
+- carico, obiettivo e finestra coincidono con `calibration.backtest.comuni`
+  di `landslide.yaml`;
+- i giorni tagliati restano fuori, e un evento d'inizio prova vede le allerte
+  dei giorni di calibrazione prima di lui.
 
 ## Limiti dichiarati
 
@@ -104,7 +108,14 @@ Test (`tests/unit/test_benchmark.py`, 15). Controllano che:
   serie giornaliera dà 0, 1, 2 e 3 giorni; le fasce sotto il giorno
   richiedono la serie oraria per comune, che pesa circa 24 volte di più.
 - **Il giorno D conta.** Un'allerta nel giorno dell'evento ma dopo la sua ora
-  conta come colto. Con la pioggia oracolo è ottimista; con quella emessa no.
+  conta come colto, e la finestra D-3 … D arriva fino a 96 h prima. Per questo
+  il report dà accanto la recall con **almeno un giorno d'anticipo**, che
+  non ha questo vantaggio.
+- **Giorni tagliati.** Il primo e l'ultimo giorno italiano di una finestra
+  allineata alla mezzanotte UTC sono parziali: restano fuori dalla serie.
+- **Eventi fuori dalle serie.** Gli eventi di prova nei comuni o nei giorni
+  che i backtest non hanno coperto non sono né colti né mancati: il report li
+  conta a parte.
 - **Solo frane.** Le serie le scrive per ora solo il backtest delle frane.
   - Per gli incendi (GO con riserva nella #825) il passo successivo è lo
     stesso `LIMEN_BACKTEST_SERIE` in `backtest-wildfire`.

@@ -141,9 +141,17 @@ def _righe_valutazione(
 ) -> list[str]:
     anticipi = ", ".join(f"≥ {k} g {v.colti_con_anticipo(k)}" for k in p.anticipi_giorni)
     non_ver = len(v.esiti) - v.verificabili
+    un_giorno = v.colti_con_anticipo(1) / v.verificabili if v.verificabili else None
+    traguardo = (
+        "—"
+        if r.stima is None
+        else ("raggiunto" if r.stima >= p.obiettivo else f"non raggiunto ({p.obiettivo:.0%})")
+    )
     return [
         f"- **{titolo}** (soglia {v.soglia:.4f}): recall {_int(r)} su {v.verificabili} eventi"
-        f" verificabili ({non_ver} non verificabili); carico {_pct(v.carico)} di"
+        f" verificabili ({non_ver} non verificabili, {v.fuori_serie} fuori dalle serie),"
+        f" obiettivo {traguardo}; recall con almeno un giorno d'anticipo {_pct(un_giorno)}"
+        f" (il giorno D conta anche un'allerta arrivata dopo l'evento); carico {_pct(v.carico)} di"
         f" {v.comuni_giorno} comuni-giorno; falsi allarmi {_pct(v.far)}; PR-AUC"
         f" {'—' if v.pr_auc is None else f'{v.pr_auc:.3f}'}; colti con anticipo: {anticipi}.",
     ]
@@ -283,7 +291,10 @@ async def run() -> int:
     }
     firma = _sha(
         json.dumps(
-            {k: manifest[k] for k in ("serie", "catalogo_verita", "sha256_protocollo")},
+            {
+                k: manifest[k]
+                for k in ("serie", "catalogo_verita", "sha256_protocollo", "sha256_yaml_pericolo")
+            },
             sort_keys=True,
         ).encode()
     )[:12]

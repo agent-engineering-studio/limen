@@ -99,6 +99,9 @@ class Valutazione:
     in_allerta: int
     falsi_allarmi: int
     pr_auc: float | None
+    #: Eventi di prova in comuni o giorni che le serie non coprono (fuori dalle AOI
+    #: o dalle finestre del backtest): né colti, né mancati, né non verificabili.
+    fuori_serie: int = 0
 
     @property
     def colti(self) -> int:
@@ -132,10 +135,19 @@ _COLONNE = ("hazard", "motore", "istat", "giorno", "punteggio")
 
 
 def serie_da_orario(orario: Mapping[str, Sequence[float]], ore: Sequence[datetime]) -> Serie:
-    """Da punteggio orario per comune a massimo per giorno (ora italiana)."""
+    """Da punteggio orario per comune a massimo per giorno (ora italiana).
+
+    Restano solo i giorni interi (dalle 0 alle 23 locali): una finestra allineata
+    alla mezzanotte UTC taglia il primo e l'ultimo giorno italiano, che
+    conterebbero nel carico come giorni pieni e, fra due finestre adiacenti,
+    darebbero due massimi diversi per lo stesso comune-giorno."""
     giorni: dict[date, list[int]] = defaultdict(list)
+    ore_locali: dict[date, set[int]] = defaultdict(set)
     for h, t in enumerate(ore):
-        giorni[t.astimezone(_ROMA).date()].append(h)
+        locale = t.astimezone(_ROMA)
+        giorni[locale.date()].append(h)
+        ore_locali[locale.date()].add(locale.hour)
+    giorni = {g: idx for g, idx in giorni.items() if {0, 23} <= ore_locali[g]}
     return {
         c: {g: max(valori[h] for h in idx) for g, idx in giorni.items()}
         for c, valori in orario.items()
@@ -204,20 +216,26 @@ def valuta(
     default gli stessi) dicono se un'allerta è stata seguita da un evento, così
     che un evento di un episodio escluso non faccia di un'allerta un falso allarme."""
     giorni = set(prova)
-    accesi = {
-        c: {g for g, v in pg.items() if g in giorni and v is not None and v >= soglia}
-        for c, pg in serie.items()
+    # Le allerte su tutti i giorni delle serie: la finestra di un evento dei
+    # primi giorni di prova può cadere in calibrazione. Il carico conta solo la prova.
+    sopra = {
+        c: {g for g, v in pg.items() if v is not None and v >= soglia} for c, pg in serie.items()
     }
+    accesi = {c: {g for g in gg if g in giorni} for c, gg in sopra.items()}
     esiti: list[EsitoEvento] = []
+    fuori = 0
     for ev in eventi:
-        if ev.giorno not in giorni or ev.istat not in serie:
+        if ev.istat not in serie or ev.giorno not in serie[ev.istat]:
+            fuori += 1
+            continue
+        if ev.giorno not in giorni:
             continue
         finestra = [ev.giorno - timedelta(days=k) for k in range(finestra_giorni + 1)]
         misurati = [g for g in finestra if serie[ev.istat].get(g) is not None]
         if not misurati:
             esiti.append(EsitoEvento(ev, "non_verificabile"))
             continue
-        allerte = [g for g in misurati if g in accesi[ev.istat]]
+        allerte = [g for g in misurati if g in sopra[ev.istat]]
         if allerte:
             esiti.append(EsitoEvento(ev, "colto", (ev.giorno - min(allerte)).days))
         else:
@@ -246,6 +264,7 @@ def valuta(
         in_allerta=in_allerta,
         falsi_allarmi=falsi,
         pr_auc=pr_auc(etichette, punteggi),
+        fuori_serie=fuori,
     )
 
 
@@ -430,6 +449,10 @@ def metriche(v: Valutazione | None, p: Protocollo) -> dict[str, object] | None:
         "precisione": None if v.far is None else 1.0 - v.far,
         "pr_auc": v.pr_auc,
         "comuni_giorno": v.comuni_giorno,
+        "fuori_serie": v.fuori_serie,
+        "recall_con_anticipo_1g": (
+            v.colti_con_anticipo(1) / v.verificabili if v.verificabili else None
+        ),
         "colti_con_anticipo": {str(k): v.colti_con_anticipo(k) for k in p.anticipi_giorni},
     }
 
