@@ -15,12 +15,19 @@ pytestmark = pytest.mark.integration
 AOI = "cv-aoi"
 
 
-async def _seed() -> None:
+async def _pulisci() -> None:
+    # reset_db non svuota queste due tabelle: le righe del test non devono
+    # restare per i test che le leggono dopo (test_franeitalia_db).
     async with acquire() as conn:
         await conn.execute(
             "DELETE FROM landslide_events WHERE id LIKE 'cv-%';"
             "DELETE FROM catasti_incendi WHERE id LIKE 'cv-%'"
         )
+
+
+async def _seed() -> None:
+    await _pulisci()
+    async with acquire() as conn:
         await conn.execute(
             "INSERT INTO aoi (id, name, kind, geom) VALUES ($1,'CV','region',"
             "ST_Multi(ST_MakeEnvelope(15.0, 37.0, 16.0, 38.0, 4326)))",
@@ -69,7 +76,10 @@ async def _seed() -> None:
 
 async def test_ogni_fonte_diventa_una_riga_per_comune(reset_db: None, pg_pool: object) -> None:
     await _seed()
-    lettura = await catalogo_verita_repo.leggi()
+    try:
+        lettura = await catalogo_verita_repo.leggi()
+    finally:
+        await _pulisci()
     mie = [s for s in lettura.segnalazioni if s.regione == AOI]
     per_fonte = sorted((s.hazard.value, s.fonte, s.istat) for s in mie)
     assert per_fonte == [
