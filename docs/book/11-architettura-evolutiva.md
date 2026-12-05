@@ -36,7 +36,13 @@ Il *recall*, o quota di eventi intercettati, è il rapporto fra eventi
 anticipati ed eventi verificabili. Nel protocollo della #345 un evento
 è anticipato se il suo comune supera la classe Moderato (o è in Moderato)
 nelle 72 ore precedenti, distinguendosi dal proprio sfondo secondo
-`verifiche-report`. Il *carico* è la quota di comuni-giorno almeno
+`verifiche-report`. Nel codice di `limen_core.verification.event_outcome`,
+il preavviso minimo predefinito per il verdetto `ahead` è 6 ore;
+il chiamante seleziona le corse pertinenti. Non si può attribuire un
+anticipo certo a un evento conosciuto soltanto al giorno: l'uso del
+fine giornata fornisce un limite superiore al preavviso, non l'ora
+dell'evento. La correzione metodologica è tracciata in
+[limen-core#63](https://github.com/agent-engineering-studio/limen-core/issues/63). Il *carico* è la quota di comuni-giorno almeno
 Moderato nello stesso periodo rappresentativo. Se dieci comuni sono
 monitorati per dieci giorni, il denominatore del carico è cento
 comuni-giorno; dieci di questi in allerta significano il 10 %.
@@ -446,3 +452,7 @@ dati o a considerare conclusa una misura non eseguita.
 - [Epica #345, protocollo e programma di ricerca](https://github.com/agent-engineering-studio/limen/issues/345).
 - [Architettura tecnica del repository](https://github.com/agent-engineering-studio/limen/blob/main/docs/architecture.md).
 - [Ricerca sulla suscettibilità #815](https://github.com/agent-engineering-studio/limen/issues/815) e [Copernicus EMS #32](https://github.com/agent-engineering-studio/copernicus-ems/issues/32), fonti per le prove e ipotesi citate.
+
+## Dalla teoria alle discipline
+
+I capitoli [12](12-scienza-fenomeni.md), [13](13-matematica.md), [14](14-meteorologia.md), [15](15-geointelligence.md) e [16](16-incertezza.md) approfondiscono i fondamenti fisici, matematici e osservativi. I capitoli [17](17-ai-memoria.md), [18](18-atlante-eventi.md), [19](19-architettura-agentica.md) e [20](20-comuni.md) collegano gli sfidanti alle evidenze e all'uso responsabile. Il [laboratorio](21-laboratorio-didattico.md) presenta esempi ipotetici, separati dal motore operativo.

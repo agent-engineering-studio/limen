@@ -9,6 +9,8 @@ e dai capitoli del libro. L'elenco dei capitoli è nell'[introduzione](index.md)
 
 ## A
 
+**Ablation** — Confronto tra varianti che differiscono per un fattore, per misurarne il contributo incrementale. *Cap. [11](11-architettura-evolutiva.md).*
+
 **A parità di carico** — Il modo giusto di confrontare due versioni di una
 ricetta: con la *stessa* quantità di territorio in allerta, quale prende più
 eventi? Senza questa regola vince sempre la più allarmista. *Cap. [5](05-misurare.md).*
@@ -77,6 +79,8 @@ regione, scritto da un modello linguistico *dopo* che i numeri sono stati
 calcolati. Non può cambiarli. *Cap. [1](01-il-problema.md), [6](06-ml-e-ai.md).*
 
 ## C
+
+**Conformal prediction** — Metodi per insiemi/intervalli predittivi con garanzie sotto ipotesi dichiarate; non una garanzia in presenza di deriva. *Cap. [16](16-incertezza.md).*
 
 **Calibrazione** — Controllare che un modello che dice «70 %» abbia ragione
 davvero circa 7 volte su 10, e correggerlo se no. *Cap. [6](06-ml-e-ai.md).*
@@ -220,6 +224,8 @@ previsione (ICON) è uno di quelli che Limen usa tramite *Open-Meteo*.
 
 ## E
 
+**EFI / SOT** — Indicatori di estremità della previsione rispetto alla climatologia del modello; non probabilità di danno. *Cap. [14](14-meteorologia.md).*
+
 **e-ITALICA** — Il catalogo del CNR delle frane italiane innescate dalla
 pioggia, con data e luogo. Limen lo usa per misurare il motore delle frane.
 *Cap. [2](02-le-librerie.md), [5](05-misurare.md).*
@@ -253,6 +259,8 @@ codice, anche solo offrendolo come servizio, deve pubblicare le modifiche.
 
 ## F
 
+**Foundation model** — Modello preaddestrato su grandi dataset e adattabile a compiti specifici. *Cap. [15](15-geointelligence.md).*
+
 **Falso allarme** — Un'allerta non seguita da un evento. Attenzione: a volte
 l'evento c'è stato, ma nessuno l'ha registrato. *Cap. [1](01-il-problema.md), [5](05-misurare.md).*
 
@@ -278,6 +286,8 @@ vento) favorisce un incendio. *Cap. [1](01-il-problema.md), [2](02-le-librerie.m
 
 ## G
 
+**Ground Truth** — Verità di riferimento indipendente dal motore, con copertura, fonti e precisione dichiarate. *Cap. [11](11-architettura-evolutiva.md).*
+
 **GloFAS** — Il sistema globale di previsione delle piene di Copernicus: dice
 quanta acqua porteranno i fiumi. La sua licenza vieta di presentarlo come
 avviso di piena. *Cap. [1](01-il-problema.md), [3](03-i-dati.md), [8](08-trasparenza.md).*
@@ -293,6 +303,8 @@ ancora: è il dato che ridurrebbe i falsi allarmi dell'alluvione. *Cap. [1](01-i
 scambia dati con chi lo visita. *Cap. [7](07-come-gira.md), [8](08-trasparenza.md).*
 
 ## I
+
+**Incertezza epistemica e aleatoria** — Limiti della conoscenza e variabilità residua, rispetto alle informazioni e al modello adottati. *Cap. [16](16-incertezza.md).*
 
 **IFFI** — L'Inventario dei Fenomeni Franosi in Italia, curato da ISPRA con
 le Regioni: più di 721.000 frane censite. Dove la terra è già franata, tende
@@ -393,6 +405,8 @@ strade e ferrovie, e lo sfondo della mappa. *Cap. [3](03-i-dati.md), [8](08-tras
 
 ## P
 
+**Point-in-time** — Ricostruzione delle sole informazioni disponibili all'istante della previsione. *Cap. [11](11-architettura-evolutiva.md).*
+
 **P1, P2, P3** — Le tre classi delle aree allagabili dei Piani di bacino:
 P3 alta probabilità (un'alluvione ogni 20-50 anni circa), P2 media (ogni
 100-200 anni), P1 bassa (eventi rari ed estremi). *Cap. [3](03-i-dati.md).*
@@ -492,6 +506,8 @@ degli incendi ricorda l'umidità dei giorni prima, quindi dopo un'installazione
 nuova serve circa un mese. Nelle prove quei giorni non si contano. *Cap. [3](03-i-dati.md), [5](05-misurare.md).*
 
 ## S
+
+**Shadow mode** — Sfidante che produce risultati sperimentali senza cambiare quelli pubblici. *Cap. [17](17-ai-memoria.md).*
 
 **Sensore cittadino** — Uno strumento (per esempio un pluviometro) costruito
 e installato da un privato. In Limen entra con un *livello di fiducia*:

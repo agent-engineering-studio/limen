@@ -1,5 +1,9 @@
 # Limen, spiegato per gradi
 
+**Scienza, architettura e intelligenza artificiale per la protezione del territorio**
+
+Manuale scientifico e tecnologico aperto. Ampliamento editoriale: 5 dicembre 2026.
+
 **Limen** (in latino «soglia») è un sistema aperto che, ogni ora, stima
 quanto ogni chilometro quadrato d'Italia è esposto a **frane, alluvioni e
 incendi boschivi**. Divide il Paese in 312.550 quadrati da un chilometro di
@@ -59,6 +63,20 @@ formule): chi non scrive programmi può ignorarli senza perdere il filo.
 | **Chi lavora sul territorio** (un Comune, la Protezione civile, un tecnico, un ricercatore) | 1 → 3 → 4 → 5 → 9 → 11 | da dove vengono i dati, come diventano un colore, dove sbaglia, quali dati servono |
 | **Chi sviluppa** (programmatori, analisti di dati, chi vuole contribuire) | tutto, in ordine | dai mattoni al cuore: è l'ordine in cui il sistema è costruito |
 
+## Sei percorsi tematici
+
+I numeri storici dei capitoli restano stabili per non rompere i riferimenti.
+La navigazione tematica propone percorsi alternativi alla lettura numerica.
+
+| Parte | Capitoli |
+|---|---|
+| I. Comprendere il territorio | [1. Il problema e cosa fa Limen](01-il-problema.md); [12. La scienza dei fenomeni naturali](12-scienza-fenomeni.md) |
+| II. Osservare il territorio | [2. I mattoni: le librerie](02-le-librerie.md); [3. I dati](03-i-dati.md); [14. Meteorologia e previsione probabilistica](14-meteorologia.md); [15. GeoIntelligence e osservazione della Terra](15-geointelligence.md) |
+| III. Modellare e prevedere | [4. Dal dato al punteggio](04-i-motori.md); [13. La matematica di Limen](13-matematica.md); [21. Laboratorio didattico](21-laboratorio-didattico.md) |
+| IV. Misurare e imparare | [5. Misurare prima di cambiare](05-misurare.md); [6. Machine learning e AI](06-ml-e-ai.md); [9. Cosa manca](09-cosa-manca.md); [11. Limen 90: architettura evolutiva](11-architettura-evolutiva.md); [16. Incertezza e affidabilità scientifica](16-incertezza.md); [17. AI e memoria del territorio](17-ai-memoria.md); [18. Anatomia degli eventi e delle prove reali](18-atlante-eventi.md) |
+| V. Costruire la piattaforma | [7. Come gira](07-come-gira.md); [8. Trasparenza, licenze, costi](08-trasparenza.md); [19. Architettura agentica e OpenDecision](19-architettura-agentica.md) |
+| VI. Proteggere il territorio | [10. Partecipare](10-partecipare.md); [20. Limen per i Comuni e la Protezione civile](20-comuni.md) |
+
 ## Indice
 
 | # | Capitolo | Di che cosa parla |
@@ -74,6 +92,16 @@ formule): chi non scrive programmi può ignorarli senza perdere il filo.
 | 9 | [Cosa manca: dati da aggiungere, standard e formati da diffondere](09-cosa-manca.md) | i dati che renderebbero Limen più affidabile, chi li ha, e i formati comuni per scambiarli |
 | 10 | [Partecipare](10-partecipare.md) | collaboratori, enti, cittadini, finanziatori; la strada davanti |
 | 11 | [Limen 90: architettura evolutiva e metodologia scientifica](11-architettura-evolutiva.md) | le cinque fasi della ricerca, dai dati indipendenti alla calibrazione e alla decisione umana |
+| 12 | [La scienza dei fenomeni naturali](12-scienza-fenomeni.md) | fisica di frane, piene e incendi |
+| 13 | [La matematica di Limen](13-matematica.md) | probabilità, percentili, ottimizzazione e statistica |
+| 14 | [Meteorologia e previsione probabilistica](14-meteorologia.md) | ensemble, EFI/SOT, skill e nowcasting |
+| 15 | [GeoIntelligence e osservazione della Terra](15-geointelligence.md) | raster, CRS, DEM, SAR e grafi |
+| 16 | [Incertezza e affidabilità scientifica](16-incertezza.md) | calibrazione, intervalli e dati mancanti |
+| 17 | [AI e memoria del territorio](17-ai-memoria.md) | sfidanti, analoghi e diagnosi |
+| 18 | [Anatomia degli eventi e delle prove reali](18-atlante-eventi.md) | casi storici e protocollo dei dossier |
+| 19 | [Architettura agentica e OpenDecision](19-architettura-agentica.md) | MCP, evidenze e supervisione |
+| 20 | [Limen per i Comuni e la Protezione civile](20-comuni.md) | uso responsabile, piloti e confronto dei servizi |
+| 21 | [Laboratorio didattico](21-laboratorio-didattico.md) | cinque simulatori locali e esercizi |
 | A | [Glossario](appendice-a-glossario.md) | ogni parola non ovvia |
 | B | [Bibliografia](appendice-b-bibliografia.md) | articoli, rapporti, dati |
 | C | [Indice delle librerie](appendice-c-librerie.md) | una riga per ogni libreria, con licenza e link |
@@ -84,7 +112,7 @@ formule): chi non scrive programmi può ignorarli senza perdere il filo.
 
 Ogni cifra di questo libro viene dal codice, dai file di configurazione o dai
 rapporti di misura del progetto, e accanto c'è scritto dove controllarla e
-quando è stata misurata. Dove un numero non è verificabile non c'è. Un sistema
+quando è stata misurata. Le fotografie storiche mantengono la data della misura; non rappresentano automaticamente lo stato corrente. Gli esempi ipotetici del laboratorio sono dichiarati come tali. Dove un risultato reale non è verificabile non viene presentato come misura. Un sistema
 di supporto alle decisioni che nasconde i propri errori non merita fiducia.
 
 ??? note "Per chi sviluppa"
