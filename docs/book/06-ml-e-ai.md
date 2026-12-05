@@ -723,6 +723,15 @@ installazione attuale l'8 novembre 2026, in sola lettura.
     0 righe. Nel container del worker LightGBM, SHAP, Optuna e MLflow
     sono installati, PyTorch no.
 
+## Gli sfidanti nel programma Limen 90
+
+Il [capitolo 11](11-architettura-evolutiva.md) organizza le prove dei nuovi
+modelli in cinque fasi: prima dati, feature e benchmark riproducibili, poi
+esperimenti isolati, calibrazione e consolidamento. La ricerca su analoghi,
+modelli adattivi e osservazione terrestre non modifica il ruolo del V1 come
+titolare. Gli agenti possono proporre ipotesi e spiegare evidenze, ma non
+cambiare punteggi o soglie autonomamente.
+
 ## Gap e come chiuderli
 
 Che cosa manca, in breve. Il dettaglio tecnico sta nella issue indicata.
