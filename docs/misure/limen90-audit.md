@@ -325,7 +325,8 @@ L'ordine segue l'epica. Si misura prima di modificare, e ogni voce va nella sua 
 
 1. **Rimettere in esercizio un worker continuo e l'immagine di `main`** (#618).
    - Applicare 105 e 106 con `limen migrate` prima del nuovo tag, fuori dalle corse delle 02, 08, 14 e 20.
-   - Capire perché `limen-nightly` e `limen-raccolta-eventi` non chiudono una corsa dal 27/11.
+   - **Fatto il 5/12:** migrazione 106 applicata, deploy `sha-1afd54e` e raccolta rilanciata a mano su 7 giorni (6 eventi nuovi, 5 non verificabili).
+   - **Causa dei job fermi, trovata il 5/12:** l'host (un Mac) va in sospensione: a batteria, «Maintenance Sleep» secondo `pmset -g log`. I cron a orario fisso (02:00, 06:10, 21:00) cadono nelle pause, e i giorni con zero righe sono pause più lunghe. Serve un host che non dorme: `pmset -c sleep 0` con l'alimentatore, oppure il server dedicato (#618).
    - Senza questo la finestra «dal 4/12» della #712 resta vuota e la scelta della soglia frane non ha dati.
 2. **Rilanciare la raccolta eventi sui giorni persi**, dal 27/11 a oggi (#825). Lo si è già fatto una volta per 7 giorni, e sono arrivati 11 eventi.
 3. **Capire perché `latest_forecast` non ha righe frana.** Va verificato dopo il deploy di #822 e #823. Se la previsione frane per cella non viene scritta, il metro previsionale della frana poggia solo su `risk_assessments`.
