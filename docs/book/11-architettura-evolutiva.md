@@ -446,3 +446,7 @@ dati o a considerare conclusa una misura non eseguita.
 - [Epica #345, protocollo e programma di ricerca](https://github.com/agent-engineering-studio/limen/issues/345).
 - [Architettura tecnica del repository](https://github.com/agent-engineering-studio/limen/blob/main/docs/architecture.md).
 - [Ricerca sulla suscettibilità #815](https://github.com/agent-engineering-studio/limen/issues/815) e [Copernicus EMS #32](https://github.com/agent-engineering-studio/copernicus-ems/issues/32), fonti per le prove e ipotesi citate.
+
+## Dalla teoria alle discipline
+
+I capitoli [12](12-scienza-fenomeni.md), [13](13-matematica.md), [14](14-meteorologia.md), [15](15-geointelligence.md) e [16](16-incertezza.md) approfondiscono i fondamenti fisici, matematici e osservativi. I capitoli [17](17-ai-memoria.md), [18](18-atlante-eventi.md), [19](19-architettura-agentica.md) e [20](20-comuni.md) collegano gli sfidanti alle evidenze e all'uso responsabile. Il [laboratorio](21-laboratorio-didattico.md) presenta esempi ipotetici, separati dal motore operativo.
