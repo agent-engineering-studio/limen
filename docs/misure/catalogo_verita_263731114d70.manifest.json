@@ -1,0 +1,358 @@
+{
+  "impronta": "263731114d70e3d756996e5ec3752e3d11fb53915b684ddf93c5ffffcd746e9f",
+  "catalogo": "catalogo_verita_263731114d70.csv.gz",
+  "sha256_csv_gz": "1c128d1d705bdb37e89654acab8ecf042bdfe3c25d9246ab7096a19510b7ed97",
+  "eventi": 41886,
+  "configurazione": {
+    "doppione_ore": 24.0,
+    "episodio_ore": 48.0,
+    "episodi_obiettivo": 300,
+    "precisione_ora": [
+      "T1",
+      "T2",
+      "T3"
+    ],
+    "precisione_luogo": [
+      "P0",
+      "P1",
+      "P10",
+      "P100"
+    ],
+    "periodi": {
+      "landslide": {
+        "calibrazione": [
+          "1996-01-01",
+          "2019-12-24"
+        ],
+        "prova": [
+          "2020-01-01",
+          "2024-12-31"
+        ],
+        "esercizio": [
+          "2026-01-01",
+          "2099-12-31"
+        ]
+      },
+      "flood": {
+        "calibrazione": [
+          "2023-01-01",
+          "2024-06-23"
+        ],
+        "prova": [
+          "2024-07-01",
+          "2026-06-30"
+        ],
+        "esercizio": [
+          "2026-07-01",
+          "2099-12-31"
+        ]
+      },
+      "wildfire": {
+        "calibrazione": [
+          "2003-01-01",
+          "2020-12-24"
+        ],
+        "prova": [
+          "2021-01-01",
+          "2025-12-31"
+        ],
+        "esercizio": [
+          "2026-01-01",
+          "2099-12-31"
+        ]
+      }
+    },
+    "fonti": {
+      "franeitalia": {
+        "pericolo": "landslide",
+        "descrizione": "FraneItalia (Calvello e Pecoraro), frane da notizie di stampa 2010-2024",
+        "licenza": "CC BY 4.0 (Zenodo 10.5281/zenodo.15144334)",
+        "raccolta": "stampa",
+        "indipendente_da_limen": true
+      },
+      "NR": {
+        "pericolo": "landslide",
+        "descrizione": "e-ITALICA v4 (CNR-IRPI), frane innescate da pioggia, rete NR",
+        "licenza": "CC BY 4.0 (Zenodo 10.5281/zenodo.14204473)",
+        "raccolta": "cronaca e rapporti tecnici",
+        "indipendente_da_limen": true
+      },
+      "IR": {
+        "pericolo": "landslide",
+        "descrizione": "e-ITALICA v4 (CNR-IRPI), frane innescate da pioggia, rete IR",
+        "licenza": "CC BY 4.0 (Zenodo 10.5281/zenodo.14204473)",
+        "raccolta": "cronaca e rapporti tecnici",
+        "indipendente_da_limen": true
+      },
+      "rer2023": {
+        "pericolo": "landslide",
+        "descrizione": "frane dell'Emilia-Romagna, maggio 2023 (Berti et al. 2025)",
+        "licenza": "CC BY 4.0 (Zenodo 10.5281/zenodo.13742643)",
+        "raccolta": "rilievo dopo l'evento",
+        "indipendente_da_limen": true
+      },
+      "marche_umbria_2022": {
+        "pericolo": "landslide",
+        "descrizione": "frane di Marche e Umbria, settembre 2022 (Santangelo et al. 2023)",
+        "licenza": "CC BY 4.0",
+        "raccolta": "rilievo dopo l'evento",
+        "indipendente_da_limen": true
+      },
+      "stampa": {
+        "pericolo": "landslide",
+        "descrizione": "frane della cronaca verificate da Limen (raccolta-eventi, fact check)",
+        "licenza": "dati derivati; le testate restano dei loro autori",
+        "raccolta": "stampa",
+        "indipendente_da_limen": true
+      },
+      "ems": {
+        "pericolo": "flood",
+        "descrizione": "aree allagate delle attivazioni Copernicus EMS Rapid Mapping",
+        "licenza": "Copernicus, accesso libero (Reg. UE 1159/2013)",
+        "raccolta": "satellite, solo per le attivazioni richieste",
+        "indipendente_da_limen": true
+      },
+      "catasti": {
+        "pericolo": "wildfire",
+        "descrizione": "catasti regionali delle aree percorse dal fuoco (L. 353/2000)",
+        "licenza": "IODL 2.0 (Basilicata), CC BY 4.0 (Sardegna, Emilia-Romagna)",
+        "raccolta": "rilievo dell'ente",
+        "indipendente_da_limen": true
+      },
+      "cronaca": {
+        "pericolo": null,
+        "descrizione": "alluvioni e incendi della cronaca verificati da Limen (verifiche_eventi)",
+        "licenza": "dati derivati; le testate restano dei loro autori",
+        "raccolta": "stampa",
+        "indipendente_da_limen": true
+      }
+    }
+  },
+  "conteggi": [
+    {
+      "hazard": "landslide",
+      "segnalazioni": 19067,
+      "eventi": 13861,
+      "doppioni_tolti": 5206,
+      "confermati_da_piu_fonti": 160,
+      "episodi": {
+        "calibrazione": 4519,
+        "escluso": 15,
+        "esercizio": 30,
+        "prova": 1788
+      },
+      "eventi_per_periodo": {
+        "calibrazione": 10284,
+        "escluso": 81,
+        "esercizio": 59,
+        "prova": 3437
+      },
+      "per_regione": {
+        "it-liguria": 1709,
+        "it-lombardia": 1361,
+        "it-toscana": 1192,
+        "it-marche": 1114,
+        "it-campania": 1063,
+        "it-sicilia": 984,
+        "it-emilia-romagna": 851,
+        "it-piemonte": 836,
+        "it-veneto": 817,
+        "it-lazio": 638,
+        "it-calabria": 611,
+        "it-trentino-alto-adige": 607,
+        "it-abruzzo": 413,
+        "it-sardegna": 392,
+        "it-umbria": 346,
+        "it-friuli-venezia-giulia": 333,
+        "it-puglia": 180,
+        "it-valle-d-aosta": 172,
+        "it-basilicata": 163,
+        "it-molise": 79
+      },
+      "per_stagione": {
+        "autunno": 4088,
+        "estate": 2217,
+        "inverno": 4125,
+        "primavera": 3431
+      },
+      "per_fonte": {
+        "franeitalia": 8640,
+        "NR": 3004,
+        "IR": 2188,
+        "rer2023": 119,
+        "stampa": 59,
+        "marche_umbria_2022": 11
+      },
+      "per_anno": {
+        "1996": 6,
+        "1997": 4,
+        "1998": 1,
+        "1999": 6,
+        "2000": 29,
+        "2001": 10,
+        "2002": 144,
+        "2003": 175,
+        "2004": 245,
+        "2005": 190,
+        "2006": 158,
+        "2007": 92,
+        "2008": 336,
+        "2009": 491,
+        "2010": 1041,
+        "2011": 629,
+        "2012": 608,
+        "2013": 978,
+        "2014": 1350,
+        "2015": 631,
+        "2016": 536,
+        "2017": 429,
+        "2018": 1063,
+        "2019": 1213,
+        "2020": 756,
+        "2021": 909,
+        "2022": 428,
+        "2023": 679,
+        "2024": 665,
+        "2026": 59
+      },
+      "precisione_al_90_in_prova": 0.013917255191429249
+    },
+    {
+      "hazard": "flood",
+      "segnalazioni": 363,
+      "eventi": 363,
+      "doppioni_tolti": 0,
+      "confermati_da_piu_fonti": 0,
+      "episodi": {
+        "calibrazione": 4,
+        "esercizio": 15,
+        "prova": 11
+      },
+      "eventi_per_periodo": {
+        "calibrazione": 122,
+        "esercizio": 33,
+        "prova": 208
+      },
+      "per_regione": {
+        "it-emilia-romagna": 162,
+        "it-lombardia": 71,
+        "it-toscana": 57,
+        "it-sardegna": 15,
+        "it-molise": 15,
+        "it-basilicata": 9,
+        "it-campania": 9,
+        "it-puglia": 8,
+        "it-lazio": 7,
+        "it-piemonte": 3,
+        "it-liguria": 3,
+        "it-marche": 2,
+        "it-friuli-venezia-giulia": 1,
+        "it-calabria": 1
+      },
+      "per_stagione": {
+        "autunno": 201,
+        "inverno": 18,
+        "primavera": 144
+      },
+      "per_fonte": {
+        "ems": 330,
+        "cronaca": 33
+      },
+      "per_anno": {
+        "2023": 91,
+        "2024": 148,
+        "2025": 49,
+        "2026": 75
+      },
+      "precisione_al_90_in_prova": 0.18443238944689705
+    },
+    {
+      "hazard": "wildfire",
+      "segnalazioni": 35670,
+      "eventi": 27662,
+      "doppioni_tolti": 8008,
+      "confermati_da_piu_fonti": 0,
+      "episodi": {
+        "calibrazione": 959,
+        "esercizio": 6,
+        "prova": 291
+      },
+      "eventi_per_periodo": {
+        "calibrazione": 21835,
+        "esercizio": 8,
+        "prova": 5819
+      },
+      "per_regione": {
+        "it-sardegna": 22345,
+        "it-basilicata": 3594,
+        "it-emilia-romagna": 1692,
+        "it-puglia": 11,
+        "it-calabria": 6,
+        "it-campania": 5,
+        "it-sicilia": 3,
+        "it-lombardia": 2,
+        "it-toscana": 2,
+        "it-marche": 1,
+        "it-piemonte": 1
+      },
+      "per_stagione": {
+        "autunno": 6878,
+        "estate": 18058,
+        "inverno": 405,
+        "primavera": 2321
+      },
+      "per_fonte": {
+        "catasti": 27654,
+        "cronaca": 8
+      },
+      "per_anno": {
+        "2003": 43,
+        "2004": 48,
+        "2005": 823,
+        "2006": 1266,
+        "2007": 2224,
+        "2008": 1465,
+        "2009": 1406,
+        "2010": 1651,
+        "2011": 1935,
+        "2012": 1714,
+        "2013": 1106,
+        "2014": 1529,
+        "2015": 1192,
+        "2016": 1076,
+        "2017": 1628,
+        "2018": 461,
+        "2019": 1259,
+        "2020": 1009,
+        "2021": 1259,
+        "2022": 1165,
+        "2023": 1142,
+        "2024": 1018,
+        "2025": 1235,
+        "2026": 8
+      },
+      "precisione_al_90_in_prova": 0.034638208990994006
+    }
+  ],
+  "fuori_dai_comuni": {
+    "flood:ems": 24,
+    "landslide:franeitalia": 68,
+    "landslide:IR": 14,
+    "landslide:NR": 26,
+    "wildfire:catasti": 25
+  },
+  "provenienza": {
+    "generato": "2026-12-05T17:09:33+00:00",
+    "limen": "0.1.0",
+    "commit": "8ba21c65120ab9c7982d9950402c248bd3b36d47",
+    "versioni": {
+      "landslide": "limen-deterministic-v1.1",
+      "flood": "flood-v1.4.0",
+      "wildfire": "wildfire-v1.1.1"
+    },
+    "comando": "main.py catalogo-verita",
+    "ambiente": {
+      "LIMEN_REPORTS_DIR": "<percorso locale>"
+    }
+  }
+}
