@@ -562,6 +562,14 @@ queste librerie, cosa misurano e con quale licenza si possono usare.
 
     La verità per le prove: `limen backtest*`, `limen verifiche-report`.
 
+## Dalle librerie all'architettura evolutiva
+
+Le librerie sono anche la base del percorso di ricerca Limen 90: i componenti
+specializzati si riusano, mentre le prove e le decisioni di promozione restano
+coordinate da Limen. Il [capitolo 11](11-architettura-evolutiva.md) descrive
+la separazione tra produzione, dati di verifica e sperimentazione, e le cinque
+fasi che permettono di migliorare il sistema senza duplicarne i mattoni.
+
 ## Gap e come chiuderli
 
 In breve; il registro completo è l'[appendice D](appendice-d-gap.md).
