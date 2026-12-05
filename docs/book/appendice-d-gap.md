@@ -185,3 +185,13 @@ e le misure si fanno con un solo comando, `limen misura-radar`: i numeri su
 | E | Il servizio del radar non ha un manuale pubblico né condizioni d'uso scritte. | la documentazione del servizio e una pagina di condizioni d'uso | [#627](https://github.com/agent-engineering-studio/limen/issues/627) |
 | E | Non è pubblicata una mappa di qualità del radar: dove vede bene e dove no. | la mappa della copertura e della qualità del mosaico, e la posizione dei pluviometri usati | [#628](https://github.com/agent-engineering-studio/limen/issues/628) |
 | E | ~~Il confronto fra allerta ufficiale e pioggia caduta è fatto su singoli giorni.~~ Chiuso: 155 giorni di pioggia per colore, e la classe di Limen accanto al colore (nove giorni, da rifare con più storia). | i [bollettini dal 2020](https://github.com/pcm-dpc/DPC-Bollettini-Criticita-Idrogeologica-Idraulica) (CC BY 4.0) e l'archivio del «Merging» | [#629](https://github.com/agent-engineering-studio/limen/issues/629) |
+
+## Capitoli 12–21. Manuale scientifico e laboratorio
+
+| Capitoli | Gap | Proposta | Issue |
+|---|---|---|---|
+| 12–14 | Validazione fisica e meteorologica incompleta | Archivi forecast e osservazioni con unità e timestamp | [#827](https://github.com/agent-engineering-studio/limen/issues/827) |
+| 15–17 | Predittori, incertezza e modelli sperimentali | Dati territoriali indipendenti e benchmark | [#826](https://github.com/agent-engineering-studio/limen/issues/826), [#828](https://github.com/agent-engineering-studio/limen/issues/828) |
+| 18 | Dossier di singoli eventi e screenshot verificati | Registri datati, manifest e mappe reali | [#825](https://github.com/agent-engineering-studio/limen/issues/825), [#832](https://github.com/agent-engineering-studio/limen/issues/832) |
+| 19–20 | Integrazione e piloti con enti | Evidenze e decisioni umane | [#768](https://github.com/agent-engineering-studio/limen/issues/768) |
+| 21 | Test browser e accessibilità del laboratorio | — | Revisione della PR editoriale |
