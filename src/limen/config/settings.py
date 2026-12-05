@@ -989,6 +989,28 @@ class WorkerSettings(BaseSettings):
     ping_url: str = ""
 
 
+class LabSettings(BaseSettings):
+    """Il laboratorio degli esperimenti, il container ``limen-lab`` (#834).
+
+    Esegue la coda di ``esperimenti`` una corsa alla volta, in un processo
+    figlio: un backtest che finisce la memoria muore da solo, il runner lo
+    segna fallito e passa al prossimo. Il worker delle previsioni è un altro
+    container e non se ne accorge.
+    """
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    # Ogni quanto guarda la coda quando è vuota.
+    intervallo_secondi: float = Field(default=60.0, gt=0)
+    # Oltre questa durata la corsa si ferma e si segna fallita: un backtest
+    # nazionale di un anno sta sotto, uno bloccato non occupa la coda per sempre.
+    durata_massima_ore: float = Field(default=24.0, gt=0)
+    # Ogni quanto, al massimo, scrive l'avanzamento nel database.
+    avanzamento_secondi: float = Field(default=30.0, gt=0)
+    # Dove ogni corsa scrive report, metriche e log, in una cartella per id.
+    cartella: Path = Path("reports/lab")
+
+
 class BackupSettings(BaseSettings):
     """Il backup notturno dello stato, fuori dal server (#304).
 
@@ -1579,6 +1601,7 @@ class Settings(BaseSettings):
     pluviometri: PluviometriSettings = Field(default_factory=PluviometriSettings)
     backup: BackupSettings = Field(default_factory=BackupSettings)
     worker: WorkerSettings = Field(default_factory=WorkerSettings)
+    lab: LabSettings = Field(default_factory=LabSettings)
     monitoring: MonitoringSettings = Field(default_factory=MonitoringSettings)
     openmeteo: OpenMeteoSettings = Field(default_factory=OpenMeteoSettings)
     kg: KgSettings = Field(default_factory=KgSettings)
