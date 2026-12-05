@@ -73,6 +73,12 @@ Configuration knobs (env vars, kept off the dispatcher for parity with
   ``it-lombardia`` e su ``it-trentino-alto-adige``, dove legge i pluviometri
   Meteotrentino (CC BY 4.0, a 5 minuti dal 1985; gruppo uv ``pluviometri``):
   solo la provincia di Trento, i nodi dell'Alto Adige restano sul modello.
+  ``emessa`` usa la pioggia **come fu prevista** con l'anticipo
+  ``LIMEN_BACKTEST_ANTICIPO`` (``24`` default, ``48``, ``72``), dal modello
+  ``LIMEN_BACKTEST_MODELLO_EMESSO`` (``ecmwf_ifs025``, quello dell'esercizio):
+  l'archivio delle previsioni emesse di Open-Meteo, dal febbraio 2024, cache
+  in ``$DATA_ROOT/archivio/openmeteo-emessa`` (#345, C9; dettagli in
+  :mod:`limen.cli.pioggia_emessa`).
 * ``LIMEN_BACKTEST_LITOLOGIA``   — ``db`` (default, il ``litho_weight`` scritto
   in ``cell_static_factors``) o ``carta``: lo ricalcola in memoria dalla carta
   geolitologica (``LIMEN_GEOLOGICAL_SHAPEFILE``, colonna
@@ -1425,11 +1431,35 @@ async def run() -> int:
     cache_env = os.getenv("LIMEN_BACKTEST_SHAKEMAP_CACHE", "").strip()
     cache_shakemap = Path(cache_env) if cache_env else None
     pioggia = os.getenv("LIMEN_BACKTEST_PIOGGIA", "modello").strip() or "modello"
-    if pioggia not in ("modello", "radar", "merging", "pluviometri") or (
+    if pioggia not in ("modello", "radar", "merging", "pluviometri", "emessa") or (
         pioggia != "modello" and modo == "neutro"
     ):
         log.error("backtest.bad_pioggia", value=pioggia, antecedent=modo)
         return 1
+    anticipo = 0
+    modello_emesso = ""
+    if pioggia == "emessa":
+        from limen.cli.pioggia_emessa import (
+            VARIABILE_PER_ANTICIPO,
+            PioggiaEmessaError,
+            controlla_finestra,
+        )
+
+        anticipo_env = os.getenv("LIMEN_BACKTEST_ANTICIPO", "24").strip() or "24"
+        if not anticipo_env.isdigit() or int(anticipo_env) not in VARIABILE_PER_ANTICIPO:
+            log.error(
+                "backtest.bad_anticipo", value=anticipo_env, ammessi=list(VARIABILE_PER_ANTICIPO)
+            )
+            return 1
+        anticipo = int(anticipo_env)
+        modello_emesso = (
+            os.getenv("LIMEN_BACKTEST_MODELLO_EMESSO", "ecmwf_ifs025").strip() or "ecmwf_ifs025"
+        )
+        try:
+            controlla_finestra(start)
+        except PioggiaEmessaError as exc:
+            log.error("backtest.pioggia_emessa_finestra", error=str(exc))
+            return 1
     archivio: SriArchive | MergingArchive | None = None
     if pioggia == "radar":
         from limen.integrations.dpc.sri_archive import SriArchive
@@ -1480,7 +1510,8 @@ async def run() -> int:
     giorni_api = load_regional_thresholds().api.horizon_days
     configurazione = (
         f"verità {descrivi_verita(precisioni, sorgenti, precisioni_data, tolleranza_ore)}; "
-        f"pioggia {pioggia}; antecedenti {modo} "
+        f"pioggia {pioggia}{f' {modello_emesso} a +{anticipo} h' if anticipo else ''}; "
+        f"antecedenti {modo} "
         f"(riferimento {api_rif}); "
         f"sismica {'ShakeMap INGV' if sismica == 'shakemap' else 'spenta'}"
     )
@@ -1638,6 +1669,35 @@ async def run() -> int:
                             log.error("backtest.pluviometri_assenti", aoi_id=aoi_id)
                             return 1
                         grezzo = pioggia_dal_radar(grezzo, misurata)
+                    osservato = grezzo
+                    if pioggia == "emessa":
+                        from limen.cli.pioggia_emessa import (
+                            PioggiaEmessaError,
+                            nodi_ifs,
+                            pioggia_per_ora,
+                            serie_emesse,
+                        )
+                        from limen.integrations.dpc.merging_archive import pioggia_dal_radar
+
+                        ifs, indice = nodi_ifs(nodes)
+                        dal = start - timedelta(hours=24)
+                        try:
+                            risposta = await serie_emesse(
+                                ifs,
+                                dal,
+                                end,
+                                modello=modello_emesso,
+                                cartella=radice_dati() / "archivio" / "openmeteo-emessa",
+                            )
+                            emessa = pioggia_per_ora(
+                                risposta, indice, anticipo=anticipo, inizio=dal, fine=end
+                            )
+                        except PioggiaEmessaError as exc:
+                            log.error(
+                                "backtest.pioggia_emessa_mancante", aoi_id=aoi_id, error=str(exc)
+                            )
+                            return 1
+                        grezzo = pioggia_dal_radar(grezzo, emessa)
                     node_rainfall = [
                         [
                             RainfallSample(
@@ -1648,7 +1708,9 @@ async def run() -> int:
                         for serie in grezzo
                     ]
                     if modo == "nodo":
-                        antecedenti = [Antecedenti.da_serie(serie) for serie in grezzo]
+                        # Gli antecedenti, in esercizio, sono osservati: con la
+                        # pioggia emessa restano della rianalisi.
+                        antecedenti = [Antecedenti.da_serie(serie) for serie in osservato]
                     else:
                         antecedenti = [await _antecedenti_regione(aoi_id, bbox, start, end)]
                 if not rain_was_measured(node_rainfall):
