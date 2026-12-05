@@ -93,3 +93,14 @@ async def test_il_programma_non_rimette_in_coda_una_misura_che_conosce(
     assert e.argomenti == ["--pericolo", "wildfire"] and e.issue == 714
     [vecchio] = [x for x in await repo.lista() if x.id == preso.id]
     assert vecchio.hazard_type is None and vecchio.issue == 825
+
+
+async def test_una_corsa_fallita_si_riprova_una_finita_no(reset_db: None, pg_pool: object) -> None:
+    fallita = await _nuovo("uccisa dalla memoria")
+    preso = await repo.prendi_prossimo()
+    assert preso is not None and preso.id == fallita
+    await repo.chiudi(fallita, stato="fallito", errore="uscito con -9")
+    assert await repo.riprova(fallita)
+    [e] = [x for x in await repo.lista() if x.id == fallita]
+    assert (e.stato, e.errore, e.finito_at) == ("in_coda", None, None)
+    assert not await repo.riprova(fallita)  # già in coda

@@ -28,7 +28,11 @@ def test_solo_variabili_del_comando_e_una_regione() -> None:
         core_lab.valida("backtest", {"LIMEN_BACKTEST_PIOGGIA": "emessa"}, [])
     with pytest.raises(lab.ParametriNonValidiError, match="LIMEN_BACKTEST_AOI"):
         core_lab.valida("backtest-flood", {"LIMEN_BACKTEST_AOI": "it-liguria"}, [])
-    flood = {"LIMEN_BACKTEST_FLOOD_AOI": "it-lombardia", "LIMEN_BACKTEST_FLOOD_PORTATE": "ewds"}
+    flood = {
+        "LIMEN_BACKTEST_FLOOD_AOI": "it-lombardia",
+        "LIMEN_BACKTEST_FLOOD_PORTATE": "ewds",
+        "LIMEN_BACKTEST_FLOOD_MODE": "observed",
+    }
     assert core_lab.valida("backtest-flood", flood, []) == flood
 
 
@@ -45,6 +49,24 @@ def test_le_portate_vengono_dall_ewds_mai_dall_api_pubblica() -> None:
             },
             [],
         )
+
+
+def test_le_alluvioni_solo_con_la_pioggia_osservata() -> None:
+    """L'archivio delle previsioni emesse è sull'API pubblica (429 il 5/12/2026)."""
+    for modo in (None, "issued", "both"):
+        parametri = {
+            "LIMEN_BACKTEST_FLOOD_AOI": "it-lombardia",
+            "LIMEN_BACKTEST_FLOOD_PORTATE": "ewds",
+        }
+        if modo:
+            parametri["LIMEN_BACKTEST_FLOOD_MODE"] = modo
+        with pytest.raises(lab.ParametriNonValidiError, match="MODE=observed"):
+            core_lab.valida("backtest-flood", parametri, [])
+
+
+def test_il_codice_meno_nove_dice_la_memoria() -> None:
+    assert "memoria" in lab.uscita(-9)
+    assert lab.uscita(1) == "uscito con 1"
 
 
 def test_solo_comandi_di_misura_e_opzioni_solo_a_chi_le_prende() -> None:

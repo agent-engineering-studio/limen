@@ -49,10 +49,17 @@ COMANDI: dict[str, Comando] = {
     # Le portate dall'EWDS, mai dall'API pubblica di GloFAS: un backtest di
     # due anni su una regione sono decine di migliaia di chiamate, e un 429 su
     # quell'API spegne il ramo fluviale della produzione fino a mezzanotte.
+    # E la pioggia osservata (dall'istanza Open-Meteo propria), mai la
+    # modalità `issued`/`both`: l'archivio delle previsioni emesse è
+    # sull'API pubblica, e il 5/12/2026 la prima corsa del laboratorio
+    # (Emilia-Romagna, 18 mesi) ha preso un 429 dopo un minuto.
     "backtest-flood": Comando(
         ("LIMEN_BACKTEST_FLOOD_",),
         aoi="LIMEN_BACKTEST_FLOOD_AOI",
-        obbligatorie={"LIMEN_BACKTEST_FLOOD_PORTATE": "ewds"},
+        obbligatorie={
+            "LIMEN_BACKTEST_FLOOD_PORTATE": "ewds",
+            "LIMEN_BACKTEST_FLOOD_MODE": "observed",
+        },
     ),
     "backtest-wildfire": Comando(("LIMEN_BACKTEST_WILDFIRE_",), aoi="LIMEN_BACKTEST_WILDFIRE_AOI"),
     "verifiche-report": Comando(("LIMEN_VERIFICHE_",)),

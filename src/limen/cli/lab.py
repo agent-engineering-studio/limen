@@ -85,6 +85,14 @@ def avanzamento_da_riga(riga: str) -> dict[str, Any] | None:
     return None
 
 
+def uscita(codice: int | None) -> str:
+    """Il codice d'uscita del figlio in parole: -9 è quasi sempre il limite di
+    memoria del container (``LIMEN_LAB_MEMORIA``), che uccide senza log."""
+    if codice == -9:
+        return "uscito con -9: ucciso, di solito per la memoria del container (LIMEN_LAB_MEMORIA)"
+    return f"uscito con {codice}"
+
+
 def risultato(
     cartella: Path,
 ) -> tuple[dict[str, Any] | None, str, dict[str, Any] | None]:
@@ -201,7 +209,7 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings) -> str:
         await repo.chiudi(
             esperimento.id,
             stato="fallito",
-            errore=f"uscito con {figlio.returncode}\n" + "\n".join(coda),
+            errore=f"{uscita(figlio.returncode)}\n" + "\n".join(coda),
         )
         return "fallito"
     try:
@@ -342,6 +350,10 @@ async def run(args: Any) -> int:
         fatto = await _con_pool(repo.annulla(args.id))
         sys.stdout.write("Annullato.\n" if fatto else "Non è in coda: niente da annullare.\n")
         return 0 if fatto else 1
+    if args.azione == "riprova":
+        fatto = await _con_pool(repo.riprova(args.id))
+        sys.stdout.write("Di nuovo in coda.\n" if fatto else "Non è fallito né annullato.\n")
+        return 0 if fatto else 1
     if args.azione == "decidi":
         fatto = await _con_pool(repo.decidi(args.id, args.decisione, args.nota or ""))
         sys.stdout.write("Decisione registrata.\n" if fatto else "Non è un esperimento finito.\n")
@@ -373,6 +385,8 @@ def aggiungi_parser(sub: Any) -> None:
     azioni.add_parser("lista", help="in corso, coda e risultati")
     ann = azioni.add_parser("annulla", help="toglie un esperimento dalla coda")
     ann.add_argument("id", type=int)
+    rip = azioni.add_parser("riprova", help="rimette in coda una corsa fallita o annullata")
+    rip.add_argument("id", type=int)
     dec = azioni.add_parser("decidi", help="la decisione umana su un esperimento finito")
     dec.add_argument("id", type=int)
     dec.add_argument("decisione", choices=list(repo.DECISIONI))

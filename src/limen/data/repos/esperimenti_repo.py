@@ -242,6 +242,23 @@ async def annulla(esperimento_id: int) -> bool:
     return esito.endswith(" 1")
 
 
+async def riprova(esperimento_id: int) -> bool:
+    """Rimette in coda una corsa fallita o annullata, con gli stessi parametri.
+
+    Il programma non la riaccoda da solo: riconosce le corse per nome."""
+    async with acquire() as conn:
+        esito: str = await conn.execute(
+            """
+            UPDATE esperimenti
+            SET stato = 'in_coda', iniziato_at = NULL, finito_at = NULL,
+                avanzamento = NULL, errore = NULL, metriche = NULL, provenienza = NULL
+            WHERE id = $1 AND stato IN ('fallito', 'annullato')
+            """,
+            esperimento_id,
+        )
+    return esito.endswith(" 1")
+
+
 async def decidi(esperimento_id: int, decisione: str, nota: str) -> bool:
     """La decisione umana, solo su un esperimento finito."""
     async with acquire() as conn:
@@ -273,4 +290,5 @@ __all__ = [
     "interrotti",
     "lista",
     "prendi_prossimo",
+    "riprova",
 ]
