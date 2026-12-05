@@ -309,6 +309,11 @@ Il repository accetta anche piccole donazioni individuali, dal collegamento
 
 ## La roadmap
 
+Il [capitolo 11 — Limen 90](11-architettura-evolutiva.md) descrive la
+metodologia architetturale e scientifica delle cinque fasi e il loro legame
+con le issue operative. La roadmap qui sotto resta il quadro divulgativo;
+il capitolo 11 chiarisce prerequisiti, dipendenze e criteri di verifica.
+
 La roadmap di Limen è l'elenco delle issue aperte sul repository. Qui le
 raggruppiamo per orizzonte e le colleghiamo all'obiettivo: ogni voce dice a
 che cosa serve per prendere più eventi veri con meno allerte inutili. Non ci
