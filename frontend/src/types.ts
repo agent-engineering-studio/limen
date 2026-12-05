@@ -951,3 +951,97 @@ export interface SaluteStato {
   backup: PassoSalute | null;
   notturno: PassoSalute[];
 }
+
+/** Il laboratorio degli esperimenti (#834): `/api/lab/esperimenti`. */
+export type StatoEsperimento = "in_coda" | "in_corso" | "finito" | "fallito" | "annullato";
+
+export interface MetrichePerComune {
+  eventi: number;
+  finestra_ore: number;
+  colti_classe: number;
+  carico_classe: number;
+  carico_massimo: number;
+  obiettivo: number;
+  soglia_carico: number;
+  colti_carico: number;
+  carico_effettivo: number;
+  mancati: number;
+}
+
+export interface MetricheEsperimento {
+  aoi: string;
+  inizio: string;
+  fine: string;
+  motore: string;
+  configurazione: string;
+  celle: number;
+  per_cella: {
+    eventi: number;
+    colti: number;
+    hit_rate: number;
+    far: number;
+    anticipo_medio_ore: number;
+    quota_celle_in_allerta: number;
+  };
+  per_comune: MetrichePerComune | null;
+}
+
+export interface AvanzamentoEsperimento {
+  fase?: string;
+  aoi?: string;
+  ore_fatte?: number;
+  ore_totali?: number;
+  aggiornato?: string;
+}
+
+export interface Esperimento {
+  id: number;
+  nome: string;
+  descrizione: string;
+  hazard_type: string | null;
+  comando: string;
+  parametri: Record<string, string>;
+  argomenti: string[];
+  issue: number | null;
+  stato: StatoEsperimento;
+  priorita: number;
+  creato_at: string;
+  iniziato_at: string | null;
+  finito_at: string | null;
+  avanzamento: AvanzamentoEsperimento | null;
+  metriche: MetricheEsperimento | null;
+  provenienza: { commit?: string; versioni?: Record<string, string> } | null;
+  errore: string | null;
+  decisione: "GO" | "NO-GO" | null;
+  decisione_nota: string | null;
+  decisione_at: string | null;
+  report: string | null;
+}
+
+export interface EsperimentiResponse {
+  esperimenti: Esperimento[];
+}
+
+/** Una misura del programma del laboratorio: diventa un esperimento con lo stesso nome. */
+export interface CorsaProgramma {
+  nome: string;
+  comando: string;
+  parametri: Record<string, string>;
+  argomenti: string[];
+  pericolo: string | null;
+  priorita: number;
+  descrizione: string;
+}
+
+/** Un'issue di misura: le sue corse, o perché oggi non ne ha. */
+export interface IssueProgramma {
+  numero: number;
+  titolo: string;
+  pericolo: string | null;
+  bloccata: string | null;
+  corse: CorsaProgramma[];
+}
+
+export interface ProgrammaLab {
+  issue: IssueProgramma[];
+}

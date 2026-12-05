@@ -30,6 +30,7 @@ import RiskMap from "./components/RiskMap";
 import SelettoreVista from "./components/SelettoreVista";
 import Timeline from "./components/Timeline";
 import SciencePage from "./components/SciencePage";
+import LaboratorioPage from "./components/LaboratorioPage";
 import ShadowDiagnosticsPage from "./components/ShadowDiagnosticsPage";
 import ShadowPanel from "./components/ShadowPanel";
 import VerifichePage from "./components/VerifichePage";
@@ -52,6 +53,7 @@ type Page =
   | "partecipare"
   | "fonti"
   | "installazione"
+  | "laboratorio"
   | "verifiche";
 
 function pageFromHash(): Page {
@@ -71,6 +73,9 @@ function pageFromHash(): Page {
   }
   if (hash.startsWith("#/verifiche")) {
     return "verifiche";
+  }
+  if (hash.startsWith("#/laboratorio")) {
+    return "laboratorio";
   }
   if (hash.startsWith("#/integrazioni")) {
     return "integrations";
@@ -137,6 +142,7 @@ const T = testi(
     tag: "soglia",
     navRegioni: "Regioni da monitorare",
     navVerifiche: "Verifiche",
+    navLaboratorio: "Laboratorio",
     navGuida: "Come funziona",
     navIntegrazioni: "Integrazioni",
     navSensori: "Sensori",
@@ -172,6 +178,7 @@ const T = testi(
     tag: "threshold",
     navRegioni: "Regions to watch",
     navVerifiche: "Checks",
+    navLaboratorio: "Laboratory",
     navGuida: "How it works",
     navIntegrazioni: "Integrations",
     navSensori: "Sensors",
@@ -602,6 +609,9 @@ export function App(): JSX.Element {
           <a href="#/verifiche" className={page === "verifiche" ? "on" : ""}>
             {t.navVerifiche}
           </a>
+          <a href="#/laboratorio" className={page === "laboratorio" ? "on" : ""}>
+            {t.navLaboratorio}
+          </a>
           <a
             href="#/come-funziona"
             className={
@@ -660,6 +670,10 @@ export function App(): JSX.Element {
           <div className="explainer-area">
             <SoloItaliano />
             <SciencePage />
+          </div>
+        ) : page === "laboratorio" ? (
+          <div className="explainer-area">
+            <LaboratorioPage />
           </div>
         ) : page === "shadow" ? (
           <div className="explainer-area">

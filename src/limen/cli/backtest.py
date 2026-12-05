@@ -73,6 +73,12 @@ Configuration knobs (env vars, kept off the dispatcher for parity with
   ``it-lombardia`` e su ``it-trentino-alto-adige``, dove legge i pluviometri
   Meteotrentino (CC BY 4.0, a 5 minuti dal 1985; gruppo uv ``pluviometri``):
   solo la provincia di Trento, i nodi dell'Alto Adige restano sul modello.
+  ``emessa`` usa la pioggia **come fu prevista** con l'anticipo
+  ``LIMEN_BACKTEST_ANTICIPO`` (``24`` default, ``48``, ``72``), dal modello
+  ``LIMEN_BACKTEST_MODELLO_EMESSO`` (``ecmwf_ifs025``, quello dell'esercizio):
+  l'archivio delle previsioni emesse di Open-Meteo, dal febbraio 2024, cache
+  in ``$DATA_ROOT/archivio/openmeteo-emessa`` (#345, C9; dettagli in
+  :mod:`limen.cli.pioggia_emessa`).
 * ``LIMEN_BACKTEST_LITOLOGIA``   — ``db`` (default, il ``litho_weight`` scritto
   in ``cell_static_factors``) o ``carta``: lo ricalcola in memoria dalla carta
   geolitologica (``LIMEN_GEOLOGICAL_SHAPEFILE``, colonna
@@ -132,6 +138,7 @@ Configuration knobs (env vars, kept off the dispatcher for parity with
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import os
 from array import array
@@ -733,6 +740,9 @@ def _evaluate(
     cumulata = thresholds.cumulata
     ore_pioggia = max((48, *(cumulata.durate_lunghe if cumulata else ())))
     for h, t in enumerate(hours):
+        if h % 24 == 0:
+            # Il laboratorio legge questa riga per dire a che punto è (#834).
+            log.info("backtest.avanzamento", aoi_id=aoi_id, ore_fatte=h, ore_totali=len(hours))
         # Slice each node's antecedent series once, then reuse across the
         # (many) cells that map to that node.
         node_slice = [
@@ -981,7 +991,109 @@ def _write_report(
         *righe_comuni,
     ]
     provenienza.scrivi_report(out, "\n".join(lines))
+    metriche = metriche_report(
+        aoi_id=aoi_id,
+        start=start,
+        end=end,
+        motore=motore,
+        configurazione=configurazione,
+        cells_scored=cells_scored,
+        truth_events=truth_events,
+        alerts_total=alerts_total,
+        hits=hits,
+        false_alarms=false_alarms,
+        misses=misses,
+        hit_rate=hit_rate,
+        far=far,
+        mean_lead=mean_lead,
+        quota_allertate=quota_allertate,
+        a_carico=a_carico,
+        comuni=comuni,
+        metro_comuni=metro_comuni,
+    )
+    gemello_metriche(out).write_text(
+        json.dumps(metriche, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
     return out
+
+
+def gemello_metriche(report: Path) -> Path:
+    """Il ``.metriche.json`` accanto al report: lo legge il laboratorio (#834)."""
+    return report.with_suffix(".metriche.json")
+
+
+def metriche_report(
+    *,
+    aoi_id: str,
+    start: datetime,
+    end: datetime,
+    motore: str,
+    configurazione: str,
+    cells_scored: int,
+    truth_events: int,
+    alerts_total: int,
+    hits: int,
+    false_alarms: int,
+    misses: int,
+    hit_rate: float,
+    far: float,
+    mean_lead: float,
+    quota_allertate: float,
+    a_carico: tuple[float, float, int] | None,
+    comuni: PerComune | None,
+    metro_comuni: MetricaComuni | None,
+) -> dict[str, Any]:
+    """Pure: i numeri del report, strutturati, senza ricalcolarne nessuno.
+
+    Il laboratorio li mostra accanto al report: devono essere gli stessi, non
+    una seconda misura (#834, «metriche UI corrispondono ai report»). Una
+    soglia infinita (nessun punteggio positivo da accendere) diventa ``None``:
+    ``Infinity`` non è JSON, e Postgres rifiuterebbe la riga.
+    """
+
+    def finita(x: float) -> float | None:
+        return x if math.isfinite(x) else None
+
+    per_comune: dict[str, Any] | None = None
+    if comuni is not None and metro_comuni is not None:
+        per_comune = {
+            "eventi": comuni.eventi,
+            "finestra_ore": metro_comuni.finestra_ore,
+            "colti_classe": comuni.colti_classe,
+            "carico_classe": comuni.carico_classe,
+            "carico_massimo": metro_comuni.carico_massimo,
+            "obiettivo": metro_comuni.obiettivo,
+            "soglia_carico": finita(comuni.soglia_carico),
+            "colti_carico": comuni.colti_carico,
+            "carico_effettivo": comuni.carico_effettivo,
+            "mancati": len(comuni.mancati),
+        }
+    a_parita: dict[str, Any] | None = None
+    if a_carico is not None:
+        soglia, effettivo, colte = a_carico
+        a_parita = {"soglia": finita(soglia), "carico_effettivo": effettivo, "colte": colte}
+    return {
+        "aoi": aoi_id,
+        "inizio": start.isoformat(),
+        "fine": end.isoformat(),
+        "motore": motore,
+        "configurazione": configurazione,
+        "celle": cells_scored,
+        "per_cella": {
+            "eventi": truth_events,
+            "celle_ore_in_allerta": alerts_total,
+            "colti": hits,
+            "falsi_allarmi": false_alarms,
+            "mancati": misses,
+            "hit_rate": hit_rate,
+            "far": far,
+            "anticipo_medio_ore": mean_lead,
+            "quota_celle_in_allerta": quota_allertate,
+            "a_parita_di_carico": a_parita,
+        },
+        "per_comune": per_comune,
+    }
 
 
 def _righe_comuni(c: PerComune, metro: MetricaComuni) -> list[str]:
@@ -1425,11 +1537,35 @@ async def run() -> int:
     cache_env = os.getenv("LIMEN_BACKTEST_SHAKEMAP_CACHE", "").strip()
     cache_shakemap = Path(cache_env) if cache_env else None
     pioggia = os.getenv("LIMEN_BACKTEST_PIOGGIA", "modello").strip() or "modello"
-    if pioggia not in ("modello", "radar", "merging", "pluviometri") or (
+    if pioggia not in ("modello", "radar", "merging", "pluviometri", "emessa") or (
         pioggia != "modello" and modo == "neutro"
     ):
         log.error("backtest.bad_pioggia", value=pioggia, antecedent=modo)
         return 1
+    anticipo = 0
+    modello_emesso = ""
+    if pioggia == "emessa":
+        from limen.cli.pioggia_emessa import (
+            VARIABILE_PER_ANTICIPO,
+            PioggiaEmessaError,
+            controlla_finestra,
+        )
+
+        anticipo_env = os.getenv("LIMEN_BACKTEST_ANTICIPO", "24").strip() or "24"
+        if not anticipo_env.isdigit() or int(anticipo_env) not in VARIABILE_PER_ANTICIPO:
+            log.error(
+                "backtest.bad_anticipo", value=anticipo_env, ammessi=list(VARIABILE_PER_ANTICIPO)
+            )
+            return 1
+        anticipo = int(anticipo_env)
+        modello_emesso = (
+            os.getenv("LIMEN_BACKTEST_MODELLO_EMESSO", "ecmwf_ifs025").strip() or "ecmwf_ifs025"
+        )
+        try:
+            controlla_finestra(start)
+        except PioggiaEmessaError as exc:
+            log.error("backtest.pioggia_emessa_finestra", error=str(exc))
+            return 1
     archivio: SriArchive | MergingArchive | None = None
     if pioggia == "radar":
         from limen.integrations.dpc.sri_archive import SriArchive
@@ -1480,7 +1616,8 @@ async def run() -> int:
     giorni_api = load_regional_thresholds().api.horizon_days
     configurazione = (
         f"verità {descrivi_verita(precisioni, sorgenti, precisioni_data, tolleranza_ore)}; "
-        f"pioggia {pioggia}; antecedenti {modo} "
+        f"pioggia {pioggia}{f' {modello_emesso} a +{anticipo} h' if anticipo else ''}; "
+        f"antecedenti {modo} "
         f"(riferimento {api_rif}); "
         f"sismica {'ShakeMap INGV' if sismica == 'shakemap' else 'spenta'}"
     )
@@ -1638,6 +1775,35 @@ async def run() -> int:
                             log.error("backtest.pluviometri_assenti", aoi_id=aoi_id)
                             return 1
                         grezzo = pioggia_dal_radar(grezzo, misurata)
+                    osservato = grezzo
+                    if pioggia == "emessa":
+                        from limen.cli.pioggia_emessa import (
+                            PioggiaEmessaError,
+                            nodi_ifs,
+                            pioggia_per_ora,
+                            serie_emesse,
+                        )
+                        from limen.integrations.dpc.merging_archive import pioggia_dal_radar
+
+                        ifs, indice = nodi_ifs(nodes)
+                        dal = start - timedelta(hours=24)
+                        try:
+                            risposta = await serie_emesse(
+                                ifs,
+                                dal,
+                                end,
+                                modello=modello_emesso,
+                                cartella=radice_dati() / "archivio" / "openmeteo-emessa",
+                            )
+                            emessa = pioggia_per_ora(
+                                risposta, indice, anticipo=anticipo, inizio=dal, fine=end
+                            )
+                        except PioggiaEmessaError as exc:
+                            log.error(
+                                "backtest.pioggia_emessa_mancante", aoi_id=aoi_id, error=str(exc)
+                            )
+                            return 1
+                        grezzo = pioggia_dal_radar(grezzo, emessa)
                     node_rainfall = [
                         [
                             RainfallSample(
@@ -1648,7 +1814,9 @@ async def run() -> int:
                         for serie in grezzo
                     ]
                     if modo == "nodo":
-                        antecedenti = [Antecedenti.da_serie(serie) for serie in grezzo]
+                        # Gli antecedenti, in esercizio, sono osservati: con la
+                        # pioggia emessa restano della rianalisi.
+                        antecedenti = [Antecedenti.da_serie(serie) for serie in osservato]
                     else:
                         antecedenti = [await _antecedenti_regione(aoi_id, bbox, start, end)]
                 if not rain_was_measured(node_rainfall):
