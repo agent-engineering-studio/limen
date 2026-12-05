@@ -1,0 +1,113 @@
+"""Le segnalazioni degli eventi veri, collocate nel loro comune (#825). Sola lettura.
+
+Ogni fonte ha la sua tabella e la sua geometria: un punto per le frane, un
+poligono per le aree allagate (EMS) e bruciate (catasti), un elenco di comuni
+per la cronaca. Qui diventano tutte una riga per comune, con il codice ISTAT
+e la regione presi dalla geometria del comune, mai dal nome scritto nella
+fonte (che oggi è in 28 grafie, «Lombardy» e «Lombardia» comprese).
+
+Le frane della cronaca stanno sia in ``verifiche_eventi`` sia in
+``landslide_events`` (``source = 'stampa'``): si leggono solo dalla seconda.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from limen.core.catalogo_verita import Segnalazione
+from limen.core.models.hazard import HazardType
+from limen.data.db import acquire
+
+_SQL = """
+WITH frane AS (
+    SELECT 'landslide' AS hazard, l.source AS fonte, l.id AS chiave, l.event_time AS quando,
+           c.istat_code, c.aoi_id, l.temporal_accuracy AS p_ora,
+           l.geographic_accuracy AS p_luogo
+    FROM landslide_events l
+    JOIN LATERAL (
+        SELECT istat_code, aoi_id FROM comuni c
+        WHERE ST_Intersects(c.geom, l.geom) ORDER BY istat_code LIMIT 1
+    ) c ON true
+),
+allagamenti AS (
+    SELECT 'flood' AS hazard, 'ems' AS fonte,
+           coalesce(f.activation_code, f.id) || ':' || c.istat_code AS chiave,
+           min(f.event_time) AS quando, c.istat_code, c.aoi_id,
+           'T3' AS p_ora, 'P1' AS p_luogo
+    FROM flood_events f
+    JOIN LATERAL (
+        SELECT istat_code, aoi_id FROM comuni c
+        WHERE ST_Intersects(c.geom, ST_PointOnSurface(f.geom)) ORDER BY istat_code LIMIT 1
+    ) c ON true
+    GROUP BY coalesce(f.activation_code, f.id), c.istat_code, c.aoi_id
+),
+incendi AS (
+    SELECT 'wildfire' AS hazard, 'catasti' AS fonte, i.id AS chiave,
+           (i.fire_date::timestamp + interval '12 hours') AT TIME ZONE 'UTC' AS quando,
+           c.istat_code, c.aoi_id, 'T3' AS p_ora, 'P1' AS p_luogo
+    FROM catasti_incendi i
+    JOIN LATERAL (
+        SELECT istat_code, aoi_id FROM comuni c
+        WHERE ST_Intersects(c.geom, ST_PointOnSurface(i.geom)) ORDER BY istat_code LIMIT 1
+    ) c ON true
+),
+cronaca AS (
+    SELECT v.hazard_type::text AS hazard, 'cronaca' AS fonte,
+           v.slug || ':' || c.istat_code AS chiave,
+           v.evento_at AS quando, c.istat_code, c.aoi_id,
+           v.precisione_ora AS p_ora, v.precisione_luogo AS p_luogo
+    FROM verifiche_eventi v
+    CROSS JOIN LATERAL unnest(v.comuni) AS u(istat)
+    JOIN comuni c ON c.istat_code = u.istat
+    WHERE v.hazard_type <> 'landslide'
+)
+SELECT * FROM frane
+UNION ALL SELECT * FROM allagamenti
+UNION ALL SELECT * FROM incendi
+UNION ALL SELECT * FROM cronaca
+"""
+
+_SQL_FUORI = """
+SELECT 'landslide:' || source AS fonte, count(*) AS righe FROM landslide_events l
+WHERE NOT EXISTS (SELECT 1 FROM comuni c WHERE ST_Intersects(c.geom, l.geom))
+GROUP BY source
+UNION ALL
+SELECT 'flood:ems', count(*) FROM flood_events f
+WHERE NOT EXISTS (SELECT 1 FROM comuni c WHERE ST_Intersects(c.geom, ST_PointOnSurface(f.geom)))
+UNION ALL
+SELECT 'wildfire:catasti', count(*) FROM catasti_incendi i
+WHERE NOT EXISTS (SELECT 1 FROM comuni c WHERE ST_Intersects(c.geom, ST_PointOnSurface(i.geom)))
+"""
+
+
+@dataclass(frozen=True, slots=True)
+class Lettura:
+    segnalazioni: list[Segnalazione]
+    #: Righe di ogni fonte che non cadono in nessun comune (mare, estero).
+    fuori_dai_comuni: dict[str, int]
+
+
+async def leggi() -> Lettura:
+    """Tutte le segnalazioni, in una transazione di sola lettura."""
+    async with acquire() as conn, conn.transaction(readonly=True):
+        righe = await conn.fetch(_SQL)
+        fuori = await conn.fetch(_SQL_FUORI)
+    return Lettura(
+        segnalazioni=[
+            Segnalazione(
+                hazard=HazardType(r["hazard"]),
+                fonte=r["fonte"],
+                chiave=r["chiave"],
+                quando=r["quando"],
+                istat=r["istat_code"],
+                regione=r["aoi_id"],
+                precisione_ora=r["p_ora"],
+                precisione_luogo=r["p_luogo"],
+            )
+            for r in righe
+        ],
+        fuori_dai_comuni={r["fonte"]: r["righe"] for r in fuori if r["righe"]},
+    )
+
+
+__all__ = ["Lettura", "leggi"]
