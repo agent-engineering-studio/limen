@@ -21,6 +21,19 @@ Fra previsioni veramente probabilistiche vicine a 0,7, ci si aspetta una frequen
 
 I metodi conformali possono produrre insiemi predittivi o intervalli con copertura marginale sotto ipotesi appropriate, tipicamente scambiabilità dei dati di calibrazione e test. In presenza di dipendenze spaziali, deriva e cambiamento di distribuzione la garanzia standard non è automatica. È una linea sperimentale, da misurare per gruppi e orizzonti, non un'etichetta di affidabilità garantita.
 
+## Incertezza dell'ora dell'evento
+
+Un evento noto soltanto al giorno è censurato in un intervallo:
+si conosce il giorno ma non il momento esatto. Le convenzioni
+end-of-day di IdroGEO e dei perimetri incendio sono utili in alcune
+analisi retrospettive, ma il preavviso rispetto a quell'estremo è
+un limite superiore. Per esempio, un forecast delle 18:00 seguito
+da un evento registrato soltanto per la stessa data non dimostra
+sei ore di preavviso: l'evento potrebbe essere accaduto alle 10:00.
+La [limen-core#63](https://github.com/agent-engineering-studio/limen-core/issues/63)
+propone di distinguere anticipazione garantita, possibile e indeterminata,
+con sensibilità ai confini dell'intervallo e all'ora locale.
+
 ## Dati mancanti e comportamento operativo
 
 Distinguere assente, non applicabile, fuori copertura, scaduto, errore della fonte e zero misurato. Il fallback può consentire il calcolo ma deve conservare il motivo e la provenienza. Un campo di completezza non è la probabilità che la previsione sia corretta. Un'interfaccia deve dichiarare quando una misura non è disponibile e non colorare artificialmente la fiducia.
