@@ -7,7 +7,7 @@
 
 [project]
 site_name = "Limen, spiegato per gradi"
-site_description = "Il libro di Limen: frane, alluvioni e incendi in Italia, dalle librerie al cuore del sistema"
+site_description = "Scienza, architettura e intelligenza artificiale per la protezione del territorio"
 site_author = "Limen"
 site_url = "https://limen-docs.agentengineering.it/"
 repo_url = "https://github.com/agent-engineering-studio/limen"
@@ -20,17 +20,39 @@ copyright = "Testo e codice di Limen: EUPL-1.2. Le fonti dei dati hanno ciascuna
 # Un capitolo nuovo = una riga qui, nell'ordine dell'indice di index.md.
 nav = [
   { "Introduzione e indice" = "index.md" },
-  { "1. Il problema e cosa fa Limen" = "01-il-problema.md" },
-  { "2. I mattoni: le librerie" = "02-le-librerie.md" },
-  { "3. I dati" = "03-i-dati.md" },
-  { "4. Dal dato al punteggio" = "04-i-motori.md" },
-  { "5. Misurare prima di cambiare" = "05-misurare.md" },
-  { "6. Machine learning e AI" = "06-ml-e-ai.md" },
-  { "7. Come gira" = "07-come-gira.md" },
-  { "8. Trasparenza, licenze, costi" = "08-trasparenza.md" },
-  { "9. Cosa manca" = "09-cosa-manca.md" },
-  { "10. Partecipare" = "10-partecipare.md" },
-  { "11. Limen 90: architettura evolutiva" = "11-architettura-evolutiva.md" },
+  { "I. Comprendere il territorio" = [
+    { "1. Il problema e cosa fa Limen" = "01-il-problema.md" },
+    { "12. La scienza dei fenomeni naturali" = "12-scienza-fenomeni.md" },
+  ] },
+  { "II. Osservare il territorio" = [
+    { "2. I mattoni: le librerie" = "02-le-librerie.md" },
+    { "3. I dati" = "03-i-dati.md" },
+    { "14. Meteorologia e previsione probabilistica" = "14-meteorologia.md" },
+    { "15. GeoIntelligence e osservazione della Terra" = "15-geointelligence.md" },
+  ] },
+  { "III. Modellare e prevedere" = [
+    { "4. Dal dato al punteggio" = "04-i-motori.md" },
+    { "13. La matematica di Limen" = "13-matematica.md" },
+    { "21. Laboratorio didattico" = "21-laboratorio-didattico.md" },
+  ] },
+  { "IV. Misurare e imparare" = [
+    { "5. Misurare prima di cambiare" = "05-misurare.md" },
+    { "6. Machine learning e AI" = "06-ml-e-ai.md" },
+    { "9. Cosa manca" = "09-cosa-manca.md" },
+    { "11. Limen 90: architettura evolutiva" = "11-architettura-evolutiva.md" },
+    { "16. Incertezza e affidabilità scientifica" = "16-incertezza.md" },
+    { "17. AI e memoria del territorio" = "17-ai-memoria.md" },
+    { "18. Anatomia degli eventi e delle prove reali" = "18-atlante-eventi.md" },
+  ] },
+  { "V. Costruire la piattaforma" = [
+    { "7. Come gira" = "07-come-gira.md" },
+    { "8. Trasparenza, licenze, costi" = "08-trasparenza.md" },
+    { "19. Architettura agentica e OpenDecision" = "19-architettura-agentica.md" },
+  ] },
+  { "VI. Proteggere il territorio" = [
+    { "10. Partecipare" = "10-partecipare.md" },
+    { "20. Limen per i Comuni e la Protezione civile" = "20-comuni.md" },
+  ] },
   { "Appendici" = [
     { "A. Glossario" = "appendice-a-glossario.md" },
     { "B. Bibliografia" = "appendice-b-bibliografia.md" },
