@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from limen.agents.workflows.forecast_history import run_forecast_history
 from limen.api.dependencies import AppDependencies
+from limen.api.jobs._tracking import tracked
+from limen.api.jobs.ids import JOB_FORECAST_HISTORY
 from limen.core.logging import get_logger
 from limen.integrations.copernicus import glofas_previsione
 
@@ -32,13 +34,20 @@ async def run_forecast_history_job(deps: AppDependencies) -> int:
 
     Prima dei pericoli, la previsione GloFAS dall'EWDS (se c'è la chiave):
     l'alluvione di questo giro la legge già dalla tabella. Il passo non alza.
+
+    Ogni pericolo ha la sua riga in `job_runs` (`scope` = pericolo): la riga
+    della corsa resta `ok` anche se un pericolo fallisce, e il carico di
+    `carico.sql` deve sapere quali pericoli hanno girato davvero (#345).
     """
     esito = await glofas_previsione.aggiorna(deps.settings)
     log.info("job.forecast_history.glofas", **esito)
     totale = 0
     for hazard in deps.settings.hazards.enabled:
         try:
-            totale += await run_forecast_history(settings=deps.settings, hazard=hazard)
+            async with tracked(JOB_FORECAST_HISTORY, scope=hazard.value) as metrics:
+                celle = await run_forecast_history(settings=deps.settings, hazard=hazard)
+                metrics["total"] = celle
+            totale += celle
         except Exception as exc:
             # Scheduler job must never crash the loop — log and move on.
             log.warning(

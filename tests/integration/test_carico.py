@@ -18,7 +18,7 @@ async def test_il_carico_conta_i_comuni_giorno_sopra_soglia_sui_giorni_valutati(
     reset_db: None, pg_pool: object
 ) -> None:
     async with acquire() as conn:
-        oggi = await conn.fetchval("SELECT (now() AT TIME ZONE 'UTC')::date")
+        oggi = await conn.fetchval("SELECT (now() AT TIME ZONE 'Europe/Rome')::date")
         ieri, l_altro_ieri = oggi - timedelta(days=1), oggi - timedelta(days=2)
         corsa = datetime.combine(l_altro_ieri, datetime.min.time(), UTC) + timedelta(hours=12)
         await conn.execute(
@@ -136,5 +136,66 @@ async def test_il_carico_conta_i_comuni_giorno_sopra_soglia_sui_giorni_valutati(
         assert da_oggi[HazardType.LANDSLIDE].quota_24h is None
     finally:
         # `job_runs` non è fra le tabelle di `reset_db`.
+        async with acquire() as conn:
+            await conn.execute("DELETE FROM job_runs WHERE host = 'test'")
+
+
+async def test_il_carico_conta_solo_i_pericoli_riusciti_nel_giorno_di_roma(
+    reset_db: None, pg_pool: object
+) -> None:
+    """La corsa resta `ok` anche se un pericolo fallisce: contava i giorni del
+    pericolo fallito come valutati e calmi. E il giorno è quello civile
+    italiano, come nel backtest per comune (#345)."""
+    async with acquire() as conn:
+        oggi = await conn.fetchval("SELECT (now() AT TIME ZONE 'Europe/Rome')::date")
+        await conn.execute(
+            "INSERT INTO aoi (id, name, kind, geom) VALUES ('it-prova', 'p', 'region',"
+            " ST_Multi(ST_MakeEnvelope(15, 41, 15.1, 41.1, 4326)))"
+        )
+        await conn.execute(
+            "INSERT INTO comuni (istat_code, name, aoi_id, geom) VALUES ('099001', 'c',"
+            " 'it-prova', ST_Multi(ST_MakeEnvelope(15, 41, 15.1, 41.1, 4326)))"
+        )
+        await conn.execute(
+            "INSERT INTO grid_cells (id, aoi_id, row_idx, col_idx, geom, area_km2) VALUES"
+            " ('c-099001', 'it-prova', 0, 0, ST_MakeEnvelope(15, 41, 15.01, 41.01, 4326), 1)"
+        )
+        await conn.execute(
+            "INSERT INTO cell_comune (cell_id, istat_code) VALUES ('c-099001', '099001')"
+        )
+
+    # Le 23:30 UTC sono già il giorno dopo a Roma: +24 h e +48 h puntano a
+    # ieri e oggi italiani (in UTC sarebbero stati l'altro ieri e ieri, più
+    # oggi a +72 h), e +72 h è domani, fuori.
+    corsa = datetime.combine(oggi - timedelta(days=3), datetime.min.time(), UTC) + timedelta(
+        hours=23, minutes=30
+    )
+    righe = [
+        (None, "ok", corsa, corsa + timedelta(hours=2)),
+        ("landslide", "ok", corsa + timedelta(minutes=5), corsa + timedelta(minutes=50)),
+        ("flood", "error", corsa + timedelta(minutes=51), corsa + timedelta(minutes=52)),
+    ]
+
+    try:
+        async with acquire() as conn:
+            await conn.executemany(
+                "INSERT INTO job_runs (job_id, scope, host, status, started_at, finished_at)"
+                " VALUES ($1, $2, 'test', $3, $4, $5)",
+                [(JOB_FORECAST_HISTORY, *r) for r in righe],
+            )
+        carico = await carico_repo.misura(dal=None, al=None)
+
+        frana = carico[HazardType.LANDSLIDE]
+        assert (frana.dal_giorno, frana.al_giorno, frana.giorni) == (
+            oggi - timedelta(days=1),
+            oggi,
+            2,
+        )
+        assert (frana.giorni_24h, frana.comuni_giorno_sopra) == (1, 0)
+        # L'alluvione è fallita e l'incendio non ha girato: nessun giorno
+        # valutato, quindi nessun carico — non un carico zero.
+        assert HazardType.FLOOD not in carico
+        assert HazardType.WILDFIRE not in carico
+    finally:
         async with acquire() as conn:
             await conn.execute("DELETE FROM job_runs WHERE host = 'test'")

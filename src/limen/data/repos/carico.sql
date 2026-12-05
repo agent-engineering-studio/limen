@@ -10,8 +10,10 @@
 -- Stessa definizione dell'evento colto (`anticipo.sql`): una corsa
 -- previsionale che punta a quel giorno, su una cella del comune. Lo storico
 -- tiene le righe previsionali solo da Moderato in su, quindi contarle è
--- contare i comuni-giorno sopra soglia. Il giorno è quello UTC del
--- momento-obiettivo, come le partizioni. Il carico è lordo: lo sfondo di un
+-- contare i comuni-giorno sopra soglia. Il giorno è quello civile italiano
+-- del momento-obiettivo, come nel backtest per comune e in
+-- `classi_previste.sql`: in UTC un obiettivo fra mezzanotte e l'una (le due
+-- d'estate) cadeva nel giorno prima. Il carico è lordo: lo sfondo di un
 -- comune che sta in Moderato tutti i giorni conta, perché è quello che la
 -- mappa mostra.
 --
@@ -41,7 +43,7 @@ righe AS (
            ra.measured IS NOT FALSE AS misurata,
            ((ra.computed_at
              + make_interval(hours => ltrim(rtrim(ra.horizon, 'h'), '+')::int))
-            AT TIME ZONE 'UTC')::date AS giorno
+            AT TIME ZONE 'Europe/Rome')::date AS giorno
     FROM risk_assessments ra
     JOIN cell_comune_tutte cc ON cc.cell_id = ra.cell_id
     CROSS JOIN finestra f
@@ -60,37 +62,48 @@ ciechi_24h AS (
     SELECT hazard, giorno FROM righe WHERE a_24h
     GROUP BY hazard, giorno HAVING NOT bool_or(misurata)
 ),
--- I giorni-obiettivo che una corsa riuscita ha davvero guardato: senza, un
--- giorno in cui la previsione non ha girato conterebbe come un giorno calmo
--- e abbasserebbe il carico. Gli orizzonti sono quelli di
--- `limen-forecast-history` (+24/+48/+72 h). La riga di `job_runs` è una per
--- corsa, non per pericolo: un pericolo fallito dentro una corsa riuscita qui
--- non si vede, e i suoi giorni contano come valutati.
-giorni_job AS (
-    SELECT DISTINCT
-           h = 24 AS a_24h,
-           ((jr.started_at + make_interval(hours => h)) AT TIME ZONE 'UTC')::date AS giorno
+-- Le corse riuscite, pericolo per pericolo. Il job scrive una riga per
+-- pericolo (`scope` = pericolo) dentro la riga della corsa (`scope` NULL),
+-- che resta `ok` anche quando un pericolo fallisce: contare quella faceva
+-- passare i giorni del pericolo fallito per valutati e calmi, e abbassava il
+-- carico. La riga della corsa vale per tutti i pericoli solo se non ha righe
+-- per pericolo, cioè per lo storico scritto prima di queste.
+corse AS (
+    SELECT h.hazard, jr.started_at
     FROM job_runs jr
-    CROSS JOIN unnest(ARRAY[24, 48, 72]) AS h
     CROSS JOIN finestra f
+    JOIN hazards h ON h.enabled AND (jr.scope IS NULL OR jr.scope = h.hazard::text)
     WHERE jr.job_id = $3::text
       AND jr.status = 'ok'
       AND jr.started_at <= f.al
       AND (f.dal IS NULL OR jr.started_at >= f.dal - interval '80 hours')
+      AND (jr.scope IS NOT NULL OR NOT EXISTS (
+            SELECT 1 FROM job_runs p
+            WHERE p.job_id = jr.job_id
+              AND p.scope IS NOT NULL
+              AND p.started_at BETWEEN jr.started_at AND coalesce(jr.finished_at, f.al)))
+),
+-- I giorni-obiettivo che una corsa riuscita ha davvero guardato: senza, un
+-- giorno in cui la previsione non ha girato conterebbe come un giorno calmo
+-- e abbasserebbe il carico. Gli orizzonti sono quelli di
+-- `limen-forecast-history` (+24/+48/+72 h).
+giorni_job AS (
+    SELECT DISTINCT
+           c.hazard,
+           h = 24 AS a_24h,
+           ((c.started_at + make_interval(hours => h)) AT TIME ZONE 'Europe/Rome')::date AS giorno
+    FROM corse c
+    CROSS JOIN unnest(ARRAY[24, 48, 72]) AS h
 ),
 giorni AS (
-    (SELECT h.hazard, g.giorno
-     FROM hazards h CROSS JOIN giorni_job g
-     WHERE h.enabled
+    (SELECT hazard, giorno FROM giorni_job
      UNION
      SELECT hazard, giorno FROM sopra)
     EXCEPT
     SELECT hazard, giorno FROM ciechi
 ),
 giorni_24h AS (
-    (SELECT h.hazard, g.giorno
-     FROM hazards h CROSS JOIN giorni_job g
-     WHERE h.enabled AND g.a_24h
+    (SELECT hazard, giorno FROM giorni_job WHERE a_24h
      UNION
      SELECT hazard, giorno FROM sopra WHERE a_24h)
     EXCEPT
@@ -101,14 +114,14 @@ giorni_24h AS (
 nella_finestra AS (
     SELECT g.hazard, g.giorno
     FROM giorni g CROSS JOIN finestra f
-    WHERE g.giorno <= (f.al AT TIME ZONE 'UTC')::date
-      AND (f.dal IS NULL OR g.giorno >= (f.dal AT TIME ZONE 'UTC')::date)
+    WHERE g.giorno <= (f.al AT TIME ZONE 'Europe/Rome')::date
+      AND (f.dal IS NULL OR g.giorno >= (f.dal AT TIME ZONE 'Europe/Rome')::date)
 ),
 nella_finestra_24h AS (
     SELECT g.hazard, g.giorno
     FROM giorni_24h g CROSS JOIN finestra f
-    WHERE g.giorno <= (f.al AT TIME ZONE 'UTC')::date
-      AND (f.dal IS NULL OR g.giorno >= (f.dal AT TIME ZONE 'UTC')::date)
+    WHERE g.giorno <= (f.al AT TIME ZONE 'Europe/Rome')::date
+      AND (f.dal IS NULL OR g.giorno >= (f.dal AT TIME ZONE 'Europe/Rome')::date)
 )
 SELECT n.hazard::text AS hazard,
        count(*)::int AS giorni,

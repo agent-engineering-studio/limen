@@ -9,6 +9,8 @@ adesso, e l'assenza di una riga previsionale non è un comune ignoto.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
@@ -170,8 +172,21 @@ async def test_la_previsione_notturna_gira_per_ogni_pericolo(
         visti.append("glofas")
         return {"status": "skipped"}
 
+    righe: list[tuple[str, str | None, str]] = []
+
+    @asynccontextmanager
+    async def _tracked(job_id: str, *, scope: str | None = None) -> AsyncIterator[dict[str, Any]]:
+        metrics: dict[str, Any] = {}
+        try:
+            yield metrics
+        except Exception:
+            righe.append((job_id, scope, "error"))
+            raise
+        righe.append((job_id, scope, "ok"))
+
     monkeypatch.setattr(job, "run_forecast_history", _corsa)
     monkeypatch.setattr(job.glofas_previsione, "aggiorna", _glofas)
+    monkeypatch.setattr(job, "tracked", _tracked)
     deps = SimpleNamespace(
         settings=SimpleNamespace(
             hazards=SimpleNamespace(
@@ -185,6 +200,13 @@ async def test_la_previsione_notturna_gira_per_ogni_pericolo(
     # La previsione GloFAS prima: l'alluvione di questo giro la legge già.
     assert visti == ["glofas", HazardType.LANDSLIDE, HazardType.FLOOD, HazardType.WILDFIRE]
     assert totale == 20
+    # Una riga per pericolo: il carico (#345) non deve contare l'alluvione
+    # fallita come valutata solo perché la corsa nel suo insieme è riuscita.
+    assert righe == [
+        (job.JOB_FORECAST_HISTORY, "landslide", "ok"),
+        (job.JOB_FORECAST_HISTORY, "flood", "error"),
+        (job.JOB_FORECAST_HISTORY, "wildfire", "ok"),
+    ]
 
 
 @pytest.mark.asyncio

@@ -161,11 +161,19 @@ SELECT json_build_object(
     -- Le corse previsionali vuote dicono «sotto Moderato» solo se una corsa
     -- riuscita puntava davvero all'evento: con il worker fermo dal 13 al
     -- 19/11/2026 cinque eventi risultavano mancati senza che nessuna
-    -- previsione li avesse guardati. Gli orizzonti sono quelli di `carico.sql`.
+    -- previsione li avesse guardati. Gli orizzonti sono quelli di `carico.sql`,
+    -- e la corsa conta per questo pericolo solo se il pericolo è riuscito:
+    -- la stessa regola di `carico.sql` sulle righe con `scope` (#345).
     'previsione_valutata', EXISTS (
         SELECT 1 FROM job_runs jr, ev, unnest(ARRAY[24, 48, 72]) AS h
         WHERE jr.job_id = $6::text
           AND jr.status = 'ok'
+          AND (jr.scope = $2::text OR (jr.scope IS NULL AND NOT EXISTS (
+                SELECT 1 FROM job_runs p
+                WHERE p.job_id = jr.job_id
+                  AND p.scope IS NOT NULL
+                  AND p.started_at BETWEEN jr.started_at
+                                       AND coalesce(jr.finished_at, ev.t))))
           AND jr.started_at BETWEEN ev.t - interval '80 hours' - ev.tol AND ev.t
           AND jr.started_at + make_interval(hours => h)
               BETWEEN ev.t - ev.tol AND ev.t + ev.tol)
