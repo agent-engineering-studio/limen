@@ -235,6 +235,10 @@ uv run limen misura --pericolo wildfire --feature slope_deg --stima 2021-2023 --
 uv run limen misura-coltivi      # crop_burning_share recomputed up to the estimation end vs EFFIS after (#714)
 uv run limen importa-eventi F --ente N --licenza L  # an authority's dated events (CSV/GeoJSON) → verifiche_eventi (#509)
 uv run limen archivia-report R.md  # a measurement report + its provenance (commit, model_version, env) → docs/misure (#481)
+uv run limen lab aggiungi "nome" --aoi it-liguria -p LIMEN_BACKTEST_START=… -p LIMEN_BACKTEST_END=…
+                                # queue a backtest for the limen-lab container (#834); `lab lista`,
+                                # `lab annulla ID`, `lab decidi ID GO|NO-GO --nota …` (the human decision);
+                                # progress and results on #/laboratorio
 uv run limen anticipo 077014 wildfire 2026-10-10T15:00+02:00   # how early Limen saw an event (JSON)
 
 make data-status            # the same report

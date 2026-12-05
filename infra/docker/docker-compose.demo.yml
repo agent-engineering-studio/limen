@@ -462,6 +462,54 @@ services:
       retries: 3
       start_period: 60s
 
+  lab:
+    logging: *log
+    # Il laboratorio degli esperimenti (#834): esegue la coda di `esperimenti`
+    # una corsa alla volta, ognuna un `limen backtest` in un processo figlio, e
+    # la pagina #/laboratorio la mostra mentre avanza. Un container a parte e
+    # non un job del worker: un backtest regionale pesa gigabyte, e se finisce
+    # la memoria deve morire lui, non previsioni e allerte.
+    #
+    # Misura e basta: non scrive punteggi, non promuove modelli. La decisione
+    # GO/NO-GO è `limen lab decidi`, di una persona.
+    image: ${LIMEN_IMAGE_PREFIX:-limen/}api:${LIMEN_IMAGE_TAG:-0.1}
+    container_name: limen-lab
+    restart: unless-stopped
+    command: ["limen", "lab", "esegui"]
+    depends_on:
+      # Le migrazioni le applica l'API: il laboratorio le attende.
+      api:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *api-env
+      SCHEDULER__ENABLED: "false"
+      DB__COMMAND_TIMEOUT_SECONDS: ${LIMEN_WORKER_DB_TIMEOUT_SECONDS:-120}
+      LAB__CARTELLA: /var/lib/limen/reports/lab
+      LAB__DURATA_MASSIMA_ORE: ${LAB__DURATA_MASSIMA_ORE:-24}
+      DATA_ROOT: ${DATA_ROOT:-${LIMEN_DATA_ROOT:-/var/lib/limen/dati}}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Gli stessi dati del worker: i cataloghi della verità (FraneItalia,
+      # e-ITALICA), la radice dei dati con la cache della pioggia emessa, e i
+      # report, dove ogni corsa ha la sua cartella.
+      - ${LIMEN_DATASETS_DIR:-${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/datasets}:/var/lib/limen/datasets
+      - ${LIMEN_REPORTS_HOST_DIR:-${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/reports}:/var/lib/limen/reports
+      - ${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}:${DATA_ROOT:-${LIMEN_DATA_ROOT:-/var/lib/limen/dati}}
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          # Liguria (5.900 celle) pesa ~0,9 GB; Lombardia e Piemonte, quattro
+          # volte le celle, stanno sotto. Sul server dedicato si alza.
+          memory: ${LIMEN_LAB_MEMORIA:-4g}
+    # L'immagine porta l'healthcheck dell'API (/ready su :8080), che qui non
+    # ascolta: lo stato vero di ogni corsa è nella tabella `esperimenti`.
+    healthcheck:
+      disable: true
+
   mcp:
     logging: *log
     # limen-ops MCP server for agent gateways (OpenClaw & co.). Same image

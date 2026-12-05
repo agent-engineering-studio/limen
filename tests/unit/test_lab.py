@@ -1,0 +1,297 @@
+"""Il laboratorio degli esperimenti (#834): parametri, avanzamento, esito di una corsa."""
+
+from __future__ import annotations
+
+import json
+import math
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from limen.cli import backtest, lab
+from limen.config.settings import LabSettings
+from limen.data.repos import esperimenti_repo as repo
+
+
+def test_solo_variabili_del_backtest_e_una_regione() -> None:
+    ok = {"LIMEN_BACKTEST_AOI": "it-liguria", "LIMEN_BACKTEST_PIOGGIA": "emessa"}
+    assert lab.valida_parametri(ok) == ok
+    with pytest.raises(lab.ParametriNonValidiError, match="DB__DSN"):
+        lab.valida_parametri({**ok, "DB__DSN": "postgresql://altrove"})
+    with pytest.raises(lab.ParametriNonValidiError, match="una sola regione"):
+        lab.valida_parametri({"LIMEN_BACKTEST_AOI": "it-liguria,it-piemonte"})
+    with pytest.raises(lab.ParametriNonValidiError, match="una sola regione"):
+        lab.valida_parametri({"LIMEN_BACKTEST_PIOGGIA": "emessa"})
+
+
+def test_lo_sfidante_non_passa_perche_promuove() -> None:
+    """Quel backtest scrive il tag ``promoted``: la promozione è umana."""
+    with pytest.raises(lab.ParametriNonValidiError, match="SFIDANTE"):
+        lab.valida_parametri({"LIMEN_BACKTEST_AOI": "it-liguria", "LIMEN_BACKTEST_SFIDANTE": "3"})
+
+
+def test_i_parametri_dalla_riga_di_comando() -> None:
+    assert lab.leggi_parametri(["LIMEN_BACKTEST_ANTICIPO=48", "LIMEN_BACKTEST_X = a=b"]) == {
+        "LIMEN_BACKTEST_ANTICIPO": "48",
+        "LIMEN_BACKTEST_X": "a=b",
+    }
+    with pytest.raises(lab.ParametriNonValidiError):
+        lab.leggi_parametri(["LIMEN_BACKTEST_ANTICIPO"])
+
+
+def test_l_avanzamento_viene_dalle_righe_json_del_backtest() -> None:
+    riga = json.dumps(
+        {"event": "backtest.avanzamento", "aoi_id": "it-liguria", "ore_fatte": 48, "ore_totali": 96}
+    )
+    assert lab.avanzamento_da_riga(riga) == {
+        "fase": "replay",
+        "aoi": "it-liguria",
+        "ore_fatte": 48,
+        "ore_totali": 96,
+    }
+    assert lab.avanzamento_da_riga(json.dumps({"event": "backtest.aoi.loaded"})) == {
+        "fase": "backtest.aoi.loaded"
+    }
+    assert lab.avanzamento_da_riga(json.dumps({"event": "db.pool.init"})) is None
+    assert lab.avanzamento_da_riga("Traceback (most recent call last):") is None
+
+
+def test_l_ambiente_del_figlio_porta_i_log_json_e_la_cartella(tmp_path: Path) -> None:
+    env = lab.ambiente({"PATH": "/bin"}, {"LIMEN_BACKTEST_AOI": "it-liguria"}, tmp_path)
+    assert env == {
+        "PATH": "/bin",
+        "LIMEN_BACKTEST_AOI": "it-liguria",
+        "LOG_JSON": "true",
+        "LIMEN_REPORTS_DIR": str(tmp_path),
+    }
+
+
+def _metriche(**kw: Any) -> dict[str, Any]:
+    comuni = backtest.PerComune(
+        eventi=9,
+        colti_classe=5,
+        carico_classe=0.121,
+        soglia_carico=0.34,
+        colti_carico=4,
+        carico_effettivo=0.0958,
+    )
+    metro = backtest.MetricaComuni(finestra_ore=72, carico_massimo=0.1, obiettivo=0.9)
+    base: dict[str, Any] = {
+        "aoi_id": "it-liguria",
+        "start": datetime(2024, 2, 3, tzinfo=UTC),
+        "end": datetime(2024, 12, 31, 23, tzinfo=UTC),
+        "motore": "V1",
+        "configurazione": "pioggia emessa",
+        "cells_scored": 5884,
+        "truth_events": 12,
+        "alerts_total": 100,
+        "hits": 6,
+        "false_alarms": 90,
+        "misses": 6,
+        "hit_rate": 0.5,
+        "far": 0.9,
+        "mean_lead": 30.0,
+        "quota_allertate": 0.1,
+        "a_carico": (0.4, 0.05, 3),
+        "comuni": comuni,
+        "metro_comuni": metro,
+    }
+    return backtest.metriche_report(**{**base, **kw})
+
+
+def test_le_metriche_sono_i_numeri_del_report_strutturati() -> None:
+    m = _metriche()
+    assert m["per_comune"] == {
+        "eventi": 9,
+        "finestra_ore": 72,
+        "colti_classe": 5,
+        "carico_classe": 0.121,
+        "carico_massimo": 0.1,
+        "obiettivo": 0.9,
+        "soglia_carico": 0.34,
+        "colti_carico": 4,
+        "carico_effettivo": 0.0958,
+        "mancati": 0,
+    }
+    assert m["per_cella"]["a_parita_di_carico"] == {
+        "soglia": 0.4,
+        "carico_effettivo": 0.05,
+        "colte": 3,
+    }
+    assert json.loads(json.dumps(m)) == m
+    assert _metriche(comuni=None)["per_comune"] is None
+
+
+def test_il_report_ha_le_sue_metriche_accanto(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(backtest, "REPORTS_DIR", tmp_path)
+    m = _metriche()
+    out = backtest._write_report(
+        aoi_id="it-liguria",
+        start=datetime(2024, 2, 3, tzinfo=UTC),
+        end=datetime(2024, 12, 31, 23, tzinfo=UTC),
+        cells_scored=5884,
+        truth_events=12,
+        alerts_total=100,
+        hits=6,
+        false_alarms=90,
+        misses=6,
+        hit_rate=0.5,
+        far=0.9,
+        mean_lead=30.0,
+        thresholds_hit_min=None,
+        thresholds_far_max=None,
+        thresholds_lead_min=18,
+        quota_allertate=0.1,
+        configurazione="pioggia emessa",
+        a_carico=(0.4, 0.05, 3),
+        comuni=backtest.PerComune(9, 5, 0.121, 0.34, 4, 0.0958),
+        metro_comuni=backtest.MetricaComuni(finestra_ore=72, carico_massimo=0.1, obiettivo=0.9),
+    )
+    metriche, report, prov = lab.risultato(tmp_path)
+    assert metriche["per_comune"] == m["per_comune"]
+    assert report == out.read_text(encoding="utf-8")
+    assert "44.44% (4)" in report
+    assert prov is not None and prov["report"] == out.name
+
+
+def test_senza_report_la_corsa_non_e_finita(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        lab.risultato(tmp_path)
+
+
+class _Registro:
+    def __init__(self) -> None:
+        self.avanzamenti: list[dict[str, Any]] = []
+        self.chiusura: dict[str, Any] = {}
+
+    async def avanza(self, _id: int, a: dict[str, Any]) -> None:
+        self.avanzamenti.append(dict(a))
+
+    async def chiudi(self, _id: int, **kw: Any) -> None:
+        self.chiusura = kw
+
+
+def _esperimento(parametri: dict[str, str]) -> repo.Esperimento:
+    adesso = datetime.now(UTC)
+    return repo.Esperimento(
+        id=7,
+        nome="prova",
+        descrizione="",
+        hazard_type="landslide",
+        comando="backtest",
+        parametri=parametri,
+        stato="in_corso",
+        priorita=0,
+        creato_at=adesso,
+        iniziato_at=adesso,
+        finito_at=None,
+        avanzamento=None,
+        metriche=None,
+        provenienza=None,
+        errore=None,
+        decisione=None,
+        decisione_nota=None,
+        decisione_at=None,
+    )
+
+
+def _figlio_finto(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, codice: str) -> None:
+    """Il figlio è un Python che recita il backtest: righe JSON, poi un report."""
+    script = tmp_path / "finto.py"
+    script.write_text(codice, encoding="utf-8")
+    vero = lab.asyncio.create_subprocess_exec
+
+    async def _exec(*_args: Any, **kw: Any) -> Any:
+        return await vero(sys.executable, str(script), **kw)
+
+    monkeypatch.setattr(lab.asyncio, "create_subprocess_exec", _exec)
+
+
+async def test_una_corsa_riuscita_porta_avanzamento_e_metriche(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    registro = _Registro()
+    monkeypatch.setattr(repo, "avanza", registro.avanza)
+    monkeypatch.setattr(repo, "chiudi", registro.chiudi)
+    _figlio_finto(
+        monkeypatch,
+        tmp_path,
+        "import json, os, pathlib\n"
+        "d = pathlib.Path(os.environ['LIMEN_REPORTS_DIR'])\n"
+        "aoi = os.environ['LIMEN_BACKTEST_AOI']\n"
+        "print(json.dumps({'event': 'backtest.avanzamento', 'aoi_id': aoi,"
+        " 'ore_fatte': 24, 'ore_totali': 48}))\n"
+        "(d / 'r.md').write_text('# report')\n"
+        "(d / 'r.metriche.json').write_text(json.dumps({'per_comune': {'eventi': 1}}))\n",
+    )
+    cfg = LabSettings(cartella=tmp_path / "lab", avanzamento_secondi=0.001)
+    stato = await lab.esegui_uno(_esperimento({"LIMEN_BACKTEST_AOI": "it-liguria"}), cfg)
+    assert stato == "finito"
+    assert registro.avanzamenti[0]["ore_fatte"] == 24
+    assert registro.avanzamenti[0]["aoi"] == "it-liguria"
+    assert registro.chiusura["stato"] == "finito"
+    assert registro.chiusura["metriche"] == {"per_comune": {"eventi": 1}}
+    assert registro.chiusura["report"] == "# report"
+    assert (tmp_path / "lab" / "7" / "corsa.log").exists()
+
+
+async def test_una_corsa_che_muore_e_fallita_con_le_ultime_righe(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    registro = _Registro()
+    monkeypatch.setattr(repo, "avanza", registro.avanza)
+    monkeypatch.setattr(repo, "chiudi", registro.chiudi)
+    _figlio_finto(monkeypatch, tmp_path, "import sys\nprint('MemoryError')\nsys.exit(137)\n")
+    cfg = LabSettings(cartella=tmp_path / "lab")
+    stato = await lab.esegui_uno(_esperimento({"LIMEN_BACKTEST_AOI": "it-liguria"}), cfg)
+    assert stato == "fallito"
+    assert registro.chiusura["stato"] == "fallito"
+    assert "uscito con 137" in registro.chiusura["errore"]
+    assert "MemoryError" in registro.chiusura["errore"]
+
+
+async def test_una_corsa_troppo_lunga_si_ferma(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    registro = _Registro()
+    monkeypatch.setattr(repo, "avanza", registro.avanza)
+    monkeypatch.setattr(repo, "chiudi", registro.chiudi)
+    _figlio_finto(monkeypatch, tmp_path, "import time\ntime.sleep(30)\n")
+    cfg = LabSettings(cartella=tmp_path / "lab", durata_massima_ore=0.5 / 3600)
+    stato = await lab.esegui_uno(_esperimento({"LIMEN_BACKTEST_AOI": "it-liguria"}), cfg)
+    assert stato == "fallito"
+    assert "fermato" in registro.chiusura["errore"]
+
+
+def test_le_variabili_del_backtest_della_shell_non_passano(tmp_path: Path) -> None:
+    """Uno sfidante esportato nella shell non deve rendere promovente ogni corsa."""
+    base = {"PATH": "/bin", "LIMEN_BACKTEST_SFIDANTE": "7", "LIMEN_BACKTEST_START": "2020-01-01"}
+    env = lab.ambiente(base, {"LIMEN_BACKTEST_AOI": "it-liguria"}, tmp_path)
+    assert "LIMEN_BACKTEST_SFIDANTE" not in env
+    assert "LIMEN_BACKTEST_START" not in env
+    assert env["LIMEN_BACKTEST_AOI"] == "it-liguria"
+
+
+async def test_una_riga_con_parametri_non_ammessi_non_parte(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    registro = _Registro()
+    monkeypatch.setattr(repo, "chiudi", registro.chiudi)
+    e = _esperimento({"LIMEN_BACKTEST_AOI": "it-liguria", "LIMEN_BACKTEST_SFIDANTE": "7"})
+    assert await lab.esegui_uno(e, LabSettings(cartella=tmp_path)) == "fallito"
+    assert "SFIDANTE" in registro.chiusura["errore"]
+
+
+def test_una_soglia_infinita_diventa_null_e_il_json_resta_valido() -> None:
+    m = _metriche(
+        a_carico=(math.inf, 0.0, 0),
+        comuni=backtest.PerComune(3, 0, 0.0, math.inf, 0, 0.0),
+    )
+    assert m["per_comune"]["soglia_carico"] is None
+    assert m["per_cella"]["a_parita_di_carico"]["soglia"] is None
+    json.dumps(m, allow_nan=False)

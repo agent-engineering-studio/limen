@@ -17,6 +17,7 @@ from limen.api.endpoints import (
     ems,
     health,
     installazione,
+    lab,
     pluviometri,
     radar,
     regioni,
@@ -46,6 +47,7 @@ def all_routers() -> Iterable[APIRouter]:
         radar.router,
         pluviometri.router,
         ems.router,
+        lab.router,
     )
 
 

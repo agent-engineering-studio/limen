@@ -1893,6 +1893,48 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 
+/* --- Laboratorio (#/laboratorio, issue #834) --- */
+.lab-lista {
+  padding-left: 18px;
+}
+.lab-lista li {
+  margin: 6px 0;
+}
+.lab-corsa progress {
+  width: min(320px, 60%);
+  vertical-align: middle;
+}
+.lab-scorri {
+  overflow-x: auto;
+}
+.lab-dettagli td {
+  border-bottom: 1px solid var(--panel-border);
+  padding-top: 0;
+}
+.lab-report {
+  max-height: 420px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+  border: 1px solid var(--panel-border);
+  padding: 8px;
+}
+/* L'esito ha sempre la parola accanto al colore: mai solo colore. */
+.lab-esito {
+  font-weight: 700;
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+.lab-go {
+  color: var(--ok);
+  background: var(--ok-bg);
+}
+.lab-no-go,
+.lab-fallito {
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+
 /* --- Mappa divergenza (area diagnostica ML, #26) --- */
 .divergence-map-wrap {
   margin: 8px 0 4px;

@@ -132,6 +132,7 @@ Configuration knobs (env vars, kept off the dispatcher for parity with
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import os
 from array import array
@@ -733,6 +734,9 @@ def _evaluate(
     cumulata = thresholds.cumulata
     ore_pioggia = max((48, *(cumulata.durate_lunghe if cumulata else ())))
     for h, t in enumerate(hours):
+        if h % 24 == 0:
+            # Il laboratorio legge questa riga per dire a che punto è (#834).
+            log.info("backtest.avanzamento", aoi_id=aoi_id, ore_fatte=h, ore_totali=len(hours))
         # Slice each node's antecedent series once, then reuse across the
         # (many) cells that map to that node.
         node_slice = [
@@ -981,7 +985,109 @@ def _write_report(
         *righe_comuni,
     ]
     provenienza.scrivi_report(out, "\n".join(lines))
+    metriche = metriche_report(
+        aoi_id=aoi_id,
+        start=start,
+        end=end,
+        motore=motore,
+        configurazione=configurazione,
+        cells_scored=cells_scored,
+        truth_events=truth_events,
+        alerts_total=alerts_total,
+        hits=hits,
+        false_alarms=false_alarms,
+        misses=misses,
+        hit_rate=hit_rate,
+        far=far,
+        mean_lead=mean_lead,
+        quota_allertate=quota_allertate,
+        a_carico=a_carico,
+        comuni=comuni,
+        metro_comuni=metro_comuni,
+    )
+    gemello_metriche(out).write_text(
+        json.dumps(metriche, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
     return out
+
+
+def gemello_metriche(report: Path) -> Path:
+    """Il ``.metriche.json`` accanto al report: lo legge il laboratorio (#834)."""
+    return report.with_suffix(".metriche.json")
+
+
+def metriche_report(
+    *,
+    aoi_id: str,
+    start: datetime,
+    end: datetime,
+    motore: str,
+    configurazione: str,
+    cells_scored: int,
+    truth_events: int,
+    alerts_total: int,
+    hits: int,
+    false_alarms: int,
+    misses: int,
+    hit_rate: float,
+    far: float,
+    mean_lead: float,
+    quota_allertate: float,
+    a_carico: tuple[float, float, int] | None,
+    comuni: PerComune | None,
+    metro_comuni: MetricaComuni | None,
+) -> dict[str, Any]:
+    """Pure: i numeri del report, strutturati, senza ricalcolarne nessuno.
+
+    Il laboratorio li mostra accanto al report: devono essere gli stessi, non
+    una seconda misura (#834, «metriche UI corrispondono ai report»). Una
+    soglia infinita (nessun punteggio positivo da accendere) diventa ``None``:
+    ``Infinity`` non è JSON, e Postgres rifiuterebbe la riga.
+    """
+
+    def finita(x: float) -> float | None:
+        return x if math.isfinite(x) else None
+
+    per_comune: dict[str, Any] | None = None
+    if comuni is not None and metro_comuni is not None:
+        per_comune = {
+            "eventi": comuni.eventi,
+            "finestra_ore": metro_comuni.finestra_ore,
+            "colti_classe": comuni.colti_classe,
+            "carico_classe": comuni.carico_classe,
+            "carico_massimo": metro_comuni.carico_massimo,
+            "obiettivo": metro_comuni.obiettivo,
+            "soglia_carico": finita(comuni.soglia_carico),
+            "colti_carico": comuni.colti_carico,
+            "carico_effettivo": comuni.carico_effettivo,
+            "mancati": len(comuni.mancati),
+        }
+    a_parita: dict[str, Any] | None = None
+    if a_carico is not None:
+        soglia, effettivo, colte = a_carico
+        a_parita = {"soglia": finita(soglia), "carico_effettivo": effettivo, "colte": colte}
+    return {
+        "aoi": aoi_id,
+        "inizio": start.isoformat(),
+        "fine": end.isoformat(),
+        "motore": motore,
+        "configurazione": configurazione,
+        "celle": cells_scored,
+        "per_cella": {
+            "eventi": truth_events,
+            "celle_ore_in_allerta": alerts_total,
+            "colti": hits,
+            "falsi_allarmi": false_alarms,
+            "mancati": misses,
+            "hit_rate": hit_rate,
+            "far": far,
+            "anticipo_medio_ore": mean_lead,
+            "quota_celle_in_allerta": quota_allertate,
+            "a_parita_di_carico": a_parita,
+        },
+        "per_comune": per_comune,
+    }
 
 
 def _righe_comuni(c: PerComune, metro: MetricaComuni) -> list[str]:

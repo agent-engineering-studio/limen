@@ -24,6 +24,7 @@ Usage:
     limen misura             AUC e osservate/attese di una feature per cella (#480).
     limen misura-coltivi     I roghi agricoli anticipano gli incendi? Sola lettura (#714).
     limen archivia-report    Un report di misura e la sua provenienza in docs/misure (#481).
+    limen lab                Il laboratorio: coda di esperimenti, corse, decisioni (#834).
     limen dati               Download dei dati statici, eseguiti dal worker: stato | scarica (#402).
     limen backup             Backup dello stato fuori dal server; `elenco` li elenca (#304).
     limen restore            Ripristina un backup (`--conferma`: sovrascrive il database).
@@ -114,6 +115,8 @@ from limen.cli.ingest_fire_history import run as _run_ingest_fire_history
 from limen.cli.ingest_kb import run as _run_ingest_kb
 from limen.cli.ingv_sync import run as _run_ingv_sync
 from limen.cli.jobs import run as _run_jobs
+from limen.cli.lab import aggiungi_parser as aggiungi_parser_lab
+from limen.cli.lab import run as _run_lab
 from limen.cli.llm_check import run as _run_llm_check
 from limen.cli.llm_spesa import run as _run_llm_spesa
 from limen.cli.mcp_serve import run as _run_mcp_serve
@@ -517,6 +520,7 @@ def _build_parser() -> argparse.ArgumentParser:
             "(env: LIMEN_FIRE_HISTORY_FROM / _TO / _COUNTRY, LIMEN_FIRMS_CSV)"
         ),
     )
+    aggiungi_parser_lab(sub)
     worker = sub.add_parser(
         "worker",
         help="processo dei batch: scheduler + IoT, senza HTTP (#77)",
@@ -680,6 +684,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "sensore":
         try:
             return asyncio.run(_run_sensore(args))
+        except KeyboardInterrupt:  # pragma: no cover
+            return 130
+    if args.command == "lab":
+        try:
+            return asyncio.run(_run_lab(args))
         except KeyboardInterrupt:  # pragma: no cover
             return 130
     if args.command == "worker":
