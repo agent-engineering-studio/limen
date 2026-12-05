@@ -36,7 +36,13 @@ Il *recall*, o quota di eventi intercettati, è il rapporto fra eventi
 anticipati ed eventi verificabili. Nel protocollo della #345 un evento
 è anticipato se il suo comune supera la classe Moderato (o è in Moderato)
 nelle 72 ore precedenti, distinguendosi dal proprio sfondo secondo
-`verifiche-report`. Il *carico* è la quota di comuni-giorno almeno
+`verifiche-report`. Nel codice di `limen_core.verification.event_outcome`,
+il preavviso minimo predefinito per il verdetto `ahead` è 6 ore;
+il chiamante seleziona le corse pertinenti. Non si può attribuire un
+anticipo certo a un evento conosciuto soltanto al giorno: l'uso del
+fine giornata fornisce un limite superiore al preavviso, non l'ora
+dell'evento. La correzione metodologica è tracciata in
+[limen-core#63](https://github.com/agent-engineering-studio/limen-core/issues/63). Il *carico* è la quota di comuni-giorno almeno
 Moderato nello stesso periodo rappresentativo. Se dieci comuni sono
 monitorati per dieci giorni, il denominatore del carico è cento
 comuni-giorno; dieci di questi in allerta significano il 10 %.
