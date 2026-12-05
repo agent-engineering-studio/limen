@@ -59,22 +59,23 @@ def test_prima_dell_archivio_non_si_misura() -> None:
     pe.controlla_finestra(datetime(2024, 2, 3, tzinfo=UTC))
 
 
-async def test_la_risposta_si_salva_solo_se_completa(
+async def test_la_cache_e_per_nodo_e_si_richiedono_solo_i_mancanti(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Le tre varianti di anticipo leggono la stessa richiesta; un lotto
-    fallito non si salva, così la corsa dopo lo richiede."""
-    chiamate: list[int] = []
-    risposte = [[{}], [_punto(precipitation=[0.0] * 4)]]
+    """Un 429 su un nodo non butta via gli altri: la corsa dopo chiede solo
+    quello che manca, e le tre varianti di anticipo non pagano di nuovo."""
+    chieste: list[list[tuple[float, float]]] = []
+    pieno = _punto(precipitation=[0.0] * 4)
 
-    async def _scarica(*_: Any) -> list[dict[str, Any]]:
-        chiamate.append(1)
-        return risposte[len(chiamate) - 1]
+    async def _scarica(nodi: list[tuple[float, float]], *_: Any) -> list[dict[str, Any]]:
+        chieste.append(list(nodi))
+        return [pieno, {}] if len(chieste) == 1 else [pieno]
 
     monkeypatch.setattr(pe, "_scarica", _scarica)
-    nodi = [(9.0, 44.5)]
-    assert await pe.serie_emesse(nodi, INIZIO, FINE, modello="m", cartella=tmp_path) == [{}]
-    assert not list(tmp_path.iterdir())
-    completa = await pe.serie_emesse(nodi, INIZIO, FINE, modello="m", cartella=tmp_path)
-    assert await pe.serie_emesse(nodi, INIZIO, FINE, modello="m", cartella=tmp_path) == completa
-    assert len(chiamate) == 2
+    nodi = [(9.0, 44.5), (9.25, 44.5)]
+    prima = await pe.serie_emesse(nodi, INIZIO, FINE, modello="m", cartella=tmp_path)
+    assert prima == [pieno, {}]
+    seconda = await pe.serie_emesse(nodi, INIZIO, FINE, modello="m", cartella=tmp_path)
+    assert seconda == [pieno, pieno]
+    assert await pe.serie_emesse(nodi, INIZIO, FINE, modello="m", cartella=tmp_path) == seconda
+    assert chieste == [nodi, [(9.25, 44.5)]]

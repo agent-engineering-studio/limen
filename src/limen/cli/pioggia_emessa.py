@@ -72,11 +72,13 @@ def nodi_ifs(
     return list(unici), indice
 
 
-def _chiave_cache(
-    nodi: list[tuple[float, float]], inizio: datetime, fine: datetime, modello: str
-) -> str:
-    testo = json.dumps([nodi, inizio.isoformat(), fine.isoformat(), modello])
-    return hashlib.sha256(testo.encode()).hexdigest()[:16]
+def _cartella_cache(base: Path, inizio: datetime, fine: datetime, modello: str) -> Path:
+    testo = json.dumps([inizio.isoformat(), fine.isoformat(), modello])
+    return base / hashlib.sha256(testo.encode()).hexdigest()[:16]
+
+
+def _file_nodo(cartella: Path, nodo: tuple[float, float]) -> Path:
+    return cartella / f"{nodo[0]:.4f}_{nodo[1]:.4f}.json"
 
 
 async def _scarica(
@@ -108,19 +110,28 @@ async def serie_emesse(
 ) -> list[dict[str, Any]]:
     """La risposta dell'archivio per ogni nodo, dalla cache se c'è.
 
-    Una risposta con un nodo vuoto (lotto fallito) non si salva: la prossima
-    corsa la richiede invece di misurare per sempre su un buco.
+    La cache è per nodo: un 429 a metà richiesta lascia salvati i nodi già
+    arrivati, e la corsa dopo chiede solo quelli che mancano. Salvare solo le
+    risposte complete buttava via, per quattro nodi respinti, i cento già
+    pagati sulla quota pubblica (5/12/2026).
     """
-    cartella.mkdir(parents=True, exist_ok=True)
-    file = cartella / f"{_chiave_cache(nodi, inizio, fine, modello)}.json"
-    if file.exists():
-        log.info("backtest.pioggia_emessa.cache", file=str(file), nodi=len(nodi))
-        dati: list[dict[str, Any]] = json.loads(file.read_text(encoding="utf-8"))
-        return dati
-    risposta = await _scarica(nodi, inizio, fine, modello)
-    if risposta and all(r.get("hourly") for r in risposta):
-        file.write_text(json.dumps(risposta), encoding="utf-8")
-    return risposta
+    dove = _cartella_cache(cartella, inizio, fine, modello)
+    dove.mkdir(parents=True, exist_ok=True)
+    trovati: dict[tuple[float, float], dict[str, Any]] = {}
+    for nodo in nodi:
+        file = _file_nodo(dove, nodo)
+        if file.exists():
+            trovati[nodo] = json.loads(file.read_text(encoding="utf-8"))
+    mancanti = [n for n in nodi if n not in trovati]
+    log.info("backtest.pioggia_emessa.cache", nodi=len(nodi), da_scaricare=len(mancanti))
+    if mancanti:
+        for nodo, punto in zip(
+            mancanti, await _scarica(mancanti, inizio, fine, modello), strict=False
+        ):
+            if punto.get("hourly"):
+                _file_nodo(dove, nodo).write_text(json.dumps(punto), encoding="utf-8")
+                trovati[nodo] = punto
+    return [trovati.get(n, {}) for n in nodi]
 
 
 def pioggia_per_ora(
