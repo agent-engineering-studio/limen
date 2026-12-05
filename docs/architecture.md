@@ -226,6 +226,29 @@ valido solo per branch di dev/test. Comandi:
 * `make init` — pipeline completa: migrate → seed 20 regioni →
   ingest-events → bootstrap → calibrate.
 
+## Architettura evolutiva e validazione scientifica (Limen 90)
+
+Il [capitolo 11 del libro](book/11-architettura-evolutiva.md) documenta
+l'architettura obiettivo del processo di ricerca della #345. Non sostituisce
+il diagramma operativo di questo documento e non implica che tutti i nuovi
+componenti siano già in produzione.
+
+- Percorso operativo: fonti → integrazioni → bundle → V1 → persistenza e UI.
+- Percorso di ricerca isolato: snapshot point-in-time e ground truth
+  indipendente → benchmark → challenger/shadow → osservatorio → decisione
+  umana GO/NO-GO. Le osservazioni successive all'evento non sono ingressi
+  retroattivi delle previsioni.
+- Contratti versionati per dati, feature, split, configurazioni e metriche;
+  i nuovi moduli riusano librerie, feature store e backtest esistenti.
+- Cinque fasi: fondamenta scientifiche, qualità delle fonti, ricerca
+  avanzata, calibrazione per pericolo, consolidamento della piattaforma.
+  Backup e ripristino sono attività trasversali anticipabili.
+- Nessuna promozione senza verifica indipendente a carico comparabile,
+  test di regressione e revisione. Nessun LLM nello scoring.
+
+Le decisioni esecutive restano nelle issue; i dettagli di implementazione
+sono documentati accanto al codice dopo l'audit.
+
 ## Documenti correlati
 
 * [`data-model.md`](./data-model.md) — schema PostGIS.
