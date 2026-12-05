@@ -157,6 +157,16 @@ gap si chiude dentro Limen.
     - Quando un gap si chiude: la riga resta, con il numero della PR e la
       misura che l'ha chiuso, finché il capitolo non viene riscritto.
 
+## Capitolo 11. [Limen 90: architettura evolutiva](11-architettura-evolutiva.md)
+
+| Capitolo | Gap | Proposta di open data | Issue |
+|---|---|---|---|
+| 11 | Verità indipendente e benchmark comuni da consolidare | Eventi datati, georeferenziati, con licenza e maschere di osservazione | [#825](https://github.com/agent-engineering-studio/limen/issues/825), [#826](https://github.com/agent-engineering-studio/limen/issues/826) |
+| 11 | Riproducibilità ML e shadow da verificare | — | [#833](https://github.com/agent-engineering-studio/limen/issues/833) |
+| 11 | Skill delle fonti e diagnosi da completare | Archivi di forecast emessi e osservazioni pluviometriche/idrometriche | [#827](https://github.com/agent-engineering-studio/limen/issues/827), [#832](https://github.com/agent-engineering-studio/limen/issues/832) |
+| 11 | Valore incrementale dei modelli sperimentali non dimostrato | Dati territoriali e osservazioni indipendenti | [#345](https://github.com/agent-engineering-studio/limen/issues/345) |
+| 11 | Evidenze scientifiche consultabili nella UI | — | [#834](https://github.com/agent-engineering-studio/limen/issues/834) |
+
 ## Appendice E. [Il radar, da vicino](appendice-e-radar.md)
 
 I primi quattro riguardano dati che solo chi li produce può pubblicare: le
