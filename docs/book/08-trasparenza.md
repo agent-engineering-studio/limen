@@ -356,7 +356,7 @@ dei gap qui sotto.
     - Il controllo prima di ogni modifica: `make check` (stile, tipi,
       test, copertura ≥ 80 %).
 
-## Quanto costa tenerlo acceso
+## Quanto costa tenerlo acceso (stima storica)
 
 ### Un solo server, nessun cloud
 

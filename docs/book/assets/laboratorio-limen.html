@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Limen — laboratorio didattico</title><style>
+:root{color-scheme:light dark;font-family:system-ui,sans-serif;line-height:1.55}body{max-width:68rem;margin:auto;padding:1.25rem}h1{font-size:clamp(1.7rem,4vw,2.4rem)}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,27rem),1fr));gap:1rem}section{border:1px solid #8888;border-radius:.75rem;padding:1rem}h2{font-size:1.25rem;margin-top:0}label{display:block;margin:.65rem 0}input{width:100%;accent-color:#008779}output{display:block;font-weight:650;margin-top:1rem}small{display:block;margin-top:.7rem}a{color:inherit}button{padding:.5rem 1rem;margin-top:1rem}p{max-width:70ch}</style></head>
+<body><a href="../">Torna al libro</a><h1>Limen — laboratorio didattico</h1><p><strong>Solo esempi ipotetici.</strong> Nessun dato reale, nessuna previsione, nessuna allerta. Questi strumenti non replicano il motore Limen. Tutti i calcoli avvengono localmente.</p><main>
+<section><h2>1. Recall e carico</h2><label>Eventi intercettati su 100: <span id="hits-v"></span><input id="hits" type="range" min="0" max="100" value="90"></label><label>Comuni-giorno in allerta su 100: <span id="load-v"></span><input id="load" type="range" min="0" max="100" value="10"></label><output id="recall-o" aria-live="polite"></output><small>La soglia numerica non certifica un modello: servono test indipendenti e intervalli.</small></section>
+<section><h2>2. Soglia pluviometrica</h2><label>Intensità (mm/h): <span id="intensity-v"></span><input id="intensity" type="range" min="0" max="100" value="12"></label><label>Durata (ore): <span id="duration-v"></span><input id="duration" type="range" min="1" max="72" value="6"></label><label>Coefficiente α: <span id="alpha-v"></span><input id="alpha" type="range" min="1" max="100" value="20"></label><label>Esponente β: <span id="beta-v"></span><input id="beta" type="range" min="0" max="1" step=".05" value=".4"></label><output id="rain-o" aria-live="polite"></output><small>I = α D^(-β); coefficienti inventati a scopo didattico, non soglie operative.</small></section>
+<section><h2>3. Ensemble</h2><label>Membri totali: <span id="members-v"></span><input id="members" type="range" min="1" max="51" value="20"></label><label>Membri sopra soglia: <span id="exceed-v"></span><input id="exceed" type="range" min="0" max="20" value="7"></label><output id="ens-o" aria-live="polite"></output><small>Frequenza grezza = membri sopra soglia / membri totali. Non è automaticamente calibrata.</small></section>
+<section><h2>4. Versante idealizzato</h2><label>Pendenza (gradi): <span id="slope-v"></span><input id="slope" type="range" min="5" max="60" value="30"></label><label>Attrito (gradi): <span id="friction-v"></span><input id="friction" type="range" min="5" max="50" value="32"></label><label>Coesione (kPa): <span id="cohesion-v"></span><input id="cohesion" type="range" min="0" max="30" value="5"></label><label>Pressione nei pori (kPa): <span id="pore-v"></span><input id="pore" type="range" min="0" max="40" value="10"></label><output id="slope-o" aria-live="polite"></output><small>Modello di pendio infinito semplificato: peso unitario 18 kN/m³, profondità verticale 3 m, tensione normale σ = γz cos²θ, taglio τ = γz sinθ cosθ. FS = (c + (σ−u)tanφ)/τ. Se u ≥ σ il modello qui non è applicabile.</small></section>
+<section><h2>5. Indice illustrativo incendio</h2><label>Vento (km/h): <span id="wind-v"></span><input id="wind" type="range" min="0" max="60" value="20"></label><label>Umidità relativa (%): <span id="humidity-v"></span><input id="humidity" type="range" min="0" max="100" value="40"></label><label>Combustibile relativo (%): <span id="fuel-v"></span><input id="fuel" type="range" min="0" max="100" value="70"></label><output id="fire-o" aria-live="polite"></output><small>Indice artificiale = (vento/60 + 1−umidità/100) × combustibile/200. Non rappresenta FWI, probabilità o velocità del fuoco.</small></section></main>
+<script>
+"use strict";
+const byId=id=>document.getElementById(id);
+const value=id=>Number(byId(id).value);
+const show=(id,text)=>{byId(id).textContent=text;};
+const fmt=n=>n.toLocaleString("it-IT",{maximumFractionDigits:2});
+const rad=x=>x*Math.PI/180;
+function render(){
+ byId("exceed").max=String(value("members"));
+ if(value("exceed")>value("members"))byId("exceed").value=String(value("members"));
+ for(const input of document.querySelectorAll("input[type=range]"))show(input.id+"-v",fmt(Number(input.value)));
+ const hit=value("hits"),load=value("load");
+ show("recall-o","Recall "+hit+"%; carico "+load+"%. "+(hit>=90&&load<=10?"Soglie numeriche rispettate.":"Soglie numeriche non rispettate."));
+ const threshold=value("alpha")*Math.pow(value("duration"),-value("beta"));
+ show("rain-o","Soglia "+fmt(threshold)+" mm/h; rapporto intensità/soglia "+fmt(value("intensity")/threshold)+".");
+ show("ens-o","Frequenza grezza: "+fmt(100*value("exceed")/value("members"))+"%.");
+ const t=rad(value("slope")),sigma=54*Math.cos(t)**2,tau=54*Math.sin(t)*Math.cos(t);
+ show("slope-o",value("pore")>=sigma?"Fuori dal dominio del modello didattico.":"Fattore di sicurezza idealizzato: "+fmt((value("cohesion")+(sigma-value("pore"))*Math.tan(rad(value("friction"))))/tau)+".");
+ show("fire-o","Indice illustrativo: "+fmt((value("wind")/60+1-value("humidity")/100)*value("fuel")/200)+".");
+}
+document.addEventListener("input",render);render();
+</script></body></html>

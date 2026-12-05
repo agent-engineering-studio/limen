@@ -239,7 +239,7 @@ base**: quante volte il sistema avrebbe acceso l'allerta comunque, in un
 giorno qualunque. Un sistema che dice «pericolo» ogni giorno d'estate prende
 tutti gli incendi e non serve a niente. Il capitolo 5 è dedicato a questo.
 
-## A che punto siamo
+## A che punto siamo (fotografia delle misure citate)
 
 Limen copre tutta Italia per tutti e tre i pericoli. Le prime regioni su cui
 è stato provato sono Puglia e Basilicata. La figura riassume le misure

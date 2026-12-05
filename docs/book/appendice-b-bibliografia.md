@@ -219,3 +219,15 @@ nei capitoli, accanto al punto in cui servono.
 - SEMIC, Commissione europea. *DCAT-AP*. <https://semiceu.github.io/DCAT-AP/>
 - STAC, SpatioTemporal Asset Catalog. <https://stacspec.org/>
 - Zarr. <https://zarr.dev/>
+
+## Approfondimenti del manuale scientifico
+
+- UNDRR. [Terminologia della riduzione del rischio](https://www.undrr.org/terminology).
+- USGS. [The Landslide Handbook, Circular 1325](https://pubs.usgs.gov/circ/1325/).
+- ECMWF. [Documentazione delle previsioni](https://www.ecmwf.int/en/forecasts/documentation-and-support).
+- Copernicus. [Sentinel missions](https://sentinels.copernicus.eu/) e [EGMS](https://egms.land.copernicus.eu/).
+- Angelopoulos, A. N., Bates, S. (2021). A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification. <https://arxiv.org/abs/2107.07511>.
+- [TerraMind](https://arxiv.org/abs/2504.11171), riferimento della ricerca copernicus-ems#32.
+- [LightGBM](https://lightgbm.readthedocs.io/), [PostGIS](https://postgis.net/documentation/), [MCP](https://modelcontextprotocol.io/).
+
+Questi riferimenti sono letture introduttive e documentazione; non costituiscono nuove misure di Limen. Verificare versione e condizioni d'uso prima di integrare dati o software.
