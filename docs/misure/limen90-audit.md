@@ -232,7 +232,7 @@ I numeri sono riportati come si leggono nelle issue e PR citate.
 - le celle-ora contano da `LIMEN_BACKTEST_HIGH_LEVEL` in su, che di default è **High** (`cli/backtest.py:1341`);
 - i comuni contano da **Moderato** in su.
 
-Con la v1 senza cancello, a gennaio il Trentino sta a Moderato per la sola S e non arriva mai a High. Da #840 il report scrive il livello delle celle nella riga «Configurazione».
+Con la v1 senza cancello, a gennaio il Trentino sta a Moderato per la sola S e non arriva mai a High. Da #849 il report scrive il livello delle celle nella riga «Configurazione».
 
 ### 3.2 Alluvione
 
