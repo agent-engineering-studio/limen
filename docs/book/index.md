@@ -55,8 +55,8 @@ formule): chi non scrive programmi può ignorarli senza perdere il filo.
 
 | Se sei… | Leggi | Perché |
 |---|---|---|
-| **Chi decide o finanzia** (un ente, una fondazione, un'amministrazione) | 1 → 5 → 9 → 10 | cosa fa Limen, come si misura se funziona, cosa manca, come partecipare |
-| **Chi lavora sul territorio** (un Comune, la Protezione civile, un tecnico, un ricercatore) | 1 → 3 → 4 → 5 → 9 | da dove vengono i dati, come diventano un colore, dove sbaglia, quali dati servono |
+| **Chi decide o finanzia** (un ente, una fondazione, un'amministrazione) | 1 → 5 → 9 → 10 → 11 | cosa fa Limen, come si misura se funziona, cosa manca, come partecipare |
+| **Chi lavora sul territorio** (un Comune, la Protezione civile, un tecnico, un ricercatore) | 1 → 3 → 4 → 5 → 9 → 11 | da dove vengono i dati, come diventano un colore, dove sbaglia, quali dati servono |
 | **Chi sviluppa** (programmatori, analisti di dati, chi vuole contribuire) | tutto, in ordine | dai mattoni al cuore: è l'ordine in cui il sistema è costruito |
 
 ## Indice
@@ -73,6 +73,7 @@ formule): chi non scrive programmi può ignorarli senza perdere il filo.
 | 8 | [Trasparenza, licenze, riproducibilità, costi](08-trasparenza.md) | come rifare tutto da zero, come controllare un punteggio, quanto costa tenerlo acceso |
 | 9 | [Cosa manca: dati da aggiungere, standard e formati da diffondere](09-cosa-manca.md) | i dati che renderebbero Limen più affidabile, chi li ha, e i formati comuni per scambiarli |
 | 10 | [Partecipare](10-partecipare.md) | collaboratori, enti, cittadini, finanziatori; la strada davanti |
+| 11 | [Limen 90: architettura evolutiva e metodologia scientifica](11-architettura-evolutiva.md) | le cinque fasi della ricerca, dai dati indipendenti alla calibrazione e alla decisione umana |
 | A | [Glossario](appendice-a-glossario.md) | ogni parola non ovvia |
 | B | [Bibliografia](appendice-b-bibliografia.md) | articoli, rapporti, dati |
 | C | [Indice delle librerie](appendice-c-librerie.md) | una riga per ogni libreria, con licenza e link |
