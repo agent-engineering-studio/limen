@@ -36,5 +36,5 @@ CSI = TP/(TP+FP+FN) misura il superamento di una soglia su una griglia osservabi
 - Contratto e skill GloFAS: #807/#808.
 
 ## Per approfondire
-- [ECMWF forecasting documentation](https://www.ecmwf.int/en/forecasts/documentation-and-support).
+- [ECMWF Forecast User Guide: EFI e SOT](https://confluence.ecmwf.int/spaces/FUG/pages/673551287/Section%2B8.1.9%2BExtreme%2BForecast%2BIndex%2B-%2BEFI%2Band%2BShift%2Bof%2BTails%2B-%2BSOT).
 - [Bibliografia](appendice-b-bibliografia.md) e [capitolo 11](11-architettura-evolutiva.md).
