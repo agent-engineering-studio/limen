@@ -466,10 +466,10 @@ sistema su una macchina pulita: anche questa prova manca.
     - Allarme: `integration.degraded label=backup.stale` dopo
       `BACKUP__ETA_MASSIMA_ORE` (36).
 
-## Dove gira oggi
+## Dove girava l'installazione misurata
 
 L'installazione di cui si parla in questo libro, con le misure dell'8
-novembre 2026, gira su un **computer Mac con processore Intel**, con tutte
+novembre 2026, girava su un **computer Mac con processore Intel**, con tutte
 le venti regioni caricate. Il progetto è nato su un server dedicato con una
 scheda grafica, che serviva per il modello linguistico locale; il
 trasferimento è descritto nel documento di passaggio del repository. Due
@@ -519,7 +519,7 @@ Che cosa manca, in breve. Il dettaglio tecnico sta nella issue indicata.
   *Proposta di dati aperti:* pubblicarlo su Zenodo, l'archivio aperto che dà
   a ogni versione un identificativo permanente (<https://zenodo.org>).
   (issue: #406)
-- **La macchina di oggi non è un server.** Un computer Mac con processore
+- **La macchina della fotografia dell'8 novembre non era un server.** Un computer Mac con processore
   Intel, senza scheda grafica: niente modello linguistico in casa, niente
   rete neurale sulla pioggia. Per un servizio a un ente serve un server
   Linux dedicato. (issue: #308)
