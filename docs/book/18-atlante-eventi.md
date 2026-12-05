@@ -17,6 +17,10 @@ La #713 riporta misure storiche per celle allagate: in Emilia-Romagna hit rate 7
 
 ## Melito di Porto Salvo: una fonte può sbagliare
 
+![Pioggia oraria a Melito di Porto Salvo il 10 ottobre 2026](figure/appE/melito-orarie.svg)
+
+*Figura storica già pubblicata nell'appendice E, con la stessa fonte e data; non è una nuova elaborazione.*
+
 L'[appendice radar](appendice-e-radar.md) documenta il caso del 10 ottobre 2026 e il confronto tra stime radar e pluviometri. Prima di attribuire un errore al motore occorre distinguere input meteorologico, misura osservata, copertura e soglia. Le osservazioni successive non erano necessariamente disponibili a 72 ore. L'esperimento IRENE appartiene al breve termine.
 
 ## Incendi: una misura nazionale non descrive ogni regione
