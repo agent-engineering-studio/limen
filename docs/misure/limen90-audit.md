@@ -228,7 +228,11 @@ I numeri sono riportati come si leggono nelle issue e PR citate.
 - `pai2024` dà gli stessi numeri di `relativa-cancello-0.6`.
 - Regioni deboli per v1.1 al 10 %: Umbria 38,5 %, Liguria 52,6 %, Sicilia 68,4 %.
 
-**Anomalia nei report del Trentino.** In `backtest_it-trentino-alto-adige_*_franeitalia-*` la metrica per cella riporta **0 celle-ora in allerta**, mentre quella per comune dà circa il 95 % di comuni-giorno ≥ Moderato. Le due metriche non possono essere entrambe giuste: va verificato (§6, A4).
+**Report del Trentino: non è un'anomalia** (chiarito il 5/12, A4). In `backtest_it-trentino-alto-adige_*_franeitalia-*` la metrica per cella riporta **0 celle-ora in allerta**, mentre quella per comune dà circa il 95 % di comuni-giorno ≥ Moderato. Sono giuste tutte e due, perché usano soglie diverse:
+- le celle-ora contano da `LIMEN_BACKTEST_HIGH_LEVEL` in su, che di default è **High** (`cli/backtest.py:1341`);
+- i comuni contano da **Moderato** in su.
+
+Con la v1 senza cancello, a gennaio il Trentino sta a Moderato per la sola S e non arriva mai a High. Da #849 il report scrive il livello delle celle nella riga «Configurazione».
 
 ### 3.2 Alluvione
 
@@ -330,10 +334,8 @@ L'ordine segue l'epica. Si misura prima di modificare, e ogni voce va nella sua 
    - Senza questo la finestra «dal 4/12» della #712 resta vuota e la scelta della soglia frane non ha dati.
 2. **Rilanciare la raccolta eventi sui giorni persi**, dal 27/11 a oggi (#825). Lo si è già fatto una volta per 7 giorni, e sono arrivati 11 eventi.
 3. **Capire perché `latest_forecast` non ha righe frana.** Va verificato dopo il deploy di #822 e #823. Se la previsione frane per cella non viene scritta, il metro previsionale della frana poggia solo su `risk_assessments`.
-4. **Chiarire l'anomalia dei report del Trentino** (0 celle-ora contro il 95 % di comuni-giorno) prima di citarli (#826).
-5. **Allineare il giorno a Europe/Rome in `carico.sql`** e contare la riuscita **per pericolo**, non per corsa (#826).
-   - È un cambio del metro, non dello scoring.
-   - Va in una PR separata, con test.
+4. ~~Chiarire l'anomalia dei report del Trentino~~ **Fatto il 5/12:** non è un'anomalia, le due metriche usano soglie diverse (High per le celle, Moderato per i comuni; §3.1). Il report ora lo dice.
+5. ~~Allineare il giorno a Europe/Rome in `carico.sql` e contare la riuscita per pericolo~~ **Fatto il 5/12** (PR #839, in esercizio da `sha-b0dea5e`). Sullo storico i numeri non cambiano: lo scarto fra backtest ed esercizio non viene da qui.
 
 ### B — Verità (#825)
 
