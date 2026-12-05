@@ -30,6 +30,7 @@ nav = [
   { "8. Trasparenza, licenze, costi" = "08-trasparenza.md" },
   { "9. Cosa manca" = "09-cosa-manca.md" },
   { "10. Partecipare" = "10-partecipare.md" },
+  { "11. Limen 90: architettura evolutiva" = "11-architettura-evolutiva.md" },
   { "Appendici" = [
     { "A. Glossario" = "appendice-a-glossario.md" },
     { "B. Bibliografia" = "appendice-b-bibliografia.md" },
