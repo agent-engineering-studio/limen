@@ -634,7 +634,11 @@ def per_comune(
             )
         )
 
-    soglia, effettivo = _soglia_a_carico(massimi, carico)
+    # Al più il carico, mai di più (#483): a pari merito sul tetto del cancello
+    # (0,34) la soglia «per quota» accendeva l'89,6 % dei comuni-giorno in
+    # Liguria (C9, 5/12/2026), e la riga non diceva niente del 10 %.
+    soglia = cutoff_at_most([massimi], carico)
+    effettivo = quota(soglia)
     return PerComune(
         eventi=len(verita),
         colti_classe=colti(soglia_classe),
@@ -1121,12 +1125,13 @@ def metriche_report(
     }
 
 
+_NESSUNA_SOGLIA = " (nessuna soglia sotto il carico: troppi pari merito)"
+
+
 def _righe_comuni(c: PerComune, metro: MetricaComuni) -> list[str]:
     def quota(n: int) -> float:
         return n / c.eventi if c.eventi else 0.0
 
-    # A pari merito la soglia può accendere più del carico chiesto: allora il
-    # traguardo non è raggiunto, qualunque sia la quota colta.
     esito = (
         "PASS"
         if c.eventi
@@ -1142,7 +1147,8 @@ def _righe_comuni(c: PerComune, metro: MetricaComuni) -> list[str]:
         f"- **Colti ≥ Moderato entro {finestra}**: {quota(c.colti_classe):.2%} "
         f"({c.colti_classe}) con il {c.carico_classe:.2%} di comuni-giorno ≥ Moderato",
         f"- **Colti con il {metro.carico_massimo:.0%} di comuni-giorno in allerta**: "
-        f"{quota(c.colti_carico):.2%} ({c.colti_carico}), punteggio ≥ {c.soglia_carico:.4f}, "
+        f"{quota(c.colti_carico):.2%} ({c.colti_carico}), punteggio ≥ {c.soglia_carico:.4f}"
+        f"{_NESSUNA_SOGLIA if math.isinf(c.soglia_carico) else ''}, "
         f"carico effettivo {c.carico_effettivo:.2%} "
         f"(target ≥ {metro.obiettivo:.0%}) — **{esito}**",
         "",
