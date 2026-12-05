@@ -16,6 +16,7 @@ Design goals:
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 from importlib import resources
 from typing import TYPE_CHECKING, Literal
@@ -91,6 +92,11 @@ async def run_migrations(only: Iterable[str] | None = None) -> list[str]:
     """
     applied_now: list[str] = []
     whitelist = set(only) if only is not None else None
+    # Il laboratorio (#834) lo imposta ai suoi figli: le migrazioni le applica
+    # l'API, e un comando di misura che migra da solo correrebbe insieme a lei.
+    if os.getenv("LIMEN_SENZA_MIGRAZIONI") == "1":
+        log.info("migrate.saltate", motivo="LIMEN_SENZA_MIGRAZIONI")
+        return applied_now
 
     async with acquire() as conn:
         await conn.execute(_BOOTSTRAP_SQL)
