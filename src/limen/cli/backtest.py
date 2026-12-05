@@ -797,6 +797,11 @@ def _evaluate(
                     if cell_id in alert_times:
                         alert_times[cell_id].append(hours[h])
         configurazione += f"; {motore} in allerta a punteggio ≥ {soglia_carico:.4f}"
+    else:
+        # Le celle-ora in allerta partono da `alert_level` (High di default),
+        # la sezione per comune da Moderato: senza dirlo, «0 celle-ora» accanto
+        # al 95 % di comuni-giorno sembrava un errore (audit #345, A4).
+        configurazione += f"; celle in allerta da {alert_level.value} in su"
 
     hits, misses, leads = _match_truth(
         alert_times, truth, lead_max_hours=lead_max_hours, tolleranza=tolleranza

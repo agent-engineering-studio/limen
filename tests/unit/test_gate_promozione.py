@@ -184,3 +184,6 @@ def test_il_report_dice_perche_un_comune_e_mancato(
     assert "### Comuni mancati ≥ Moderato entro 72 h: 1" in testo
     assert "| 071001 |" in testo
     assert "- pioggia assente: **1**" in testo
+    # Le celle-ora e i comuni hanno soglie diverse, e il report lo dice
+    # (audit #345, A4: «0 celle-ora» accanto al 95 % di comuni-giorno).
+    assert "celle in allerta da Moderate in su" in testo
