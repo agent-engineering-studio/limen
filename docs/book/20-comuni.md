@@ -8,6 +8,10 @@
 
 ## Consultare una mappa
 
+![Mappa di pericolo frana di Limen, 8 novembre 2026](figure/cap01/mappa-frana.png)
+
+*Immagine storica già presente nel capitolo 1. Non rappresenta la situazione attuale.*
+
 Prima identificare comune, pericolo, orizzonte, ora di aggiornamento e fonte. Aprire la scheda della cella, leggere fattori, dati mancanti e spiegazione. Un colore Alto indica condizioni secondo la regola del motore, non certezza dell'evento. Confrontare con bollettini ufficiali e osservazioni territoriali.
 
 ## Un esempio di lavoro ordinario
