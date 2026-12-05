@@ -16,6 +16,8 @@ riproducono lo scoring operativo.
 | Versante | Pendenza, coesione, attrito, pressione interstiziale | Fattore di sicurezza idealizzato |
 | Incendio | Vento, umidità, combustibile | Indice illustrativo, non FWI o velocità di propagazione |
 
+Il [quaderno riproducibile](assets/limen-lab.ipynb) contiene esempi in Python standard: celle di codice, esercizi e controlli dei risultati. Non richiede il database o servizi esterni.
+
 ## Esercizi
 
 1. Porta il recall a 95 % e il carico al 30 %. Il primo obiettivo è
