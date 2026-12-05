@@ -16,6 +16,7 @@ Usage:
     limen resoconto-radar    Il radar DPC di un evento verificato, in quattro file (#643).
     limen verifiche-report   Eventi verificati contro le previsioni, col tasso di base.
     limen catalogo-verita    Il catalogo degli eventi veri, versionato, con i periodi (#825).
+    limen benchmark          Champion e sfidanti sullo stesso protocollo, comune-giorno (#826).
     limen qualita-dati       Job fermi o falliti e celle non misurate, in parole (#421).
     limen glofas-soglie      Soglie GloFAS dei periodi di ritorno per nodo (#522).
     limen raccolta-eventi    Gli eventi della stampa, dai titoli al registro (#347).
@@ -77,6 +78,7 @@ from limen.cli.backtest_flood import run as _run_backtest_flood
 from limen.cli.backtest_wildfire import run as _run_backtest_wildfire
 from limen.cli.backup import build_subparser as _build_backup_subparser
 from limen.cli.backup import run as _run_backup
+from limen.cli.benchmark import run as _run_benchmark
 from limen.cli.bootstrap_static import FORCE_ENV as BOOTSTRAP_FORCE_ENV
 from limen.cli.bootstrap_static import run as _run_bootstrap_static
 from limen.cli.calibrate import run as _run_calibrate
@@ -403,6 +405,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="il catalogo degli eventi veri: fonti unite, doppioni, episodi, periodi (#825)",
     )
     sub.add_parser(
+        "benchmark",
+        help="champion e sfidanti: soglia scelta in calibrazione, misura in prova, intervalli "
+        "per episodio (env: LIMEN_BENCHMARK_SERIE / _PERICOLO / _CHAMPION) (#826)",
+    )
+    sub.add_parser(
         "shadow-report",
         help="champion vs ML-challenger comparison report (LIMEN_SHADOW_SINCE / _AOI)",
     )
@@ -634,6 +641,7 @@ def main(argv: list[str] | None = None) -> int:
         "shadow-report": _run_shadow_report,
         "verifiche-report": _run_verifiche_report,
         "catalogo-verita": _run_catalogo_verita,
+        "benchmark": _run_benchmark,
         "glofas-soglie": _run_glofas_soglie,
         "qualita-dati": _run_qualita_dati,
         "radar-archivio": _run_radar_archivio,
