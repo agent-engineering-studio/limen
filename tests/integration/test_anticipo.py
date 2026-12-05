@@ -129,12 +129,14 @@ async def test_la_previsione_e_valutata_se_una_corsa_riuscita_puntava_all_evento
         )
         return bool(m["previsione_valutata"])
 
-    async def corsa(prima: timedelta, stato: str = "ok") -> None:
+    async def corsa(prima: timedelta, stato: str = "ok", scope: str | None = None) -> None:
         async with acquire() as conn:
             await conn.execute(
-                "INSERT INTO job_runs (job_id, scope, host, status, started_at)"
-                " VALUES ($1, 'all', 'test', $2, $3)",
+                "INSERT INTO job_runs (job_id, scope, host, status, started_at, finished_at)"
+                " VALUES ($1, $2, 'test', $3, $4::timestamptz,"
+                " $4::timestamptz + interval '1 hour')",
                 JOB_FORECAST_HISTORY,
+                scope,
                 stato,
                 evento - prima,
             )
@@ -145,8 +147,13 @@ async def test_la_previsione_e_valutata_se_una_corsa_riuscita_puntava_all_evento
         await corsa(timedelta(hours=48), "error")
         await corsa(timedelta(days=6))
         assert not await valutata()
-        # Partita 48 h prima: il suo +48h cade sull'evento.
+        # Partita 48 h prima, ma con le frane fallite dentro una corsa
+        # riuscita: per le frane non ha guardato niente (#345).
         await corsa(timedelta(hours=48))
+        await corsa(timedelta(hours=48) - timedelta(minutes=5), "error", "landslide")
+        assert not await valutata()
+        # Una corsa dello storico, senza righe per pericolo: vale per tutti.
+        await corsa(timedelta(hours=60))
         assert await valutata()
     finally:
         async with acquire() as conn:
@@ -185,7 +192,7 @@ async def test_una_previsione_senza_pioggia_non_e_una_previsione(
         )
         await conn.execute(
             "INSERT INTO job_runs (job_id, scope, host, status, started_at)"
-            " VALUES ($1, 'all', 'test', 'ok', $2)",
+            " VALUES ($1, NULL, 'test', 'ok', $2)",
             JOB_FORECAST_HISTORY,
             partenza,
         )
