@@ -78,8 +78,10 @@ un'ipotesi. Non deve imparare nuovamente la lingua, la meteorologia o
 la statistica attraverso training sui nostri server.
 
 Il vincolo del progetto è esplicito: **nessun addestramento, fine-tuning,
-LoRA, QLoRA o distillazione di LLM**. Si usano modelli già disponibili
-nel gateway o nell'ambiente installato. Non è previsto un acquisto
+LoRA, QLoRA o distillazione di LLM**. Si usano modelli già preaddestrati, non necessariamente già installati:
+modelli open-weight reperibili su Hugging Face o registri equivalenti,
+serviti in container vLLM, llama.cpp o Ollama, oppure modelli commerciali
+come Claude attraverso API autorizzate e LiteLLM. Non è previsto un acquisto
 obbligatorio di GPU o servizi AI. Il profilo local-only deve impedire
 il passaggio silenzioso a un servizio cloud, anche quando una chiave
 commerciale è configurata. Il cloud è soltanto un'opzione esplicita.
@@ -106,9 +108,13 @@ Non basta che un modello dichiari di saper usare strumenti: occorre una
 prova sulle route effettivamente disponibili. Il README di limen-agents
 documenta un fallback per provider che non supportano tool calling.
 Il laboratorio deve mantenere questa proprietà e non simulare capacità
-mancanti. I modelli installati, le licenze dei pesi, il contesto e i limiti
-di risorse si verificano nella configurazione reale, senza inventare
-un elenco di modelli operativi.
+mancanti. Il catalogo dei candidati include modello e revisione, licenza dei pesi,
+formato, quantizzazione, RAM/VRAM, runtime, contesto e capacità misurate.
+Sono ammessi nuovi download di modelli preaddestrati dopo verifica di
+licenza, risorse e provenienza. Preferire safetensors/GGUF da fonti fidate,
+revisioni e immagini fissate; evitare codice remoto non revisionato.
+Claude è opzionale, con budget e minimizzazione dei dati trasmessi.
+Non dichiarare un modello operativo senza prova di inferenza.
 
 ```mermaid
 flowchart TD
@@ -123,6 +129,24 @@ flowchart TD
     F --> B
     B --> E["Esperimento consentito o rifiuto motivato"]
 ```
+
+### Distribuzione dei modelli preaddestrati
+
+```mermaid
+flowchart TD
+    HF["Hugging Face: pesi preaddestrati"] --> R["Container vLLM / llama.cpp / Ollama"]
+    R --> G["Gateway LiteLLM"]
+    CL["Claude API: opt-in"] --> G
+    G --> A["limen-agents: capability e routing"]
+    A --> L["Limen Lab"]
+    F["Regole deterministiche"] --> L
+```
+
+Il modello è sostituibile senza cambiare la metodologia del laboratorio.
+Confrontare i candidati sulla stessa suite di sviluppo annotata, misurando
+validità JSON, grounding, capacità di critica, latenza e risorse. Non
+utilizzare il holdout scientifico per selezionare il modello linguistico.
+La licenza open-weight non implica necessariamente software open source.
 
 ## Il ruolo degli agenti scientifici
 
