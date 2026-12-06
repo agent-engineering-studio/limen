@@ -197,7 +197,8 @@ def corpo_report(
                     if lettura.budget is None
                     else f" ({lettura.budget.fired} su {lettura.budget.n} comuni-giorno "
                     f"misurati, budget {lettura.budget.budget}; "
-                    f"{lettura.budget.excluded} non misurati fuori dal conto)"
+                    f"{lettura.budget.excluded} senza punteggio fuori dal conto; "
+                    "le serie del backtest non segnano i non misurati, #894)"
                 ),
                 lettura.a_carico,
                 lettura.recall_a_carico,
