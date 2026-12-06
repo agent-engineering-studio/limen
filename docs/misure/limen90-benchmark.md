@@ -128,10 +128,16 @@ Test (`tests/unit/test_benchmark.py`, 18). Controllano che:
 host regge. Le misure sono nel programma del laboratorio
 (`config/lab_programma.yaml`):
 
-- i backtest 2024 della #712 (Liguria, Lombardia, Piemonte) scrivono la serie
-  di prova;
-- la #826 aggiunge gli stessi backtest sul 2019, la serie di calibrazione;
+- la #826 corre i backtest di Liguria, Lombardia e Piemonte sul 2019
+  (calibrazione) e sul 2024 (prova), tutti con la pioggia ERA5
+  (`LIMEN_BACKTEST_RAIN_MODEL=era5`, serie `V1-era5`);
 - `limen benchmark` corre per ultimo, con la priorità più bassa.
+
+Perché ERA5: l'archivio Open-Meteo interno serve `ecmwf_ifs025`, il modello di
+default, solo dal 2023. Sul 2019 ogni ora è nulla e il backtest si ferma
+(`backtest.rainfall.empty`, 6 dicembre 2026). Una soglia scelta su una pioggia
+e applicata a un'altra non misurerebbe il motore, quindi le serie 2024 della
+#712, su `ecmwf_ifs025`, restano fuori dal benchmark.
 
 Qui non si riporta nessun numero che non sia stato misurato.
 
