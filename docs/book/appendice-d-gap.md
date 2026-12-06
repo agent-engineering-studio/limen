@@ -195,3 +195,11 @@ e le misure si fanno con un solo comando, `limen misura-radar`: i numeri su
 | 18 | Dossier di singoli eventi e screenshot verificati | Registri datati, manifest e mappe reali | [#825](https://github.com/agent-engineering-studio/limen/issues/825), [#832](https://github.com/agent-engineering-studio/limen/issues/832) |
 | 19–20 | Integrazione e piloti con enti | Evidenze e decisioni umane | [#768](https://github.com/agent-engineering-studio/limen/issues/768) |
 | 21 | Test browser e accessibilità del laboratorio | — | Revisione della PR editoriale |
+
+## Capitolo 23. [Laboratorio di ricerca AI](23-laboratorio-ricerca-ai.md)
+
+| Gap | Intervento |
+|---|---|
+| Ottimizzazione e validazione rigorose | [limen-ml#11](https://github.com/agent-engineering-studio/limen-ml/issues/11) |
+| Capacità e valutazione dei modelli già disponibili | [limen-agents#13](https://github.com/agent-engineering-studio/limen-agents/issues/13) |
+| Integrazione, isolamento e risorse | [#866](https://github.com/agent-engineering-studio/limen/issues/866) |
