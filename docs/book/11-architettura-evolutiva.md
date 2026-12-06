@@ -456,3 +456,7 @@ dati o a considerare conclusa una misura non eseguita.
 ## Dalla teoria alle discipline
 
 I capitoli [12](12-scienza-fenomeni.md), [13](13-matematica.md), [14](14-meteorologia.md), [15](15-geointelligence.md) e [16](16-incertezza.md) approfondiscono i fondamenti fisici, matematici e osservativi. I capitoli [17](17-ai-memoria.md), [18](18-atlante-eventi.md), [19](19-architettura-agentica.md) e [20](20-comuni.md) collegano gli sfidanti alle evidenze e all'uso responsabile. Il [laboratorio](21-laboratorio-didattico.md) presenta esempi ipotetici, separati dal motore operativo.
+
+## Il laboratorio come infrastruttura della ricerca
+
+Il [capitolo 23](23-laboratorio-ricerca-ai.md) approfondisce il ciclo sperimentale di limen-lab, la memoria scientifica, i contratti delle librerie, l'ottimizzazione vincolata e il test finale isolato. Il programma #866 riusa limen-ml e limen-agents e non richiede addestramento di LLM. Le decisioni operative restano soggette ai gate e all'autorizzazione umana.
