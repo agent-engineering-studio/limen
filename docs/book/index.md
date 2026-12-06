@@ -73,7 +73,7 @@ La navigazione tematica propone percorsi alternativi alla lettura numerica.
 | I. Comprendere il territorio | [1. Il problema e cosa fa Limen](01-il-problema.md); [12. La scienza dei fenomeni naturali](12-scienza-fenomeni.md) |
 | II. Osservare il territorio | [2. I mattoni: le librerie](02-le-librerie.md); [3. I dati](03-i-dati.md); [14. Meteorologia e previsione probabilistica](14-meteorologia.md); [15. GeoIntelligence e osservazione della Terra](15-geointelligence.md) |
 | III. Modellare e prevedere | [4. Dal dato al punteggio](04-i-motori.md); [13. La matematica di Limen](13-matematica.md); [21. Laboratorio didattico](21-laboratorio-didattico.md) |
-| IV. Misurare e imparare | [5. Misurare prima di cambiare](05-misurare.md); [6. Machine learning e AI](06-ml-e-ai.md); [9. Cosa manca](09-cosa-manca.md); [11. Limen 90: architettura evolutiva](11-architettura-evolutiva.md); [16. Incertezza e affidabilità scientifica](16-incertezza.md); [17. AI e memoria del territorio](17-ai-memoria.md); [18. Anatomia degli eventi e delle prove reali](18-atlante-eventi.md) |
+| IV. Misurare e imparare | [5. Misurare prima di cambiare](05-misurare.md); [6. Machine learning e AI](06-ml-e-ai.md); [9. Cosa manca](09-cosa-manca.md); [11. Limen 90: architettura evolutiva](11-architettura-evolutiva.md); [16. Incertezza e affidabilità scientifica](16-incertezza.md); [17. AI e memoria del territorio](17-ai-memoria.md); [18. Anatomia degli eventi e delle prove reali](18-atlante-eventi.md); [23. Laboratorio di ricerca AI](23-laboratorio-ricerca-ai.md) |
 | V. Costruire la piattaforma | [7. Come gira](07-come-gira.md); [8. Trasparenza, licenze, costi](08-trasparenza.md); [19. Architettura agentica e OpenDecision](19-architettura-agentica.md) |
 | VI. Proteggere il territorio | [10. Partecipare](10-partecipare.md); [20. Limen per i Comuni e la Protezione civile](20-comuni.md) |
 
@@ -102,6 +102,7 @@ La navigazione tematica propone percorsi alternativi alla lettura numerica.
 | 19 | [Architettura agentica e OpenDecision](19-architettura-agentica.md) | MCP, evidenze e supervisione |
 | 20 | [Limen per i Comuni e la Protezione civile](20-comuni.md) | uso responsabile, piloti e confronto dei servizi |
 | 21 | [Laboratorio didattico](21-laboratorio-didattico.md) | cinque simulatori locali e esercizi |
+| 23 | [Limen Autonomous Research Lab](23-laboratorio-ricerca-ai.md) | ricerca assistita, librerie ML e agenti, LLM già disponibili |
 | A | [Glossario](appendice-a-glossario.md) | ogni parola non ovvia |
 | B | [Bibliografia](appendice-b-bibliografia.md) | articoli, rapporti, dati |
 | C | [Indice delle librerie](appendice-c-librerie.md) | una riga per ogni libreria, con licenza e link |

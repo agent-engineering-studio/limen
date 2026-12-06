@@ -39,3 +39,7 @@ flowchart LR
 - [Capitolo 6](06-ml-e-ai.md).
 - [LightGBM](https://lightgbm.readthedocs.io/).
 - [Bibliografia](appendice-b-bibliografia.md).
+
+## Dalle ipotesi alla coda degli esperimenti
+
+Il [capitolo 23](23-laboratorio-ricerca-ai.md) specifica come gli agenti basati su modelli esistenti producono proposte validate e come limen-ml esegue ricerca numerica a budget limitato, senza duplicare il laboratorio o accedere al test sigillato.

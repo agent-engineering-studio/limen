@@ -839,3 +839,9 @@ Che cosa manca, in breve. Il dettaglio tecnico sta nella issue indicata.
     <https://doi.org/10.1038/s42256-019-0138-9>.
 [^gama]: Gama, J. et al. (2014). A survey on concept drift adaptation. *ACM
     Computing Surveys* 46(4), 1-37. <https://doi.org/10.1145/2523813>.
+
+## Il laboratorio di ricerca assistita
+
+Il [capitolo 23](23-laboratorio-ricerca-ai.md) descrive il nuovo laboratorio e la collaborazione tra limen-ml, limen-agents e limen-core. Si utilizzano esclusivamente LLM già disponibili: niente addestramento, fine-tuning, LoRA o distillazione. Optuna e gli algoritmi numerici CPU-first sono distinti dai LLM; nessuna modifica automatica del motore.
+
+**Precisazione del curatore (6 dicembre 2026):** LLM disponibili significa preaddestrati, non necessariamente installati. Sono ammessi modelli Hugging Face o equivalenti in container vLLM/llama.cpp/Ollama, previa verifica licenza e risorse, e Claude via API come opzione esplicita. Nessun training o fine-tuning; local-only senza fallback commerciale e fallback deterministico sempre disponibile.

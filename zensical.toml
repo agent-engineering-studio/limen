@@ -43,6 +43,7 @@ nav = [
     { "16. Incertezza e affidabilità scientifica" = "16-incertezza.md" },
     { "17. AI e memoria del territorio" = "17-ai-memoria.md" },
     { "18. Anatomia degli eventi e delle prove reali" = "18-atlante-eventi.md" },
+    { "23. Laboratorio di ricerca AI" = "23-laboratorio-ricerca-ai.md" },
   ] },
   { "V. Costruire la piattaforma" = [
     { "7. Come gira" = "07-come-gira.md" },
