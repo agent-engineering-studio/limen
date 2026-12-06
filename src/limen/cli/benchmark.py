@@ -10,7 +10,8 @@ Variabili:
 
 * ``LIMEN_BENCHMARK_PERICOLO`` — ``landslide`` (default), ``flood``, ``wildfire``;
 * ``LIMEN_BENCHMARK_SERIE``    — i file delle serie, separati da virgole (glob
-  ammessi); obbligatoria;
+  ammessi, ``**`` scende in ogni cartella: le corse del laboratorio scrivono
+  in ``<id>/<tentativo>`` dalla migrazione 108); obbligatoria;
 * ``LIMEN_BENCHMARK_CHAMPION`` — l'etichetta del champion (default ``V1``).
 
 Scrive in ``LIMEN_REPORTS_DIR`` il report (con la provenienza),
@@ -97,7 +98,8 @@ def file_delle_serie(spec: str) -> list[Path]:
     percorsi: set[Path] = set()
     for parte in (p.strip() for p in spec.split(",")):
         if parte:
-            trovati = glob.glob(parte)  # noqa: PTH207 - il glob arriva assoluto dall'env
+            # Il glob arriva assoluto dall'env.
+            trovati = glob.glob(parte, recursive=True)  # noqa: PTH207
             if not trovati:
                 raise FileNotFoundError(f"nessuna serie per {parte!r}")
             percorsi.update(Path(t) for t in trovati)

@@ -210,3 +210,22 @@ def test_il_backtest_scrive_la_serie(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert out.name == "serie_landslide_it-liguria_2020-12-31_2021-01-01_cancello_0.3.csv.gz"
     letta = bm.leggi_serie_csv_gz(out.read_bytes())
     assert letta == {("landslide", "cancello 0.3"): {"010025": {date(2021, 1, 1): 0.4}}}
+
+
+def test_le_serie_si_trovano_nelle_cartelle_dei_tentativi(tmp_path: Path) -> None:
+    # Prima della migrazione 108 una corsa scriveva in `<id>/`, dopo in
+    # `<id>/<tentativo>/`: il benchmark del programma le deve vedere tutte.
+    for parte in ("28", "31/1", "32/2"):
+        cartella = tmp_path / parte
+        cartella.mkdir(parents=True)
+        (cartella / f"serie_landslide_{parte.replace('/', '-')}_V1-era5.csv.gz").touch()
+    (tmp_path / "31" / "1" / "serie_landslide_x_V1.csv.gz").touch()
+    trovati = cli.file_delle_serie(f"{tmp_path}/**/serie_landslide_*_V1-era5.csv.gz")
+    assert [p.parent.relative_to(tmp_path).as_posix() for p in trovati] == ["28", "31/1", "32/2"]
+
+
+def test_il_glob_di_prima_non_vede_i_tentativi(tmp_path: Path) -> None:
+    (tmp_path / "31" / "1").mkdir(parents=True)
+    (tmp_path / "31" / "1" / "serie_landslide_a_V1-era5.csv.gz").touch()
+    with pytest.raises(FileNotFoundError):
+        cli.file_delle_serie(f"{tmp_path}/*/serie_landslide_*_V1-era5.csv.gz")
