@@ -24,6 +24,7 @@ demand. Claude stays available as an opt-in alternative via ``ANTHROPIC_API_KEY`
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -54,6 +55,19 @@ log = get_logger(__name__)
 # deliberately pointed at a slow model gets its own ceiling via
 # ``role_timeouts`` rather than raising this one for everybody.
 DEFAULT_TIMEOUT_SECONDS = _lib.LLAMACPP_TIMEOUT_S
+
+# Il modello che ha risposto all'ultima chiamata *di questo task*: una
+# ContextVar e non un attributo, perché due chat concorrenti sullo stesso
+# client non si scambino la risposta (#878).
+_effettivo: ContextVar[str | None] = ContextVar("llm_effettivo", default=None)
+
+
+def a_pagamento(modello: str | None) -> bool:
+    """Un nome a pagamento del gateway, o un modello che ha un prezzo (un id Claude)."""
+    if not modello:
+        return False
+    llm = get_settings().llm
+    return modello in llm.anthropic_modelli_gateway or llm.costo_usd(modello, 1, 1) is not None
 
 
 async def _post(
@@ -101,7 +115,6 @@ class LlamaCppChatClient(_lib.LlamaCppChatClient):
             post=self._posta,
         )
         self._solo_locale = llm.local_only
-        self._effettivo: str | None = None
 
     @property
     def timeout_seconds(self) -> float:
@@ -123,7 +136,7 @@ class LlamaCppChatClient(_lib.LlamaCppChatClient):
         )
         resp = await _post(url, payload, headers, timeout_s)
         if resp.status_code < 400:
-            self._effettivo = self._registra_uso(resp)
+            _effettivo.set(self._registra_uso(resp))
         return resp
 
     async def chat(
@@ -134,22 +147,21 @@ class LlamaCppChatClient(_lib.LlamaCppChatClient):
         max_tokens: int | None = None,
         response_format: str = "text",
     ) -> str:
-        self._effettivo = None
+        _effettivo.set(None)
         testo = await super().chat(
             messages,
             temperature=temperature,
             max_tokens=max_tokens,
             response_format=response_format,
         )
-        if self._solo_locale and self._effettivo in self.paid_models:
+        effettivo = _effettivo.get()
+        if self._solo_locale and a_pagamento(effettivo):
             # Il resolver ha già rifiutato i nomi a pagamento: qui arriva solo
             # un fallback del gateway verso il cloud. La spesa è registrata
             # (la libreria la scrive prima di restituire), ma la risposta non
             # si usa e l'errore si vede (#878).
-            log.error("llm.local_only.violato", model=self.model, effective_model=self._effettivo)
-            raise LocalOnlyError(
-                f"LLM__LOCAL_ONLY=true ma il gateway ha risposto con {self._effettivo}"
-            )
+            log.error("llm.local_only.violato", model=self.model, effective_model=effettivo)
+            raise LocalOnlyError(f"LLM__LOCAL_ONLY=true ma il gateway ha risposto con {effettivo}")
         return testo
 
     def _registra_uso(self, resp: httpx.Response) -> str | None:

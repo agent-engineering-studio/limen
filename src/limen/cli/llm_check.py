@@ -24,8 +24,9 @@ from dataclasses import asdict
 import httpx
 from limen_agents.llm import probe
 
+from limen.agents.llm_factory import budget
 from limen.agents.llm_factory.base import ChatMessage
-from limen.agents.llm_factory.llamacpp_factory import _post
+from limen.agents.llm_factory.llamacpp_factory import _post, a_pagamento
 from limen.agents.llm_factory.resolver import (
     AGENT_ROLES,
     resolve_llm_factory,
@@ -105,12 +106,11 @@ async def _capacita(settings: Settings) -> int:
     else:
         print(f"capacita: solo per un motore locale, non per {factory.provider}")
         return 1
-    pagamento = settings.llm.anthropic_modelli_gateway
     modelli = sorted({str(getattr(factory.create(r), "model", "")) for r in AGENT_ROLES} - {""})
     print()
     falliti = 0
     for modello in modelli:
-        if modello in pagamento:
+        if a_pagamento(modello):
             print(json.dumps({"model": modello, "skipped": "a pagamento: non sondato"}))
             continue
         cap = await probe(
@@ -120,9 +120,21 @@ async def _capacita(settings: Settings) -> int:
             timeout_s=settings.llm.llamacpp_timeout_seconds,
             post=_post,
         )
-        if cap.errors or not cap.json_valid:
+        # La sonda non passa dal client: la spesa la scrive qui, con il
+        # modello che ha risposto davvero (un fallback del gateway può essere
+        # Claude), perché ogni chiamata ha la sua riga in `spesa_llm`.
+        if cap.prompt_tokens or cap.completion_tokens:
+            await budget.registra(
+                origine="llm-check",
+                modello=cap.effective_model or modello,
+                input_tokens=cap.prompt_tokens,
+                output_tokens=cap.completion_tokens,
+            )
+        cloud = a_pagamento(cap.effective_model)
+        if cap.errors or not cap.json_valid or cloud:
             falliti += 1
-        print(json.dumps(asdict(cap), ensure_ascii=False, default=str))
+        riga = asdict(cap) | ({"servito_dal_cloud": True} if cloud else {})
+        print(json.dumps(riga, ensure_ascii=False, default=str))
     return 1 if falliti else 0
 
 

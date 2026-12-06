@@ -9,6 +9,7 @@ a pagamento.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from decimal import Decimal
@@ -128,12 +129,36 @@ def _client(monkeypatch: pytest.MonkeyPatch, *, local_only: bool) -> LlamaCppCha
 async def test_un_fallback_del_gateway_verso_claude_si_scarta_e_si_paga(
     monkeypatch: pytest.MonkeyPatch, registro: list[dict[str, Any]], gateway: None
 ) -> None:
-    respx.post(f"{_GATEWAY}/v1/chat/completions").mock(return_value=_risposta("fast-cloud"))
+    # Il gateway riporta l'id del modello che ha generato, non l'alias.
+    respx.post(f"{_GATEWAY}/v1/chat/completions").mock(
+        return_value=_risposta("anthropic/claude-haiku-5-5")
+    )
     client = _client(monkeypatch, local_only=True)
-    with pytest.raises(LocalOnlyError, match="fast-cloud"):
+    with pytest.raises(LocalOnlyError, match="claude-haiku-5-5"):
         await client.chat(_MSG)
-    # La spesa fatta resta nel conto del mese: il tetto la vede.
-    assert [r["modello"] for r in registro] == ["fast-cloud"]
+    # La spesa fatta resta nel conto del mese, con il suo costo: il tetto la vede.
+    assert [r["modello"] for r in registro] == ["claude-haiku-5-5"]
+    assert registro[0]["costo_usd"] > 0
+
+
+@respx.mock
+async def test_anche_l_alias_a_pagamento_si_scarta(
+    monkeypatch: pytest.MonkeyPatch, registro: list[dict[str, Any]], gateway: None
+) -> None:
+    respx.post(f"{_GATEWAY}/v1/chat/completions").mock(return_value=_risposta("fast-cloud"))
+    with pytest.raises(LocalOnlyError, match="fast-cloud"):
+        await _client(monkeypatch, local_only=True).chat(_MSG)
+
+
+@respx.mock
+async def test_due_chiamate_concorrenti_non_si_scambiano_il_modello(
+    monkeypatch: pytest.MonkeyPatch, registro: list[dict[str, Any]], gateway: None
+) -> None:
+    risposte = iter([_risposta("anthropic/claude-haiku-5-5"), _risposta("openai/chat-8b")])
+    respx.post(f"{_GATEWAY}/v1/chat/completions").mock(side_effect=lambda _r: next(risposte))
+    client = _client(monkeypatch, local_only=True)
+    esiti = await asyncio.gather(client.chat(_MSG), client.chat(_MSG), return_exceptions=True)
+    assert sorted(type(e).__name__ for e in esiti) == ["LocalOnlyError", "str"]
 
 
 @respx.mock
@@ -148,7 +173,9 @@ async def test_una_risposta_locale_passa(
 async def test_senza_profilo_il_fallback_passa_come_prima(
     monkeypatch: pytest.MonkeyPatch, registro: list[dict[str, Any]], gateway: None
 ) -> None:
-    respx.post(f"{_GATEWAY}/v1/chat/completions").mock(return_value=_risposta("fast-cloud"))
+    respx.post(f"{_GATEWAY}/v1/chat/completions").mock(
+        return_value=_risposta("anthropic/claude-haiku-5-5")
+    )
     assert await _client(monkeypatch, local_only=False).chat(_MSG) == "ok"
 
 
@@ -184,19 +211,43 @@ async def test_capacita_sonda_i_modelli_locali_e_salta_quelli_a_pagamento(
         sondati.append(model)
         return Capabilities(model=model, json_valid=True, json_correct=True, tools_ok=False)
 
-    async def _run() -> int:
-        return 0
-
-    monkeypatch.setattr(llm_check, "get_settings", lambda: s)
-    monkeypatch.setattr(llm_check, "probe", _probe)
-    monkeypatch.setattr(llm_check, "_run", _run)
-    monkeypatch.setattr(llm_check, "lifespan_pool", asynccontextmanager(_senza_db))
-
+    _capacita(monkeypatch, s, _probe)
     assert await llm_check.run(capacita=True) == 0
     out = capsys.readouterr().out
     assert "fast-cloud" not in sondati and "chat" in sondati
     assert '"skipped": "a pagamento: non sondato"' in out
     assert '"tools_ok": false' in out
+
+
+def _capacita(monkeypatch: pytest.MonkeyPatch, s: Settings, sonda: Any) -> None:
+    async def _run() -> int:
+        return 0
+
+    monkeypatch.setattr(llm_check, "get_settings", lambda: s)
+    monkeypatch.setattr(llamacpp_factory, "get_settings", lambda: s)
+    monkeypatch.setattr(llm_check, "probe", sonda)
+    monkeypatch.setattr(llm_check, "_run", _run)
+    monkeypatch.setattr(llm_check, "lifespan_pool", asynccontextmanager(_senza_db))
+
+
+async def test_capacita_scrive_la_spesa_e_segnala_il_cloud(
+    monkeypatch: pytest.MonkeyPatch, registro: list[dict[str, Any]], capsys: Any
+) -> None:
+    s = _settings(models={"risk_analyst": "chat"})
+
+    async def _probe(base_url: str, model: str, **_kw: Any) -> Capabilities:
+        return Capabilities(
+            model=model,
+            effective_model="claude-haiku-5-5",
+            json_valid=True,
+            prompt_tokens=1000,
+            completion_tokens=200,
+        )
+
+    _capacita(monkeypatch, s, _probe)
+    assert await llm_check.run(capacita=True) == 1
+    assert registro[0]["origine"] == "llm-check" and registro[0]["costo_usd"] > 0
+    assert '"servito_dal_cloud": true' in capsys.readouterr().out
 
 
 async def test_capacita_senza_motore_locale_esce_uno(
