@@ -9,9 +9,9 @@ Data: 2026-12-06. Parte di #866, Master #884. Dipende da limen-agents#15
 |---|---|
 | `LLM__LOCAL_ONLY=true` | Il resolver di limen-agents sceglie il motore locale anche con `ANTHROPIC_API_KEY`/`OPENAI_API_KEY`/Foundry nel `.env`. Default `false`: senza la variabile nulla cambia. |
 | Contraddizioni di configurazione | Con il profilo attivo, un `LLM__PROVIDER` cloud, una `LLM__OLLAMA_API_KEY` (Ollama Cloud) o un ruolo / `LLM__LLAMACPP_MODEL` su un nome di `LLM__ANTHROPIC_MODELLI_GATEWAY` sono un `LlmFactoryError` all'avvio, come oggi una credenziale mancante. Non si risolvono mai andando al cloud. |
-| Fallback del gateway verso il cloud | Il resolver non vede la configurazione di LiteLLM. Se il gateway risponde con un modello a pagamento (`x-litellm-model-name`), il client registra la spesa in `spesa_llm` (il tetto la vede), scarta la risposta, logga `llm.local_only.violato` e solleva: il chiamante ripiega sul testo deterministico. |
+| Fallback del gateway verso il cloud | Il resolver non vede la configurazione di LiteLLM. Se il gateway risponde con un modello a pagamento (`x-litellm-model-name`: un alias di `LLM__ANTHROPIC_MODELLI_GATEWAY` o un id con prezzo, come `claude-haiku-5-5`), il client registra la spesa in `spesa_llm` (il tetto la vede), scarta la risposta, logga `llm.local_only.violato` e solleva: il chiamante ripiega sul testo deterministico. |
 | Revisore di fedeltà e raccolta eventi | Vanno solo a Claude, fuori dal resolver: con il profilo restano `skipped` (`LLM__LOCAL_ONLY=true`). |
-| `limen llm-check --capacita` | Per ogni modello locale dei ruoli: JSON mode e chiamata a uno strumento con due prompt sintetici (`limen_agents.llm.probe`), latenza, token, errori; una riga JSON per modello. I nomi a pagamento non si sondano (la sonda non passa dal tetto). |
+| `limen llm-check --capacita` | Per ogni modello locale dei ruoli: JSON mode e chiamata a uno strumento con due prompt sintetici (`limen_agents.llm.probe`), latenza, token, errori; una riga JSON per modello. I nomi a pagamento non si sondano. La spesa di ogni sonda va in `spesa_llm`, e un modello servito dal cloud fa fallire il comando. |
 | Pin | `limen-agents ~=0.7.0` (era `~=0.6.5`). |
 
 ## Audit: dove Limen può raggiungere un cloud LLM
