@@ -256,3 +256,9 @@ sono documentati accanto al codice dopo l'audit.
 * [`api.md`](./api.md) — endpoint + payload.
 * [`runbook.md`](./runbook.md) — operations + incidenti.
 * [`deployment.md`](./deployment.md) — Neon dev/test, VPS self-hosted + Docker.
+
+## Limen Lab: integrazione delle librerie scientifiche e agentiche
+
+Vedi il [capitolo 23 del libro](book/23-laboratorio-ricerca-ai.md). La coda e il runner esistenti restano nell'applicazione; le funzioni pure di ottimizzazione e validazione si estendono in limen-ml, quelle di ricerca assistita in limen-agents. Entrambe riusano limen-core, senza dipendenze reciproche. DB, MLflow, manifest, broker, scheduler, isolamento del test e autorizzazioni restano responsabilità di Limen.
+
+Vincolo di progetto: nessun addestramento, fine-tuning, LoRA/QLoRA o distillazione di LLM. Usare modelli già disponibili, probe delle capacità, strumenti in sola lettura, output strutturati validati e fallback deterministico. Profilo local-only esplicito, cloud solo opt-in. ML numerico CPU-first entro budget, nessun training DL obbligatorio. Le nuove funzioni sono architettura obiettivo delle epiche limen#866, limen-ml#11 e limen-agents#13, non dichiarazioni di funzionalità già operative. Nessuna promozione automatica in questa campagna.
