@@ -345,12 +345,14 @@ async def esegui(cfg: LabSettings) -> int:
 
 
 async def _ciclo(cfg: LabSettings, runner: str) -> int:
-    nuove = await accoda_programma()
-    if nuove:
-        log.info("lab.programma.in_coda", corse=nuove)
+    # Prima l'identità delle righe di prima della 108: senza, il programma non
+    # riconoscerebbe una misura già corsa sotto un altro nome.
     senza = await repo.completa_identita()
     if senza:
         log.info("lab.identita.completate", esperimenti=senza)
+    nuove = await accoda_programma()
+    if nuove:
+        log.info("lab.programma.in_coda", corse=nuove)
     log.info("lab.avviato", cartella=str(cfg.cartella), runner=runner)
     while True:
         persi = await repo.interrotti(runner, cfg.lease_secondi)
