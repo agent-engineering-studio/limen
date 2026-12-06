@@ -46,7 +46,8 @@ def _client() -> TestClient:
 def test_la_lista_non_porta_il_report_e_non_si_mette_in_cache(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def _lista() -> list[repo.Esperimento]:
+    async def _lista(limite: int, scarto: int) -> list[repo.Esperimento]:
+        assert (limite, scarto) == (200, 0)
         return [_E]
 
     monkeypatch.setattr(repo, "lista", _lista)
@@ -79,3 +80,48 @@ def test_il_programma_dice_per_ogni_issue_le_corse_o_perche_e_bloccata() -> None
     issue = {i["numero"]: i for i in r.json()["issue"]}
     assert issue[712]["corse"] and issue[712]["bloccata"] is None
     assert issue[828]["corse"] == [] and issue[828]["bloccata"]
+
+
+def test_la_lista_si_sfoglia_entro_un_tetto(monkeypatch: pytest.MonkeyPatch) -> None:
+    chiesti: list[tuple[int, int]] = []
+
+    async def _lista(limite: int, scarto: int) -> list[repo.Esperimento]:
+        chiesti.append((limite, scarto))
+        return []
+
+    monkeypatch.setattr(repo, "lista", _lista)
+    c = _client()
+    assert c.get("/api/lab/esperimenti?limite=50&scarto=100").status_code == 200
+    assert chiesti == [(50, 100)]
+    assert c.get("/api/lab/esperimenti?limite=5000").status_code == 422
+
+
+def test_i_tentativi_di_un_esperimento(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _dettaglio(eid: int) -> repo.Esperimento | None:
+        return _E if eid == 1 else None
+
+    async def _tentativi(eid: int) -> list[repo.Tentativo]:
+        return [
+            repo.Tentativo(
+                esperimento_id=eid,
+                numero=2,
+                stato="fallito",
+                runner="lab:1:abc",
+                iniziato_at=_ADESSO,
+                finito_at=_ADESSO,
+                cartella="reports/lab/1/2",
+                commit_sha="83e835a",
+                codice_uscita=-9,
+                errore="uscito con -9",
+                metriche=None,
+                provenienza=None,
+                risorse={"picco_gb": 2.9},
+            )
+        ]
+
+    monkeypatch.setattr(repo, "dettaglio", _dettaglio)
+    monkeypatch.setattr(repo, "tentativi", _tentativi)
+    c = _client()
+    [t] = c.get("/api/lab/esperimenti/1/tentativi").json()["tentativi"]
+    assert (t["numero"], t["codice_uscita"], t["risorse"]) == (2, -9, {"picco_gb": 2.9})
+    assert c.get("/api/lab/esperimenti/2/tentativi").status_code == 404

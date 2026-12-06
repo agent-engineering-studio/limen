@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 
 from limen.core.lab import programma as programma_lab
 from limen.data.repos import esperimenti_repo
@@ -18,11 +18,15 @@ router = APIRouter(tags=["lab"])
 
 
 @router.get("/api/lab/esperimenti")
-async def esperimenti(response: Response) -> dict[str, Any]:
+async def esperimenti(
+    response: Response,
+    limite: int = Query(200, ge=1, le=500),
+    scarto: int = Query(0, ge=0),
+) -> dict[str, Any]:
     """Gli esperimenti, senza il testo dei report: in corso, in coda, finiti."""
     # La pagina li richiede ogni trenta secondi mentre una corsa avanza.
     response.headers["Cache-Control"] = "no-store"
-    righe = await esperimenti_repo.lista()
+    righe = await esperimenti_repo.lista(limite, scarto)
     return {"esperimenti": [asdict(e) for e in righe]}
 
 
@@ -34,6 +38,16 @@ async def esperimento(esperimento_id: int, response: Response) -> dict[str, Any]
     if e is None:
         raise HTTPException(status_code=404, detail="esperimento non trovato")
     return asdict(e)
+
+
+@router.get("/api/lab/esperimenti/{esperimento_id}/tentativi")
+async def tentativi(esperimento_id: int, response: Response) -> dict[str, Any]:
+    """Le corse di un esperimento, dalla più recente: errori, risorse, commit (#871)."""
+    response.headers["Cache-Control"] = "no-store"
+    if await esperimenti_repo.dettaglio(esperimento_id) is None:
+        raise HTTPException(status_code=404, detail="esperimento non trovato")
+    righe = await esperimenti_repo.tentativi(esperimento_id)
+    return {"tentativi": [asdict(t) for t in righe]}
 
 
 @router.get("/api/lab/programma")

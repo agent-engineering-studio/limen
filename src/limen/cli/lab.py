@@ -28,10 +28,13 @@ da sola.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
+import socket
 import sys
 import time
+import uuid
 from collections import deque
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -124,6 +127,39 @@ def risultato(
     )
 
 
+def risorse_da_proc(status: str, stat: str, tick: int) -> dict[str, float]:
+    """Pure: picco di memoria (GB) e CPU (s) da ``/proc/<pid>/status`` e ``stat``.
+
+    ``VmHWM`` è il picco del processo, non l'uso del momento: il valore che
+    dice se una corsa sta in ``LIMEN_LAB_MEMORIA`` (#871). Un campo che manca
+    resta fuori, non vale zero.
+    """
+    out: dict[str, float] = {}
+    for riga in status.splitlines():
+        if riga.startswith("VmHWM:"):
+            out["picco_gb"] = round(int(riga.split()[1]) / 1024 / 1024, 3)
+    # Il nome del comando (campo 2) può contenere spazi: si conta dopo la ')'.
+    campi = stat.rpartition(")")[2].split()
+    if len(campi) > 12 and tick > 0:
+        out["cpu_s"] = round((int(campi[11]) + int(campi[12])) / tick, 1)
+    return out
+
+
+def _campiona(pid: int) -> dict[str, float]:
+    """Le risorse del figlio dove c'è ``/proc`` (il container); altrove nessuna."""
+    try:
+        status = Path(f"/proc/{pid}/status").read_text(encoding="utf-8")
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    return risorse_da_proc(status, stat, os.sysconf("SC_CLK_TCK"))
+
+
+def identificativo_runner() -> str:
+    """Chi corre: host, processo e un nonce, perché un riavvio è un runner nuovo."""
+    return f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
+
+
 def ambiente(
     base: Mapping[str, str], parametri: Mapping[str, str], cartella: Path
 ) -> dict[str, str]:
@@ -144,18 +180,21 @@ def ambiente(
     }
 
 
-async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings) -> str:
-    """Una corsa: il figlio, l'avanzamento nel database, l'esito. Ritorna lo stato."""
+async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings, *, runner: str) -> str:
+    """Una corsa: il figlio, l'avanzamento nel database, l'esito. Ritorna lo stato.
+
+    Ogni tentativo ha la sua cartella, ``<id>/<tentativo>``: i file di una corsa
+    precedente non si cancellano (#871).
+    """
+    commit = os.environ.get("LIMEN_COMMIT") or None
     try:
         parametri = valida(esperimento.comando, esperimento.parametri, esperimento.argomenti)
     except ParametriNonValidiError as exc:
-        await repo.chiudi(esperimento.id, stato="fallito", errore=str(exc))
+        await repo.chiudi(esperimento.id, stato="fallito", errore=str(exc), commit_sha=commit)
         return "fallito"
-    cartella = cfg.cartella / str(esperimento.id)
+    cartella = cfg.cartella / str(esperimento.id) / str(esperimento.tentativo)
     cartella.mkdir(parents=True, exist_ok=True)
-    for vecchio in cartella.glob("*"):
-        if vecchio.is_file():
-            vecchio.unlink()
+    inizio = time.monotonic()
     figlio = await asyncio.create_subprocess_exec(
         sys.executable,
         "-m",
@@ -169,6 +208,26 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings) -> str:
     coda: deque[str] = deque(maxlen=RIGHE_ERRORE)
     ultimo_scritto = 0.0
     stato_corrente: dict[str, Any] = {}
+    risorse: dict[str, float] = {}
+
+    def misura() -> None:
+        for chiave, valore in _campiona(figlio.pid).items():
+            risorse[chiave] = max(valore, risorse.get(chiave, 0.0))
+
+    async def batti() -> None:
+        # Il caricamento di una regione grande non scrive righe per minuti:
+        # il battito non può dipendere dall'avanzamento.
+        while True:
+            await asyncio.sleep(cfg.avanzamento_secondi)
+            misura()
+            await repo.battito(esperimento.id, runner)
+
+    def chiusura() -> dict[str, Any]:
+        return {
+            "codice_uscita": figlio.returncode,
+            "risorse": {**risorse, "durata_s": round(time.monotonic() - inizio, 1)},
+            "commit_sha": commit,
+        }
 
     async def leggi() -> None:
         nonlocal ultimo_scritto
@@ -182,12 +241,14 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings) -> str:
                 if nuovo is None:
                     continue
                 stato_corrente.update(nuovo)
+                misura()
                 adesso = time.monotonic()
                 if adesso - ultimo_scritto >= cfg.avanzamento_secondi:
                     ultimo_scritto = adesso
                     stato_corrente["aggiornato"] = datetime.now(UTC).isoformat()
                     await repo.avanza(esperimento.id, stato_corrente)
 
+    battiti = asyncio.create_task(batti())
     try:
         await asyncio.wait_for(
             asyncio.gather(leggi(), figlio.wait()), timeout=cfg.durata_massima_ore * 3600
@@ -199,26 +260,39 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings) -> str:
             esperimento.id,
             stato="fallito",
             errore=f"oltre {cfg.durata_massima_ore:g} h: fermato\n" + "\n".join(coda),
+            **chiusura(),
         )
         return "fallito"
     except asyncio.CancelledError:
         figlio.kill()
         raise
+    finally:
+        battiti.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await battiti
 
     if figlio.returncode != 0:
         await repo.chiudi(
             esperimento.id,
             stato="fallito",
             errore=f"{uscita(figlio.returncode)}\n" + "\n".join(coda),
+            **chiusura(),
         )
         return "fallito"
     try:
         metriche, report, prov = risultato(cartella)
     except (FileNotFoundError, ValueError) as exc:
-        await repo.chiudi(esperimento.id, stato="fallito", errore=f"{exc}\n" + "\n".join(coda))
+        await repo.chiudi(
+            esperimento.id, stato="fallito", errore=f"{exc}\n" + "\n".join(coda), **chiusura()
+        )
         return "fallito"
     await repo.chiudi(
-        esperimento.id, stato="finito", metriche=metriche, report=report, provenienza=prov
+        esperimento.id,
+        stato="finito",
+        metriche=metriche,
+        report=report,
+        provenienza=prov,
+        **chiusura(),
     )
     return "finito"
 
@@ -246,38 +320,61 @@ async def accoda_programma() -> int:
 async def esegui(cfg: LabSettings) -> int:
     """Il ciclo del container: la coda, una corsa alla volta, finché non lo fermano."""
     from limen.cli.worker import _wait_for_schema
-    from limen.data.db import close_pool, init_pool
+    from limen.data.db import acquire, close_pool, init_pool
 
     settings = get_settings()
     await init_pool(settings.db)
+    runner = identificativo_runner()
     try:
         if not await _wait_for_schema():
             log.error("lab.schema.mancante")
             return 1
-        nuove = await accoda_programma()
-        if nuove:
-            log.info("lab.programma.in_coda", corse=nuove)
-        persi = await repo.interrotti()
-        if persi:
-            log.warning("lab.interrotti", esperimenti=persi)
-        log.info("lab.avviato", cartella=str(cfg.cartella))
-        while True:
-            esperimento = await repo.prendi_prossimo()
-            if esperimento is None:
+        # Una corsa pesante alla volta sullo stesso database: un secondo
+        # laboratorio aspetta invece di raddoppiare la memoria (il 6/12/2026
+        # due misure insieme hanno fatto ripartire la VM Docker). Il lock è
+        # della connessione: se il runner muore, cade con lei.
+        async with acquire() as guardia:
+            while not await guardia.fetchval(
+                "SELECT pg_try_advisory_lock(hashtext('limen-lab-runner'))"
+            ):
+                log.warning("lab.altro_runner_attivo")
                 await asyncio.sleep(cfg.intervallo_secondi)
-                continue
-            log.info("lab.esperimento.inizio", id=esperimento.id, nome=esperimento.nome)
-            try:
-                stato = await esegui_uno(esperimento, cfg)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                log.exception("lab.esperimento.errore", id=esperimento.id)
-                await repo.chiudi(esperimento.id, stato="fallito", errore=repr(exc))
-                stato = "fallito"
-            log.info("lab.esperimento.fine", id=esperimento.id, stato=stato)
+            return await _ciclo(cfg, runner)
     finally:
         await close_pool()
+
+
+async def _ciclo(cfg: LabSettings, runner: str) -> int:
+    nuove = await accoda_programma()
+    if nuove:
+        log.info("lab.programma.in_coda", corse=nuove)
+    senza = await repo.completa_identita()
+    if senza:
+        log.info("lab.identita.completate", esperimenti=senza)
+    log.info("lab.avviato", cartella=str(cfg.cartella), runner=runner)
+    while True:
+        persi = await repo.interrotti(runner, cfg.lease_secondi)
+        if persi:
+            log.warning("lab.interrotti", esperimenti=persi)
+        esperimento = await repo.prendi_prossimo(runner, str(cfg.cartella))
+        if esperimento is None:
+            await asyncio.sleep(cfg.intervallo_secondi)
+            continue
+        log.info(
+            "lab.esperimento.inizio",
+            id=esperimento.id,
+            nome=esperimento.nome,
+            tentativo=esperimento.tentativo,
+        )
+        try:
+            stato = await esegui_uno(esperimento, cfg, runner=runner)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            log.exception("lab.esperimento.errore", id=esperimento.id)
+            await repo.chiudi(esperimento.id, stato="fallito", errore=repr(exc))
+            stato = "fallito"
+        log.info("lab.esperimento.fine", id=esperimento.id, stato=stato)
 
 
 async def _con_pool(azione: Any) -> Any:
@@ -303,7 +400,8 @@ def _riga(e: repo.Esperimento) -> str:
     if e.stato == "in_corso" and avanz.get("ore_totali"):
         misura = f"  {avanz['ore_fatte'] / avanz['ore_totali']:.0%}"
     decisione = f"  [{e.decisione}]" if e.decisione else ""
-    return f"{e.id:>5}  {e.stato:<9}  {e.nome}{misura}{decisione}\n"
+    tentativo = f"  (tentativo {e.tentativo})" if e.tentativo > 1 else ""
+    return f"{e.id:>5}  {e.stato:<9}  {e.nome}{misura}{tentativo}{decisione}\n"
 
 
 async def run(args: Any) -> int:
@@ -401,7 +499,9 @@ __all__ = [
     "avanzamento_da_riga",
     "esegui",
     "esegui_uno",
+    "identificativo_runner",
     "leggi_parametri",
+    "risorse_da_proc",
     "risultato",
     "run",
 ]
