@@ -146,7 +146,8 @@ import json
 import math
 import os
 from array import array
-from collections.abc import Mapping
+from bisect import bisect_left, bisect_right
+from collections.abc import Callable, Mapping, MutableSequence, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -227,6 +228,10 @@ _RAIN_NODE_DEG = 0.1
 # of the 23-24 November floods. The default is the archive's own model;
 # `LIMEN_BACKTEST_RAIN_MODEL=cerra` stays available where CERRA is served.
 _DEFAULT_RAIN_MODEL = ""
+# Nodes fetched per archive request. Every `WeatherSample` of a batch lives
+# only until the batch is compacted into `SerieNodo`: a year of Lombardia
+# (~600 nodes) held whole was over 8 GB, the size of the host's Docker VM.
+_LOTTO_NODI = 25
 # Warning horizon: an alert this many hours (or fewer) before the event counts
 # as a hit. Generous by design — antecedent-driven landslides warn days ahead.
 _DEFAULT_LEAD_MAX_HOURS = 120.0
@@ -403,16 +408,59 @@ def _hourly_window(start: datetime, end: datetime) -> list[datetime]:
     return out
 
 
+@dataclass(frozen=True, slots=True)
+class SerieNodo:
+    """La pioggia oraria di un nodo, compatta (#826).
+
+    Un `RainfallSample` per ora e per nodo pesava quasi un kilobyte: la
+    Lombardia di un anno non entrava nella VM Docker da 8 GB e la corsa veniva
+    uccisa. Qui un double per ora (NaN = ora non misurata); ``ore`` è
+    crescente e condivisa fra i nodi che hanno le stesse. Una finestra si
+    trova per bisezione, non scorrendo la serie intera a ogni ora.
+    """
+
+    ore: tuple[datetime, ...]
+    mm: array[float]
+
+    def finestra(self, da: datetime, a: datetime) -> tuple[RainfallSample, ...]:
+        """I campioni con ``da <= timestamp <= a``."""
+        i, j = bisect_left(self.ore, da), bisect_right(self.ore, a)
+        return tuple(
+            RainfallSample(
+                timestamp=self.ore[k],
+                precipitation_mm=None if math.isnan(self.mm[k]) else self.mm[k],
+            )
+            for k in range(i, j)
+        )
+
+
+def compatta(
+    grezzo: Sequence[Sequence[WeatherSample | RainfallSample]],
+    ore_note: tuple[datetime, ...] | None = None,
+) -> list[SerieNodo]:
+    """Una `SerieNodo` per serie; ``ore_note`` sono le ore da riusare se uguali."""
+    out: list[SerieNodo] = []
+    for campioni in grezzo:
+        ore = tuple(c.timestamp for c in campioni)
+        if ore == ore_note:
+            ore = ore_note
+        ore_note = ore
+        mm = array(
+            "d",
+            (math.nan if c.precipitation_mm is None else c.precipitation_mm for c in campioni),
+        )
+        out.append(SerieNodo(ore=ore, mm=mm))
+    return out
+
+
 def _synthesise_rainfall(
     *,
-    samples: list[RainfallSample],
+    samples: SerieNodo,
     as_of: datetime,
     window_hours: int = 48,
 ) -> RainfallSeries:
     """Slice the master rainfall series up to ``as_of`` (last ``window_hours``)."""
-    cutoff = as_of - timedelta(hours=window_hours)
-    sliced = tuple(s for s in samples if cutoff <= s.timestamp <= as_of)
-    return RainfallSeries(samples=sliced)
+    return RainfallSeries(samples=samples.finestra(as_of - timedelta(hours=window_hours), as_of))
 
 
 @dataclass(frozen=True, slots=True)
@@ -530,9 +578,9 @@ class DiagnosiComune:
     cella del comune ha il riferimento di pioggia, quindi niente cancello.
     """
 
-    innesco: list[float]
-    s: list[float]
-    m: list[float]
+    innesco: MutableSequence[float]
+    s: MutableSequence[float]
+    m: MutableSequence[float]
     senza_riferimento: bool = True
 
 
@@ -565,7 +613,7 @@ def causa_mancato(innesco: float, *, senza_riferimento: bool, cancello_soglia: f
 
 
 def per_comune(
-    orario: dict[str, list[float]],
+    orario: Mapping[str, Sequence[float]],
     ore: list[datetime],
     verita: dict[str, datetime],
     *,
@@ -690,7 +738,7 @@ def _evaluate(
     aoi_id: str,
     cells: list[tuple[StaticFactors, float, float]],
     nodes: list[tuple[float, float]],
-    node_rainfall: list[list[RainfallSample]],
+    node_rainfall: Sequence[SerieNodo],
     truth: dict[str, datetime],
     start: datetime,
     end: datetime,
@@ -735,12 +783,14 @@ def _evaluate(
     gate = thresholds.calibration.backtest
     metro_comuni = gate.comuni if cella_comune else None
     comune_di = [(cella_comune or {}).get(sf.cell_id, ()) for sf, _, _ in cells]
-    orario: dict[str, list[float]] = (
-        {c: [0.0] * len(hours) for cc in comune_di for c in cc} if metro_comuni else {}
+    # `array("d")`, non liste: un float Python per comune e per ora erano
+    # oltre 1,5 GB sulla Lombardia di un anno (#826). Stessi double, stessi esiti.
+    zeri = array("d", bytes(8 * len(hours)))
+    orario: dict[str, array[float]] = (
+        {c: array("d", zeri) for cc in comune_di for c in cc} if metro_comuni else {}
     )
     diagnosi = {
-        c: DiagnosiComune([0.0] * len(hours), [0.0] * len(hours), [0.0] * len(hours))
-        for c in orario
+        c: DiagnosiComune(array("d", zeri), array("d", zeri), array("d", zeri)) for c in orario
     }
     for i, cc in enumerate(comune_di):
         if cells[i][0].pioggia_riferimento_mm is not None:
@@ -929,7 +979,7 @@ def scrivi_serie(
     start: datetime,
     end: datetime,
     etichetta: str,
-    orario: Mapping[str, list[float]],
+    orario: Mapping[str, Sequence[float]],
     hours: list[datetime],
 ) -> Path:
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -1219,18 +1269,62 @@ async def _antecedenti_regione(
     return Antecedenti.da_serie(list(snapshot.samples)) if snapshot is not None else None
 
 
-def rain_was_measured(node_rainfall: list[list[RainfallSample]]) -> bool:
+def rain_was_measured(node_rainfall: Sequence[SerieNodo]) -> bool:
     """False when no node received a single drop over the whole window.
 
     The archive answers an unavailable model with nulls, and the parser reads
     a null as 0 mm: indistinguishable, per sample, from a dry hour. Over a
     whole region and a whole window, though, all-zero is not a climate.
     """
-    return any(
-        s.precipitation_mm is not None and s.precipitation_mm > 0
-        for series in node_rainfall
-        for s in series
-    )
+    return any(v > 0 for serie in node_rainfall for v in serie.mm)
+
+
+def _fetta(
+    ore: Mapping[datetime, list[float | None]], primo: int, quanti: int
+) -> dict[datetime, list[float | None]]:
+    """La pioggia per ora dei soli nodi ``primo .. primo + quanti``."""
+    return {t: v[primo : primo + quanti] for t, v in ore.items()}
+
+
+async def _pioggia_compatta(
+    nodes: list[tuple[float, float]],
+    *,
+    inizio: datetime,
+    fine: datetime,
+    model: str | None,
+    with_soil: bool = False,
+    trasforma: Callable[[int, list[list[WeatherSample]]], list[list[WeatherSample]]] | None = None,
+) -> list[SerieNodo]:
+    """La pioggia oraria di ogni nodo, letta a lotti di `_LOTTO_NODI` nodi.
+
+    ``trasforma`` riceve l'indice del primo nodo del lotto e la sua serie
+    grezza, prima che sia compattata (la pioggia del radar, quella emessa).
+    """
+    client = OpenMeteoHttpClient()
+    out: list[SerieNodo] = []
+    for primo in range(0, len(nodes), _LOTTO_NODI):
+        lotto = nodes[primo : primo + _LOTTO_NODI]
+        grezzo = await client.get_rainfall_grid(
+            nodes=lotto,
+            window_start=inizio,
+            window_end=fine,
+            batch_size=_LOTTO_NODI,
+            model=model,
+            with_soil=with_soil,
+        )
+        if len(grezzo) != len(lotto):
+            # Un lotto disallineato non deve spostare la pioggia sui nodi sbagliati.
+            log.warning(
+                "backtest.rainfall.node_count",
+                expected=len(lotto),
+                got=len(grezzo),
+                primo_nodo=primo,
+            )
+            grezzo = (grezzo + [[] for _ in lotto])[: len(lotto)]
+        if trasforma is not None:
+            grezzo = trasforma(primo, grezzo)
+        out.extend(compatta(grezzo, out[-1].ore if out else None))
+    return out
 
 
 async def _fetch_rainfall_grid(
@@ -1239,23 +1333,9 @@ async def _fetch_rainfall_grid(
     start: datetime,
     end: datetime,
     model: str | None = None,
-) -> list[list[RainfallSample]]:
+) -> list[SerieNodo]:
     """One antecedent-inclusive precipitation series per sampling node."""
-    client = OpenMeteoHttpClient()
-    grid = await client.get_rainfall_grid(
-        nodes=nodes,
-        window_start=start - timedelta(hours=48),
-        window_end=end,
-        model=model,
-    )
-    if len(grid) != len(nodes):
-        # Guard against batch misalignment: pad/truncate to the node count.
-        log.warning("backtest.rainfall.node_count", expected=len(nodes), got=len(grid))
-        grid = (grid + [[] for _ in nodes])[: len(nodes)]
-    return [
-        [RainfallSample(timestamp=s.timestamp, precipitation_mm=s.precipitation_mm) for s in series]
-        for series in grid
-    ]
+    return await _pioggia_compatta(nodes, inizio=start - timedelta(hours=48), fine=end, model=model)
 
 
 # ---------------------------------------------------------------------------
@@ -1755,35 +1835,16 @@ async def run() -> int:
                         nodes=nodes, start=start, end=end, model=rain_model
                     )
                 else:
-                    # Trenta giorni prima della finestra: la pioggia antecedente
-                    # del primo istante deve già esistere.
-                    grezzo = await OpenMeteoHttpClient().get_rainfall_grid(
-                        nodes=nodes,
-                        window_start=start - timedelta(days=31),
-                        window_end=end,
-                        model=rain_model,
-                        with_soil=True,
-                    )
-                    if len(grezzo) != len(nodes):
-                        # Come in `_fetch_rainfall_grid`: un lotto disallineato
-                        # non deve spostare la pioggia sui nodi sbagliati.
-                        log.warning(
-                            "backtest.rainfall.node_count", expected=len(nodes), got=len(grezzo)
-                        )
-                        grezzo = (grezzo + [[] for _ in nodes])[: len(nodes)]
+                    misurata: dict[datetime, list[float | None]] | None = None
                     if archivio is not None:
-                        from limen.integrations.dpc.merging_archive import pioggia_dal_radar
-
                         misurata = archivio.oraria(nodes, start - timedelta(days=31), end)
                         if not radar_ha_misurato(misurata):
                             # Senza un'ora misurata ogni ora resta del modello:
                             # il report direbbe «radar» misurando ERA5 (#712).
                             log.error("backtest.radar_vuoto", aoi_id=aoi_id, pioggia=pioggia)
                             return 1
-                        grezzo = pioggia_dal_radar(grezzo, misurata)
                     elif pioggia == "pluviometri":
                         from limen.integrations.arpa_lombardia import pluviometri
-                        from limen.integrations.dpc.merging_archive import pioggia_dal_radar
                         from limen.integrations.meteotrentino import (
                             pluviometri as pluviometri_trentino,
                         )
@@ -1805,8 +1866,7 @@ async def run() -> int:
                             # «pluviometri» su una pioggia tutta del modello.
                             log.error("backtest.pluviometri_assenti", aoi_id=aoi_id)
                             return 1
-                        grezzo = pioggia_dal_radar(grezzo, misurata)
-                    osservato = grezzo
+                    emessa: dict[datetime, list[float | None]] | None = None
                     if pioggia == "emessa":
                         from limen.cli.pioggia_emessa import (
                             PioggiaEmessaError,
@@ -1814,7 +1874,6 @@ async def run() -> int:
                             pioggia_per_ora,
                             serie_emesse,
                         )
-                        from limen.integrations.dpc.merging_archive import pioggia_dal_radar
 
                         ifs, indice = nodi_ifs(nodes)
                         dal = start - timedelta(hours=24)
@@ -1834,20 +1893,39 @@ async def run() -> int:
                                 "backtest.pioggia_emessa_mancante", aoi_id=aoi_id, error=str(exc)
                             )
                             return 1
-                        grezzo = pioggia_dal_radar(grezzo, emessa)
-                    node_rainfall = [
-                        [
-                            RainfallSample(
-                                timestamp=c.timestamp, precipitation_mm=c.precipitation_mm
-                            )
-                            for c in serie
-                        ]
-                        for serie in grezzo
-                    ]
+                    per_nodo: list[Antecedenti | None] = []
+
+                    def trasforma(
+                        primo: int,
+                        grezzo: list[list[WeatherSample]],
+                        misurata: dict[datetime, list[float | None]] | None = misurata,
+                        emessa: dict[datetime, list[float | None]] | None = emessa,
+                        per_nodo: list[Antecedenti | None] = per_nodo,
+                    ) -> list[list[WeatherSample]]:
+                        from limen.integrations.dpc.merging_archive import pioggia_dal_radar
+
+                        if misurata is not None:
+                            grezzo = pioggia_dal_radar(grezzo, _fetta(misurata, primo, len(grezzo)))
+                        if modo == "nodo":
+                            # Gli antecedenti, in esercizio, sono osservati:
+                            # con la pioggia emessa restano della rianalisi.
+                            per_nodo.extend(Antecedenti.da_serie(serie) for serie in grezzo)
+                        if emessa is not None:
+                            grezzo = pioggia_dal_radar(grezzo, _fetta(emessa, primo, len(grezzo)))
+                        return grezzo
+
+                    # Trenta giorni prima della finestra: la pioggia antecedente
+                    # del primo istante deve già esistere.
+                    node_rainfall = await _pioggia_compatta(
+                        nodes,
+                        inizio=start - timedelta(days=31),
+                        fine=end,
+                        model=rain_model,
+                        with_soil=True,
+                        trasforma=trasforma,
+                    )
                     if modo == "nodo":
-                        # Gli antecedenti, in esercizio, sono osservati: con la
-                        # pioggia emessa restano della rianalisi.
-                        antecedenti = [Antecedenti.da_serie(serie) for serie in osservato]
+                        antecedenti = per_nodo
                     else:
                         antecedenti = [await _antecedenti_regione(aoi_id, bbox, start, end)]
                 if not rain_was_measured(node_rainfall):
@@ -1871,7 +1949,7 @@ async def run() -> int:
                     rain_model=rain_model or "era5",
                     antecedent=modo,
                     rain_nodes=len(nodes),
-                    rain_samples=sum(len(s) for s in node_rainfall),
+                    rain_samples=sum(len(s.mm) for s in node_rainfall),
                 )
 
                 scosse = (

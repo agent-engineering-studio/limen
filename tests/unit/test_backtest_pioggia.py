@@ -9,14 +9,58 @@ def test_la_pioggia_tutta_a_zero_non_e_una_misura() -> None:
     novembre ligure asciutto, quello delle alluvioni del 2019."""
     from datetime import UTC, datetime
 
-    from limen.cli.backtest import rain_was_measured
+    from limen.cli.backtest import compatta, rain_was_measured
     from limen.core.models.risk import RainfallSample
 
     t = datetime(2019, 11, 23, tzinfo=UTC)
     asciutto = [[RainfallSample(timestamp=t, precipitation_mm=0.0)] for _ in range(3)]
-    assert rain_was_measured(asciutto) is False
+    assert rain_was_measured(compatta(asciutto)) is False
     piove = [*asciutto, [RainfallSample(timestamp=t, precipitation_mm=4.2)]]
-    assert rain_was_measured(piove) is True
+    assert rain_was_measured(compatta(piove)) is True
+    non_misurata = [[RainfallSample(timestamp=t, precipitation_mm=None)]]
+    assert rain_was_measured(compatta(non_misurata)) is False
+
+
+def test_la_serie_compatta_da_la_stessa_finestra_della_lista() -> None:
+    """#826: la Lombardia di un anno non entrava nella VM da 8 GB. La serie
+    compatta deve rendere, campione per campione, la finestra che il filtro
+    sulla lista rendeva — altrimenti le serie già misurate non si confrontano."""
+    import random
+    from datetime import UTC, datetime, timedelta
+
+    from limen.cli.backtest import compatta
+    from limen.integrations.openmeteo.dtos import WeatherSample
+
+    rnd = random.Random(826)
+    t0 = datetime(2019, 1, 1, tzinfo=UTC)
+    campioni = [
+        WeatherSample(
+            timestamp=t0 + timedelta(hours=h),
+            precipitation_mm=round(rnd.random() * 7, 2) if rnd.random() < 0.3 else 0.0,
+        )
+        for h in range(24 * 40)
+    ]
+    (serie,) = compatta([campioni])
+    for as_of_h, ore in ((0, 48), (47, 48), (500, 72), (24 * 40 + 5, 120), (-3, 48)):
+        a = t0 + timedelta(hours=as_of_h)
+        da = a - timedelta(hours=ore)
+        attesi = [(c.timestamp, c.precipitation_mm) for c in campioni if da <= c.timestamp <= a]
+        assert [(s.timestamp, s.precipitation_mm) for s in serie.finestra(da, a)] == attesi
+
+
+def test_i_nodi_con_le_stesse_ore_le_condividono() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from limen.cli.backtest import compatta
+    from limen.integrations.openmeteo.dtos import WeatherSample
+
+    t0 = datetime(2019, 1, 1, tzinfo=UTC)
+    nodo = [WeatherSample(timestamp=t0 + timedelta(hours=h)) for h in range(5)]
+    corto = nodo[:3]
+    a, b, c = compatta([nodo, list(nodo), corto])
+    assert a.ore is b.ore
+    assert c.ore == a.ore[:3]
+    assert len(c.mm) == 3
 
 
 def test_gli_antecedenti_come_li_legge_lo_sweep() -> None:
