@@ -147,6 +147,48 @@ def test_l_ambiente_del_figlio_porta_i_log_json_e_la_cartella(tmp_path: Path) ->
     }
 
 
+# I nomi presenti nel container del laboratorio il 6/12/2026 (#873).
+_IN_LAB = [
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "LLM__FEDELTA_ANTHROPIC_API_KEY",
+    "LLM__LLAMACPP_API_KEY",
+    "LLM__OLLAMA_API_KEY",
+    "INSTALLAZIONE__TOKEN",
+    "IOT__CITTADINI__DB_PASSWORD",
+    "DB__TILES_PASSWORD",
+    "NOTIFICATIONS__EMAIL__PASSWORD",
+    "GEOSERVER_SOURCE__DB_DSN",
+    "MCP_ADMIN_TOKEN",
+    "GPG_KEY",
+]
+_DI_MISURA = [
+    "DB__CONNECTION_STRING",
+    "COPERNICUS__EWDS_KEY",
+    "EGMS_SERVICE_KEY",
+    "EGMS_SERVICE_KEY_FILE",
+    "EGMS__SERVICE_KEY_FILE",
+    "FIRMS_MAP_KEY",
+    "OPENMETEO__ARCHIVE_URL",
+    "LLM__LLAMACPP_BASE_URL",
+    "PATH",
+]
+
+
+def test_una_corsa_non_eredita_le_credenziali_che_non_usa(tmp_path: Path) -> None:
+    base = dict.fromkeys(_IN_LAB + _DI_MISURA, "x")
+    env = lab.ambiente(base, {}, tmp_path)
+    assert not set(_IN_LAB) & set(env)
+    assert set(_DI_MISURA) <= set(env)
+
+
+def test_una_credenziale_nuova_resta_fuori_finche_non_si_dichiara() -> None:
+    assert core_lab.credenziale_esclusa("NUOVO_SERVIZIO__API_TOKEN")
+    assert core_lab.credenziale_esclusa("backup__secret_access_key")
+    assert not core_lab.credenziale_esclusa("COPERNICUS__CDSE_S3_SECRET_KEY")
+    assert not core_lab.credenziale_esclusa("LIMEN_BACKTEST_AOI")
+
+
 def _metriche(**kw: Any) -> dict[str, Any]:
     comuni = backtest.PerComune(
         eventi=9,

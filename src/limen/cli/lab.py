@@ -42,7 +42,14 @@ from pathlib import Path
 from typing import Any
 
 from limen.config.settings import LabSettings, get_settings
-from limen.core.lab import COMANDI, PREFISSI_DI_MISURA, ParametriNonValidiError, programma, valida
+from limen.core.lab import (
+    COMANDI,
+    PREFISSI_DI_MISURA,
+    ParametriNonValidiError,
+    credenziale_esclusa,
+    programma,
+    valida,
+)
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.data.repos import esperimenti_repo as repo
@@ -169,9 +176,16 @@ def ambiente(
     le sole sono quelle della riga. Una ``LIMEN_BACKTEST_SFIDANTE`` rimasta
     nella shell trasformerebbe ogni corsa in un backtest che promuove, e una ``_START`` ereditata
     cambierebbe la misura senza comparire fra i parametri mostrati.
+
+    Nemmeno le credenziali che una misura non usa (``credenziale_esclusa``,
+    #873): chiavi dei modelli, token, password di posta e dei sensori.
     """
     return {
-        **{k: v for k, v in base.items() if not k.startswith(PREFISSI_DI_MISURA)},
+        **{
+            k: v
+            for k, v in base.items()
+            if not k.startswith(PREFISSI_DI_MISURA) and not credenziale_esclusa(k)
+        },
         **parametri,
         "LOG_JSON": "true",
         "LIMEN_REPORTS_DIR": str(cartella),

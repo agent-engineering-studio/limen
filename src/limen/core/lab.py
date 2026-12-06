@@ -79,6 +79,34 @@ PREFISSI_DI_MISURA: tuple[str, ...] = tuple(
 )
 
 
+#: Un nome di variabile che porta una credenziale (#873).
+_CREDENZIALE = ("KEY", "TOKEN", "PASSWORD", "SECRET", "DSN")
+
+#: Le sole credenziali che una misura usa: il database delle misure e le fonti
+#: dei dati (EWDS, EGMS, FIRMS, Open-Meteo, archivio oggetti, MLflow). Le altre
+#: (chiavi dei modelli, token d'installazione e di MCP, posta, sensori dei
+#: cittadini, tile, backup, KG) non entrano in una corsa: un planner o un
+#: report non deve poterle leggere. Una credenziale nuova resta fuori finché
+#: non si aggiunge qui.
+CREDENZIALI_DI_MISURA: tuple[str, ...] = (
+    "DB__CONNECTION_STRING",
+    "COPERNICUS__",
+    "EGMS",
+    "FIRMS",
+    "OBJECT_STORE__",
+    "OPENMETEO__",
+    "MLFLOW_",
+)
+
+
+def credenziale_esclusa(nome: str) -> bool:
+    """Vero per una variabile con una credenziale che una corsa non usa."""
+    maiuscolo = nome.upper()
+    return any(c in maiuscolo for c in _CREDENZIALE) and not maiuscolo.startswith(
+        CREDENZIALI_DI_MISURA
+    )
+
+
 class ParametriNonValidiError(ValueError):
     """Un comando, un parametro o un'opzione che il laboratorio non esegue."""
 
@@ -198,12 +226,14 @@ def programma() -> Programma:
 
 __all__ = [
     "COMANDI",
+    "CREDENZIALI_DI_MISURA",
     "PREFISSI_DI_MISURA",
     "Comando",
     "Corsa",
     "IssueLab",
     "ParametriNonValidiError",
     "Programma",
+    "credenziale_esclusa",
     "identita",
     "leggi_programma",
     "programma",
