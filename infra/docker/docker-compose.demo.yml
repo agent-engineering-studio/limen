@@ -502,9 +502,9 @@ services:
       replicas: 1
       resources:
         limits:
-          # Liguria (5.900 celle) pesa ~0,9 GB; Lombardia e Piemonte, quattro
-          # volte le celle, stanno sotto. Sul server dedicato si alza.
-          memory: ${LIMEN_LAB_MEMORIA:-4g}
+          # Un anno di Lombardia pesa ~1,1 GB dopo #885. La VM Docker
+          # dell'host ha 8 GB per tutto lo stack: non alzarlo oltre il margine.
+          memory: ${LIMEN_LAB_MEMORIA:-3g}
     # L'immagine porta l'healthcheck dell'API (/ready su :8080), che qui non
     # ascolta: lo stato vero di ogni corsa è nella tabella `esperimenti`.
     healthcheck:
