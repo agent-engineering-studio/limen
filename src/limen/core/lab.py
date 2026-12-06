@@ -14,7 +14,9 @@ cui oggi non ne ha. Il container lo mette in coda a ogni avvio; la pagina
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cache
 from importlib import resources
@@ -107,6 +109,33 @@ def valida(comando: str, parametri: Mapping[str, str], argomenti: list[str]) -> 
     return dict(parametri)
 
 
+def identita(
+    comando: str,
+    hazard: str | None,
+    parametri: Mapping[str, str],
+    argomenti: Sequence[str],
+) -> str:
+    """Pure: lo sha256 del JSON canonico di ciò che la misura esegue (#871).
+
+    Il nome e la descrizione non contano: la stessa misura con un nome nuovo è
+    la stessa misura. Il commit non conta neppure, perché lo dice il tentativo:
+    rifare la stessa misura su un codice nuovo è un tentativo nuovo, non un
+    esperimento nuovo.
+    """
+    canonico = json.dumps(
+        {
+            "argomenti": list(argomenti),
+            "comando": comando,
+            "hazard": hazard,
+            "parametri": {k: parametri[k] for k in sorted(parametri)},
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    )
+    return hashlib.sha256(canonico.encode("utf-8")).hexdigest()
+
+
 class _Rigido(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -175,6 +204,7 @@ __all__ = [
     "IssueLab",
     "ParametriNonValidiError",
     "Programma",
+    "identita",
     "leggi_programma",
     "programma",
     "valida",

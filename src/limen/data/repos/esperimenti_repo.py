@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from limen.core.lab import identita
 from limen.data.db import acquire
 
 STATI = ("in_coda", "in_corso", "finito", "fallito", "annullato")
@@ -41,12 +42,37 @@ class Esperimento:
     decisione_nota: str | None
     decisione_at: datetime | None
     report: str | None = None
+    identita: str | None = None
+    #: Quante volte è partita dalla migrazione 108; 0 = mai, o prima di allora.
+    tentativo: int = 0
+    runner: str | None = None
+    battito_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Tentativo:
+    """Una corsa di un esperimento (#871): chiusa, non si riscrive."""
+
+    esperimento_id: int
+    numero: int
+    stato: str
+    runner: str
+    iniziato_at: datetime
+    finito_at: datetime | None
+    cartella: str
+    commit_sha: str | None
+    codice_uscita: int | None
+    errore: str | None
+    metriche: dict[str, Any] | None
+    provenienza: dict[str, Any] | None
+    risorse: dict[str, Any] | None
 
 
 _COLONNE = """
     id, nome, descrizione, hazard_type::text AS hazard_type, comando, parametri,
     argomenti, issue, stato, priorita, creato_at, iniziato_at, finito_at, avanzamento, metriche,
-    provenienza, errore, decisione, decisione_nota, decisione_at
+    provenienza, errore, decisione, decisione_nota, decisione_at,
+    identita, tentativo, runner, battito_at
 """
 
 
@@ -77,13 +103,18 @@ def _da_riga(r: Any, *, report: bool = False) -> Esperimento:
         decisione_nota=r["decisione_nota"],
         decisione_at=r["decisione_at"],
         report=r["report"] if report else None,
+        identita=r["identita"],
+        tentativo=r["tentativo"],
+        runner=r["runner"],
+        battito_at=r["battito_at"],
     )
 
 
 _INSERISCI = """
     INSERT INTO esperimenti
-        (nome, descrizione, hazard_type, comando, parametri, argomenti, issue, priorita)
-    VALUES ($1, $2, $3::hazard_type, $4, $5::jsonb, $6, $7, $8)
+        (nome, descrizione, hazard_type, comando, parametri, argomenti, issue, priorita,
+         identita)
+    VALUES ($1, $2, $3::hazard_type, $4, $5::jsonb, $6, $7, $8, $9)
     RETURNING id
 """
 
@@ -112,7 +143,12 @@ def _valori(n: Nuova) -> tuple[Any, ...]:
         n.argomenti,
         n.issue,
         n.priorita,
+        _identita(n),
     )
+
+
+def _identita(n: Nuova) -> str:
+    return identita(n.comando, n.hazard, n.parametri, n.argomenti)
 
 
 async def aggiungi(nuova: Nuova) -> int:
@@ -122,25 +158,30 @@ async def aggiungi(nuova: Nuova) -> int:
 
 
 async def accoda_se_nuove(nuove: list[Nuova]) -> int:
-    """Mette in coda quelle il cui nome il registro non conosce. Ritorna quante.
+    """Mette in coda quelle che il registro non conosce, per nome o per identità.
 
     Il programma lo chiama a ogni avvio del container: una misura già in coda,
-    corsa o fallita non torna in coda da sola, e rimetterla è una scelta. Il
-    lock rende la cosa sicura se `limen lab programma` gira nello stesso
-    momento: due chiamate non inseriscono due volte la stesso nome.
+    corsa o fallita non torna in coda da sola, e rimetterla è una scelta. La
+    stessa misura sotto un altro nome non è una misura nuova (#871). Il lock
+    rende la cosa sicura se `limen lab programma` gira nello stesso momento:
+    due chiamate non inseriscono due volte la stessa misura.
     """
     fatte = 0
     async with acquire() as conn, conn.transaction():
         await conn.execute("SELECT pg_advisory_xact_lock(hashtext('limen-lab-programma'))")
         for n in nuove:
-            if await conn.fetchval("SELECT 1 FROM esperimenti WHERE nome = $1", n.nome):
+            if await conn.fetchval(
+                "SELECT 1 FROM esperimenti WHERE nome = $1 OR identita = $2",
+                n.nome,
+                _identita(n),
+            ):
                 continue
             await conn.fetchval(_INSERISCI, *_valori(n))
             fatte += 1
     return fatte
 
 
-async def lista(limite: int = 200) -> list[Esperimento]:
+async def lista(limite: int = 200, scarto: int = 0) -> list[Esperimento]:
     """Prima quelli in corso, poi la coda nell'ordine in cui partirà, poi i finiti."""
     async with acquire() as conn:
         righe = await conn.fetch(
@@ -150,9 +191,10 @@ async def lista(limite: int = 200) -> list[Esperimento]:
                      CASE WHEN stato = 'in_coda' THEN -priorita END,
                      CASE WHEN stato = 'in_coda' THEN creato_at END,
                      coalesce(finito_at, creato_at) DESC, id DESC
-            LIMIT $1
+            LIMIT $1 OFFSET $2
             """,
             limite,
+            scarto,
         )
     return [_da_riga(r) for r in righe]
 
@@ -165,27 +207,58 @@ async def dettaglio(esperimento_id: int) -> Esperimento | None:
     return _da_riga(r, report=True) if r is not None else None
 
 
-async def prendi_prossimo() -> Esperimento | None:
-    """Il prossimo della coda, già segnato ``in_corso``: due runner non lo prendono insieme."""
-    async with acquire() as conn:
+async def prendi_prossimo(runner: str, cartella: str) -> Esperimento | None:
+    """Il prossimo della coda, già ``in_corso`` col suo tentativo nuovo.
+
+    ``SKIP LOCKED``: due runner non prendono la stessa riga. Il tentativo ha
+    la cartella ``<cartella>/<id>/<numero>``: le corse precedenti restano.
+    """
+    async with acquire() as conn, conn.transaction():
         r = await conn.fetchrow(
             f"""
-            UPDATE esperimenti SET stato = 'in_corso', iniziato_at = now(), avanzamento = NULL
+            UPDATE esperimenti
+            SET stato = 'in_corso', iniziato_at = now(), avanzamento = NULL,
+                tentativo = tentativo + 1, runner = $1, battito_at = now()
             WHERE id = (
                 SELECT id FROM esperimenti WHERE stato = 'in_coda'
                 ORDER BY priorita DESC, creato_at, id
                 LIMIT 1 FOR UPDATE SKIP LOCKED
             )
             RETURNING {_COLONNE}
-            """
+            """,
+            runner,
         )
-    return _da_riga(r) if r is not None else None
+        if r is None:
+            return None
+        await conn.execute(
+            """
+            INSERT INTO esperimenti_tentativi (esperimento_id, numero, runner, cartella)
+            VALUES ($1, $2, $3, $4)
+            """,
+            r["id"],
+            r["tentativo"],
+            runner,
+            f"{cartella.rstrip('/')}/{r['id']}/{r['tentativo']}",
+        )
+    return _da_riga(r)
+
+
+async def battito(esperimento_id: int, runner: str) -> None:
+    """Il runner è vivo e la corsa va avanti."""
+    async with acquire() as conn:
+        await conn.execute(
+            "UPDATE esperimenti SET battito_at = now() "
+            "WHERE id = $1 AND stato = 'in_corso' AND runner = $2",
+            esperimento_id,
+            runner,
+        )
 
 
 async def avanza(esperimento_id: int, avanzamento: dict[str, Any]) -> None:
     async with acquire() as conn:
         await conn.execute(
-            "UPDATE esperimenti SET avanzamento = $2::jsonb WHERE id = $1 AND stato = 'in_corso'",
+            "UPDATE esperimenti SET avanzamento = $2::jsonb, battito_at = now() "
+            "WHERE id = $1 AND stato = 'in_corso'",
             esperimento_id,
             json.dumps(avanzamento),
         )
@@ -199,36 +272,135 @@ async def chiudi(
     report: str | None = None,
     provenienza: dict[str, Any] | None = None,
     errore: str | None = None,
+    codice_uscita: int | None = None,
+    risorse: dict[str, Any] | None = None,
+    commit_sha: str | None = None,
 ) -> None:
-    async with acquire() as conn:
-        await conn.execute(
+    """Chiude la corsa e il suo tentativo, che da qui non cambia più."""
+    m = json.dumps(metriche) if metriche is not None else None
+    p = json.dumps(provenienza) if provenienza is not None else None
+    async with acquire() as conn, conn.transaction():
+        numero = await conn.fetchval(
             """
             UPDATE esperimenti
             SET stato = $2, finito_at = now(), metriche = $3::jsonb, report = $4,
                 provenienza = $5::jsonb, errore = $6
             WHERE id = $1 AND stato = 'in_corso'
+            RETURNING tentativo
             """,
             esperimento_id,
             stato,
-            json.dumps(metriche) if metriche is not None else None,
+            m,
             report,
-            json.dumps(provenienza) if provenienza is not None else None,
+            p,
             errore,
         )
+        if numero is None:
+            return
+        await conn.execute(
+            """
+            UPDATE esperimenti_tentativi
+            SET stato = $3, finito_at = now(), metriche = $4::jsonb, provenienza = $5::jsonb,
+                errore = $6, codice_uscita = $7, risorse = $8::jsonb, commit_sha = $9
+            WHERE esperimento_id = $1 AND numero = $2 AND stato = 'in_corso'
+            """,
+            esperimento_id,
+            numero,
+            stato,
+            m,
+            p,
+            errore,
+            codice_uscita,
+            json.dumps(risorse) if risorse is not None else None,
+            commit_sha,
+        )
 
 
-async def interrotti() -> int:
-    """Al riavvio del runner, ciò che era ``in_corso`` non finirà più: fallito, con la causa."""
-    async with acquire() as conn:
-        esito: str = await conn.execute(
+_INTERROTTO = "interrotto: il laboratorio si è fermato durante la corsa"
+
+
+async def interrotti(runner: str, lease_secondi: float) -> int:
+    """Le corse ``in_corso`` che non finiranno più: fallite, con la causa.
+
+    Sono quelle di questo runner (un riavvio rapido) e quelle il cui battito
+    è più vecchio di ``lease_secondi``. Una corsa di un altro runner vivo non
+    si tocca.
+    """
+    async with acquire() as conn, conn.transaction():
+        persi = await conn.fetch(
             """
             UPDATE esperimenti
-            SET stato = 'fallito', finito_at = now(),
-                errore = 'interrotto: il laboratorio si è fermato durante la corsa'
+            SET stato = 'fallito', finito_at = now(), errore = $3
             WHERE stato = 'in_corso'
-            """
+              AND (runner IS NULL OR runner = $1
+                   OR battito_at IS NULL OR battito_at < now() - make_interval(secs => $2))
+            RETURNING id, tentativo
+            """,
+            runner,
+            lease_secondi,
+            _INTERROTTO,
         )
-    return int(esito.split()[-1])
+        for r in persi:
+            await conn.execute(
+                """
+                UPDATE esperimenti_tentativi
+                SET stato = 'fallito', finito_at = now(), errore = $3
+                WHERE esperimento_id = $1 AND numero = $2 AND stato = 'in_corso'
+                """,
+                r["id"],
+                r["tentativo"],
+                _INTERROTTO,
+            )
+    return len(persi)
+
+
+async def tentativi(esperimento_id: int) -> list[Tentativo]:
+    """I tentativi di un esperimento, dal più recente."""
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            """
+            SELECT esperimento_id, numero, stato, runner, iniziato_at, finito_at, cartella,
+                   commit_sha, codice_uscita, errore, metriche, provenienza, risorse
+            FROM esperimenti_tentativi WHERE esperimento_id = $1 ORDER BY numero DESC
+            """,
+            esperimento_id,
+        )
+    return [
+        Tentativo(
+            esperimento_id=r["esperimento_id"],
+            numero=r["numero"],
+            stato=r["stato"],
+            runner=r["runner"],
+            iniziato_at=r["iniziato_at"],
+            finito_at=r["finito_at"],
+            cartella=r["cartella"],
+            commit_sha=r["commit_sha"],
+            codice_uscita=r["codice_uscita"],
+            errore=r["errore"],
+            metriche=_json(r["metriche"]),
+            provenienza=_json(r["provenienza"]),
+            risorse=_json(r["risorse"]),
+        )
+        for r in righe
+    ]
+
+
+async def completa_identita() -> int:
+    """Scrive l'identità delle righe nate prima della migrazione 108. Idempotente."""
+    async with acquire() as conn, conn.transaction():
+        righe = await conn.fetch(
+            "SELECT id, comando, hazard_type::text AS hazard_type, parametri, argomenti "
+            "FROM esperimenti WHERE identita IS NULL FOR UPDATE"
+        )
+        for r in righe:
+            await conn.execute(
+                "UPDATE esperimenti SET identita = $2 WHERE id = $1",
+                r["id"],
+                identita(
+                    r["comando"], r["hazard_type"], _json(r["parametri"]) or {}, r["argomenti"]
+                ),
+            )
+    return len(righe)
 
 
 async def annulla(esperimento_id: int) -> bool:
@@ -245,7 +417,9 @@ async def annulla(esperimento_id: int) -> bool:
 async def riprova(esperimento_id: int) -> bool:
     """Rimette in coda una corsa fallita o annullata, con gli stessi parametri.
 
-    Il programma non la riaccoda da solo: riconosce le corse per nome."""
+    Il programma non la riaccoda da solo: riconosce le corse per nome. I
+    tentativi di prima restano in ``esperimenti_tentativi``, con il loro
+    errore e le loro risorse; la prossima corsa è un tentativo nuovo."""
     async with acquire() as conn:
         esito: str = await conn.execute(
             """
@@ -280,15 +454,19 @@ __all__ = [
     "STATI",
     "Esperimento",
     "Nuova",
+    "Tentativo",
     "accoda_se_nuove",
     "aggiungi",
     "annulla",
     "avanza",
+    "battito",
     "chiudi",
+    "completa_identita",
     "decidi",
     "dettaglio",
     "interrotti",
     "lista",
     "prendi_prossimo",
     "riprova",
+    "tentativi",
 ]

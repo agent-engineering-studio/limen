@@ -1007,8 +1007,11 @@ class LabSettings(BaseSettings):
     durata_massima_ore: float = Field(default=24.0, gt=0)
     # Ogni quanto, al massimo, scrive l'avanzamento nel database.
     avanzamento_secondi: float = Field(default=30.0, gt=0)
-    # Dove ogni corsa scrive report, metriche e log, in una cartella per id.
+    # Dove ogni corsa scrive report, metriche e log: `<id>/<tentativo>`.
     cartella: Path = Path("reports/lab")
+    # Una corsa `in_corso` senza battito da più di tanto è interrotta (#871).
+    # Il battito arriva ogni `avanzamento_secondi`: il margine copre un DB lento.
+    lease_secondi: float = Field(default=300.0, gt=0)
 
 
 class BackupSettings(BaseSettings):

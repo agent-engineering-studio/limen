@@ -8,6 +8,8 @@ from limen.data.repos import esperimenti_repo as repo
 
 pytestmark = pytest.mark.integration
 
+_RUNNER = "lab:1:prova"
+
 
 async def _nuovo(nome: str, priorita: int = 0) -> int:
     return await repo.aggiungi(
@@ -27,10 +29,10 @@ async def test_la_coda_parte_dal_piu_prioritario_poi_dal_piu_vecchio(
     primo = await _nuovo("primo")
     urgente = await _nuovo("urgente", priorita=5)
     await _nuovo("terzo")
-    preso = await repo.prendi_prossimo()
+    preso = await repo.prendi_prossimo(_RUNNER, "/lab")
     assert preso is not None and preso.id == urgente and preso.stato == "in_corso"
     assert preso.parametri == {"LIMEN_BACKTEST_AOI": "it-liguria"}
-    dopo = await repo.prendi_prossimo()
+    dopo = await repo.prendi_prossimo(_RUNNER, "/lab")
     assert dopo is not None and dopo.id == primo
     stati = [e.stato for e in await repo.lista()]
     assert stati == ["in_corso", "in_corso", "in_coda"]
@@ -41,7 +43,7 @@ async def test_una_corsa_chiusa_ha_metriche_report_e_si_decide_solo_dopo(
 ) -> None:
     eid = await _nuovo("prova")
     assert not await repo.decidi(eid, "GO", "presto")
-    assert await repo.prendi_prossimo() is not None
+    assert await repo.prendi_prossimo(_RUNNER, "/lab") is not None
     await repo.avanza(eid, {"ore_fatte": 24, "ore_totali": 48})
     await repo.chiudi(
         eid, stato="finito", metriche={"per_comune": {"eventi": 3}}, report="# r", provenienza={}
@@ -61,13 +63,13 @@ async def test_al_riavvio_le_corse_a_meta_sono_fallite_e_la_coda_resta(
 ) -> None:
     a_meta = await _nuovo("a metà")
     in_coda = await _nuovo("in coda")
-    assert (await repo.prendi_prossimo()) is not None
-    assert await repo.interrotti() == 1
+    assert (await repo.prendi_prossimo(_RUNNER, "/lab")) is not None
+    assert await repo.interrotti(_RUNNER, 300) == 1
     e = await repo.dettaglio(a_meta)
     assert e is not None and e.stato == "fallito" and "interrotto" in (e.errore or "")
     assert await repo.annulla(in_coda)
     assert not await repo.annulla(a_meta)
-    assert await repo.prendi_prossimo() is None
+    assert await repo.prendi_prossimo(_RUNNER, "/lab") is None
 
 
 async def test_il_programma_non_rimette_in_coda_una_misura_che_conosce(
@@ -85,7 +87,7 @@ async def test_il_programma_non_rimette_in_coda_una_misura_che_conosce(
         issue=714,
     )
     assert await repo.accoda_se_nuove([verifiche]) == 1
-    preso = await repo.prendi_prossimo()
+    preso = await repo.prendi_prossimo(_RUNNER, "/lab")
     assert preso is not None
     await repo.chiudi(preso.id, stato="fallito", errore="x")
     assert await repo.accoda_se_nuove([verifiche, misura, misura]) == 1
@@ -97,10 +99,80 @@ async def test_il_programma_non_rimette_in_coda_una_misura_che_conosce(
 
 async def test_una_corsa_fallita_si_riprova_una_finita_no(reset_db: None, pg_pool: object) -> None:
     fallita = await _nuovo("uccisa dalla memoria")
-    preso = await repo.prendi_prossimo()
+    preso = await repo.prendi_prossimo(_RUNNER, "/lab")
     assert preso is not None and preso.id == fallita
     await repo.chiudi(fallita, stato="fallito", errore="uscito con -9")
     assert await repo.riprova(fallita)
     [e] = [x for x in await repo.lista() if x.id == fallita]
     assert (e.stato, e.errore, e.finito_at) == ("in_coda", None, None)
     assert not await repo.riprova(fallita)  # già in coda
+
+
+async def test_ogni_corsa_e_un_tentativo_che_resta(reset_db: None, pg_pool: object) -> None:
+    """#871: `riprova` azzerava errore e metriche; ora la storia resta nei tentativi."""
+    eid = await _nuovo("Lombardia 2019")
+    primo = await repo.prendi_prossimo(_RUNNER, "/lab")
+    assert primo is not None and primo.tentativo == 1
+    await repo.chiudi(
+        eid, stato="fallito", errore="uscito con -9", codice_uscita=-9, risorse={"picco_gb": 6.9}
+    )
+    assert await repo.riprova(eid)
+    secondo = await repo.prendi_prossimo(_RUNNER, "/lab")
+    assert secondo is not None and secondo.tentativo == 2
+    await repo.chiudi(eid, stato="finito", metriche={"m": 1}, commit_sha="83e835a")
+    t2, t1 = await repo.tentativi(eid)
+    assert (t1.numero, t1.stato, t1.codice_uscita, t1.risorse) == (
+        1,
+        "fallito",
+        -9,
+        {"picco_gb": 6.9},
+    )
+    assert t1.errore == "uscito con -9" and t1.cartella == f"/lab/{eid}/1"
+    assert (t2.numero, t2.stato, t2.metriche, t2.commit_sha) == (2, "finito", {"m": 1}, "83e835a")
+    # Un tentativo chiuso non si riscrive.
+    await repo.chiudi(eid, stato="fallito", errore="tardi")
+    assert (await repo.tentativi(eid))[0].stato == "finito"
+
+
+async def test_il_recupero_non_tocca_la_corsa_di_un_altro_runner_vivo(
+    reset_db: None, pg_pool: object
+) -> None:
+    mia = await _nuovo("mia")
+    sua = await _nuovo("sua")
+    assert await repo.prendi_prossimo(_RUNNER, "/lab") is not None
+    assert await repo.prendi_prossimo("altro:2:vivo", "/lab") is not None
+    assert await repo.interrotti(_RUNNER, 300) == 1
+    stati = {e.id: e.stato for e in await repo.lista()}
+    assert stati == {mia: "fallito", sua: "in_corso"}
+    [t] = await repo.tentativi(mia)
+    assert t.stato == "fallito" and "interrotto" in (t.errore or "")
+    # Senza battito oltre il lease anche la corsa dell'altro è persa.
+    assert await repo.interrotti(_RUNNER, 0.0) == 1
+
+
+async def test_la_stessa_misura_con_un_altro_nome_non_torna_in_coda(
+    reset_db: None, pg_pool: object
+) -> None:
+    def misura(nome: str, aoi: str = "it-liguria") -> repo.Nuova:
+        return repo.Nuova(
+            nome=nome,
+            hazard="landslide",
+            comando="backtest",
+            parametri={"LIMEN_BACKTEST_AOI": aoi},
+        )
+
+    assert await repo.accoda_se_nuove([misura("a")]) == 1
+    assert await repo.accoda_se_nuove([misura("b")]) == 0
+    assert await repo.accoda_se_nuove([misura("c", "it-piemonte")]) == 1
+
+
+async def test_le_righe_di_prima_prendono_l_identita(reset_db: None, pg_pool: object) -> None:
+    from limen.data.db import acquire
+
+    eid = await _nuovo("vecchia")
+    async with acquire() as conn:
+        await conn.execute("UPDATE esperimenti SET identita = NULL WHERE id = $1", eid)
+    assert await repo.completa_identita() == 1
+    assert await repo.completa_identita() == 0
+    [e] = await repo.lista()
+    assert e.identita is not None and len(e.identita) == 64

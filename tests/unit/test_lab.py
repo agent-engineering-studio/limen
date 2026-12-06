@@ -252,12 +252,16 @@ class _Registro:
     def __init__(self) -> None:
         self.avanzamenti: list[dict[str, Any]] = []
         self.chiusura: dict[str, Any] = {}
+        self.battiti = 0
 
     async def avanza(self, _id: int, a: dict[str, Any]) -> None:
         self.avanzamenti.append(dict(a))
 
     async def chiudi(self, _id: int, **kw: Any) -> None:
         self.chiusura = kw
+
+    async def battito(self, _id: int, _runner: str) -> None:
+        self.battiti += 1
 
 
 def _esperimento(
@@ -285,6 +289,7 @@ def _esperimento(
         decisione=None,
         decisione_nota=None,
         decisione_at=None,
+        tentativo=1,
     )
 
 
@@ -307,6 +312,7 @@ async def test_una_corsa_riuscita_porta_avanzamento_e_metriche(
     registro = _Registro()
     monkeypatch.setattr(repo, "avanza", registro.avanza)
     monkeypatch.setattr(repo, "chiudi", registro.chiudi)
+    monkeypatch.setattr(repo, "battito", registro.battito)
     _figlio_finto(
         monkeypatch,
         tmp_path,
@@ -319,14 +325,18 @@ async def test_una_corsa_riuscita_porta_avanzamento_e_metriche(
         "(d / 'r.metriche.json').write_text(json.dumps({'per_comune': {'eventi': 1}}))\n",
     )
     cfg = LabSettings(cartella=tmp_path / "lab", avanzamento_secondi=0.001)
-    stato = await lab.esegui_uno(_esperimento({"LIMEN_BACKTEST_AOI": "it-liguria"}), cfg)
+    stato = await lab.esegui_uno(
+        _esperimento({"LIMEN_BACKTEST_AOI": "it-liguria"}), cfg, runner="prova"
+    )
     assert stato == "finito"
     assert registro.avanzamenti[0]["ore_fatte"] == 24
     assert registro.avanzamenti[0]["aoi"] == "it-liguria"
     assert registro.chiusura["stato"] == "finito"
     assert registro.chiusura["metriche"] == {"per_comune": {"eventi": 1}}
     assert registro.chiusura["report"] == "# report"
-    assert (tmp_path / "lab" / "7" / "corsa.log").exists()
+    assert (tmp_path / "lab" / "7" / "1" / "corsa.log").exists()
+    assert registro.chiusura["codice_uscita"] == 0
+    assert registro.chiusura["risorse"]["durata_s"] >= 0
 
 
 async def test_le_opzioni_arrivano_al_comando_e_basta_il_report(
@@ -335,6 +345,7 @@ async def test_le_opzioni_arrivano_al_comando_e_basta_il_report(
     registro = _Registro()
     monkeypatch.setattr(repo, "avanza", registro.avanza)
     monkeypatch.setattr(repo, "chiudi", registro.chiudi)
+    monkeypatch.setattr(repo, "battito", registro.battito)
     _figlio_finto(
         monkeypatch,
         tmp_path,
@@ -343,7 +354,9 @@ async def test_le_opzioni_arrivano_al_comando_e_basta_il_report(
         "(d / 'misura.md').write_text(' '.join(sys.argv[1:]))\n",
     )
     e = _esperimento({}, comando="misura", argomenti=["--pericolo", "wildfire"])
-    assert await lab.esegui_uno(e, LabSettings(cartella=tmp_path / "lab")) == "finito"
+    assert (
+        await lab.esegui_uno(e, LabSettings(cartella=tmp_path / "lab"), runner="prova") == "finito"
+    )
     assert registro.chiusura["report"] == "misura --pericolo wildfire"
     assert registro.chiusura["metriche"] is None
 
@@ -354,9 +367,12 @@ async def test_una_corsa_che_muore_e_fallita_con_le_ultime_righe(
     registro = _Registro()
     monkeypatch.setattr(repo, "avanza", registro.avanza)
     monkeypatch.setattr(repo, "chiudi", registro.chiudi)
+    monkeypatch.setattr(repo, "battito", registro.battito)
     _figlio_finto(monkeypatch, tmp_path, "import sys\nprint('MemoryError')\nsys.exit(137)\n")
     cfg = LabSettings(cartella=tmp_path / "lab")
-    stato = await lab.esegui_uno(_esperimento({"LIMEN_BACKTEST_AOI": "it-liguria"}), cfg)
+    stato = await lab.esegui_uno(
+        _esperimento({"LIMEN_BACKTEST_AOI": "it-liguria"}), cfg, runner="prova"
+    )
     assert stato == "fallito"
     assert registro.chiusura["stato"] == "fallito"
     assert "uscito con 137" in registro.chiusura["errore"]
@@ -369,9 +385,12 @@ async def test_una_corsa_troppo_lunga_si_ferma(
     registro = _Registro()
     monkeypatch.setattr(repo, "avanza", registro.avanza)
     monkeypatch.setattr(repo, "chiudi", registro.chiudi)
+    monkeypatch.setattr(repo, "battito", registro.battito)
     _figlio_finto(monkeypatch, tmp_path, "import time\ntime.sleep(30)\n")
     cfg = LabSettings(cartella=tmp_path / "lab", durata_massima_ore=0.5 / 3600)
-    stato = await lab.esegui_uno(_esperimento({"LIMEN_BACKTEST_AOI": "it-liguria"}), cfg)
+    stato = await lab.esegui_uno(
+        _esperimento({"LIMEN_BACKTEST_AOI": "it-liguria"}), cfg, runner="prova"
+    )
     assert stato == "fallito"
     assert "fermato" in registro.chiusura["errore"]
 
@@ -393,8 +412,9 @@ async def test_una_riga_con_parametri_non_ammessi_non_parte(
 ) -> None:
     registro = _Registro()
     monkeypatch.setattr(repo, "chiudi", registro.chiudi)
+    monkeypatch.setattr(repo, "battito", registro.battito)
     e = _esperimento({"LIMEN_BACKTEST_AOI": "it-liguria", "LIMEN_BACKTEST_SFIDANTE": "7"})
-    assert await lab.esegui_uno(e, LabSettings(cartella=tmp_path)) == "fallito"
+    assert await lab.esegui_uno(e, LabSettings(cartella=tmp_path), runner="prova") == "fallito"
     assert "SFIDANTE" in registro.chiusura["errore"]
 
 
@@ -406,3 +426,72 @@ def test_una_soglia_infinita_diventa_null_e_il_json_resta_valido() -> None:
     assert m["per_comune"]["soglia_carico"] is None
     assert m["per_cella"]["a_parita_di_carico"]["soglia"] is None
     json.dumps(m, allow_nan=False)
+
+
+async def test_un_tentativo_nuovo_non_cancella_i_file_del_precedente(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """#871: il runner cancellava i file della cartella dell'id a ogni corsa."""
+    from dataclasses import replace
+
+    registro = _Registro()
+    monkeypatch.setattr(repo, "avanza", registro.avanza)
+    monkeypatch.setattr(repo, "chiudi", registro.chiudi)
+    monkeypatch.setattr(repo, "battito", registro.battito)
+    _figlio_finto(
+        monkeypatch,
+        tmp_path,
+        "import os, pathlib\n"
+        "d = pathlib.Path(os.environ['LIMEN_REPORTS_DIR'])\n"
+        "(d / 'misura.md').write_text(d.name)\n",
+    )
+    cfg = LabSettings(cartella=tmp_path / "lab")
+    e = _esperimento({}, comando="misura")
+    assert await lab.esegui_uno(e, cfg, runner="prova") == "finito"
+    assert await lab.esegui_uno(replace(e, tentativo=2), cfg, runner="prova") == "finito"
+    assert (tmp_path / "lab" / "7" / "1" / "misura.md").read_text() == "1"
+    assert (tmp_path / "lab" / "7" / "2" / "misura.md").read_text() == "2"
+
+
+async def test_il_battito_arriva_anche_senza_righe_di_avanzamento(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Il caricamento di una regione grande tace per minuti: il runner resta vivo."""
+    registro = _Registro()
+    monkeypatch.setattr(repo, "avanza", registro.avanza)
+    monkeypatch.setattr(repo, "chiudi", registro.chiudi)
+    monkeypatch.setattr(repo, "battito", registro.battito)
+    _figlio_finto(
+        monkeypatch,
+        tmp_path,
+        "import os, pathlib, time\n"
+        "time.sleep(0.3)\n"
+        "pathlib.Path(os.environ['LIMEN_REPORTS_DIR'], 'm.md').write_text('x')\n",
+    )
+    cfg = LabSettings(cartella=tmp_path / "lab", avanzamento_secondi=0.05)
+    assert await lab.esegui_uno(_esperimento({}, comando="misura"), cfg, runner="r") == "finito"
+    assert registro.battiti >= 2
+    assert registro.avanzamenti == []
+
+
+def test_le_risorse_da_proc() -> None:
+    status = "Name:\tlimen\nVmPeak:\t 9000 kB\nVmHWM:\t 1153434 kB\nVmRSS:\t 1000 kB\n"
+    # Il nome fra parentesi può avere spazi; utime e stime sono i campi 14 e 15.
+    stat = "42 (python -m x) S " + " ".join(["0"] * 10) + " 250 50 0 0"
+    assert lab.risorse_da_proc(status, stat, 100) == {"picco_gb": 1.1, "cpu_s": 3.0}
+    assert lab.risorse_da_proc("", "", 100) == {}
+
+
+def test_l_identita_ignora_nome_e_ordine_dei_parametri() -> None:
+    from limen.core.lab import identita
+
+    a = identita("backtest", "landslide", {"B": "2", "A": "1"}, [])
+    assert a == identita("backtest", "landslide", {"A": "1", "B": "2"}, [])
+    assert a != identita("backtest", "landslide", {"A": "1", "B": "3"}, [])
+    assert a != identita("backtest", "flood", {"A": "1", "B": "2"}, [])
+    assert a != identita("backtest", "landslide", {"A": "1", "B": "2"}, ["--x"])
+    assert len(a) == 64
+
+
+def test_ogni_runner_ha_un_nome_suo() -> None:
+    assert lab.identificativo_runner() != lab.identificativo_runner()
