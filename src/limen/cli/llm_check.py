@@ -17,11 +17,16 @@ about what the API process can see.
 
 from __future__ import annotations
 
+import json
 import time
+from dataclasses import asdict
 
 import httpx
+from limen_agents.llm import probe
 
+from limen.agents.llm_factory import budget
 from limen.agents.llm_factory.base import ChatMessage
+from limen.agents.llm_factory.llamacpp_factory import _post, a_pagamento
 from limen.agents.llm_factory.resolver import (
     AGENT_ROLES,
     resolve_llm_factory,
@@ -76,9 +81,61 @@ async def _catalogue(base_url: str, api_key: str | None) -> list[str] | None:
         return None
 
 
-async def run() -> int:
+async def run(capacita: bool = False) -> int:
     async with lifespan_pool():
-        return await _run()
+        stato = await _run()
+        if capacita:
+            stato = max(stato, await _capacita(get_settings()))
+        return stato
+
+
+async def _capacita(settings: Settings) -> int:
+    """``--capacita`` (#878): JSON mode and tool calling, measured, per gateway model.
+
+    Two synthetic prompts per model (limen-agents' ``probe``), no data. A
+    paid gateway name is never probed: the probe does not pass the monthly
+    cap. One JSON line per model, the record a measurement report quotes.
+    """
+    # The provider the resolver really picked: with no LLM__PROVIDER it is
+    # llama.cpp, which `_base_url` (explicit providers only) would not see.
+    factory = resolve_llm_factory(settings)
+    if factory.provider == "llamacpp":
+        base_url, key = settings.llm.llamacpp_base_url, settings.llm.llamacpp_api_key
+    elif factory.provider == "ollama":
+        base_url, key = settings.llm.ollama_base_url, settings.llm.ollama_api_key
+    else:
+        print(f"capacita: solo per un motore locale, non per {factory.provider}")
+        return 1
+    modelli = sorted({str(getattr(factory.create(r), "model", "")) for r in AGENT_ROLES} - {""})
+    print()
+    falliti = 0
+    for modello in modelli:
+        if a_pagamento(modello):
+            print(json.dumps({"model": modello, "skipped": "a pagamento: non sondato"}))
+            continue
+        cap = await probe(
+            base_url,
+            modello,
+            api_key=key.get_secret_value() if key else None,
+            timeout_s=settings.llm.llamacpp_timeout_seconds,
+            post=_post,
+        )
+        # La sonda non passa dal client: la spesa la scrive qui, con il
+        # modello che ha risposto davvero (un fallback del gateway può essere
+        # Claude), perché ogni chiamata ha la sua riga in `spesa_llm`.
+        if cap.prompt_tokens or cap.completion_tokens:
+            await budget.registra(
+                origine="llm-check",
+                modello=cap.effective_model or modello,
+                input_tokens=cap.prompt_tokens,
+                output_tokens=cap.completion_tokens,
+            )
+        cloud = a_pagamento(cap.effective_model)
+        if cap.errors or not cap.json_valid or cloud:
+            falliti += 1
+        riga = asdict(cap) | ({"servito_dal_cloud": True} if cloud else {})
+        print(json.dumps(riga, ensure_ascii=False, default=str))
+    return 1 if falliti else 0
 
 
 async def _run() -> int:

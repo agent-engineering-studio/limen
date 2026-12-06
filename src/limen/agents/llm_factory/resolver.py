@@ -15,6 +15,10 @@ of ``ANTHROPIC_API_KEY``.
 The fallback used to be Ollama. Deployments that relied on it implicitly must
 now set ``LLM__PROVIDER=ollama``.
 
+``LLM__LOCAL_ONLY=true`` (#878) replaces the precedence: never a cloud, keys or
+not. An explicit cloud provider, an Ollama Cloud key or a role on a paid
+gateway name is a :class:`LlmFactoryError`.
+
 The resolver only **constructs** factories whose credentials/SDKs are
 satisfied. That keeps the test path (Stub/Ollama) free of third-party
 SDK imports.
@@ -34,6 +38,7 @@ from collections.abc import Callable
 from limen_agents.llm.resolver import (
     Builder,
     LlmConfig,
+    LocalOnlyError,
     MissingCredentialsError,
     Provider,
     resolve,
@@ -192,6 +197,13 @@ def _config(settings: Settings) -> LlmConfig:
             settings.anthropic_foundry_api_key or settings.foundry_api_key
         ),
         llamacpp_base_url=settings.llm.llamacpp_base_url,
+        # What the local-only check reads (#878): the names the gateway will
+        # be asked for, and whether the Ollama endpoint is Ollama Cloud.
+        llamacpp_model=settings.llm.llamacpp_model,
+        declared_role_models=_declared_role_models(settings),
+        ollama_api_key=_secret(settings.llm.ollama_api_key),
+        paid_gateway_models=frozenset(settings.llm.anthropic_modelli_gateway),
+        local_only=settings.llm.local_only,
     )
 
 
@@ -211,6 +223,8 @@ def _on_event(settings: Settings) -> Callable[[str, Provider], None]:
     def emit(event: str, provider: Provider) -> None:
         if event == "llm.resolver.sdk_missing":
             log.warning(event, provider=provider, note="agents group")
+        elif event == "llm.resolver.local_only":
+            log.info(event, provider=provider, local_only=True)
         elif event == "llm.resolver.fallback":
             log.info(event, provider=provider, base_url=settings.llm.llamacpp_base_url)
         else:
@@ -240,3 +254,7 @@ def resolve_llm_factory(settings: Settings | None = None) -> LlmClientFactory:
         )
     except MissingCredentialsError as exc:
         raise LlmFactoryError(_MISSING[exc.provider]) from None
+    except LocalOnlyError as exc:
+        # A contradiction in the configuration, like a missing credential:
+        # it stops the start, it is never resolved by reaching the cloud.
+        raise LlmFactoryError(f"LLM__LOCAL_ONLY=true: {exc}") from None

@@ -23,15 +23,17 @@ demand. Claude stays available as an opt-in alternative via ``ANTHROPIC_API_KEY`
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 from limen_agents.llm import selfhosted as _lib
+from limen_agents.llm.resolver import LocalOnlyError
 
 from limen.agents.llm_factory import budget
-from limen.agents.llm_factory.base import ChatClient
+from limen.agents.llm_factory.base import ChatClient, ChatMessage
 from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 from limen.integrations._http import SharedHttpClient, fetch_with_retry
@@ -53,6 +55,19 @@ log = get_logger(__name__)
 # deliberately pointed at a slow model gets its own ceiling via
 # ``role_timeouts`` rather than raising this one for everybody.
 DEFAULT_TIMEOUT_SECONDS = _lib.LLAMACPP_TIMEOUT_S
+
+# Il modello che ha risposto all'ultima chiamata *di questo task*: una
+# ContextVar e non un attributo, perché due chat concorrenti sullo stesso
+# client non si scambino la risposta (#878).
+_effettivo: ContextVar[str | None] = ContextVar("llm_effettivo", default=None)
+
+
+def a_pagamento(modello: str | None) -> bool:
+    """Un nome a pagamento del gateway, o un modello che ha un prezzo (un id Claude)."""
+    if not modello:
+        return False
+    llm = get_settings().llm
+    return modello in llm.anthropic_modelli_gateway or llm.costo_usd(modello, 1, 1) is not None
 
 
 async def _post(
@@ -88,6 +103,7 @@ class LlamaCppChatClient(_lib.LlamaCppChatClient):
         # Il ruolo che chiama: è l'origine della riga in `spesa_llm`.
         ruolo: str = "?",
     ) -> None:
+        llm = get_settings().llm
         super().__init__(
             base_url=base_url,
             model=model,
@@ -95,9 +111,10 @@ class LlamaCppChatClient(_lib.LlamaCppChatClient):
             timeout_s=timeout_seconds,
             role=ruolo,
             budget=budget.BUDGET,
-            paid_models=frozenset(get_settings().llm.anthropic_modelli_gateway),
+            paid_models=frozenset(llm.anthropic_modelli_gateway),
             post=self._posta,
         )
+        self._solo_locale = llm.local_only
 
     @property
     def timeout_seconds(self) -> float:
@@ -119,19 +136,44 @@ class LlamaCppChatClient(_lib.LlamaCppChatClient):
         )
         resp = await _post(url, payload, headers, timeout_s)
         if resp.status_code < 400:
-            self._registra_uso(resp)
+            _effettivo.set(self._registra_uso(resp))
         return resp
 
-    def _registra_uso(self, resp: httpx.Response) -> None:
+    async def chat(
+        self,
+        messages: Sequence[ChatMessage],
+        *,
+        temperature: float = 0.0,
+        max_tokens: int | None = None,
+        response_format: str = "text",
+    ) -> str:
+        _effettivo.set(None)
+        testo = await super().chat(
+            messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            response_format=response_format,
+        )
+        effettivo = _effettivo.get()
+        if self._solo_locale and a_pagamento(effettivo):
+            # Il resolver ha già rifiutato i nomi a pagamento: qui arriva solo
+            # un fallback del gateway verso il cloud. La spesa è registrata
+            # (la libreria la scrive prima di restituire), ma la risposta non
+            # si usa e l'errore si vede (#878).
+            log.error("llm.local_only.violato", model=self.model, effective_model=effettivo)
+            raise LocalOnlyError(f"LLM__LOCAL_ONLY=true ma il gateway ha risposto con {effettivo}")
+        return testo
+
+    def _registra_uso(self, resp: httpx.Response) -> str | None:
         """I token di ogni risposta, per misurare il costo vero dei modelli a
         pagamento invece di stimarlo: il gateway li riporta nella forma OpenAI
         anche quando dietro c'è Anthropic. Con i token di ragionamento."""
         try:
             data = resp.json()
         except ValueError:
-            return  # la forma sbagliata la segnala il client
+            return None  # la forma sbagliata la segnala il client
         if not isinstance(data, dict):
-            return
+            return None
         usage = data.get("usage") or {}
         # Il modello che ha risposto davvero, non quello chiesto: con un
         # fallback del gateway `fast-cloud` può essere il `chat` locale.
@@ -145,6 +187,7 @@ class LlamaCppChatClient(_lib.LlamaCppChatClient):
             completion_tokens=usage.get("completion_tokens"),
             reasoning_tokens=(usage.get("completion_tokens_details") or {}).get("reasoning_tokens"),
         )
+        return effettivo
 
 
 @dataclass

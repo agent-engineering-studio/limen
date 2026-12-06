@@ -77,6 +77,9 @@ async def controlla_fedelta(settings: Settings) -> dict[str, Any]:
     # e una variabile vuota è comunque «dichiarata» per pydantic.
     if "fedelta" not in llm.models.model_fields_set or not modello:
         return {"status": "skipped", "reason": "LLM__MODELS__FEDELTA non dichiarato"}
+    # Va solo a Claude, fuori dal resolver: nel profilo solo locale non parte (#878).
+    if llm.local_only:
+        return {"status": "skipped", "reason": "LLM__LOCAL_ONLY=true", "model": modello}
     chiave = chiave_revisore(settings)
     if chiave is None:
         return {"status": "skipped", "reason": _SENZA_CHIAVE, "model": modello}

@@ -305,6 +305,9 @@ async def raccogli(settings: Settings) -> dict[str, Any]:
     # Vuota conta come assente, come per il revisore di fedeltà.
     if "eventi" not in llm.models.model_fields_set or not modello:
         return {"status": "skipped", "reason": "LLM__MODELS__EVENTI non dichiarato"}
+    # Va solo a Claude, fuori dal resolver: nel profilo solo locale non parte (#878).
+    if llm.local_only:
+        return {"status": "skipped", "reason": "LLM__LOCAL_ONLY=true", "model": modello}
     async with connessione_dedicata() as conn:
         if not await conn.fetchval("SELECT pg_try_advisory_lock($1)", _UNA_ALLA_VOLTA):
             return {"status": "skipped", "reason": "un'altra raccolta è in corso"}
