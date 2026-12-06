@@ -489,6 +489,18 @@ services:
       LAB__CARTELLA: /var/lib/limen/reports/lab
       LAB__DURATA_MASSIMA_ORE: ${LAB__DURATA_MASSIMA_ORE:-24}
       DATA_ROOT: ${DATA_ROOT:-${LIMEN_DATA_ROOT:-/var/lib/limen/dati}}
+      # Una misura non usa modelli, posta, installazione, tile né sensori dei
+      # cittadini: le loro credenziali non entrano nel laboratorio (#873). Le
+      # corse le perdono comunque in `ambiente()`; qui le perde anche il runner.
+      ANTHROPIC_API_KEY: ""
+      OPENAI_API_KEY: ""
+      LLM__FEDELTA_ANTHROPIC_API_KEY: ""
+      LLM__LLAMACPP_API_KEY: ""
+      LLM__OLLAMA_API_KEY: ""
+      INSTALLAZIONE__TOKEN: ""
+      NOTIFICATIONS__EMAIL__PASSWORD: ""
+      IOT__CITTADINI__DB_PASSWORD: ""
+      DB__TILES_PASSWORD: ""
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
