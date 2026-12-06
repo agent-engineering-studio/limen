@@ -49,7 +49,7 @@
 - [Le librerie collegate](#le-librerie-collegate)
 - [Architettura](#architettura)
 - [Funziona? Cosa abbiamo misurato](#funziona-cosa-abbiamo-misurato)
-- [Installazione su un server](#installazione-su-un-server)
+- [Installazione su un server](#installazione-su-un-server) · [su Azure](./infra/cloud/azure/README.md)
 - [Backup e ripristino](#backup-e-ripristino)
 - [Test e quality gate](#test-e-quality-gate)
 - [Stato e roadmap](#stato-e-roadmap)
@@ -862,6 +862,20 @@ container. Per questo ogni voce `ports:` si lega a una variabile
 `LIMEN_FRONTEND_BIND`, `LIMEN_MCP_BIND`, `LIMEN_GEOSERVER_*_BIND`,
 `LIMEN_IDROGEO_MCP_BIND`). L'esposizione pubblica passa da un reverse proxy sulla
 443, mai legando una porta a `0.0.0.0`.
+
+### Su un cloud gestito: Microsoft Azure
+
+Il target di produzione resta il VPS. Chi preferisce servizi gestiti trova in
+[`infra/cloud/azure/`](./infra/cloud/azure/README.md) gli script che portano
+un'istanza in funzione su **Azure Container Apps, PostgreSQL Flexible Server
+(PostGIS) e Azure Files**, senza cambiare il codice dell'applicazione. Gli
+script numerati esportano lo stato con `limen backup`, creano
+l'infrastruttura con Bicep, ripristinano con `limen restore` e avviano le app.
+Il README di quella cartella descrive l'architettura e la corrispondenza con
+ogni servizio del compose. Contiene anche una stima dei costi mensili a
+prezzi di listino: circa 790 $ al mese per l'Italia intera, circa 460 $ al
+mese per un pilota. AWS e Google Cloud avranno le loro cartelle accanto, in
+[`infra/cloud/`](./infra/cloud/README.md).
 
 ---
 

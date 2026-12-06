@@ -45,7 +45,7 @@
 - [The companion libraries](#the-companion-libraries)
 - [Architecture](#architecture)
 - [Does it work? What we measured](#does-it-work-what-we-measured)
-- [Installing on a server](#installing-on-a-server)
+- [Installing on a server](#installing-on-a-server) · [on Azure](./infra/cloud/azure/README.md)
 - [Backup and restore](#backup-and-restore)
 - [Testing and quality gates](#testing-and-quality-gates)
 - [Status and roadmap](#status-and-roadmap)
@@ -943,6 +943,19 @@ every `ports:` entry binds to a `LIMEN_*_BIND` variable defaulting to
 `LIMEN_TILESERV_BIND`, `LIMEN_FRONTEND_BIND`, `LIMEN_MCP_BIND`,
 `LIMEN_GEOSERVER_*_BIND`, `LIMEN_IDROGEO_MCP_BIND`). Public exposure goes
 through a reverse proxy on 443, never by binding to `0.0.0.0`.
+
+### On a managed cloud: Microsoft Azure
+
+The production target stays the VPS. For those who want managed services
+instead, [`infra/cloud/azure/`](./infra/cloud/azure/README.md) moves a
+running instance to **Azure Container Apps + PostgreSQL Flexible Server
+(PostGIS) + Azure Files**, with no change to the application code. Numbered
+scripts export the state with `limen backup`, provision the infrastructure
+with Bicep, restore with `limen restore` and start the apps. The README there
+gives the architecture, the mapping from each compose service, and a monthly
+cost estimate at list prices (about 790 $/month for all of Italy, about
+460 $/month for a pilot). AWS and Google Cloud will get sibling folders under
+[`infra/cloud/`](./infra/cloud/README.md).
 
 ---
 
