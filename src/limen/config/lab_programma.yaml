@@ -186,14 +186,19 @@ issue:
           LIMEN_BACKTEST_SERIE: V1-era5
       # Dopo i backtest (priorità più bassa: il laboratorio corre una misura
       # alla volta, in ordine di priorità). Le serie stanno nelle cartelle delle
-      # corse, sotto LAB__CARTELLA del container.
-      - nome: "#826 Benchmark frane · Liguria, Lombardia, Piemonte · 2019 contro 2024 · ERA5"
+      # corse, sotto LAB__CARTELLA del container: `**` prende sia le cartelle
+      # di prima della 108 (`<id>/`) sia quelle dei tentativi (`<id>/<n>/`).
+      # Una serie ripetuta in due tentativi deve coincidere, o il benchmark si
+      # ferma (`unisci_serie`).
+      # Nome nuovo perché il registro deduplica per nome: la riga di prima
+      # (glob `lab/*/`, ciechi sui tentativi) va annullata con `lab annulla`.
+      - nome: "#826 Benchmark frane · Liguria, Lombardia, Piemonte · 2019 contro 2024 · ERA5 · tentativi"
         comando: benchmark
         pericolo: landslide
         priorita: 0
         parametri:
           LIMEN_BENCHMARK_PERICOLO: landslide
-          LIMEN_BENCHMARK_SERIE: "/var/lib/limen/reports/lab/*/serie_landslide_*_V1-era5.csv.gz"
+          LIMEN_BENCHMARK_SERIE: "/var/lib/limen/reports/lab/**/serie_landslide_*_V1-era5.csv.gz"
           LIMEN_BENCHMARK_CHAMPION: V1-era5
 
   - numero: 828
