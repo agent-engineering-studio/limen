@@ -17,11 +17,15 @@ about what the API process can see.
 
 from __future__ import annotations
 
+import json
 import time
+from dataclasses import asdict
 
 import httpx
+from limen_agents.llm import probe
 
 from limen.agents.llm_factory.base import ChatMessage
+from limen.agents.llm_factory.llamacpp_factory import _post
 from limen.agents.llm_factory.resolver import (
     AGENT_ROLES,
     resolve_llm_factory,
@@ -76,9 +80,50 @@ async def _catalogue(base_url: str, api_key: str | None) -> list[str] | None:
         return None
 
 
-async def run() -> int:
+async def run(capacita: bool = False) -> int:
     async with lifespan_pool():
-        return await _run()
+        stato = await _run()
+        if capacita:
+            stato = max(stato, await _capacita(get_settings()))
+        return stato
+
+
+async def _capacita(settings: Settings) -> int:
+    """``--capacita`` (#878): JSON mode and tool calling, measured, per gateway model.
+
+    Two synthetic prompts per model (limen-agents' ``probe``), no data. A
+    paid gateway name is never probed: the probe does not pass the monthly
+    cap. One JSON line per model, the record a measurement report quotes.
+    """
+    # The provider the resolver really picked: with no LLM__PROVIDER it is
+    # llama.cpp, which `_base_url` (explicit providers only) would not see.
+    factory = resolve_llm_factory(settings)
+    if factory.provider == "llamacpp":
+        base_url, key = settings.llm.llamacpp_base_url, settings.llm.llamacpp_api_key
+    elif factory.provider == "ollama":
+        base_url, key = settings.llm.ollama_base_url, settings.llm.ollama_api_key
+    else:
+        print(f"capacita: solo per un motore locale, non per {factory.provider}")
+        return 1
+    pagamento = settings.llm.anthropic_modelli_gateway
+    modelli = sorted({str(getattr(factory.create(r), "model", "")) for r in AGENT_ROLES} - {""})
+    print()
+    falliti = 0
+    for modello in modelli:
+        if modello in pagamento:
+            print(json.dumps({"model": modello, "skipped": "a pagamento: non sondato"}))
+            continue
+        cap = await probe(
+            base_url,
+            modello,
+            api_key=key.get_secret_value() if key else None,
+            timeout_s=settings.llm.llamacpp_timeout_seconds,
+            post=_post,
+        )
+        if cap.errors or not cap.json_valid:
+            falliti += 1
+        print(json.dumps(asdict(cap), ensure_ascii=False, default=str))
+    return 1 if falliti else 0
 
 
 async def _run() -> int:

@@ -181,6 +181,13 @@ class LLMSettings(BaseSettings):
         return v
 
     models: LLMModels = Field(default_factory=LLMModels)
+    # Profilo solo locale (#878): nessun ruolo raggiunge un provider cloud,
+    # nemmeno con le chiavi impostate; revisore di fedeltà e raccolta eventi,
+    # che vanno solo a Claude, non partono. Un provider cloud esplicito, una
+    # chiave di Ollama Cloud o un nome del gateway instradato a pagamento sono
+    # un errore all'avvio, e una risposta del gateway servita da un modello a
+    # pagamento viene scartata.
+    local_only: bool = False
     # Host Ollama (no auth) → http://localhost:11434 (or host.docker.internal
     # from a container). Ollama Cloud → https://ollama.com with ollama_api_key.
     ollama_base_url: str = "http://localhost:11434"

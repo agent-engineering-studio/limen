@@ -50,7 +50,7 @@ short row here and its reasoning there.
 | Migrations | Plain SQL in `src/limen/data/migrations/NNN_*.sql`, applied by `limen.data.migrate`. Tracked with SHA-256 checksums. **NEVER edit an applied migration** — add a new file. Comments count: even a comment-only change breaks the checksum. |
 | Object store | Use the `ObjectStore` Protocol only. Never `import boto3` in app code. The factory in `limen.data.object_store.factory` is the only place that picks a backend. |
 | Settings | `pydantic-settings` with `env_nested_delimiter="__"`. New env vars go through `limen.config.settings.Settings`. |
-| LLM | Resolver order: Anthropic → OpenAI → Foundry → **llama.cpp**. A cloud key wins over the local engine unless `LLM__PROVIDER` overrides. Default engine is the self-hosted **llama.cpp/llama-swap** server; Claude is opt-in via `ANTHROPIC_API_KEY`. Ollama needs `LLM__PROVIDER=ollama`. |
+| LLM | Resolver order: Anthropic → OpenAI → Foundry → **llama.cpp**. A cloud key wins over the local engine unless `LLM__PROVIDER` overrides. Default engine is the self-hosted **llama.cpp/llama-swap** server; Claude is opt-in via `ANTHROPIC_API_KEY`. Ollama needs `LLM__PROVIDER=ollama`. `LLM__LOCAL_ONLY=true` (#878) never reaches a cloud, keys or not. → `.claude/rules/llm.md` |
 | Scheduling | `pg_cron` is optional. The same job must work via APScheduler when pg_cron is absent (Neon). |
 | Logging | `structlog.get_logger(__name__)` via `limen.core.logging.get_logger`. **Never `print`.** |
 | Geometry CRS | All geometries stored in EPSG:4326. Compute distances/areas in EPSG:3035 (LAEA Europe). |

@@ -367,9 +367,14 @@ def _build_parser() -> argparse.ArgumentParser:
         "serve",
         help="start the FastAPI HTTP server (uvicorn on API__HOST:API__PORT, default :8080)",
     )
-    sub.add_parser(
+    llm_check = sub.add_parser(
         "llm-check",
         help="probe the inference engine per agent role (model, timeout, latency)",
+    )
+    llm_check.add_argument(
+        "--capacita",
+        action="store_true",
+        help="also measure JSON mode and tool calling per local gateway model (#878)",
     )
     sub.add_parser(
         "llm-spesa",
@@ -707,6 +712,8 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_run_sensore(args))
         except KeyboardInterrupt:  # pragma: no cover
             return 130
+    if args.command == "llm-check":
+        return asyncio.run(_run_llm_check(capacita=args.capacita))
     if args.command == "lab":
         try:
             return asyncio.run(_run_lab(args))
