@@ -20,15 +20,19 @@ confrontabili:
    tag `sha-<commit>` dell'origine. Nessun SDK del provider nel codice: lo
    storage è una share montata con `OBJECT_STORE__BACKEND=filesystem` (o un
    endpoint S3-compatibile via `OBJECT_STORE__ENDPOINT_URL`).
-2. **Lo stato si sposta con il backup di Limen** (`limen backup` con store su
-   filesystem sul server di origine, `limen restore` sul cloud): verifica
-   sha256 e righe del manifest. Ciò che il backup esclude si ricalcola.
+2. **Si copia tutto, non si ricalcola niente.** Il database con un dump
+   completo (`limen backup` senza esclusioni sul server di origine, `limen
+   restore` sul cloud: sha256 e righe di ogni tabella dal manifest); i file
+   dei container (la `DATA_ROOT` e l'object store) con una sincronizzazione
+   incrementale, montati sul cloud agli stessi percorsi.
 3. **Gli invarianti del compose restano veri**: worker a una replica con lo
    scheduler, API senza scheduler, database senza IP pubblico, un solo
-   ingresso HTTPS, backup notturno su storage separato, Open-Meteo propria.
+   ingresso HTTPS, backup notturno su storage separato. Open-Meteo per ora
+   non si porta: Limen la sta togliendo dalle dipendenze.
 4. **Script numerati e rieseguibili**: `00-prerequisiti`, `01-esporta`,
-   `02-infrastruttura`, `03-ripristina`, `04-avvia`, `05-verifica`,
-   `06-dati-statici`, `99-elimina`. L'infrastruttura è dichiarativa (Bicep su
+   `02-infrastruttura`, `03-copia-dati`, `04-ripristina`, `05-avvia`,
+   `06-verifica`, `99-elimina`, tutti lanciati dal server di origine.
+   L'infrastruttura è dichiarativa (Bicep su
    Azure; Terraform o CloudFormation altrove), in due fasi: prima senza app,
    per il ripristino, poi con le app.
 5. **Un README con architettura e costi**: prezzi di listino con fonte e data,

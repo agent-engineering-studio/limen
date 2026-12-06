@@ -3,9 +3,15 @@
 Gli script di questa cartella portano un'istanza di Limen che gira (lo stack
 compose di `make deploy`) su **servizi gestiti di Azure**: Container Apps per
 i processi, PostgreSQL Flexible Server per il database, Azure Files per i
-volumi. Lo stato si sposta con il **backup** di Limen (`limen backup` /
-`limen restore`, #304). Tutto ciò che si può ricalcolare si ricalcola su
-Azure.
+volumi. **Si copia tutto**: il database intero con un dump completo
+(`limen backup` senza esclusioni, poi `limen restore`, #304) e tutti i file dei
+container (la DATA_ROOT e il volume degli oggetti) con `azcopy sync`. Su
+Azure non si riscarica e non si ricalcola niente.
+
+> **Open-Meteo non è portata.** Limen la sta togliendo dalle dipendenze di
+> terzi; fino ad allora le app usano le `OPENMETEO__*` che metti in `app.env`
+> (vuote = API pubblica). Leggi [Open-Meteo](#open-meteo) prima di passare il
+> traffico.
 
 > **Il target di produzione del progetto resta il VPS con Docker** (CLAUDE.md,
 > «Deployment context»). Questa cartella è un'**alternativa documentata e
@@ -19,6 +25,8 @@ Azure.
 - [Costi](#costi)
 - [Prerequisiti](#prerequisiti)
 - [Procedura](#procedura)
+- [I dati: cosa si copia e dove](#i-dati-cosa-si-copia-e-dove)
+- [Open-Meteo](#open-meteo)
 - [Invarianti: come restano veri](#invarianti-come-restano-veri)
 - [Cosa non viene portato](#cosa-non-viene-portato)
 - [Operazioni ricorrenti](#operazioni-ricorrenti)
@@ -41,15 +49,14 @@ flowchart LR
         api["limen-api<br/>FastAPI · 1-3 repliche<br/>scheduler spento"]
         tiles["limen-tiles<br/>pg_tileserv"]
         worker["limen-worker<br/>APScheduler · UNA replica"]
-        meteo["limen-meteo<br/>Open-Meteo + 2 sync"]
         mcp["limen-mcp<br/>(facoltativo)"]
-        job[["limen-cli<br/>job manuale:<br/>restore · statici · data-status"]]
+        job[["limen-cli<br/>job manuale:<br/>restore · data-status · limen …"]]
       end
       subgraph pgnet["subnet pg /24 (delegata)"]
         pg[("PostgreSQL 16 Flexible<br/>PostGIS · pgvector · pg_cron<br/>db limen + mlflow")]
       end
     end
-    files[("Azure Files LRS<br/>oggetti · dati · mlruns · openmeteo")]
+    files[("Azure Files LRS<br/>oggetti · dati (= DATA_ROOT)")]
     backup[("Azure Files GRS<br/>backup")]
     log[("Log Analytics<br/>tetto giornaliero")]
     dns["DNS privato<br/>*.private.postgres"]
@@ -62,7 +69,7 @@ flowchart LR
   tiles -->|ruolo limen_tiles| pg
   worker --> pg
   job --> pg
-  worker -->|OPENMETEO__FORECAST_URL| meteo
+  worker -.->|OPENMETEO__*: API pubblica, per ora| internet([Open-Meteo])
   api --- files
   worker --- files
   worker -->|backup notturno| backup
@@ -70,8 +77,9 @@ flowchart LR
   aca -.log.-> log
   pg -.risolto da.- dns
 
-  origine["Server di origine<br/>(compose)"] -->|01-esporta.sh: limen backup| export[(cartella locale)]
-  export -->|03-ripristina.sh: azcopy| backup
+  origine["Server di origine<br/>(compose)"] -->|01-esporta.sh: dump completo| export[("DATA_ROOT/.limen-azure")]
+  export -->|03-copia-dati.sh: azcopy| backup
+  origine -->|03-copia-dati.sh: azcopy sync<br/>DATA_ROOT + limen-objects| files
 ```
 
 **Flusso del dato**: il browser parla solo con `limen-proxy`, unico ingresso
@@ -87,23 +95,22 @@ geo-ridondante.
 | Fase | `deployApps` | Cosa crea | Perché separata |
 |---|---|---|---|
 | Infrastruttura | `false` | VNet, DNS privato, PostgreSQL, storage, Log Analytics, ambiente, job `limen-cli` | `limen restore` si rifiuta con altri client connessi: API e worker non devono esistere ancora |
-| App | `true` | in più proxy, web, api, tiles, worker, meteo (e mcp) | l'API applica al boot le migrazioni successive al backup |
+| App | `true` | in più proxy, web, api, tiles, worker (e mcp) | l'API applica al boot le migrazioni successive al backup |
 
 ## Dal compose ad Azure, servizio per servizio
 
 | Compose (`infra/docker/`) | Azure | Risorse | Note |
 |---|---|---|---|
-| `postgres` (immagine `limen/postgres`, PostGIS 3.5 + pgvector + pg_cron) | PostgreSQL Flexible Server 16 | D4ds_v5, 4 vCore / 16 GiB, 128 GiB SSD con autogrow | estensioni in `azure.extensions`; `pg_cron` in `shared_preload_libraries`, con riavvio fatto da `02-infrastruttura.sh`; backup automatico 14 giorni (PITR) |
+| `postgres` (immagine `limen/postgres`, PostGIS 3.5 + pgvector + pg_cron) | PostgreSQL Flexible Server 16 | D4ds_v5, 4 vCore / 16 GiB, 256 GiB SSD con autogrow | estensioni in `azure.extensions`; `pg_cron` in `shared_preload_libraries`, con riavvio fatto da `02-infrastruttura.sh`; backup automatico 14 giorni (PITR) |
 | `api` | Container App `limen-api`, ingress interno | 1 vCPU / 2 GiB, 1-3 repliche | `SCHEDULER__ENABLED=false`, probe `/health` e `/ready` |
 | `worker` | Container App `limen-worker`, senza ingress | 4 vCPU / 8 GiB, **min = max = 1** | il massimo del profilo Consumption; il compose gli dà 8 GiB |
 | `pg_tileserv` | Container App `limen-tiles`, ingress interno | 0,5 vCPU / 1 GiB | ruolo `limen_tiles`, `sslmode=require` |
-| `frontend-static` | Container App `limen-web`, ingress interno | 0,25 vCPU / 0,5 GiB | stessa immagine GHCR; `/rilievo/` dalla share `dati/tiles` |
+| `frontend-static` | Container App `limen-web`, ingress interno | 0,25 vCPU / 0,5 GiB | stessa immagine GHCR; `/rilievo/` da `dati/tiles`, copiata dall'origine |
 | `proxy` (Caddy) | Container App `limen-proxy`, **ingress esterno** | 0,25 vCPU / 0,5 GiB | `Caddyfile` di questa cartella; TLS lo termina l'ingress |
-| profilo `meteo` (Open-Meteo + sync IFS e ICON) | Container App `limen-meteo`, tre container nello stesso pod | 2 vCPU / 4 GiB in tutto | stessa share, come i tre servizi del profilo compose |
+| profilo `meteo` (Open-Meteo + sync) | — | — | non portato, vedi [Open-Meteo](#open-meteo) |
 | `mcp` (profilo `agenti`) | Container App `limen-mcp`, ingress esterno | 0,5 vCPU / 1 GiB | solo con `LIMEN_AZ_MCP=true`; `MCP_ADMIN_TOKEN` generato |
 | volume `limen-objects` | share `oggetti` | Standard LRS | `OBJECT_STORE__BACKEND=filesystem`, nessun SDK |
-| `DATA_ROOT` (dataset, report, geodati, tile del rilievo) | share `dati` | Standard LRS, quota 512 GiB | stessi percorsi nel container (`subPath`) |
-| `mlruns` | share `mlruns` | Standard LRS | `SCORING__MLFLOW_ARTIFACT_ROOT` |
+| `DATA_ROOT` e le cartelle montate dal compose (dataset, report, geodati e raster, archivio radar, EGMS, mlruns, tile del rilievo, …) | share `dati` | Standard LRS, quota 4 TiB (si paga l'usato) | montata **allo stesso percorso** della DATA_ROOT di origine; le altre cartelle come `subPath`, negli stessi percorsi del compose |
 | MinIO / bucket `BACKUP__*` | share `backup`, storage account **GRS** separato | Cool | `BACKUP__BACKEND=filesystem`, `BACKUP__ROOT=/mnt/backup` |
 | `docker exec limen-worker limen …` | job `limen-cli` | come il worker | `esegui_job` in `scripts/_comune.sh` |
 | log json-file (3×10 MB) | Log Analytics | 30 giorni, tetto 1 GB/giorno | il tetto è `LIMEN_AZ_LOG_GB_GIORNO` |
@@ -152,19 +159,18 @@ Questo template non usa nessuno dei tre.
 | Componente | Configurazione | Ipotesi | Tipico | Massimo |
 |---|---|---|---:|---:|
 | PostgreSQL | D4ds_v5, 4 vCore / 16 GiB | sempre acceso | 309,5 $ | 309,5 $ |
-| Storage PostgreSQL | 128 GiB | backup automatici inclusi | 17,5 $ | 17,5 $ |
+| Storage PostgreSQL | 256 GiB (database completo ~53 GB) | backup automatici inclusi | 35 $ | 35 $ |
 | Worker | 4 vCPU / 8 GiB, 1 replica | attivo 40 % del tempo | 252 $ | 441 $ |
 | API | 1 vCPU / 2 GiB, 1-3 repliche | attiva 20 %, 1 replica | 47 $ | 330 $ (3 repliche sempre attive) |
-| Open-Meteo | 2 vCPU / 4 GiB | sync attivi 30 % | 110 $ | 221 $ |
 | pg_tileserv | 0,5 vCPU / 1 GiB | quasi sempre inattivo | 16 $ | 110 $ (2 repliche) |
 | Proxy + SPA | 2 × 0,25 vCPU / 0,5 GiB | | 20 $ | 138 $ (3 + 2 repliche) |
 | Franchigia Container Apps | | | −7,6 $ | −7,6 $ |
-| Azure Files | 20-80 GiB in uso + operazioni | senza i dati statici | 10 $ | 25 $ |
-| Share di backup (GRS, Cool) | ~7 GB (30 backup da ~200 MB) | | 1 $ | 1 $ |
+| Azure Files | ~90 GiB in uso (la DATA_ROOT di origine a dicembre 2026) + operazioni | l'archivio radar cresce ogni notte | 8 $ | 25 $ (300 GiB) |
+| Share di backup (GRS, Cool) | dump di migrazione (~15-20 GB) + 30 notturni da ~200 MB | | 1 $ | 2 $ |
 | Log Analytics | tetto 1 GB/giorno | 10 GB/mese | 15 $ | 75 $ |
 | Traffico in uscita | mappa pubblica | < 100 GB/mese | 0 $ | 9 $ |
 | DNS privato, VNet | | | 0,5 $ | 0,5 $ |
-| **Totale** | | | **≈ 790 $/mese** | **≈ 1.670 $/mese** |
+| **Totale** | | | **≈ 700 $/mese** | **≈ 1.470 $/mese** |
 
 Il «massimo» non è il caso tipico: è il tetto con ogni replica al massimo e
 sempre attiva, utile per fissare un budget con allarme (vedi sotto).
@@ -176,12 +182,11 @@ poche regioni in `app.env`):
 
 | Componente | Configurazione | Tipico |
 |---|---|---:|
-| PostgreSQL | Burstable B2ms, 2 vCore / 8 GiB, 64 GiB | 125 $ |
+| PostgreSQL | Burstable B2ms, 2 vCore / 8 GiB, 128 GiB (il dump è completo) | 134 $ |
 | Worker | 2 vCPU / 4 GiB (`LIMEN_AZ_WORKER_CPU=2.0`, `_MEMORY=4Gi`) | 126 $ |
 | API, tile, proxy, SPA | come sopra, 1 replica | 85 $ |
-| Open-Meteo | come sopra | 110 $ |
 | Files, log, rete, franchigia | | 15 $ |
-| **Totale** | | **≈ 460 $/mese** |
+| **Totale** | | **≈ 360 $/mese** |
 
 Il Burstable accumula crediti CPU e li spende negli sweep. Su Italia intera
 li esaurisce: lo sweep orario sfora l'ora, e il worker lo segnala con
@@ -191,9 +196,9 @@ li esaurisce: lo sweep orario sfora l'ora, e il worker lo segnala con
 
 | Voce | Costo |
 |---|---|
-| Ripristino (job 4 vCPU per ~1 ora) | < 1 $ |
-| Upload dell'export (traffico in ingresso) | gratis |
-| Dati statici (`06-dati-statici.sh`): job fino a 6 h + ~50 GB sulla share | ~3 $ di calcolo + ~3 $/mese di storage |
+| Ripristino del dump completo (job 4 vCPU per ~1-2 ore) | ~1 $ |
+| Copia dei dati (traffico in ingresso su Azure) | gratis; l'uscita dal server di origine la conta il suo fornitore |
+| Operazioni di scrittura della prima copia (~90 GB, centinaia di migliaia di file del radar) | ~2 $ |
 
 ### Come risparmiare
 
@@ -202,14 +207,14 @@ li esaurisce: lo sweep orario sfora l'ora, e il worker lo segnala con
 | **Istanza riservata** PostgreSQL Ddsv5 | 1 anno: 557 $/vCore, cioè **185,7 $/mese** invece di 309,5 (−40 %). 3 anni: 1.114 $/vCore, cioè **123,8 $/mese** (−60 %) | impegno anticipato |
 | Savings plan per il calcolo | sconto sulle vCPU di Container Apps | impegno orario per 1 o 3 anni |
 | Worker 2 vCPU / 4 GiB | −126 $ (tipico) | sweep nazionale più lento: verifica che stia nell'ora (`limen jobs`) |
-| `LIMEN_AZ_OPENMETEO=false` | −110 $ | **sconsigliato**: l'API pubblica ha un tetto di 10.000 chiamate al giorno, lo sweep lo supera e alluvione e incendio finiscono in «non misurato» su tutta Italia (#142) |
+| Cancellare `migrazione/` dalla share `backup` dopo il passaggio | ~0,5 $/mese | il dump completo resta solo nei backup automatici del database |
 | Tetto dei log a 0,2 GB/giorno | −60 $ al massimo | meno storia per il debug |
 | Spegnere un ambiente di prova | `az postgres flexible-server stop` (fino a 7 giorni) e `az containerapp update --min-replicas 0` | lo storage resta a pagamento |
 
 **Budget con allarme**, da impostare subito dopo il deploy:
 
 ```sh
-az consumption budget create --budget-name limen-mensile --amount 900 \
+az consumption budget create --budget-name limen-mensile --amount 800 \
   --category cost --time-grain monthly \
   --start-date "$(date -u +%Y-%m-01)" --end-date 2030-12-31 \
   --resource-group "$AZ_RESOURCE_GROUP"
@@ -225,18 +230,22 @@ seguire: niente disco degradato, niente host in sospensione.
 
 ## Prerequisiti
 
-**Sulla macchina da cui lanci gli script** (anche un portatile):
+**Tutti gli script girano sul server di origine**, quello dello stack compose:
+leggono il worker e i suoi volumi da lì. Servono:
 
+- i container dello stack (`limen-worker`, e `limen-frontend-static` per il
+  rilievo), accesi o fermi, e l'utente nel gruppo `docker`
 - Azure CLI ≥ 2.60 con l'estensione `containerapp` (la installa
   `00-prerequisiti.sh`) e Bicep (`az bicep install`)
-- [AzCopy](https://learn.microsoft.com/azure/storage/common/storage-use-azcopy-v10) v10
-- `python3`, `openssl`, `curl`, bash ≥ 3.2
+- `python3`, `openssl`, `curl`, bash ≥ 3.2. **AzCopy non serve**: gira in
+  un container con i volumi del worker, dall'immagine locale `limen-azcopy`
+  che `03-copia-dati.sh` costruisce una volta (alpine con `gcompat` e il
+  binario ufficiale da `aka.ms/downloadazcopy-v10-linux`)
+- spazio libero nella DATA_ROOT pari a circa un terzo del database (il dump
+  completo, ~15-20 GB a dicembre 2026), più lo stesso per la cartella di
+  lavoro mentre `limen backup` lo scrive
 - un account con ruolo **Owner** o **Contributor + User Access Administrator**
   sulla sottoscrizione (il template crea VNet e delega subnet)
-
-**Sul server di origine** (per `01-esporta.sh`): lo stack su (`limen-worker`
-in esecuzione) e spazio in `LIMEN_AZ_EXPORT_DIR` per il dump (~200 MB più
-`mlruns`).
 
 **Sulla sottoscrizione**: quota di vCore per `Standard_D4ds_v5` (o lo SKU
 scelto) in PostgreSQL Flexible nella regione. `00-prerequisiti.sh` controlla
@@ -250,30 +259,33 @@ cp config.env.example config.env      # sottoscrizione, regione, dimensioni
 cp app.env.example app.env            # le chiavi e le variabili del .env di origine che servono
 az login
 
-./scripts/00-prerequisiti.sh          # strumenti, login, provider, SKU — non crea niente
-./scripts/01-esporta.sh               # SUL SERVER DI ORIGINE: backup in una cartella locale
+./scripts/00-prerequisiti.sh          # strumenti, login, provider, SKU, worker — non crea niente
+./scripts/01-esporta.sh               # dump COMPLETO del database in DATA_ROOT/.limen-azure
 ./scripts/02-infrastruttura.sh        # rete, PostgreSQL, storage, ambiente, job (10-20 min)
-./scripts/03-ripristina.sh            # carica il backup e lo ripristina (limen restore)
-./scripts/04-avvia.sh                 # le app; aspetta /ready; lega il dominio se c'è
-./scripts/05-verifica.sh --dati       # HTTP, worker, Open-Meteo, data-status, jobs
-./scripts/06-dati-statici.sh          # facoltativo: vettori ISPRA e tabelle ricaricabili
+./scripts/03-copia-dati.sh            # tutti i file su Azure Files, e il dump sulla share backup
+./scripts/04-ripristina.sh            # limen restore del dump, dal job
+./scripts/05-avvia.sh                 # le app; aspetta /ready; lega il dominio se c'è
+./scripts/06-verifica.sh --dati       # HTTP, worker, data-status, jobs
 ```
-
-Se `01-esporta.sh` gira su un'altra macchina rispetto agli altri script, copia
-`LIMEN_AZ_EXPORT_DIR` così com'è (contiene `backup/<istante>/`).
 
 ### Cosa fa ogni passo
 
 **`01-esporta.sh`**: esegue nel worker in funzione lo stesso `limen backup`
-del passo notturno, con `BACKUP__BACKEND=filesystem`. Produce lo stesso dump
-(`pg_dump --format=custom`), i ruoli, il registry MLflow, `mlruns.tar.gz` e il
-`manifest.json` con sha256 e **numero di righe di ogni tabella**. Non ferma
-niente e non tocca il bucket `BACKUP__*` del server. Poi `ruoli_azure.py`
-adatta `ruoli.sql`. Su Azure l'amministratore non è superuser, quindi lo
-script toglie i ruoli che il server gestisce da sé (l'amministratore
-`limen`, `postgres`, `azure*`, `pg_*`), gli attributi SUPERUSER, REPLICATION
-e BYPASSRLS, e le clausole `GRANTED BY`. Infine riscrive sha256 e byte nel
-manifest. L'originale resta come `ruoli.sql.origine`.
+del passo notturno, ma **senza esclusioni**: `BACKUP__SOLO_SCHEMA=[]` e
+`BACKUP__ESCLUSE` ridotta a `public.tmp_*`. Il backup notturno salva solo lo
+schema delle tabelle calde o ricaricabili (partizioni di `risk_assessments`,
+`model_runs`, PAI, IFFI, OSM, …) e lascia fuori lo schema `sorgenti`; questo
+dump le porta tutte, ~53 GB di database a dicembre 2026. Produce
+`pg_dump --format=custom`, i ruoli, il registry MLflow e il `manifest.json`
+con sha256 e **numero di righe di ogni tabella**. Scrive in
+`$DATA_ROOT/.limen-azure/` (un bind mount, non il disco del container). Non
+ferma niente e non tocca il bucket `BACKUP__*` del server. Poi
+`ruoli_azure.py`, eseguito nel worker, adatta `ruoli.sql`: su Azure
+l'amministratore non è superuser, quindi lo script toglie i ruoli che il
+server gestisce da sé (l'amministratore `limen`, `postgres`, `azure*`,
+`pg_*`), gli attributi SUPERUSER, REPLICATION e BYPASSRLS, e le clausole
+`GRANTED BY`; riscrive sha256 e byte nel manifest. L'originale resta come
+`ruoli.sql.origine`.
 
 **`02-infrastruttura.sh`**: `main.bicep` con `deployApps=false`. Genera e
 salva in `.segreti.env` (permessi 600, ignorato da git) la password
@@ -282,57 +294,121 @@ lascia vuoti. Rilanciato, li riusa. Riavvia PostgreSQL una volta, perché
 `shared_preload_libraries` lo richiede, e crea sulla share `dati` le
 sottocartelle che le app montano.
 
-**`03-ripristina.sh`**: si rifiuta se le app esistono già. Carica l'export
-sulla share `backup` con una SAS di due ore. Poi esegue nel job
-`limen restore --conferma --chiave backup/<istante>/`: sha256 di ogni file,
-ruoli, `pg_restore --clean --no-owner`, conteggio delle righe contro il
-manifest, `ensure_partitions()` e `refresh_latest_risk()`. Un ripristino
-incompleto esce con errore, mai con «fatto».
+**`03-copia-dati.sh`**: copia i file, vedi [I dati](#i-dati-cosa-si-copia-e-dove).
+Rieseguibile e incrementale.
 
-**`04-avvia.sh`**: `main.bicep` con `deployApps=true`. Al boot l'API applica
-le migrazioni più nuove del backup (con lo stesso tag non ce ne sono) e crea
+**`04-ripristina.sh`**: si rifiuta se le app esistono già. Esegue nel job
+`limen restore --conferma --chiave backup/<istante>/` con
+`BACKUP__ROOT=/mnt/backup/migrazione`: sha256 di ogni file, ruoli,
+`pg_restore --clean --no-owner`, conteggio delle righe di **ogni** tabella
+contro il manifest, `ensure_partitions()` e `refresh_latest_risk()`. Due
+differenze dal ripristino notturno: la cartella di lavoro (`TMPDIR`) sta
+sulla share `dati`, perché decine di GB non entrano nel disco effimero del
+job; e `BACKUP__VERSIONI_DA_DIMENTICARE=[]`, perché le tabelle ricaricabili
+arrivano piene e le loro versioni in `dataset_versions` sono vere. Un
+ripristino incompleto esce con errore, mai con «fatto».
+
+**`05-avvia.sh`**: `main.bicep` con `deployApps=true`. Al boot l'API applica
+le migrazioni più nuove del dump (con lo stesso tag non ce ne sono) e crea
 il database `mlflow` se manca; il worker le aspetta. Con `LIMEN_AZ_DOMINIO`
 stampa i record DNS da creare (CNAME verso l'FQDN dell'ingress, TXT
 `asuid.<dominio>`) e, quando risolvono, lega il dominio con un certificato
 gestito, rinnovato da Azure.
 
-**`05-verifica.sh`**: `/health`, `/ready`, la SPA, `/api/status/jobs`,
+**`06-verifica.sh`**: `/health`, `/ready`, la SPA, `/api/status/jobs`,
 `/tiles/index.json`. Controlla anche che il worker abbia **una** replica in
-esecuzione e che Open-Meteo dia valori per precipitazione e umidità del suolo.
-Con `--dati`, nel job, esegue `limen data-status` e `limen jobs`.
+esecuzione. Con `--dati`, nel job, esegue `limen data-status` e
+`limen jobs`: i layer statici risultano caricati come sull'origine.
 
-**Cosa si riempie da solo, e quando** (come su un host nuovo): la mappa al
-primo sweep orario, entro l'ora; la previsione per cella alle 02, 08, 14 e
-20:20 UTC; Open-Meteo entro un'ora dal primo sync. La catena FWI e i
-riferimenti GloFAS arrivano già assestati dal backup.
+**Cosa si riempie da solo, e quando**: niente da ricostruire. Mappa,
+previsioni, catena FWI, riferimenti GloFAS, vettori ISPRA e fattori per
+cella arrivano dal dump; il primo sweep orario aggiunge l'ora nuova.
 
 ### Passare il traffico
 
-1. Lascia l'origine accesa e verifica Azure con `05-verifica.sh --dati`.
+1. Lascia l'origine accesa e verifica Azure con `06-verifica.sh --dati`.
 2. Ferma il worker dell'origine (`docker stop limen-worker`): da qui in poi
-   lo stato cambia solo su Azure.
-3. Rifai l'export e il ripristino se fra il primo export e lo stop è passato
-   tempo utile (eventi verificati, allerte): vedi «Rifare il ripristino».
-4. Sposta il DNS del dominio sull'ingress di Azure (`04-avvia.sh` con
+   lo stato cambia solo su Azure. `docker stop`, non `docker rm`: gli script
+   leggono i volumi anche da un container fermo.
+3. Rifai `01-esporta.sh` (con il worker fermo usa un container usa e getta
+   dalla stessa immagine, con il suo ambiente e i suoi volumi: lo scheduler
+   non riparte), poi `03-copia-dati.sh`, che copia solo i file cambiati
+   dalla prima volta, e il ripristino: vedi «Rifare il ripristino».
+4. Sposta il DNS del dominio sull'ingress di Azure (`05-avvia.sh` con
    `LIMEN_AZ_DOMINIO`).
 
 ### Rifare il ripristino
 
-`03-ripristina.sh` non sovrascrive un database con le app attaccate. Per
+`04-ripristina.sh` non sovrascrive un database con le app attaccate. Per
 rifarlo:
 
 ```sh
 for a in api worker mcp tiles; do
   az containerapp delete -n "${LIMEN_AZ_NOME:-limen}-$a" -g "$AZ_RESOURCE_GROUP" --yes 2>/dev/null
 done
-./scripts/03-ripristina.sh backup/<istante>/
-./scripts/04-avvia.sh
+./scripts/04-ripristina.sh backup/<istante>/
+./scripts/05-avvia.sh
 ```
 
 Il database viene ricreato oggetto per oggetto (`pg_restore --clean`). Se è a
 una migrazione diversa da quella del backup, `limen restore` si rifiuta.
 Allora ricrea il database: `az postgres flexible-server db delete` e poi
 `02-infrastruttura.sh`.
+
+## I dati: cosa si copia e dove
+
+`03-copia-dati.sh` lancia `azcopy sync` in un container con i volumi del
+worker (`--volumes-from limen-worker:ro`), quindi legge i volumi Docker con
+nome e i bind mount negli **stessi percorsi che vede l'app**, senza root
+sull'host:
+
+| Sull'origine | Su Azure | Peso (dicembre 2026) |
+|---|---|---:|
+| volume `limen-objects` (`/var/lib/limen/objects`) | share `oggetti` | trascurabile |
+| tutta la DATA_ROOT | share `dati`, montata allo **stesso percorso** | ~89 GB |
+| ↳ `geoserver/` (mosaici PAI, IFFI, DTM, CORINE) | `dati/geoserver`, montata su `/data` | 42,5 GB |
+| ↳ `dpc-radar/` (archivio radar) | `dati/dpc-radar` | 36,5 GB |
+| ↳ `osm/`, `firms-client/`, `reports/`, `egms-client/`, `radar/`, `susceptibility/`, `geologia_100k/`, `archivio/`, `copernicus-ems/`, `datasets/`, `tiles/`, `mlruns/`, `models/`, … | le stesse sottocartelle | ~10 GB |
+| una cartella che il `.env` sposta fuori dalla DATA_ROOT (`LIMEN_DATASETS_DIR`, `LIMEN_REPORTS_HOST_DIR`, `LIMEN_MLRUNS_DIR`, `GEOSERVER_SHAPEFILE_DIR`, `LIMEN_DEM_TILES_DIR`) | la sua sottocartella di `dati`, montata dove la monta il compose | — |
+| `$DATA_ROOT/.limen-azure/export` (il dump di `01-esporta.sh`) | share `backup`, sotto `migrazione/` | ~15-20 GB |
+
+Perché la share `dati` sta **allo stesso percorso** della DATA_ROOT di
+origine: i percorsi assoluti che il `.env` si porta dietro
+(`RADAR_ARCHIVE__CARTELLA`, `LIMEN_DEM_RASTER`, …) restano veri, in `app.env`
+così come sono. Le cartelle che il compose monta a
+parte (`/var/lib/limen/datasets`, `/reports`, `/egms`, `/mlruns`, `/data`)
+sono `subPath` della stessa share, come i default del compose.
+
+Perché il dump va sotto `migrazione/` e non `backup/`: il backup notturno
+di Azure confronta le sue righe con l'ultimo backup sano (`soglia_crollo`);
+un dump completo nella stessa cartella lo farebbe sembrare crollato per sempre
+e fermerebbe la retention.
+
+`azcopy sync` confronta data e dimensione: rilanciato copia solo ciò che manca
+o è cambiato, e non cancella niente su Azure. La prima copia dura quanto la
+banda in uscita del server (~90 GB: un paio d'ore a 100 Mbit/s); la seconda,
+al passaggio, minuti. azcopy da Linux non conserva la data di modifica dei
+file: se su Azure rilanci il bootstrap statico, la sua impronta (data e
+dimensione della sorgente) li vede cambiati e ricalcola. È un costo, non un
+errore; i fattori per cella arrivano comunque già calcolati dal dump. Da
+questo passo **non si copia** il volume
+`openmeteo-data` né i volumi di Caddy, MinIO, GeoServer e Mosquitto.
+
+## Open-Meteo
+
+Non è portata, né come istanza né come archivio: Limen la sta togliendo dalle
+dipendenze di terzi, e su Azure si aspetta quella versione. Fino ad allora
+le app leggono `OPENMETEO__FORECAST_URL` e `OPENMETEO__ARCHIVE_URL` da
+`app.env`:
+
+- **vuote** ⇒ l'API pubblica, con il tetto di 10.000 chiamate al giorno.
+  Lo sweep nazionale lo supera: alluvione e incendio vanno in «non misurato»
+  (grigio sulla mappa, fuori dall'indice di attenzione, mai zero) su gran
+  parte dell'Italia (#142). La frana regge meglio, ma anche la sua componente
+  meteo passa da lì. Va bene per provare l'installazione, **non per passare
+  il traffico** di produzione;
+- **un'istanza raggiungibile** (per esempio quella del server di origine,
+  esposta su HTTPS) ⇒ come oggi.
 
 ## Invarianti: come restano veri
 
@@ -344,7 +420,7 @@ Allora ricrea il database: `az postgres flexible-server db delete` e poi
 | `pg_cron` opzionale | abilitato (`azure.extensions`, `shared_preload_libraries`, `cron.database_name=limen`); i job restano in APScheduler |
 | Porte pubblicate solo sul loopback, esposizione via reverse proxy su 443 | un solo ingresso esterno (`limen-proxy`, HTTPS); tutte le altre app hanno ingress interno; PostgreSQL senza IP pubblico |
 | Backup notturno fuori dal server | share su uno storage account **separato** e **GRS**; in più i backup automatici di PostgreSQL (PITR, 14 giorni) |
-| «Non misurato» ≠ «nessun pericolo» / Open-Meteo propria | Open-Meteo self-hosted di default; senza, il degrado resta visibile come grigio, mai come zero |
+| «Non misurato» ≠ «nessun pericolo» / Open-Meteo propria | Open-Meteo **non** è portata (vedi sopra): con l'API pubblica il degrado resta visibile come grigio, mai come zero |
 | Un solo endpoint di inferenza (LiteLLM) | il gateway **non** è portato (vedi sotto): i racconti tornano al testo deterministico, mappa e allerte non dipendono da un LLM |
 | Nessuna autenticazione utente | nessuna aggiunta: Entra ID / Easy Auth **non** si attivano sull'ingress |
 | Attribuzione Copernicus | la SPA è la stessa immagine: l'attribuzione resta |
@@ -356,10 +432,8 @@ Allora ricrea il database: `az postgres flexible-server db delete` e poi
 | Gateway LLM (LiteLLM + llama-swap) | niente GPU nel profilo Consumption; il gateway è un sistema a parte | `ANTHROPIC_API_KEY` in `app.env` (ruoli su Claude, sotto `LLM__ANTHROPIC_BUDGET_MENSILE_USD`), oppure LiteLLM come Container App in più con `LLM__LLAMACPP_BASE_URL` |
 | GeoServer e il suo PostGIS | opzionale anche nel compose (`LIMEN_GEOSERVER=1`); i vettori stanno nel database di Limen dal #426 | — |
 | Rete sensori (MQTT, `/sensori/v2/*`, CA) | ha una sua CA e un broker TCP, che Container Apps espone solo con ingress TCP dedicato | resta sul server di origine, o un passo dedicato |
-| Archivio radar locale (~51 GB) | escluso anche dal backup | `azcopy` della cartella su `dati`, poi `RADAR_ARCHIVE__CARTELLA` in `app.env` |
-| Raster dei dati statici (~47 GB) | i fattori per cella sono già nel dump | `06-dati-statici.sh` li riscarica se vuoi ricalcolare |
+| Open-Meteo (istanza, sync e archivio ERA5-Land) | in uscita dalle dipendenze di Limen | vedi [Open-Meteo](#open-meteo) |
 | Laboratorio (`limen-lab`) | coda di misure, non serve la mappa | job manuale `limen-cli` con `limen lab …` |
-| Archivio Open-Meteo (ERA5-Land, 5 anni) | pesante, serve solo a backtest e backfill FWI | `OPENMETEO__ARCHIVE_URL` vuota usa l'API pubblica |
 | Knowledge graph | sidecar di un altro repository, «advisory only» | `KG__ENABLED` e `KG__BASE_URL` in `app.env` |
 
 ## Operazioni ricorrenti
@@ -374,9 +448,9 @@ az containerapp logs show -n limen-worker -g "$AZ_RESOURCE_GROUP" --follow
 az containerapp job execution list -n limen-cli -g "$AZ_RESOURCE_GROUP" -o table
 
 # aggiornare Limen: nuovo tag in config.env, poi
-./scripts/04-avvia.sh                 # nuove revisioni; l'API migra al boot
+./scripts/05-avvia.sh                 # nuove revisioni; l'API migra al boot
 
-# tornare indietro: il tag di prima in config.env, poi 04-avvia.sh
+# tornare indietro: il tag di prima in config.env, poi 05-avvia.sh
 # (solo se fra i due tag non ci sono migrazioni: altrimenti PITR del database)
 
 # backup a mano / elenco (share GRS)
@@ -395,12 +469,14 @@ az postgres flexible-server restore -g "$AZ_RESOURCE_GROUP" \
 
 | Sintomo | Causa | Rimedio |
 |---|---|---|
-| `limen restore` si ferma su `ruoli: …` | un attributo o un ruolo che Azure rifiuta e che `ruoli_azure.py` non conosce | togli la riga da `ruoli.sql` nella cartella dell'export, rilancia `ruoli_azure.py` su quella cartella (ricalcola lo sha256) e poi `03-ripristina.sh` |
+| `limen restore` si ferma su `ruoli: …` | un attributo o un ruolo che Azure rifiuta e che `ruoli_azure.py` non conosce | togli la riga da `ruoli.sql.origine` in `$DATA_ROOT/.limen-azure/export/backup/<istante>/`, rilancia `ruoli_azure.py` su quella cartella (ricalcola lo sha256), poi `03-copia-dati.sh` e `04-ripristina.sh` |
 | `pg_restore: … extension "…" is not allow-listed` | estensione nuova non in `azure.extensions` | aggiungila al parametro `pgExt` in `main.bicep`, rilancia `02-infrastruttura.sh` |
 | `CREATE EXTENSION pg_cron` fallisce | riavvio dopo `shared_preload_libraries` non avvenuto | `az postgres flexible-server restart`; pg_cron resta comunque opzionale |
 | un container si ferma su `subPath … not found` | sottocartella della share mancante | rilancia `02-infrastruttura.sh` (le ricrea) |
-| Open-Meteo vuoto la prima ora | i sync stanno scaricando | aspetta; `05-verifica.sh` ripete il controllo |
-| Open-Meteo lento o con errori di I/O | file mappati in memoria su SMB | sposta la share `openmeteo` su Azure Files **Premium** (FileStorage, ~0,16 $/GiB provisionato) |
+| alluvione e incendio grigi su gran parte dell'Italia | `OPENMETEO__*` vuote: tetto dell'API pubblica | vedi [Open-Meteo](#open-meteo) |
+| `azcopy` si ferma su `AuthorizationFailure` o `403` | SAS scaduta (24 ore) o orologio dell'host sfasato | rilancia `03-copia-dati.sh`: rigenera la SAS e riprende da dove era |
+| `01-esporta.sh` si ferma su `No space left on device` | il dump completo e la cartella di lavoro stanno nella DATA_ROOT | libera spazio (circa due terzi del database) e rilancia |
+| `limen restore` si ferma su `No space left` | `TMPDIR` non sulla share | è già sulla share `dati` in `04-ripristina.sh`; controlla la quota (`LIMEN_AZ_DATI_GB`) |
 | `/api/*` risponde 404 dal proxy | l'ingress interno instrada per `Host` | il `Caddyfile` imposta `Host {upstream_hostport}`: controlla che il nome dell'app sia `${LIMEN_AZ_NOME}-api` |
 | lo sweep orario sfora l'ora | worker o database sottodimensionati | `limen jobs` per la durata; worker a 4 vCPU e database General Purpose |
 | IP dei client tutti uguali nei log dell'API | l'ingress fa da proxy | Caddy passa il primo `X-Forwarded-For` come `X-Real-IP` (`trusted_proxies private_ranges`) |
@@ -415,15 +491,15 @@ infra/cloud/azure/
 ├── config.env.example      → config.env (sottoscrizione, regione, dimensioni)
 ├── app.env.example         → app.env (chiavi e variabili dell'app, diventano secret)
 └── scripts/
-    ├── _comune.sh          config, segreti, deploy, esegui_job
+    ├── _comune.sh          config, segreti, deploy, esegui_job, azcopy_da
     ├── 00-prerequisiti.sh
-    ├── 01-esporta.sh       sul server di origine
+    ├── 01-esporta.sh       dump completo del database
     ├── ruoli_azure.py      adatta ruoli.sql a un amministratore non superuser
     ├── 02-infrastruttura.sh
-    ├── 03-ripristina.sh
-    ├── 04-avvia.sh
-    ├── 05-verifica.sh
-    ├── 06-dati-statici.sh  facoltativo
+    ├── 03-copia-dati.sh    DATA_ROOT, oggetti e dump su Azure Files
+    ├── 04-ripristina.sh
+    ├── 05-avvia.sh
+    ├── 06-verifica.sh
     └── 99-elimina.sh
 ```
 

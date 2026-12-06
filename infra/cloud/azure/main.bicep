@@ -5,7 +5,10 @@
 // Due fasi, lo stesso template (idempotente):
 //   deployApps=false  rete, database, storage, ambiente, job `limen-cli`
 //                     → qui si ripristina il backup, con API e worker assenti
-//   deployApps=true   in più proxy, web, api, tile, worker, Open-Meteo (e MCP)
+//   deployApps=true   in più proxy, web, api, tile, worker (e MCP)
+//
+// Open-Meteo non c'è: Limen la sta togliendo dalle dipendenze. Fino ad allora
+// valgono le OPENMETEO__* che app.env passa (vuote = API pubblica).
 //
 // Gli invarianti del compose valgono anche qui: il worker gira a UNA replica
 // (`_sweep_lock` è in-process), lo scheduler è spento nell'API, il database
@@ -30,14 +33,13 @@ param imagePrefix string = 'ghcr.io/agent-engineering-studio/limen-'
 param imageTag string
 
 param tileservImage string = 'docker.io/pramsey/pg_tileserv:20250131'
-param openmeteoImage string = 'ghcr.io/open-meteo/open-meteo:1.6.0'
 param caddyImage string = 'caddy:2.8.4'
 
 @description('SKU del server PostgreSQL (Standard_D4ds_v5 = 4 vCore, 16 GiB).')
 param pgSku string = 'Standard_D4ds_v5'
 @allowed(['Burstable', 'GeneralPurpose', 'MemoryOptimized'])
 param pgTier string = 'GeneralPurpose'
-param pgStorageGb int = 128
+param pgStorageGb int = 256
 param pgBackupRetentionDays int = 14
 param pgAdminLogin string = 'limen'
 @secure()
@@ -45,8 +47,7 @@ param pgAdminPassword string
 @secure()
 param tilesPassword string
 
-@description('Repliche: Open-Meteo self-hosted (consigliato, vedi README) e MCP.')
-param deployOpenMeteo bool = true
+@description('Il server MCP limen-ops (ingress pubblico, admin dietro token).')
 param deployMcp bool = false
 @secure()
 param mcpAdminToken string = ''
@@ -66,6 +67,14 @@ param apiMaxReplicas int = 3
 
 param logDailyCapGb string = '1'
 
+@description('La DATA_ROOT del server di origine: la share `dati` si monta allo stesso percorso, così i percorsi assoluti in app.env e nel database restano veri.')
+param dataRoot string = '/var/lib/limen/dati'
+
+@description('Quote delle share (GiB). Lo standard si paga sull\'usato, non sulla quota.')
+param datiQuotaGb int = 4096
+param oggettiQuotaGb int = 1024
+param backupQuotaGb int = 256
+
 var tag = { applicazione: 'limen', variante: 'azure-paas' }
 var sfx = uniqueString(resourceGroup().id)
 var pgName = '${nome}-pg-${sfx}'
@@ -77,7 +86,6 @@ var pgHost = '${pgName}.postgres.database.azure.com'
 var dbUrl = 'postgresql://${pgAdminLogin}:${uriComponent(pgAdminPassword)}@${pgHost}:5432/limen?sslmode=require'
 var mlflowUrl = 'postgresql://${pgAdminLogin}:${uriComponent(pgAdminPassword)}@${pgHost}:5432/mlflow?sslmode=require'
 var tilesUrl = 'postgres://limen_tiles:${uriComponent(tilesPassword)}@${pgHost}:5432/limen?sslmode=require'
-var openmeteoBase = deployOpenMeteo ? 'http://${nome}-meteo' : ''
 
 // ── Log ──────────────────────────────────────────────────────────────────
 resource log 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
@@ -214,11 +222,11 @@ resource stFiles 'Microsoft.Storage/storageAccounts/fileServices@2023-05-01' = {
   name: 'default'
 }
 
+// `dati` è la DATA_ROOT di origine copiata intera (03-copia-dati.sh): dataset,
+// report, geodati, raster, archivio radar, tile del rilievo, mlruns.
 var shares = [
-  { name: 'oggetti', quota: 64 }
-  { name: 'dati', quota: 512 }
-  { name: 'mlruns', quota: 32 }
-  { name: 'openmeteo', quota: 128 }
+  { name: 'oggetti', quota: oggettiQuotaGb }
+  { name: 'dati', quota: datiQuotaGb }
 ]
 
 resource share 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-05-01' = [
@@ -249,7 +257,7 @@ resource stBackupFiles 'Microsoft.Storage/storageAccounts/fileServices@2023-05-0
 resource shareBackup 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-05-01' = {
   parent: stBackupFiles
   name: 'backup'
-  properties: { shareQuota: 64, accessTier: 'Cool' }
+  properties: { shareQuota: backupQuotaGb, accessTier: 'Cool' }
 }
 
 // ── Ambiente Container Apps ──────────────────────────────────────────────
@@ -310,20 +318,20 @@ var smb = 'dir_mode=0777,file_mode=0777,mfsymlinks,nobrl'
 var volumes = [
   { name: 'oggetti', storageType: 'AzureFile', storageName: 'oggetti', mountOptions: smb }
   { name: 'dati', storageType: 'AzureFile', storageName: 'dati', mountOptions: smb }
-  { name: 'mlruns', storageType: 'AzureFile', storageName: 'mlruns', mountOptions: smb }
   { name: 'backup', storageType: 'AzureFile', storageName: 'backup', mountOptions: smb }
 ]
 
-// Gli stessi percorsi del compose. Le sottocartelle di `dati` le crea
-// 02-infrastruttura.sh: un subPath che non esiste ferma il container.
+// Gli stessi percorsi del compose, con le stesse sottocartelle di DATA_ROOT
+// che il compose usa di default. Le crea 02-infrastruttura.sh: un subPath
+// che non esiste ferma il container.
 var mounts = [
   { volumeName: 'oggetti', mountPath: '/var/lib/limen/objects' }
-  { volumeName: 'dati', mountPath: '/mnt/dati' }
+  { volumeName: 'dati', mountPath: dataRoot }
   { volumeName: 'dati', mountPath: '/var/lib/limen/datasets', subPath: 'datasets' }
   { volumeName: 'dati', mountPath: '/var/lib/limen/reports', subPath: 'reports' }
   { volumeName: 'dati', mountPath: '/var/lib/limen/egms', subPath: 'egms-client' }
   { volumeName: 'dati', mountPath: '/data', subPath: 'geoserver' }
-  { volumeName: 'mlruns', mountPath: '/var/lib/limen/mlruns' }
+  { volumeName: 'dati', mountPath: '/var/lib/limen/mlruns', subPath: 'mlruns' }
   { volumeName: 'backup', mountPath: '/mnt/backup' }
 ]
 
@@ -349,9 +357,7 @@ var baseEnv = [
   { name: 'SCHEDULER__ENABLED', value: 'false' }
   { name: 'API__HOST', value: '0.0.0.0' }
   { name: 'API__PG_TILESERV_URL', value: 'http://${nome}-tiles' }
-  { name: 'OPENMETEO__FORECAST_URL', value: deployOpenMeteo ? '${openmeteoBase}/v1/forecast' : '' }
-  { name: 'OPENMETEO__ARCHIVE_URL', value: '' }
-  { name: 'DATA_ROOT', value: '/mnt/dati' }
+  { name: 'DATA_ROOT', value: dataRoot }
   { name: 'GEOSERVER_SHAPEFILE_DIR', value: '/data' }
   { name: 'REPORT__HTML_OUTPUT_DIR', value: '/var/lib/limen/reports/site' }
   { name: 'BACKUP__BACKEND', value: 'filesystem' }
@@ -363,7 +369,7 @@ var baseEnv = [
 var appSecrets = concat(baseSecrets, extraSecrets)
 var appEnv = concat(baseEnv, extraRefs)
 
-// ── Job `limen-cli`: ripristino, dati statici, data-status, ogni comando ─
+// ── Job `limen-cli`: ripristino, data-status, ogni comando a mano ───────
 // Avviato a mano: scripts/_comune.sh (`esegui_job`) gli cambia la riga di
 // comando con `job update --args`, che tiene env e volumi, poi lo avvia. Le
 // override di `job start` no: sostituiscono il container, volumi compresi.
@@ -569,58 +575,6 @@ resource proxy 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
         }
       ]
       scale: { minReplicas: 1, maxReplicas: 3 }
-    }
-  }
-}
-
-// Open-Meteo con i due sync nello stesso pod: condividono il volume, come i
-// tre servizi del profilo compose `meteo`. Senza, l'API pubblica (10.000
-// chiamate al giorno) non regge lo sweep e alluvione e incendio vanno a «non
-// misurato» su tutta Italia (#142).
-var meteoVars = 'precipitation,temperature_2m,relative_humidity_2m,wind_u_component_10m,wind_v_component_10m,snow_depth,snowfall_water_equivalent,soil_moisture_0_to_7cm,soil_moisture_7_to_28cm'
-var iconVars = 'precipitation,temperature_2m,relative_humidity_2m,wind_u_component_10m,wind_v_component_10m,snow_depth'
-var meteoEnv = [{ name: 'REMOTE_DATA_DIRECTORY', value: 'https://openmeteo.s3.amazonaws.com/data/' }]
-var meteoMount = [{ volumeName: 'openmeteo', mountPath: '/app/data' }]
-
-resource meteo 'Microsoft.App/containerApps@2024-03-01' = if (deployApps && deployOpenMeteo) {
-  name: '${nome}-meteo'
-  location: location
-  tags: tag
-  properties: {
-    environmentId: env.id
-    workloadProfileName: 'Consumption'
-    configuration: {
-      activeRevisionsMode: 'Single'
-      ingress: { external: false, targetPort: 8080, transport: 'http', allowInsecure: true }
-    }
-    template: {
-      containers: [
-        {
-          name: 'openmeteo'
-          image: openmeteoImage
-          env: concat(meteoEnv, [{ name: 'CACHE_SIZE', value: '1GB' }])
-          resources: { cpu: json('1.0'), memory: '2Gi' }
-          volumeMounts: meteoMount
-        }
-        {
-          name: 'sync-ifs'
-          image: openmeteoImage
-          args: ['sync', 'ecmwf_ifs025', meteoVars, '--past-days', '7', '--repeat-interval', '60']
-          env: meteoEnv
-          resources: { cpu: json('0.5'), memory: '1Gi' }
-          volumeMounts: meteoMount
-        }
-        {
-          name: 'sync-icon'
-          image: openmeteoImage
-          args: ['sync', 'dwd_icon_eu', iconVars, '--past-days', '7', '--repeat-interval', '60']
-          env: meteoEnv
-          resources: { cpu: json('0.5'), memory: '1Gi' }
-          volumeMounts: meteoMount
-        }
-      ]
-      scale: { minReplicas: 1, maxReplicas: 1 }
-      volumes: [{ name: 'openmeteo', storageType: 'AzureFile', storageName: 'openmeteo', mountOptions: smb }]
     }
   }
 }

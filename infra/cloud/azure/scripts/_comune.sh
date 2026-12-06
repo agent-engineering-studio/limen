@@ -4,13 +4,39 @@
 set -euo pipefail
 
 AZURE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REPO_DIR="$(cd "${AZURE_DIR}/../../.." && pwd)"
 CONFIG="${AZURE_DIR}/config.env"
 APP_ENV="${AZURE_DIR}/app.env"
 SEGRETI="${AZURE_DIR}/.segreti.env"
 
 msg() { printf '[azure] %s\n' "$*" >&2; }
 muori() { printf '[azure] ERRORE: %s\n' "$*" >&2; exit 1; }
+
+# Una variabile d'ambiente del worker di origine (vuota se manca).
+env_worker() {
+  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "${WORKER:-limen-worker}" 2>/dev/null \
+    | sed -n "s/^$1=//p" | tail -1
+}
+
+# Un comando con l'ambiente, la rete e i volumi del worker di origine:
+# `docker exec` se gira, altrimenti un container usa e getta dalla sua stessa
+# immagine. Al passaggio il worker è fermo, e riavviarlo farebbe ripartire lo
+# scheduler. Uso: nel_worker [opzioni di docker] -- comando …
+nel_worker() {
+  local opzioni=() env_file rete
+  while [ "$1" != -- ]; do opzioni+=("$1"); shift; done
+  shift
+  if [ "$(docker inspect -f '{{.State.Running}}' "$WORKER")" = true ]; then
+    docker exec ${opzioni[@]+"${opzioni[@]}"} "$WORKER" "$@"
+    return
+  fi
+  env_file="$(mktemp)"
+  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$WORKER" > "$env_file"
+  rete="$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{println $k}}{{end}}' "$WORKER" | head -1)"
+  docker run --rm ${opzioni[@]+"${opzioni[@]}"} --env-file "$env_file" --network "$rete" \
+    --volumes-from "$WORKER" "$(docker inspect -f '{{.Config.Image}}' "$WORKER")" "$@" \
+    || { rm -f "$env_file"; return 1; }
+  rm -f "$env_file"
+}
 
 carica_config() {
   [ -f "$CONFIG" ] || muori "manca ${CONFIG}: cp config.env.example config.env e compilalo"
@@ -22,12 +48,17 @@ carica_config() {
   : "${AZ_LOCATION:?manca in config.env}"
   : "${AZ_RESOURCE_GROUP:?manca in config.env}"
   LIMEN_AZ_NOME="${LIMEN_AZ_NOME:-limen}"
-  LIMEN_AZ_EXPORT_DIR="${LIMEN_AZ_EXPORT_DIR:-/tmp/limen-azure-export}"
-  LIMEN_AZ_SORGENTE_DIR="${LIMEN_AZ_SORGENTE_DIR:-${REPO_DIR}/../limen-deploy}"
-  if [ -z "${LIMEN_AZ_IMAGE_TAG:-}" ] && [ -f "${LIMEN_AZ_SORGENTE_DIR}/.env" ]; then
-    LIMEN_AZ_IMAGE_TAG="$(sed -n 's/^LIMEN_IMAGE_TAG=//p' "${LIMEN_AZ_SORGENTE_DIR}/.env" | tail -1)"
+  WORKER="${LIMEN_AZ_WORKER_CONTAINER:-limen-worker}"
+  # Tag e DATA_ROOT dal worker di origine: gli script girano sul suo host.
+  # `inspect` legge anche un container fermo, cioè dopo il passaggio.
+  if [ -z "${LIMEN_AZ_IMAGE_TAG:-}" ]; then
+    LIMEN_AZ_IMAGE_TAG="$(docker inspect -f '{{.Config.Image}}' "$WORKER" 2>/dev/null | sed -n 's/.*:\(sha-[0-9a-f]*\)$/\1/p')"
   fi
-  : "${LIMEN_AZ_IMAGE_TAG:?vuoto in config.env e non trovato nel .env di origine}"
+  if [ -z "${LIMEN_AZ_DATA_ROOT:-}" ]; then
+    LIMEN_AZ_DATA_ROOT="$(env_worker DATA_ROOT)"
+  fi
+  : "${LIMEN_AZ_IMAGE_TAG:?vuoto in config.env e non leggibile dal container ${WORKER}}"
+  : "${LIMEN_AZ_DATA_ROOT:?vuota in config.env e non leggibile dal container ${WORKER}}"
   [ "$LIMEN_AZ_IMAGE_TAG" != latest ] || muori "LIMEN_AZ_IMAGE_TAG=latest: serve il tag del commit (sha-…)"
   az account set --subscription "$AZ_SUBSCRIPTION"
 }
@@ -71,8 +102,7 @@ RISERVATE = {
     "SCORING__MLFLOW_TRACKING_URI", "SCORING__MLFLOW_ARTIFACT_ROOT",
     "INSTALLAZIONE__TOKEN", "OBJECT_STORE__BACKEND", "OBJECT_STORE__ROOT",
     "SCHEDULER__CACHE_CLEANUP", "SCHEDULER__ENABLED", "API__HOST",
-    "API__PG_TILESERV_URL", "OPENMETEO__FORECAST_URL", "OPENMETEO__ARCHIVE_URL",
-    "DATA_ROOT", "GEOSERVER_SHAPEFILE_DIR", "REPORT__HTML_OUTPUT_DIR",
+    "API__PG_TILESERV_URL", "DATA_ROOT", "GEOSERVER_SHAPEFILE_DIR", "REPORT__HTML_OUTPUT_DIR",
     "BACKUP__BACKEND", "BACKUP__ROOT", "BACKUP__CARTELLE", "LOG_JSON",
     "LIMEN_MCP_TRANSPORT", "MCP_ADMIN_TOKEN", "MCP__DATI_APERTI",
 }
@@ -115,11 +145,12 @@ deploy() {
       imageTag="$LIMEN_AZ_IMAGE_TAG" \
       pgSku="${LIMEN_AZ_PG_SKU:-Standard_D4ds_v5}" \
       pgTier="${LIMEN_AZ_PG_TIER:-GeneralPurpose}" \
-      pgStorageGb="${LIMEN_AZ_PG_STORAGE_GB:-128}" \
+      pgStorageGb="${LIMEN_AZ_PG_STORAGE_GB:-256}" \
       pgAdminPassword="$LIMEN_AZ_PG_ADMIN_PASSWORD" \
       tilesPassword="$LIMEN_AZ_TILES_PASSWORD" \
       installazioneToken="$LIMEN_AZ_INSTALLAZIONE_TOKEN" \
-      deployOpenMeteo="${LIMEN_AZ_OPENMETEO:-true}" \
+      dataRoot="$LIMEN_AZ_DATA_ROOT" \
+      datiQuotaGb="${LIMEN_AZ_DATI_GB:-4096}" \
       deployMcp="${LIMEN_AZ_MCP:-false}" \
       mcpAdminToken="${LIMEN_AZ_MCP_ADMIN_TOKEN:-}" \
       workerCpu="${LIMEN_AZ_WORKER_CPU:-4.0}" \
@@ -159,4 +190,32 @@ esegui_job() {
       *) sleep 20 ;;
     esac
   done
+}
+
+# Una SAS di account sulle share, valida $2 ore.
+sas_file() {
+  local scade
+  scade="$(date -u -d "+$2 hours" +%Y-%m-%dT%H:%MZ 2>/dev/null || date -u -v+"$2"H +%Y-%m-%dT%H:%MZ)"
+  az storage account generate-sas --account-name "$1" --services f --resource-types sco \
+    --permissions rwdlc --expiry "$scade" --https-only --output tsv
+}
+
+# azcopy in un container con i volumi di $1 (stessi percorsi che vede l'app):
+# legge volumi Docker con nome e bind mount allo stesso modo, senza root
+# sull'host e senza installare azcopy. L'immagine `limen-azcopy` si costruisce
+# una volta: il binario ufficiale è collegato alla glibc, da qui gcompat.
+# Uso: azcopy_da limen-worker sync /var/lib/limen/objects "https://…?sas" …
+azcopy_da() {
+  local da="$1"
+  shift
+  docker image inspect limen-azcopy >/dev/null 2>&1 || docker build --quiet --tag limen-azcopy - >/dev/null <<'DOCKERFILE'
+FROM alpine:3.20
+RUN apk add --no-cache ca-certificates gcompat \
+ && case "$(uname -m)" in aarch64) a=-arm64 ;; *) a= ;; esac \
+ && wget -qO- "https://aka.ms/downloadazcopy-v10-linux${a}" | tar -xz -C /tmp \
+ && mv /tmp/azcopy_linux_*/azcopy /usr/local/bin/ && rm -rf /tmp/azcopy_linux_*
+ENV AZCOPY_LOG_LOCATION=/tmp AZCOPY_JOB_PLAN_LOCATION=/tmp
+ENTRYPOINT ["azcopy"]
+DOCKERFILE
+  docker run --rm --volumes-from "${da}:ro" limen-azcopy "$@"
 }

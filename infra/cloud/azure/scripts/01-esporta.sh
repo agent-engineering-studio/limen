@@ -1,51 +1,57 @@
 #!/usr/bin/env bash
-# Sul server di ORIGINE: un backup dello stato in una cartella locale, pronto
-# per Azure. Non ferma niente e non tocca il bucket BACKUP__ del server.
+# Sul server di ORIGINE: un dump COMPLETO del database, pronto per Azure.
+# Non ferma niente e non tocca il bucket BACKUP__ del server.
 #
 #   ./scripts/01-esporta.sh
 #
-# È lo stesso `limen backup` del passo notturno (#304), lanciato nel worker
-# che gira, con lo store su filesystem invece che sul bucket: stesso dump,
-# stesso manifest con il conteggio delle righe, stessa forma di chiavi. Poi
-# ruoli_azure.py adatta i ruoli a un amministratore che non è superuser.
+# È lo stesso `limen backup` del passo notturno (#304), con l'ambiente e i
+# volumi del worker (che giri o sia fermo, come al passaggio), ma senza
+# esclusioni: anche le tabelle che il backup notturno
+# salva solo come schema (partizioni di risk_assessments, PAI, IFFI, OSM…) e
+# lo schema `sorgenti`. Su Azure non si ricalcola niente.
+#
+# Lo scrive in $DATA_ROOT/.limen-azure/ (un bind mount, non il disco del
+# container): 03-copia-dati.sh lo carica sulla share `backup`, fuori dalla
+# copia della DATA_ROOT. Poi ruoli_azure.py adatta i ruoli a un
+# amministratore che non è superuser.
 . "$(dirname "$0")/_comune.sh"
 
-# shellcheck disable=SC1090
-[ -f "$CONFIG" ] && { set -a; . "$CONFIG"; set +a; }
-EXPORT_DIR="${LIMEN_AZ_EXPORT_DIR:-/tmp/limen-azure-export}"
-WORKER="${LIMEN_AZ_WORKER_CONTAINER:-limen-worker}"
-DENTRO=/tmp/limen-azure-export
+carica_config
+QUI="${LIMEN_AZ_DATA_ROOT}/.limen-azure"
 
-[ "$(docker inspect -f '{{.State.Running}}' "$WORKER" 2>/dev/null)" = true ] \
-  || muori "il container ${WORKER} non gira: lancia lo script sul server di origine, con lo stack su"
+docker inspect "$WORKER" >/dev/null 2>&1 \
+  || muori "manca il container ${WORKER}: lancia lo script sul server di origine"
 
-if [ -d "$EXPORT_DIR/backup" ] && [ -n "$(ls -A "$EXPORT_DIR/backup" 2>/dev/null)" ]; then
-  muori "${EXPORT_DIR}/backup non è vuota: spostala o cancellala, un export alla volta"
-fi
-mkdir -p "$EXPORT_DIR"
-
-msg "backup dal worker ${WORKER} (store filesystem, ${DENTRO})"
-docker exec "$WORKER" rm -rf "$DENTRO"
-docker exec \
+nel_worker -- sh -c "rm -rf '${QUI}/export' '${QUI}/tmp' && mkdir -p '${QUI}/export' '${QUI}/tmp'"
+msg "dump completo dal worker ${WORKER} in ${QUI}/export (decine di minuti; serve spazio pari a circa un terzo del database)"
+# BACKUP__CARTELLE vuota: mlruns e il resto della DATA_ROOT li copia
+# 03-copia-dati.sh così come sono, non dentro un tar.
+nel_worker \
   -e BACKUP__BACKEND=filesystem \
-  -e BACKUP__ROOT="$DENTRO" \
+  -e BACKUP__ROOT="${QUI}/export" \
   -e BACKUP__BUCKET= \
-  "$WORKER" limen backup
-docker cp "${WORKER}:${DENTRO}/." "$EXPORT_DIR/"
-docker exec "$WORKER" rm -rf "$DENTRO"
+  -e BACKUP__CARTELLE= \
+  -e BACKUP__SOLO_SCHEMA='[]' \
+  -e BACKUP__ESCLUSE='["public.tmp_*"]' \
+  -e TMPDIR="${QUI}/tmp" \
+  -- limen backup
+nel_worker -- rm -rf "${QUI}/tmp"
 
-chiave="$(cd "$EXPORT_DIR" && ls -d backup/*/ | sort | tail -1)"
-[ -f "$EXPORT_DIR/${chiave}manifest.json" ] || muori "backup incompleto: manca ${chiave}manifest.json"
+chiave="$(nel_worker -- sh -c "cd '${QUI}/export' && ls -d backup/*/ | sort | tail -1")"
+[ -n "$chiave" ] || muori "backup non trovato in ${QUI}/export"
 
-python3 -I "$(dirname "$0")/ruoli_azure.py" "$EXPORT_DIR/$chiave" --admin limen
+nel_worker -i -- python -I - "${QUI}/export/${chiave}" --admin limen \
+  < "$(dirname "$0")/ruoli_azure.py"
 
-msg "export pronto: ${EXPORT_DIR}/${chiave}"
-python3 -I - "$EXPORT_DIR/${chiave}manifest.json" <<'PY'
+msg "export pronto: ${QUI}/export/${chiave}"
+nel_worker -i -- python -I - "${QUI}/export/${chiave}manifest.json" <<'PY'
 import json, sys
 m = json.load(open(sys.argv[1]))
 tot = sum(v["byte"] for v in m["file"].values())
-print(f"[azure]   migrazione {m.get('migrazioni')}, {len(m.get('righe') or {})} tabelle, {tot / 1e6:.0f} MB")
+righe = m.get("righe") or {}
+print(f"[azure]   migrazione {m.get('migrazioni')}, {len(righe)} tabelle, {sum(righe.values()):,} righe, {tot / 1e9:.1f} GB")
 for nome, v in sorted(m["file"].items()):
-    print(f"[azure]   {nome:<16} {v['byte'] / 1e6:10.1f} MB")
+    print(f"[azure]   {nome:<18} {v['byte'] / 1e6:12.1f} MB")
 PY
-msg "prossimo passo: ./scripts/02-infrastruttura.sh (da una macchina con az)"
+printf '%s\n' "$chiave" | nel_worker -i -- sh -c "cat > '${QUI}/ULTIMO'"
+msg "prossimo passo: ./scripts/02-infrastruttura.sh"

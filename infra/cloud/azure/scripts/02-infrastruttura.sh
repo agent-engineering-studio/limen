@@ -31,7 +31,7 @@ st="$(output storageAccount)"
 chiave="$(az storage account keys list --resource-group "$AZ_RESOURCE_GROUP" \
   --account-name "$st" --query '[0].value' --output tsv)"
 # Le sottocartelle che le app montano con subPath: devono esistere prima.
-for d in datasets reports reports/site egms-client geoserver tiles; do
+for d in datasets reports reports/site egms-client geoserver tiles mlruns .limen-azure; do
   az storage directory create --account-name "$st" --account-key "$chiave" \
     --share-name dati --name "$d" --output none
 done
@@ -41,4 +41,4 @@ msg "infrastruttura pronta"
 msg "  PostgreSQL: ${pg} (solo dalla rete privata)"
 msg "  storage:    ${st} (app), $(output backupStorageAccount) (backup, GRS)"
 msg "  segreti:    ${SEGRETI} — copiali in un posto sicuro fuori da questa macchina"
-msg "prossimo passo: ./scripts/03-ripristina.sh"
+msg "prossimo passo: ./scripts/03-copia-dati.sh"

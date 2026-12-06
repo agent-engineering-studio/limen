@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Le app: proxy, web, api, tile, worker, Open-Meteo (e MCP). L'API applica le
+# Le app: proxy, web, api, tile, worker (e MCP). L'API applica le
 # migrazioni al boot e il worker le aspetta. Con LIMEN_AZ_DOMINIO lega il
 # dominio con un certificato gestito.
 #
-#   ./scripts/04-avvia.sh
+#   ./scripts/05-avvia.sh
 . "$(dirname "$0")/_comune.sh"
 
 carica_config
@@ -41,4 +41,4 @@ if [ -n "${LIMEN_AZ_DOMINIO:-}" ]; then
     msg "dominio non ancora legato: controlla i record DNS e rilancia questo script"
   fi
 fi
-msg "prossimo passo: ./scripts/05-verifica.sh"
+msg "prossimo passo: ./scripts/06-verifica.sh"

@@ -869,12 +869,14 @@ Il target di produzione resta il VPS. Chi preferisce servizi gestiti trova in
 [`infra/cloud/azure/`](./infra/cloud/azure/README.md) gli script che portano
 un'istanza in funzione su **Azure Container Apps, PostgreSQL Flexible Server
 (PostGIS) e Azure Files**, senza cambiare il codice dell'applicazione. Gli
-script numerati esportano lo stato con `limen backup`, creano
-l'infrastruttura con Bicep, ripristinano con `limen restore` e avviano le app.
-Il README di quella cartella descrive l'architettura e la corrispondenza con
-ogni servizio del compose. Contiene anche una stima dei costi mensili a
-prezzi di listino: circa 790 $ al mese per l'Italia intera, circa 460 $ al
-mese per un pilota. AWS e Google Cloud avranno le loro cartelle accanto, in
+script numerati copiano tutto: il database intero con un dump completo
+(`limen backup` senza esclusioni, poi `limen restore`) e tutti i file dei
+container (la `DATA_ROOT` e l'object store) con `azcopy sync`. Bicep crea
+l'infrastruttura. Open-Meteo non è portata, perché Limen sta togliendo quella
+dipendenza. Il README di quella cartella descrive l'architettura e la
+corrispondenza con ogni servizio del compose. Contiene anche una stima dei
+costi mensili a prezzi di listino: circa 700 $ al mese per l'Italia intera,
+circa 360 $ al mese per un pilota. AWS e Google Cloud avranno le loro cartelle accanto, in
 [`infra/cloud/`](./infra/cloud/README.md).
 
 ---

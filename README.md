@@ -950,11 +950,13 @@ The production target stays the VPS. For those who want managed services
 instead, [`infra/cloud/azure/`](./infra/cloud/azure/README.md) moves a
 running instance to **Azure Container Apps + PostgreSQL Flexible Server
 (PostGIS) + Azure Files**, with no change to the application code. Numbered
-scripts export the state with `limen backup`, provision the infrastructure
-with Bicep, restore with `limen restore` and start the apps. The README there
-gives the architecture, the mapping from each compose service, and a monthly
-cost estimate at list prices (about 790 $/month for all of Italy, about
-460 $/month for a pilot). AWS and Google Cloud will get sibling folders under
+scripts copy everything: a full database dump (`limen backup` with no
+exclusions, then `limen restore`) and every file of the containers (the
+`DATA_ROOT` and the object store) with `azcopy sync`. Bicep provisions the
+infrastructure. Open-Meteo is not ported, as Limen is dropping that
+dependency. The README there gives the architecture, the mapping from each
+compose service, and a monthly cost estimate at list prices (about
+700 $/month for all of Italy, about 360 $/month for a pilot). AWS and Google Cloud will get sibling folders under
 [`infra/cloud/`](./infra/cloud/README.md).
 
 ---
