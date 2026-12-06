@@ -191,7 +191,14 @@ def corpo_report(
         righe += [f"## {lettura.motore} ({ruolo})", ""]
         if lettura.a_carico is not None:
             righe += _righe_valutazione(
-                f"A carico fisso, carico in calibrazione {_pct(lettura.carico_in_calibrazione)}",
+                f"A carico fisso, carico in calibrazione {_pct(lettura.carico_in_calibrazione)}"
+                + (
+                    ""
+                    if lettura.budget is None
+                    else f" ({lettura.budget.fired} su {lettura.budget.n} comuni-giorno "
+                    f"misurati, budget {lettura.budget.budget}; "
+                    f"{lettura.budget.excluded} non misurati fuori dal conto)"
+                ),
                 lettura.a_carico,
                 lettura.recall_a_carico,
                 p,
@@ -307,6 +314,16 @@ async def run() -> int:
             lt.motore: {
                 "soglia_calibrata": lt.soglia_calibrata,
                 "carico_in_calibrazione": lt.carico_in_calibrazione,
+                "budget_calibrazione": (
+                    None
+                    if lt.budget is None
+                    else {
+                        "comuni_giorno_misurati": lt.budget.n,
+                        "budget": lt.budget.budget,
+                        "accesi": lt.budget.fired,
+                        "non_misurati": lt.budget.excluded,
+                    }
+                ),
                 "a_carico": bm.metriche(lt.a_carico, p),
                 "recall_a_carico": bm.intervallo(lt.recall_a_carico),
                 "pubblica": bm.metriche(lt.pubblica, p),

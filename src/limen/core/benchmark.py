@@ -8,7 +8,8 @@ loro periodo.
 Il protocollo:
 
 1. la soglia a carico fisso si sceglie sui **soli** giorni di calibrazione
-   (``cutoff_at_most``: non accende mai più del carico);
+   (``strict_cutoff``: accende al più ``floor(carico * n)`` comuni-giorno, con
+   ``n`` quelli misurati; i non misurati sono contati a parte);
 2. si applica invariata ai giorni di prova: recall, carico, falsi allarmi,
    precisione, PR-AUC, anticipo;
 3. gli intervalli sono un bootstrap a cluster per episodio, con seme fisso;
@@ -36,7 +37,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 import yaml
-from limen_core.verification import cutoff_at_most
+from limen_core.verification import BudgetCutoff, strict_cutoff
 from pydantic import BaseModel, ConfigDict, Field
 
 #: Per comune (ISTAT), per giorno: il punteggio massimo, ``None`` se non misurato.
@@ -194,14 +195,23 @@ def giorni_misurati(serie: Serie, giorni: Iterable[date]) -> list[float]:
     ]
 
 
-def soglia_calibrata(serie: Serie, calibrazione: Iterable[date], carico: float) -> float | None:
-    """La soglia che accende al più ``carico`` dei comuni-giorno di calibrazione.
+def soglia_calibrata(
+    serie: Serie, calibrazione: Iterable[date], carico: float
+) -> BudgetCutoff | None:
+    """La soglia che accende al più ``floor(carico * n)`` comuni-giorno di calibrazione.
+
+    ``n`` sono i comuni-giorno misurati; quelli senza punteggio restano fuori
+    dal denominatore e si contano in ``excluded``. Era ``cutoff_at_most``, che
+    arrotonda il budget e con ``carico * n`` dalla parte frazionaria ≥ ½
+    accendeva un comune-giorno in più del carico dichiarato (limen-core#62).
 
     ``None`` quando la serie non ha giorni di calibrazione misurati: la
     soglia allora **non si calcola**, mai sui giorni di prova (sarebbe leakage).
     """
-    valori = giorni_misurati(serie, calibrazione)
-    return cutoff_at_most([valori], carico) if valori else None
+    scelti = set(calibrazione)
+    righe = [[v for g, v in pg.items() if g in scelti] for pg in serie.values()]
+    budget = strict_cutoff(righe, carico, unit="comune-giorno")
+    return budget if budget.n else None
 
 
 def valuta(
@@ -381,6 +391,8 @@ class Lettura:
 
     motore: str
     soglia_calibrata: float | None
+    #: Il budget della soglia calibrata: denominatore, accesi, non misurati.
+    budget: BudgetCutoff | None
     a_carico: Valutazione | None
     pubblica: Valutazione
     recall_a_carico: Intervallo
@@ -401,22 +413,23 @@ def leggi(
     tutti: Sequence[EventoVero] | None = None,
 ) -> Lettura:
     note: list[str] = []
-    soglia = soglia_calibrata(serie, calibrazione, p.carico_massimo)
+    budget = soglia_calibrata(serie, calibrazione, p.carico_massimo)
+    soglia = None if budget is None else budget.cutoff
     a_carico = None
     carico_cal = None
-    if soglia is None:
+    if budget is None or soglia is None:
         note.append(
             "nessun giorno di calibrazione nella serie: la soglia a carico fisso non si "
             "calcola (sceglierla sui giorni di prova sarebbe leakage)"
         )
     else:
-        valori = giorni_misurati(serie, calibrazione)
-        carico_cal = sum(v >= soglia for v in valori) / len(valori)
+        carico_cal = budget.fired_share
         a_carico = valuta(serie, eventi, soglia, prova, p.finestra_giorni, tutti)
     pubblica = valuta(serie, eventi, soglia_pubblica, prova, p.finestra_giorni, tutti)
     return Lettura(
         motore=motore,
         soglia_calibrata=soglia,
+        budget=budget,
         a_carico=a_carico,
         pubblica=pubblica,
         recall_a_carico=(

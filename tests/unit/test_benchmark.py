@@ -64,9 +64,22 @@ def test_la_soglia_viene_solo_dalla_calibrazione() -> None:
     prima = _serie({"A": {**cal, **dict.fromkeys(PROVA, 0.1)}})
     dopo = _serie({"A": {**cal, **dict.fromkeys(PROVA, 0.99)}})
     assert bm.soglia_calibrata(prima, CAL, 0.1) == bm.soglia_calibrata(dopo, CAL, 0.1)
-    s = bm.soglia_calibrata(prima, CAL, 0.1)
-    assert s is not None
-    assert sum(v >= s for v in cal.values()) <= 2
+    b = bm.soglia_calibrata(prima, CAL, 0.1)
+    assert b is not None
+    assert sum(v >= b.cutoff for v in cal.values()) <= 2
+
+
+def test_il_carico_e_stretto_e_i_non_misurati_restano_fuori() -> None:
+    # 15 comuni-giorno misurati al 10 %: 1,5. `round` ne accendeva 2 (13 %),
+    # floor 1. I tre senza punteggio non entrano nel denominatore.
+    giorni = CAL[:18]
+    valori = {g: (None if i < 3 else i / 100) for i, g in enumerate(giorni)}
+    b = bm.soglia_calibrata(_serie({"A": valori}), giorni, 0.1)
+    assert b is not None
+    assert (b.n, b.budget, b.fired, b.excluded, b.unit) == (15, 1, 1, 3, "comune-giorno")
+    assert b.cutoff == 0.17
+    lettura = bm.leggi("V1", _serie({"A": valori}), [], giorni, PROVA, 0.35, P)
+    assert lettura.budget == b and lettura.carico_in_calibrazione == 1 / 15
 
 
 def test_senza_calibrazione_la_soglia_non_si_sceglie_in_prova() -> None:

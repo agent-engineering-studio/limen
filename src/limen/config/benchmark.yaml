@@ -8,6 +8,9 @@
 # prova.
 
 # Il traguardo dell'epica #345: al più il 10 % dei comuni-giorno in allerta.
+# «Al più» è stretto: floor(0,10 × n) comuni-giorno misurati in calibrazione
+# (limen-core 0.17 `strict_cutoff`); i non misurati non entrano in n.
+# Fissato il 6/12/2026, prima di qualunque benchmark finito.
 # Gli stessi numeri di `calibration.backtest.comuni` in landslide.yaml: un
 # test li tiene uguali.
 carico_massimo: 0.10
