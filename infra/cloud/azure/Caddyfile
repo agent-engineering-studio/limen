@@ -1,0 +1,57 @@
+# Le rotte del proxy del compose (configs.caddyfile in
+# infra/docker/docker-compose.demo.yml), adattate a Container Apps: TLS e
+# certificato li fa l'ingress esterno, quindi qui solo HTTP sulla 80; gli
+# upstream sono le app interne dello stesso ambiente, per nome, sulla 80
+# dell'ingress interno. {$LIMEN_NOME} è il prefisso delle risorse (main.bicep).
+{
+	auto_https off
+	admin off
+	servers {
+		trusted_proxies static private_ranges
+		client_ip_headers X-Forwarded-For
+	}
+}
+
+:80 {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+	request_body {
+		max_size 10MB
+	}
+
+	handle /api/* {
+		reverse_proxy http://{$LIMEN_NOME}-api {
+			header_up Host {upstream_hostport}
+			header_up X-Real-IP {client_ip}
+			flush_interval -1
+			transport http {
+				read_timeout 900s
+			}
+		}
+	}
+
+	@api_docs path /health /ready /openapi.json /docs /redoc
+	handle @api_docs {
+		reverse_proxy http://{$LIMEN_NOME}-api {
+			header_up Host {upstream_hostport}
+			header_up X-Real-IP {client_ip}
+		}
+	}
+
+	handle_path /tiles/* {
+		reverse_proxy http://{$LIMEN_NOME}-tiles {
+			header_up Host {upstream_hostport}
+		}
+	}
+
+	handle {
+		reverse_proxy http://{$LIMEN_NOME}-web {
+			header_up Host {upstream_hostport}
+		}
+	}
+}
