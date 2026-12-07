@@ -396,6 +396,15 @@ async def run(*, check_health: bool = False) -> int:
                 "dati_download.non_avviato", error=str(exc)[:300], error_type=type(exc).__name__
             )
 
+        # Il bot con le iscrizioni per comune (#838): long polling, nessuna
+        # porta pubblica. Il worker è a una replica: un solo poller per token.
+        bot: asyncio.Task[None] | None = None
+        tg = settings.notifications.telegram
+        if tg.subscriptions.enabled and tg.bot_token and tg.bot_token.get_secret_value():
+            from limen.notifications.telegram_bot import TelegramBot
+
+            bot = asyncio.create_task(TelegramBot(tg).run(stop))
+
         sentinella = Sentinella(_watchdog_seconds())
         sentinella.avvia()
         heartbeat = asyncio.create_task(_heartbeat_loop(stop, scheduler, sentinella, settings))
@@ -403,6 +412,10 @@ async def run(*, check_health: bool = False) -> int:
         log.info("worker.stopping")
         sentinella.ferma()
 
+        if bot is not None:
+            bot.cancel()
+            with contextlib.suppress(BaseException):
+                await bot
         if heartbeat is not None:
             heartbeat.cancel()
             with contextlib.suppress(BaseException):

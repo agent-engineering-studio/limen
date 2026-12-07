@@ -174,7 +174,9 @@ async def register_jobs(scheduler: AsyncScheduler, deps: AppDependencies) -> lis
             interval_minutes=deps.settings.notifications.rate_limit.digest_interval_minutes,
         )
 
-    if deps.settings.report.enabled:
+    # Lo stesso job porta il riepilogo agli iscritti del bot (#838): resta
+    # registrato anche con il report degli operatori spento.
+    if deps.settings.report.enabled or deps.settings.notifications.telegram.subscriptions.enabled:
         await scheduler.add_schedule(
             track_job(JOB_DAILY_REPORT)(run_daily_report),
             args=(deps,),

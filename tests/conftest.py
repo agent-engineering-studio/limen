@@ -227,6 +227,8 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
         "ems_verdetti",
         "ems_acqua_confermata",
         "ems_acqua_possibile",
+        # Iscritti al bot per comune (116): chiave per chat_id.
+        "telegram_chats",
     ]
     async with acquire() as conn:
         with contextlib.suppress(Exception):

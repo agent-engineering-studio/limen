@@ -762,3 +762,53 @@ async def comune_geometry(istat_code: str) -> dict[str, Any] | None:
             round(float(row["ymax"]), 5),
         ],
     }
+
+
+async def comune_tags(cell_ids: list[str]) -> tuple[dict[str, str], dict[str, str]]:
+    """``(cella → codice ISTAT, codice ISTAT → nome)`` per le celle date.
+
+    Due mappe e non una: la dedup e il rollup si fanno sul **codice**, che è
+    stabile, mentre il nome serve solo alla frase italiana. Due comuni possono
+    chiamarsi allo stesso modo in regioni diverse, e raggrupparli per nome
+    unirebbe territori che non si toccano.
+    """
+    if not cell_ids:
+        return {}, {}
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT cc.cell_id, cc.istat_code, c.name
+            FROM cell_comune cc JOIN comuni c ON c.istat_code = cc.istat_code
+            WHERE cc.cell_id = ANY($1::text[])
+            """,
+            cell_ids,
+        )
+    per_cella = {str(r["cell_id"]): str(r["istat_code"]) for r in rows}
+    nomi = {str(r["istat_code"]): str(r["name"]) for r in rows}
+    return per_cella, nomi
+
+
+async def comune_tags_all(cell_ids: list[str]) -> tuple[dict[str, list[str]], dict[str, str]]:
+    """Come :func:`comune_tags`, ma con i comuni che nessun centro di cella prende.
+
+    Da ``cell_comune_tutte`` (067): Atrani non ha una cella sua, prende quelle
+    che lo toccano, e una cella può allora stare in più comuni. È ciò che
+    legge ``mv_comune_risk``: chi è iscritto a un comune così riceve le stesse
+    allerte che la sua scheda mostra (#838).
+    """
+    if not cell_ids:
+        return {}, {}
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT cc.cell_id, cc.istat_code, c.name
+            FROM cell_comune_tutte cc JOIN comuni c ON c.istat_code = cc.istat_code
+            WHERE cc.cell_id = ANY($1::text[])
+            ORDER BY cc.cell_id, cc.istat_code
+            """,
+            cell_ids,
+        )
+    per_cella: dict[str, list[str]] = {}
+    for r in rows:
+        per_cella.setdefault(str(r["cell_id"]), []).append(str(r["istat_code"]))
+    return per_cella, {str(r["istat_code"]): str(r["name"]) for r in rows}

@@ -486,6 +486,12 @@ async def _retention(deps: AppDependencies) -> dict[str, Any]:
     `SCHEDULER__CACHE_CLEANUP` continua a dire *chi* la fa, questo passo
     cambia solo *quando* la fa il worker.
     """
+    out: dict[str, Any] = {}
+    # I messaggi del bot per comune (#838), spediti o scaduti, dopo una settimana.
+    if deps.settings.notifications.telegram.subscriptions.enabled:
+        from limen.data.repos.telegram_subscriptions_repo import purge
+
+        out["telegram_outbox_rows"] = await purge(timedelta(days=7))
     if deps.settings.scheduler.cache_cleanup is not SchedulerBackend.APSCHEDULER:
-        return {"status": "skipped", "reason": "cache cleanup runs under pg_cron"}
-    return {"cache_rows": await run_cache_cleanup_job(deps)}
+        return {**out, "status": "skipped", "reason": "cache cleanup runs under pg_cron"}
+    return {**out, "cache_rows": await run_cache_cleanup_job(deps)}

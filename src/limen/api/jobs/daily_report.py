@@ -48,6 +48,17 @@ def build_report_payload(report: dict[str, object]) -> AlertPayload:
 
 async def run_daily_report(deps: AppDependencies) -> dict[str, bool]:
     """Build + dispatch the national report; returns per-channel outcomes."""
+    from limen.notifications import telegram_subscribers
+
+    # Il riepilogo per comune a chi l'ha chiesto al bot (#838), anche con il
+    # report degli operatori spento: lo stesso orario, non un job in più.
+    if telegram_subscribers.active(deps.settings.notifications.telegram):
+        try:
+            await telegram_subscribers.enqueue_daily_summaries()
+        except Exception as exc:  # gli iscritti non fermano il report degli operatori
+            log.warning("job.daily_report.subscribers.degraded", error=str(exc)[:300])
+    if not deps.settings.report.enabled:
+        return {}
     report = await national_report()
     payload = build_report_payload(report)
     outcomes = await deps.notification_dispatcher.dispatch(payload)

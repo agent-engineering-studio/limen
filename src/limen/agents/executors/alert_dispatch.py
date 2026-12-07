@@ -51,6 +51,7 @@ from limen.data.repos.alert_dispatches_repo import (
 from limen.data.repos.alert_dispatches_repo import (
     insert_many as insert_dispatches,
 )
+from limen.data.repos.comune_risk import comune_tags as _comune_tags
 from limen.notifications.base import (
     AlertPayload,
     ComuneSummary,
@@ -130,30 +131,6 @@ async def _comuni_for_cells(cell_ids: list[str]) -> dict[str, str]:
     return {str(r["cell_id"]): str(r["name"]) for r in rows}
 
 
-async def _comune_tags(cell_ids: list[str]) -> tuple[dict[str, str], dict[str, str]]:
-    """``(cella → codice ISTAT, codice ISTAT → nome)`` per le celle date.
-
-    Due mappe e non una: la dedup e il rollup si fanno sul **codice**, che è
-    stabile, mentre il nome serve solo alla frase italiana. Due comuni possono
-    chiamarsi allo stesso modo in regioni diverse, e raggrupparli per nome
-    unirebbe territori che non si toccano.
-    """
-    if not cell_ids:
-        return {}, {}
-    async with acquire() as conn:
-        rows = await conn.fetch(
-            """
-            SELECT cc.cell_id, cc.istat_code, c.name
-            FROM cell_comune cc JOIN comuni c ON c.istat_code = cc.istat_code
-            WHERE cc.cell_id = ANY($1::text[])
-            """,
-            cell_ids,
-        )
-    per_cella = {str(r["cell_id"]): str(r["istat_code"]) for r in rows}
-    nomi = {str(r["istat_code"]): str(r["name"]) for r in rows}
-    return per_cella, nomi
-
-
 def _to_summaries(aggregates: list[ComuneAggregate]) -> list[ComuneSummary]:
     return [
         ComuneSummary(
@@ -210,6 +187,32 @@ class AlertDispatchExecutor(Executor):
             return self._rate_limit
         return (ctx_settings or get_settings()).notifications.rate_limit
 
+    async def _enqueue_subscribers(
+        self, aoi_id: str, records: list[CellRiskRecord], alert_settings: AlertSettings
+    ) -> None:
+        from limen.notifications import telegram_subscribers
+
+        if not telegram_subscribers.active(get_settings().notifications.telegram):
+            return
+        try:
+            alti = [r for r in records if level_at_least(r.level, RiskLevel.High)]
+            if not alti:
+                return
+            await telegram_subscribers.enqueue(
+                [(r.cell_id, r.level) for r in alti],
+                hazard=self._hazard,
+                aoi_id=aoi_id,
+                map_base_url=alert_settings.map_base_url,
+                window=timedelta(minutes=alert_settings.dedup_window_minutes),
+            )
+        except Exception as exc:
+            log.warning(
+                "alert_dispatch.subscribers.degraded",
+                aoi_id=aoi_id,
+                error=str(exc)[:300],
+                error_type=type(exc).__name__,
+            )
+
     @handler
     async def run(self, ctx: MonitoringContext) -> MonitoringContext:
         if ctx.assessment is None:
@@ -257,6 +260,12 @@ class AlertDispatchExecutor(Executor):
             mult = 1.0 + exposure.get(record.cell_id, 0.0)
             prioritised.append((record, record.score * mult))
         prioritised.sort(key=lambda pr: pr[1], reverse=True)
+
+        # Gli iscritti per comune (#838) prima della dedup e del tetto orario:
+        # quelle regole proteggono gli operatori, e qui farebbero perdere a
+        # chi segue un comune proprio il suo passaggio di classe. Hanno la
+        # loro dedup per chat. Mai un'eccezione verso le allerte operative.
+        await self._enqueue_subscribers(ctx.aoi_id, above_threshold, alert_settings)
 
         # Dedup — skip cells alerted inside the window.
         window = timedelta(minutes=alert_settings.dedup_window_minutes)
