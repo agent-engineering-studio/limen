@@ -258,8 +258,14 @@ numero che punisce le probabilità sbagliate (il *punteggio di Brier*[^brier]):
     - Pesi delle classi: `_class_weight` e `scale_pos_weight` in
       `src/limen/ml/train.py`.
     - Calibrazione: regressione isotonica sulle previsioni fuori dal gruppo
-      d'esame (`_fit_isotonic`), salvata come `calibrator.pkl` accanto al
-      modello. Il Brier calibrato è `brier_calibrated` in MLflow.
+      d'esame, salvata come `calibrator.pkl` accanto al modello
+      (`calibrazione_separata` in `src/limen/ml/train.py`, limen-ml#14). I
+      fold spaziali si dividono in tre: un terzo stima il calibratore, un
+      terzo le bande «conformi», un terzo misura il Brier calibrato
+      (`brier_calibrated` in MLflow, quello del gate) e la copertura della
+      banda al 90 % (`copertura_q90_valutazione`). Prima le tre cose venivano
+      dalle stesse righe, e il Brier premiava un calibratore che aveva già
+      visto gli esiti. Per questo servono almeno 3 fold.
     - Ricerca degli iperparametri con Optuna (campionatore TPE, seme fisso,
       50 prove, obiettivo AUC-PR)[^optuna]; modello finale LightGBM.
     - Sono calcolati anche dei quantili «conformi» (`conformal.json`) che

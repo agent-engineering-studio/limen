@@ -16,6 +16,7 @@ migrated DB without IFFI seeded.
 from __future__ import annotations
 
 import json
+import math
 import pickle
 import tempfile
 from dataclasses import dataclass
@@ -24,6 +25,8 @@ from typing import Any
 
 import structlog
 from limen_ml import train as ml_train
+from limen_ml.folds import fold_index
+from limen_ml.metrics import band_coverage
 
 from limen.config.settings import Settings, get_settings
 from limen.core.logging import get_logger
@@ -40,7 +43,6 @@ from limen.ml.feature_store import spatial_block_folds
 from limen.ml.metrics import (
     auc_pr,
     brier_score,
-    conformal_quantiles,
     hit_rate_far,
     threshold_sweep,
     tss,
@@ -213,11 +215,10 @@ async def run_training(
         hit_rate, far = hit_rate_far(matrix.y, oof_prob, threshold=0.5)
         tss_05, _, spec_05 = tss(matrix.y, oof_prob, threshold=0.5)
 
-        # Calibrator on the out-of-fold predictions.
-        calibrator = ml_train.fit_isotonic(oof_prob, oof_y)
-        calibrated = calibrator.transform(oof_prob)
-        brier_calibrated = brier_score(matrix.y, calibrated)
-        conformal = conformal_quantiles(matrix.y, calibrated)
+        sep = calibrazione_separata(oof_prob, oof_y, matrix.groups, folds)
+        calibrator = sep.calibrator
+        brier_calibrated = sep.brier
+        conformal = sep.conformal
 
         mlflow.log_metrics(
             {
@@ -232,6 +233,14 @@ async def run_training(
                 "tss_at_0_5": tss_05,
                 "specificity_at_0_5": spec_05,
                 **{f"conformal_{k}": v for k, v in conformal.items()},
+                "calibrazione_righe_fit": sep.righe[0],
+                "calibrazione_righe_conformal": sep.righe[1],
+                "calibrazione_righe_valutazione": sep.righe[2],
+                **(
+                    {}
+                    if sep.copertura_q90 is None
+                    else {"copertura_q90_valutazione": sep.copertura_q90}
+                ),
             }
         )
         mlflow.log_param("collinear_dropped", json.dumps(collinear_dropped))
@@ -317,6 +326,55 @@ async def run_training(
         )
 
 
+@dataclass(frozen=True, slots=True)
+class CalibrazioneSeparata:
+    calibrator: Any
+    #: Brier calibrato sulle righe di valutazione, che il calibratore non ha visto.
+    brier: float
+    #: ``{"q80": …, "q90": …, "q95": …}`` dalle righe conformal; un livello che
+    #: quelle righe non bastano a garantire manca, non vale infinito.
+    conformal: dict[str, float]
+    #: Quota degli esiti di valutazione dentro ``p ± q90``.
+    copertura_q90: float | None
+    righe: tuple[int, int, int]
+
+
+def calibrazione_separata(
+    oof_prob: Any, y: Any, groups: Any, folds: list[list[str]]
+) -> CalibrazioneSeparata:
+    """Calibratore, bande e misura su tre gruppi di fold spaziali disgiunti (limen-ml#14).
+
+    Prima il calibratore isotonico, le bande conformal e il Brier che decide
+    ``gate_validazione`` venivano dalle stesse righe out-of-fold: il Brier
+    premiava un calibratore che aveva già visto quegli esiti, e le bande erano
+    troppo strette. Il fold ``k`` va in ``k mod 3``: 0 calibratore, 1 bande,
+    2 misura. Fold interi, perché righe vicine si somigliano."""
+    import numpy as np
+
+    if len(folds) < 3:
+        raise ValueError(
+            f"servono almeno 3 fold spaziali per separare la calibrazione, ne ho {len(folds)}"
+        )
+    ruolo = fold_index(groups, folds) % 3
+    cal = ml_train.calibrate_apart(oof_prob, y, fit=ruolo == 0, conformal=ruolo == 1)
+    valuta = ruolo == 2
+    if not valuta.any():
+        raise ValueError("nessuna riga nei fold di valutazione della calibrazione")
+    p_val = np.clip(np.asarray(cal.calibrator.predict(oof_prob[valuta]), dtype=float), 0.0, 1.0)
+    y_val = y[valuta]
+    conformal = {f"q{round((1 - b.alpha) * 100)}": b.q for b in cal.bands if math.isfinite(b.q)}
+    copertura = None
+    if "q90" in conformal:
+        copertura = band_coverage(y_val, p_val, conformal["q90"])["all"].share
+    return CalibrazioneSeparata(
+        calibrator=cal.calibrator,
+        brier=brier_score(y_val, p_val),
+        conformal=conformal,
+        copertura_q90=copertura,
+        righe=(cal.fit_rows, cal.conformal_rows, int(valuta.sum())),
+    )
+
+
 def prepara_esperimento(nome: str, radice_artefatti: str) -> None:
     """Crea l'esperimento con gli artefatti in ``radice_artefatti`` se non
     esiste ancora (#302). Uno che esiste resta dov'è: spostarlo vorrebbe dire
@@ -327,4 +385,4 @@ def prepara_esperimento(nome: str, radice_artefatti: str) -> None:
         mlflow.create_experiment(nome, artifact_location=radice_artefatti)
 
 
-__all__ = ["TrainResult", "run_training"]
+__all__ = ["CalibrazioneSeparata", "TrainResult", "calibrazione_separata", "run_training"]
