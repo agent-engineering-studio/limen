@@ -125,7 +125,9 @@ def test_pr_auc() -> None:
 def _esiti(colti: list[bool]) -> tuple[bm.EsitoEvento, ...]:
     return tuple(
         bm.EsitoEvento(
-            _ev(f"{i:06d}", PROVA[0], episodio=f"ep{i // 2}"), "colto" if c else "mancato"
+            _ev(f"{i:06d}", PROVA[0], episodio=f"ep{i // 2}"),
+            "colto" if c else "mancato",
+            1 if c else None,
         )
         for i, c in enumerate(colti)
     )
@@ -274,3 +276,19 @@ def test_un_colto_solo_il_giorno_d_non_dimostra_anticipo() -> None:
     assert "recall con anticipo dimostrato 50.0%" in testo
     assert "obiettivo non raggiunto (90%)" in testo
     assert "1 colti solo il giorno stesso" in testo
+
+
+def test_senza_giorni_misurati_prima_di_d_l_anticipo_non_si_giudica() -> None:
+    """Un evento con D-3 … D-1 non misurati non poteva dimostrare anticipo:
+    resta fuori dal denominatore della recall certa, non vi entra da mancato."""
+    a, b = PROVA[5], PROVA[10]
+    giorni = CAL + PROVA
+    serie = _serie(
+        {
+            "A": {g: (None if a - timedelta(days=3) <= g < a else 0.1) for g in giorni},
+            "B": {g: (0.9 if g == b - timedelta(days=1) else 0.1) for g in giorni},
+        }
+    )
+    lt = bm.leggi("V1", serie, [_ev("A", a, "e1"), _ev("B", b, "e2")], CAL, PROVA, 0.5, P)
+    assert (lt.pubblica.verificabili, lt.pubblica.verificabili_certi) == (2, 1)
+    assert lt.recall_certa_pubblica.stima == 1.0

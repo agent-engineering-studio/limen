@@ -152,7 +152,8 @@ def _righe_valutazione(
     )
     return [
         f"- **{titolo}** (soglia {v.soglia:.4f}): recall con anticipo dimostrato {_int(rc)}"
-        f" su {v.verificabili} eventi verificabili ({non_ver} non verificabili,"
+        f" su {v.verificabili_certi} eventi con un giorno misurato prima di D"
+        f" ({v.verificabili} verificabili, {non_ver} non verificabili,"
         f" {v.fuori_serie} fuori dalle serie), obiettivo {traguardo}; con il giorno D"
         f" {_int(r)}, limite alto: {v.colti_incerti} colti solo il giorno stesso, forse dopo"
         f" l'evento, che ha il giorno e non l'ora; carico {_pct(v.carico)} di"

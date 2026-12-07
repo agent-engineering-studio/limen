@@ -21,7 +21,9 @@ carico_massimo: 0.10
 # colto solo dal giorno D è *incerto*, perché l'allerta può essere arrivata
 # dopo. L'obiettivo si legge sulla recall con anticipo dimostrato (allerta in
 # D-finestra … D-1); quella con il giorno D è il limite alto, riportato
-# accanto. Fissato il 7/12/2026, prima di qualunque benchmark finito.
+# accanto. Il suo denominatore sono gli eventi con un giorno misurato in
+# D-finestra … D-1; la differenza appaiata della non-regressione usa la stessa
+# regola. Fissato il 7/12/2026, prima di qualunque benchmark finito.
 finestra_giorni: 3
 obiettivo: 0.90
 # Anticipi riportati: colto con l'allerta già N giorni prima del giorno D.
