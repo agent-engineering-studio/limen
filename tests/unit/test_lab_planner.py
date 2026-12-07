@@ -80,15 +80,15 @@ def test_la_baseline_degli_incendi_usa_il_cancello() -> None:
         assert lb.broker(req, today=TODAY, sealed_from=SEALED, p=P)[0] is not None
 
 
-def _s(hours_ago: float, esito: str) -> pl.Session:
-    return pl.Session(datetime(2026, 12, 7, 12, tzinfo=UTC) - timedelta(hours=hours_ago), esito)
+def _s(hours_ago: float, outcome: str) -> pl.Session:
+    return pl.Session(datetime(2026, 12, 7, 12, tzinfo=UTC) - timedelta(hours=hours_ago), outcome)
 
 
 def test_circuit_breaker() -> None:
     now = datetime(2026, 12, 7, 12, tzinfo=UTC)
-    tre = [_s(3, "errore_chiamata"), _s(2, "errore_chiamata"), _s(1, "errore_chiamata")]
+    tre = [_s(3, "call_error"), _s(2, "call_error"), _s(1, "call_error")]
     assert pl.breaker_open(tre, now, P)
-    assert pl.breaker_open([*tre, _s(0.5, "saltata")], now, P)
+    assert pl.breaker_open([*tre, _s(0.5, "skipped")], now, P)
     assert not pl.breaker_open(tre[1:], now, P)
     assert not pl.breaker_open([*tre[:2], _s(1, "ok")], now, P)
     assert not pl.breaker_open([*tre[:2], _s(1, "fallback")], now, P)
@@ -102,7 +102,7 @@ def test_esito_della_sessione() -> None:
         return ResearchOutcome(vuoto, (), "one_call", 1, fell, errori)
 
     assert pl.session_outcome(o(False)) == "ok"
-    assert pl.session_outcome(o(True, "call 1: TimeoutError: x")) == "errore_chiamata"
-    assert pl.session_outcome(o(True, "call 1: BudgetSuperatoError: tetto")) == "errore_chiamata"
+    assert pl.session_outcome(o(True, "call 1: TimeoutError: x")) == "call_error"
+    assert pl.session_outcome(o(True, "call 1: BudgetSuperatoError: tetto")) == "call_error"
     assert pl.session_outcome(o(True, "parse 1: x", "parse 2: y")) == "fallback"
     assert pl.session_outcome(o(True, "parse 1: x", "repair: ContractError: y")) == "fallback"

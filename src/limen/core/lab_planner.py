@@ -161,22 +161,22 @@ class Session:
     """Una sessione passata del planner, per il circuit breaker."""
 
     started_at: datetime
-    esito: str  # ok | fallback | errore_chiamata | saltata
+    outcome: str  # ok | fallback | call_error | skipped
 
 
 def breaker_open(sessions: Sequence[Session], now: datetime, p: PlannerPolicy) -> bool:
     """Aperto se le ultime ``failures`` sessioni del modello sono fallite per la chiamata,
     e l'ultima è più recente di ``cooldown_hours``. Le sessioni saltate non contano."""
     b = p.planner.breaker
-    vere = [s for s in sorted(sessions, key=lambda s: s.started_at) if s.esito != "saltata"]
+    vere = [s for s in sorted(sessions, key=lambda s: s.started_at) if s.outcome != "skipped"]
     ultime = vere[-b.failures :]
-    if len(ultime) < b.failures or any(s.esito != "errore_chiamata" for s in ultime):
+    if len(ultime) < b.failures or any(s.outcome != "call_error" for s in ultime):
         return False
     return now - ultime[-1].started_at < timedelta(hours=b.cooldown_hours)
 
 
 def session_outcome(outcome: ResearchOutcome) -> str:
-    """``ok``, ``fallback`` (il contratto) o ``errore_chiamata`` (fornitore, budget, rete)."""
+    """``ok``, ``fallback`` (il contratto) o ``call_error`` (fornitore, budget, rete)."""
     if not outcome.fell_back:
         return "ok"
     if any(
@@ -184,7 +184,7 @@ def session_outcome(outcome: ResearchOutcome) -> str:
         or (e.startswith("repair:") and "ContractError" not in e)
         for e in outcome.errors
     ):
-        return "errore_chiamata"
+        return "call_error"
     return "fallback"
 
 

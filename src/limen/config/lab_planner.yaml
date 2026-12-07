@@ -3,7 +3,7 @@
 # Il planner (un modello, attraverso limen_agents.research) propone misure;
 # il broker le valida di nuovo qui e le registra in `lab_proposte`. Per
 # default nessuna proposta entra in coda da sola (propose-only): l'operatore
-# la accetta con `limen lab proposte accetta ID`. LAB__PLANNER_ENQUEUE=true
+# la accetta con `limen lab proposals accept ID`. LAB__PLANNER_ENQUEUE=true
 # mette in coda da sola una proposta valida, entro i tetti qui sotto.
 version: 1
 
@@ -33,7 +33,7 @@ max_enqueued_per_day: 3
 # Le corse del planner vanno in coda sotto quelle del programma.
 priority: -5
 
-# Il planner (`limen lab pianifica`, #870 parte 2).
+# Il planner (`limen lab plan`, #870 parte 2).
 planner:
   # Quanti esperimenti finiti, i più recenti, diventano prove per il modello.
   # Solo numeri e parametri: nome, descrizione e report (testo libero, che

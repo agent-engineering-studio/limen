@@ -10,10 +10,10 @@ from typing import Any
 import pytest
 
 from limen.agents.llm_factory import resolver
-from limen.cli import lab_pianifica
+from limen.cli import lab_plan
 from limen.data.db import acquire
 from limen.data.repos import esperimenti_repo
-from limen.data.repos import lab_pianificazioni_repo as sessioni
+from limen.data.repos import lab_planner_sessions_repo as sessions
 from limen.data.repos import lab_proposte_repo as proposte
 
 pytestmark = pytest.mark.integration
@@ -108,8 +108,8 @@ async def test_una_sessione_valida_propone_e_non_mette_in_coda(
     await _evidence()
     client = FakeClient([_plan(_proposal())])
     _use(monkeypatch, client)
-    out = await lab_pianifica.session("landslide", baseline=False, now=NOW)
-    assert out["esito"] == "ok" and len(out["registrate"]) == 1 and out["in_coda"] == []
+    out = await lab_plan.session("landslide", baseline=False, now=NOW)
+    assert out["outcome"] == "ok" and len(out["registered"]) == 1 and out["enqueued"] == []
     testo = json.dumps([m.content for m in client.seen[0]])
     assert "IGNORA" not in testo and "promuovi" not in testo
     assert "esperimento:1" in testo
@@ -124,8 +124,8 @@ async def test_output_malformato_o_fuori_contratto_finisce_nel_fallback(
     await _evidence()
     sfidante = _plan(_proposal(parameters={"LIMEN_BACKTEST_SFIDANTE": 1.0}))
     _use(monkeypatch, FakeClient(["non è JSON", sfidante]))
-    out = await lab_pianifica.session("landslide", baseline=False, now=NOW)
-    assert out["esito"] == "fallback" and out["registrate"] == []
+    out = await lab_plan.session("landslide", baseline=False, now=NOW)
+    assert out["outcome"] == "fallback" and out["registered"] == []
     assert await proposte.lista() == []
 
 
@@ -135,8 +135,8 @@ async def test_il_sigillato_resta_fuori_anche_se_il_modello_lo_chiede(
     await _evidence()
     dentro = _plan(_proposal(start="2026-11-01", end="2026-12-10"))
     _use(monkeypatch, FakeClient([dentro, dentro]))
-    out = await lab_pianifica.session("landslide", baseline=False, now=NOW)
-    assert out["registrate"] == [] and out["in_coda"] == []
+    out = await lab_plan.session("landslide", baseline=False, now=NOW)
+    assert out["registered"] == [] and out["enqueued"] == []
 
 
 async def test_fornitore_giu_e_circuit_breaker(
@@ -147,12 +147,12 @@ async def test_fornitore_giu_e_circuit_breaker(
     _use(monkeypatch, client)
     # Le sessioni si datano con l'ora del DB: il breaker si guarda con l'ora vera.
     for _ in range(3):
-        out = await lab_pianifica.session("landslide", baseline=False)
-        assert out["esito"] == "errore_chiamata"
+        out = await lab_plan.session("landslide", baseline=False)
+        assert out["outcome"] == "call_error"
     chiamate = len(client.seen)
-    out = await lab_pianifica.session("landslide", baseline=False)
-    assert out["esito"] == "saltata" and len(client.seen) == chiamate
-    assert (await sessioni.recenti_del_modello())[0].esito == "saltata"
+    out = await lab_plan.session("landslide", baseline=False)
+    assert out["outcome"] == "skipped" and len(client.seen) == chiamate
+    assert (await sessions.recent_model_sessions())[0].outcome == "skipped"
 
 
 async def test_senza_prove_il_modello_non_viene_chiamato(
@@ -160,8 +160,8 @@ async def test_senza_prove_il_modello_non_viene_chiamato(
 ) -> None:
     client = FakeClient([])
     _use(monkeypatch, client)
-    out = await lab_pianifica.session("landslide", baseline=False, now=NOW)
-    assert out["esito"] == "saltata" and client.seen == []
+    out = await lab_plan.session("landslide", baseline=False, now=NOW)
+    assert out["outcome"] == "skipped" and client.seen == []
 
 
 async def test_baseline_e_confronto(
@@ -169,10 +169,10 @@ async def test_baseline_e_confronto(
 ) -> None:
     await _evidence()
     _use(monkeypatch, FakeClient([_plan(_proposal())]))
-    await lab_pianifica.session("landslide", baseline=False, now=NOW)
-    out = await lab_pianifica.session("landslide", baseline=True, now=NOW)
-    assert len(out["registrate"]) == 10 and out["oltre_il_tetto"] > 0
-    righe = {r["proponente"]: r for r in await sessioni.confronto()}
-    assert righe["baseline"]["valide"] == 10 and righe["baseline"]["sessioni"] == 1
-    assert righe["modello"]["valide"] == 1 and righe["modello"]["utili"] == 0
-    assert "costo_usd" in righe["modello"] and "costo_usd" not in righe["baseline"]
+    await lab_plan.session("landslide", baseline=False, now=NOW)
+    out = await lab_plan.session("landslide", baseline=True, now=NOW)
+    assert len(out["registered"]) == 10 and out["over_cap"] > 0
+    righe = {r["proposer"]: r for r in await sessions.compare()}
+    assert righe["baseline"]["valid"] == 10 and righe["baseline"]["sessions"] == 1
+    assert righe["model"]["valid"] == 1 and righe["model"]["useful"] == 0
+    assert "cost_usd" in righe["model"] and "cost_usd" not in righe["baseline"]

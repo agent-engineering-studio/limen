@@ -297,7 +297,7 @@ services:
       # La raccolta quotidiana degli eventi dalla stampa (#347), anche lei in
       # batch all'API di Claude con ANTHROPIC_API_KEY. Vuota = spenta.
       LLM__MODELS__EVENTI: ${LLM__MODELS__EVENTI:-}
-      # Il planner del laboratorio (#870), a mano: `limen lab pianifica`.
+      # Il planner del laboratorio (#870), a mano: `limen lab plan`.
       LLM__MODELS__PLANNER: ${LLM__MODELS__PLANNER:-chat}
       LLM__EVENTI_ORA_UTC: ${LLM__EVENTI_ORA_UTC:-6}
       LLM__EVENTI_GIORNI: ${LLM__EVENTI_GIORNI:-3}

@@ -30,7 +30,7 @@ baseline non AI sono la parte 2.
 | Broker puro | `core/lab_broker.py` (`scope_for`, `broker`) |
 | Registro delle proposte | migrazione `113_lab_proposals.sql`, `data/repos/lab_proposte_repo.py` |
 | Dal piano alla proposta | `cli/lab_proposte.submit` |
-| Comandi dell'operatore | `limen lab proposte lista`, `accetta ID --nota …`, `rifiuta ID --nota …` |
+| Comandi dell'operatore | `limen lab proposals list`, `accept ID --note …`, `reject ID --note …` |
 
 - **Spazio.**
   - Ogni comando ha l'insieme **chiuso** delle sue variabili, ognuna con un
@@ -137,7 +137,7 @@ baseline non AI sono la parte 2.
   (`RAIN_MODEL`, `MODELLO_EMESSO`) hanno un pattern, non un elenco: Limen
   non conosce l'elenco dei modelli della sorgente.
 - **Parte 2, che manca:**
-  - il planner (`limen lab pianifica`) con le prove in sola lettura dagli
+  - il planner (`limen lab plan`) con le prove in sola lettura dagli
     esperimenti finiti, attraverso il gateway LLM e il budget mensile;
   - il circuit breaker sui fallimenti del fornitore e il fallback al
     programma statico;

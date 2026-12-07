@@ -1,34 +1,33 @@
 -- 114 — le sessioni del planner del laboratorio (#870 parte 2).
 --
--- Una riga per ogni `limen lab pianifica`: chi ha proposto (un modello o la
+-- Una riga per ogni `limen lab plan`: chi ha proposto (il modello o la
 -- baseline senza AI), come è finita e quante richieste ne sono uscite. Serve
 -- al circuit breaker (le ultime sessioni del modello) e al confronto planner
 -- contro baseline. Le proposte stanno in `lab_proposte` (migrazione 113).
 
-CREATE TABLE IF NOT EXISTS lab_pianificazioni (
+CREATE TABLE IF NOT EXISTS lab_planner_sessions (
     id            bigserial   PRIMARY KEY,
     hazard_type   hazard_type NOT NULL,
-    proponente    text        NOT NULL,
-    modello       text,
-    esito         text        NOT NULL
-                  CHECK (esito IN ('ok', 'fallback', 'errore_chiamata', 'saltata')),
-    modo          text,
-    tentativi     integer     NOT NULL DEFAULT 0 CHECK (tentativi >= 0),
-    errori        jsonb       NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(errori) = 'array'),
-    prove         integer     NOT NULL DEFAULT 0 CHECK (prove >= 0),
-    richieste     integer     NOT NULL DEFAULT 0 CHECK (richieste >= 0),
-    registrate    integer[]   NOT NULL DEFAULT '{}',
-    in_coda       integer[]   NOT NULL DEFAULT '{}',
-    rifiutate     integer     NOT NULL DEFAULT 0 CHECK (rifiutate >= 0),
-    doppioni      integer     NOT NULL DEFAULT 0 CHECK (doppioni >= 0),
-    oltre_il_tetto integer    NOT NULL DEFAULT 0 CHECK (oltre_il_tetto >= 0),
-    iniziata_at   timestamptz NOT NULL DEFAULT now(),
-    CHECK (proponente IN ('modello', 'baseline'))
+    proposer      text        NOT NULL CHECK (proposer IN ('model', 'baseline')),
+    model         text,
+    outcome       text        NOT NULL
+                  CHECK (outcome IN ('ok', 'fallback', 'call_error', 'skipped')),
+    mode          text,
+    attempts      integer     NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    errors        jsonb       NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(errors) = 'array'),
+    evidence      integer     NOT NULL DEFAULT 0 CHECK (evidence >= 0),
+    requests      integer     NOT NULL DEFAULT 0 CHECK (requests >= 0),
+    registered    integer[]   NOT NULL DEFAULT '{}',
+    enqueued      integer[]   NOT NULL DEFAULT '{}',
+    rejected      integer     NOT NULL DEFAULT 0 CHECK (rejected >= 0),
+    duplicates    integer     NOT NULL DEFAULT 0 CHECK (duplicates >= 0),
+    over_cap      integer     NOT NULL DEFAULT 0 CHECK (over_cap >= 0),
+    started_at    timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS lab_pianificazioni_recenti_idx
-    ON lab_pianificazioni (proponente, iniziata_at DESC);
+CREATE INDEX IF NOT EXISTS lab_planner_sessions_recent_idx
+    ON lab_planner_sessions (proposer, started_at DESC);
 
 -- Il planner gira dove c'è il gateway LLM (il worker), non nel container del
 -- laboratorio, che non ha chiavi: il laboratorio legge soltanto.
-GRANT SELECT ON lab_pianificazioni TO limen_lab;
+GRANT SELECT ON lab_planner_sessions TO limen_lab;

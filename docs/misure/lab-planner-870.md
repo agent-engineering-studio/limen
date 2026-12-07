@@ -10,7 +10,7 @@ dopo il deploy. Fino ad allora nessuna metrica è riportata.
 
 ## Cosa fa
 
-`limen lab pianifica --pericolo landslide|flood|wildfire` esegue una
+`limen lab plan --hazard landslide|flood|wildfire` esegue una
 sessione. Gira dove c'è il gateway LLM (`docker exec limen-worker …`): il
 container del laboratorio resta senza chiavi.
 
@@ -37,9 +37,10 @@ container del laboratorio resta senza chiavi.
 5. **Circuit breaker.** Dopo `breaker.failures` (3) sessioni consecutive
    fallite per la chiamata, il modello non viene chiamato per
    `breaker.cooldown_hours` (24). Le sessioni saltate sono registrate.
-6. **Sessioni.** Ogni sessione è una riga di `lab_pianificazioni`
-   (migrazione 114) con proponente, esito, tentativi, errori, prove,
-   richieste, registrate, rifiutate, doppioni e oltre il tetto.
+6. **Sessioni.** Ogni sessione è una riga di `lab_planner_sessions`
+   (migrazione 114): `proposer` (`model`, `baseline`), `outcome` (`ok`,
+   `fallback`, `call_error`, `skipped`), `attempts`, `errors`, `evidence`,
+   `requests`, `registered`, `enqueued`, `rejected`, `duplicates`, `over_cap`.
 
 `--baseline` fa la stessa cosa senza modello.
 - Esplora un passo alla volta ogni manopola (basso, medio, alto) sull'ultimo
@@ -47,13 +48,13 @@ container del laboratorio resta senza chiavi.
 - Passa dallo stesso broker, con un **tetto giornaliero separato**: la
   baseline non toglie spazio al modello.
 
-`--confronto [--giorni N]` stampa, per proponente e pericolo:
+`--compare [--days N]` stampa, per proponente e pericolo:
 - sessioni, errori della chiamata, sessioni fuori contratto e saltate;
 - richieste, rifiutate dal broker, doppioni;
 - proposte valide, accettate, rifiutate dall'operatore, finite e **utili**;
 - per il modello: chiamate, token e costo da `spesa_llm`.
 
-«Utile» vuol dire una corsa finita che una persona ha deciso **GO**
+«Utile» (`useful`) vuol dire una corsa finita che una persona ha deciso **GO**
 (`limen lab decidi`): Limen non decide da solo che una misura è servita.
 
 ## Cosa non fa
@@ -76,7 +77,7 @@ container del laboratorio resta senza chiavi.
   - circuit breaker: soglia, raffreddamento, sessioni saltate, fallimenti di
     contratto che non contano;
   - classificazione dell'esito, budget compreso.
-- `tests/integration/test_lab_pianifica.py`, con un modello finto:
+- `tests/integration/test_lab_plan.py`, con un modello finto:
   - una sessione valida propone senza mettere in coda;
   - il nome e la descrizione di un esperimento con un'iniezione non arrivano
     al modello;
@@ -97,7 +98,7 @@ container del laboratorio resta senza chiavi.
 
 - **Confronto da misurare.** Servono sessioni reali di entrambi i
   proponenti, e poi corse finite e decise. Primo controllo:
-  `limen lab pianifica --confronto` dopo una settimana di sessioni.
+  `limen lab plan --compare` dopo una settimana di sessioni.
 - **Una domanda fissa per pericolo** (`config/lab_planner.yaml`). Le manopole
   sono poche (griglia dei nodi, cancello incendi): lo spazio di ricerca del
   modello è stretto per scelta, e può crescere solo con una riga nello
