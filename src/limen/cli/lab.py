@@ -368,7 +368,16 @@ async def _ciclo(cfg: LabSettings, runner: str) -> int:
     if nuove:
         log.info("lab.programma.in_coda", corse=nuove)
     log.info("lab.avviato", cartella=str(cfg.cartella), runner=runner)
+    from limen.data.db import acquire
+    from limen.data.migrate import migrazioni_mancanti
+
     while True:
+        async with acquire() as conn:
+            mancanti = await migrazioni_mancanti(conn)
+        if mancanti:
+            log.warning("lab.attende_migrazioni", migrazioni=mancanti)
+            await asyncio.sleep(cfg.intervallo_secondi)
+            continue
         persi = await repo.interrotti(runner, cfg.lease_secondi)
         if persi:
             log.warning("lab.interrotti", esperimenti=persi)
