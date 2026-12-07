@@ -213,6 +213,9 @@ class Corsa(_Rigido):
     pericolo: HazardType | None = None
     priorita: int = 0
     descrizione: str = ""
+    #: I nomi delle corse del programma che devono essere finite prima (#876):
+    #: per esempio una misura che legge le serie scritte da altre corse.
+    dopo: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _eseguibile(self) -> Self:
@@ -245,6 +248,26 @@ class Programma(_Rigido):
         doppi = sorted({n for n in nomi if nomi.count(n) > 1})
         if doppi:
             raise ValueError(f"nomi ripetuti nel programma: {', '.join(doppi)}")
+        corse = {c.nome: c for i in self.issue for c in i.corse}
+        for c in corse.values():
+            ignoti = [d for d in c.dopo if d not in corse]
+            if ignoti:
+                raise ValueError(f"«{c.nome}» dipende da corse non nel programma: {ignoti}")
+        # Un ciclo non partirebbe mai: si rifiuta al caricamento.
+        stato: dict[str, int] = {}
+
+        def visita(nome: str, cammino: tuple[str, ...]) -> None:
+            if stato.get(nome) == 2:
+                return
+            if stato.get(nome) == 1:
+                raise ValueError(f"prerequisiti in ciclo: {' → '.join((*cammino, nome))}")
+            stato[nome] = 1
+            for d in corse[nome].dopo:
+                visita(d, (*cammino, nome))
+            stato[nome] = 2
+
+        for nome in corse:
+            visita(nome, ())
         return self
 
 

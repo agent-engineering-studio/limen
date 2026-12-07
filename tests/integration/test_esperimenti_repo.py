@@ -64,7 +64,7 @@ async def test_al_riavvio_le_corse_a_meta_sono_fallite_e_la_coda_resta(
     a_meta = await _nuovo("a metà")
     in_coda = await _nuovo("in coda")
     assert (await repo.prendi_prossimo(_RUNNER, "/lab")) is not None
-    assert await repo.interrotti(_RUNNER, 300) == 1
+    assert await repo.interrotti(_RUNNER, 300) == (1, 0)
     e = await repo.dettaglio(a_meta)
     assert e is not None and e.stato == "fallito" and "interrotto" in (e.errore or "")
     assert await repo.annulla(in_coda)
@@ -141,13 +141,13 @@ async def test_il_recupero_non_tocca_la_corsa_di_un_altro_runner_vivo(
     sua = await _nuovo("sua")
     assert await repo.prendi_prossimo(_RUNNER, "/lab") is not None
     assert await repo.prendi_prossimo("altro:2:vivo", "/lab") is not None
-    assert await repo.interrotti(_RUNNER, 300) == 1
+    assert await repo.interrotti(_RUNNER, 300) == (1, 0)
     stati = {e.id: e.stato for e in await repo.lista()}
     assert stati == {mia: "fallito", sua: "in_corso"}
     [t] = await repo.tentativi(mia)
     assert t.stato == "fallito" and "interrotto" in (t.errore or "")
     # Senza battito oltre il lease anche la corsa dell'altro è persa.
-    assert await repo.interrotti(_RUNNER, 0.0) == 1
+    assert await repo.interrotti(_RUNNER, 0.0) == (1, 0)
 
 
 async def test_la_stessa_misura_con_un_altro_nome_non_torna_in_coda(
@@ -176,3 +176,76 @@ async def test_le_righe_di_prima_prendono_l_identita(reset_db: None, pg_pool: ob
     assert await repo.completa_identita() == 0
     [e] = await repo.lista()
     assert e.identita is not None and len(e.identita) == 64
+
+
+async def test_una_corsa_persa_torna_in_coda_al_piu_n_volte(
+    reset_db: None, pg_pool: object
+) -> None:
+    eid = await _nuovo("persa")
+    for numero in (1, 2):
+        preso = await repo.prendi_prossimo(_RUNNER, "/lab")
+        assert preso is not None and preso.tentativo == numero
+        assert await repo.interrotti(_RUNNER, 300, max_ripresi=2) == (1, 1)
+        e = await repo.dettaglio(eid)
+        assert e is not None and e.stato == "in_coda" and "di nuovo in coda" in (e.errore or "")
+    assert await repo.prendi_prossimo(_RUNNER, "/lab") is not None
+    assert await repo.interrotti(_RUNNER, 300, max_ripresi=2) == (1, 0)
+    e = await repo.dettaglio(eid)
+    assert e is not None and e.stato == "fallito"
+    assert [t.stato for t in await repo.tentativi(eid)] == ["fallito"] * 3
+
+
+async def test_durante_una_corsa_il_controllo_non_tocca_la_propria(
+    reset_db: None, pg_pool: object
+) -> None:
+    mia = await _nuovo("mia")
+    altra = await _nuovo("altra di un runner morto")
+    assert (await repo.prendi(altra, "morto:1:x", "/lab")) is not None
+    from limen.data.db import acquire
+
+    async with acquire() as conn:
+        await conn.execute(
+            "UPDATE esperimenti SET battito_at = now() - interval '1 hour' WHERE id = $1", altra
+        )
+    assert (await repo.prendi(mia, _RUNNER, "/lab")) is not None
+    persi = await repo.interrotti(_RUNNER, 300, includi_propri=False, max_ripresi=2)
+    assert persi == (1, 1)
+    stati = {e.id: e.stato for e in await repo.lista()}
+    assert stati == {mia: "in_corso", altra: "in_coda"}
+
+
+async def test_prerequisiti_e_presa_con_compare_and_swap(reset_db: None, pg_pool: object) -> None:
+    serie = await _nuovo("serie")
+    ricerca = await repo.aggiungi(
+        repo.Nuova(
+            nome="ricerca",
+            hazard="landslide",
+            comando="catalogo-verita",
+            parametri={},
+            priorita=10,
+            dipende_da=["serie"],
+        )
+    )
+    scelta = await repo.scegli()
+    assert scelta.chosen is not None and scelta.chosen.id == serie
+    assert scelta.blocked == {ricerca: "attende «serie»"}
+    assert await repo.prendi(serie, _RUNNER, "/lab") is not None
+    assert await repo.prendi(serie, "altro", "/lab") is None
+    await repo.chiudi(serie, stato="finito", metriche=None, report="# r", provenienza={})
+    scelta = await repo.scegli()
+    assert scelta.chosen is not None and scelta.chosen.id == ricerca
+    e = await repo.dettaglio(ricerca)
+    assert e is not None and e.dipende_da == ("serie",)
+
+
+async def test_il_programma_aggiorna_i_prerequisiti_di_una_corsa_in_coda(
+    reset_db: None, pg_pool: object
+) -> None:
+    senza = repo.Nuova(nome="b", hazard=None, comando="catalogo-verita", parametri={})
+    assert await repo.accoda_se_nuove([senza]) == 1
+    con = repo.Nuova(
+        nome="b", hazard=None, comando="catalogo-verita", parametri={}, dipende_da=["a"]
+    )
+    assert await repo.accoda_se_nuove([con]) == 0
+    [e] = await repo.lista()
+    assert e.dipende_da == ("a",)

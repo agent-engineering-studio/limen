@@ -1,0 +1,34 @@
+# Come il laboratorio sceglie la prossima corsa (#876). Una corsa alla volta:
+# niente concorrenza, la VM Docker ha 8 GB e li divide con il worker.
+#
+# Priorità effettiva = priorita + aging · giorni in coda
+#                      − fairness · quota della durata recente del pericolo.
+# A pari priorità effettiva vince la più vecchia, poi l'id più basso: la
+# scelta è riproducibile.
+
+# Punti di priorità guadagnati per giorno in coda: una corsa a bassa priorità
+# prima o poi passa (niente starvation). Con 1 punto al giorno, una corsa a -3
+# supera una nuova a 0 dopo tre giorni.
+aging_per_day: 1.0
+
+# Punti tolti al pericolo in proporzione alla sua quota (0–1) del tempo di
+# calcolo delle ultime `fairness_window_hours` ore: un pericolo che ha appena
+# occupato il laboratorio cede il passo agli altri a parità di priorità.
+fairness_weight: 2.0
+fairness_window_hours: 48
+
+# Una corsa persa perché il laboratorio si è fermato (deploy, riavvio, Mac in
+# sospensione) torna in coda da sola, al più tante volte. Una corsa il cui
+# comando fallisce (codice d'uscita, memoria finita) non si riprova da sola.
+max_interrupted_retries: 2
+
+# Backpressure: prima di partire, la memoria che la corsa ha usato l'ultima
+# volta (picco del tentativo più grande con la stessa identità, o
+# `default_need_gb` se non ha storia) più `margin_gb` deve stare sia nella
+# memoria disponibile della VM sia nel tetto del container. Se no aspetta
+# `wait_seconds` e riguarda. Una lettura che non riesce non blocca: si parte
+# come prima (fallback statico).
+memory:
+  default_need_gb: 1.0
+  margin_gb: 0.5
+  wait_seconds: 120

@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from limen.config.settings import LabSettings, get_settings
+from limen.core import lab_scheduler
 from limen.core.lab import (
     COMANDI,
     PREFISSI_DI_MISURA,
@@ -258,6 +259,12 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings, *, runner:
             await asyncio.sleep(cfg.avanzamento_secondi)
             misura()
             await repo.battito(esperimento.id, runner)
+            # Una corsa di un runner morto (deploy, riavvio) si vede qui, non
+            # alla fine di questa: se no resta «in corso» per ore (#876).
+            try:
+                await _controlla_interrotti(runner, cfg, includi_propri=False)
+            except Exception:
+                log.exception("lab.interrotti.controllo_fallito")
 
     def chiusura() -> dict[str, Any]:
         return {
@@ -347,6 +354,7 @@ async def accoda_programma() -> int:
                 issue=issue.numero,
                 descrizione=corsa.descrizione,
                 priorita=corsa.priorita,
+                dipende_da=list(corsa.dopo),
             )
             for issue in programma().issue
             for corsa in issue.corse
@@ -401,12 +409,20 @@ async def _ciclo(cfg: LabSettings, runner: str) -> int:
             log.warning("lab.attende_migrazioni", migrazioni=mancanti)
             await asyncio.sleep(cfg.intervallo_secondi)
             continue
-        persi = await repo.interrotti(runner, cfg.lease_secondi)
-        if persi:
-            log.warning("lab.interrotti", esperimenti=persi)
-        esperimento = await repo.prendi_prossimo(runner, str(cfg.cartella))
-        if esperimento is None:
+        await _controlla_interrotti(runner, cfg, includi_propri=True)
+        scelta = await repo.scegli()
+        if scelta.chosen is None:
+            if scelta.blocked:
+                log.info("lab.coda.bloccata", bloccate=dict(scelta.blocked))
             await asyncio.sleep(cfg.intervallo_secondi)
+            continue
+        attesa = await _memoria_insufficiente(scelta.chosen.id)
+        if attesa is not None:
+            log.warning("lab.backpressure", esperimento=scelta.chosen.id, motivo=attesa)
+            await asyncio.sleep(lab_scheduler.policy().memory.wait_seconds)
+            continue
+        esperimento = await repo.prendi(scelta.chosen.id, runner, str(cfg.cartella))
+        if esperimento is None:
             continue
         log.info(
             "lab.esperimento.inizio",
@@ -427,6 +443,47 @@ async def _ciclo(cfg: LabSettings, runner: str) -> int:
             from limen.cli import lab_params
 
             await lab_params.consider_experiment(esperimento.id, apply_switch=cfg.apply)
+
+
+async def _controlla_interrotti(runner: str, cfg: LabSettings, *, includi_propri: bool) -> None:
+    """Le corse perse (deploy, riavvio, sospensione) tornano in coda, al più N volte (#876)."""
+    persi, ripresi = await repo.interrotti(
+        runner,
+        cfg.lease_secondi,
+        includi_propri=includi_propri,
+        max_ripresi=lab_scheduler.policy().max_interrupted_retries,
+    )
+    if persi:
+        log.warning("lab.interrotti", esperimenti=persi, di_nuovo_in_coda=ripresi)
+
+
+def _leggi(percorso: str) -> str | None:
+    try:
+        return Path(percorso).read_text(encoding="utf-8")
+    except OSError:
+        return None
+
+
+def memoria_libera() -> tuple[float | None, float | None]:
+    """(GB disponibili nella VM, GB sotto il tetto del container); ``None`` dove non si legge."""
+    meminfo = _leggi("/proc/meminfo")
+    tetto, usata = _leggi("/sys/fs/cgroup/memory.max"), _leggi("/sys/fs/cgroup/memory.current")
+    return (
+        None if meminfo is None else lab_scheduler.vm_available_gb(meminfo),
+        None if tetto is None or usata is None else lab_scheduler.container_free_gb(tetto, usata),
+    )
+
+
+async def _memoria_insufficiente(esperimento_id: int) -> str | None:
+    """Il motivo per aspettare, o ``None`` se la corsa può partire (backpressure, #876)."""
+    e = await repo.dettaglio(esperimento_id)
+    if e is None:
+        return None
+    p = lab_scheduler.policy()
+    need = lab_scheduler.memory_need_gb(await repo.picchi_gb(e.identita), p)
+    vm, container = memoria_libera()
+    ok, motivo = lab_scheduler.admit(need, vm_available_gb=vm, container_free_gb=container, p=p)
+    return None if ok else motivo
 
 
 async def _con_pool(azione: Any) -> Any:
@@ -487,6 +544,7 @@ async def run(args: Any) -> int:
                     issue=args.issue,
                     descrizione=args.descrizione or "",
                     priorita=args.priorita,
+                    dipende_da=args.dopo or [],
                 )
             )
         )
@@ -539,6 +597,9 @@ def aggiungi_parser(sub: Any) -> None:
     )
     agg.add_argument("--descrizione")
     agg.add_argument("--priorita", type=int, default=0)
+    agg.add_argument(
+        "--dopo", action="append", help="nome di una corsa che deve finire prima, ripetibile"
+    )
     srv = azioni.add_parser(
         "serve", help="REST e MCP (limen-lab) in sola lettura, per il container lab-api"
     )

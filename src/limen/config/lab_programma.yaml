@@ -271,6 +271,14 @@ issue:
           LIMEN_BACKTEST_SERIE: V1-era5-misurato
       - nome: "#894 Benchmark frane · 2019 contro 2024 · ERA5 · solo misurati"
         comando: benchmark
+        # Legge le serie delle sei corse #894: parte solo quando sono finite (#876).
+        dopo:
+          - "#894 Frane · Liguria 2019 (calibrazione) · V1 ERA5 · solo misurati"
+          - "#894 Frane · Liguria 2024 (prova) · V1 ERA5 · solo misurati"
+          - "#894 Frane · Lombardia 2019 (calibrazione) · V1 ERA5 · solo misurati"
+          - "#894 Frane · Lombardia 2024 (prova) · V1 ERA5 · solo misurati"
+          - "#894 Frane · Piemonte 2019 (calibrazione) · V1 ERA5 · solo misurati"
+          - "#894 Frane · Piemonte 2024 (prova) · V1 ERA5 · solo misurati"
         pericolo: landslide
         priorita: -2
         parametri:
@@ -287,6 +295,14 @@ issue:
       # cambia niente: la regola migliore passa poi dal gate del benchmark.
       - nome: "#872 Regola d'allerta frane · calibrazione · V1 ERA5 · TPE contro grid e random"
         comando: tune-alert-rule
+        # Legge le serie delle sei corse #894: parte solo quando sono finite (#876).
+        dopo:
+          - "#894 Frane · Liguria 2019 (calibrazione) · V1 ERA5 · solo misurati"
+          - "#894 Frane · Liguria 2024 (prova) · V1 ERA5 · solo misurati"
+          - "#894 Frane · Lombardia 2019 (calibrazione) · V1 ERA5 · solo misurati"
+          - "#894 Frane · Lombardia 2024 (prova) · V1 ERA5 · solo misurati"
+          - "#894 Frane · Piemonte 2019 (calibrazione) · V1 ERA5 · solo misurati"
+          - "#894 Frane · Piemonte 2024 (prova) · V1 ERA5 · solo misurati"
         pericolo: landslide
         priorita: -3
         parametri:
