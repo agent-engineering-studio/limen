@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import httpx
 import pytest
 
 from limen.integrations.openmeteo.dtos import WeatherSample
@@ -58,8 +59,8 @@ async def test_rain_enrichment_with_nothing_pending(monkeypatch: pytest.MonkeyPa
 async def test_rain_enrichment_writes_aggregates_and_flags_what_it_cannot_fill(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Tre campioni: uno con la serie, uno il cui nodo torna vuoto (degradato,
-    marcato), uno oltre la fine di CERRA (non toccato affatto)."""
+    """Tre campioni: uno con la serie, uno il cui nodo torna vuoto (resta in
+    attesa, #833), uno oltre la fine di CERRA (non toccato affatto)."""
     as_of = datetime(2010, 11, 20, 12, tzinfo=UTC)
     conn = _Conn(
         [
@@ -89,21 +90,57 @@ async def test_rain_enrichment_writes_aggregates_and_flags_what_it_cannot_fill(
 
     monkeypatch.setattr(rain_features, "OpenMeteoHttpClient", _Client)
 
-    assert await rain_features.enrich_rain_features(batch_pause_s=0) == 2
+    assert await rain_features.enrich_rain_features(batch_pause_s=0) == 1
 
     (call,) = calls
     assert call["model"] == "cerra" and call["use_archive"] is True
+    assert call["require_precipitation"] is True
     assert call["window_start"] == datetime(2010, 10, 21, tzinfo=UTC)
     a = json.loads(conn.updates[1][0])
-    b = json.loads(conn.updates[2][0])
     assert a == {
         "rain_24h_mm": 48.0,
         "rain_72h_mm": 96.0,
         "rain_30d_mm": 96.0,
         "max_i_24h_mmh": 2.0,
     }
-    assert b["degraded"] == 1.0 and b["rain_72h_mm"] == 0.0
+    # Nessuna pioggia asciutta inventata: il campione resta senza blocco.
+    assert 2 not in conn.updates
     assert 3 not in conn.updates
+
+
+async def test_rainfall_grid_turns_an_all_null_node_into_an_empty_series(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """L'istanza propria risponde ``null`` a ogni ora per ``cerra`` (misurato il
+    7/12/2026): senza la guardia il parser ne fa 0,0 mm, cioè un mese asciutto."""
+    from limen.integrations.openmeteo import client as meteo_client
+
+    ore = [f"2019-11-10T{h:02d}:00" for h in range(3)]
+    payload = [
+        {"hourly": {"time": ore, "precipitation": [None, None, None]}},
+        {"hourly": {"time": ore, "precipitation": [0.0, 1.5, None]}},
+    ]
+
+    async def _fetch(*_a: Any, **_kw: Any) -> httpx.Response:
+        return httpx.Response(200, json=payload, request=httpx.Request("GET", "http://x"))
+
+    monkeypatch.setattr(meteo_client, "fetch_with_retry", _fetch)
+    client = meteo_client.OpenMeteoHttpClient()
+    nodes = [(16.5, 41.0), (16.6, 41.0)]
+    start = datetime(2019, 11, 10, tzinfo=UTC)
+    end = datetime(2019, 11, 10, 2, tzinfo=UTC)
+
+    vuoto, misurato = await client.get_rainfall_grid(
+        nodes=nodes, window_start=start, window_end=end, model="cerra", require_precipitation=True
+    )
+    assert vuoto == []
+    assert [s.precipitation_mm for s in misurato] == [0.0, 1.5, 0.0]
+
+    # Senza la richiesta esplicita il comportamento di prima non cambia.
+    zeri, _ = await client.get_rainfall_grid(
+        nodes=nodes, window_start=start, window_end=end, model="cerra"
+    )
+    assert [s.precipitation_mm for s in zeri] == [0.0, 0.0, 0.0]
 
 
 # ---------------------------------------------------------------------------
