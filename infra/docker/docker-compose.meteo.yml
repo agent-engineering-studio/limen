@@ -8,7 +8,7 @@
 # che e' `make up` a creare.
 #
 #   make meteo-up        avvia l'istanza e i due sync continui (#306)
-#   make meteo-check     quali variabili rispondono davvero
+#   make meteo-check     il canary: ogni consumatore riceve serie non nulle?
 #   make meteo-sync      un sync a mano (con --archive anche ERA5-Land)
 #
 # Non serve sincronizzare per cominciare: con REMOTE_DATA_DIRECTORY l'istanza
@@ -38,12 +38,16 @@
 
 name: limen-meteo
 
+# L'immagine, scritta una volta sola: istanza, sincronizzatori e
+# `scripts/openmeteo_sync.sh` (che la legge da qui) devono parlare lo stesso
+# formato sul volume (#862). Una versione, non `latest` (#303): un host nuovo
+# deve avere quella di qui. `OPENMETEO_IMAGE` la sostituisce ovunque insieme.
+x-openmeteo-image: &openmeteo-image ${OPENMETEO_IMAGE:-ghcr.io/open-meteo/open-meteo:1.6.0}
+
 services:
 
   openmeteo:
-    # Una versione, non `latest` (#303): l'istanza e i sidecar di sync devono
-    # parlare lo stesso formato, e un host nuovo deve avere quella di qui.
-    image: ghcr.io/open-meteo/open-meteo:1.6.0
+    image: *openmeteo-image
     container_name: limen-openmeteo
     restart: unless-stopped
     profiles: ["meteo"]
@@ -88,7 +92,7 @@ services:
   # nel volume che l'istanza legge. Un servizio per modello, come lo script:
   # IFS porta l'umidità del suolo in stile ERA5, ICON-EU la pioggia più fine.
   openmeteo-sync-ifs: &openmeteo-sync
-    image: ghcr.io/open-meteo/open-meteo:1.6.0
+    image: *openmeteo-image
     container_name: limen-openmeteo-sync-ifs
     restart: unless-stopped
     profiles: ["meteo"]

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Sincronizza i modelli meteo nell'istanza Open-Meteo propria (#142).
 #
-#   ./scripts/openmeteo_sync.sh --check      # non scarica: dice cosa risponde
+#   ./scripts/openmeteo_sync.sh --check      # non scarica: il canary `limen weather-check`
 #   ./scripts/openmeteo_sync.sh              # scarica in anticipo la previsione
-#   ./scripts/openmeteo_sync.sh --archive    # anche ERA5-Land, per fwi-backfill e backtest
+#   ./scripts/openmeteo_sync.sh --archive    # anche ERA5, per fwi-backfill, backtest e climatologie
 #
 # Il sync NON serve ad accendere il servizio: con REMOTE_DATA_DIRECTORY
 # l'istanza legge dal bucket alla richiesta e tiene una cache locale, e a
@@ -15,7 +15,11 @@
 set -euo pipefail
 
 VOLUME="${OPENMETEO_VOLUME:-limen-openmeteo-data}"
-IMAGE="${OPENMETEO_IMAGE:-ghcr.io/open-meteo/open-meteo:latest}"
+COMPOSE_METEO="$(dirname "$0")/../infra/docker/docker-compose.meteo.yml"
+# La stessa immagine dell'istanza e dei sincronizzatori del compose (#862):
+# la versione è scritta lì una volta sola, e qui si legge, non si ripete.
+# Prima qui c'era `:latest` e là la 1.6.0: due formati diversi sullo stesso volume.
+IMAGE="${OPENMETEO_IMAGE:-$(grep -m1 -oE 'ghcr\.io/open-meteo/open-meteo:[0-9A-Za-z._-]+' "${COMPOSE_METEO}")}"
 BASE="${OPENMETEO_BASE_URL:-http://127.0.0.1:8085}"
 PAST_DAYS="${OPENMETEO_PAST_DAYS:-7}"
 ARCHIVE_PAST_DAYS="${OPENMETEO_ARCHIVE_PAST_DAYS:-1825}"
@@ -33,10 +37,16 @@ FORECAST_VARS="${OPENMETEO_FORECAST_VARS:-precipitation,temperature_2m,relative_
 ICON_MODEL="${OPENMETEO_ICON_MODEL:-dwd_icon_eu}"
 ICON_VARS="${OPENMETEO_ICON_VARS:-precipitation,temperature_2m,relative_humidity_2m,wind_u_component_10m,wind_v_component_10m,snow_depth}"
 
-# ERA5-Land a 0.1°: l'archivio. Non serve allo sweep orario — serve a
-# `limen fwi-backfill` e ai backtest. È il pezzo grosso su disco.
-ARCHIVE_MODEL="${OPENMETEO_ARCHIVE_MODEL:-copernicus_era5_land}"
-ARCHIVE_VARS="${OPENMETEO_ARCHIVE_VARS:-temperature_2m,dew_point_2m,soil_moisture_0_to_7cm,soil_moisture_7_to_28cm,snow_depth}"
+# ERA5 a 0.25°: l'archivio. Non serve allo sweep orario — serve a
+# `limen fwi-backfill`, ai backtest e alle climatologie, che chiedono
+# `models=era5` (cioè `copernicus_era5`). È il pezzo grosso su disco.
+# Prima era `copernicus_era5_land`, che sul bucket non ha pioggia né vento:
+# l'archivio sincronizzato rispondeva a vuoto proprio sulle variabili che i
+# consumatori chiedono (audit #852). Umidità relativa e velocità del vento
+# non si sincronizzano: l'istanza le ricava da temperatura, punto di rugiada
+# e componenti u/v.
+ARCHIVE_MODEL="${OPENMETEO_ARCHIVE_MODEL:-copernicus_era5}"
+ARCHIVE_VARS="${OPENMETEO_ARCHIVE_VARS:-precipitation,temperature_2m,dew_point_2m,wind_u_component_10m,wind_v_component_10m,soil_moisture_0_to_7cm,soil_moisture_7_to_28cm,snowfall_water_equivalent}"
 
 sync() {
   local model="$1" vars="$2" days="$3"
@@ -46,33 +56,12 @@ sync() {
 }
 
 check() {
-  echo "==> verifica su ${BASE}"
-  # Una richiesta con ogni variabile che il codice chiede davvero. Le colonne
-  # che tornano tutte `null` sono quelle che il modello sincronizzato non ha:
-  # è questo il controllo che dice se il sync è servito, non il healthcheck
-  # del container, che risponde anche a volume vuoto.
-  local vars="precipitation,soil_moisture_0_to_7cm,soil_moisture_7_to_28cm,snowfall,snow_depth,temperature_2m,relative_humidity_2m,wind_speed_10m"
-  curl -sS --get "${BASE}/v1/forecast" \
-    --data-urlencode "latitude=41.1" \
-    --data-urlencode "longitude=16.8" \
-    --data-urlencode "hourly=${vars}" \
-    --data-urlencode "forecast_days=1" \
-    --data-urlencode "timezone=UTC" \
-  | python3 -c '
-import json, sys
-payload = json.load(sys.stdin)
-hourly = payload.get("hourly") or {}
-if not hourly:
-    print("nessun dato:", payload)
-    raise SystemExit(1)
-largo = max(len(k) for k in hourly)
-for nome, valori in hourly.items():
-    if nome == "time":
-        continue
-    noti = [v for v in valori if v is not None]
-    stato = f"{len(noti)}/{len(valori)} ore" if noti else "VUOTA — il modello non ha questa variabile"
-    print(f"  {nome:<{largo}}  {stato}")
-'
+  # Il canary (#862): per ogni consumatore — sweep, scheda «Come nasce»,
+  # API_30, backtest su era5, train su cerra, GloFAS, onde — le sue variabili
+  # con i suoi modelli, contando i valori non nulli. Esce con 1 se una serie
+  # è vuota: un 200 con la serie tutta `null` è il guasto tipico, e il
+  # healthcheck del container non lo vede (risponde anche a volume vuoto).
+  uv run limen weather-check --base-url "${BASE}"
 }
 
 case "${1:-}" in

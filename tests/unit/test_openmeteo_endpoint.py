@@ -91,7 +91,7 @@ async def test_scalari_del_centroide_vanno_agli_url_configurati(
         chiesti.append(url)
         return httpx.Response(200, json={}, request=httpx.Request("GET", url))
 
-    monkeypatch.setattr(meteo_flood, "fetch_with_retry", _fetch)
+    monkeypatch.setattr(meteo_client, "fetch_with_retry", _fetch)
     client = meteo_flood.OpenMeteoFloodClient(cache=_Vuota())
     await client._fluvial(16.0, 41.0)
     await client._coastal(16.0, 41.0)
@@ -110,7 +110,7 @@ async def test_con_l_istanza_propria_la_pausa_pubblica_non_ferma_glofas(
         chiesti.append(url)
         return httpx.Response(200, json={}, request=httpx.Request("GET", url))
 
-    monkeypatch.setattr(meteo_flood, "fetch_with_retry", _fetch)
+    monkeypatch.setattr(meteo_client, "fetch_with_retry", _fetch)
     client = meteo_flood.OpenMeteoFloodClient()
     assert await client._get(meteo_flood.FLOOD_URL, {}, "openmeteo.flood.fluvial") is None
     await client._get("http://openmeteo:8080/v1/flood", {}, "openmeteo.flood.fluvial")
