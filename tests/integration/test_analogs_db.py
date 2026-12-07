@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import pytest
 
@@ -126,6 +127,14 @@ async def test_luoghi_e_firme(reset_db: None, pg_pool: object) -> None:
         await _pulisci()
 
 
+def _corpo(out: str) -> dict[str, Any]:
+    """Il JSON della CLI; nei test anche i log di structlog finiscono su stdout."""
+    righe = [r for r in out.splitlines() if r.startswith("{") and '"advisory"' in r]
+    assert len(righe) == 1, out
+    corpo: dict[str, Any] = json.loads(righe[0])
+    return corpo
+
+
 async def test_la_cli_non_restituisce_la_domanda_ne_il_gemello(
     reset_db: None, pg_pool: object, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -142,11 +151,11 @@ async def test_la_cli_non_restituisce_la_domanda_ne_il_gemello(
     )
     try:
         assert await cli.run(args) == 0
-        operativo = json.loads(capsys.readouterr().out)
+        operativo = _corpo(capsys.readouterr().out)
         # Calibrazione: il 2023 è nel periodo di prova delle frane, quindi niente.
         args.purpose = "calibration"
         assert await cli.run(args) == 0
-        calibrazione = json.loads(capsys.readouterr().out)
+        calibrazione = _corpo(capsys.readouterr().out)
     finally:
         await _pulisci()
     assert operativo["advisory"] is True
