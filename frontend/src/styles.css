@@ -4835,3 +4835,18 @@ html[lang="en"] .app-nav a {
 .salute-riga p {
   margin: 0.25rem 0 0;
 }
+
+/* Laboratorio: schede e dati grezzi dei benchmark (#866). */
+.lab-schede {
+  margin-top: 0.5rem;
+}
+.lab-schede a[aria-current="page"] {
+  font-weight: 700;
+  text-decoration: none;
+}
+.lab-json {
+  max-height: 24rem;
+  overflow: auto;
+  font-size: 0.8rem;
+  white-space: pre;
+}
