@@ -1235,6 +1235,16 @@ class OpenMeteoSettings(BaseSettings):
     #: Per l'Italia `dwd_icon_eu` (7 km, umidita' del suolo e neve comprese);
     #: per l'archivio il sync e' `copernicus_era5` (``models=era5``).
     models: str | None = None
+    #: La ridondanza della lettura meteo dello sweep (#859): i modelli da
+    #: provare **dopo** ``models``, in ordine e separati da virgola (per
+    #: esempio ``icon_eu,gfs_global``). Si passa al successivo quando la
+    #: corsa del modello è ferma (``static/meta.json`` del bucket, solo con la
+    #: previsione sull'istanza propria) o la sua serie di pioggia è vuota o
+    #: finisce prima della valutazione. Un modello solo per tick, mai misti
+    #: nella finestra; il modello usato va in ``ctx.notes["meteo"]``. Tutti
+    #: falliti ⇒ «non misurato». Vuota ⇒ nessun ripiego, comportamento di prima.
+    #: Lo stesso endpoint configurato: mai un ripiego verso l'API pubblica.
+    sweep_fallback_models: str | None = None
     #: Il bucket da cui l'istanza propria sincronizza (``REMOTE_DATA_DIRECTORY``
     #: del compose ``meteo``): la pagina «Meteo» (#861) ne legge
     #: ``<dominio>/static/meta.json`` per sapere l'ultima corsa di ogni modello.
@@ -1267,6 +1277,12 @@ class OpenMeteoSettings(BaseSettings):
     #: circa 0,1 GB l'anno per il reticolo Italia a 0,25°: il default tiene
     #: tutto, perché i backtest vogliono la storia lunga.
     run_archive_retention_days: int = Field(default=0, ge=0)
+
+    @property
+    def sweep_fallback(self) -> tuple[str, ...]:
+        """``sweep_fallback_models`` come tupla ordinata, senza vuoti né doppioni."""
+        names = (m.strip() for m in (self.sweep_fallback_models or "").split(","))
+        return tuple(dict.fromkeys(m for m in names if m))
 
     @field_validator("profile", mode="before")
     @classmethod

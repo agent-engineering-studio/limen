@@ -143,7 +143,9 @@ class ModelRain(BaseModel):
     ``mm`` è ``None`` quando il modello manca: ``reason`` dice se la serie
     era tutta vuota (``empty``: il modello non copre il punto, o l'istanza
     non ha corse recenti) o bucata (``gappy``: una somma con ore mancanti
-    sembrerebbe meno pioggia). ``valid_hours`` conta le ore con un valore.
+    sembrerebbe meno pioggia) o se la corsa del modello è ferma (``stalled``:
+    i valori ci sono, ma vengono da una corsa vecchia, e la forbice non li
+    conta). ``valid_hours`` conta le ore con un valore.
     """
 
     model_config = {"frozen": True}
@@ -151,4 +153,4 @@ class ModelRain(BaseModel):
     model: str
     mm: float | None
     valid_hours: int
-    reason: Literal["empty", "gappy"] | None = None
+    reason: Literal["empty", "gappy", "stalled"] | None = None

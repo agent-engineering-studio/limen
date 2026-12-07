@@ -52,6 +52,10 @@ NOMI: dict[str, str] = {
     "ecmwf_ifs025": "ECMWF IFS",
     "gfs_seamless": "GFS (NOAA, USA)",
     "ecmwf_aifs025_single": "ECMWF AIFS (rete neurale)",
+    # I ripieghi tipici dello sweep (#859), per la pagina «Meteo».
+    "icon_eu": "ICON-EU (DWD, Germania)",
+    "gfs_global": "GFS (NOAA, USA)",
+    "ncep_gfs025": "GFS 0,25° (NOAA, USA)",
 }
 
 #: Anticipo in giorni → variabile. Niente anticipo 0 (la corsa più recente):

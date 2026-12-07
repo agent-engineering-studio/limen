@@ -223,3 +223,28 @@ class _FrozenDatetime(datetime):
     @classmethod
     def now(cls, tz: Any = None) -> _FrozenDatetime:  # type: ignore[override]  # firma di datetime.now
         return cls.fromtimestamp(_NOW.timestamp(), tz)
+
+
+@pytest.mark.usefixtures("_mocked_http")
+@pytest.mark.parametrize("forecast_url", ["http://openmeteo:8080/v1/forecast", ""])
+async def test_build_report_lists_fallbacks_and_the_spread_left_out(
+    monkeypatch: pytest.MonkeyPatch, forecast_url: str
+) -> None:
+    """I ripieghi dello sweep e i modelli tolti dalla forbice (#859)."""
+    from limen.config.settings import get_settings
+
+    monkeypatch.setenv("OPENMETEO__PROFILE", "")
+    monkeypatch.setenv("OPENMETEO__FORECAST_URL", forecast_url)
+    monkeypatch.setenv("OPENMETEO__SWEEP_FALLBACK_MODELS", "icon_eu,gfs_global")
+    get_settings.cache_clear()
+    try:
+        report = await ws.build_report(_NOW)
+    finally:
+        get_settings.cache_clear()
+    by_id = {m.id: m for m in report.models}
+    assert report.fallback_models == ["icon_eu", "gfs_global"]
+    assert by_id["icon_eu"].roles == ["fallback"] and by_id["icon_eu"].status == "stalled"
+    assert by_id["gfs_global"].domain == "ncep_gfs025"
+    # La forbice toglie le corse ferme solo con la previsione sull'istanza:
+    # l'API pubblica serve ancora ICON-EU.
+    assert report.spread_excluded == (["dwd_icon_eu"] if forecast_url else [])

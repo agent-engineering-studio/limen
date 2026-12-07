@@ -222,6 +222,12 @@ La misura delle 0,49 s «completa» della tabella sopra precede la fine dei dati
 
 ### Ridondanza per lo sweep: proposta misurata, non implementata
 
+> **Aggiornamento dell'8/12 (#859):** il meccanismo c'è, spento di default:
+> `OPENMETEO__SWEEP_FALLBACK_MODELS` (un modello per tick, non per nodo; il
+> modello usato in `ctx.notes["meteo"]`; catena esaurita ⇒ «non misurato»).
+> Restano valide le riserve qui sotto: serve un modello sincronizzato e
+> corrente, e un backtest prima di accenderlo.
+
 Domanda: se la serie di `OPENMETEO__MODELS` è vuota per un nodo, il client può
 ripiegare su un secondo modello sincronizzato?
 

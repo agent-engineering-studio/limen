@@ -33,13 +33,18 @@ def _snapshot_key(
     aoi_id: str,
     window_start: datetime,
     window_end: datetime,
+    model: str | None = None,
 ) -> str:
     # `v2` = the sample shape that carries fire weather (#61). Without a
     # version in the key, an entry written before those columns existed would
     # be replayed as a snapshot with no temperature/humidity/wind and the FWI
     # step would degrade for a whole TTL with nothing saying why. `v3` (#857):
     # an hour the source returned as null stays null instead of 0.0 mm.
-    return f"meteo:v3:{aoi_id}:{window_start.isoformat()}:{window_end.isoformat()}"
+    key = f"meteo:v3:{aoi_id}:{window_start.isoformat()}:{window_end.isoformat()}"
+    # Un ripiego della ridondanza (#859) nomina il suo modello: senza, la
+    # serie ferma del modello primario in cache tornerebbe al posto sua. Il
+    # modello configurato tiene la chiave di prima.
+    return key if model is None else f"{key}:{model}"
 
 
 def _api_key(*, aoi_id: str, as_of: date, days: int) -> str:
@@ -72,8 +77,11 @@ class CachedOpenMeteoClient:
         bbox: tuple[float, float, float, float],
         window_start: datetime,
         window_end: datetime,
+        model: str | None = None,
     ) -> MeteoSnapshot | None:
-        key = _snapshot_key(aoi_id=aoi_id, window_start=window_start, window_end=window_end)
+        key = _snapshot_key(
+            aoi_id=aoi_id, window_start=window_start, window_end=window_end, model=model
+        )
 
         cached = await self._cache.get_json(key)
         if cached is not None:
@@ -86,6 +94,7 @@ class CachedOpenMeteoClient:
             bbox=bbox,
             window_start=window_start,
             window_end=window_end,
+            model=model,
         )
         if snapshot is not None:
             await self._cache.set_json(
@@ -102,6 +111,7 @@ class CachedOpenMeteoClient:
         window_start: datetime,
         window_end: datetime,
         use_archive: bool = True,
+        model: str | None = None,
     ) -> list[list[WeatherSample]]:
         """Uncached passthrough — per-node series change every cycle and the
         upstream already batches ~100 nodes per HTTP call."""
@@ -110,6 +120,7 @@ class CachedOpenMeteoClient:
             window_start=window_start,
             window_end=window_end,
             use_archive=use_archive,
+            model=model,
         )
 
     async def get_fire_weather_grid(

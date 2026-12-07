@@ -188,12 +188,16 @@ class OpenMeteoHttpClient:
         window_start: datetime,
         window_end: datetime,
         use_archive: bool = False,
+        model: str | None = None,
     ) -> MeteoSnapshot | None:
         """Fetch hourly weather + soil-moisture for ``[window_start, window_end]``.
 
         ``use_archive=True`` routes the request to the ERA5 archive API instead
         of the forecast API — required for historical windows (e.g. the
         backtest replay), which the forecast endpoint rejects with HTTP 400.
+
+        ``model`` sostituisce il modello configurato: lo passa la ridondanza
+        dello sweep quando ripiega (#859).
 
         Returns ``None`` on terminal HTTP failure (graceful degradation).
         """
@@ -206,7 +210,7 @@ class OpenMeteoHttpClient:
             "end_date": window_end.date().isoformat(),
             "timezone": "UTC",
         }
-        if (chosen := weather_model()) is not None:
+        if (chosen := model or weather_model()) is not None:
             params["models"] = chosen
         url = archive_url() if use_archive else forecast_url()
         source = "open-meteo:archive" if use_archive else "open-meteo:forecast"
