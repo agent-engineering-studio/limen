@@ -146,7 +146,7 @@ async def run_migrations(only: Iterable[str] | None = None) -> list[str]:
 # lo romperebbe, e l'unico segno sarebbe un servizio che non entra.
 _PASSWORD_ESADECIMALE = re.compile(r"[0-9a-f]{32,}")
 
-RuoloConPassword = Literal["limen_tiles", "limen_ingestore"]
+RuoloConPassword = Literal["limen_tiles", "limen_ingestore", "limen_lab"]
 
 
 async def imposta_password(
@@ -222,5 +222,11 @@ async def imposta_password_dei_ruoli(settings: Settings) -> None:
         "limen_ingestore",
         settings.iot.cittadini.db_password,
         variabile="IOT__CITTADINI__DB_PASSWORD",
+        obbligatoria=False,
+    )
+    await imposta_password(
+        "limen_lab",
+        settings.db.lab_password,
+        variabile="DB__LAB_PASSWORD",
         obbligatoria=False,
     )
