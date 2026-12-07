@@ -49,3 +49,23 @@ async def test_il_laboratorio_legge_le_misure_ma_non_i_dati_dei_cittadini(
             assert await legge(f"public.{t}"), t
         for t in ("sensori_registranti", "sensori_richieste", "sensori_ttn"):
             assert not await legge(f"public.{t}"), t
+
+
+_COLONNE_SENSIBILI = """
+SELECT c.table_schema || '.' || c.table_name || '.' || c.column_name AS colonna
+FROM information_schema.columns c
+WHERE c.table_schema IN ('public', 'sorgenti')
+  AND c.column_name ~* $1
+  AND has_table_privilege(
+      'limen_lab', quote_ident(c.table_schema) || '.' || quote_ident(c.table_name), 'SELECT'
+  )
+"""
+#: Nomi di colonna che hanno l'aria di un dato personale o di una chiave.
+_SENSIBILE = "(email|chat_id|password|secret|segreto|api_key|app_key|access_token|telefono)"
+
+
+async def test_il_laboratorio_non_legge_colonne_personali_o_chiavi(pg_pool: object) -> None:
+    """Una tabella nuova con un'email o una chiave non deve finire leggibile dal laboratorio."""
+    async with acquire() as conn:
+        colonne = [r["colonna"] for r in await conn.fetch(_COLONNE_SENSIBILI, _SENSIBILE)]
+    assert colonne == []

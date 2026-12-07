@@ -7,10 +7,13 @@
 -- cache vanno su disco, il tag `promoted` di MLflow è vietato. Scrive solo il
 -- runner, nelle tre tabelle della coda.
 --
--- `limen_lab` legge ogni tabella di `public` e di `sorgenti`, anche quelle che
--- una migrazione aggiungerà (privilegi di default): una misura nuova non deve
--- aspettare una concessione. Restano fuori i dati personali dei sensori dei
--- cittadini e le chiavi delle loro applicazioni TTN. Scrive `esperimenti`,
+-- `limen_lab` legge ogni tabella che c'è oggi in `public` e in `sorgenti`,
+-- tranne i dati personali dei sensori dei cittadini e le chiavi delle loro
+-- applicazioni TTN. Una tabella nuova non gli è concessa finché una
+-- migrazione non lo dice: chiuso per difetto, come `limen_tiles` (078), perché
+-- una tabella personale futura non diventi leggibile per una dimenticanza.
+-- `tests/integration/test_lab_role.py` fallisce se il ruolo legge una colonna
+-- che ha l'aria di un dato personale o di una chiave. Scrive `esperimenti`,
 -- `esperimenti_tentativi` e `lab_exposures`; `lab_holdouts` la legge e basta,
 -- quindi il laboratorio non può allargarsi il budget né chiudere un periodo.
 --
@@ -28,14 +31,12 @@ END $$;
 
 GRANT USAGE ON SCHEMA public TO limen_lab;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO limen_lab;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO limen_lab;
 
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'sorgenti') THEN
         GRANT USAGE ON SCHEMA sorgenti TO limen_lab;
         GRANT SELECT ON ALL TABLES IN SCHEMA sorgenti TO limen_lab;
-        ALTER DEFAULT PRIVILEGES IN SCHEMA sorgenti GRANT SELECT ON TABLES TO limen_lab;
     END IF;
 END $$;
 
