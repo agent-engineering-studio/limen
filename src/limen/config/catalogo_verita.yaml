@@ -96,6 +96,16 @@ fonti:
     licenza: IODL 2.0 (Basilicata), CC BY 4.0 (Sardegna, Emilia-Romagna)
     raccolta: rilievo dell'ente
     indipendente_da_limen: true
+  effis:
+    pericolo: wildfire
+    descrizione: perimetri delle aree bruciate EFFIS (strato nrt.ba.poly), dal 2020
+    licenza: Copernicus EMS, accesso libero (Reg. UE 1159/2013)
+    raccolta: satellite, incendi da circa 30 ha in su
+    indipendente_da_limen: true
+    # La tabella `fuel` di wildfire.yaml (wildfire-v1.1.0, #295) è stimata sui
+    # perimetri EFFIS 2021-2023, dentro il periodo di prova: su quegli anni il
+    # V1 incendi non è misurato fuori campione con questa fonte.
+    usata_per_tarare: "fuel di wildfire.yaml, perimetri 2021-2023 (#295)"
   cronaca:
     pericolo: null
     descrizione: alluvioni e incendi della cronaca verificati da Limen (verifiche_eventi)

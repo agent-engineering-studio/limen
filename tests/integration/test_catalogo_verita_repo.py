@@ -65,6 +65,14 @@ async def _seed() -> None:
             " ('cv-i1','catasto_sardegna','2024-08-01',3,"
             "  ST_Multi(ST_MakeEnvelope(15.05,37.05,15.06,37.06,4326)))"
         )
+        # Lo stesso incendio nei due strati EFFIS: conta solo nrt.ba.poly.
+        await conn.execute(
+            "INSERT INTO fire_perimeters (id, layer, fire_date, area_ha, geom) VALUES"
+            " ('cv-e1','nrt.ba.poly','2024-08-02',40,"
+            "  ST_Multi(ST_MakeEnvelope(15.25,37.05,15.27,37.07,4326))),"
+            " ('cv-e1','ms:modis.ba.poly','2024-08-03',35,"
+            "  ST_Multi(ST_MakeEnvelope(15.25,37.05,15.27,37.07,4326)))"
+        )
         await conn.execute(
             "INSERT INTO verifiche_eventi (slug, hazard_type, esito, evento_at, precisione_ora,"
             " luogo, comuni, misura) VALUES"
@@ -88,9 +96,12 @@ async def test_ogni_fonte_diventa_una_riga_per_comune(reset_db: None, pg_pool: o
         ("flood", "ems", "998002"),
         ("landslide", "franeitalia", "998001"),
         ("wildfire", "catasti", "998001"),
+        ("wildfire", "effis", "998002"),
     ]
     # Le frane della cronaca si leggono da landslide_events, non due volte.
     assert not [s for s in mie if s.hazard is HazardType.LANDSLIDE and s.fonte == "cronaca"]
     incendio = next(s for s in mie if s.fonte == "catasti")
     assert incendio.quando == datetime(2024, 8, 1, 12, tzinfo=UTC)
+    effis = next(s for s in mie if s.fonte == "effis")
+    assert effis.quando == datetime(2024, 8, 2, 12, tzinfo=UTC)
     assert lettura.fuori_dai_comuni.get("landslide:franeitalia", 0) >= 1

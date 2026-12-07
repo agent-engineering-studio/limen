@@ -43,6 +43,9 @@ class Fonte(_Rigido):
     licenza: str
     raccolta: str
     indipendente_da_limen: bool
+    #: Che cosa del motore è stato stimato su questa fonte: su quegli anni la
+    #: misura non è fuori campione. Vuoto = nessuna taratura.
+    usata_per_tarare: str | None = None
 
 
 class Configurazione(_Rigido):
