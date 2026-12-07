@@ -54,6 +54,17 @@ async def test_la_proposta_e_idempotente_per_esperimento(reset_db: None, pg_pool
     assert [a["action"] for a in await reg.audit()] == ["propose"]
 
 
+async def test_la_proposta_senza_esperimento_e_idempotente(reset_db: None, pg_pool: object) -> None:
+    a = await reg.propose(
+        "flood", "alert_rule", RULE, source_experiment_id=None, gate=None, actor="operatore"
+    )
+    b = await reg.propose(
+        "flood", "alert_rule", RULE, source_experiment_id=None, gate=None, actor="operatore"
+    )
+    assert a.id == b.id
+    assert len(await reg.versions()) == 1
+
+
 async def test_attivazione_compare_and_swap_e_rollback(reset_db: None, pg_pool: object) -> None:
     v1 = await _proposta("a")
     await reg.activate(v1, expected_active_id=None, actor="lab")
