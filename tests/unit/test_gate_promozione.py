@@ -13,6 +13,7 @@ import pytest
 
 from limen.cli import backtest as bt
 from limen.config.settings import Settings
+from limen.core.benchmark import leggi_serie_csv_gz
 from limen.core.models.risk import (
     CellFeatureBundle,
     RainfallSample,
@@ -187,3 +188,39 @@ def test_il_report_dice_perche_un_comune_e_mancato(
     # Le celle-ora e i comuni hanno soglie diverse, e il report lo dice
     # (audit #345, A4: «0 celle-ora» accanto al 95 % di comuni-giorno).
     assert "celle in allerta da Moderate in su" in testo
+
+
+def test_la_serie_del_benchmark_non_conta_il_non_misurato_come_calmo(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """#894: un comune senza pioggia d'archivio ha il punteggio del solo
+    terreno, che nella serie si leggerebbe come un giorno calmo: vi esce vuoto."""
+    monkeypatch.setattr(bt, "REPORTS_DIR", tmp_path)
+    monkeypatch.setenv("LIMEN_BACKTEST_SERIE", "V1")
+    celle = [
+        (StaticFactors(cell_id="c0"), 16.0, 40.0),
+        (StaticFactors(cell_id="c1"), 18.0, 40.0),
+    ]
+    ore = range(73)
+    asciutta = [
+        RainfallSample(timestamp=INIZIO + timedelta(hours=h), precipitation_mm=0.0) for h in ore
+    ]
+    ignota = [
+        RainfallSample(timestamp=INIZIO + timedelta(hours=h), precipitation_mm=None) for h in ore
+    ]
+    bt._evaluate(
+        aoi_id="it-prova",
+        cells=celle,
+        nodes=[(16.0, 40.0), (18.0, 40.0)],
+        node_rainfall=bt.compatta([ignota, asciutta]),
+        truth={},
+        start=INIZIO,
+        end=FINE,
+        alert_level=RiskLevel.Moderate,
+        lead_max_hours=48.0,
+        cella_comune={"c0": ("071000",), "c1": ("071001",)},
+    )
+    (file,) = tmp_path.glob("serie_landslide_*_V1.csv.gz")
+    serie = leggi_serie_csv_gz(file.read_bytes())[("landslide", "V1")]
+    assert serie["071000"] and all(v is None for v in serie["071000"].values())
+    assert serie["071001"] and all(v is not None for v in serie["071001"].values())

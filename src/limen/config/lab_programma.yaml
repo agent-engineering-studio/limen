@@ -201,6 +201,83 @@ issue:
           LIMEN_BENCHMARK_SERIE: "/var/lib/limen/reports/lab/**/serie_landslide_*_V1-era5.csv.gz"
           LIMEN_BENCHMARK_CHAMPION: V1-era5
 
+  - numero: 894
+    titolo: "Le serie del benchmark contano «non misurato» come calmo"
+    pericolo: landslide
+    corse:
+      # In background, dopo il benchmark della #826: le stesse corse con le
+      # serie che segnano i comuni-giorno non misurati (vuoti, fuori dal
+      # carico). Etichetta nuova: il glob della #826 (`_V1-era5.csv.gz`) non le
+      # prende, e i due benchmark si confrontano.
+      - nome: "#894 Frane · Liguria 2019 (calibrazione) · V1 ERA5 · solo misurati"
+        comando: backtest
+        pericolo: landslide
+        priorita: -1
+        parametri:
+          LIMEN_BACKTEST_AOI: it-liguria
+          LIMEN_BACKTEST_START: "2019-01-01T00:00Z"
+          LIMEN_BACKTEST_END: "2019-12-24T23:00Z"
+          LIMEN_BACKTEST_RAIN_MODEL: era5
+          LIMEN_BACKTEST_SERIE: V1-era5-misurato
+      - nome: "#894 Frane · Liguria 2024 (prova) · V1 ERA5 · solo misurati"
+        comando: backtest
+        pericolo: landslide
+        priorita: -1
+        parametri:
+          LIMEN_BACKTEST_AOI: it-liguria
+          LIMEN_BACKTEST_START: "2024-01-01T00:00Z"
+          LIMEN_BACKTEST_END: "2024-12-31T23:00Z"
+          LIMEN_BACKTEST_RAIN_MODEL: era5
+          LIMEN_BACKTEST_SERIE: V1-era5-misurato
+      - nome: "#894 Frane · Lombardia 2019 (calibrazione) · V1 ERA5 · solo misurati"
+        comando: backtest
+        pericolo: landslide
+        priorita: -1
+        parametri:
+          LIMEN_BACKTEST_AOI: it-lombardia
+          LIMEN_BACKTEST_START: "2019-01-01T00:00Z"
+          LIMEN_BACKTEST_END: "2019-12-24T23:00Z"
+          LIMEN_BACKTEST_RAIN_MODEL: era5
+          LIMEN_BACKTEST_SERIE: V1-era5-misurato
+      - nome: "#894 Frane · Lombardia 2024 (prova) · V1 ERA5 · solo misurati"
+        comando: backtest
+        pericolo: landslide
+        priorita: -1
+        parametri:
+          LIMEN_BACKTEST_AOI: it-lombardia
+          LIMEN_BACKTEST_START: "2024-01-01T00:00Z"
+          LIMEN_BACKTEST_END: "2024-12-31T23:00Z"
+          LIMEN_BACKTEST_RAIN_MODEL: era5
+          LIMEN_BACKTEST_SERIE: V1-era5-misurato
+      - nome: "#894 Frane · Piemonte 2019 (calibrazione) · V1 ERA5 · solo misurati"
+        comando: backtest
+        pericolo: landslide
+        priorita: -1
+        parametri:
+          LIMEN_BACKTEST_AOI: it-piemonte
+          LIMEN_BACKTEST_START: "2019-01-01T00:00Z"
+          LIMEN_BACKTEST_END: "2019-12-24T23:00Z"
+          LIMEN_BACKTEST_RAIN_MODEL: era5
+          LIMEN_BACKTEST_SERIE: V1-era5-misurato
+      - nome: "#894 Frane · Piemonte 2024 (prova) · V1 ERA5 · solo misurati"
+        comando: backtest
+        pericolo: landslide
+        priorita: -1
+        parametri:
+          LIMEN_BACKTEST_AOI: it-piemonte
+          LIMEN_BACKTEST_START: "2024-01-01T00:00Z"
+          LIMEN_BACKTEST_END: "2024-12-31T23:00Z"
+          LIMEN_BACKTEST_RAIN_MODEL: era5
+          LIMEN_BACKTEST_SERIE: V1-era5-misurato
+      - nome: "#894 Benchmark frane · 2019 contro 2024 · ERA5 · solo misurati"
+        comando: benchmark
+        pericolo: landslide
+        priorita: -2
+        parametri:
+          LIMEN_BENCHMARK_PERICOLO: landslide
+          LIMEN_BENCHMARK_SERIE: "/var/lib/limen/reports/lab/**/serie_landslide_*_V1-era5-misurato.csv.gz"
+          LIMEN_BENCHMARK_CHAMPION: V1-era5-misurato
+
   - numero: 828
     titolo: "Adaptive Risk Engine — modelli regionali e affidabilità dei dati"
     bloccata: >-

@@ -792,6 +792,13 @@ def _evaluate(
     diagnosi = {
         c: DiagnosiComune(array("d", zeri), array("d", zeri), array("d", zeri)) for c in orario
     }
+    # Le serie del benchmark contano solo le celle misurate: una cella senza
+    # pioggia ha il punteggio del solo terreno, che vi si leggerebbe come un
+    # giorno calmo (#894). NaN = nessuna cella del comune misurata a quell'ora.
+    # `orario` resta com'era: ne leggono i conti per comune del backtest.
+    etichetta = os.getenv("LIMEN_BACKTEST_SERIE", "").strip()
+    ignoti = array("d", [math.nan]) * len(hours)
+    misurato: dict[str, array[float]] = {c: array("d", ignoti) for c in orario} if etichetta else {}
     for i, cc in enumerate(comune_di):
         if cells[i][0].pioggia_riferimento_mm is not None:
             for c in cc:
@@ -846,6 +853,10 @@ def _evaluate(
                     if scored.score >= serie[h]:
                         d.s[h], d.m[h] = bd.s, bd.m
                 serie[h] = max(serie[h], scored.score)
+                if misurato and scored.breakdown.measured():
+                    m = misurato[comune]
+                    if not m[h] >= scored.score:
+                        m[h] = scored.score
             if sf.cell_id in punteggi_verita:
                 punteggi_verita[sf.cell_id].append((t, scored.score))
             if carico is None and _level_at_least(scored.level, alert_level):
@@ -854,9 +865,8 @@ def _evaluate(
                 if sf.cell_id in alert_times:
                     alert_times[sf.cell_id].append(t)
 
-    etichetta = os.getenv("LIMEN_BACKTEST_SERIE", "").strip()
-    if orario and etichetta:
-        scrivi_serie(aoi_id, start, end, etichetta if motore == "V1" else motore, orario, hours)
+    if misurato:
+        scrivi_serie(aoi_id, start, end, etichetta if motore == "V1" else motore, misurato, hours)
 
     soglia_carico: float | None = None
     if carico is not None:
