@@ -1,0 +1,216 @@
+// La navigazione della testata in tre modalità (#840): Monitoraggio,
+// Analisi, Ricerca. Sul desktop ogni modalità è un menu; sotto i 900 px un
+// solo bottone apre un cassetto con tutte e tre. I due rami stanno sempre
+// nel DOM e il CSS mostra quello giusto: un `matchMedia` renderebbe la
+// testata diversa nei test e al primo disegno.
+
+import { useCallback, useRef, useState } from "react";
+import type { JSX } from "react";
+import { Popover, UnstyledButton } from "@mantine/core";
+
+import { testi, useTesti } from "../lib/i18n";
+import {
+  NAV_GROUPS,
+  itemOfPage,
+  modeOfPage,
+  type NavGroup,
+  type NavItemId,
+  type NavMode,
+  type Page,
+} from "../lib/navigation";
+
+const T = testi(
+  {
+    navigazione: "Navigazione",
+    apriMenu: "Apri il menu",
+    chiudiMenu: "Chiudi il menu",
+    menu: "Menu",
+    home: "Home",
+    modo: {
+      monitoring: "Monitoraggio",
+      analysis: "Analisi",
+      research: "Ricerca",
+    } satisfies Record<NavMode, string>,
+    voce: {
+      map: "Mappa",
+      regions: "Regioni da monitorare",
+      checks: "Verifiche",
+      laboratory: "Laboratorio",
+      guide: "Come funziona",
+      integrations: "Integrazioni",
+      sensors: "Sensori",
+      sources: "Fonti",
+    } satisfies Record<NavItemId, string>,
+  },
+  {
+    navigazione: "Navigation",
+    apriMenu: "Open the menu",
+    chiudiMenu: "Close the menu",
+    menu: "Menu",
+    home: "Home",
+    modo: { monitoring: "Monitoring", analysis: "Analysis", research: "Research" },
+    voce: {
+      map: "Map",
+      regions: "Regions to watch",
+      checks: "Checks",
+      laboratory: "Laboratory",
+      guide: "How it works",
+      integrations: "Integrations",
+      sensors: "Sensors",
+      sources: "Sources",
+    },
+  },
+);
+
+/** Una modalità come disclosure e non come `role="menu"`: sono link di
+ *  navigazione, e un menu applicativo cambierebbe i tasti con cui si
+ *  percorrono. Il Popover è già nel bundle per i livelli della mappa. */
+function ModoNav({
+  gruppo,
+  attivo,
+  voceAttiva,
+}: {
+  gruppo: NavGroup;
+  attivo: boolean;
+  voceAttiva: NavItemId | null;
+}): JSX.Element {
+  const t = useTesti(T);
+  const [aperto, setAperto] = useState(false);
+  const idElenco = `nav-elenco-${gruppo.mode}`;
+  return (
+    <Popover
+      opened={aperto}
+      onChange={setAperto}
+      position="bottom-start"
+      offset={6}
+      shadow="md"
+      withRoles={false}
+      returnFocus
+    >
+      <Popover.Target>
+        <UnstyledButton
+          className={`nav-modo ${attivo ? "on" : ""}`}
+          aria-expanded={aperto}
+          aria-controls={idElenco}
+          onClick={() => setAperto((a) => !a)}
+          onKeyDown={(e) => {
+            // Mantine ascolta Esc solo dentro l'elenco: dal bottone non chiudeva.
+            if (e.key === "Escape") setAperto(false);
+          }}
+        >
+          <span>{t.modo[gruppo.mode]}</span>
+          {attivo && voceAttiva ? (
+            // La voce aperta accanto alla modalità: senza, «Ricerca»
+            // evidenziata non dice se si è sulla guida o sulle fonti.
+            <span className="nav-modo-voce">· {t.voce[voceAttiva]}</span>
+          ) : null}
+          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
+            <path d="M2 3.5l3 3 3-3" stroke="currentColor" strokeWidth="1.5" fill="none" />
+          </svg>
+        </UnstyledButton>
+      </Popover.Target>
+      <Popover.Dropdown className="nav-modo-menu">
+        <ul id={idElenco}>
+          {gruppo.items.map((i) => (
+            <li key={i.id}>
+              <a
+                href={i.href}
+                aria-current={i.id === voceAttiva ? "page" : undefined}
+                className={i.id === voceAttiva ? "on" : ""}
+                onClick={() => setAperto(false)}
+              >
+                {t.voce[i.id]}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
+export function AppNav({ page }: { page: Page }): JSX.Element {
+  const t = useTesti(T);
+  const [aperto, setAperto] = useState(false);
+  const cassetto = useRef<HTMLDialogElement | null>(null);
+  const apri = useCallback(() => {
+    cassetto.current?.showModal();
+    setAperto(true);
+  }, []);
+  const chiudi = useCallback(() => cassetto.current?.close(), []);
+  const modoAttivo = modeOfPage(page);
+  const voceAttiva = itemOfPage(page)?.id ?? null;
+
+  return (
+    <>
+      <nav className="app-nav app-nav-modi" aria-label={t.navigazione}>
+        {NAV_GROUPS.map((g) => (
+          // La chiave porta la pagina: cambiare rotta da un altro link chiude
+          // l'elenco rimasto aperto.
+          <ModoNav key={`${g.mode}-${page}`} gruppo={g} attivo={g.mode === modoAttivo} voceAttiva={voceAttiva} />
+        ))}
+      </nav>
+
+      <button
+        type="button"
+        className="nav-burger"
+        onClick={apri}
+        aria-label={t.apriMenu}
+        aria-haspopup="dialog"
+        aria-expanded={aperto}
+        aria-controls="nav-cassetto"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden>
+          <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="2" />
+        </svg>
+      </button>
+      {/* Un <dialog> nativo e non il Drawer di Mantine: trappola del focus,
+          Esc e ritorno del focus al bottone li dà il browser, senza 70 kB in
+          più nel bundle. */}
+      <dialog
+        id="nav-cassetto"
+        ref={cassetto}
+        className="nav-cassetto"
+        aria-labelledby="nav-cassetto-titolo"
+        onClose={() => setAperto(false)}
+        onClick={(e) => {
+          // Il clic sullo sfondo arriva al <dialog> stesso: chiude.
+          if (e.target === e.currentTarget) chiudi();
+        }}
+      >
+        <div className="nav-cassetto-testa">
+          <h2 id="nav-cassetto-titolo">{t.menu}</h2>
+          <button type="button" className="nav-cassetto-chiudi" onClick={chiudi} aria-label={t.chiudiMenu}>
+            ✕
+          </button>
+        </div>
+        <nav aria-label={t.navigazione}>
+          <a href="#/" className={page === "home" ? "on" : ""} onClick={chiudi}>
+            {t.home}
+          </a>
+          {NAV_GROUPS.map((g) => (
+            <section key={g.mode} aria-labelledby={`nav-modo-${g.mode}`}>
+              <h3 id={`nav-modo-${g.mode}`}>{t.modo[g.mode]}</h3>
+              <ul>
+                {g.items.map((i) => (
+                  <li key={i.id}>
+                    <a
+                      href={i.href}
+                      aria-current={i.id === voceAttiva ? "page" : undefined}
+                      className={i.id === voceAttiva ? "on" : ""}
+                      onClick={chiudi}
+                    >
+                      {t.voce[i.id]}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </nav>
+      </dialog>
+    </>
+  );
+}
+
+export default AppNav;

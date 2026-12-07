@@ -1,0 +1,126 @@
+// Le rotte della SPA e le tre modalità della testata (#840).
+//
+// Le modalità — Monitoraggio, Analisi, Ricerca — sono un modo di raggruppare
+// le rotte che esistono già, non tre applicazioni: ogni voce porta all'hash
+// di sempre, quindi i link condivisi e lo stato della mappa nell'URL restano
+// validi.
+
+import { rottaMappa } from "./map-state";
+
+export type Page =
+  | "home"
+  | "dashboard"
+  | "guida"
+  | "regioni"
+  | "science"
+  | "shadow"
+  | "integrations"
+  | "sensori"
+  | "privacy"
+  | "partecipare"
+  | "fonti"
+  | "installazione"
+  | "laboratorio"
+  | "verifiche";
+
+export function pageFromHash(hash: string = window.location.hash): Page {
+  // La guida ha una sotto-rotta per sezione, quindi il confronto esatto non
+  // basta. La vecchia documentazione in sei pagine è confluita nella guida:
+  // i suoi link condivisi aprono quella.
+  // La query dopo la rotta (`#/dashboard?cella=…`) non cambia la pagina.
+  const rotta = hash.split("?")[0] ?? "";
+  if (rotta.startsWith("#/come-funziona") || rotta.startsWith("#/documentazione")) {
+    return "guida";
+  }
+  if (rotta.startsWith("#/regioni")) return "regioni";
+  if (rotta.startsWith("#/verifiche")) return "verifiche";
+  if (rotta.startsWith("#/laboratorio")) return "laboratorio";
+  if (rotta.startsWith("#/integrazioni")) return "integrations";
+  if (rotta.startsWith("#/sensori")) return "sensori";
+  if (rotta.startsWith("#/fonti")) return "fonti";
+  // Fuori dal menu: la linkano il piè di pagina e i moduli che chiedono dati.
+  if (rotta.startsWith("#/privacy")) return "privacy";
+  if (rotta.startsWith("#/partecipare")) return "partecipare";
+  // Fuori dal menu: ci si arriva dal link che stampa lo script d'installazione.
+  if (rotta.startsWith("#/installazione")) return "installazione";
+  // `#/italia` è un vecchio deep-link: il quadro nazionale vive in dashboard.
+  if (rottaMappa(rotta)) return "dashboard";
+  switch (rotta) {
+    case "#/modello":
+      return "science";
+    case "#/diagnostica-ml":
+      return "shadow";
+    // Un hash sconosciuto — compresi i vecchi #/accedi, #/registrati,
+    // #/verifica e #/admin — va sulla home: la mappa è pubblica e non c'è
+    // più niente dietro cui mettere una porta.
+    default:
+      return "home";
+  }
+}
+
+export type NavMode = "monitoring" | "analysis" | "research";
+
+export type NavItemId =
+  | "map"
+  | "regions"
+  | "checks"
+  | "laboratory"
+  | "guide"
+  | "integrations"
+  | "sensors"
+  | "sources";
+
+export interface NavItem {
+  id: NavItemId;
+  href: string;
+  /** Le pagine per cui la voce è quella attiva. */
+  pages: readonly Page[];
+}
+
+export interface NavGroup {
+  mode: NavMode;
+  items: readonly NavItem[];
+}
+
+export const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    mode: "monitoring",
+    items: [
+      { id: "map", href: "#/dashboard", pages: ["dashboard"] },
+      { id: "regions", href: "#/regioni", pages: ["regioni"] },
+    ],
+  },
+  {
+    mode: "analysis",
+    items: [
+      { id: "checks", href: "#/verifiche", pages: ["verifiche"] },
+      { id: "laboratory", href: "#/laboratorio", pages: ["laboratorio"] },
+    ],
+  },
+  {
+    mode: "research",
+    items: [
+      { id: "guide", href: "#/come-funziona", pages: ["guida", "science", "shadow"] },
+      { id: "integrations", href: "#/integrazioni", pages: ["integrations"] },
+      { id: "sensors", href: "#/sensori", pages: ["sensori"] },
+      { id: "sources", href: "#/fonti", pages: ["fonti"] },
+    ],
+  },
+];
+
+/** La modalità della pagina, o `null` per quelle fuori dal menu (home,
+ *  privacy, installazione…). */
+export function modeOfPage(page: Page): NavMode | null {
+  for (const g of NAV_GROUPS) {
+    if (g.items.some((i) => i.pages.includes(page))) return g.mode;
+  }
+  return null;
+}
+
+export function itemOfPage(page: Page): NavItem | null {
+  for (const g of NAV_GROUPS) {
+    const item = g.items.find((i) => i.pages.includes(page));
+    if (item) return item;
+  }
+  return null;
+}

@@ -101,3 +101,15 @@ if (!("ResizeObserver" in window)) {
 // jsdom non implementa lo scorrimento: le pagine con una sotto-rotta (guida,
 // regioni) portano in vista la sezione chiesta.
 Element.prototype.scrollIntoView = function scrollIntoView(): void {};
+
+// jsdom non implementa `<dialog>.showModal()`: il cassetto della navigazione
+// sul telefono (#840) lo usa. Bastano l'attributo `open` e l'evento `close`.
+if (typeof HTMLDialogElement !== "undefined" && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement): void {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement): void {
+    this.removeAttribute("open");
+    this.dispatchEvent(new Event("close"));
+  };
+}
