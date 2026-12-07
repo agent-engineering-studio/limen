@@ -28,6 +28,7 @@ import {
   useEtichetteRischio,
 } from "../lib/risk-colors";
 import ComuneTrend from "./ComuneTrend";
+import ConfrontoCorse from "./ConfrontoCorse";
 import { COLORE_ALLERTA } from "../lib/overlays";
 import { LETTERE } from "./HazardSelector";
 import type {
@@ -1209,7 +1210,7 @@ export function ComuniBoard({
   // previsione, e trova il comune che oggi è sotto soglia e domani no.
   const [ordine, setOrdine] = useState<"now" | "forecast">("now");
   const schedule = useForecastSchedule();
-  const { available, view } = useHazard();
+  const { available, view, selected } = useHazard();
   // «Tutti i pericoli» ordina sull'attenzione complessiva; un pericolo scelto
   // ordina su quello, e la testata di ogni riga mostra il suo numero. Con
   // meno di due pericoli il selettore non c'è, e non c'è niente da filtrare.
@@ -1400,6 +1401,10 @@ export function ComuniBoard({
                           predisposizione={c.esposizione_ispra?.predisposizione}
                         />
                         <ComuneTrend istatCode={c.istat_code} hazard={pericolo} />
+                        <ConfrontoCorse
+                          istatCode={c.istat_code}
+                          hazard={pericolo ?? selected}
+                        />
                         <DettaglioCelle istatCode={c.istat_code} onCella={onCella} />
                       </Stack>
                     ) : null}

@@ -25,6 +25,16 @@ const T = testi(
     nonCalcolata: "non calcolata",
     passato: (q: string) => `${q} · passato`,
     ora: "Ora",
+    corsa: (q: string) => `Corsa ${q}`,
+    nessunaCorsa: "Nessuna corsa previsionale",
+    corse: "Corse previsionali per pericolo",
+    conCorsa: (nome: string, q: string) => `${nome}: corsa ${q}`,
+    corsaVuota: (nome: string, q: string) =>
+      `${nome}: corsa ${q}, nessuna cella da Moderato in su`,
+    corsaFallita: (nome: string, q: string, mostrata: string | null) =>
+      `${nome}: corsa ${q} fallita${mostrata ? `, mostrata quella ${mostrata}` : ""}`,
+    senzaCorsaBreve: (nome: string) => `${nome}: corsa mancante`,
+    valida: (q: string, h: number) => `valida per ${q}, ${h} h dopo la corsa`,
   },
   {
     gruppo: "Time shown on the map",
@@ -35,8 +45,29 @@ const T = testi(
     nonCalcolata: "not computed",
     passato: (q: string) => `${q} · past`,
     ora: "Now",
+    corsa: (q: string) => `Run ${q}`,
+    nessunaCorsa: "No forecast run",
+    corse: "Forecast runs by hazard",
+    conCorsa: (nome: string, q: string) => `${nome}: run ${q}`,
+    corsaVuota: (nome: string, q: string) => `${nome}: run ${q}, no cell at Moderate or above`,
+    corsaFallita: (nome: string, q: string, mostrata: string | null) =>
+      `${nome}: run ${q} failed${mostrata ? `, showing ${mostrata}` : ""}`,
+    senzaCorsaBreve: (nome: string) => `${nome}: run missing`,
+    valida: (q: string, h: number) => `valid for ${q}, ${h} h after the run`,
   },
 );
+
+/** «sab 8 dic 08:20 CET»: il momento con il fuso, per chi lo legge a voce. */
+function quandoPieno(ms: number, loc: string): string {
+  return new Date(ms).toLocaleString(loc, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+}
 
 /** La timeline sulla mappa (#155, fase 3): adesso e le tre scadenze della
  *  previsione per cella, con un pulsante che le fa scorrere.
@@ -102,8 +133,36 @@ export function Timeline({
     }
   };
 
+  // Ogni pericolo con l'esito della sua ultima corsa, dal registro dello
+  // scheduler: riuscita con celle, riuscita senza nessuna cella da Moderato
+  // in su (la frana v1.1 dal 5/12: una mappa vuota che è un risultato), o
+  // mancante/fallita. Dedurlo dalle righe diceva «nessuna corsa» di una
+  // corsa riuscita.
+  const registro = schedule?.cells.runs_by_hazard ?? {};
+  const perPericolo = (multi ? available.map((h) => h.hazard) : [selected]).map((h) => {
+    const n = nomePericolo(h);
+    const ultimaOk = corse[h];
+    const esito = registro[h];
+    const q = (iso: string): string => quando(new Date(iso).getTime(), loc);
+    if (esito?.state === "failed") {
+      return t.corsaFallita(n, q(esito.started_at), ultimaOk ? q(ultimaOk) : null);
+    }
+    if (esito?.state === "empty") return t.corsaVuota(n, q(esito.started_at));
+    return ultimaOk ? t.conCorsa(n, q(ultimaOk)) : t.senzaCorsaBreve(n);
+  });
+
   return (
     <div className="timeline" role="group" aria-label={t.gruppo}>
+      <div className="timeline-corsa">
+        <span className="timeline-corsa-ora">
+          {ultima > 0 ? t.corsa(quandoPieno(ultima, loc)) : t.nessunaCorsa}
+        </span>
+        <ul className="timeline-pericoli" aria-label={t.corse}>
+          {perPericolo.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+        </ul>
+      </div>
       <UnstyledButton
         className="timeline-play"
         onClick={avvia}
@@ -139,6 +198,11 @@ export function Timeline({
             key={h}
             className={`timeline-tappa ${orizzonte === h ? "on" : ""} ${passato ? "is-passato" : ""}`}
             aria-pressed={orizzonte === h}
+            title={
+              h > 0 && previsto && bersaglio !== null
+                ? t.valida(quandoPieno(bersaglio, loc), h)
+                : undefined
+            }
             disabled={h > 0 && !previsto}
             onClick={() => {
               scorre.stop();

@@ -4484,12 +4484,33 @@ html[lang="en"] .app-nav a {
   color: var(--muted);
   white-space: nowrap;
 }
+.timeline-corsa {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-width: 180px;
+  padding: 0 6px;
+  font-size: 10px;
+  color: var(--muted);
+}
+.timeline-corsa-ora {
+  color: var(--text);
+  font-weight: 600;
+}
+.timeline-pericoli {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .timeline-tappa.is-passato .timeline-sotto {
   color: var(--amber-deep);
 }
 @media (max-width: 1280px) {
   .timeline-tappa {
     min-width: 60px;
+  }
+  .timeline-pericoli {
+    display: none;
   }
   .timeline-sotto {
     display: none;
@@ -6534,5 +6555,39 @@ html[lang="en"] .app-nav a {
 }
 .salute-http {
   font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* Confronto fra corse previsionali (#843): una tabella, non un grafico —
+   ogni cella dice a parole classe, punteggio o perché manca. */
+.confronto-corse {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.confronto-stato {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.confronto-tabella {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.confronto-tabella caption {
+  text-align: left;
+  color: var(--muted);
+  padding-bottom: 4px;
+}
+.confronto-tabella th,
+.confronto-tabella td {
+  text-align: left;
+  vertical-align: top;
+  padding: 3px 4px;
+  border-top: 1px solid var(--panel-border);
+}
+.confronto-tabella th[scope="col"] {
+  color: var(--muted);
   font-weight: 600;
 }

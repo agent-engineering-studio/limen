@@ -141,6 +141,44 @@ export interface ComuneHistory {
   forecast: Record<string, SeriePunto[]>;
 }
 
+/** Una scadenza di una corsa archiviata (#843). `stored` falso: nessuna cella
+ *  da Moderato in su — sotto Moderato **o** non archiviata, mai «Basso». */
+export interface ForecastRunStep {
+  horizon_h: number;
+  /** Fascia della corsa + anticipo: lo stesso istante per tutta la corsa. */
+  valid_at: string;
+  stored: boolean;
+  /** Falso solo se le righe c'erano ma erano tutte non misurate. */
+  measured: boolean;
+  score: number | null;
+  level: RiskLevel | null;
+}
+
+export interface ForecastRun {
+  /** L'ora programmata della corsa (UTC). */
+  slot: string;
+  /** La partenza registrata dallo scheduler (o, senza registro, la prima
+   *  riga scritta). `null` per una corsa mancante. */
+  issued_at: string | null;
+  /** Dal registro dello scheduler (`job_runs`), non dalle righe:
+   *  `rows` riuscita con celle da Moderato in su in Italia, `empty` riuscita
+   *  senza (sotto Moderato ovunque), `failed` fallita, `missing` nessuna
+   *  traccia. Solo `rows` ed `empty` hanno scadenze. */
+  state: ForecastRunState;
+  steps: ForecastRunStep[];
+}
+
+export type ForecastRunState = "rows" | "empty" | "failed" | "missing";
+
+/** Mirror di `forecast_runs_repo.forecast_runs`. */
+export interface ForecastRunsResponse {
+  hazard: HazardType;
+  stored_from: RiskLevel;
+  horizons: number[];
+  /** Dalla più recente. */
+  runs: ForecastRun[];
+}
+
 export interface ComuneDetailResponse {
   comune: ComuneRisk;
   cells: ComuneCell[];
@@ -607,6 +645,19 @@ export interface ForecastSchedule {
   cells: {
     next_run_at: string | null;
     last_run_by_hazard: Record<string, string>;
+    /** L'ultima corsa conclusa per pericolo, dal registro dello scheduler
+     *  (#843). Un pericolo assente non ha corse negli ultimi tre giorni.
+     *  Facoltativo: un backend più vecchio non lo manda. */
+    runs_by_hazard?: Record<
+      string,
+      {
+        state: "rows" | "empty" | "failed";
+        started_at: string;
+        finished_at: string | null;
+        cells: number | null;
+        last_ok_at: string | null;
+      }
+    >;
   };
   interval_hours: number;
   horizon_hours: number;

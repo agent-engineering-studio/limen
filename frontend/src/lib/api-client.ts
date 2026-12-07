@@ -10,6 +10,7 @@ import type {
   SaluteStato,
   SourcesHealthResponse,
   ForecastSchedule,
+  ForecastRunsResponse,
   LegendResponse,
   NationalReportResponse,
   AlertsResponse,
@@ -420,6 +421,19 @@ export class ApiClient {
   ): Promise<ComuneHistory> {
     return this.request<ComuneHistory>(
       `/api/comune/${encodeURIComponent(istatCode)}/history?hours=${hours}`,
+      {},
+      signal,
+    );
+  }
+
+  /** Le ultime corse previsionali archiviate per il comune (#843). */
+  getComuneForecastRuns(
+    istatCode: string,
+    hazard: HazardType,
+    signal?: AbortSignal,
+  ): Promise<ForecastRunsResponse> {
+    return this.request<ForecastRunsResponse>(
+      `/api/comune/${encodeURIComponent(istatCode)}/forecast-runs?hazard=${encodeURIComponent(hazard)}`,
       {},
       signal,
     );
