@@ -92,6 +92,15 @@ class DBSettings(BaseSettings):
             "(`openssl rand -hex 24`), perché finisce dentro un URL."
         ),
     )
+    lab_password: SecretStr | None = Field(
+        default=None,
+        description=(
+            "Password del ruolo `limen_lab` (migrazione 110) con cui si collegano "
+            "i container `lab` e `lab-api` (la compose passa a quel ruolo quando "
+            "è impostata): l'API la imposta all'avvio. Solo esadecimale "
+            "(`openssl rand -hex 24`)."
+        ),
+    )
 
     @model_validator(mode="after")
     def _validate_pool(self) -> DBSettings:

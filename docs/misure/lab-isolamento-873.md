@@ -123,5 +123,12 @@ torna a passare le credenziali al laboratorio. Nessuna migrazione.
   all'applicazione automatica.
 - **Gate.** Il verdetto GO / NO_GO / INDETERMINATE dello sfidante è nella PR
   del benchmark (#903).
-- **Ancora da fare:** il ruolo `limen_lab` del database, con i soli permessi
-  della misura.
+- **Ruolo `limen_lab` (migrazione 110).** Legge le tabelle che ci sono oggi in
+  `public` e in `sorgenti`, tranne i dati dei sensori dei cittadini. Una
+  tabella nuova non gli è concessa finché una migrazione non lo dice, e un
+  test fallisce se il ruolo legge una colonna personale o una chiave.
+  Scrive solo `esperimenti`, `esperimenti_tentativi` e `lab_exposures`.
+  `lab_holdouts` la legge e basta, quindi il laboratorio non può allargarsi il
+  budget. Si attiva con `DB__LAB_PASSWORD` nel `.env`: `nuovo_host.sh` la
+  genera, l'API la imposta sul ruolo all'avvio e la compose collega `lab` e
+  `lab-api` come `limen_lab`. Vuota, restano `limen`.

@@ -104,6 +104,8 @@ services:
       API__HOST: 0.0.0.0
       API__PG_TILESERV_URL: http://pg_tileserv:7800
       DB__TILES_PASSWORD: ${DB__TILES_PASSWORD:-}
+      # La password del ruolo del laboratorio (#873, migrazione 110): la imposta l'API.
+      DB__LAB_PASSWORD: ${DB__LAB_PASSWORD:-}
       # Il token della pagina di installazione (#403): vuoto ⇒ azioni disabilitate.
       INSTALLAZIONE__TOKEN: ${INSTALLAZIONE__TOKEN:-}
       # Le regioni monitorate (#407): `limen seed` semina solo queste.
@@ -505,6 +507,10 @@ services:
       NOTIFICATIONS__EMAIL__PASSWORD: ""
       IOT__CITTADINI__DB_PASSWORD: ""
       DB__TILES_PASSWORD: ""
+      DB__LAB_PASSWORD: ""
+      # Con DB__LAB_PASSWORD nel .env il laboratorio si collega come `limen_lab`
+      # (#873): legge tutto, scrive solo la sua coda. Vuota: `limen`, come prima.
+      DB__CONNECTION_STRING: postgresql://limen${DB__LAB_PASSWORD:+_lab}:${DB__LAB_PASSWORD:-limen}@postgres:5432/limen
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -553,6 +559,10 @@ services:
       NOTIFICATIONS__EMAIL__PASSWORD: ""
       IOT__CITTADINI__DB_PASSWORD: ""
       DB__TILES_PASSWORD: ""
+      DB__LAB_PASSWORD: ""
+      # Con DB__LAB_PASSWORD nel .env il laboratorio si collega come `limen_lab`
+      # (#873): legge tutto, scrive solo la sua coda. Vuota: `limen`, come prima.
+      DB__CONNECTION_STRING: postgresql://limen${DB__LAB_PASSWORD:+_lab}:${DB__LAB_PASSWORD:-limen}@postgres:5432/limen
       MCP_ADMIN_TOKEN: ""
     ports:
       - "${LIMEN_LAB_API_BIND:-127.0.0.1}:8770:8770"
