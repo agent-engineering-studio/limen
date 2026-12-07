@@ -101,6 +101,9 @@ COMANDI: dict[str, Comando] = {
     ),
     "catalogo-verita": Comando(()),
     "benchmark": Comando(("LIMEN_BENCHMARK_",)),
+    # Cerca solo sulla calibrazione e taglia i giorni del periodo sigillato:
+    # non legge la prova, quindi non spende tentativi finali (#872, #873).
+    "tune-alert-rule": Comando(("LIMEN_TUNE_",)),
 }
 
 #: Le variabili che nessun figlio eredita dalla shell del runner: le sole sono
