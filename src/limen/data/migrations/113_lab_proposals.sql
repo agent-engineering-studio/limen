@@ -7,6 +7,10 @@
 -- una corsa: diventa una riga di `esperimenti` solo quando un operatore la
 -- accetta, o con LAB__PLANNER_ENQUEUE=true.
 
+-- La FK prende un lock su `esperimenti`: meglio fallire puliti che restare
+-- in coda dietro una transazione lunga del laboratorio.
+SET LOCAL lock_timeout = '5s';
+
 CREATE TABLE IF NOT EXISTS lab_proposte (
     id              bigserial   PRIMARY KEY,
     hazard_type     hazard_type NOT NULL,
@@ -24,13 +28,18 @@ CREATE TABLE IF NOT EXISTS lab_proposte (
     esperimento_id  bigint      REFERENCES esperimenti (id),
     deciso_da       text,
     deciso_at       timestamptz,
-    creata_at       timestamptz NOT NULL DEFAULT now()
+    creata_at       timestamptz NOT NULL DEFAULT now(),
+    CHECK (jsonb_typeof(parametri) = 'object'),
+    CHECK (jsonb_typeof(ipotesi) = 'object'),
+    CHECK (jsonb_typeof(motivi) = 'array'),
+    CHECK (stato <> 'accettata' OR esperimento_id IS NOT NULL),
+    CHECK ((deciso_da IS NULL) = (deciso_at IS NULL)),
+    CHECK ((stato = 'proposta') = (deciso_at IS NULL))
 );
 
 -- La stessa misura proposta due volte, mentre la prima aspetta, è una sola.
 CREATE UNIQUE INDEX IF NOT EXISTS lab_proposte_aperte_idx
     ON lab_proposte (identita) WHERE stato = 'proposta';
-CREATE INDEX IF NOT EXISTS lab_proposte_creata_idx ON lab_proposte (creata_at DESC);
 
 -- Il laboratorio registra e decide; una proposta non si cancella e i suoi
 -- contenuti non si riscrivono: cambiano solo stato, motivi e decisione.

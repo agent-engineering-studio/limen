@@ -109,6 +109,8 @@ async def test_rifiuto_dell_operatore(reset_db: None, pg_pool: object) -> None:
     assert await repo.rifiuta(rep.registered[0], da="op", motivo="non serve")
     assert not await repo.rifiuta(rep.registered[0], da="op", motivo="due volte")
     assert await repo.accetta(rep.registered[0], da="op", priorita=-5) is None
+    again = await _submit(_req())
+    assert again.registered == [] and "rifiutata" in again.duplicates[0]
 
 
 async def test_l_accettazione_ricontrolla_il_periodo_sigillato(

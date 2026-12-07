@@ -78,10 +78,18 @@ async def gia_nota(identita: str) -> str | None:
         )
         if eid is not None:
             return f"la stessa misura è già l'esperimento {eid}"
-        pid = await conn.fetchval(
-            "SELECT id FROM lab_proposte WHERE identita = $1 AND stato = 'proposta'", identita
+        r = await conn.fetchrow(
+            "SELECT id, stato FROM lab_proposte WHERE identita = $1"
+            " AND (stato = 'proposta' OR (stato = 'rifiutata' AND deciso_da <> 'broker'))"
+            " ORDER BY id DESC LIMIT 1",
+            identita,
         )
-    return None if pid is None else f"la stessa misura è già la proposta {pid}"
+    if r is None:
+        return None
+    if r["stato"] == "rifiutata":
+        # Un rifiuto dell'operatore vale anche per il giro dopo del planner.
+        return f"la stessa misura è stata rifiutata (proposta {r['id']})"
+    return f"la stessa misura è già la proposta {r['id']}"
 
 
 async def oggi() -> tuple[int, int]:
@@ -149,7 +157,7 @@ async def registra_rifiuto(
             INSERT INTO lab_proposte
                 (hazard_type, comando, parametri, identita, nome, ipotesi, prove,
                  spazio_sha256, modello, motivi)
-            VALUES ($1::hazard_type, $2, $3::jsonb, 'rifiutata:' || gen_random_uuid(), $4,
+            VALUES ($1::hazard_type, $2, $3::jsonb, 'rifiutata:' || gen_random_uuid()::text, $4,
                     $5::jsonb, $6, $7, $8, $9::jsonb)
             RETURNING id
             """,
@@ -178,6 +186,9 @@ async def accetta(proposta_id: int, *, da: str, priorita: int) -> int | None:
     misura è entrata in coda per altra via: allora la proposta si chiude
     rifiutata con il motivo."""
     async with acquire() as conn, conn.transaction():
+        # Lo stesso lock di `esperimenti_repo.accoda_se_nuove`: il programma e
+        # un'accettazione sulla stessa misura non fanno due righe.
+        await conn.execute("SELECT pg_advisory_xact_lock(hashtext('limen-lab-programma'))")
         r = await conn.fetchrow(
             f"SELECT {_COLONNE} FROM lab_proposte WHERE id = $1 AND stato = 'proposta' FOR UPDATE",
             proposta_id,
