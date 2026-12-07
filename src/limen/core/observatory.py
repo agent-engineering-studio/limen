@@ -28,15 +28,17 @@ import json
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from limen.cli.verifiche_report import Riepilogo, riepiloga
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.data.caching.postgres_cache import DistributedCache
 from limen.data.repos import esperimenti_repo
 from limen.data.repos.esperimenti_repo import Esperimento
 from limen.data.repos.verifiche_eventi_repo import RigaVerifica, elenca
+
+if TYPE_CHECKING:
+    from limen.cli.verifiche_report import Riepilogo
 
 log = get_logger(__name__)
 
@@ -365,6 +367,10 @@ def build(
 
     ``degraded`` nomina le letture fallite: la loro parte è vuota perché non
     letta, non perché non ci sia niente."""
+    # Import differito: `cli.verifiche_report` porta `anticipo_repo`, che a sua
+    # volta importa `limen.api` — da qui, al caricamento dell'endpoint, un ciclo.
+    from limen.cli.verifiche_report import riepiloga
+
     riepiloghi = {s.hazard: s for s in riepiloga(list(righe))}
     hazards = []
     for h in HazardType:
