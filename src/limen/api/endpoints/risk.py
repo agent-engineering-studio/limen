@@ -22,6 +22,7 @@ from limen.api.schemas import (
 )
 from limen.config.catalogo_dati import carica_catalogo, catalogo_per
 from limen.config.settings import ScoringMode
+from limen.core.cell_explain import contributions
 from limen.core.dati_di_base import completezza
 from limen.core.models.context import RiskAnalysisDTO
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
@@ -204,6 +205,7 @@ async def cell_breakdown(
             detail=f"no {hazard.value} breakdown for cell {cell_id!r}",
         )
     factors = _coerce_json(row["factors"])
+    explanation = _coerce_json(row["explanation"])
     dati = await dati_di_base_repo.leggi(carica_catalogo(), cell_id, hazard)
     piena = (
         await glofas_repo.piena_della_cella(cell_id, factors.get("discharge_ratio"))
@@ -221,7 +223,7 @@ async def cell_breakdown(
         horizon=str(row["horizon"]),
         pipeline_version=str(row["pipeline_version"]),
         factors=factors,
-        explanation=_coerce_json(row["explanation"]),
+        explanation=explanation,
         measured=bool(row["measured"]),
         dati_di_base=dati,
         completezza=completezza(dati, segnali_da_factors(hazard, factors)),
@@ -237,6 +239,7 @@ async def cell_breakdown(
             else None
         ),
         radar=radar,
+        contributions=contributions(hazard, factors, explanation),
     )
 
 
