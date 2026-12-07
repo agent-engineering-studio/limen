@@ -1,0 +1,103 @@
+# La memoria degli eventi (#829): gli analoghi storici di un comune o di una
+# cella a un istante. Lo legge `limen analogs`; la verità è il catalogo della
+# #825 (`catalogo_verita.yaml`), con i suoi episodi e i suoi periodi.
+#
+# Nessun numero qui entra nel punteggio: gli analoghi sono un consiglio, come
+# le citazioni del KG. Non toccano `config/hazards/*.yaml` e non li leggono
+# per decidere una classe.
+#
+# La dissomiglianza fra la domanda e un episodio passato è la media pesata di
+# termini in [0, 1], ciascuno diviso per la sua scala e tagliato a 1. Un
+# termine che manca da una delle due parti (pioggia non archiviata, terreno
+# non caricato) esce dalla media e il suo peso dal denominatore: non misurato
+# non è «uguale», né «diverso». `weight_coverage` dice quanto peso è rimasto.
+#
+# Le scale sono fisse, non stimate sui dati: una normalizzazione stimata sul
+# catalogo vedrebbe anche gli episodi di prova.
+
+version: analogs-v0.1.0
+
+# Quanti analoghi restituire, se la domanda non lo dice.
+k_default: 5
+
+# Prima della pioggia si ordina sui termini che non costano una query (luogo,
+# stagione, terreno) e si tengono i primi `pool`: la firma d'innesco si legge
+# solo per loro. Un pool più grande è più fedele e più lento.
+pool: 300
+
+# Sotto questa quota di peso misurato un candidato non si dice simile: se ne
+# sa troppo poco.
+min_weight_coverage: 0.5
+
+# La firma d'innesco viene dalla catena FWI (`fwi_state`, nodo più vicino del
+# reticolo `fwi.node_spacing_deg` di wildfire.yaml): pioggia delle 24 h a
+# mezzogiorno e FWI del giorno, ricostruiti dall'archivio ERA5 da
+# `limen fwi-backfill`. Una giornata conta solo se la sua lettura (circa
+# mezzogiorno UTC) è anteriore all'istante: è ciò che si sapeva allora.
+trigger:
+  reading_hour_utc: 12
+  # Pioggia dell'innesco: gli ultimi `accumulation_days` giorni letti.
+  accumulation_days: 3
+  # Pioggia antecedente: i `antecedent_days` giorni prima di quelli.
+  antecedent_days: 27
+
+hazards:
+  landslide:
+    # Un episodio è candidato solo se finisce prima di `istante - embargo`:
+    # una settimana, come il vuoto fra calibrazione e prova del catalogo, e
+    # più dei 48 h che legano due eventi nello stesso episodio.
+    embargo_hours: 168
+    # Oltre questa distanza un episodio di un'altra regione non è un analogo.
+    max_distance_km: 200
+    static: s_static
+    weights:
+      distance: 0.20
+      region: 0.05
+      season: 0.15
+      rain: 0.25
+      antecedent: 0.15
+      fwi: 0.0
+      static: 0.20
+    scales:
+      distance_km: 100
+      rain_mm: 100
+      antecedent_mm: 200
+      fwi: 30
+      static: 1.0
+  flood:
+    embargo_hours: 168
+    max_distance_km: 200
+    static: flood_hazard_norm
+    weights:
+      distance: 0.20
+      region: 0.05
+      season: 0.15
+      rain: 0.30
+      antecedent: 0.10
+      fwi: 0.0
+      static: 0.20
+    scales:
+      distance_km: 100
+      rain_mm: 100
+      antecedent_mm: 200
+      fwi: 30
+      static: 1.0
+  wildfire:
+    embargo_hours: 168
+    max_distance_km: 200
+    # Il combustibile della tabella `fuel` di wildfire.yaml, medio sulle celle.
+    static: fuel
+    weights:
+      distance: 0.20
+      region: 0.05
+      season: 0.20
+      rain: 0.0
+      antecedent: 0.0
+      fwi: 0.35
+      static: 0.20
+    scales:
+      distance_km: 100
+      rain_mm: 100
+      antecedent_mm: 200
+      fwi: 30
+      static: 1.0

@@ -10,6 +10,7 @@
 // erano gli unici due; alluvione e incendio avevano i dati nel database — le
 // tile le pubblicava già pg_tileserv — e nessun interruttore.
 
+import { config } from "./env";
 import type { Lingua } from "./i18n";
 import { COLORE_LIVELLO } from "./stazioni";
 
@@ -34,7 +35,27 @@ export interface Overlay {
   classi?: readonly { colore: string; label: string }[];
   /** Nome, fonte e classi in inglese, nello stesso ordine. */
   en: { label: string; fonte: string; classi?: readonly string[] };
+  /** Ogni quanto cambia il dato, per il catalogo dei livelli (#844). */
+  cadenza: Record<Lingua, string>;
+  /** La voce di `config/dati.yaml` che conta lo stesso dato, se c'è: il
+   *  catalogo ne mostra la copertura letta dal database. */
+  dato?: string;
+  /** `false` quando questa build non ha la sorgente (un PMTiles non
+   *  configurato): l'interruttore sparisce, il catalogo dice «non caricato». */
+  disponibile?: () => boolean;
 }
+
+/** Se il livello ha una sorgente in questa build. */
+export function overlayDisponibile(o: Overlay): boolean {
+  return o.disponibile ? o.disponibile() : true;
+}
+
+/** I livelli dei PMTiles statici di ISPRA: il loro id MapLibre sta qui perché
+ *  la mappa e l'interruttore leggano lo stesso. */
+export const PAI_PMTILES_LAYER_ID = "limen-pai-fill";
+export const IFFI_PMTILES_LAYER_ID = "limen-iffi-circle";
+
+const STATICO = { it: "statico: cambia quando si ricarica la fonte", en: "static: changes when the source is reloaded" };
 
 /** Nome, fonte e classi di un livello nella lingua chiesta. */
 export function testoOverlay(
@@ -86,6 +107,10 @@ export const OVERLAYS: readonly Overlay[] = [
       fonte: "DPC, national criticality bulletin (CC-BY 4.0)",
       classi: ["yellow", "orange", "red"],
     },
+    cadenza: {
+      it: "ogni giorno (bollettino entro le 16), controllato ogni ora",
+      en: "daily (bulletin by 4 pm), checked hourly",
+    },
   },
   {
     // I temporali dell'ultimo fotogramma radar (#643): li scrive la sveglia del
@@ -104,6 +129,10 @@ export const OVERLAYS: readonly Overlay[] = [
       fonte: "DPC, SRI radar (CC BY-SA 4.0), read with dpc-radar",
       classi: ["core of heavy rain", "where it will be in an hour"],
     },
+    cadenza: {
+      it: "a ogni fotogramma letto dal nowcast del worker",
+      en: "on every frame read by the worker's nowcast",
+    },
   },
   {
     id: "pai",
@@ -112,6 +141,8 @@ export const OVERLAYS: readonly Overlay[] = [
     fonte: "ISPRA",
     layerIds: ["wms-pai-layer"],
     en: { label: "Landslide hazard (PAI)", fonte: "ISPRA" },
+    cadenza: STATICO,
+    dato: "pai_frana",
   },
   {
     id: "iffi",
@@ -120,6 +151,33 @@ export const OVERLAYS: readonly Overlay[] = [
     fonte: "ISPRA",
     layerIds: ["wms-iffi-layer"],
     en: { label: "Mapped landslides (IFFI)", fonte: "ISPRA" },
+    cadenza: STATICO,
+    dato: "iffi",
+  },
+  {
+    // Gli stessi dati ISPRA dei due livelli WMS qui sopra, da un PMTiles
+    // statico invece che da GeoServer: compaiono solo se la build lo indica.
+    id: "pai-pmtiles",
+    gruppo: "landslide",
+    label: "Pericolosità frana (PAI, PMTiles)",
+    fonte: "ISPRA IdroGEO, mosaico PAI (CC BY 4.0)",
+    layerIds: [PAI_PMTILES_LAYER_ID],
+    en: { label: "Landslide hazard (PAI, PMTiles)", fonte: "ISPRA IdroGEO, PAI mosaic (CC BY 4.0)" },
+    cadenza: STATICO,
+    dato: "pai_frana",
+    disponibile: () => Boolean(config.paiPmtilesUrl),
+  },
+  {
+    id: "iffi-pmtiles",
+    gruppo: "landslide",
+    label: "Frane censite (IFFI, PMTiles)",
+    fonte: "ISPRA IdroGEO, inventario IFFI (CC BY-SA 4.0)",
+    layerIds: [IFFI_PMTILES_LAYER_ID],
+    minzoom: 8,
+    en: { label: "Mapped landslides (IFFI, PMTiles)", fonte: "ISPRA IdroGEO, IFFI inventory (CC BY-SA 4.0)" },
+    cadenza: STATICO,
+    dato: "iffi",
+    disponibile: () => Boolean(config.iffiPmtilesUrl),
   },
   {
     id: "idraulica",
@@ -140,6 +198,8 @@ export const OVERLAYS: readonly Overlay[] = [
       fonte: "ISPRA, PGRA mosaic",
       classi: ["P3 high", "P2 medium", "P1 low"],
     },
+    cadenza: STATICO,
+    dato: "idraulica",
   },
   {
     id: "alluvioni",
@@ -149,6 +209,10 @@ export const OVERLAYS: readonly Overlay[] = [
     layerIds: ["ovl-alluvioni-fill", "ovl-alluvioni-line"],
     minzoom: 8,
     en: { label: "Observed floods", fonte: "Copernicus EMS, 2023-2026" },
+    cadenza: {
+      it: "a ogni nuova attivazione Copernicus EMS caricata",
+      en: "on every new Copernicus EMS activation loaded",
+    },
   },
   {
     id: "bruciate",
@@ -158,6 +222,11 @@ export const OVERLAYS: readonly Overlay[] = [
     layerIds: ["ovl-bruciate-fill", "ovl-bruciate-line"],
     minzoom: 6,
     en: { label: "Burnt areas", fonte: "EFFIS, 2012-2026" },
+    cadenza: {
+      it: "con la sincronizzazione dei perimetri EFFIS",
+      en: "with the EFFIS perimeter sync",
+    },
+    dato: "perimetri_effis",
   },
   {
     // Dall'API e non da pg_tileserv (#255): la posizione di un privato esce
@@ -176,6 +245,10 @@ export const OVERLAYS: readonly Overlay[] = [
       label: "Citizen stations",
       fonte: "Limen, measurements CC BY 4.0",
       classi: ["observer", "verified", "institution"],
+    },
+    cadenza: {
+      it: "a ogni misura inviata dalle stazioni",
+      en: "on every measurement the stations send",
     },
   },
 ];

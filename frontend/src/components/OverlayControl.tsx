@@ -1,7 +1,7 @@
 import type { JSX } from "react";
 
 import { testi, useLingua, useTesti } from "../lib/i18n";
-import { NOME_GRUPPO, OVERLAYS, testoOverlay } from "../lib/overlays";
+import { NOME_GRUPPO, OVERLAYS, overlayDisponibile, testoOverlay } from "../lib/overlays";
 import type { GruppoOverlay } from "../lib/overlays";
 
 export interface OverlayControlProps {
@@ -17,12 +17,14 @@ const T = testi(
     livelli: "Livelli",
     fonte: (f: string) => `Fonte: ${f}`,
     daZoom: (z: number) => ` · da zoom ${z}`,
+    catalogo: "Catalogo dei livelli: fonti, copertura, freschezza",
   },
   {
     gruppo: "Context layers",
     livelli: "Layers",
     fonte: (f: string) => `Source: ${f}`,
     daZoom: (z: number) => ` · from zoom ${z}`,
+    catalogo: "Layer catalogue: sources, coverage, freshness",
   },
 );
 
@@ -42,7 +44,7 @@ export function OverlayControl(props: OverlayControlProps): JSX.Element {
       {GRUPPI.map((g) => (
         <div key={g} className="overlay-gruppo">
           <span className="overlay-gruppo-nome">{NOME_GRUPPO[lingua][g]}</span>
-          {OVERLAYS.filter((o) => o.gruppo === g).map((o) => {
+          {OVERLAYS.filter((o) => o.gruppo === g && overlayDisponibile(o)).map((o) => {
             const testo = testoOverlay(o, lingua);
             return (
               <label key={o.id} title={t.fonte(testo.fonte)}>
@@ -69,6 +71,9 @@ export function OverlayControl(props: OverlayControlProps): JSX.Element {
           })}
         </div>
       ))}
+      <a className="overlay-catalogo" href="#/livelli">
+        {t.catalogo}
+      </a>
     </div>
   );
 }
