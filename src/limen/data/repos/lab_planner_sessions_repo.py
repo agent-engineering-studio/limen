@@ -11,7 +11,7 @@ from limen.core.lab_planner import Session
 from limen.data.db import acquire
 
 
-def _public(error: str) -> str:
+def public_error(error: str) -> str:
     """Un errore come si può conservare: il tetto in dollari non esce mai (#870)."""
     start = error.find("Budget")
     if start >= 0 and ("BudgetSuperato" in error or "BudgetExceeded" in error):
@@ -54,7 +54,7 @@ async def record(
             outcome,
             mode,
             attempts,
-            json.dumps([_public(e) for e in errors]),
+            json.dumps([public_error(e) for e in errors]),
             evidence,
             requests,
             list(registered),
@@ -71,11 +71,11 @@ async def recent_model_sessions(limit: int) -> list[Session]:
     (il fornitore è uno solo); le saltate non contano."""
     async with acquire() as conn:
         rows = await conn.fetch(
-            "SELECT started_at, outcome FROM lab_planner_sessions WHERE proposer = 'model'"
-            " AND outcome <> 'skipped' ORDER BY started_at DESC LIMIT $1",
+            "SELECT recorded_at, outcome FROM lab_planner_sessions WHERE proposer = 'model'"
+            " AND outcome <> 'skipped' ORDER BY recorded_at DESC LIMIT $1",
             limit,
         )
-    return [Session(r["started_at"], r["outcome"]) for r in rows]
+    return [Session(r["recorded_at"], r["outcome"]) for r in rows]
 
 
 async def compare(since: datetime | None = None) -> dict[str, Any]:
@@ -98,7 +98,7 @@ async def compare(since: datetime | None = None) -> dict[str, Any]:
                        coalesce(sum(rejected), 0) AS rejected_by_broker,
                        coalesce(sum(duplicates), 0) AS duplicates
                 FROM lab_planner_sessions
-                WHERE $1::timestamptz IS NULL OR started_at >= $1
+                WHERE $1::timestamptz IS NULL OR recorded_at >= $1
                 GROUP BY 1, 2
             ),
             p AS (
@@ -154,4 +154,4 @@ async def compare(since: datetime | None = None) -> dict[str, Any]:
     }
 
 
-__all__ = ["compare", "recent_model_sessions", "record"]
+__all__ = ["compare", "public_error", "recent_model_sessions", "record"]

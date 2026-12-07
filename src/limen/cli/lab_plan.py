@@ -137,7 +137,11 @@ async def session(hazard: str, *, baseline: bool, now: datetime | None = None) -
             max_tokens=p.planner.max_tokens,
         )
     except Exception as exc:  # qualunque guasto del fornitore: fallback, mai un'eccezione
-        log.warning("lab.planner.call_error", hazard=hazard, error=str(exc)[:300])
+        log.warning(
+            "lab.planner.call_error",
+            hazard=hazard,
+            error=sessions.public_error(f"{type(exc).__name__}: {exc}"),
+        )
         sid = await sessions.record(
             hazard=hazard,
             proposer="model",

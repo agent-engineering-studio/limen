@@ -17,16 +17,20 @@ CREATE TABLE IF NOT EXISTS lab_planner_sessions (
     errors        jsonb       NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(errors) = 'array'),
     evidence      integer     NOT NULL DEFAULT 0 CHECK (evidence >= 0),
     requests      integer     NOT NULL DEFAULT 0 CHECK (requests >= 0),
-    registered    integer[]   NOT NULL DEFAULT '{}',
-    enqueued      integer[]   NOT NULL DEFAULT '{}',
+    registered    bigint[]    NOT NULL DEFAULT '{}',
+    enqueued      bigint[]    NOT NULL DEFAULT '{}',
     rejected      integer     NOT NULL DEFAULT 0 CHECK (rejected >= 0),
     duplicates    integer     NOT NULL DEFAULT 0 CHECK (duplicates >= 0),
     over_cap      integer     NOT NULL DEFAULT 0 CHECK (over_cap >= 0),
-    started_at    timestamptz NOT NULL DEFAULT now()
+    -- Quando la sessione è stata scritta, cioè alla fine, dopo la chiamata:
+    -- il raffreddamento del circuit breaker parte da qui.
+    recorded_at   timestamptz NOT NULL DEFAULT now(),
+    -- La baseline non chiama nessuno: non può fallire né essere saltata.
+    CHECK (proposer <> 'baseline' OR outcome = 'ok')
 );
 
 CREATE INDEX IF NOT EXISTS lab_planner_sessions_recent_idx
-    ON lab_planner_sessions (proposer, started_at DESC);
+    ON lab_planner_sessions (proposer, recorded_at DESC);
 
 -- Il planner gira dove c'è il gateway LLM (il worker), non nel container del
 -- laboratorio, che non ha chiavi: il laboratorio legge soltanto.

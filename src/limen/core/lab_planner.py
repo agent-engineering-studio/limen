@@ -175,7 +175,7 @@ def baseline_plan(scope: Scope, p: PlannerPolicy) -> ResearchOutcome:
 class Session:
     """Una sessione passata del planner, per il circuit breaker."""
 
-    started_at: datetime
+    recorded_at: datetime
     outcome: str  # ok | fallback | call_error | skipped
 
 
@@ -183,11 +183,11 @@ def breaker_open(sessions: Sequence[Session], now: datetime, p: PlannerPolicy) -
     """Aperto se le ultime ``failures`` sessioni del modello sono fallite per la chiamata,
     e l'ultima è più recente di ``cooldown_hours``. Le sessioni saltate non contano."""
     b = p.planner.breaker
-    vere = [s for s in sorted(sessions, key=lambda s: s.started_at) if s.outcome != "skipped"]
+    vere = [s for s in sorted(sessions, key=lambda s: s.recorded_at) if s.outcome != "skipped"]
     ultime = vere[-b.failures :]
     if len(ultime) < b.failures or any(s.outcome != "call_error" for s in ultime):
         return False
-    return now - ultime[-1].started_at < timedelta(hours=b.cooldown_hours)
+    return now - ultime[-1].recorded_at < timedelta(hours=b.cooldown_hours)
 
 
 def session_outcome(outcome: ResearchOutcome) -> str:
