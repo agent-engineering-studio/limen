@@ -1,0 +1,422 @@
+"""L'equivalenza di due fonti meteo (#860): metriche, classi, tolleranze dallo YAML.
+
+Fonti finte, nessuna rete, nessun database: i motori sono quelli puri.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Sequence
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+import yaml
+
+from limen.cli import weather_equivalence as cli
+from limen.config.settings import get_settings
+from limen.core import weather_equivalence as we
+from limen.core.models.hazard import HazardType
+from limen.core.models.risk import (
+    CellFeatureBundle,
+    ComponentBreakdown,
+    RiskLevel,
+    RiskScore,
+    StaticFactors,
+)
+from limen.core.scoring.regional_thresholds import WildfireThresholds, load_hazard_thresholds
+from limen.integrations.openmeteo import run_archive as ra
+from limen.integrations.openmeteo.dtos import WeatherSample
+
+T0 = datetime(2026, 11, 20, 0, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _settings_pulite(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    for k in (
+        "OPENMETEO__PROFILE",
+        "OPENMETEO__INSTANCE_URL",
+        "OPENMETEO__FORECAST_URL",
+        "OPENMETEO__ARCHIVE_URL",
+        "OPENMETEO__MODELS",
+    ):
+        monkeypatch.setenv(k, "")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def _hours(n: int) -> list[datetime]:
+    return [T0 + timedelta(hours=h) for h in range(n)]
+
+
+def _wildfire() -> WildfireThresholds:
+    t = load_hazard_thresholds(HazardType.WILDFIRE)
+    assert isinstance(t, WildfireThresholds)
+    return t
+
+
+# ---------------------------------------------------------------------------
+# Metriche
+# ---------------------------------------------------------------------------
+def test_le_metriche_si_calcolano_sulle_sole_coppie_complete() -> None:
+    m = we.pair_metrics("rain_1h", [0.0, 1.0, 2.0, None], [0.1, 1.0, 3.0, 1.0], wet_threshold=0.1)
+    assert m.pairs == 3
+    assert (m.missing_a, m.missing_b) == (1, 0)
+    assert m.bias == pytest.approx(1.1 / 3)
+    assert m.mae == pytest.approx(1.1 / 3)
+    assert m.max_abs_diff == pytest.approx(1.0)
+    assert m.rel_bias == pytest.approx((4.1 - 3.0) / 3.0)
+    # 0,0 contro 0,1: asciutto contro bagnato; le altre due bagnate tutte e due.
+    assert m.wet_dry_agreement == pytest.approx(2 / 3)
+    assert m.missing_share == pytest.approx(1 / 4)
+
+
+def test_una_cumulata_con_un_buco_non_e_un_numero() -> None:
+    assert we.rolling_sum([1.0, 2.0, None, 4.0, 5.0], 2) == [None, 3.0, None, None, 9.0]
+
+
+def test_i_posti_prima_della_finestra_non_sono_ore_mancanti() -> None:
+    hours = _hours(48)
+    a = we.align([WeatherSample(timestamp=h, precipitation_mm=1.0) for h in hours], hours)
+    b = we.align([WeatherSample(timestamp=h, precipitation_mm=1.0) for h in hours], hours)
+    metrics = we.compare([a], [b], hours, we.load_config(), noon_hour=11)
+    assert metrics["rain_24h"].expected == 48 - 23
+    assert metrics["rain_24h"].missing_a == 0
+    assert metrics["rain_24h"].bias == 0.0
+    # 48 ore non bastano per 72 né per 30 giorni: niente coppie, niente mancanti.
+    assert metrics["rain_72h"].pairs == 0
+    assert metrics["api_30"].expected == 0
+    # Fonti di sola pioggia: il meteo d'incendio non è misurato, non è uguale.
+    assert not metrics["fwi_temperature_c"].applicable
+
+
+def test_le_ore_assenti_da_una_fonte_si_contano_per_quella_fonte() -> None:
+    hours = _hours(24)
+    a = we.align([WeatherSample(timestamp=h, precipitation_mm=0.5) for h in hours], hours)
+    b = we.align([WeatherSample(timestamp=h, precipitation_mm=0.5) for h in hours[:20]], hours)
+    m = we.compare([a], [b], hours, we.load_config(), noon_hour=11)["rain_1h"]
+    assert (m.missing_a, m.missing_b, m.pairs) == (0, 4, 20)
+
+
+def test_il_mezzogiorno_fwi_legge_l_ora_configurata() -> None:
+    hours = _hours(48)
+    samples_a = [
+        WeatherSample(
+            timestamp=h,
+            precipitation_mm=0.0,
+            temperature_c=float(h.hour),
+            relative_humidity_pct=50.0,
+            wind_speed_kmh=10.0,
+        )
+        for h in hours
+    ]
+    samples_b = [
+        s.model_copy(update={"temperature_c": (s.temperature_c or 0) + 1}) for s in samples_a
+    ]
+    m = we.compare(
+        [we.align(samples_a, hours)],
+        [we.align(samples_b, hours)],
+        hours,
+        we.load_config(),
+        noon_hour=11,
+    )
+    assert m["fwi_temperature_c"].pairs == 2
+    assert m["fwi_temperature_c"].bias == pytest.approx(1.0)
+    # Il primo mezzogiorno non ha 24 ore di pioggia alle spalle.
+    assert m["fwi_rain_24h_mm"].pairs == 1
+
+
+# ---------------------------------------------------------------------------
+# Effetto a valle
+# ---------------------------------------------------------------------------
+class _RainEngine:
+    """Classe dalla pioggia dell'alluvione: Low sotto 10 mm, High sopra."""
+
+    def _one(self, bundle: CellFeatureBundle) -> RiskScore[ComponentBreakdown]:
+        rain = bundle.dynamic.flood_forecast_rain_72h_mm or 0.0
+        level = RiskLevel.High if rain >= 10.0 else RiskLevel.Low
+        return RiskScore[ComponentBreakdown].model_construct(
+            score=0.0, level=level, breakdown=_Measured(), model_version="finto"
+        )
+
+    def score(self, bundle: CellFeatureBundle) -> RiskScore[ComponentBreakdown]:
+        return self._one(bundle)
+
+    def score_many(
+        self, bundles: Sequence[CellFeatureBundle]
+    ) -> Sequence[RiskScore[ComponentBreakdown]]:
+        return [self._one(b) for b in bundles]
+
+
+class _Measured:
+    def measured(self) -> bool:
+        return True
+
+
+def _bundle(cell: str, rain72: float | None) -> CellFeatureBundle:
+    dyn = we.DynamicInputs(valuation_time=T0, flood_forecast_rain_72h_mm=rain72)
+    return CellFeatureBundle(
+        aoi_id="it-puglia", cell_id=cell, static=StaticFactors(cell_id=cell), dynamic=dyn
+    )
+
+
+def test_il_conto_delle_classi_cambiate() -> None:
+    pairs = [
+        (_bundle("a", 5.0), _bundle("a", 15.0)),  # Low -> High
+        (_bundle("b", 20.0), _bundle("b", 2.0)),  # High -> Low
+        (_bundle("c", 1.0), _bundle("c", 2.0)),  # resta Low
+        (_bundle("d", 30.0), _bundle("d", 40.0)),  # resta High
+    ]
+    c = we.class_changes(HazardType.FLOOD, _RainEngine(), pairs)
+    assert (c.cells, c.changed, c.up, c.down) == (4, 2, 1, 1)
+    assert c.share == pytest.approx(0.5)
+    assert c.transitions == {"High->Low": 1, "Low->High": 1}
+
+
+def test_stessa_fonte_nessuna_classe_cambia_con_i_motori_veri() -> None:
+    hours = _hours(96)
+    samples = [
+        WeatherSample(
+            timestamp=h,
+            precipitation_mm=3.0 if 40 <= i < 60 else 0.0,
+            temperature_c=25.0,
+            relative_humidity_pct=30.0,
+            wind_speed_kmh=15.0,
+        )
+        for i, h in enumerate(hours)
+    ]
+    aligned = we.align(samples, hours)
+    node = (16.75, 41.0)
+    statics = {node: [StaticFactors(cell_id=f"c{i}", slope_deg=20.0 + i) for i in range(3)]}
+    changes = cli.downstream(
+        aoi_id="it-puglia",
+        nodes=[node],
+        cells=statics,
+        raw_a=[samples],
+        raw_b=[samples],
+        aligned_a=[aligned],
+        aligned_b=[aligned],
+        hours=hours,
+        valuation=we.valuation_index(len(hours), 0),
+        config=we.load_config(),
+        wildfire=_wildfire(),
+        engines=cli.production_engines(),
+    )
+    assert {c.hazard for c in changes} == {
+        HazardType.LANDSLIDE,
+        HazardType.FLOOD,
+        HazardType.WILDFIRE,
+    }
+    assert all(c.cells == 3 and c.changed == 0 for c in changes)
+
+
+def test_gli_ingressi_dinamici_dalla_fonte() -> None:
+    hours = _hours(30 * 24 + 72)
+    a = we.align([WeatherSample(timestamp=h, precipitation_mm=1.0) for h in hours], hours)
+    windows = we.load_config().windows
+    v = we.valuation_index(len(hours), 72)
+    dyn = we.build_dynamic(a, hours, valuation=v, windows=windows)
+    assert dyn.valuation_time == hours[v]
+    assert dyn.api_30_mm == pytest.approx(720.0)
+    assert dyn.flood_forecast_rain_72h_mm == pytest.approx(72.0)
+    assert len(dyn.rainfall.samples) == v + 1
+
+
+# ---------------------------------------------------------------------------
+# Tolleranze
+# ---------------------------------------------------------------------------
+def _metrics(bias: float) -> dict[str, we.VariableMetrics]:
+    return {
+        name: we.VariableMetrics(
+            variable=name,
+            applicable=True,
+            expected=100,
+            pairs=100,
+            bias=bias,
+            rel_bias=0.0,
+            mae=abs(bias),
+            max_abs_diff=abs(bias),
+            wet_dry_agreement=1.0,
+        )
+        for name in ("rain_1h", "rain_24h", "rain_72h")
+    }
+
+
+def test_il_verdetto_go_no_go_inconcludente() -> None:
+    cfg = we.load_config()
+    assert we.evaluate(_metrics(0.0), [], cfg).outcome == "GO"
+    nogo = we.evaluate(_metrics(0.5), [], cfg)
+    assert nogo.outcome == "NO-GO"
+    assert any(r.startswith("rain_1h.bias") for r in nogo.reasons)
+    missing = _metrics(0.0)
+    missing["rain_72h"] = we.VariableMetrics(variable="rain_72h", applicable=True)
+    assert we.evaluate(missing, [], cfg).outcome == "INCONCLUSIVE"
+
+
+def test_le_classi_cambiate_oltre_la_soglia_sono_no_go() -> None:
+    change = we.ClassChange(hazard=HazardType.LANDSLIDE, cells=100, changed=5, up=5)
+    verdict = we.evaluate(_metrics(0.0), [change], we.load_config())
+    assert verdict.outcome == "NO-GO"
+    assert "landslide.class_change_share" in verdict.reasons[0]
+
+
+def test_le_tolleranze_vengono_dallo_yaml(tmp_path: Path) -> None:
+    doc = yaml.safe_load(we.config_text())
+    doc["variables"]["rain_1h"]["max_abs_bias"] = 1.0
+    doc["variables"]["rain_1h"]["max_mae"] = 1.0
+    doc["downstream"]["max_class_change_share"]["landslide"] = 0.10
+    path = tmp_path / "tolleranze.yaml"
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    cfg = we.load_config(path)
+    change = we.ClassChange(hazard=HazardType.LANDSLIDE, cells=100, changed=5, up=5)
+    metrics = _metrics(0.5)
+    for name in ("rain_24h", "rain_72h"):
+        metrics[name] = _metrics(0.0)[name]
+    assert we.evaluate(metrics, [change], we.load_config()).outcome == "NO-GO"
+    assert we.evaluate(metrics, [change], cfg).outcome == "GO"
+
+
+def test_una_variabile_sconosciuta_nello_yaml_e_un_errore(tmp_path: Path) -> None:
+    doc = yaml.safe_load(we.config_text())
+    doc["variables"]["neve"] = {"max_mae": 1.0}
+    path = tmp_path / "x.yaml"
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="neve"):
+        we.load_config(path)
+
+
+# ---------------------------------------------------------------------------
+# Nodi, fonti, report
+# ---------------------------------------------------------------------------
+def test_campione_e_celle_sono_riproducibili() -> None:
+    cands = [(6.0 + 0.25 * i, 40.0) for i in range(50)]
+    assert we.sample_nodes(cands, 5, 860) == we.sample_nodes(list(reversed(cands)), 5, 860)
+    assert len(we.sample_nodes(cands, 5, 860)) == 5
+    cells = [(StaticFactors(cell_id=f"c{i}"), 16.76, 41.01) for i in range(10)]
+    grouped = we.cells_by_node(cells, [(16.75, 41.0)], max_per_node=4, seed=1)
+    assert len(grouped[(16.75, 41.0)]) == 4
+
+
+class _Fake:
+    def __init__(self, label: str, rain: float, fire: bool = False) -> None:
+        self.label = label
+        self.rain = rain
+        self.fire = fire
+
+    def provenance(self) -> dict[str, Any]:
+        return {"provider": "finto"}
+
+    async def hourly(
+        self, nodes: list[we.Node], start: datetime, end: datetime
+    ) -> list[list[WeatherSample]]:
+        hours = cli.hour_range(start, end)
+        return [
+            [WeatherSample(timestamp=h, precipitation_mm=self.rain) for h in hours] for _ in nodes
+        ]
+
+
+async def test_misura_con_fonti_finte_e_report() -> None:
+    hours = _hours(96)
+    node = (16.75, 41.0)
+    metrics, changes, verdict = await cli.measure(
+        source_a=_Fake("A", 0.0),
+        source_b=_Fake("B", 0.5),
+        nodes=[node],
+        hours=hours,
+        valuation=we.valuation_index(len(hours), 0),
+        config=we.load_config(),
+        wildfire=_wildfire(),
+        aoi_id="it-puglia",
+        cells={node: [StaticFactors(cell_id="c1"), StaticFactors(cell_id="c2")]},
+        engines={HazardType.FLOOD: _RainEngine()},
+    )
+    assert metrics["rain_1h"].bias == pytest.approx(0.5)
+    # 72 h per 0,5 mm = 36 mm contro 0: le due celle passano da Low a High.
+    assert [(c.hazard, c.changed) for c in changes] == [(HazardType.FLOOD, 2)]
+    assert verdict.outcome == "NO-GO"
+    doc = we.report_json(
+        header={
+            "mode": "public-instance",
+            "label_a": "A",
+            "label_b": "B",
+            "window": {"start": "s", "end": "e", "valuation": "v"},
+            "nodes": 1,
+            "seed": 860,
+            "aoi": "it-puglia",
+            "config_version": "v",
+            "config_sha256": "0" * 64,
+        },
+        metrics=metrics,
+        downstream=changes,
+        verdict=verdict,
+    )
+    assert doc["downstream"][0]["share"] == 1.0
+    assert doc["consumers"]["flood"]["class_change_failing"] is True
+    md = we.report_markdown(doc)
+    assert "**Esito: NO-GO**" in md
+    assert "| flood | 2 | 2 |" in md
+
+
+async def test_l_endpoint_open_meteo_chiede_a_lotti_di_cento() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        n = len(request.url.params["latitude"].split(","))
+        point = {"hourly": {"time": ["2026-11-20T00:00"], "precipitation": [0.2]}}
+        return httpx.Response(200, json=[point] * n if n > 1 else point)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        src = cli.OpenMeteoEndpoint(
+            "instance", "http://openmeteo:8080/v1/forecast", "ecmwf_ifs025", client=client
+        )
+        nodes = [(6.0 + 0.25 * i, 40.0) for i in range(150)]
+        out = await src.hourly(nodes, T0, T0)
+    assert [len(r.url.params["latitude"].split(",")) for r in requests] == [100, 50]
+    assert requests[0].url.params["models"] == "ecmwf_ifs025"
+    assert "temperature_2m" in requests[0].url.params["hourly"]
+    assert len(out) == 150 and out[0][0].precipitation_mm == pytest.approx(0.2)
+
+
+async def test_un_lotto_che_fallisce_da_serie_vuote_non_zeri() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"error": True, "reason": "modello"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        src = cli.OpenMeteoEndpoint(
+            "public", "https://api.open-meteo.com/v1/forecast", None, client=client
+        )
+        out = await src.hourly([(16.75, 41.0), (16.5, 41.0)], T0, T0)
+    assert out == [[], []]
+
+
+async def test_la_corsa_archiviata_si_legge_senza_rete(tmp_path: Path) -> None:
+    run = datetime(2026, 12, 7, 12, tzinfo=UTC)
+    ra.write_run(
+        tmp_path,
+        "ecmwf_ifs025",
+        run,
+        start="2026-12-07T12:00",
+        series={(16.75, 41.0): [0.0, 1.2, None]},
+        source="http://openmeteo:8080/v1/forecast",
+        retrieved_at=run,
+    )
+    archived = ra.read_run(tmp_path, "ecmwf_ifs025", run)
+    assert archived is not None
+    assert cli.latest_run(tmp_path, "ecmwf_ifs025") == run
+    src = cli.RunArchiveSource("run-archive", archived)
+    hours = src.hours()
+    assert len(hours) == 3
+    out = await src.hourly([(16.75, 41.0), (16.5, 41.0)], hours[0], hours[-1])
+    assert [s.precipitation_mm for s in out[0]] == [0.0, 1.2, None]
+    assert out[1] == []
+
+
+async def test_senza_istanza_il_confronto_non_parte(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LIMEN_REPORTS_DIR", str(tmp_path))
+    assert await cli.run(compare="public-instance") == 2
+    assert not list(tmp_path.iterdir())

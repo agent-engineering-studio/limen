@@ -1,0 +1,110 @@
+# Le tolleranze dell'equivalenza meteo (#860, parte di #850), fissate prima
+# di misurare: cambiarle dopo aver visto un risultato è selezione
+# opportunistica. `limen weather-equivalence` confronta due fonti meteo sugli
+# stessi nodi e sulle stesse ore e dice GO / NO-GO / INCONCLUSIVE contro
+# questi numeri. Misura soltanto: non commuta nessun profilo, non scrive
+# punteggi né allerte. Il GO/NO-GO della migrazione resta una decisione umana.
+#
+# Scala dei numeri: Open-Meteo arrotonda la pioggia a 0,1 mm e perde il 2-7 %
+# della pioggia rispetto alla serie ERA5 del CDS (#931,
+# `docs/misure/cds-diretto-856.md`); istanza propria e API pubblica servono
+# la stessa IFS 0,25°. Le soglie lasciano passare l'arrotondamento, non un
+# modello diverso.
+version: "weather-equivalence-v1"
+
+# Meno coppie di così e una variabile non dice niente: INCONCLUSIVE se è
+# fra le `required`, altrimenti solo riportata.
+min_pairs: 24
+
+# Una variabile richiesta senza coppie sufficienti rende l'esito
+# INCONCLUSIVE, mai GO: un confronto che non ha misurato non promuove.
+required: [rain_1h, rain_24h, rain_72h]
+
+# Sopra questa soglia (mm) l'ora o la cumulata è «bagnata»: l'accordo
+# bagnato/asciutto conta le coppie che cadono dalla stessa parte. 0,1 mm è il
+# quanto di Open-Meteo.
+wet_threshold_mm:
+  rain_1h: 0.1
+  rain_24h: 1.0
+  rain_72h: 1.0
+  api_30: 1.0
+  fwi_rain_24h_mm: 1.0
+
+# Le tolleranze per variabile; una voce assente non si controlla.
+#  - max_abs_bias: |media(B - A)| nell'unità della variabile;
+#  - max_rel_bias: |somma(B) - somma(A)| / somma(A) (solo piogge);
+#  - max_mae: errore assoluto medio;
+#  - max_abs_diff: la differenza peggiore su una coppia;
+#  - min_wet_dry_agreement: quota di coppie con lo stesso esito bagnato/asciutto;
+#  - max_missing_share: quota di ore attese mancanti, per la fonte peggiore.
+variables:
+  rain_1h:
+    max_abs_bias: 0.05
+    max_mae: 0.2
+    min_wet_dry_agreement: 0.95
+    max_missing_share: 0.02
+  rain_24h:
+    max_rel_bias: 0.10
+    max_mae: 1.5
+    min_wet_dry_agreement: 0.95
+    max_missing_share: 0.02
+  rain_72h:
+    max_rel_bias: 0.10
+    max_mae: 3.0
+    min_wet_dry_agreement: 0.95
+    max_missing_share: 0.02
+  api_30:
+    max_rel_bias: 0.10
+    max_mae: 8.0
+    max_missing_share: 0.02
+  fwi_temperature_c:
+    max_abs_bias: 0.5
+    max_mae: 1.0
+    max_missing_share: 0.02
+  fwi_relative_humidity_pct:
+    max_abs_bias: 2.0
+    max_mae: 5.0
+    max_missing_share: 0.02
+  fwi_wind_speed_kmh:
+    max_abs_bias: 1.0
+    max_mae: 3.0
+    max_missing_share: 0.02
+  fwi_rain_24h_mm:
+    max_rel_bias: 0.10
+    max_mae: 1.5
+    min_wet_dry_agreement: 0.95
+    max_missing_share: 0.02
+
+# L'effetto a valle: la quota di celle la cui classe cambierebbe con la fonte
+# B al posto della A, a parità di tutto il resto, con i motori puri. È il
+# numero che conta: una differenza di pioggia che non sposta nessuna classe
+# non cambia la mappa.
+downstream:
+  max_class_change_share:
+    landslide: 0.01
+    flood: 0.01
+    wildfire: 0.01
+
+# Campionamento: l'API pubblica ha un tetto di 10.000 chiamate al giorno, e
+# ogni fonte costa una chiamata ogni `batch_size` nodi. Il seme fissa il
+# campione, così due lanci confrontano gli stessi nodi.
+sampling:
+  nodes: 20
+  seed: 860
+  batch_size: 100
+  max_cells_per_node: 200
+  # Oltre questo numero di nodi un confronto con l'API pubblica non parte.
+  max_public_nodes: 500
+
+# Le finestre. `forecast`: dall'ora corrente indietro di `lookback_days` e
+# avanti di `horizon_hours`; le frane si valutano all'ora corrente,
+# l'alluvione sulle 72 ore dopo. `archive`: `archive_days` giorni che finiscono
+# `archive_lag_days` giorni fa (ERA5 arriva con qualche giorno di ritardo);
+# con 30 giorni e più si misura anche API_30.
+windows:
+  lookback_days: 3
+  horizon_hours: 72
+  archive_days: 35
+  archive_lag_days: 7
+  flood_window_hours: 72
+  api_days: 30
