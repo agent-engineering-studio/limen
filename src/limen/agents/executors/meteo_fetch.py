@@ -12,6 +12,7 @@ from limen.data.caching.cached_openmeteo import CachedOpenMeteoClient
 from limen.integrations.dpc.merging_archive import MergingArchive, pioggia_dal_radar
 from limen.integrations.openmeteo.dtos import WeatherSample
 from limen.integrations.openmeteo.grid import build_rain_nodes
+from limen.integrations.weather import OpenMeteoWeatherSource, WeatherSource
 
 log = get_logger(__name__)
 
@@ -32,19 +33,24 @@ class MeteoFetchExecutor(Executor):
     archive (radar plus gauges) wherever it measured them (#360): on 10
     October 2026 at Melito the model saw ~50 mm where the radar read 110-176.
     Hours the archive does not have keep the model's rain.
+
+    Reads go through a :class:`WeatherSource` (#857), not a URL; their
+    provenance lands in ``ctx.notes["meteo"]``. ``client`` stays for the
+    callers that pass an Open-Meteo client, which is wrapped as a source.
     """
 
     def __init__(
         self,
         *,
         client: CachedOpenMeteoClient | None = None,
+        source: WeatherSource | None = None,
         window_hours: int = 48,
         api_days: int = 30,
         rain_node_deg: float = 0.25,
         merging: MergingArchive | None = None,
     ) -> None:
         super().__init__(name="MeteoFetch")
-        self._client = client or CachedOpenMeteoClient()
+        self._source = source or OpenMeteoWeatherSource(client or CachedOpenMeteoClient())
         self._window_hours = window_hours
         self._api_days = api_days
         self._rain_node_deg = rain_node_deg
@@ -57,13 +63,13 @@ class MeteoFetchExecutor(Executor):
             return ctx
 
         window_start = ctx.valuation_time - timedelta(hours=self._window_hours)
-        snapshot = await self._client.get_meteo_snapshot(
+        snapshot = await self._source.centroid_snapshot(
             aoi_id=ctx.aoi_id,
             bbox=ctx.bbox,
             window_start=window_start,
             window_end=ctx.valuation_time,
         )
-        api = await self._client.get_api(
+        api_mm = await self._source.antecedent_rain(
             aoi_id=ctx.aoi_id,
             bbox=ctx.bbox,
             as_of=ctx.valuation_time.date(),
@@ -74,11 +80,10 @@ class MeteoFetchExecutor(Executor):
         rainfall_by_node: tuple[tuple[object, ...], ...] = ()
         if self._rain_node_deg > 0:
             nodes = build_rain_nodes(ctx.bbox, spacing=self._rain_node_deg)
-            grid = await self._client.get_rainfall_grid(
+            grid = await self._source.rain_grid(
                 nodes=nodes,
                 window_start=window_start,
                 window_end=ctx.valuation_time,
-                use_archive=False,
             )
             if len(grid) == len(nodes) and any(grid):
                 if self._merging is not None:
@@ -97,7 +102,6 @@ class MeteoFetchExecutor(Executor):
 
         samples = tuple(snapshot.samples) if snapshot is not None else ()
         centroid = (snapshot.centroid_lon, snapshot.centroid_lat) if snapshot is not None else None
-        api_mm = api.get(f"api_{self._api_days}d") if api else None
         soil = None
         snow_depth = None
         if snapshot is not None and snapshot.samples:
@@ -112,8 +116,10 @@ class MeteoFetchExecutor(Executor):
             if sm_vals:
                 soil = float(sum(sm_vals) / len(sm_vals))
 
+        provenienza = self._source.provenance(endpoint="forecast").as_dict()
         log.info(
             "executor.meteo_fetch",
+            **provenienza,
             aoi_id=ctx.aoi_id,
             samples=len(samples),
             rain_nodes=len(rain_nodes),
@@ -129,6 +135,7 @@ class MeteoFetchExecutor(Executor):
             api_30_mm=api_mm,
             soil_moisture_0_7=soil,
             snow_depth_m=snow_depth,
+            notes={**ctx.notes, "meteo": provenienza},
         )
 
     async def _misurata(

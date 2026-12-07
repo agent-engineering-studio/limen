@@ -37,8 +37,9 @@ def _snapshot_key(
     # `v2` = the sample shape that carries fire weather (#61). Without a
     # version in the key, an entry written before those columns existed would
     # be replayed as a snapshot with no temperature/humidity/wind and the FWI
-    # step would degrade for a whole TTL with nothing saying why.
-    return f"meteo:v2:{aoi_id}:{window_start.isoformat()}:{window_end.isoformat()}"
+    # step would degrade for a whole TTL with nothing saying why. `v3` (#857):
+    # an hour the source returned as null stays null instead of 0.0 mm.
+    return f"meteo:v3:{aoi_id}:{window_start.isoformat()}:{window_end.isoformat()}"
 
 
 def _api_key(*, aoi_id: str, as_of: date, days: int) -> str:
@@ -105,6 +106,22 @@ class CachedOpenMeteoClient:
         """Uncached passthrough — per-node series change every cycle and the
         upstream already batches ~100 nodes per HTTP call."""
         return await self._upstream.get_rainfall_grid(
+            nodes=nodes,
+            window_start=window_start,
+            window_end=window_end,
+            use_archive=use_archive,
+        )
+
+    async def get_fire_weather_grid(
+        self,
+        *,
+        nodes: list[tuple[float, float]],
+        window_start: datetime,
+        window_end: datetime,
+        use_archive: bool = True,
+    ) -> list[list[WeatherSample]]:
+        """Uncached passthrough, like the rainfall grid (#857: one weather interface)."""
+        return await self._upstream.get_fire_weather_grid(
             nodes=nodes,
             window_start=window_start,
             window_end=window_end,

@@ -121,7 +121,8 @@ async def enrich_rain_features(*, batch_pause_s: float = 0.15) -> int:
             require_precipitation=True,
         )
         series_by_node = {
-            n: [(w.timestamp, w.precipitation_mm) for w in series]
+            # Le ore non misurate (#857) restano fuori, come quando valevano 0,0.
+            n: [(w.timestamp, w.precipitation_mm) for w in series if w.precipitation_mm is not None]
             for n, series in zip(nodes, grid, strict=False)
         }
         async with acquire() as conn, conn.transaction():
