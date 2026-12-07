@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -292,3 +293,15 @@ def test_senza_giorni_misurati_prima_di_d_l_anticipo_non_si_giudica() -> None:
     lt = bm.leggi("V1", serie, [_ev("A", a, "e1"), _ev("B", b, "e2")], CAL, PROVA, 0.5, P)
     assert (lt.pubblica.verificabili, lt.pubblica.verificabili_certi) == (2, 1)
     assert lt.recall_certa_pubblica.stima == 1.0
+
+
+def test_le_ore_non_misurate_non_entrano_nel_massimo() -> None:
+    ore = [datetime(2020, 12, 31, 23, tzinfo=UTC) + timedelta(hours=h) for h in range(24)]
+    serie = bm.serie_da_orario(
+        {"A": [math.nan] * 23 + [0.4], "B": [math.nan] * 24, "C": [0.9] + [math.nan] * 23}, ore
+    )
+    assert serie == {
+        "A": {date(2021, 1, 1): 0.4},
+        "B": {date(2021, 1, 1): None},
+        "C": {date(2021, 1, 1): 0.9},
+    }

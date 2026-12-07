@@ -165,7 +165,10 @@ def serie_da_orario(orario: Mapping[str, Sequence[float]], ore: Sequence[datetim
     Restano solo i giorni interi (dalle 0 alle 23 locali): una finestra allineata
     alla mezzanotte UTC taglia il primo e l'ultimo giorno italiano, che
     conterebbero nel carico come giorni pieni e, fra due finestre adiacenti,
-    darebbero due massimi diversi per lo stesso comune-giorno."""
+    darebbero due massimi diversi per lo stesso comune-giorno.
+
+    Un'ora NaN non è misurata e non entra nel massimo; un giorno senza ore
+    misurate è ``None``, fuori dal carico (#894)."""
     giorni: dict[date, list[int]] = defaultdict(list)
     ore_locali: dict[date, set[int]] = defaultdict(set)
     for h, t in enumerate(ore):
@@ -174,7 +177,10 @@ def serie_da_orario(orario: Mapping[str, Sequence[float]], ore: Sequence[datetim
         ore_locali[locale.date()].add(locale.hour)
     giorni = {g: idx for g, idx in giorni.items() if {0, 23} <= ore_locali[g]}
     return {
-        c: {g: max(valori[h] for h in idx) for g, idx in giorni.items()}
+        c: {
+            g: max((v for h in idx if not math.isnan(v := valori[h])), default=None)
+            for g, idx in giorni.items()
+        }
         for c, valori in orario.items()
     }
 

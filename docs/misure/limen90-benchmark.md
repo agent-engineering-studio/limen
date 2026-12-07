@@ -53,8 +53,10 @@ Il protocollo, `config/benchmark.yaml`, è fissato prima di qualunque misura:
    `strict_cutoff` di limen-core 0.17: accende al più `floor(0,10 × n)`
    comuni-giorno con un punteggio (#893). Fino al 6/12/2026 era
    `cutoff_at_most`, che arrotonda il budget e poteva accenderne uno in più;
-   nessun benchmark era ancora finito. Le serie del backtest non segnano
-   ancora i comuni-giorno non misurati (#894).
+   nessun benchmark era ancora finito. Dalla #894 le serie del backtest
+   scrivono vuoti i comuni-giorno senza celle misurate; quelle di prima
+   (`V1-era5`) li contano col punteggio del terreno, e il laboratorio rifà le
+   corse con l'etichetta `V1-era5-misurato`.
    - Si applica invariata ai giorni di prova.
    - Se le serie non hanno giorni di calibrazione la soglia **non si calcola**
      e il report lo scrive: sceglierla in prova sarebbe leakage.
