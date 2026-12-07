@@ -88,14 +88,20 @@ def rain_grid_for(source: RainSource) -> _RainGrid:
     if source is RainSource.OPENMETEO:
         return _OpenMeteoCerra()
     from limen.config.settings import get_settings
-    from limen.integrations.copernicus.cds_reanalysis import CdsProduct, CdsRainClient
+    from limen.integrations.copernicus.cds_reanalysis import (
+        CdsEra5PointClient,
+        CdsProduct,
+        CdsRainClient,
+    )
 
     cfg = get_settings().copernicus
     key = cfg.cds_secret
     if key is None:
         raise ValueError(f"{source.value}: COPERNICUS__CDS_KEY (o __EWDS_KEY) non impostata")
-    product = CdsProduct.ERA5 if source is RainSource.CDS_ERA5 else CdsProduct.CERRA
-    return CdsRainClient(product, cfg.cds_folder, url=cfg.cds_url, key=key)
+    if source is RainSource.CDS_ERA5:
+        # La serie per punto: i campi giornalieri ERA5 stanno ore in coda.
+        return CdsEra5PointClient(cfg.cds_folder, url=cfg.cds_url, key=key)
+    return CdsRainClient(CdsProduct.CERRA, cfg.cds_folder, url=cfg.cds_url, key=key)
 
 
 def compute_rain_aggregates(

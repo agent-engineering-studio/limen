@@ -18,6 +18,9 @@ Due prodotti, due forme:
   coperta, e la pioggia dell'ora è la differenza fra due anticipi. Griglia
   Lambert di 5,5 km con latitudine e longitudine 2-D, e il CDS **non** la
   ritaglia: il file copre l'Europa intera.
+* **ERA5 per punto** (``reanalysis-era5-single-levels-timeseries``, in fondo
+  al modulo): la stessa ERA5 come serie oraria per punto, fuori dalla coda
+  dei campi. È quella che usa ``limen train`` con ``cds-era5``.
 
 Un file per (prodotto, giorno) nella cartella: un giorno già scaricato non si
 richiede più, e un download interrotto non lascia un file buono a metà.
@@ -35,8 +38,11 @@ solo quando servono. ``cdsapi`` parla alla coda del CDS e non passa da
 from __future__ import annotations
 
 import asyncio
+import csv
 import importlib
+import io
 import time
+import zipfile
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -52,6 +58,8 @@ from limen.integrations.openmeteo.dtos import WeatherSample
 
 log = get_logger(__name__)
 
+#: L'API del CDS: la stessa chiave dell'EWDS, un altro indirizzo.
+CDS_URL: Final = "https://cds.climate.copernicus.eu/api"
 ERA5_DATASET: Final = "reanalysis-era5-single-levels"
 CERRA_DATASET: Final = "reanalysis-cerra-single-levels"
 #: Nord, ovest, sud, est: il riquadro dell'Italia che ERA5 accetta come ``area``.
@@ -316,7 +324,7 @@ class CdsRainClient:
         product: CdsProduct,
         folder: Path | str,
         *,
-        url: str | None = None,
+        url: str = CDS_URL,
         key: str | None = None,
         retriever: Retriever | None = None,
     ) -> None:
@@ -370,18 +378,152 @@ class CdsRainClient:
         return [[WeatherSample(timestamp=t, precipitation_mm=mm) for t, mm in s] for s in series]
 
 
+# ---------------------------------------------------------------------------
+# ERA5 per punto: la copia ARCO del CDS
+# ---------------------------------------------------------------------------
+#
+# I campi giornalieri passano dalla coda generale del dataset (il 7/12/2026:
+# 2.909 richieste in coda, 100 in esecuzione, più di un'ora senza partire).
+# `reanalysis-era5-single-levels-timeseries` serve la stessa ERA5 come serie
+# per punto da un archivio ordinato per tempo: un anno o ventidue di pioggia
+# oraria in una richiesta da ~30 s (misurato: 2000-2021 a Palermo, 33 s,
+# 0,87 MB). Per nodi sparsi è la forma giusta. Il punto si aggancia alla
+# griglia di 0,25°, così i nodi a 0,1° della stessa cella ERA5 condividono
+# un file.
+
+ERA5_TIMESERIES_DATASET: Final = "reanalysis-era5-single-levels-timeseries"
+_ERA5_STEP: Final = 0.25
+
+
+def era5_cell(node: Node) -> Node:
+    """Il punto di griglia ERA5 (0,25°) più vicino al nodo ``(lon, lat)``."""
+    lon, lat = node
+    return (round(lon / _ERA5_STEP) * _ERA5_STEP, round(lat / _ERA5_STEP) * _ERA5_STEP)
+
+
+def timeseries_request(cell: Node, year: int) -> dict[str, Any]:
+    """La pioggia oraria di un anno in un punto."""
+    lon, lat = cell
+    return {
+        "variable": ["total_precipitation"],
+        "location": {"longitude": lon, "latitude": lat},
+        "date": [f"{year}-01-01/{year}-12-31"],
+        "data_format": "csv",
+    }
+
+
+def timeseries_file(folder: Path, cell: Node, year: int) -> Path:
+    lon, lat = cell
+    return folder / "era5-timeseries" / f"era5_tp_{lat:.2f}_{lon:.2f}_{year}.zip"
+
+
+def download_timeseries(folder: Path, cell: Node, year: int, *, client: Retriever) -> Path:
+    """Il file di (punto, anno); se c'è già non si richiede."""
+    target = timeseries_file(folder, cell, year)
+    if target.exists():
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = target.with_suffix(".part")
+    started = time.monotonic()
+    client.retrieve(ERA5_TIMESERIES_DATASET, timeseries_request(cell, year), str(partial))
+    partial.replace(target)
+    log.info(
+        "cds.downloaded",
+        dataset=ERA5_TIMESERIES_DATASET,
+        cell=f"{cell[1]:.2f},{cell[0]:.2f}",
+        year=year,
+        bytes=target.stat().st_size,
+        seconds=round(time.monotonic() - started, 1),
+    )
+    return target
+
+
+def read_timeseries(path: Path) -> dict[datetime, float]:
+    """``{fine dell'ora: mm}`` dal CSV (in uno zip, come lo consegna il CDS).
+
+    Un valore vuoto o non numerico non entra: l'ora resta mancante.
+    """
+    with zipfile.ZipFile(path) as archive:
+        name = next(n for n in archive.namelist() if n.endswith(".csv"))
+        text = archive.read(name).decode("utf-8")
+    out: dict[datetime, float] = {}
+    for row in csv.DictReader(io.StringIO(text)):
+        try:
+            mm = float(row["tp"]) * 1000.0
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not np.isfinite(mm):
+            continue
+        t = datetime.fromisoformat(row["valid_time"]).replace(tzinfo=UTC)
+        out[t] = max(mm, 0.0)
+    return out
+
+
+def _hours(start: datetime, end: datetime) -> list[datetime]:
+    first = start.replace(minute=0, second=0, microsecond=0)
+    if first < start:
+        first += timedelta(hours=1)
+    n = int((end - first).total_seconds() // 3600) + 1
+    return [first + timedelta(hours=h) for h in range(max(n, 0))]
+
+
+class CdsEra5PointClient(CdsRainClient):
+    """ERA5 oraria per nodo dalla serie ARCO, un file per (cella 0,25°, anno)."""
+
+    def __init__(
+        self,
+        folder: Path | str,
+        *,
+        url: str = CDS_URL,
+        key: str | None = None,
+        retriever: Retriever | None = None,
+    ) -> None:
+        super().__init__(CdsProduct.ERA5, folder, url=url, key=key, retriever=retriever)
+
+    def _fetch(
+        self, nodes: list[Node], start: datetime, end: datetime
+    ) -> list[list[tuple[datetime, float]]]:
+        client = self._client()
+        hours = _hours(start, end)
+        years = range(start.year, end.year + 1)
+        by_cell: dict[Node, dict[datetime, float]] = {}
+        out: list[list[tuple[datetime, float]]] = []
+        for node in nodes:
+            cell = era5_cell(node)
+            if cell not in by_cell:
+                values: dict[datetime, float] = {}
+                for year in years:
+                    values.update(
+                        read_timeseries(download_timeseries(self.folder, cell, year, client=client))
+                    )
+                by_cell[cell] = values
+            values = by_cell[cell]
+            if not hours or any(t not in values for t in hours):
+                out.append([])
+                continue
+            out.append([(t, values[t]) for t in hours])
+        return out
+
+
 __all__ = [
+    "CDS_URL",
     "CERRA_DATASET",
     "ERA5_DATASET",
+    "ERA5_TIMESERIES_DATASET",
     "ITALY_AREA",
+    "CdsEra5PointClient",
     "CdsProduct",
     "CdsRainClient",
     "days_for",
     "download_day",
+    "download_timeseries",
+    "era5_cell",
     "file_for",
     "hourly_series",
     "nearest_points",
     "read_cerra",
     "read_era5",
+    "read_timeseries",
     "request_for",
+    "timeseries_request",
 ]

@@ -7,6 +7,7 @@ non misurato torni vuoto invece che a zero.
 
 from __future__ import annotations
 
+import zipfile
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -170,3 +171,62 @@ async def test_client_degrades_to_empty_series(tmp_path: Path) -> None:
     )
     assert out == [[], []]
     assert not list(tmp_path.rglob("*.nc"))
+
+
+# ---------------------------------------------------------------------------
+# ERA5 per punto (serie ARCO)
+# ---------------------------------------------------------------------------
+def _write_timeseries_zip(path: Path, cell: tuple[float, float], year: int, mm: float) -> None:
+    """Come la consegna il CDS: uno zip con un CSV ``valid_time,tp,latitude,longitude``."""
+    lon, lat = cell
+    start = datetime(year, 1, 1)
+    rows = ["valid_time,tp,latitude,longitude"]
+    for h in range(24 * 3):
+        t = start + timedelta(hours=h)
+        tp = "" if h == 30 else f"{mm / 1000.0}"
+        rows.append(f"{t:%Y-%m-%d %H:%M:%S},{tp},{lat},{lon}")
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("reanalysis-era5-single-levels-timeseries-x.csv", "\n".join(rows))
+
+
+class _FakePointRetriever:
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+
+    def retrieve(self, name: str, request: dict[str, Any], target: str) -> None:
+        assert name == cds.ERA5_TIMESERIES_DATASET
+        self.calls.append(request)
+        loc = request["location"]
+        year = int(request["date"][0][:4])
+        _write_timeseries_zip(Path(target), (loc["longitude"], loc["latitude"]), year, 1.5)
+
+
+def test_nodes_snap_to_the_era5_cell() -> None:
+    assert cds.era5_cell((16.21, 40.63)) == (16.25, 40.75)
+    assert cds.timeseries_request((9.0, 44.5), 2019)["date"] == ["2019-01-01/2019-12-31"]
+
+
+async def test_point_client_shares_a_file_per_cell_and_year(tmp_path: Path) -> None:
+    fake = _FakePointRetriever()
+    client = cds.CdsEra5PointClient(tmp_path, retriever=fake)
+    start = datetime(2019, 1, 1, tzinfo=UTC)
+    end = datetime(2019, 1, 1, 23, tzinfo=UTC)
+    a, b = await client.get_rainfall_grid(
+        nodes=[(16.21, 40.63), (16.29, 40.71)], window_start=start, window_end=end
+    )
+    # Due nodi a 0,1° nella stessa cella ERA5: una sola richiesta.
+    assert len(fake.calls) == 1
+    assert len(a) == 24 and a[0].timestamp == start and a[0].precipitation_mm == pytest.approx(1.5)
+    assert a == b
+    await client.get_rainfall_grid(nodes=[(16.21, 40.63)], window_start=start, window_end=end)
+    assert len(fake.calls) == 1
+
+
+async def test_point_client_an_empty_hour_leaves_the_node_unmeasured(tmp_path: Path) -> None:
+    client = cds.CdsEra5PointClient(tmp_path, retriever=_FakePointRetriever())
+    start = datetime(2019, 1, 2, tzinfo=UTC)
+    (series,) = await client.get_rainfall_grid(
+        nodes=[(16.0, 41.0)], window_start=start, window_end=start + timedelta(hours=12)
+    )
+    # L'ora 30 (2/1 06:00) è vuota nel CSV: non è zero, è non misurata.
+    assert series == []

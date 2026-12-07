@@ -18,8 +18,9 @@ scrivere zeri, ma la pioggia d'addestramento resta da avere
 
 | Pezzo | Dove |
 |---|---|
-| Richiesta, download per giorno, lettura NetCDF in serie orarie per nodo | `src/limen/integrations/copernicus/cds_reanalysis.py` |
-| Fonte esplicita della pioggia d'addestramento | `LIMEN_TRAIN_RAIN_SOURCE=openmeteo` (default, com'era) \| `cds-era5` \| `cds-cerra` |
+| Campi giornalieri ERA5/CERRA: richiesta, download per giorno, lettura NetCDF in serie orarie per nodo | `src/limen/integrations/copernicus/cds_reanalysis.py` (`CdsRainClient`) |
+| ERA5 per punto dalla copia ARCO (`reanalysis-era5-single-levels-timeseries`), un file per (cella 0,25°, anno) | stesso modulo (`CdsEra5PointClient`) |
+| Fonte esplicita della pioggia d'addestramento | `LIMEN_TRAIN_RAIN_SOURCE=openmeteo` (default, com'era) \| `cds-era5` (serie per punto) \| `cds-cerra` (campi giornalieri) |
 | Provenienza | il blocco `features.rain` porta `source` (`openmeteo:cerra`, `cds:era5`, `cds:cerra`); è una stringa, e `limen_ml.matrix.flatten` non la legge come colonna |
 | Impostazioni | `COPERNICUS__CDS_URL`, `COPERNICUS__CDS_KEY` (senza, vale `COPERNICUS__EWDS_KEY`: stesso token ECMWF), `COPERNICUS__CDS_FOLDER` (default `$DATA_ROOT/cds`) |
 
@@ -45,6 +46,10 @@ Regole:
   Lambert di 5,5 km con latitudine/longitudine 2-D e il CDS **non la
   ritaglia**: il file copre l'intero dominio europeo. L'ora che chiude alle
   00 sta nella corsa delle 21 del giorno prima, che quindi si scarica anch'essa.
+- **ERA5 per punto** (quella che usa `cds-era5`): la stessa ERA5 come serie
+  oraria, CSV in uno zip, chiesta per (punto di griglia 0,25°, anno). I nodi
+  a 0,1° si agganciano alla cella ERA5 più vicina, quindi quelli della stessa
+  cella condividono un file. Un'ora vuota nel CSV è mancante, non zero.
 - **Un file per (prodotto, giorno)** in `COPERNICUS__CDS_FOLDER`: un giorno
   già scaricato non torna in coda; il download va su un `.part` rinominato
   solo a file completo.
@@ -60,6 +65,7 @@ Regole:
 |---|---|---|
 | `reanalysis-era5-single-levels` | **CC-BY-4.0** («CC-BY licence») | sì: `cc-by` rev. 1 in `/api/profiles/v1/account/licences` |
 | `reanalysis-cerra-single-levels` | **CC-BY-4.0** («CC-BY licence») | sì: è la stessa licenza `cc-by` |
+| `reanalysis-era5-single-levels-timeseries` | **CC-BY-4.0** | sì (richieste riuscite) |
 
 Per CERRA **non serve accettare un'altra licenza**: il catalogo dichiara la
 stessa CC-BY di ERA5, già accettata. Attribuzione: «Generated using Copernicus
@@ -78,7 +84,7 @@ insieme alle 21:01:51 UTC del 7/12.
 La coda del CDS è il costo dominante, e non dipende dalla dimensione della
 richiesta. Stato dei due job letto da `/api/retrieve/v1/jobs/{id}?qos=true`:
 
-| Job | Stato dopo 68 min | Limite QoS |
+| Job | Stato alle 22:09 UTC (dopo 68 min) | Limite QoS |
 |---|---|---|
 | ERA5 | `accepted` (in coda, non partito) | «Number of available slots for this dataset has been reached»: **2.909 richieste in coda, 100 in esecuzione** sul dataset |
 | CERRA | `accepted` (in coda, non partito) | lo stesso limite del dataset, **più** «The maximum number of requests that access the ECMWF-MARS-C3S archive is 65»: **1.760 in coda, 65 in esecuzione** |
@@ -86,38 +92,82 @@ richiesta. Stato dei due job letto da `/api/retrieve/v1/jobs/{id}?qos=true`:
 CERRA sta nell'archivio MARS (nastro), ERA5 single levels no: CERRA ha un
 secondo collo di bottiglia.
 
-<!-- RISULTATI_LIVE -->
+Alle 22:38 UTC (96 minuti dopo) i due job erano ancora `accepted`; la coda
+del dataset era scesa da 2.909 a 2.872 in mezz'ora. Per questo la
+dimensione del file CERRA e il suo tempo di lettura **non sono misurati**, e
+il lettore CERRA è provato solo su file finti con la forma attesa
+(`time` × `step` × `y` × `x`, latitudine/longitudine 2-D): va riprovato sul
+primo file vero prima di usare `cds-cerra` (i due job restano in coda e
+scaricheranno in una cartella di prova).
+
+### ERA5 per punto (ARCO): la strada che funziona oggi
+
+`reanalysis-era5-single-levels-timeseries` (CC-BY-4.0, come ERA5) non
+passa dalla coda dei campi.
+
+| Richiesta | Attesa + elaborazione | Download | Dimensione |
+|---|---|---|---|
+| Genova (44,5 N 9,0 E), 1 giorno | 22,0 s | 0,4 s | 462 B (zip) |
+| Palermo (38,0 N 13,25 E), **2000-2021**, 192.864 ore | 33,4 s | 0,7 s | 0,87 MB (zip; 7,4 MB di CSV) |
+| `CdsEra5PointClient`, 5 celle × 2019, sequenziale | ~3 min 50 s in tutto (attesa 15-76 s, elaborazione 4-12 s a richiesta) | — | ~40 KB a (cella, anno); 212 KB in tutto |
+| Stesso giro, secondo passaggio | dai file, nessuna richiesta | — | — |
+
+Lettura: un anno di una cella è un CSV di ~8.760 righe, letto in millisecondi.
+
+### Equivalenza con `era5` di Open-Meteo
+
+Stesse celle (il punto di griglia 0,25°), stesse ore, `era5` dall'istanza
+propria (`127.0.0.1:8085/v1/archive`), timestamp a fine ora in tutti e due.
+
+| Confronto | Ore | CDS (mm) | Open-Meteo (mm) | Ore identiche arrotondando a 0,1 mm | Differenza massima |
+|---|---|---|---|---|---|
+| Genova, 23/11/2019 | 24 | 68,87 | 68,8 | 24/24 | 0,048 mm |
+| Genova, 25/10-24/11/2019 | 721 | 381,4 | 373,9 | 675 | 0,099 mm |
+| Bari | 721 | 70,3 | 67,4 | 695 | 0,096 mm |
+| Potenza | 721 | 108,9 | 103,6 | 676 | 0,098 mm |
+| Palermo | 721 | 168,9 | 162,8 | 676 | 0,098 mm |
+| Bologna | 721 | 212,3 | 205,6 | 671 | 0,099 mm |
+| Palermo, tutto il 2019 | 8.760 | 773,6 | 718,0 | 8.334 | 0,1 mm |
+
+È lo **stesso dato**: nessuna ora differisce di più di 0,1 mm, e le ore
+bagnate (≥ 0,1 mm) sono le stesse (1.245 su 1.245 a Palermo nel 2019). Ma
+Open-Meteo lo **quantizza a 0,1 mm verso il basso** in una parte delle ore
+(426 ore su 8.760 a Palermo, sempre −0,1), e così perde il **2-7 %** della
+pioggia: −7,2 % sull'anno a Palermo, fra −2,0 e −4,9 % sui 30 giorni delle cinque celle. Arrotondando
+il CDS a 0,1 mm la somma 2019 di Palermo è 760,6 mm, ancora 42,6 mm sopra
+Open-Meteo: sono esattamente le 426 ore a −0,1.
+
+Conseguenza: aggregati da `cds-era5` e da `era5` di Open-Meteo **non sono
+intercambiabili** a soglia fissa. Le soglie del motore e del backtest
+(`LIMEN_BACKTEST_RAIN_MODEL=era5`) sono misurate sulla versione Open-Meteo; un
+modello addestrato con `cds-era5` vede qualche percento di pioggia in più,
+soprattutto sui 30 giorni. Va misurato sulla distribuzione dei campioni
+prima di confrontare le due fonti (non qui).
 
 ## Che cosa vuol dire per `limen train`
 
-Con un file per giorno, una finestra di 30 giorni sono ~31 richieste ERA5 o
-~32 CERRA; i gruppi di giorni consecutivi riusano i file. I 37.476 campioni
-frane cadono fra il 2000 e il 2021 su ~7.000 giorni distinti: con la coda
-misurata oggi (un'ora e più per richiesta prima che parta, 100 slot per tutti
-gli utenti) lo storico completo dal CDS è un lavoro di **giorni**, da far
-girare sull'host in background, non dentro una sessione. Il riuso della
-cartella lo rende riprendibile: un giro interrotto non rifà i giorni già
-scaricati.
-
-Due strade per accorciarlo, non fatte qui:
-
-1. **Richieste mensili** invece che giornaliere per ERA5 (un mese d'Italia
-   oraria è piccolo): un trentesimo delle richieste in coda.
-2. **`reanalysis-era5-single-levels-timeseries`** (ARCO, CC-BY-4.0): serie
-   orarie per punto, `total_precipitation` compresa, servite da un archivio
-   ottimizzato per il tempo invece che dai campi giornalieri. Per nodi
-   sparsi è la forma giusta; da misurare.
+- **`cds-era5`** (serie per punto): una richiesta per (cella ERA5, anno). Le
+  celle ERA5 sull'Italia sono qualche centinaio; con ~45 s a richiesta,
+  sequenziali, tutte le celle dei campioni su 2000-2021 sono **ore**, non
+  giorni, e la cartella rende il lavoro riprendibile.
+- **`cds-cerra`** (campi giornalieri): una finestra di 30 giorni sono 32
+  richieste del dominio intero, e oggi una richiesta non parte prima di
+  un'ora e mezza. I 37.476 campioni cadono su ~7.000 giorni distinti:
+  è un lavoro di **settimane** con la coda di stasera, e va fatto sull'host
+  in background. Prima, il lettore CERRA va provato su un file vero.
 
 ## Che cosa resta sulla #856
 
-- Le misure dal vivo sopra, se la coda non le ha date oggi (equivalenza con
-  `era5` di Open-Meteo su qualche nodo, dimensione, tempo di lettura CERRA
-  sul dominio intero).
-- Richieste mensili per ERA5 e la prova della serie ARCO per punto.
+- CERRA: dimensione del file giornaliero, tempo di lettura sul dominio
+  intero, verifica del lettore sul file vero, confronto con le stazioni (la
+  ragione per cui si preferiva CERRA: cattura 0,84 contro 0,71 di ERA5).
+- Richieste ERA5 mensili sui campi (per la climatologia d'area).
 - Le altre variabili dei consumatori d'archivio (T, UR, vento, umidità del
-  suolo), ERA5-Land e CERRA-Land.
-- La climatologia per percentili, e il confronto delle distribuzioni
-  servizio/addestramento (punto 6 della readiness).
-- La scelta della fonte di default per il ML, con l'epica frane (#712):
-  qui il default resta `openmeteo`, quindi nessuna feature cambia senza una
+  suolo): la serie per punto ha T e vento, non l'umidità del suolo;
+  ERA5-Land e CERRA-Land.
+- La climatologia per percentili e il confronto delle distribuzioni
+  servizio/addestramento (punto 6 della readiness), compresa la differenza
+  di quantizzazione misurata sopra.
+- La scelta della fonte di default per il ML, con l'epica frane (#712): qui
+  il default resta `openmeteo`, quindi nessuna feature cambia senza una
   decisione.
