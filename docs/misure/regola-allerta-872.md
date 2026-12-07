@@ -15,7 +15,11 @@ confrontata con la soglia. Lo spazio è chiuso, tipizzato e versionato
 | `decay` | 0,1–0,9 | il peso del giorno nuovo in `ewma` |
 
 Le regole sono **causali**: il giorno d legge solo d e i giorni prima. Un giorno
-senza alcun valore misurato nella sua finestra resta non misurato.
+non misurato resta non misurato con ogni regola: nessuna riempie i buchi col
+passato, e `ewma` riparte dopo ogni buco. Così gli eventi giudicabili e
+l'anticipo sono quelli della serie grezza, e ogni candidato si confronta con la
+regola di oggi sugli stessi eventi. I parametri che una regola non usa vengono
+normalizzati, così due candidati uguali in sostanza si valutano una volta sola.
 
 La soglia **non** è un parametro della ricerca. Per ogni regola la sceglie il
 carico, al più il 10 % dei comuni-giorno di calibrazione (`soglia_calibrata`),
@@ -37,8 +41,9 @@ ricerca porta informazione dalla prova. Nel laboratorio il comando
 - **Fronte di Pareto:** recall contro carico, senza scalarizzarli.
 - **Vincoli**, controllati su ogni candidato:
   - carico ≤ 10 % (esatto);
-  - campione di almeno `min_events` eventi giudicabili;
-  - comuni-giorno non misurati non più del baseline;
+  - campione di almeno `min_events` eventi giudicabili da `min_episodes`
+    episodi, come il gate;
+  - gli stessi comuni-giorno non misurati del baseline;
   - nessuna regione con almeno `min_subgroup_events` eventi che perde più di
     `subgroup_margin` rispetto alla regola di oggi.
 - **Esiti** (`limen_ml.optimize`, limen-ml#12): ammissibile, fuori vincolo,

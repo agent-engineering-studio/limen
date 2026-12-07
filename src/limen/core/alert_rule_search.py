@@ -9,12 +9,12 @@ risultato della ricerca porta informazione dalla prova.
 Per ogni regola candidata la soglia la sceglie il carico (``soglia_calibrata``,
 senza etichette); poi si misura sugli eventi di calibrazione:
 
-- obiettivo: la recall con anticipo dimostrato (``colti_certi /
-  verificabili_certi``), e il carico per il fronte di Pareto;
+- obiettivo: la recall con anticipo dimostrato (``lead_recall``), e il
+  carico per il fronte di Pareto;
 - vincoli: carico ≤ ``carico_massimo`` (esatto), campione di almeno
-  ``min_events`` eventi giudicabili, comuni-giorno non misurati non più del
-  baseline, nessuna regione che perde più di ``subgroup_margin`` rispetto
-  alla regola di oggi.
+  ``min_events`` eventi giudicabili da ``min_episodes`` episodi, gli stessi
+  comuni-giorno non misurati del baseline, nessuna regione che perde più di
+  ``subgroup_margin`` rispetto alla regola di oggi.
 
 Un campione piccolo o una soglia non calcolabile danno ``None``
 (*non valutabile*), mai zero e mai un passaggio.
@@ -75,42 +75,57 @@ def search_config() -> SearchConfig:
     return SearchConfig.model_validate(yaml.safe_load(testo))
 
 
+def normalize(rule: Mapping[str, op.Value]) -> dict[str, op.Value]:
+    """La regola senza i parametri che non usa: due candidati uguali in sostanza
+    hanno la stessa chiave, e la ricerca non li paga due volte."""
+    agg = str(rule["aggregation"])
+    out: dict[str, op.Value] = {"aggregation": agg, "window_days": 1, "decay": 0.0}
+    if agg in ("max", "mean"):
+        out["window_days"] = int(rule["window_days"])
+    elif agg == "ewma":
+        out["decay"] = float(rule["decay"])
+    return out
+
+
 def apply_rule(
-    serie: bm.Serie, rule: Mapping[str, op.Value]
+    series: bm.Serie, rule: Mapping[str, op.Value]
 ) -> dict[str, dict[date, float | None]]:
-    """La serie trasformata dalla regola, causale: il giorno d legge d e i giorni prima."""
+    """La serie trasformata dalla regola, causale: il giorno d legge d e i giorni prima.
+
+    Un giorno grezzo non misurato resta non misurato con ogni regola: una
+    regola non riempie i buchi col passato, così misurabilità, eventi
+    verificabili e anticipo restano quelli della serie grezza e ogni
+    candidato si confronta col baseline sugli stessi eventi. ``ewma`` riparte
+    dopo ogni giorno non misurato o mancante: lo stato non attraversa un buco.
+    """
     agg = str(rule["aggregation"])
     window = int(rule["window_days"])
     decay = float(rule["decay"])
     out: dict[str, dict[date, float | None]] = {}
-    for comune, per_giorno in serie.items():
-        giorni = sorted(per_giorno)
+    for comune, per_day in series.items():
+        days = sorted(per_day)
         dest: dict[date, float | None] = {}
         if agg == "ewma":
-            stato: float | None = None
-            precedente: date | None = None
-            for g in giorni:
-                v = per_giorno[g]
-                if precedente is not None and (g - precedente).days > 1:
-                    stato = None  # un buco nelle date non si attraversa
+            state: float | None = None
+            previous: date | None = None
+            for g in days:
+                v = per_day[g]
+                if v is None or (previous is not None and (g - previous).days > 1):
+                    state = None
                 if v is not None:
-                    stato = v if stato is None else decay * v + (1 - decay) * stato
-                dest[g] = stato
-                precedente = g
+                    state = v if state is None else decay * v + (1 - decay) * state
+                dest[g] = None if v is None else state
+                previous = g
         else:
             span = 1 if agg == "day" else window
-            for g in giorni:
-                vals = [
-                    x
-                    for k in range(span)
-                    if (x := per_giorno.get(g - timedelta(days=k))) is not None
-                ]
-                if not vals:
+            for g in days:
+                if per_day[g] is None:
                     dest[g] = None
-                elif agg == "mean":
-                    dest[g] = sum(vals) / len(vals)
-                else:
-                    dest[g] = max(vals)
+                    continue
+                values = [
+                    x for k in range(span) if (x := per_day.get(g - timedelta(days=k))) is not None
+                ]
+                dest[g] = sum(values) / len(values) if agg == "mean" else max(values)
         out[comune] = dest
     return out
 
@@ -121,57 +136,69 @@ class RuleReading:
 
     rule: Mapping[str, op.Value]
     cutoff: float | None
-    valutazione: bm.Valutazione | None
+    evaluation: bm.Valutazione | None
     unmeasured: int
 
     @property
-    def recall_certa(self) -> float | None:
-        v = self.valutazione
+    def lead_recall(self) -> float | None:
+        """La recall con anticipo dimostrato: colti prima del giorno D su giudicabili."""
+        v = self.evaluation
         if v is None or not v.verificabili_certi:
             return None
         return v.colti_certi / v.verificabili_certi
 
 
 def read_rule(
-    serie: bm.Serie,
+    series: bm.Serie,
     rule: Mapping[str, op.Value],
-    eventi: Sequence[bm.EventoVero],
-    calibrazione: Sequence[date],
+    events: Sequence[bm.EventoVero],
+    calibration: Sequence[date],
     p: bm.Protocollo,
-    tutti: Sequence[bm.EventoVero] | None = None,
+    all_events: Sequence[bm.EventoVero] | None = None,
 ) -> RuleReading:
-    trasformata = apply_rule(serie, rule)
-    giorni = set(calibrazione)
+    transformed = apply_rule(series, rule)
+    days = set(calibration)
     unmeasured = sum(
-        1 for pg in trasformata.values() for g, v in pg.items() if g in giorni and v is None
+        1 for pg in transformed.values() for g, v in pg.items() if g in days and v is None
     )
-    budget = bm.soglia_calibrata(trasformata, calibrazione, p.carico_massimo)
+    budget = bm.soglia_calibrata(transformed, calibration, p.carico_massimo)
     # Una soglia infinita è una misura (non accende niente: recall zero), non
     # una soglia mancante; manca solo senza giorni di calibrazione misurati.
     if budget is None or budget.cutoff is None:
         return RuleReading(rule, None, None, unmeasured)
-    v = bm.valuta(trasformata, eventi, budget.cutoff, calibrazione, p.finestra_giorni, tutti)
+    v = bm.valuta(transformed, events, budget.cutoff, calibration, p.finestra_giorni, all_events)
     return RuleReading(rule, budget.cutoff, v, unmeasured)
 
 
-def _region_recall(v: bm.Valutazione) -> dict[str, tuple[int, int]]:
-    return bm.per_gruppo(v.esiti, "regione", certi=True)
+def _enough(v: bm.Valutazione, p: bm.Protocollo) -> bool:
+    """Il campione del gate: ``min_events`` eventi giudicabili da ``min_episodes`` episodi."""
+    judged = [e for e in v.esiti if e.esito != "non_verificabile" and e.anticipo_misurabile]
+    return (
+        len(judged) >= p.min_events and len({e.evento.episodio for e in judged}) >= p.min_episodes
+    )
 
 
 def make_evaluator(
-    serie: bm.Serie,
-    eventi: Sequence[bm.EventoVero],
-    calibrazione: Sequence[date],
+    series: bm.Serie,
+    events: Sequence[bm.EventoVero],
+    calibration: Sequence[date],
     p: bm.Protocollo,
-    tutti: Sequence[bm.EventoVero] | None = None,
+    all_events: Sequence[bm.EventoVero] | None = None,
 ) -> tuple[op.Evaluator, RuleReading]:
-    """L'evaluator della ricerca e la lettura del baseline (la regola di oggi)."""
-    baseline = read_rule(serie, BASELINE, eventi, calibrazione, p, tutti)
-    base_regions = _region_recall(baseline.valutazione) if baseline.valutazione else {}
+    """L'evaluator della ricerca e la lettura del baseline (la regola di oggi).
 
-    def evaluate(candidate: Mapping[str, op.Value]) -> op.Evaluation:
-        r = read_rule(serie, candidate, eventi, calibrazione, p, tutti)
-        v = r.valutazione
+    Le valutazioni sono in cache sulla regola normalizzata."""
+    baseline = read_rule(series, BASELINE, events, calibration, p, all_events)
+    base_regions = (
+        bm.per_gruppo(baseline.evaluation.esiti, "regione", certi=True)
+        if baseline.evaluation
+        else {}
+    )
+    memo: dict[tuple[tuple[str, op.Value], ...], op.Evaluation] = {}
+
+    def measure(rule: Mapping[str, op.Value]) -> op.Evaluation:
+        r = read_rule(series, rule, events, calibration, p, all_events)
+        v = r.evaluation
         if v is None:
             return op.Evaluation(
                 constraints={"calibrated_cutoff": None},
@@ -179,13 +206,15 @@ def make_evaluator(
             )
         constraints: dict[str, bool | None] = {
             "load": None if v.carico is None else v.carico <= p.carico_massimo + 1e-9,
-            "sample": True if v.verificabili_certi >= p.min_events else None,
-            "missingness": r.unmeasured <= baseline.unmeasured,
+            "sample": True if _enough(v, p) else None,
+            # Per costruzione le regole non riempiono i buchi: se questo cade,
+            # apply_rule ha smesso di rispettare il non misurato.
+            "missingness": r.unmeasured == baseline.unmeasured,
         }
-        if baseline.valutazione is None:
+        if baseline.evaluation is None:
             constraints["subgroups"] = None
         else:
-            new = _region_recall(v)
+            new = bm.per_gruppo(v.esiti, "regione", certi=True)
             constraints["subgroups"] = not [
                 reg
                 for reg in base_regions.keys() & new.keys()
@@ -194,51 +223,59 @@ def make_evaluator(
                 < base_regions[reg][0] / base_regions[reg][1] - p.subgroup_margin
             ]
         objectives: dict[str, float] = {}
-        if r.recall_certa is not None and v.carico is not None:
-            objectives = {"recall_certa": r.recall_certa, "load": v.carico}
+        if r.lead_recall is not None and v.carico is not None:
+            objectives = {"lead_recall": r.lead_recall, "load": v.carico}
         return op.Evaluation(
             objectives=objectives,
             constraints=constraints,
             details={
                 "cutoff": r.cutoff,
-                "verificabili_certi": v.verificabili_certi,
-                "colti_certi": v.colti_certi,
+                "judged_with_lead": v.verificabili_certi,
+                "caught_with_lead": v.colti_certi,
             },
         )
+
+    def evaluate(candidate: Mapping[str, op.Value]) -> op.Evaluation:
+        rule = normalize(candidate)
+        key = tuple(sorted(rule.items()))
+        if key not in memo:
+            memo[key] = measure(rule)
+        return memo[key]
 
     return evaluate, baseline
 
 
 OBJECTIVES: tuple[op.Objective, ...] = (
-    op.Objective("recall_certa", "maximize"),
+    op.Objective("lead_recall", "maximize"),
     op.Objective("load", "minimize"),
 )
 
 
-def episode_folds(eventi: Sequence[bm.EventoVero], k: int) -> list[set[str]]:
+def episode_folds(events: Sequence[bm.EventoVero], k: int) -> list[set[str]]:
     """Gli episodi divisi in ``k`` gruppi a rotazione, in ordine di nome: deterministico."""
-    nomi = sorted({e.episodio for e in eventi})
-    return [set(nomi[i::k]) for i in range(k)]
+    names = sorted({e.episodio for e in events})
+    return [set(names[i::k]) for i in range(k)]
 
 
 def fold_recalls(
-    serie: bm.Serie,
+    series: bm.Serie,
     rule: Mapping[str, op.Value],
-    eventi: Sequence[bm.EventoVero],
-    calibrazione: Sequence[date],
+    events: Sequence[bm.EventoVero],
+    calibration: Sequence[date],
     p: bm.Protocollo,
     folds: Sequence[set[str]],
-    tutti: Sequence[bm.EventoVero] | None = None,
+    all_events: Sequence[bm.EventoVero] | None = None,
 ) -> list[float | None]:
     """La recall con anticipo dimostrato della regola su ogni fold di episodi.
 
     La soglia resta quella scelta su tutta la calibrazione (non usa etichette):
     i fold dicono solo se la recall regge su episodi diversi."""
-    out: list[float | None] = []
-    for f in folds:
-        r = read_rule(serie, rule, [e for e in eventi if e.episodio in f], calibrazione, p, tutti)
-        out.append(r.recall_certa)
-    return out
+    return [
+        read_rule(
+            series, rule, [e for e in events if e.episodio in f], calibration, p, all_events
+        ).lead_recall
+        for f in folds
+    ]
 
 
 __all__ = [
@@ -251,6 +288,7 @@ __all__ = [
     "episode_folds",
     "fold_recalls",
     "make_evaluator",
+    "normalize",
     "read_rule",
     "search_config",
 ]

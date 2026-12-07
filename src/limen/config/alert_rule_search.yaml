@@ -12,7 +12,8 @@
 # - max: il massimo degli ultimi `window_days` giorni (l'allerta persiste);
 # - mean: la media degli ultimi `window_days` giorni misurati;
 # - ewma: media esponenziale con peso `decay` al giorno nuovo.
-# Un giorno senza nessun valore misurato nella sua finestra resta non misurato.
+# Un giorno non misurato resta non misurato con ogni regola: nessuna riempie i
+# buchi col passato, e ewma riparte dopo ogni buco.
 space:
   aggregation: [day, max, mean, ewma]
   window_days: {low: 1, high: 5}

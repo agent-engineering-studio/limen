@@ -30,7 +30,7 @@ import json
 import os
 from collections.abc import Mapping, Sequence
 from datetime import date
-from typing import Any
+from typing import Any, cast, get_args
 
 from limen_ml import optimize as op
 
@@ -86,46 +86,46 @@ def report_body(
     comparison: Sequence[op.SamplerComparison],
     p: bm.Protocollo,
     *,
-    giorni: int,
-    tagliati: int,
-    eventi: int,
+    days: int,
+    removed: int,
+    events: int,
 ) -> str:
     best = study.best()
     counts = study.counts()
-    righe = [
+    lines = [
         f"# Regola d'allerta · {hazard.value} · {engine}",
         "",
         f"Ricerca `{study.sampler}`, seme {study.seed}, {len(study.trials)} prove: "
         f"{counts['feasible']} ammissibili, {counts['infeasible']} fuori vincolo, "
         f"{counts['not_evaluable']} non valutabili, {counts['failed']} fallite. "
-        f"Solo calibrazione: {giorni} giorni ({tagliati} tolti perché nel periodo "
-        f"sigillato), {eventi} eventi. Soglia scelta dal carico ≤ {p.carico_massimo:.0%}.",
+        f"Solo calibrazione: {days} giorni ({removed} tolti perché nel periodo "
+        f"sigillato), {events} eventi. Soglia scelta dal carico ≤ {p.carico_massimo:.0%}.",
         "",
         "| regola | recall con anticipo | carico | soglia |",
         "|---|---|---|---|",
-        f"| oggi: {_rule(baseline.rule)} | {_pct(baseline.recall_certa)} | "
-        f"{_pct(baseline.valutazione.carico if baseline.valutazione else None)} | "
+        f"| oggi: {_rule(baseline.rule)} | {_pct(baseline.lead_recall)} | "
+        f"{_pct(baseline.evaluation.carico if baseline.evaluation else None)} | "
         f"{'—' if baseline.cutoff is None else f'{baseline.cutoff:.4f}'} |",
     ]
     if best is None:
-        righe += ["", "Nessuna regola ammissibile: niente da proporre.", ""]
+        lines += ["", "Nessuna regola ammissibile: niente da proporre.", ""]
     else:
-        righe.append(
-            f"| migliore: {_rule(best.candidate)} | {_pct(best.objectives['recall_certa'])} | "
+        lines.append(
+            f"| migliore: {_rule(best.candidate)} | {_pct(best.objectives['lead_recall'])} | "
             f"{_pct(best.objectives['load'])} | — |"
         )
-        righe += ["", "## Fronte di Pareto (recall con anticipo contro carico)", ""]
+        lines += ["", "## Fronte di Pareto (recall con anticipo contro carico)", ""]
         for t in study.pareto():
-            righe.append(
+            lines.append(
                 f"- prova {t.number}: {_rule(t.candidate)}, recall "
-                f"{_pct(t.objectives['recall_certa'])}, carico {_pct(t.objectives['load'])}"
+                f"{_pct(t.objectives['lead_recall'])}, carico {_pct(t.objectives['load'])}"
             )
     if folds:
-        righe += ["", "## Per fold di episodi (calibrazione)", ""]
+        lines += ["", "## Per fold di episodi (calibrazione)", ""]
         for nome, valori in folds.items():
-            righe.append(f"- {nome}: " + ", ".join(_pct(v) for v in valori))
+            lines.append(f"- {nome}: " + ", ".join(_pct(v) for v in valori))
     if comparison:
-        righe += [
+        lines += [
             "",
             "## Campionatori allo stesso budget",
             "",
@@ -135,14 +135,14 @@ def report_body(
         for c in comparison:
             trovati = sorted(f for f in c.final if f is not None)
             mediana = trovati[len(trovati) // 2] if trovati else None
-            righe.append(f"| {c.sampler} | {_pct(mediana)} | {len(c.final) - len(trovati)} |")
-    righe += [
+            lines.append(f"| {c.sampler} | {_pct(mediana)} | {len(c.final) - len(trovati)} |")
+    lines += [
         "",
         "La ricerca usa solo la calibrazione e non cambia niente: se la regola migliore "
         "si applica lo decide il gate del benchmark sul periodo di prova (#873, #880).",
         "",
     ]
-    return "\n".join(righe)
+    return "\n".join(lines)
 
 
 async def run() -> int:
@@ -152,88 +152,94 @@ async def run() -> int:
     if not spec:
         log.error("tune.no_series", variable="LIMEN_TUNE_SERIES")
         return 2
-    cfg_search = ars.search_config()
-    sampler: op.SamplerName = os.getenv("LIMEN_TUNE_SAMPLER", cfg_search.sampler).strip()  # type: ignore[assignment]  # validated by Study
-    budget = int(os.getenv("LIMEN_TUNE_BUDGET", str(cfg_search.budget)))
-    seed = int(os.getenv("LIMEN_TUNE_SEED", str(cfg_search.seed)))
+    search = ars.search_config()
+    sampler_name = os.getenv("LIMEN_TUNE_SAMPLER", search.sampler).strip()
+    if sampler_name not in get_args(op.SamplerName):
+        log.error("tune.bad_sampler", sampler=sampler_name, allowed=get_args(op.SamplerName))
+        return 2
+    sampler = cast("op.SamplerName", sampler_name)
+    budget = int(os.getenv("LIMEN_TUNE_BUDGET", str(search.budget)))
+    seed = int(os.getenv("LIMEN_TUNE_SEED", str(search.seed)))
     compare = os.getenv("LIMEN_TUNE_COMPARE", "").strip() == "1"
 
     p = bm.protocollo()
     cfg = configurazione()
-    percorsi = file_delle_serie(spec)
-    grezzi = {pp: pp.read_bytes() for pp in percorsi}
-    serie = unisci_serie([bm.leggi_serie_csv_gz(b) for b in grezzi.values()], hazard)
-    if engine not in serie:
-        log.error("tune.no_engine", engine=engine, engines=sorted(serie))
+    paths = file_delle_serie(spec)
+    raw = {pp: pp.read_bytes() for pp in paths}
+    series = unisci_serie([bm.leggi_serie_csv_gz(b) for b in raw.values()], hazard)
+    if engine not in series:
+        log.error("tune.no_engine", engine=engine, engines=sorted(series))
         return 2
 
     async with lifespan_pool():
-        lettura = await catalogo_verita_repo.leggi()
+        reading = await catalogo_verita_repo.leggi()
         sealed = {h.hazard_type: h.starts_on for h in await lab_holdout_repo.open_holdouts()}
-    catalogo = episodi(deduplica(lettura.segnalazioni, cfg), cfg)
-    firma_catalogo = impronta(catalogo, cfg)
-    calibrazione, _prova = giorni_dei_periodi(serie, hazard, cfg)
-    giorni, tagliati = calibration_days(calibrazione, sealed.get(hazard.value))
-    scelti = set(giorni)
-    tutti = [e for e in eventi_veri(catalogo, hazard) if e.giorno in scelti]
-    in_cal = eventi_veri([e for e in catalogo if e.periodo == "calibrazione"], hazard)
-    in_cal = [e for e in in_cal if e.giorno in scelti]
+    catalogue = episodi(deduplica(reading.segnalazioni, cfg), cfg)
+    catalogue_sig = impronta(catalogue, cfg)
+    calibration_all, _test = giorni_dei_periodi(series, hazard, cfg)
+    days, cut = calibration_days(calibration_all, sealed.get(hazard.value))
+    kept = set(days)
+    all_events = [e for e in eventi_veri(catalogue, hazard) if e.giorno in kept]
+    cal_events = [
+        e
+        for e in eventi_veri([e for e in catalogue if e.periodo == "calibrazione"], hazard)
+        if e.giorno in kept
+    ]
 
-    evaluator, baseline = ars.make_evaluator(serie[engine], in_cal, giorni, p, tutti)
-    space = cfg_search.search_space()
+    evaluator, baseline = ars.make_evaluator(series[engine], cal_events, days, p, all_events)
+    space = search.search_space()
     study = op.run(op.Study(space, ars.OBJECTIVES, sampler, seed), evaluator, budget)
     best = study.best()
-    folds_ep = ars.episode_folds(in_cal, cfg_search.episode_folds)
+    ep_folds = ars.episode_folds(cal_events, search.episode_folds)
     folds: dict[str, list[float | None]] = {
-        "oggi": ars.fold_recalls(serie[engine], ars.BASELINE, in_cal, giorni, p, folds_ep, tutti)
+        "oggi": ars.fold_recalls(
+            series[engine], ars.BASELINE, cal_events, days, p, ep_folds, all_events
+        )
     }
     if best is not None:
         folds["migliore"] = ars.fold_recalls(
-            serie[engine], best.candidate, in_cal, giorni, p, folds_ep, tutti
+            series[engine], best.candidate, cal_events, days, p, ep_folds, all_events
         )
     comparison = (
         op.compare_samplers(
-            space,
-            ars.OBJECTIVES,
-            evaluator,
-            budget=budget,
-            seeds=cfg_search.compare_seeds,
+            space, ars.OBJECTIVES, evaluator, budget=budget, seeds=search.compare_seeds
         )
         if compare
         else []
     )
 
-    impronta_serie = {pp.name: hashlib.sha256(b).hexdigest() for pp, b in grezzi.items()}
     manifest: dict[str, Any] = {
-        "pericolo": hazard.value,
-        "motore": engine,
-        "serie": impronta_serie,
-        "catalogo_verita": firma_catalogo,
-        "spazio": space.version,
-        "ricerca_yaml_sha256": hashlib.sha256(
+        "hazard": hazard.value,
+        "engine": engine,
+        "series": {pp.name: hashlib.sha256(b).hexdigest() for pp, b in raw.items()},
+        "truth_catalogue": catalogue_sig,
+        "space_version": space.version,
+        "search_yaml_sha256": hashlib.sha256(
             _testo_config("alert_rule_search.yaml").encode()
         ).hexdigest(),
-        "protocollo_sha256": hashlib.sha256(_testo_config("benchmark.yaml").encode()).hexdigest(),
-        "giorni_calibrazione": [min(giorni).isoformat(), max(giorni).isoformat()]
-        if giorni
-        else None,
-        "giorni_sigillati_tolti": tagliati,
+        "protocol_sha256": hashlib.sha256(_testo_config("benchmark.yaml").encode()).hexdigest(),
+        "sampler": sampler,
+        "seed": seed,
+        "budget": budget,
+        "compare": compare,
+        "calibration_days": [min(days).isoformat(), max(days).isoformat()] if days else None,
+        "sealed_days_removed": cut,
         "provenienza": provenienza.provenienza(),
     }
-    firma = hashlib.sha256(
+    signature = hashlib.sha256(
         json.dumps(
-            {k: manifest[k] for k in ("pericolo", "motore", "serie", "spazio")}
-            | {"sampler": sampler, "seed": seed, "budget": budget},
+            {k: v for k, v in manifest.items() if k not in ("provenienza", "calibration_days")},
             sort_keys=True,
         ).encode()
     ).hexdigest()[:12]
-    metriche: dict[str, Any] = {
-        "pericolo": hazard.value,
-        "motore": engine,
+    name = f"tune_{hazard.value}_{signature}"
+    metrics: dict[str, Any] = {
+        "hazard": hazard.value,
+        "engine": engine,
         "baseline": {
             "rule": dict(baseline.rule),
-            "recall_certa": baseline.recall_certa,
-            "load": baseline.valutazione.carico if baseline.valutazione else None,
+            "lead_recall": baseline.lead_recall,
+            "load": baseline.evaluation.carico if baseline.evaluation else None,
             "cutoff": baseline.cutoff,
         },
         "best": None if best is None else best.to_dict(),
@@ -250,18 +256,17 @@ async def run() -> int:
             for c in comparison
         ],
         "study": study.state(),
-        "manifest": f"tune_{hazard.value}_{firma}.manifest.json",
+        "manifest": f"{name}.manifest.json",
     }
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    nome = f"tune_{hazard.value}_{firma}"
-    (REPORTS_DIR / f"{nome}.manifest.json").write_text(
+    (REPORTS_DIR / f"{name}.manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8"
     )
-    (REPORTS_DIR / f"{nome}.metriche.json").write_text(
-        json.dumps(metriche, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8"
+    (REPORTS_DIR / f"{name}.metriche.json").write_text(
+        json.dumps(metrics, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8"
     )
     report = provenienza.scrivi_report(
-        REPORTS_DIR / f"{nome}.md",
+        REPORTS_DIR / f"{name}.md",
         report_body(
             hazard,
             engine,
@@ -270,9 +275,9 @@ async def run() -> int:
             folds,
             comparison,
             p,
-            giorni=len(giorni),
-            tagliati=tagliati,
-            eventi=len(in_cal),
+            days=len(days),
+            removed=cut,
+            events=len(cal_events),
         ),
     )
     log.info("tune.done", report=str(report), counts=study.counts())
