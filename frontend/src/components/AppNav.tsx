@@ -36,6 +36,7 @@ const T = testi(
     voce: {
       map: "Mappa",
       regions: "Regioni da monitorare",
+      layers: "Catalogo livelli",
       checks: "Verifiche",
       atlas: "Atlante degli eventi",
       workspace: "Workspace territoriale",
@@ -59,6 +60,7 @@ const T = testi(
     voce: {
       map: "Map",
       regions: "Regions to watch",
+      layers: "Layer catalogue",
       checks: "Checks",
       atlas: "Events atlas",
       workspace: "Territorial workspace",

@@ -845,3 +845,47 @@ class EventsAtlasResponse(BaseModel):
     counts: list[AtlasCounts]
     events: list[AtlasEvent]
     alerts_without_event: list[AtlasAlert]
+
+
+# ---------------------------------------------------------------------------
+# Catalogo dei livelli: copertura dei dati statici e freschezza (#844)
+# ---------------------------------------------------------------------------
+class StaticLayerCoverage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    purpose: str
+    hazards: list[HazardType]
+    level: Livello
+    source: str
+    url: str | None = None
+    licence: str
+    attribution: str | None = None
+    #: `cells`: celle con un valore; `flags`: celle a `true`; `rows`: righe di una tabella.
+    counted: Literal["cells", "flags", "rows"]
+    #: `null` = copertura illeggibile, non «non caricato».
+    loaded: int | None = None
+    regions_missing: int | None = None
+
+
+class HazardLayerFreshness(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    hazard: HazardType
+    assessed_cells: int
+    unmeasured_cells: int
+    last_assessed_at: datetime | None = None
+    last_forecast_at: datetime | None = None
+
+
+class LayersCoverageResponse(BaseModel):
+    """`GET /api/layers/coverage`: pubblico, in sola lettura."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    generated_at: datetime
+    total_cells: int | None = None
+    regions: int | None = None
+    static: list[StaticLayerCoverage]
+    hazards: list[HazardLayerFreshness]

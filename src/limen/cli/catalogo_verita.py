@@ -28,12 +28,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import cast
 
 from limen.cli import provenienza
 from limen.core.catalogo_verita import (
     Configurazione,
     Conteggi,
     Evento,
+    Periodo,
     configurazione,
     conteggi,
     deduplica,
@@ -79,6 +81,28 @@ def csv_gz(eventi: Sequence[Evento]) -> bytes:
         w.writerow(riga(e))
     # mtime=0: lo stesso catalogo dà lo stesso file, e lo stesso SHA-256.
     return gzip.compress(testo.getvalue().encode("utf-8"), mtime=0)
+
+
+def leggi_csv_gz(dati: bytes) -> list[Evento]:
+    """Pure: l'inverso di :func:`csv_gz`, per misurare su un catalogo congelato."""
+    testo = gzip.decompress(dati).decode("utf-8")
+    return [
+        Evento(
+            hazard=HazardType(r["hazard"]),
+            quando=datetime.fromisoformat(r["quando"]),
+            istat=r["istat"],
+            regione=r["regione"],
+            precisione_ora=r["precisione_ora"] or None,
+            precisione_luogo=r["precisione_luogo"] or None,
+            fonte=r["fonte"],
+            chiave=r["chiave"],
+            fonti=tuple(r["fonti"].split("|")) if r["fonti"] else (),
+            segnalazioni=int(r["segnalazioni"]),
+            episodio=r["episodio"],
+            periodo=cast(Periodo, r["periodo"]),
+        )
+        for r in csv.DictReader(io.StringIO(testo))
+    ]
 
 
 def _pct(x: float | None) -> str:
@@ -239,4 +263,4 @@ async def run() -> int:
     return 0
 
 
-__all__ = ["corpo_report", "csv_gz", "run"]
+__all__ = ["corpo_report", "csv_gz", "leggi_csv_gz", "run"]

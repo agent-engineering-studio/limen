@@ -19,7 +19,13 @@ import {
   OMBREGGIATURA,
   useMotivoSenzaRilievo,
 } from "../lib/rilievo";
-import { COLORE_ALLERTA, COLORE_TEMPORALE, OVERLAYS } from "../lib/overlays";
+import {
+  COLORE_ALLERTA,
+  COLORE_TEMPORALE,
+  IFFI_PMTILES_LAYER_ID,
+  OVERLAYS,
+  PAI_PMTILES_LAYER_ID,
+} from "../lib/overlays";
 import { posizioneInItalia, ZOOM_POSIZIONE } from "../lib/posizione";
 import { COLORE_LIVELLO, popupStazione, RAGGIO_LIVELLO } from "../lib/stazioni";
 import type { ProprietaStazione } from "../lib/stazioni";
@@ -163,9 +169,9 @@ function wmsTileUrl(base: string, layers: string): string {
   return `${base}?${params.toString()}&bbox={bbox-epsg-3857}`;
 }
 const PAI_SOURCE_ID = "limen-pai";
-const PAI_LAYER_ID = "limen-pai-fill";
+const PAI_LAYER_ID = PAI_PMTILES_LAYER_ID;
 const IFFI_SOURCE_ID = "limen-iffi";
-const IFFI_LAYER_ID = "limen-iffi-circle";
+const IFFI_LAYER_ID = IFFI_PMTILES_LAYER_ID;
 
 // pmtiles registers a custom `pmtiles://` URL scheme. The protocol is a
 // singleton — calling `addProtocol` twice would throw, so we guard with a
@@ -1042,8 +1048,8 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
           "fill-opacity": 0.25,
           "fill-outline-color": "#2c3846",
         },
-        // Hidden by default; the LegendPanel can toggle visibility.
-        layout: { visibility: "none" },
+        // L'interruttore è `pai-pmtiles` in OVERLAYS (#844).
+        layout: { visibility: visibile(PAI_LAYER_ID) },
       });
     }
     if (config.iffiPmtilesUrl) {
@@ -1065,7 +1071,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
           "circle-stroke-width": 0.5,
           "circle-opacity": 0.8,
         },
-        layout: { visibility: "none" },
+        layout: { visibility: visibile(IFFI_LAYER_ID) },
       });
     }
 

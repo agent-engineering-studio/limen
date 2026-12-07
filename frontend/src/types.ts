@@ -1079,6 +1079,40 @@ export interface SourcesHealthResponse {
   coverage: HazardCoverage[];
 }
 
+/** Il catalogo dei livelli (#844): `/api/layers/coverage`. */
+export interface StaticLayerCoverage {
+  id: string;
+  name: string;
+  purpose: string;
+  hazards: HazardType[];
+  level: "essenziale" | "consigliato" | "avanzato";
+  source: string;
+  url: string | null;
+  licence: string;
+  attribution: string | null;
+  /** `cells`: celle con un valore; `flags`: celle a `true`; `rows`: righe. */
+  counted: "cells" | "flags" | "rows";
+  /** `null` = copertura illeggibile, non «non caricato». */
+  loaded: number | null;
+  regions_missing: number | null;
+}
+
+export interface HazardLayerFreshness {
+  hazard: HazardType;
+  assessed_cells: number;
+  unmeasured_cells: number;
+  last_assessed_at: string | null;
+  last_forecast_at: string | null;
+}
+
+export interface LayersCoverageResponse {
+  generated_at: string;
+  total_cells: number | null;
+  regions: number | null;
+  static: StaticLayerCoverage[];
+  hazards: HazardLayerFreshness[];
+}
+
 /** Il laboratorio degli esperimenti (#834): `/api/lab/esperimenti`. */
 export type StatoEsperimento = "in_coda" | "in_corso" | "finito" | "fallito" | "annullato";
 

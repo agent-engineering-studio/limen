@@ -1375,6 +1375,100 @@ h3 {
 .sc-libro {
   font-size: 12px;
 }
+/* Il «?» dei concetti (#846): una disclosure nel flusso, non un popover
+   sospeso, così non copre i controlli della mappa. */
+.kh-bottone {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: 50%;
+  background: var(--panel-raised);
+  color: var(--ink-soft);
+  font: 600 11px/1 var(--font-mono);
+  vertical-align: middle;
+  cursor: pointer;
+}
+.kh-bottone:hover,
+.kh-bottone[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.kh-bottone:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.kh-pannello {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--panel-border);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  background: var(--panel-raised);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  white-space: normal;
+  font-weight: 400;
+}
+.kh-pannello p {
+  margin: 4px 0;
+}
+.kh-titolo {
+  display: block;
+  color: var(--ink);
+}
+.kh-etichetta {
+  display: block;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.kh-formula code {
+  display: block;
+  white-space: pre-line;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink);
+}
+.kh-yaml,
+.kh-link {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.kh-riga td {
+  border-bottom: 0;
+  padding: 0;
+}
+.sc-formula-riga {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+.sc-formula-riga .sc-formula {
+  flex: 1;
+}
+.sc-formula-riga .kh-pannello {
+  flex-basis: 100%;
+}
+.sc-percorso {
+  margin: 6px 0;
+}
+.sc-percorso summary {
+  cursor: pointer;
+  color: var(--ink-soft);
+}
+.sc-percorso ol {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--ink-soft);
+}
+.sc-percorso li {
+  margin-bottom: 4px;
+}
 .popup-briefing {
   margin-top: 8px;
   font-size: 12px;
@@ -6979,4 +7073,135 @@ html[lang="en"] .app-nav a {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
+/* Catalogo dei livelli (#844). Lo stato si legge dal testo e dal segno: il
+   colore lo accompagna e basta, e non usa la scala del rischio. «Non
+   caricato» è il grigio delle celle non valutate, attenuato e tratteggiato. */
+.overlay-catalogo {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--accent);
+}
+.liv-controlli {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  align-items: center;
+  margin-block: 1rem;
+}
+.liv-controlli input[type="search"] {
+  min-width: 16rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink);
+}
+.liv-apri {
+  color: var(--accent);
+  font-weight: 600;
+}
+.liv-gruppo {
+  margin-top: 1.5rem;
+}
+.liv-elenco {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: 0.75rem;
+}
+.liv-voce {
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: var(--panel);
+  padding: 0.75rem 0.9rem;
+}
+.liv-voce.is-non_caricato {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+}
+.liv-testa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 0.6rem;
+}
+.liv-testa h4 {
+  margin: 0;
+  font-size: 1rem;
+  flex: 1 1 12rem;
+}
+.liv-stato,
+.liv-uso {
+  font-size: 12px;
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+  white-space: nowrap;
+}
+.liv-stato.is-caricato {
+  border-color: var(--ok);
+}
+.liv-stato.is-parziale {
+  border-color: var(--warn);
+}
+.liv-stato.is-non_caricato {
+  border-style: dashed;
+  color: var(--muted);
+}
+.liv-uso {
+  color: var(--muted);
+}
+.liv-descrizione,
+.liv-nota,
+.liv-attribuzione {
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin: 0.4rem 0 0;
+}
+.liv-attribuzione {
+  font-style: italic;
+}
+.liv-meta {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.15rem 0.75rem;
+  margin: 0.5rem 0 0;
+  font-size: 13px;
+}
+.liv-meta dt {
+  color: var(--muted);
+}
+.liv-meta dd {
+  margin: 0;
+}
+.liv-vecchio {
+  color: var(--warn);
+}
+.liv-interruttore,
+.liv-mostra {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.6rem;
+  font-size: 13px;
+}
+.liv-mostra {
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  padding: 0.25rem 0.6rem;
+  cursor: pointer;
+}
+.liv-mostra[aria-pressed="true"] {
+  background: var(--accent-soft);
+}
+.liv-piede {
+  margin-top: 2rem;
+  font-size: 12px;
+  color: var(--muted);
 }
