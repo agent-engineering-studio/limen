@@ -1,0 +1,141 @@
+# Lo spazio dei parametri del laboratorio (#870): per ogni comando di misura,
+# le sole variabili che accetta, con tipo, intervallo, passo, unità e le
+# dipendenze fra loro. `core/lab.valida` lo applica a ogni corsa (programma,
+# `limen lab aggiungi`, broker del planner): una variabile fuori da qui è
+# rifiutata, anche se ha il prefisso giusto.
+#
+# Tipi:
+#   datetime  data o data-ora ISO 8601 (senza fuso = UTC)
+#   region    un'AOI di Limen (`it-<nome>`)
+#   enum      uno dei `values`
+#   int/float numero finito in [low, high], con `step` se c'è; `unit` è
+#             documentazione
+#   pattern   testo che rispetta `regex` (formati composti, liste)
+#   path      percorso o glob sotto uno dei `roots`, senza `..`
+#
+# `planner: true` = il planner AI (#870) la può proporre. Solo numeri: la
+# proposta di un modello è `{nome: numero}` (limen_agents.research). Percorsi,
+# pattern e scelte di sorgente restano dell'operatore.
+#
+# Regole (`rules`), dentro un comando:
+#   order:  [A, B]                      A < B quando ci sono entrambe
+#   when: {A: v} require: [B, ...]      con A = v servono anche B
+#   when: {A: v} forbid: {B: [w, ...]}  con A = v, B non può valere w
+#   when_not: {A: v} ...                lo stesso, con A ≠ v (A assente = default)
+version: 1
+
+commands:
+  backtest:
+    defaults:
+      LIMEN_BACKTEST_ANTECEDENT: regione
+      LIMEN_BACKTEST_PIOGGIA: modello
+      LIMEN_BACKTEST_API_RIFERIMENTO: nazionale
+    variables:
+      LIMEN_BACKTEST_AOI: {type: region}
+      LIMEN_BACKTEST_START: {type: datetime}
+      LIMEN_BACKTEST_END: {type: datetime}
+      LIMEN_BACKTEST_HIGH_LEVEL: {type: enum, values: [Low, Moderate, High, VeryHigh]}
+      # Il nome di un modello di Open-Meteo, passato così com'è: decide la sorgente.
+      LIMEN_BACKTEST_RAIN_MODEL: {type: pattern, regex: "^[a-z0-9_]+$"}
+      LIMEN_BACKTEST_RAIN_NODE_DEG:
+        {type: float, low: 0.05, high: 0.5, step: 0.05, unit: gradi, planner: true}
+      LIMEN_BACKTEST_LEAD_MAX_HOURS:
+        {type: float, low: 24, high: 240, step: 24, unit: ore, planner: true}
+      LIMEN_BACKTEST_ANTECEDENT: {type: enum, values: [regione, nodo, neutro]}
+      LIMEN_BACKTEST_PRECISIONE: {type: enum, values: [P0, P1, P10, P100]}
+      LIMEN_BACKTEST_PRECISIONE_DATA: {type: enum, values: [T1, T2, T3]}
+      LIMEN_BACKTEST_TOLLERANZA_DATA_ORE:
+        {type: float, low: 0, high: 72, step: 1, unit: ore, planner: true}
+      LIMEN_BACKTEST_SCELTA_EVENTO: {type: enum, values: [ultimo, piu_forte]}
+      LIMEN_BACKTEST_SORGENTI: {type: pattern, regex: "^[A-Z]{2}(,[A-Z]{2})*$"}
+      LIMEN_BACKTEST_LITOLOGIA: {type: enum, values: [db, carta]}
+      LIMEN_BACKTEST_SISMICA: {type: enum, values: ["no", shakemap]}
+      LIMEN_BACKTEST_PGA_MIN_G:
+        {type: float, low: 0.005, high: 0.5, step: 0.005, unit: g, planner: true}
+      LIMEN_BACKTEST_SOGLIA_SISMICA:
+        {type: pattern, regex: "^(no|[0-9]+(\\.[0-9]+)?,[0-9]+(\\.[0-9]+)?)$"}
+      LIMEN_BACKTEST_SOGLIE_REGIONALI: {type: enum, values: ["0", "1"]}
+      LIMEN_BACKTEST_CANCELLO_INNESCO:
+        {type: pattern, regex: "^[0-9]+(\\.[0-9]+)?(:[0-9]+(\\.[0-9]+)?)?$"}
+      LIMEN_BACKTEST_PIOGGIA: {type: enum, values: [modello, radar, merging, pluviometri, emessa]}
+      LIMEN_BACKTEST_ANTICIPO: {type: enum, values: ["24", "48", "72"]}
+      LIMEN_BACKTEST_MODELLO_EMESSO: {type: pattern, regex: "^[a-z0-9_]+$"}
+      LIMEN_BACKTEST_PLUVIOMETRI_KM:
+        {type: float, low: 1, high: 25, step: 1, unit: km, planner: true}
+      LIMEN_BACKTEST_DURATE: {type: pattern, regex: "^[0-9]+(,[0-9]+)*$"}
+      LIMEN_BACKTEST_API_RIFERIMENTO: {type: enum, values: [nazionale, nodo]}
+      LIMEN_BACKTEST_CLIMA: {type: path, roots: [/var/lib/limen/]}
+      LIMEN_BACKTEST_RADAR_ZARR: {type: path, roots: [/var/lib/limen/]}
+      LIMEN_BACKTEST_SHAKEMAP_CACHE: {type: path, roots: [/var/lib/limen/]}
+      LIMEN_BACKTEST_SERIE: {type: pattern, regex: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+    rules:
+      - {order: [LIMEN_BACKTEST_START, LIMEN_BACKTEST_END]}
+      - when: {LIMEN_BACKTEST_API_RIFERIMENTO: nodo}
+        require: [LIMEN_BACKTEST_CLIMA]
+        forbid: {LIMEN_BACKTEST_ANTECEDENT: [neutro]}
+      - when_not: {LIMEN_BACKTEST_PIOGGIA: modello}
+        forbid: {LIMEN_BACKTEST_ANTECEDENT: [neutro]}
+      - when: {LIMEN_BACKTEST_PIOGGIA: radar}
+        require: [LIMEN_BACKTEST_RADAR_ZARR]
+
+  backtest-flood:
+    variables:
+      LIMEN_BACKTEST_FLOOD_AOI: {type: region}
+      LIMEN_BACKTEST_FLOOD_START: {type: datetime}
+      LIMEN_BACKTEST_FLOOD_END: {type: datetime}
+      LIMEN_BACKTEST_FLOOD_LEVEL: {type: enum, values: [Low, Moderate, High, VeryHigh]}
+      LIMEN_BACKTEST_FLOOD_MODE: {type: enum, values: [observed]}
+      LIMEN_BACKTEST_FLOOD_PORTATE: {type: enum, values: [ewds]}
+      LIMEN_BACKTEST_FLOOD_NODE_DEG:
+        {type: float, low: 0.05, high: 0.5, step: 0.05, unit: gradi, planner: true}
+      LIMEN_BACKTEST_FLOOD_SOGLIE: {type: enum, values: [locali, yaml]}
+      LIMEN_BACKTEST_FLOOD_IDROMETRI: {type: enum, values: ["", arpae]}
+      LIMEN_BACKTEST_FLOOD_IDROMETRI_SOGLIE:
+        {type: pattern, regex: "^[0-9]+(\\.[0-9]+)?,[0-9]+(\\.[0-9]+)?$"}
+    rules:
+      - {order: [LIMEN_BACKTEST_FLOOD_START, LIMEN_BACKTEST_FLOOD_END]}
+
+  backtest-wildfire:
+    variables:
+      LIMEN_BACKTEST_WILDFIRE_AOI: {type: region}
+      LIMEN_BACKTEST_WILDFIRE_START: {type: datetime}
+      LIMEN_BACKTEST_WILDFIRE_END: {type: datetime}
+      LIMEN_BACKTEST_WILDFIRE_LEVEL: {type: enum, values: [Low, Moderate, High, VeryHigh]}
+      LIMEN_BACKTEST_WILDFIRE_PIOGGIA: {type: enum, values: [modello, osservata]}
+      LIMEN_BACKTEST_WILDFIRE_VERITA: {type: enum, values: [effis, catasti, tutte]}
+      LIMEN_BACKTEST_WILDFIRE_ETTARI:
+        {type: pattern, regex: "^([0-9]+(\\.[0-9]+)?)?-([0-9]+(\\.[0-9]+)?)?$"}
+      LIMEN_BACKTEST_WILDFIRE_CANCELLO:
+        {type: float, low: 0.0, high: 1.0, step: 0.05, unit: predisposizione, planner: true}
+      LIMEN_BACKTEST_WILDFIRE_TETTO:
+        {type: pattern, regex: "^[0-9.]+:[0-9.]+:[0-9]{1,2}-[0-9]{1,2}$"}
+    rules:
+      - {order: [LIMEN_BACKTEST_WILDFIRE_START, LIMEN_BACKTEST_WILDFIRE_END]}
+
+  verifiche-report:
+    variables:
+      LIMEN_VERIFICHE_DAL: {type: datetime}
+      LIMEN_VERIFICHE_AL: {type: datetime}
+    rules:
+      - {order: [LIMEN_VERIFICHE_DAL, LIMEN_VERIFICHE_AL]}
+
+  shadow-report:
+    variables:
+      LIMEN_SHADOW_AOI: {type: region}
+      LIMEN_SHADOW_SINCE: {type: datetime}
+
+  benchmark:
+    variables:
+      LIMEN_BENCHMARK_SERIE: {type: path, roots: [/var/lib/limen/reports/]}
+      LIMEN_BENCHMARK_CHAMPION: {type: pattern, regex: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+      LIMEN_BENCHMARK_PERICOLO: {type: enum, values: [landslide, flood, wildfire]}
+
+  tune-alert-rule:
+    variables:
+      LIMEN_TUNE_HAZARD: {type: enum, values: [landslide, flood, wildfire]}
+      LIMEN_TUNE_SERIES: {type: path, roots: [/var/lib/limen/reports/]}
+      LIMEN_TUNE_ENGINE: {type: pattern, regex: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+      LIMEN_TUNE_SAMPLER: {type: enum, values: [grid, random, tpe, nsga2]}
+      LIMEN_TUNE_BUDGET: {type: int, low: 1, high: 500, unit: valutazioni}
+      LIMEN_TUNE_SEED: {type: int, low: 0, high: 2147483647}
+      LIMEN_TUNE_COMPARE: {type: enum, values: ["0", "1"]}

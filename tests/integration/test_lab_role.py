@@ -104,3 +104,23 @@ async def test_il_laboratorio_non_inserisce_una_versione_gia_attiva(pg_pool: obj
             "SELECT has_column_privilege('limen_lab', 'lab_parameter_versions', 'status', 'INSERT')"
         )
     assert can is False
+
+
+async def test_di_una_proposta_il_laboratorio_cambia_solo_stato_e_decisione(
+    pg_pool: object,
+) -> None:
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT column_name,"
+            " has_column_privilege('limen_lab', 'lab_proposte', column_name, 'UPDATE') AS upd,"
+            " has_column_privilege('limen_lab', 'lab_proposte', column_name, 'INSERT') AS ins"
+            " FROM information_schema.columns WHERE table_name = 'lab_proposte'"
+        )
+    assert {r["column_name"] for r in rows if r["upd"]} == {
+        "stato",
+        "motivi",
+        "esperimento_id",
+        "deciso_da",
+        "deciso_at",
+    }
+    assert "stato" not in {r["column_name"] for r in rows if r["ins"]}

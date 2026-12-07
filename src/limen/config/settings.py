@@ -1034,6 +1034,10 @@ class LabSettings(BaseSettings):
     # decisione resta in prova: registrata, non eseguita. Una versione attiva
     # non cambia comunque le allerte pubbliche.
     apply: bool = False
+    # Le proposte valide del planner AI (#870) entrano in coda da sole, entro
+    # i tetti di config/lab_planner.yaml. Spento (default): restano proposte,
+    # e l'operatore le accetta con `limen lab proposte accetta ID`.
+    planner_enqueue: bool = False
 
 
 class BackupSettings(BaseSettings):

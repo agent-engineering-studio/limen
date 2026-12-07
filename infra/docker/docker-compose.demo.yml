@@ -495,6 +495,7 @@ services:
       LAB__CARTELLA: /var/lib/limen/reports/lab
       LAB__DURATA_MASSIMA_ORE: ${LAB__DURATA_MASSIMA_ORE:-24}
       LAB__APPLY: ${LAB__APPLY:-false}
+      LAB__PLANNER_ENQUEUE: ${LAB__PLANNER_ENQUEUE:-false}
       DATA_ROOT: ${DATA_ROOT:-${LIMEN_DATA_ROOT:-/var/lib/limen/dati}}
       # Una misura non usa modelli, posta, installazione, tile né sensori dei
       # cittadini: le loro credenziali non entrano nel laboratorio (#873). Le
