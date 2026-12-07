@@ -1029,6 +1029,24 @@ class RadarArchiveSettings(BaseSettings):
         return self.attivo and self.frane
 
 
+class WeatherBatchSettings(BaseSettings):
+    """Il lotto meteo del notturno (#854): archivio delle corse, canary, potatura.
+
+    Un passo solo del notturno, non uno schedule: ogni compito ha il suo tetto
+    di tempo, e il lotto intero un budget. Un compito che non trova più budget
+    si salta (``skipped``), non parte con un tetto a zero.
+    """
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    #: Il tempo dell'intero lotto. Oltre, i compiti rimasti si saltano: la
+    #: notte ha passi dopo (GloFAS dura ore) che non devono aspettare il meteo.
+    budget_seconds: float = Field(default=5400.0, gt=0)
+    archive_timeout_seconds: float = Field(default=3600.0, gt=0)
+    canary_timeout_seconds: float = Field(default=300.0, gt=0)
+    prune_timeout_seconds: float = Field(default=600.0, gt=0)
+
+
 class WorkerSettings(BaseSettings):
     """Quando il worker si accorge di essere stato fermo, e a chi lo dice (#655).
 
@@ -1731,6 +1749,7 @@ class Settings(BaseSettings):
     geodati: GeodatiSettings = Field(default_factory=GeodatiSettings)
     copernicus: CopernicusSettings = Field(default_factory=CopernicusSettings)
     radar_archive: RadarArchiveSettings = Field(default_factory=RadarArchiveSettings)
+    weather_batch: WeatherBatchSettings = Field(default_factory=WeatherBatchSettings)
     pluviometri: PluviometriSettings = Field(default_factory=PluviometriSettings)
     backup: BackupSettings = Field(default_factory=BackupSettings)
     worker: WorkerSettings = Field(default_factory=WorkerSettings)
