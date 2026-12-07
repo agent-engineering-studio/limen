@@ -21,6 +21,11 @@ issue:
       - nome: "#825 Catalogo degli eventi veri, con impronta"
         comando: catalogo-verita
         priorita: 20
+      # I perimetri EFFIS sono entrati come fonte con la #916: il catalogo
+      # cambia impronta, e il benchmark (#826) deve citare quella nuova.
+      - nome: "#825 Catalogo degli eventi veri, con i perimetri EFFIS"
+        comando: catalogo-verita
+        priorita: 20
 
   - numero: 833
     titolo: "ML Readiness — riproducibilità, feature store, MLflow e shadow mode"
