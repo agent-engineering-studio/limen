@@ -55,6 +55,7 @@ Usage:
     limen worker             Batch process: scheduler + IoT, no HTTP.
     limen llm-check          Probe the inference engine: model + latency per agent role.
     limen weather-check      Il meteo che ogni consumatore chiede risponde con serie non vuote?
+    limen weather-profile    Profilo meteo in uso, e il cancello (check) prima di autonomous.
     limen weather-archive    Archivia la pioggia delle corse emesse (run=) dall'istanza propria.
     limen llm-spesa          Token e spesa su Claude del mese, contro il tetto mensile.
     limen train              Extract training samples and train the V2 ML model (MLflow).
@@ -73,6 +74,7 @@ from collections.abc import Callable, Coroutine
 from typing import Any
 
 from limen import __version__
+from limen.cli import weather_profile as _wp
 from limen.cli.anticipo import run as _run_anticipo
 from limen.cli.archivia_report import build_subparser as _build_archivia_subparser
 from limen.cli.archivia_report import run as _run_archivia
@@ -392,6 +394,17 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="sonda tutto su questa istanza Open-Meteo (es. http://127.0.0.1:8085); "
         "senza, gli URL che il codice usa",
+    )
+    weather_profile = sub.add_parser(
+        "weather-profile",
+        help="profilo meteo: status, o check (il canary che ammette autonomous) (#862)",
+    )
+    weather_profile.add_argument("action", choices=["status", "check"])
+    weather_profile.add_argument(
+        "--base-url",
+        default=None,
+        help="con check, l'istanza da sondare (es. http://127.0.0.1:8085 dall'host); "
+        "senza, OPENMETEO__INSTANCE_URL",
     )
     weather_archive = sub.add_parser(
         "weather-archive",
@@ -769,6 +782,10 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_run_llm_check(capacita=args.capacita))
     if args.command == "weather-check":
         return asyncio.run(_run_weather_check(base_url=args.base_url))
+    if args.command == "weather-profile":
+        if args.action == "status":
+            return _wp.status()
+        return asyncio.run(_wp.check(args.base_url))
     if args.command == "weather-archive":
         return asyncio.run(
             _run_weather_archive(

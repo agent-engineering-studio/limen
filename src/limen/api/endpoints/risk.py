@@ -45,6 +45,7 @@ from limen.data.repos.assessment_repo import record_from_row
 from limen.integrations.dpc.cella import radar_per_cella
 from limen.integrations.openmeteo.previous_runs import NODI_CORRETTORE, SPREAD_MODELS
 from limen.integrations.openmeteo.previous_runs import NOMI as NOMI_MODELLI
+from limen.integrations.openmeteo.profile import operational_model
 
 router = APIRouter(tags=["risk"])
 
@@ -562,7 +563,7 @@ async def provenienza(response: Response, deps: DepsDep) -> dict[str, Any]:
     return {
         "motore": cfg.scoring.engine.value,
         "sfidante_ml_attivo": cfg.scoring.mode != ScoringMode.CHAMPION_ONLY,
-        "meteo_modello": cfg.openmeteo.models or "best_match",
+        "meteo_modello": operational_model(cfg.openmeteo) or "best_match",
         "correttore_pioggia": {
             "stato": "raccolta_dati",
             "nodi_raccolti": int(nodi or 0),

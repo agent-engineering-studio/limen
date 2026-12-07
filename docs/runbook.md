@@ -232,10 +232,8 @@ Zero esatto ovunque, con `computed_at` recente, non è un territorio calmo:
    ORDER BY day DESC LIMIT 8;`. Se il conteggio cala di giorno in giorno,
    la catena si sta spegnendo dal nord — è il fronte del quota che si
    ritira, non una perdita di stato.
-4. La cura è l'istanza propria: `make meteo-up`, `make meteo-check`, e
-   `OPENMETEO__FORECAST_URL` / `__ARCHIVE_URL` nel `.env` (#142). Anche
-   portata e onde: `OPENMETEO__FLOOD_URL` / `__MARINE_URL` (#858), che
-   l'istanza serve dal bucket AWS. Vuote, tornano all'API pubblica.
+4. La cura è l'istanza propria: `make meteo-up`, poi `make
+   weather-autonomous` (sezione «Profilo meteo» qui sotto, #142/#862).
 
 ### "L'istanza meteo risponde 200, ma il dato non c'è" — il canary
 
@@ -265,7 +263,8 @@ richiesta fallisce, anche se il consumatore è facoltativo: un consumatore
 che riceve zero valori senza errore è proprio il guasto da fermare. Ogni
 riga dice se il dato è indispensabile al punteggio. Senza `--base-url`
 (`uv run limen weather-check` o dal container) sonda gli URL che il codice
-usa davvero: `OPENMETEO__*_URL`, o l'API pubblica se vuote.
+usa davvero: quelli di `OPENMETEO__PROFILE`, o, senza profilo,
+`OPENMETEO__*_URL` (l'API pubblica se vuote). In testa stampa il profilo.
 
 Che cosa fare quando fallisce:
 
@@ -286,6 +285,93 @@ L'immagine dell'istanza è scritta una volta sola, in
 sync la legge da lì e `OPENMETEO_IMAGE` la sostituisce in tutti e due.
 Rollback di un aggiornamento d'immagine: rimettere la versione precedente
 in quella riga, `make meteo-up`, `make meteo-check`.
+
+### Profilo meteo: istanza propria o API pubblica (#862)
+
+Un interruttore solo, `OPENMETEO__PROFILE` nel `.env`, decide da dove
+arrivano i quattro endpoint che l'istanza propria sa servire:
+
+| Endpoint | `autonomous` | `public` |
+|---|---|---|
+| previsione `/v1/forecast` | istanza (`OPENMETEO__INSTANCE_URL`, vuota ⇒ `http://openmeteo:8080`) | API pubblica |
+| archivio `/v1/archive` (era5) | istanza | API pubblica |
+| portata `/v1/flood` (GloFAS) | istanza (dal bucket) | API pubblica |
+| onde `/v1/marine` | istanza (dal bucket) | API pubblica |
+| corse passate (`previous-runs`) | **sempre API pubblica**: l'istanza risponde 200 con `precipitation_previous_dayN` tutto `null` | API pubblica |
+| previsioni storiche (`historical-forecast`) | **sempre API pubblica**, stessa riserva; l'archivio proprio è `limen weather-archive` | API pubblica |
+
+Il profilo **vince** sugli `OPENMETEO__*_URL` singoli: non esiste uno stato
+con la previsione sull'istanza e l'archivio sull'API pubblica perché è
+rimasta una riga. Gli URL singoli rimasti nel `.env` sono ignorati e
+`make weather-profile` li elenca. Con `OPENMETEO__PROFILE` vuoto vale il
+comportamento di prima, URL per URL; se puntano in parte all'istanza e in
+parte no il profilo si legge `mixed`. Con `autonomous` e `OPENMETEO__MODELS`
+vuoto si nomina `ecmwf_ifs025`, l'unico modello sincronizzato che porta
+tutte le variabili (`dwd_icon_eu` si è fermato sul bucket il 30/11/2026).
+Il profilo lo dicono `limen weather-check` (in testa), `GET
+/api/weather/status` (`profile`, `public_only`) e la pagina di installazione
+(«Open-Meteo locale/pubblica»). La pagina non lo cambia: il container non
+può riscrivere il `.env` dell'host né ricreare se stesso.
+
+**Passare all'istanza propria** (dall'host, nella cartella del repository):
+
+1. `make meteo-up` — avvia l'istanza e i sincronizzatori (opt-in, ~11 GB di
+   disco, 0,6 GB di RAM misurati il 7/12/2026).
+2. `make weather-autonomous` — esegue `limen weather-profile check`: il
+   canary nel container del worker (sull'istanza come la vedranno i
+   consumatori), o dall'host con `uv` su `127.0.0.1:8085` se il worker non
+   gira. Decidono cinque sonde: `sweep`, `api-30`, `archive-era5`, `glofas`,
+   `marine`. `rain-models` e `archive-cerra` si stampano ma non bloccano
+   (modelli del confronto non sincronizzati, #859/#861; CERRA non è sul
+   bucket, #856). Se una delle cinque è vuota o fallisce il comando
+   **rifiuta**, esce con 1 e non scrive niente: il meteo resta dov'era.
+   Se passano tutte scrive `OPENMETEO__PROFILE=autonomous` e ricrea `api`
+   e `worker` (`docker compose up -d --no-deps api worker`). `mcp` e i
+   container del laboratorio prendono il profilo al prossimo `make up-stack`.
+3. `make weather-profile` e `make meteo-check` — il primo chiede al worker
+   il profilo che sta usando, il secondo che ogni consumatore riceva dati.
+
+**Rollback all'API pubblica:** `make weather-public`. Scrive
+`OPENMETEO__PROFILE=public` e ricrea `api` e `worker`, **senza** canary:
+tornare indietro non deve dipendere dall'istanza che si sta lasciando.
+Rieseguito non cambia il file (idempotente). L'API pubblica è solo non
+commerciale e ha un tetto di 10.000 chiamate al giorno, che gli sweep di
+tutta Italia superano in un tick: è un ripiego per un guasto dell'istanza,
+non uno stato in cui restare. Si torna con `make weather-autonomous`. Il
+profilo non commuta mai da solo (ADR 0001, punto 4): un'istanza che smette
+di rispondere fa degradare a «non misurato», non manda in silenzio
+sull'API pubblica.
+
+Lo script dietro le due voci è `scripts/weather_profile.sh`, l'unico che
+scrive `OPENMETEO__PROFILE`: riscrive il `.env` sul posto (tiene i permessi
+0600), lascia le righe commentate, riduce a una le righe attive doppie.
+`WEATHER_RECREATE=0` scrive senza ricreare i container.
+
+**Installazione nuova:** `./scripts/installa.sh --meteo autonomous` (o la
+risposta alla domanda, se interattivo) fa avviare l'istanza a
+`nuovo_host.sh` e poi esegue `make weather-autonomous`, con il canary. Se
+il canary non passa l'installazione prosegue sull'API pubblica e lo dice;
+si riprova con `make weather-autonomous`. Senza scelta resta l'API
+pubblica. Un `.env` con un profilo o con gli URL singoli di prima non si
+tocca.
+
+**Dismissione dell'istanza** (niente si cancella da solo):
+
+1. `make weather-public` — prima il rollback, così nessun consumatore
+   chiama più l'istanza.
+2. `make meteo-down` — ferma istanza e sincronizzatori. Il volume
+   `limen-openmeteo-data` resta, con i modelli sincronizzati e la cache.
+3. Controllare: `make weather-profile` deve dire `public`, e
+   `docker ps | grep openmeteo` non deve restituire niente.
+4. Recuperare il disco **solo se si è sicuri di non tornare indietro**:
+   `docker volume inspect limen-openmeteo-data` per il percorso,
+   `docker system df -v | grep openmeteo` per la dimensione, poi
+   `docker volume rm limen-openmeteo-data`. È irreversibile: rifare il volume
+   vuol dire risincronizzare (la previsione in minuti, un archivio era5 in
+   ore e gigabyte). L'archivio delle corse (`$DATA_ROOT/archivio/meteo-corse`)
+   è fuori dal volume e non si tocca.
+5. Il passo notturno `weather_archive` si salta da solo con la previsione
+   sull'API pubblica: non c'è da spegnerlo.
 
 ### "pg_tileserv risponde 404 su una vista appena creata"
 

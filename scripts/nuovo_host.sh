@@ -295,12 +295,23 @@ if [ "$MODO" = "--solo-stack" ]; then
   # Dopo lo stack: si attacca alla sua rete. Si ferma se non parte: api e worker
   # hanno già questo indirizzo, e senza istanza ogni sweep darebbe alluvione e
   # incendio «non misurati» su tutta Italia dietro un'installazione riuscita.
-  case "$(dotenv OPENMETEO__FORECAST_URL)" in
-    *openmeteo:*)
-      say "Open-Meteo locale (make meteo-up)"
-      make --no-print-directory meteo-up || stop "Open-Meteo locale non è partito: guarda sopra, poi rilancia"
-      ;;
-  esac
+  # Il profilo meteo (#862): l'istanza serve se è già il profilo, se lo usano
+  # gli URL singoli di prima, o se installa.sh l'ha appena scelto
+  # (LIMEN_WEATHER_PROFILE). In quel caso il profilo si scrive solo dopo il
+  # canary: se fallisce, l'installazione prosegue sull'API pubblica e lo dice.
+  meteo_locale=""
+  case "$(dotenv OPENMETEO__FORECAST_URL)" in *openmeteo:*) meteo_locale=1 ;; esac
+  [ "$(dotenv OPENMETEO__PROFILE)" = autonomous ] && meteo_locale=1
+  [ "${LIMEN_WEATHER_PROFILE:-}" = autonomous ] && meteo_locale=1
+  if [ -n "$meteo_locale" ]; then
+    say "Open-Meteo locale (make meteo-up)"
+    make --no-print-directory meteo-up || stop "Open-Meteo locale non è partito: guarda sopra, poi rilancia"
+  fi
+  if [ "${LIMEN_WEATHER_PROFILE:-}" = autonomous ] && [ "$(dotenv OPENMETEO__PROFILE)" != autonomous ]; then
+    say "profilo meteo autonomous (canary, poi make weather-autonomous)"
+    make --no-print-directory weather-autonomous ||
+      no "canary non passato: il meteo resta sull'API pubblica. Guarda sopra, poi make weather-autonomous"
+  fi
   case "$(dotenv BACKUP__ENDPOINT_URL)" in
     http://minio:*)
       say "MinIO locale per il backup (make backup-up)"

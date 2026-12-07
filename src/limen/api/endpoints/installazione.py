@@ -49,6 +49,7 @@ from limen.data.repos import copertura_repo, job_runs_repo, salute_repo
 from limen.data.repos import dati_download_repo as coda
 from limen.data.seed.loader import load_regions
 from limen.integrations.openmeteo.flood import pausa_glofas_fino
+from limen.integrations.openmeteo.profile import on_instance
 from limen.integrations.salute import FONTI
 
 router = APIRouter(prefix="/api/installazione", tags=["installazione"])
@@ -154,7 +155,7 @@ async def salute(settings: SettingsDep) -> SaluteStato:
     notturno = [_passo(r) for r in await job_runs_repo.latest_per_scope(JOB_NIGHTLY)]
     return SaluteStato(
         fonti=fonti,
-        openmeteo="locale" if settings.openmeteo.forecast_url else "pubblica",
+        openmeteo="locale" if on_instance("forecast", settings.openmeteo) else "pubblica",
         glofas_in_pausa_fino=await pausa_glofas_fino(),
         non_misurate=[
             NonMisurate(

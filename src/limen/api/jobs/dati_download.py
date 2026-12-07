@@ -39,6 +39,7 @@ from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 from limen.data.db import acquire
 from limen.data.repos import dati_download_repo as repo
+from limen.integrations.openmeteo.profile import on_instance
 
 log = get_logger(__name__)
 
@@ -375,7 +376,7 @@ async def elabora_dati() -> None:
     passi = list(_PASSI_FINALI)
     # La catena FWI parte dall'archivio ERA5: settimane di giorni per ogni nodo,
     # che sull'API pubblica consumerebbero il tetto giornaliero dello sweep.
-    if get_settings().openmeteo.archive_url:
+    if on_instance("archive"):
         passi.append("fwi-backfill")
     else:
         log.info("dati_elaborazione.fwi_saltato", motivo="nessuna istanza Open-Meteo propria")

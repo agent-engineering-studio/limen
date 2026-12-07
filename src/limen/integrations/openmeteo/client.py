@@ -24,6 +24,7 @@ from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 from limen.integrations._http import SharedHttpClient, fetch_with_retry
 from limen.integrations.openmeteo.dtos import MeteoSnapshot, ModelRain, WeatherSample
+from limen.integrations.openmeteo.profile import PUBLIC_URLS, endpoint_url, operational_model
 from limen.observability.metrics import get_metrics
 
 if TYPE_CHECKING:
@@ -32,28 +33,28 @@ if TYPE_CHECKING:
 log = get_logger(__name__)
 
 #: Gli endpoint pubblici. Restano i default: un deployment che non ospita
-#: nulla non deve configurare niente. `OPENMETEO__*_URL` li sostituisce con
-#: l'istanza propria (#142).
-FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
-ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
-PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
-HISTORICAL_FORECAST_URL = "https://historical-forecast-api.open-meteo.com/v1/forecast"
+#: nulla non deve configurare niente. ``OPENMETEO__PROFILE`` (#862) o gli
+#: ``OPENMETEO__*_URL`` li sostituiscono con l'istanza propria (#142).
+FORECAST_URL = PUBLIC_URLS["forecast"]
+ARCHIVE_URL = PUBLIC_URLS["archive"]
+PREVIOUS_RUNS_URL = PUBLIC_URLS["previous_runs"]
+HISTORICAL_FORECAST_URL = PUBLIC_URLS["historical_forecast"]
 
 
 def forecast_url() -> str:
-    return get_settings().openmeteo.forecast_url or FORECAST_URL
+    return endpoint_url("forecast")
 
 
 def archive_url() -> str:
-    return get_settings().openmeteo.archive_url or ARCHIVE_URL
+    return endpoint_url("archive")
 
 
 def previous_runs_url() -> str:
-    return get_settings().openmeteo.previous_runs_url or PREVIOUS_RUNS_URL
+    return endpoint_url("previous_runs")
 
 
 def historical_forecast_url() -> str:
-    return get_settings().openmeteo.historical_forecast_url or HISTORICAL_FORECAST_URL
+    return endpoint_url("historical_forecast")
 
 
 async def timed_get(
@@ -83,7 +84,7 @@ def weather_model() -> str | None:
     L'API pubblica sceglie da se' con `best_match`; un'istanza propria serve
     solo cio' che ha sincronizzato e va nominata, o risponde a vuoto.
     """
-    return get_settings().openmeteo.models or None
+    return operational_model(get_settings().openmeteo)
 
 
 # Per project doc §2.3 — the dynamic-weather variables we need.

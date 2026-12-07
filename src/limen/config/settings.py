@@ -1201,6 +1201,20 @@ class OpenMeteoSettings(BaseSettings):
 
     model_config = SettingsConfigDict(extra="ignore")
 
+    #: L'interruttore unico (#862). ``autonomous``: previsione, archivio,
+    #: portate e onde dall'istanza ``instance_url``, tutte e quattro insieme;
+    #: ``public``: tutte e quattro dall'API pubblica. Impostato, vince sui
+    #: quattro URL singoli qui sotto, che restano ignorati: così non esiste
+    #: uno stato mezzo e mezzo. Vuoto vuol dire il comportamento di prima,
+    #: URL per URL. Corse passate e previsioni storiche non le cambia mai:
+    #: l'istanza non le serve (``profile.PUBLIC_ONLY``). Lo scrive
+    #: ``limen weather-profile`` (``make weather-autonomous`` /
+    #: ``make weather-public``), il primo solo dopo il canary.
+    profile: Literal["public", "autonomous"] | None = None
+    #: La radice dell'istanza propria per il profilo ``autonomous``. Vuota
+    #: vuol dire ``http://openmeteo:8080``, il nome del servizio sulla rete
+    #: dello stack: da un container ``host.docker.internal:8085`` non arriva.
+    instance_url: str | None = None
     #: Sostituisce `https://api.open-meteo.com/v1/forecast`. Da qui passano
     #: le due griglie grosse -- FWI e pioggia per nodo -- piu' quella
     #: pluviale dell'alluvione: e' il 95 % del traffico.
@@ -1253,6 +1267,12 @@ class OpenMeteoSettings(BaseSettings):
     #: circa 0,1 GB l'anno per il reticolo Italia a 0,25°: il default tiene
     #: tutto, perché i backtest vogliono la storia lunga.
     run_archive_retention_days: int = Field(default=0, ge=0)
+
+    @field_validator("profile", mode="before")
+    @classmethod
+    def _profilo_vuoto(cls, v: object) -> object:
+        # Il compose passa ``${OPENMETEO__PROFILE:-}``: vuoto vuol dire «non scelto».
+        return v or None
 
 
 class MonitoringSettings(BaseSettings):

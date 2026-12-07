@@ -734,6 +734,12 @@ class WeatherStatusResponse(BaseModel):
     models: list[WeatherModelItem]
     endpoints: list[WeatherEndpointItem]
     consumers: list[WeatherConsumerItem]
+    #: `OPENMETEO__PROFILE` effettivo (#862); `mixed` ⇒ URL singoli in parte
+    #: sull'istanza e in parte sull'API pubblica.
+    profile: Literal["public", "autonomous", "mixed"]
+    #: Endpoint che restano sull'API pubblica con qualunque profilo
+    #: (corse passate, previsioni storiche: l'istanza non le serve).
+    public_only: list[Literal["previous_runs", "historical_forecast"]]
 
 
 class AtlasSource(BaseModel):
