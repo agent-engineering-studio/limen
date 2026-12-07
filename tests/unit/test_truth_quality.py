@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 from collections.abc import AsyncIterator
@@ -280,7 +281,7 @@ def test_i_filtri_si_leggono_dall_ambiente() -> None:
 
 #: SHA-256 del CSV di FIXTURE calcolato su origin/main prima della #874: i
 #: filtri spenti non devono spostare il catalogo di un byte.
-_CSV_SHA_PRIMA = "eae2709400e49aad5737d1799b442519bcb0502eb8cbb9caf142bd9e5f0b5556"
+_CSV_SHA_PRIMA = "cab0a04306ae06f3d7fd46376ee40ae922405713a9d257fb40c3f41ed554a169"
 
 
 @pytest.mark.parametrize(
@@ -296,7 +297,8 @@ def test_con_i_filtri_spenti_il_catalogo_e_identico_al_byte(env: dict[str, str])
     dopo = build_catalogue(FIXTURE, CFG, TruthFilters.from_env(env))
     assert csv_gz(dopo) == csv_gz(prima)
     assert cv.impronta(dopo, CFG) == cv.impronta(prima, CFG)
-    assert hashlib.sha256(csv_gz(dopo)).hexdigest() == _CSV_SHA_PRIMA
+    # Sul CSV, non sul gzip: i byte compressi cambiano con la zlib (macOS vs Linux).
+    assert hashlib.sha256(gzip.decompress(csv_gz(dopo))).hexdigest() == _CSV_SHA_PRIMA
 
 
 async def test_catalogo_verita_coi_filtri_spenti_scrive_gli_stessi_file(
