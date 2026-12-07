@@ -23,6 +23,7 @@ NOW = datetime(2026, 12, 20, 12, tzinfo=UTC)
 
 class FakeClient:
     model = "finto"
+    effective_model: str | None = None
 
     def __init__(self, answers: Sequence[str | Exception]) -> None:
         self.answers = list(answers)
@@ -202,3 +203,21 @@ async def test_il_tetto_del_budget_non_resta_negli_errori(
     async with acquire() as conn:
         errori = await conn.fetchval("SELECT errors::text FROM lab_planner_sessions")
     assert "$" not in errori and "10" not in errori and "BudgetSuperatoError" in errori
+
+
+async def test_la_sessione_registra_il_modello_che_ha_risposto(
+    reset_db: None, pg_pool: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dietro un nome del gateway può esserci un fallback: conta chi ha risposto (#870)."""
+    await _evidence()
+    client = FakeClient([_plan(_proposal())])
+    client.effective_model = "chat-8b"
+    _use(monkeypatch, client)
+    out = await lab_plan.session("landslide", baseline=False, now=NOW)
+    [p] = [x for x in await proposte.lista() if x.stato == "proposta"]
+    assert p.modello == "chat-8b"
+    async with acquire() as conn:
+        model = await conn.fetchval(
+            "SELECT model FROM lab_planner_sessions WHERE id = $1", out["session"]
+        )
+    assert model == "chat-8b"
