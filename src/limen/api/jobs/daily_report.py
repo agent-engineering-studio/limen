@@ -51,6 +51,14 @@ async def run_daily_report(deps: AppDependencies) -> dict[str, bool]:
     report = await national_report()
     payload = build_report_payload(report)
     outcomes = await deps.notification_dispatcher.dispatch(payload)
+    # Il riepilogo per comune a chi l'ha chiesto al bot (#838).
+    if deps.settings.notifications.telegram.subscriptions.enabled:
+        from limen.notifications.telegram_subscribers import enqueue_daily_summaries
+
+        try:
+            await enqueue_daily_summaries()
+        except Exception as exc:  # gli iscritti non fermano il report degli operatori
+            log.warning("job.daily_report.subscribers.degraded", error=str(exc)[:300])
     log.info(
         "job.daily_report.dispatched",
         regions=report.get("totals"),

@@ -349,3 +349,11 @@ async def purge(older_than: timedelta) -> int:
             "DELETE FROM telegram_outbox WHERE created_at < now() - $1::interval", older_than
         )
     return int(out.split()[-1])
+
+
+async def chats_with_daily_summary() -> list[int]:
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            "SELECT chat_id FROM telegram_chats WHERE daily_summary ORDER BY chat_id"
+        )
+    return [r["chat_id"] for r in righe]

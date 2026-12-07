@@ -67,6 +67,16 @@ def test_gli_allagamenti_portano_l_attribuzione_copernicus() -> None:
     assert "allagamento:" in testo and "Copernicus" in testo and "2026" in testo
 
 
+def test_una_previsione_si_presenta_come_previsione() -> None:
+    previsione = ch.Forecast(72, datetime(2026, 12, 10, 12, tzinfo=UTC))
+    bari = [a for a in _alerts() if a.name == "Bari"]
+    testo = ch.render(
+        HazardType.LANDSLIDE, bari, "High", map_url=None, now=_NOW, forecast=previsione
+    )
+    assert "previsione frana a +72 h" in testo and "10/12 12:00 UTC" in testo
+    assert "monitoraggio orario" in testo and "⚠" not in testo
+
+
 @pytest.fixture
 async def gateway() -> object:
     await SharedHttpClient.aclose()

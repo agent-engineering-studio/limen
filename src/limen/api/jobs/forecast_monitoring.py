@@ -89,6 +89,31 @@ def build_forecast_payload(
     )
 
 
+async def _enqueue_subscribers(
+    deps: AppDependencies, fc: ForecastRun, triggered: list[CellRiskRecord], hazard: HazardType
+) -> None:
+    if not deps.settings.notifications.telegram.subscriptions.enabled:
+        return
+    from limen.notifications import telegram_subscribers
+
+    try:
+        await telegram_subscribers.enqueue(
+            [(c.cell_id, c.level) for c in triggered],
+            hazard=hazard,
+            aoi_id=fc.aoi_id,
+            map_base_url=deps.settings.alert.map_base_url,
+            window=timedelta(hours=deps.settings.forecast.dedup_window_hours),
+            forecast=telegram_subscribers.Forecast(fc.horizon_h, fc.valuation_time),
+        )
+    except Exception as exc:  # gli iscritti non fermano le previsioni degli operatori
+        log.warning(
+            "job.forecast.subscribers.degraded",
+            aoi_id=fc.aoi_id,
+            error=str(exc)[:300],
+            error_type=type(exc).__name__,
+        )
+
+
 async def run_forecast_monitoring(deps: AppDependencies) -> dict[str, int]:
     """Predictive sweep over every AOI; returns cells-triggered per AOI."""
     cfg = deps.settings.forecast
@@ -127,6 +152,9 @@ async def run_forecast_monitoring(deps: AppDependencies) -> dict[str, int]:
             out[aoi_id] = out.get(aoi_id, 0) + len(triggered)
             if not triggered:
                 continue
+            # Gli iscritti che hanno chiesto le previsioni (#838), con la loro
+            # dedup per chat e comune: prima di quella per AOI degli operatori.
+            await _enqueue_subscribers(deps, fc, triggered, hazard)
             if await dispatched_within(
                 aoi_id,
                 horizon_h=cfg.horizon_hours,

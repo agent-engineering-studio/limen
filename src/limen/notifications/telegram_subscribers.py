@@ -25,6 +25,7 @@ from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.core.models.risk import RiskLevel
 from limen.data.repos import telegram_subscriptions_repo as subs
+from limen.data.repos.comune_risk import comune_tags
 from limen.notifications.telegram_bot import HAZARD_IT, LEVEL_IT, copernicus_note
 
 log = get_logger(__name__)
@@ -85,6 +86,14 @@ def for_chat(
     ]
 
 
+@dataclass(frozen=True, slots=True)
+class Forecast:
+    """Che cosa fa di un messaggio una previsione, non un'allerta."""
+
+    horizon_h: int
+    valid_at: datetime
+
+
 def render(
     hazard: HazardType,
     items: Sequence[ComuneAlert],
@@ -92,11 +101,19 @@ def render(
     *,
     map_url: str | None,
     now: datetime,
+    forecast: Forecast | None = None,
 ) -> str:
     """Pure: il messaggio di una chat, con i soli suoi comuni."""
     pericolo = HAZARD_IT[hazard.value]
     top = max(items, key=lambda a: _RANK[a.level])
-    righe = [f"<b>⚠ Limen — {pericolo}: {LEVEL_IT[top.level]}</b>", ""]
+    if forecast is None:
+        titolo = f"⚠ Limen — {pericolo}: {LEVEL_IT[top.level]}"
+    else:
+        titolo = (
+            f"🔮 Limen — previsione {pericolo} a +{forecast.horizon_h} h "
+            f"(valida al {forecast.valid_at:%d/%m %H:%M} UTC): {LEVEL_IT[top.level]}"
+        )
+    righe = [f"<b>{titolo}</b>", ""]
     for a in sorted(items, key=lambda a: (-_RANK[a.level], a.name)):
         n = a.cells_at_least(min_level)
         aree = "1 area" if n == 1 else f"{n} aree"
@@ -106,6 +123,12 @@ def render(
         )
     if map_url:
         righe += ["", f'🗺 <a href="{html.escape(map_url)}">Apri la mappa</a>']
+    if forecast is not None:
+        righe += [
+            "",
+            "<i>Stima sulla pioggia prevista: il quadro operativo resta quello "
+            "del monitoraggio orario.</i>",
+        ]
     if hazard is HazardType.FLOOD:
         righe += ["", f"<i>{copernicus_note(now.year)}</i>"]
     righe += [
@@ -118,29 +141,38 @@ def render(
 
 async def enqueue(
     cells: Sequence[tuple[str, RiskLevel]],
-    istat_per_cella: Mapping[str, str],
-    nomi: Mapping[str, str],
     *,
     hazard: HazardType,
     aoi_id: str,
     map_base_url: str,
     window: timedelta,
     now: datetime | None = None,
+    forecast: Forecast | None = None,
 ) -> int:
-    """Mette in uscita un messaggio per ogni chat che ha qualcosa di nuovo. Ritorna quanti."""
-    alerts = [
-        a
-        for a in comune_alerts(cells, istat_per_cella, nomi)
-        if _RANK[a.level] >= _RANK[RiskLevel.High.value]
-    ]
+    """Mette in uscita un messaggio per ogni chat che ha qualcosa di nuovo. Ritorna quanti.
+
+    Con ``forecast`` le chat sono solo quelle che hanno chiesto le previsioni,
+    e la dedup è quella delle previsioni: un'allerta non zittisce una
+    previsione sullo stesso comune, né il contrario.
+    """
+    alti = [(c, lv) for c, lv in cells if _RANK[lv.value] >= _RANK[RiskLevel.High.value]]
+    if not alti:
+        return 0
+    istat_per_cella, nomi = await comune_tags([c for c, _ in alti])
+    alerts = comune_alerts(alti, istat_per_cella, nomi)
     if not alerts:
         return 0
     codes = [a.istat_code for a in alerts]
-    destinatari = await subs.recipients(codes, hazard.value)
+    kind = "alert" if forecast is None else "forecast"
+    destinatari = [
+        (p, mine)
+        for p, mine in await subs.recipients(codes, hazard.value)
+        if forecast is None or p.forecasts
+    ]
     if not destinatari:
         return 0
     gia = await subs.delivered_within(
-        [p.chat_id for p, _ in destinatari], codes, hazard.value, window
+        [p.chat_id for p, _ in destinatari], codes, hazard.value, window, kind
     )
     quando = now or datetime.now(UTC)
     base = map_base_url.rstrip("/")
@@ -151,13 +183,39 @@ async def enqueue(
         items = for_chat(alerts, mine, prefs.min_level, detti)
         if not items:
             continue
-        testo = render(hazard, items, prefs.min_level, map_url=map_url, now=quando)
+        testo = render(
+            hazard, items, prefs.min_level, map_url=map_url, now=quando, forecast=forecast
+        )
         await subs.enqueue(
-            prefs.chat_id, testo, hazard.value, [(a.istat_code, a.level) for a in items]
+            prefs.chat_id, testo, hazard.value, [(a.istat_code, a.level) for a in items], kind
         )
         n += 1
-    log.info("telegram_subscribers.enqueued", hazard=hazard.value, messages=n)
+    log.info("telegram_subscribers.enqueued", hazard=hazard.value, kind=kind, messages=n)
     return n
 
 
-__all__ = ["ComuneAlert", "comune_alerts", "enqueue", "for_chat", "render"]
+async def enqueue_daily_summaries() -> int:
+    """Il riepilogo giornaliero a chi l'ha chiesto: la classe dei suoi comuni adesso."""
+    from limen.notifications.telegram_bot import status_text
+
+    n = 0
+    for chat_id in await subs.chats_with_daily_summary():
+        testo = await status_text(chat_id, title="Limen — riepilogo del giorno, nei tuoi comuni")
+        if testo is None:
+            continue
+        # Nessuna riga di consegna: il riepilogo non è un'allerta e non ne zittisce.
+        await subs.enqueue(chat_id, testo, "landslide", [], "summary")
+        n += 1
+    log.info("telegram_subscribers.summaries", messages=n)
+    return n
+
+
+__all__ = [
+    "ComuneAlert",
+    "Forecast",
+    "comune_alerts",
+    "enqueue",
+    "enqueue_daily_summaries",
+    "for_chat",
+    "render",
+]

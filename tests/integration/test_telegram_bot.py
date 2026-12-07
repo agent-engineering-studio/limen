@@ -147,38 +147,65 @@ async def test_nei_gruppi_il_testo_libero_non_e_un_comune(reset_db: None, pg_poo
 
 
 async def test_la_coda_rispetta_la_dedup_per_chat_e_le_salite_di_classe(
-    reset_db: None, pg_pool: object
+    reset_db: None, pg_pool: object, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Bari Alto alle 10, ancora Alto alle 11: un messaggio; Molto alto: un altro."""
-    from datetime import timedelta
+    """Bari Alto alle 10, ancora Alto alle 11: un messaggio; Molto alto: un altro.
+
+    Le previsioni vanno solo a chi le ha chieste, e un'allerta non le zittisce.
+    """
+    from datetime import UTC, datetime, timedelta
 
     from limen.core.models.hazard import HazardType
     from limen.core.models.risk import RiskLevel
     from limen.notifications import telegram_subscribers as ch
 
+    async def tags(cells: list[str]) -> tuple[dict[str, str], dict[str, str]]:
+        istat = {"c1": "C003", "c2": "C003", "c9": "C002"}
+        return {c: istat[c] for c in cells}, {"C003": "Bari", "C002": "San Marco"}
+
+    monkeypatch.setattr(ch, "comune_tags", tags)
     await _seed()
     await handle(_msg("/comune Bari"), _CFG)
-    altro = 777
-    await subs.subscribe(altro, "C001", max_municipalities=5)
+    await subs.subscribe(777, "C001", max_municipalities=5)
 
-    async def giro(level: RiskLevel) -> int:
+    async def giro(level: RiskLevel, forecast: ch.Forecast | None = None) -> int:
         return await ch.enqueue(
             [("c1", level), ("c2", RiskLevel.Moderate), ("c9", RiskLevel.VeryHigh)],
-            {"c1": "C003", "c2": "C003", "c9": "C002"},
-            {"C003": "Bari", "C002": "San Marco"},
             hazard=HazardType.LANDSLIDE,
             aoi_id="it-test",
             map_base_url="https://limen.test",
             window=timedelta(hours=3),
+            forecast=forecast,
         )
 
     assert await giro(RiskLevel.High) == 1
     assert await giro(RiskLevel.High) == 0
     assert await giro(RiskLevel.VeryHigh) == 1
     assert await giro(RiskLevel.Moderate) == 0
+    previsione = ch.Forecast(72, datetime(2026, 12, 10, 12, tzinfo=UTC))
+    assert await giro(RiskLevel.High, previsione) == 0  # non le ha chieste
+    await handle(_msg("/previsioni sì"), _CFG)
+    assert await giro(RiskLevel.High, previsione) == 1
+    assert await giro(RiskLevel.High, previsione) == 0
     righe = await subs.pending(limit=10, max_age=timedelta(hours=1), max_attempts=5)
-    assert [r.chat_id for r in righe] == [CHAT, CHAT]
+    assert [r.chat_id for r in righe] == [CHAT, CHAT, CHAT]
     assert "Bari" in righe[0].text and "San Marco" not in righe[0].text
+    assert "previsione frana a +72 h" in righe[2].text
+
+
+async def test_il_riepilogo_va_solo_a_chi_lo_ha_chiesto(reset_db: None, pg_pool: object) -> None:
+    from datetime import timedelta
+
+    from limen.notifications.telegram_subscribers import enqueue_daily_summaries
+
+    await _seed()
+    await handle(_msg("/comune Bari"), _CFG)
+    await subs.subscribe(777, "C001", max_municipalities=5)
+    assert await enqueue_daily_summaries() == 0
+    await handle(_msg("/riepilogo sì"), _CFG)
+    assert await enqueue_daily_summaries() == 1
+    [r] = await subs.pending(limit=10, max_age=timedelta(hours=1), max_attempts=5)
+    assert r.chat_id == CHAT and "riepilogo del giorno" in r.text and "non misurato" in r.text
 
 
 async def test_il_bot_spedisce_la_coda_e_toglie_chi_lo_ha_bloccato(

@@ -210,11 +210,12 @@ def _prefs_text(p: subs.ChatPrefs) -> str:
     )
 
 
-async def _stato(chat_id: int) -> str:
+async def status_text(chat_id: int, title: str = "Adesso, nei tuoi comuni") -> str | None:
+    """La classe attuale dei comuni della chat; ``None`` se non ne segue nessuno."""
     righe = await subs.status_of(chat_id)
     if not righe:
-        return "Non sei iscritto a nessun comune. Usa /comune o condividi la posizione."
-    out = ["<b>Adesso, nei tuoi comuni</b>"]
+        return None
+    out = [f"<b>{title}</b>"]
     for r in righe:
         # Un comune senza celle misurate non è un comune calmo.
         classe = LEVEL_IT.get(r.worst_class, r.worst_class) if r.measured else "non misurato"
@@ -255,7 +256,11 @@ async def _command(chat_id: int, text: str, cfg: TelegramChannelSettings) -> Rep
             buttons=tuple((_label(c), f"del:{c.istat_code}") for c in comuni),
         )
     if comando == "/stato":
-        return Reply(chat_id, await _stato(chat_id))
+        testo = await status_text(chat_id)
+        return Reply(
+            chat_id,
+            testo or "Non sei iscritto a nessun comune. Usa /comune o condividi la posizione.",
+        )
     if comando == "/pericoli":
         if not args:
             prefs = await subs.ensure_chat(chat_id)
@@ -489,4 +494,5 @@ __all__ = [
     "TelegramBot",
     "copernicus_note",
     "handle",
+    "status_text",
 ]

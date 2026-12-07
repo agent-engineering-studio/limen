@@ -51,6 +51,7 @@ from limen.data.repos.alert_dispatches_repo import (
 from limen.data.repos.alert_dispatches_repo import (
     insert_many as insert_dispatches,
 )
+from limen.data.repos.comune_risk import comune_tags as _comune_tags
 from limen.notifications.base import (
     AlertPayload,
     ComuneSummary,
@@ -130,30 +131,6 @@ async def _comuni_for_cells(cell_ids: list[str]) -> dict[str, str]:
     return {str(r["cell_id"]): str(r["name"]) for r in rows}
 
 
-async def _comune_tags(cell_ids: list[str]) -> tuple[dict[str, str], dict[str, str]]:
-    """``(cella → codice ISTAT, codice ISTAT → nome)`` per le celle date.
-
-    Due mappe e non una: la dedup e il rollup si fanno sul **codice**, che è
-    stabile, mentre il nome serve solo alla frase italiana. Due comuni possono
-    chiamarsi allo stesso modo in regioni diverse, e raggrupparli per nome
-    unirebbe territori che non si toccano.
-    """
-    if not cell_ids:
-        return {}, {}
-    async with acquire() as conn:
-        rows = await conn.fetch(
-            """
-            SELECT cc.cell_id, cc.istat_code, c.name
-            FROM cell_comune cc JOIN comuni c ON c.istat_code = cc.istat_code
-            WHERE cc.cell_id = ANY($1::text[])
-            """,
-            cell_ids,
-        )
-    per_cella = {str(r["cell_id"]): str(r["istat_code"]) for r in rows}
-    nomi = {str(r["istat_code"]): str(r["name"]) for r in rows}
-    return per_cella, nomi
-
-
 def _to_summaries(aggregates: list[ComuneAggregate]) -> list[ComuneSummary]:
     return [
         ComuneSummary(
@@ -222,11 +199,8 @@ class AlertDispatchExecutor(Executor):
             alti = [r for r in records if level_at_least(r.level, RiskLevel.High)]
             if not alti:
                 return
-            istat, nomi = await _comune_tags([r.cell_id for r in alti])
             await telegram_subscribers.enqueue(
                 [(r.cell_id, r.level) for r in alti],
-                istat,
-                nomi,
                 hazard=self._hazard,
                 aoi_id=aoi_id,
                 map_base_url=alert_settings.map_base_url,
