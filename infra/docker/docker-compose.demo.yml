@@ -474,7 +474,7 @@ services:
     # GO/NO-GO è `limen lab decidi`, di una persona.
     #
     # Con LIMEN_LAB_IMAGE_TAG (di solito `latest`) il laboratorio ha un tag suo
-    # e segue main da solo, tramite `lab-aggiorna` (#866); senza, usa quello
+    # e segue main da solo, tramite `lab-updater` (#866); senza, usa quello
     # del deploy. Ogni tentativo registra il commit con cui ha misurato.
     image: ${LIMEN_IMAGE_PREFIX:-limen/}api:${LIMEN_LAB_IMAGE_TAG:-${LIMEN_IMAGE_TAG:-0.1}}
     container_name: limen-lab
@@ -564,26 +564,26 @@ services:
     deploy:
       resources:
         limits:
-          memory: ${LIMEN_LAB_API_MEMORIA:-384m}
+          memory: ${LIMEN_LAB_API_MEMORY:-384m}
 
-  lab-aggiorna:
+  lab-updater:
     logging: *log
     # Porta il laboratorio all'ultimo main fra una corsa e l'altra (#866), senza
-    # deploy: `infra/docker/lab-aggiorna.sh`. Ha il socket di Docker, quindi
+    # deploy: `infra/docker/lab-updater.sh`. Ha il socket di Docker, quindi
     # gli stessi poteri di chi lancia lo stack: tocca solo il container `lab`.
-    # Si accende con il profilo `lab-segue-main`, che `make up-stack` mette
+    # Si accende con il profilo `lab-follows-main`, che `make up-stack` mette
     # quando il .env ha LIMEN_LAB_IMAGE_TAG.
     image: docker:27-cli
-    container_name: limen-lab-aggiorna
-    profiles: ["lab-segue-main"]
+    container_name: limen-lab-updater
+    profiles: ["lab-follows-main"]
     restart: unless-stopped
-    entrypoint: ["sh", "infra/docker/lab-aggiorna.sh"]
+    entrypoint: ["sh", "infra/docker/lab-updater.sh"]
     working_dir: ${LIMEN_REPO_DIR:-/limen}
     environment:
       LIMEN_REPO_DIR: ${LIMEN_REPO_DIR:-/limen}
       LIMEN_IMAGE_PREFIX: ${LIMEN_IMAGE_PREFIX:-limen/}
       LIMEN_LAB_IMAGE_TAG: ${LIMEN_LAB_IMAGE_TAG:-}
-      LAB_AGGIORNA_SECONDI: ${LAB_AGGIORNA_SECONDI:-900}
+      LAB_UPDATER_INTERVAL_SECONDS: ${LAB_UPDATER_INTERVAL_SECONDS:-900}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # Allo stesso percorso dell'host: il compose risolve i percorsi relativi
