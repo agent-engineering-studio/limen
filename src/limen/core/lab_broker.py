@@ -21,7 +21,7 @@ from limen_agents.research import ExperimentRequest, Scope
 from pydantic import BaseModel, ConfigDict, Field
 
 from limen.core.lab import COMANDI, ParametriNonValidiError, identita, valida
-from limen.core.lab_spazio import format_number, planner_bounds
+from limen.core.lab_spazio import format_number, planner_bounds, window_value
 
 
 class PlannerPolicy(BaseModel):
@@ -61,7 +61,7 @@ def scope_for(hazard: str, today: date, sealed_from: date | None, p: PlannerPoli
         bounds.update(planner_bounds(comando))
     end = today - timedelta(days=1)
     if sealed_from is not None:
-        end = min(end, sealed_from - timedelta(days=1))
+        end = min(end, last_day_before(sealed_from))
     return Scope(
         hazard=hazard,
         regions=frozenset(p.regions),
@@ -71,6 +71,15 @@ def scope_for(hazard: str, today: date, sealed_from: date | None, p: PlannerPoli
         parameters=bounds,
         holdout=None if sealed_from is None else (sealed_from, date.max),
     )
+
+
+def last_day_before(sealed_from: date) -> date:
+    """L'ultimo giorno che una corsa del planner può toccare prima del sigillato.
+
+    Due giorni prima, non uno: una fine «giorno prima, 23:00Z» d'inverno è la
+    mezzanotte italiana del primo giorno sigillato, dove il catalogo mette gli
+    eventi senza ora (#870)."""
+    return sealed_from - timedelta(days=2)
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,13 +112,13 @@ def broker(
         reasons.append(f"regione non ammessa: {req.region}")
     if req.start < p.earliest:
         reasons.append(f"inizio prima di {p.earliest}")
-    if not req.start < req.end:
+    if req.start > req.end:
         reasons.append("l'inizio deve venire prima della fine")
     if req.end >= today:
         reasons.append("la fine deve essere nel passato")
     if (req.end - req.start).days > p.max_window_days:
         reasons.append(f"finestra oltre {p.max_window_days} giorni")
-    if sealed_from is not None and req.end >= sealed_from:
+    if sealed_from is not None and req.end > last_day_before(sealed_from):
         reasons.append(f"tocca il periodo sigillato dal {sealed_from}")
     bounds = planner_bounds(comando)
     for name in sorted(req.parameters):
@@ -120,9 +129,10 @@ def broker(
     assert rule.aoi is not None and rule.window is not None
     start_var, end_var = rule.window
     parametri = {
+        **rule.obbligatorie,
         rule.aoi: req.region,
-        start_var: f"{req.start.isoformat()}T00:00Z",
-        end_var: f"{req.end.isoformat()}T23:00Z",
+        start_var: window_value(comando, start_var, req.start, end=False),
+        end_var: window_value(comando, end_var, req.end, end=True),
         **{k: format_number(k, comando, v) for k, v in req.parameters.items()},
     }
     try:
@@ -151,6 +161,7 @@ __all__ = [
     "broker",
     "daily_budget_left",
     "kinds_for",
+    "last_day_before",
     "policy",
     "scope_for",
 ]

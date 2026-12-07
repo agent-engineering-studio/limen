@@ -1115,14 +1115,14 @@ async def backtest_aoi(
 
 
 def _parse_date(name: str, default: date) -> date:
+    """Una data ``AAAA-MM-GG``; vuota ⇒ ``default``.
+
+    Una data illeggibile solleva: tornare al default rigiocherebbe in silenzio
+    gli ultimi 400 giorni, anche il periodo sigillato (#870, #873)."""
     raw = os.getenv(name)
     if not raw:
         return default
-    try:
-        return date.fromisoformat(raw)
-    except ValueError:
-        log.warning("backtest_wildfire.bad_env", var=name, value=raw, using=str(default))
-        return default
+    return date.fromisoformat(raw.strip())
 
 
 async def run() -> int:
@@ -1153,8 +1153,12 @@ async def run() -> int:
         log.info("backtest_wildfire.tetto", **blocco.model_dump())
 
     today = datetime.now(UTC).date()
-    end = _parse_date(_END_ENV, today - timedelta(days=1))
-    start = _parse_date(_START_ENV, end - timedelta(days=400))
+    try:
+        end = _parse_date(_END_ENV, today - timedelta(days=1))
+        start = _parse_date(_START_ENV, end - timedelta(days=400))
+    except ValueError as exc:
+        log.error("backtest_wildfire.bad_env", error=str(exc), atteso="AAAA-MM-GG")
+        return 1
     level_raw = os.getenv(_LEVEL_ENV, RiskLevel.High.value)
     try:
         alert_level = RiskLevel(level_raw)

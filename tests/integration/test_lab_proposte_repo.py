@@ -24,19 +24,22 @@ TODAY = date(2026, 12, 7)
 SEALED = date(2026, 11, 1)
 
 
-def _req(region: str = "it-liguria", km: float = 10.0, **kw: object) -> ExperimentRequest:
-    base: dict[str, object] = {
-        "hazard": "landslide",
-        "kind": "backtest",
-        "region": region,
-        "start": date(2019, 1, 1),
-        "end": date(2019, 12, 31),
-        "parameters": {"LIMEN_BACKTEST_PLUVIOMETRI_KM": km},
-        "hypothesis": "h1",
-        "evidence": ("esperimento:35",),
-    }
-    base.update(kw)
-    return ExperimentRequest(**base)  # type: ignore[arg-type]  # argomenti di prova
+def _req(
+    region: str = "it-liguria",
+    deg: float = 0.2,
+    start: date = date(2019, 1, 1),
+    end: date = date(2019, 12, 31),
+) -> ExperimentRequest:
+    return ExperimentRequest(
+        "landslide",
+        "backtest",
+        region,
+        start,
+        end,
+        {"LIMEN_BACKTEST_RAIN_NODE_DEG": deg},
+        "h1",
+        ("esperimento:35",),
+    )
 
 
 def _outcome(*reqs: ExperimentRequest) -> ResearchOutcome:
@@ -50,14 +53,9 @@ def _outcome(*reqs: ExperimentRequest) -> ResearchOutcome:
     return ResearchOutcome(ResearchPlan((h,), ()), reqs, "one_call", 1, False)
 
 
-async def _submit(*reqs: ExperimentRequest, enqueue: bool = False) -> lab_proposte.SubmitReport:
+async def _submit(*reqs: ExperimentRequest) -> lab_proposte.SubmitReport:
     return await lab_proposte.submit(
-        _outcome(*reqs),
-        hazard="landslide",
-        today=TODAY,
-        sealed_from=SEALED,
-        modello="prova",
-        enqueue=enqueue,
+        _outcome(*reqs), hazard="landslide", today=TODAY, sealed_from=SEALED, modello="prova"
     )
 
 
@@ -83,24 +81,25 @@ async def test_doppioni_e_accettazione_una_volta_sola(reset_db: None, pg_pool: o
     )
     assert sorted([a is None, b is None]) == [False, True]
     [e] = await esperimenti_repo.lista()
-    assert e.priorita == -5 and e.parametri["LIMEN_BACKTEST_PLUVIOMETRI_KM"] == "10"
+    assert e.priorita == -5 and e.parametri["LIMEN_BACKTEST_RAIN_NODE_DEG"] == "0.2"
     assert "Falsificata se" in e.descrizione
     after = await _submit(_req())
     assert after.registered == [] and "esperimento" in after.duplicates[0]
 
 
 async def test_con_l_interruttore_entra_in_coda_entro_il_tetto(
-    reset_db: None, pg_pool: object
+    reset_db: None, pg_pool: object, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    reqs = [_req(km=float(k)) for k in (2, 3, 4, 5, 6)]
-    rep = await _submit(*reqs, enqueue=True)
+    monkeypatch.setattr(lab_proposte, "enqueue_enabled", lambda: True)
+    reqs = [_req(deg=d) for d in (0.1, 0.15, 0.2, 0.25, 0.3)]
+    rep = await _submit(*reqs)
     assert len(rep.registered) == 5
     assert len(rep.enqueued) == 3
     assert len(await esperimenti_repo.lista()) == 3
 
 
 async def test_il_tetto_giornaliero_delle_proposte(reset_db: None, pg_pool: object) -> None:
-    reqs = [_req(km=float(k)) for k in range(1, 13)]
+    reqs = [_req(deg=0.1, start=date(2019, 1, k)) for k in range(1, 13)]
     rep = await _submit(*reqs)
     assert len(rep.registered) == 10 and rep.over_budget == 2
 
@@ -110,3 +109,23 @@ async def test_rifiuto_dell_operatore(reset_db: None, pg_pool: object) -> None:
     assert await repo.rifiuta(rep.registered[0], da="op", motivo="non serve")
     assert not await repo.rifiuta(rep.registered[0], da="op", motivo="due volte")
     assert await repo.accetta(rep.registered[0], da="op", priorita=-5) is None
+
+
+async def test_l_accettazione_ricontrolla_il_periodo_sigillato(
+    reset_db: None, pg_pool: object
+) -> None:
+    """Il sigillato delle frane della migrazione 109 parte il 7/12/2026: una
+    proposta registrata quando non c'era, su quella finestra, va rifiutata."""
+    rep = await lab_proposte.submit(
+        _outcome(_req(start=date(2026, 6, 1), end=date(2026, 12, 10))),
+        hazard="landslide",
+        today=date(2026, 12, 20),
+        sealed_from=None,
+        modello="prova",
+    )
+    [pid] = rep.registered
+    eid, messaggio = await lab_proposte.accept(pid, da="op", today=date(2026, 12, 20))
+    assert eid is None and "sigillato" in messaggio
+    [p] = await repo.lista()
+    assert p.stato == "rifiutata" and any("sigillato" in m for m in p.motivi)
+    assert await esperimenti_repo.lista() == []

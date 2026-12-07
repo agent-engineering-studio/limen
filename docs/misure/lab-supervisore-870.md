@@ -39,11 +39,31 @@ baseline non AI sono la parte 2.
   - Le regole fra variabili sono di tre forme: ordine (inizio prima della
     fine), `when/require`, `when/forbid`. Per esempio, `API_RIFERIMENTO=nodo`
     richiede `CLIMA` e vieta `ANTECEDENT=neutro`.
-  - I valori non finiti (`nan`, `inf`) sono rifiutati.
-  - Il programma e le 10 righe ora in coda in produzione passano tutti.
+  - I valori non finiti (`nan`, `inf`) sono rifiutati, e così un intero
+    scritto `60.0` o `1e2`, che il comando leggerebbe con `int()`.
+  - Un valore vuoto passa dove il comando lo legge come «default».
+  - Le date di `backtest-wildfire` sono solo date (`AAAA-MM-GG`): il comando
+    le legge con `date.fromisoformat`, e una data-ora lo faceva ripartire in
+    silenzio dagli ultimi 400 giorni, periodo sigillato compreso. Ora il
+    comando esce con errore.
+  - I percorsi sono ammessi sotto `/var/lib/limen/` o sotto `DATA_ROOT`, e
+    in una lista ogni elemento è controllato.
+  - Un test confronta le variabili che i sette comandi leggono con quelle
+    dello spazio: una variabile nuova senza la sua riga fa fallire il test,
+    non la corsa.
+  - Le 27 righe di produzione fallite, annullate o in coda: passano tutte
+    tranne 4 (17, 18, 20, 21, già fallite o annullate), che hanno
+    `PIOGGIA='emessa -p LIMEN_BACKTEST_ANTICIPO=48'`, un valore che il
+    comando non avrebbe mai letto. Ora sono rifiutate prima di partire.
 - **Planner.**
-  - Vede solo i parametri numerici marcati `planner: true`: 5 per le frane,
-    1 per le alluvioni e 1 per gli incendi.
+  - Vede solo i parametri numerici marcati `planner: true`: uno per
+    pericolo, la griglia dei nodi di pioggia per frane e alluvioni (da 0,1°
+    in su: più fitta non entra nei 3 GB) e il cancello per gli incendi.
+  - Restano dell'operatore le variabili del protocollo di misura (anticipo
+    massimo, tolleranza sulla data): allargarle gonfia la recall senza
+    cambiare il modello. Restano sue anche quelle che senza una sua scelta
+    non fanno niente (i pluviometri senza `PIOGGIA=pluviometri`, la PGA
+    senza `SISMICA=shakemap`).
   - Percorsi, pattern e scelte di sorgente restano dell'operatore, e lo
     schema rifiuta un percorso o un pattern marcato `planner: true`.
 - **Broker.** Prende la richiesta del modello e la rifiuta con tutti i
@@ -56,8 +76,12 @@ baseline non AI sono la parte 2.
   - c'è un parametro non proponibile (per esempio `LIMEN_BACKTEST_SFIDANTE`,
     `CLIMA`).
 
-  Poi rivalida la corsa intera contro lo spazio. Lo scope dato al modello
-  finisce il giorno prima del sigillato.
+  Poi aggiunge le variabili obbligatorie del comando (le alluvioni vogliono
+  `FLOOD_PORTATE=ewds` e `FLOOD_MODE=observed`), scrive la finestra nel
+  formato che il comando legge, e rivalida la corsa intera contro lo spazio.
+  Lo scope dato al modello finisce **due** giorni prima del sigillato: una
+  fine «23:00Z» d'inverno è già la mezzanotte italiana del giorno dopo, dove
+  il catalogo mette gli eventi senza ora.
 - **Propose-only.**
   - La proposta valida va in `lab_proposte` con l'ipotesi, il criterio di
     falsificazione, le prove citate, l'impronta dello spazio e il modello.
@@ -65,10 +89,15 @@ baseline non AI sono la parte 2.
   - Le richieste rifiutate restano registrate con i motivi: servono al
     confronto della parte 2.
   - L'accettazione è una transazione: due accettazioni concorrenti fanno una
-    corsa sola.
+    corsa sola. Al momento dell'accettazione si ricontrollano lo spazio e i
+    periodi sigillati aperti: una proposta registrata prima che un periodo
+    venisse sigillato, e che lo tocca, si chiude rifiutata invece di
+    spendere un tentativo finale.
   - Tetti giornalieri: 10 proposte e 3 corse in coda, queste ultime solo con
-    `LAB__PLANNER_ENQUEUE=true`. Le corse del planner hanno priorità -5,
-    sotto il programma.
+    `LAB__PLANNER_ENQUEUE=true`, che legge solo `submit`: nessun chiamante
+    sceglie. Il tetto delle 3 conta le sole accettazioni del planner;
+    l'operatore non ha tetti. Le corse del planner hanno priorità -5, sotto
+    il programma.
 - **Ruolo `limen_lab`.** Inserisce senza scegliere lo stato e aggiorna solo
   stato, motivi e decisione.
 

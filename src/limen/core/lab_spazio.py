@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import re
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from functools import cache
 from importlib import resources
 from pathlib import PurePosixPath
@@ -27,6 +28,12 @@ class _Base(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     planner: bool = False
     unit: str | None = None
+    #: Il comando legge un valore vuoto come «usa il default».
+    allow_empty: bool = False
+
+
+class DateVar(_Base):
+    type: Literal["date"]
 
 
 class DateTimeVar(_Base):
@@ -40,6 +47,8 @@ class RegionVar(_Base):
 class EnumVar(_Base):
     type: Literal["enum"]
     values: tuple[str, ...] = Field(min_length=1)
+    #: Il comando porta il valore in maiuscolo prima di leggerlo.
+    upper: bool = False
 
 
 class NumberVar(_Base):
@@ -79,7 +88,7 @@ class PathVar(_Base):
 
 
 Variable = Annotated[
-    DateTimeVar | RegionVar | EnumVar | NumberVar | PatternVar | PathVar,
+    DateVar | DateTimeVar | RegionVar | EnumVar | NumberVar | PatternVar | PathVar,
     Field(discriminator="type"),
 ]
 
@@ -158,15 +167,27 @@ def _datetime(raw: str) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
-def _number(raw: str, v: NumberVar) -> str | None:
+def _date(raw: str) -> date | None:
     try:
-        x = float(raw)
+        return date.fromisoformat(raw)
     except ValueError:
-        return "non è un numero"
+        return None
+
+
+def _number(raw: str, v: NumberVar) -> str | None:
+    if v.type == "int":
+        # Come lo legge il comando: `int(...)`; «60.0» o «1e2» lo farebbero cadere.
+        try:
+            x = float(int(raw))
+        except ValueError:
+            return "non è un intero"
+    else:
+        try:
+            x = float(raw)
+        except ValueError:
+            return "non è un numero"
     if not math.isfinite(x):
         return "non è un numero finito"
-    if v.type == "int" and not x.is_integer():
-        return "non è un intero"
     if not v.low <= x <= v.high:
         return f"fuori da [{v.low:g}, {v.high:g}]"
     if v.step is not None:
@@ -176,22 +197,42 @@ def _number(raw: str, v: NumberVar) -> str | None:
     return None
 
 
+def _roots(v: PathVar) -> tuple[str, ...]:
+    """Le radici ammesse; ``$DATA_ROOT`` è la radice dei dati dell'host, se c'è."""
+    out: list[str] = []
+    for root in v.roots:
+        if root == "$DATA_ROOT":
+            data_root = os.environ.get("DATA_ROOT") or os.environ.get("LIMEN_DATA_ROOT")
+            if data_root and data_root.startswith("/"):
+                out.append(data_root.rstrip("/") + "/")
+        else:
+            out.append(root)
+    return tuple(out)
+
+
 def _value_error(raw: str, v: Variable) -> str | None:
     """Perché il valore non va bene; ``None`` se va bene."""
     raw = raw.strip()
+    if not raw:
+        return None if v.allow_empty else "vuoto"
+    if isinstance(v, DateVar):
+        return None if _date(raw) else "non è una data AAAA-MM-GG"
     if isinstance(v, DateTimeVar):
         return None if _datetime(raw) else "non è una data ISO"
     if isinstance(v, RegionVar):
         return None if _REGION.match(raw) else "non è una regione (it-<nome>)"
     if isinstance(v, EnumVar):
-        return None if raw in v.values else f"ammessi {list(v.values)}"
+        value = raw.upper() if v.upper else raw
+        return None if value in v.values else f"ammessi {list(v.values)}"
     if isinstance(v, NumberVar):
         return _number(raw, v)
     if isinstance(v, PatternVar):
         return None if re.fullmatch(v.regex, raw) else "formato non riconosciuto"
-    parts = PurePosixPath(raw).parts
-    if ".." in parts or not raw.startswith(v.roots):
-        return f"percorso fuori da {list(v.roots)}"
+    roots = _roots(v)
+    for one in raw.split(","):
+        one = one.strip()
+        if ".." in PurePosixPath(one).parts or not one.startswith(roots):
+            return f"percorso fuori da {list(roots)}"
     return None
 
 
@@ -213,13 +254,24 @@ def controlla(comando: str, parametri: Mapping[str, str]) -> list[str]:
             errors.append(f"{name}={parametri[name]!r}: {why}")
     if errors:
         return errors
-    effective = {**cmd.defaults, **{k: v.strip() for k, v in parametri.items()}}
+    # Un valore vuoto è il default del comando, come lo legge il comando.
+    effective = {**cmd.defaults, **{k: v.strip() for k, v in parametri.items() if v.strip()}}
     for rule in cmd.rules:
         if rule.order is not None:
             a, b = rule.order
-            if a in parametri and b in parametri:
-                da, db = _datetime(parametri[a]), _datetime(parametri[b])
-                if da is not None and db is not None and not da < db:
+            va, vb = effective.get(a, ""), effective.get(b, "")
+            if va and vb:
+                both_dates = isinstance(cmd.variables[a], DateVar) and isinstance(
+                    cmd.variables[b], DateVar
+                )
+                if both_dates:
+                    # Una fine solo-data è inclusa: lo stesso giorno è un giorno.
+                    d_a, d_b = _date(va), _date(vb)
+                    ok = d_a is not None and d_b is not None and d_a <= d_b
+                else:
+                    da, db = _datetime(va), _datetime(vb)
+                    ok = da is not None and db is not None and da < db
+                if not ok:
                     errors.append(f"{a} deve venire prima di {b}")
             continue
         applies = all(effective.get(k) == v for k, v in (rule.when or {}).items()) and all(
@@ -250,11 +302,23 @@ def planner_bounds(comando: str) -> dict[str, tuple[float, float]]:
 
 
 def format_number(name: str, comando: str, x: float) -> str:
-    """Un numero proposto come stringa d'ambiente: intero se il tipo è ``int``."""
+    """Un numero proposto come stringa d'ambiente.
+
+    Un ``int`` senza parte decimale si scrive intero; uno con la parte
+    decimale resta com'è, e :func:`controlla` lo rifiuta: arrotondarlo
+    cambierebbe la proposta."""
     v = space().commands[comando].variables[name]
-    if isinstance(v, NumberVar) and v.type == "int":
-        return str(round(x))
+    if isinstance(v, NumberVar) and v.type == "int" and float(x).is_integer():
+        return str(int(x))
     return f"{x:g}"
+
+
+def window_value(comando: str, name: str, day: date, *, end: bool) -> str:
+    """Il valore di inizio o fine finestra per ``day``, nel formato che il comando legge."""
+    v = space().commands[comando].variables[name]
+    if isinstance(v, DateVar):
+        return day.isoformat()
+    return f"{day.isoformat()}T{'23:00' if end else '00:00'}Z"
 
 
 __all__ = [
@@ -265,4 +329,5 @@ __all__ = [
     "planner_bounds",
     "space",
     "space_sha256",
+    "window_value",
 ]

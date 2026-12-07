@@ -11,15 +11,26 @@ from __future__ import annotations
 
 import sys
 from dataclasses import asdict, dataclass, field
-from datetime import date
-from typing import Any
-
-from limen_agents.research import ResearchOutcome
+from datetime import UTC, date, datetime
+from typing import TYPE_CHECKING, Any
 
 from limen.core import lab_broker
+from limen.core.lab import (
+    ParametriNonValidiError,
+    command_hazard,
+    exposure_window,
+    overlaps,
+    valida,
+)
 from limen.core.lab_spazio import space_sha256
 from limen.core.logging import get_logger
+from limen.data.repos import lab_holdout_repo
 from limen.data.repos import lab_proposte_repo as repo
+
+if TYPE_CHECKING:
+    # Solo per i tipi: ogni processo `limen` costruisce il parser del
+    # laboratorio, e il worker non deve caricare il modulo di ricerca.
+    from limen_agents.research import ResearchOutcome
 
 log = get_logger(__name__)
 
@@ -46,6 +57,44 @@ def _hypothesis(outcome: ResearchOutcome, hid: str) -> dict[str, Any]:
     return {"id": hid}
 
 
+def enqueue_enabled() -> bool:
+    """``LAB__PLANNER_ENQUEUE``: l'unico posto che lo legge, nessun chiamante lo sceglie."""
+    from limen.config.settings import get_settings
+
+    return get_settings().lab.planner_enqueue
+
+
+async def accept(proposta_id: int, *, da: str, today: date | None = None) -> tuple[int | None, str]:
+    """La proposta diventa una corsa, se oggi è ancora valida; (esperimento, messaggio).
+
+    Si ricontrolla tutto al momento dell'accettazione: lo spazio può essere
+    cambiato, e un periodo sigillato aperto dopo la proposta può coprirne la
+    finestra. In quel caso la corsa spenderebbe un tentativo finale: la
+    proposta si chiude rifiutata."""
+    giorno = today or datetime.now(UTC).date()
+    proposta = next((x for x in await repo.lista(1000) if x.id == proposta_id), None)
+    if proposta is None or proposta.stato != "proposta":
+        return None, "Non è una proposta aperta."
+    motivi: list[str] = []
+    try:
+        valida(proposta.comando, proposta.parametri, [])
+    except ParametriNonValidiError as exc:
+        motivi.append(str(exc))
+    else:
+        finestra = exposure_window(proposta.comando, proposta.parametri, [], giorno)
+        pericolo = command_hazard(proposta.comando, proposta.hazard, [])
+        for h in await lab_holdout_repo.open_holdouts():
+            if h.hazard_type == pericolo and overlaps(finestra, h.starts_on, h.ends_on):
+                motivi.append(f"la finestra tocca il periodo sigillato dal {h.starts_on}")
+    if motivi:
+        await repo.rifiuta(proposta_id, da=da, motivo="; ".join(motivi))
+        return None, "Rifiutata: " + "; ".join(motivi)
+    eid = await repo.accetta(proposta_id, da=da, priorita=lab_broker.policy().priority)
+    if eid is None:
+        return None, "Non accettata: la stessa misura è già in coda."
+    return eid, f"In coda: esperimento {eid}."
+
+
 async def submit(
     outcome: ResearchOutcome,
     *,
@@ -53,10 +102,13 @@ async def submit(
     today: date,
     sealed_from: date | None,
     modello: str | None,
-    enqueue: bool,
 ) -> SubmitReport:
-    """Ogni richiesta del piano: broker, doppioni, tetto, registro; in coda solo con ``enqueue``."""
+    """Ogni richiesta del piano: broker, doppioni, tetto, registro.
+
+    In coda solo con ``LAB__PLANNER_ENQUEUE``, entro ``max_enqueued_per_day``
+    (che conta le sole accettazioni del planner)."""
     p = lab_broker.policy()
+    enqueue = enqueue_enabled()
     report = SubmitReport()
     registrate, accettate = await repo.oggi()
     for req in outcome.requests:
@@ -94,7 +146,7 @@ async def submit(
         registrate += 1
         report.registered.append(proposta.id)
         if enqueue and accettate < p.max_enqueued_per_day:
-            eid = await repo.accetta(proposta.id, da="planner", priorita=p.priority)
+            eid, _ = await accept(proposta.id, da="planner", today=today)
             if eid is not None:
                 accettate += 1
                 report.enqueued.append(eid)
@@ -126,14 +178,9 @@ async def run(args: Any) -> int:
             sys.stdout.write("".join(_riga(x) for x in righe) or "Nessuna proposta.\n")
             return 0
         if args.proposte_action == "accetta":
-            eid = await repo.accetta(
-                args.id, da=f"operatore: {args.nota}", priorita=lab_broker.policy().priority
-            )
-            sys.stdout.write(
-                f"In coda: esperimento {eid}.\n"
-                if eid
-                else "Non è una proposta aperta, o la stessa misura è già in coda.\n"
-            )
+            # L'operatore non ha tetti giornalieri: i tetti valgono per il planner.
+            eid, messaggio = await accept(args.id, da=f"operatore: {args.nota}")
+            sys.stdout.write(messaggio + "\n")
             return 0 if eid else 1
         if args.proposte_action == "rifiuta":
             fatto = await repo.rifiuta(args.id, da="operatore", motivo=args.nota)
@@ -158,4 +205,4 @@ def add_parser(lab_actions: Any) -> None:
     rif.add_argument("--nota", required=True, help="perché")
 
 
-__all__ = ["SubmitReport", "add_parser", "run", "submit"]
+__all__ = ["SubmitReport", "accept", "add_parser", "enqueue_enabled", "run", "submit"]
