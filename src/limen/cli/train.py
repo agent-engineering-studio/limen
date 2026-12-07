@@ -10,6 +10,11 @@
   addestramento è modellata su quel pericolo, e usare quella delle frane
   darebbe un modello che misura un altro fenomeno.
 
+``LIMEN_TRAIN_RAIN_SOURCE`` sceglie la fonte della pioggia delle frane:
+``openmeteo`` (default, ``cerra`` dall'archivio Open-Meteo), ``cds-era5`` o
+``cds-cerra`` (Climate Data Store, #856). Un valore sconosciuto ferma il
+comando: una fonte scambiata in silenzio cambierebbe le feature del modello.
+
 La promozione resta manuale per tutti.
 """
 
@@ -23,10 +28,25 @@ from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.data.db import lifespan_pool
 from limen.data.migrate import run_migrations
 from limen.ml.feature_store import extract_training_samples
-from limen.ml.rain_features import enrich_rain_features
+from limen.ml.rain_features import RainSource, enrich_rain_features
 from limen.ml.train import run_training
 
 log = get_logger(__name__)
+
+
+def _rain_source() -> RainSource | None:
+    raw = os.getenv("LIMEN_TRAIN_RAIN_SOURCE", "").strip()
+    if not raw:
+        return RainSource.OPENMETEO
+    try:
+        return RainSource(raw)
+    except ValueError:
+        log.error(
+            "train.bad_rain_source",
+            value=raw,
+            allowed=[s.value for s in RainSource],
+        )
+        return None
 
 
 def _hazard() -> HazardType:
@@ -44,6 +64,9 @@ async def run() -> int:
     """CLI entry point — return process exit code."""
     settings = get_settings()
     hazard = _hazard()
+    rain_source = _rain_source()
+    if rain_source is None:
+        return 2
     async with lifespan_pool(settings.db):
         await run_migrations()
         written = await extract_training_samples(settings=settings, hazard=hazard)
@@ -64,8 +87,8 @@ async def run() -> int:
             )
             return 0
         else:
-            enriched = await enrich_rain_features()
-            log.info("train.rain_enriched", count=enriched)
+            enriched = await enrich_rain_features(source=rain_source)
+            log.info("train.rain_enriched", count=enriched, source=rain_source.label)
         if written == 0:
             log.warning(
                 "train.no_samples",

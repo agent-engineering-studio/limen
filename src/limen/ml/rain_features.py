@@ -13,6 +13,12 @@ propria che per ``cerra`` risponde ``null`` a ogni ora, #833) non scrive
 niente: il campione resta in attesa. Prima riceveva aggregati a zero con un
 flag ``degraded`` che l'addestramento non legge, cioè una pioggia asciutta
 inventata.
+
+La fonte è una scelta esplicita (#856): ``openmeteo`` (default, ``cerra``
+dall'archivio Open-Meteo, com'era), ``cds-era5`` o ``cds-cerra`` (il Climate
+Data Store, ``integrations/copernicus/cds_reanalysis``). Mai un ripiego
+silenzioso dall'una all'altra; il blocco ``rain`` porta ``source`` con la
+fonte che l'ha prodotto (una stringa, che la matrice non legge come colonna).
 """
 
 from __future__ import annotations
@@ -21,11 +27,13 @@ import asyncio
 import json
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from enum import StrEnum
+from typing import Any, Protocol
 
 from limen.core.logging import get_logger
 from limen.data.db import acquire
 from limen.integrations.openmeteo.client import OpenMeteoHttpClient
+from limen.integrations.openmeteo.dtos import WeatherSample
 from limen.integrations.openmeteo.grid import build_rain_nodes, nearest_node
 
 log = get_logger(__name__)
@@ -35,6 +43,59 @@ _WINDOW_DAYS = 30
 # CERRA coverage ends in 2021; samples beyond it keep an empty rain block
 # (flagged, not silently zeroed).
 _CERRA_MAX = datetime(2021, 12, 31, tzinfo=UTC)
+
+
+class RainSource(StrEnum):
+    """Da dove viene la pioggia d'addestramento (``LIMEN_TRAIN_RAIN_SOURCE``)."""
+
+    OPENMETEO = "openmeteo"
+    CDS_ERA5 = "cds-era5"
+    CDS_CERRA = "cds-cerra"
+
+    @property
+    def label(self) -> str:
+        """La provenienza scritta nel blocco ``rain``."""
+        return "openmeteo:cerra" if self is RainSource.OPENMETEO else self.value.replace("-", ":")
+
+
+class _RainGrid(Protocol):
+    async def get_rainfall_grid(
+        self, *, nodes: list[tuple[float, float]], window_start: datetime, window_end: datetime
+    ) -> list[list[WeatherSample]]: ...
+
+
+class _OpenMeteoCerra:
+    """L'archivio Open-Meteo con ``cerra``, come prima della #856."""
+
+    def __init__(self) -> None:
+        self._client = OpenMeteoHttpClient()
+
+    async def get_rainfall_grid(
+        self, *, nodes: list[tuple[float, float]], window_start: datetime, window_end: datetime
+    ) -> list[list[WeatherSample]]:
+        return await self._client.get_rainfall_grid(
+            nodes=nodes,
+            window_start=window_start,
+            window_end=window_end,
+            use_archive=True,
+            model="cerra",
+            require_precipitation=True,
+        )
+
+
+def rain_grid_for(source: RainSource) -> _RainGrid:
+    """Il client della fonte scelta. Alza se il CDS è chiesto senza chiave."""
+    if source is RainSource.OPENMETEO:
+        return _OpenMeteoCerra()
+    from limen.config.settings import get_settings
+    from limen.integrations.copernicus.cds_reanalysis import CdsProduct, CdsRainClient
+
+    cfg = get_settings().copernicus
+    key = cfg.cds_secret
+    if key is None:
+        raise ValueError(f"{source.value}: COPERNICUS__CDS_KEY (o __EWDS_KEY) non impostata")
+    product = CdsProduct.ERA5 if source is RainSource.CDS_ERA5 else CdsProduct.CERRA
+    return CdsRainClient(product, cfg.cds_folder, url=cfg.cds_url, key=key)
 
 
 def compute_rain_aggregates(
@@ -77,9 +138,14 @@ async def _pending(conn: Any) -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
-async def enrich_rain_features(*, batch_pause_s: float = 0.15) -> int:
+async def enrich_rain_features(
+    *, batch_pause_s: float = 0.15, source: RainSource = RainSource.OPENMETEO
+) -> int:
     """Fill ``features.rain`` for every sample that lacks it. Returns count."""
-    client = OpenMeteoHttpClient()
+    client = rain_grid_for(source)
+    # Il limite del 2021 è dell'archivio Open-Meteo; il CDS arriva a pochi
+    # giorni fa, e un giorno che non ha lascia il campione in attesa.
+    max_time = _CERRA_MAX if source is RainSource.OPENMETEO else None
     async with acquire() as conn:
         pending = await _pending(conn)
     if not pending:
@@ -93,7 +159,7 @@ async def enrich_rain_features(*, batch_pause_s: float = 0.15) -> int:
     skipped_out_of_range = 0
     for s in pending:
         t = s["valuation_time"]
-        if t > _CERRA_MAX:
+        if max_time is not None and t > max_time:
             skipped_out_of_range += 1
             continue
         s["node"] = nearest_node(float(s["lon"]), float(s["lat"]), lattice)
@@ -102,6 +168,7 @@ async def enrich_rain_features(*, batch_pause_s: float = 0.15) -> int:
     log.info(
         "rain_enrich.start",
         pending=len(pending),
+        source=source.label,
         day_groups=len(by_day),
         out_of_cerra_range=skipped_out_of_range,
     )
@@ -116,9 +183,6 @@ async def enrich_rain_features(*, batch_pause_s: float = 0.15) -> int:
             nodes=coords,
             window_start=as_of_day - timedelta(days=_WINDOW_DAYS),
             window_end=as_of_day + timedelta(days=1),
-            use_archive=True,
-            model="cerra",
-            require_precipitation=True,
         )
         series_by_node = {
             n: [(w.timestamp, w.precipitation_mm) for w in series]
@@ -130,7 +194,10 @@ async def enrich_rain_features(*, batch_pause_s: float = 0.15) -> int:
                 if not series:
                     unmeasured += 1
                     continue
-                rain = compute_rain_aggregates(series, s["valuation_time"])
+                rain: dict[str, Any] = {
+                    **compute_rain_aggregates(series, s["valuation_time"]),
+                    "source": source.label,
+                }
                 await conn.execute(
                     """
                     UPDATE training_samples
@@ -152,5 +219,6 @@ async def enrich_rain_features(*, batch_pause_s: float = 0.15) -> int:
         enriched=done,
         unmeasured=unmeasured,
         out_of_cerra_range=skipped_out_of_range,
+        source=source.label,
     )
     return done
