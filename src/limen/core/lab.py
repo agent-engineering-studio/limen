@@ -169,6 +169,12 @@ def valida(comando: str, parametri: Mapping[str, str], argomenti: list[str]) -> 
         aoi = parametri.get(regola.aoi, "").strip()
         if not aoi or "," in aoi:
             raise ParametriNonValidiError(f"serve {regola.aoi} con una sola regione")
+    # Oltre ai prefissi: tipo, intervallo e combinazioni di ogni variabile (#870).
+    from limen.core.lab_spazio import controlla
+
+    errori = controlla(comando, parametri)
+    if errori:
+        raise ParametriNonValidiError(f"{comando}: " + "; ".join(errori))
     return dict(parametri)
 
 

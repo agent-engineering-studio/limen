@@ -1,0 +1,34 @@
+# Il broker delle proposte del planner AI (#870).
+#
+# Il planner (un modello, attraverso limen_agents.research) propone misure;
+# il broker le valida di nuovo qui e le registra in `lab_proposte`. Per
+# default nessuna proposta entra in coda da sola (propose-only): l'operatore
+# la accetta con `limen lab proposte accetta ID`. LAB__PLANNER_ENQUEUE=true
+# mette in coda da sola una proposta valida, entro i tetti qui sotto.
+version: 1
+
+# Il tipo di misura che il modello può chiedere → il comando del laboratorio.
+# Solo backtest: rigiocano un periodo passato, non cambiano niente.
+kinds:
+  backtest: backtest
+  backtest-flood: backtest-flood
+  backtest-wildfire: backtest-wildfire
+
+# Le regioni su cui il planner può proporre: quelle con il catalogo degli
+# eventi e i dati statici caricati.
+regions: [it-liguria, it-lombardia, it-piemonte, it-emilia-romagna, it-puglia, it-basilicata]
+
+# Il periodo che il planner può rigiocare: mai il periodo sigillato (#873),
+# che il broker toglie da qui per ogni pericolo.
+earliest: "2014-01-01"
+
+# Una corsa del planner è al più così lunga: un anno di backtest su una
+# regione grande è già il massimo che il laboratorio regge in 3 GB.
+max_window_days: 366
+
+# Tetti giornalieri (giorno UTC): proposte registrate, proposte messe in coda.
+max_proposals_per_day: 10
+max_enqueued_per_day: 3
+
+# Le corse del planner vanno in coda sotto quelle del programma.
+priority: -5

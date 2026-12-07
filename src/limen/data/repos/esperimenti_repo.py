@@ -162,7 +162,12 @@ def _identita(n: Nuova) -> str:
 
 async def aggiungi(nuova: Nuova) -> int:
     async with acquire() as conn:
-        nuovo: int = await conn.fetchval(_INSERISCI, *_valori(nuova))
+        return await inserisci(conn, nuova)
+
+
+async def inserisci(conn: Any, nuova: Nuova) -> int:
+    """La riga in coda, sulla connessione (e nella transazione) di chi chiama."""
+    nuovo: int = await conn.fetchval(_INSERISCI, *_valori(nuova))
     return nuovo
 
 
@@ -627,6 +632,7 @@ __all__ = [
     "decidi",
     "dettaglio",
     "durate_recenti",
+    "inserisci",
     "interrotti",
     "lista",
     "picchi_gb",
