@@ -377,7 +377,7 @@ measurements and the theory (run, lead time, valid time, reanalysis) are in
 | What | Where it comes from | Why |
 |---|---|---|
 | Forecast, `era5` archive, GloFAS discharge, waves | own instance with `OPENMETEO__PROFILE=autonomous`, public API with `public` | one switch for all four: no half-way state |
-| Previous runs and historical forecasts | always the public API | the instance answers 200 with empty series; Limen keeps its own copy of the runs with `limen weather-archive` (nightly step `weather_archive`) |
+| Previous runs and historical forecasts | always the public API | the instance answers 200 with empty series; Limen keeps its own copy of the runs with `limen weather-archive` (`archive` task of the nightly `weather_batch` step) |
 | Historical rain for training | `LIMEN_TRAIN_RAIN_SOURCE`: `openmeteo` (default), `cds-era5`, `cds-cerra` | ERA5 from the CDS and from Open-Meteo is the same data, but Open-Meteo rounds down and loses 2–7 % of the rain: the two sources do not swap at a fixed threshold |
 
 Three rules hold for anyone integrating:
