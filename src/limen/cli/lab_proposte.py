@@ -22,6 +22,7 @@ from limen.core.lab import (
     overlaps,
     valida,
 )
+from limen.core.lab_planner import BASELINE
 from limen.core.lab_spazio import space_sha256
 from limen.core.logging import get_logger
 from limen.data.repos import lab_holdout_repo
@@ -110,7 +111,7 @@ async def submit(
     p = lab_broker.policy()
     enqueue = enqueue_enabled()
     report = SubmitReport()
-    registrate, accettate = await repo.oggi()
+    registrate, accettate = await repo.oggi(baseline=modello == BASELINE)
     for req in outcome.requests:
         ipotesi = _hypothesis(outcome, req.hypothesis)
         if req.hazard != hazard:

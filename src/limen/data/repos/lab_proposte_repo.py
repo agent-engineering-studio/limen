@@ -92,8 +92,11 @@ async def gia_nota(identita: str) -> str | None:
     return f"la stessa misura è già la proposta {r['id']}"
 
 
-async def oggi() -> tuple[int, int]:
-    """(proposte registrate, proposte messe in coda dal planner) nel giorno UTC di oggi."""
+async def oggi(*, baseline: bool = False) -> tuple[int, int]:
+    """(proposte registrate, proposte messe in coda dal planner) nel giorno UTC di oggi.
+
+    Il modello e la baseline senza AI hanno tetti separati: il confronto non
+    deve far mancare spazio all'uno per colpa dell'altra."""
     async with acquire() as conn:
         r = await conn.fetchrow(
             """
@@ -103,7 +106,9 @@ async def oggi() -> tuple[int, int]:
                                     AND deciso_at >= date_trunc('day', now() AT TIME ZONE 'UTC')
                                                      AT TIME ZONE 'UTC') AS accettate
             FROM lab_proposte
-            """
+            WHERE (coalesce(modello, '') = 'baseline') = $1
+            """,
+            baseline,
         )
     return int(r["registrate"]), int(r["accettate"])
 

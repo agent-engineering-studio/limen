@@ -153,6 +153,9 @@ class LLMModels(BaseSettings):
     # L'estrattore degli eventi dalla stampa (#347). Opt-in come il revisore:
     # il job gira solo se LLM__MODELS__EVENTI è dichiarato, in batch all'API.
     eventi: str = "claude-sonnet-5-5"
+    # Il planner del laboratorio (#870): `limen lab pianifica`, a mano, dal
+    # worker. Propone misure; il broker le valida e un operatore le accetta.
+    planner: str = "claude-sonnet-5-5"
 
 
 class LLMSettings(BaseSettings):

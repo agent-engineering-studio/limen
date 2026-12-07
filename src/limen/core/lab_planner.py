@@ -1,0 +1,199 @@
+"""Il planner del laboratorio, la parte pura (#870 parte 2).
+
+- :func:`evidence_of`: la proiezione in sola lettura degli esperimenti finiti
+  che il modello riceve come prove. Solo numeri e i parametri della corsa;
+  mai nome, descrizione, report o errore (testo libero, dove un'istruzione
+  potrebbe nascondersi), mai una corsa che tocca il periodo sigillato.
+- :func:`baseline_plan`: la baseline senza AI, lo stesso contratto del
+  modello. Un passo alla volta su ogni manopola del planner, sull'ultimo anno
+  intero dello scope, per ogni regione: serve al confronto, non a vincere.
+- :func:`breaker_open`: il circuit breaker sulle sessioni del modello.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from limen_agents.research import (
+    Evidence,
+    ExperimentRequest,
+    Hypothesis,
+    ResearchOutcome,
+    ResearchPlan,
+    Scope,
+)
+
+from limen.core.lab import exposure_window, overlaps
+from limen.core.lab_broker import PlannerPolicy, kinds_for
+from limen.core.lab_spazio import NumberVar, space
+
+#: Il ``modello`` delle proposte della baseline in ``lab_proposte``.
+BASELINE = "baseline"
+
+
+@dataclass(frozen=True, slots=True)
+class FinishedRun:
+    """Quello che il planner legge di un esperimento finito."""
+
+    id: int
+    hazard: str | None
+    comando: str
+    parametri: Mapping[str, str]
+    argomenti: Sequence[str]
+    metriche: Mapping[str, Any] | None
+
+
+def _numbers(obj: Mapping[str, Any], prefix: str = "", depth: int = 0) -> dict[str, float]:
+    """Le foglie numeriche finite di un dizionario, fino a tre livelli; niente testo."""
+    out: dict[str, float] = {}
+    for k, v in obj.items():
+        key = f"{prefix}{k}"
+        if isinstance(v, bool):
+            continue
+        if isinstance(v, int | float) and math.isfinite(float(v)):
+            out[key] = round(float(v), 4)
+        elif isinstance(v, Mapping) and depth < 2:
+            out.update(_numbers(v, f"{key}.", depth + 1))
+    return out
+
+
+def evidence_of(
+    runs: Iterable[FinishedRun],
+    *,
+    hazard: str,
+    sealed_from: date | None,
+    today: date,
+    p: PlannerPolicy,
+) -> dict[str, str]:
+    """``{"esperimento:ID": json}`` per le corse finite del pericolo, le più recenti prima."""
+    comandi = set(kinds_for(hazard, p).values())
+    out: dict[str, str] = {}
+    for r in sorted(runs, key=lambda x: -x.id):
+        if len(out) >= p.planner.evidence_limit:
+            break
+        if r.comando not in comandi or r.hazard not in (None, hazard) or not r.metriche:
+            continue
+        finestra = exposure_window(r.comando, r.parametri, r.argomenti, today)
+        if sealed_from is not None and overlaps(finestra, sealed_from, None):
+            continue
+        variabili = space().commands[r.comando].variables
+        parametri = {
+            k: v
+            for k, v in r.parametri.items()
+            if k in variabili and (variabili[k].planner or k == _aoi(r.comando))
+        }
+        out[f"esperimento:{r.id}"] = json.dumps(
+            {
+                "kind": r.comando,
+                "period": [
+                    None if finestra.starts_on is None else finestra.starts_on.isoformat(),
+                    finestra.ends_on.isoformat(),
+                ],
+                "parameters": parametri,
+                "metrics": _numbers(r.metriche),
+            },
+            sort_keys=True,
+        )
+    return out
+
+
+def _aoi(comando: str) -> str | None:
+    from limen.core.lab import COMANDI
+
+    return COMANDI[comando].aoi
+
+
+def _grid(v: NumberVar) -> list[float]:
+    """Basso, medio (sul passo) e alto di una manopola."""
+    lo, hi = v.low, v.high
+    mid = (lo + hi) / 2
+    if v.step:
+        mid = lo + round((mid - lo) / v.step) * v.step
+    return sorted({round(lo, 6), round(mid, 6), round(hi, 6)})
+
+
+def baseline_plan(scope: Scope, p: PlannerPolicy) -> ResearchOutcome:
+    """La baseline senza AI: un passo alla volta su ogni manopola, l'ultimo anno intero."""
+    year_end = date(scope.end.year, 12, 31)
+    if year_end > scope.end:
+        year_end = date(scope.end.year - 1, 12, 31)
+    start = date(year_end.year, 1, 1)
+    requests: list[ExperimentRequest] = []
+    hypotheses: list[Hypothesis] = []
+    if start < scope.start:
+        return ResearchOutcome(ResearchPlan((), ()), (), "one_call", 0, False)
+    kinds = kinds_for(scope.hazard, p)
+    for kind in sorted(scope.kinds):
+        variabili = space().commands[kinds[kind]].variables
+        for name in sorted(scope.parameters):
+            v = variabili.get(name)
+            if not isinstance(v, NumberVar):
+                continue
+            hid = f"baseline-{name.lower()}"
+            hypotheses.append(
+                Hypothesis(
+                    hid,
+                    f"Un passo su {name} cambia la misura",
+                    "griglia fissa, senza ipotesi",
+                    "le metriche non cambiano fra i valori",
+                    (Evidence("baseline", "griglia deterministica"),),
+                )
+            )
+            for region in sorted(scope.regions):
+                for x in _grid(v):
+                    requests.append(
+                        ExperimentRequest(
+                            scope.hazard, kind, region, start, year_end, {name: x}, hid, ()
+                        )
+                    )
+    return ResearchOutcome(
+        ResearchPlan(tuple(hypotheses), ()), tuple(requests), "one_call", 0, False
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Session:
+    """Una sessione passata del planner, per il circuit breaker."""
+
+    started_at: datetime
+    esito: str  # ok | fallback | errore_chiamata | saltata
+
+
+def breaker_open(sessions: Sequence[Session], now: datetime, p: PlannerPolicy) -> bool:
+    """Aperto se le ultime ``failures`` sessioni del modello sono fallite per la chiamata,
+    e l'ultima è più recente di ``cooldown_hours``. Le sessioni saltate non contano."""
+    b = p.planner.breaker
+    vere = [s for s in sorted(sessions, key=lambda s: s.started_at) if s.esito != "saltata"]
+    ultime = vere[-b.failures :]
+    if len(ultime) < b.failures or any(s.esito != "errore_chiamata" for s in ultime):
+        return False
+    return now - ultime[-1].started_at < timedelta(hours=b.cooldown_hours)
+
+
+def session_outcome(outcome: ResearchOutcome) -> str:
+    """``ok``, ``fallback`` (il contratto) o ``errore_chiamata`` (fornitore, budget, rete)."""
+    if not outcome.fell_back:
+        return "ok"
+    if any(
+        e.startswith(("call ", "tool loop"))
+        or (e.startswith("repair:") and "ContractError" not in e)
+        for e in outcome.errors
+    ):
+        return "errore_chiamata"
+    return "fallback"
+
+
+__all__ = [
+    "BASELINE",
+    "FinishedRun",
+    "Session",
+    "baseline_plan",
+    "breaker_open",
+    "evidence_of",
+    "session_outcome",
+]

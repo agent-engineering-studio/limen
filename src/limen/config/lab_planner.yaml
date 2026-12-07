@@ -32,3 +32,31 @@ max_enqueued_per_day: 3
 
 # Le corse del planner vanno in coda sotto quelle del programma.
 priority: -5
+
+# Il planner (`limen lab pianifica`, #870 parte 2).
+planner:
+  # Quanti esperimenti finiti, i più recenti, diventano prove per il modello.
+  # Solo numeri e parametri: nome, descrizione e report (testo libero, che
+  # potrebbe portare istruzioni) non arrivano mai al modello.
+  evidence_limit: 20
+  # Quante proposte chiedere in una sessione.
+  max_proposals: 5
+  max_tokens: 2000
+  # Circuit breaker: dopo `failures` sessioni consecutive del modello finite
+  # nel fallback per errore della chiamata, niente chiamate per
+  # `cooldown_hours`. Intanto il laboratorio segue il programma statico.
+  breaker:
+    failures: 3
+    cooldown_hours: 24
+  # La domanda per pericolo. Testo nostro, non del modello.
+  questions:
+    landslide: >-
+      Which backtests would best test whether a different rain-node grid
+      changes how many landslides the V1 engine catches, and with what lead
+      time, at the same alert load?
+    flood: >-
+      Which backtests would best test whether a different node grid changes
+      how many floods the engine catches at the same alert load?
+    wildfire: >-
+      Which backtests would best test whether a different predisposition gate
+      changes how many burnt areas the engine catches against the base rate?

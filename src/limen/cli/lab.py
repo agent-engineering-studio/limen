@@ -596,6 +596,10 @@ async def run(args: Any) -> int:
         fatto = await _con_pool(repo.riprova(args.id))
         sys.stdout.write("Di nuovo in coda.\n" if fatto else "Non è fallito né annullato.\n")
         return 0 if fatto else 1
+    if args.azione == "pianifica":
+        from limen.cli import lab_pianifica
+
+        return await lab_pianifica.run(args)
     if args.azione == "proposte":
         from limen.cli import lab_proposte
 
@@ -656,6 +660,9 @@ def aggiungi_parser(sub: Any) -> None:
     from limen.cli import lab_proposte
 
     lab_proposte.add_parser(azioni)
+    from limen.cli import lab_pianifica
+
+    lab_pianifica.add_parser(azioni)
 
 
 __all__ = [

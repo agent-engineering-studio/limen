@@ -167,6 +167,7 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
         "esperimenti",
         "lab_parameter_audit",
         "lab_proposte",
+        "lab_pianificazioni",
         "lab_parameter_versions",
         "risk_assessments",
         "susceptibility",
