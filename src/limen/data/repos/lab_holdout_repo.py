@@ -109,7 +109,8 @@ async def open_holdouts() -> list[Holdout]:
     async with acquire() as conn:
         rows = await conn.fetch(
             """
-            SELECT h.id, h.hazard_type::text AS hazard_type, h.starts_on, h.ends_on, h.final_attempt_budget,
+            SELECT h.id, h.hazard_type::text AS hazard_type, h.starts_on, h.ends_on,
+                   h.final_attempt_budget,
                    count(DISTINCT e.experiment_id) FILTER (WHERE e.final_attempt) AS used
             FROM lab_holdouts h
             LEFT JOIN lab_exposures e ON e.holdout_id = h.id
