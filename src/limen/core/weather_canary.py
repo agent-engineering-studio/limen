@@ -110,6 +110,37 @@ def exit_code(results: list[ProbeResult]) -> int:
     return 0 if results and all(r.ok for r in results) else 1
 
 
+#: Le sonde che decidono il passaggio al profilo ``autonomous`` (#862): i
+#: consumatori che il profilo commuta e che l'istanza deve servire.
+SWITCH_GATE: tuple[str, ...] = ("sweep", "api-30", "archive-era5", "glofas", "marine")
+
+#: Le sonde che il passaggio non aspetta, e perché. Si stampano lo stesso:
+#: non bloccano, ma non si nascondono.
+NOT_GATED: dict[str, str] = {
+    "rain-models": (
+        "i modelli del confronto non sono sincronizzati sull'istanza (#859/#861): "
+        "la scheda «Come nasce» mostra quelli che ci sono"
+    ),
+    "archive-cerra": "CERRA non è sul bucket (#856): limen train lo prenderà dal CDS",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class SwitchDecision:
+    allowed: bool
+    #: Le sonde del cancello senza dato, o non eseguite.
+    failing: tuple[str, ...]
+
+
+def switch_decision(results: list[ProbeResult]) -> SwitchDecision:
+    """Si passa al profilo ``autonomous`` solo se ogni sonda di
+    :data:`SWITCH_GATE` ha risposto con serie non vuote. Una sonda del
+    cancello che manca dai risultati conta come fallita."""
+    by_name = {r.probe.name: r for r in results}
+    failing = tuple(n for n in SWITCH_GATE if n not in by_name or not by_name[n].ok)
+    return SwitchDecision(allowed=not failing, failing=failing)
+
+
 def build_probes(today: datetime, operational_model: str | None) -> list[Probe]:
     """Le richieste dei consumatori, con i loro modelli (matrice dell'audit #852)."""
     modelli = (operational_model,) if operational_model else ()

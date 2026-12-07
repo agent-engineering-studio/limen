@@ -191,7 +191,8 @@ async def enrich_rain_features(
             window_end=as_of_day + timedelta(days=1),
         )
         series_by_node = {
-            n: [(w.timestamp, w.precipitation_mm) for w in series]
+            # Le ore non misurate (#857) restano fuori, come quando valevano 0,0.
+            n: [(w.timestamp, w.precipitation_mm) for w in series if w.precipitation_mm is not None]
             for n, series in zip(nodes, grid, strict=False)
         }
         async with acquire() as conn, conn.transaction():

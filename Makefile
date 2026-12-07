@@ -119,6 +119,7 @@ BUILD_PROFILES ?= --profile geoserver --profile frontend
         observability observability-down \
         geoserver-up geoserver-down geoserver-init geoserver-logs geoserver-sync dtm-vrt osm-data radar-data \
         meteo-up meteo-down meteo-sync meteo-check meteo-logs \
+        weather-profile weather-autonomous weather-public \
         irene-up irene-down irene-check irene-logs \
         sensori-ca-init sensori-up sensori-down sensori-logs sensori-check sensori-crl \
         test test-unit test-integration test-frontend \
@@ -172,6 +173,9 @@ help:
 	@echo "  make meteo-up           istanza Open-Meteo propria (profilo meteo, opt-in)"
 	@echo "  make meteo-sync         un sync a mano (quello continuo gira in meteo-up)"
 	@echo "  make meteo-check        canary: ogni consumatore riceve serie non nulle?"
+	@echo "  make weather-profile    profilo meteo in uso (public|autonomous) e URL di ogni endpoint"
+	@echo "  make weather-autonomous canary, poi OPENMETEO__PROFILE=autonomous e api/worker ricreati"
+	@echo "  make weather-public     rollback: OPENMETEO__PROFILE=public (idempotente, senza canary)"
 	@echo "  make irene-up           IRENE, nowcast appreso di FBK (parte anche con make up; LIMEN_IRENE=0 lo spegne)"
 	@echo "  make irene-check        IRENE risponde? quale modello ha caricato?"
 	@echo "  make sensori-ca-init    CA dei sensori + certificati di server e ingestore (#260)"
@@ -607,6 +611,24 @@ meteo-sync:
 # del container no: risponde anche a volume vuoto.
 meteo-check:
 	./scripts/openmeteo_sync.sh --check
+
+# Il profilo meteo (#862, docs/runbook.md «Profilo meteo»). Un interruttore
+# solo, OPENMETEO__PROFILE nel .env, che vince sugli OPENMETEO__*_URL singoli.
+# `weather-autonomous` sonda l'istanza e scrive il profilo SOLO se il canary
+# passa; `weather-public` è il rollback e non sonda niente. Entrambi ricreano
+# api e worker, che leggono il .env solo alla creazione. Tutto in
+# scripts/weather_profile.sh, l'unico che scrive OPENMETEO__PROFILE.
+#
+# `weather-profile` chiede al worker il profilo che sta usando davvero (il suo
+# ambiente, non il .env); a stack fermo, quello del .env.
+weather-profile:
+	@docker exec limen-worker limen weather-profile status 2>/dev/null || $(UV) run limen weather-profile status
+
+weather-autonomous:
+	@LIMEN_COMPOSE="$(COMPOSE_ALL)" ./scripts/weather_profile.sh autonomous
+
+weather-public:
+	@LIMEN_COMPOSE="$(COMPOSE_ALL)" ./scripts/weather_profile.sh public
 
 # IRENE (dpc-radar#55). La prima volta scarica i pesi da Hugging Face e li
 # verifica (sha256); ogni avvio li riverifica.

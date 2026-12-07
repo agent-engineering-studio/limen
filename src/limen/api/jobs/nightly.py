@@ -335,9 +335,10 @@ async def _weather_archive(deps: AppDependencies) -> dict[str, Any]:
     si salta: l'API pubblica non è un ripiego.
     """
     from limen.cli.weather_archive import run
+    from limen.integrations.openmeteo.profile import on_instance
 
-    if not deps.settings.openmeteo.forecast_url:
-        return {"status": "skipped", "reason": "OPENMETEO__FORECAST_URL non impostata"}
+    if not on_instance("forecast", deps.settings.openmeteo):
+        return {"status": "skipped", "reason": "previsione sull'API pubblica (OPENMETEO__PROFILE)"}
     archived = await run()
     pruned = await run(prune=True)
     return {"exit_code": archived, "prune_exit_code": pruned}

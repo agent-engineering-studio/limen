@@ -19,7 +19,12 @@ class WeatherSample(BaseModel):
     model_config = {"frozen": True}
 
     timestamp: datetime
-    precipitation_mm: float = 0.0
+    # ``None`` = ora non misurata: la fonte ha risposto ``null`` (un'istanza
+    # propria che non ha quell'ora del modello, la coda oltre l'orizzonte).
+    # Non è un'ora asciutta: limen-core la tiene fuori dalla cumulata e dentro
+    # l'evento come limite inferiore, e una finestra tutta ``None`` non chiude
+    # il cancello d'innesco (#857).
+    precipitation_mm: float | None = 0.0
     soil_moisture_0_7_cm: float | None = None
     soil_moisture_7_28_cm: float | None = None
     snowfall_cm: float | None = None
@@ -33,8 +38,8 @@ class WeatherSample(BaseModel):
 
     @field_validator("precipitation_mm")
     @classmethod
-    def _non_negative_precip(cls, v: float) -> float:
-        return max(v, 0.0)
+    def _non_negative_precip(cls, v: float | None) -> float | None:
+        return None if v is None else max(v, 0.0)
 
     @property
     def has_fire_weather(self) -> bool:
@@ -79,7 +84,10 @@ class MeteoSnapshot(BaseModel):
 
     @property
     def total_precipitation_mm(self) -> float:
-        return float(sum(s.precipitation_mm for s in self.samples))
+        """La pioggia misurata: le ore non misurate non aggiungono nulla (un minimo)."""
+        return float(
+            sum(s.precipitation_mm for s in self.samples if s.precipitation_mm is not None)
+        )
 
     @property
     def max_soil_moisture_0_7_cm(self) -> float | None:
@@ -109,8 +117,12 @@ class MeteoSnapshot(BaseModel):
             return None
         noon = min(candidates, key=lambda s: abs(s.timestamp.hour - noon_hour))
         window_start = noon.timestamp - timedelta(hours=24)
+        # Le ore non misurate non sommano (come prima, quando valevano 0,0):
+        # meno pioggia rende la catena più secca, cioè più allarmata, non meno.
         rain = sum(
-            s.precipitation_mm for s in self.samples if window_start < s.timestamp <= noon.timestamp
+            s.precipitation_mm
+            for s in self.samples
+            if window_start < s.timestamp <= noon.timestamp and s.precipitation_mm is not None
         )
         # mypy: `has_fire_weather` already proved these are not None.
         assert noon.temperature_c is not None

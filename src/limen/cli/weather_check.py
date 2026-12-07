@@ -33,6 +33,8 @@ from limen.core.weather_canary import (
 )
 from limen.integrations._http import SharedHttpClient
 from limen.integrations.openmeteo.client import weather_model
+from limen.integrations.openmeteo.profile import PUBLIC_ONLY
+from limen.integrations.openmeteo.profile import current as current_profile
 from limen.integrations.openmeteo.weather_status import resolve_urls, run_probe
 
 __all__ = [
@@ -42,6 +44,7 @@ __all__ = [
     "build_probes",
     "count_series",
     "exit_code",
+    "profile_header",
     "render",
     "resolve_urls",
     "run",
@@ -78,7 +81,22 @@ def render(result: ProbeResult) -> list[str]:
     return righe
 
 
+def profile_header(base_url: str | None) -> list[str]:
+    """Il profilo in testa al canary (#862): che cosa si sta provando e che cosa no."""
+    resolved = current_profile()
+    righe = [f"profilo meteo: {resolved.name}"]
+    if base_url:
+        righe.append(f"  sonde su {base_url}, non sugli URL del profilo")
+    if resolved.ignored:
+        righe.append(f"  ignorate da OPENMETEO__PROFILE: {', '.join(resolved.ignored)}")
+    for endpoint, perche in PUBLIC_ONLY.items():
+        righe.append(f"  {endpoint}: sempre pubblico — {perche}")
+    return righe
+
+
 async def run(base_url: str | None = None) -> int:
+    print("\n".join(profile_header(base_url)))
+    print()
     urls = resolve_urls(base_url)
     client = await SharedHttpClient.get()
     results: list[ProbeResult] = []

@@ -484,7 +484,9 @@ class Antecedenti:
     def da_serie(cls, campioni: list[WeatherSample], **kw: int) -> Antecedenti:
         giorni: dict[date, float] = {}
         for c in campioni:
-            giorni[c.timestamp.date()] = giorni.get(c.timestamp.date(), 0.0) + c.precipitation_mm
+            # Un'ora non misurata (#857) non aggiunge nulla, come quando valeva 0,0.
+            mm = c.precipitation_mm or 0.0
+            giorni[c.timestamp.date()] = giorni.get(c.timestamp.date(), 0.0) + mm
         umidita = sorted(
             (c.timestamp, c.soil_moisture_0_7_cm)
             for c in campioni

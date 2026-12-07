@@ -10,6 +10,8 @@
 #   make meteo-up        avvia l'istanza e i due sync continui (#306)
 #   make meteo-check     il canary: ogni consumatore riceve serie non nulle?
 #   make meteo-sync      un sync a mano (con --archive anche ERA5-Land)
+#   make weather-autonomous  canary, poi OPENMETEO__PROFILE=autonomous (#862)
+#   make weather-public      rollback all'API pubblica; dismissione in docs/runbook.md
 #
 # Non serve sincronizzare per cominciare: con REMOTE_DATA_DIRECTORY l'istanza
 # legge dal bucket alla richiesta e tiene una cache locale. Misurato a volume

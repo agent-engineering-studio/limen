@@ -34,11 +34,14 @@ from limen.integrations._http import SharedHttpClient, fetch_with_retry
 from limen.integrations.openmeteo.client import archive_url, forecast_url, weather_model
 from limen.integrations.openmeteo.flood import flood_url, marine_url
 from limen.integrations.openmeteo.previous_runs import SPREAD_MODELS
+from limen.integrations.openmeteo.profile import PUBLIC_ONLY, instance_urls
+from limen.integrations.openmeteo.profile import current as current_profile
 
 log = get_logger(__name__)
 
 BUCKET_URL = "https://openmeteo.s3.amazonaws.com/data"
-CACHE_KEY = "weather:status:v1"
+#: v2 dalla #862: il rapporto porta il profilo.
+CACHE_KEY = "weather:status:v2"
 #: Un quarto d'ora: le corse escono ogni 3-6 ore, e anche con gli URL pubblici
 #: sono al più ~800 richieste al giorno a pagina sempre aperta.
 CACHE_TTL_SECONDS = 900
@@ -46,23 +49,15 @@ CACHE_TTL_SECONDS = 900
 #: Una sonda fallisce in fretta: un 429 o un 5xx isolato si riprova una volta.
 _TENTATIVI = 2
 
-_ENDPOINT_PATH = {
-    "forecast": "/v1/forecast",
-    "archive": "/v1/archive",
-    "flood": "/v1/flood",
-    "marine": "/v1/marine",
-}
-
 _ERRORS = (httpx.HTTPError, RetryError, TimeoutError, OSError, ValueError)
 
 _lock = asyncio.Lock()
 
 
 def resolve_urls(base_url: str | None) -> dict[str, str]:
-    """Gli URL da sondare: tutti sull'istanza ``base_url``, o quelli del codice."""
+    """Gli URL da sondare: tutti sull'istanza ``base_url``, o quelli del profilo."""
     if base_url:
-        base = base_url.rstrip("/")
-        return {k: f"{base}{path}" for k, path in _ENDPOINT_PATH.items()}
+        return instance_urls(base_url)
     return {
         "forecast": forecast_url(),
         "archive": archive_url(),
@@ -146,7 +141,6 @@ async def fetch_data_until(
 
 async def build_report(now: datetime | None = None) -> rules.WeatherReport:
     now = now or datetime.now(UTC)
-    om = get_settings().openmeteo
     operational = weather_model()
     spread = list(SPREAD_MODELS)
     models = list(dict.fromkeys([*([operational] if operational else []), *spread]))
@@ -160,12 +154,6 @@ async def build_report(now: datetime | None = None) -> rules.WeatherReport:
         fetch_data_until(models, urls["forecast"], client),
         asyncio.gather(*(run_probe(p, urls[p.endpoint], client) for p in probes)),
     )
-    configured = {
-        "forecast": om.forecast_url,
-        "archive": om.archive_url,
-        "flood": om.flood_url,
-        "marine": om.marine_url,
-    }
     return rules.WeatherReport(
         checked_at=now,
         operational_model=operational,
@@ -173,8 +161,10 @@ async def build_report(now: datetime | None = None) -> rules.WeatherReport:
         models=rules.model_reports(
             operational, spread, dict(zip(domains, metas, strict=True)), until, now
         ),
-        endpoints=[rules.EndpointReport(k, rules.host_kind(v)) for k, v in configured.items()],
+        endpoints=[rules.EndpointReport(k, rules.host_kind(v)) for k, v in urls.items()],
         consumers=rules.consumer_reports(results),
+        profile=current_profile().name,
+        public_only=list(PUBLIC_ONLY),
     )
 
 

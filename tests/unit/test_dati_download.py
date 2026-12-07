@@ -21,6 +21,7 @@ import pytest
 from limen.api.jobs import dati_download as dd
 from limen.cli import dati as cli_dati
 from limen.config.catalogo_dati import carica_catalogo
+from limen.config.settings import get_settings
 
 
 def test_ogni_voce_che_si_scarica_ha_un_procuratore() -> None:
@@ -347,13 +348,15 @@ async def test_la_catena_fwi_solo_con_un_istanza_propria(
         passi.append(nome)
         return None
 
-    class _Finti:
-        class openmeteo:  # noqa: N801
-            archive_url = archivio
-
+    # Il profilo (#862) vince sugli URL singoli: a vuoto, conta l'URL.
+    monkeypatch.setenv("OPENMETEO__PROFILE", "")
+    monkeypatch.setenv("OPENMETEO__ARCHIVE_URL", archivio)
+    get_settings.cache_clear()
     monkeypatch.setattr(dd, "_esegui_passo", finto)
-    monkeypatch.setattr(dd, "get_settings", _Finti)
-    await dd.elabora_dati()
+    try:
+        await dd.elabora_dati()
+    finally:
+        get_settings.cache_clear()
     assert ("fwi-backfill" in passi) is attesa
 
 

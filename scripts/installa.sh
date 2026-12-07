@@ -3,6 +3,7 @@
 # al link nel browser. I dati si scaricano dalla pagina che si apre alla fine.
 #
 #   ./scripts/installa.sh [--dominio limen.example.org] [--regioni puglia,basilicata]
+#                         [--meteo autonomous|public]
 #
 # Serve solo Docker (e GNU make >= 4.3, che su macOS è `brew install make`).
 # Rieseguibile: un .env esistente non si sovrascrive, si completano solo le
@@ -18,11 +19,13 @@ stop() { printf '  [NO]    %s\n' "$*" >&2; exit 1; }
 
 DOMINIO=""
 REGIONI=""
+METEO=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dominio) DOMINIO="${2:?--dominio vuole il nome}"; shift 2 ;;
     --regioni) REGIONI="${2:?--regioni vuole un elenco, o tutte}"; shift 2 ;;
-    *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+    --meteo) METEO="${2:?--meteo vuole autonomous o public}"; shift 2 ;;
+    *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
   esac
 done
 
@@ -159,15 +162,28 @@ else
   nota "nessuna immagine pubblicata per $tag ($(uname -m)): le costruisco qui (qualche minuto)."
 fi
 
-# Open-Meteo locale: l'API pubblica ha un tetto che lo sweep supera in un tick,
-# e senza meteo incendio e alluvione restano «non misurati» (#142).
-imposta OPENMETEO__FORECAST_URL http://openmeteo:8080/v1/forecast
-imposta OPENMETEO__ARCHIVE_URL http://openmeteo:8080/v1/archive
-# Portata (GloFAS) e onde: la stessa istanza le legge dal bucket (#858), e
-# l'API pubblica ne pagava la quota (un 429 GloFAS il 1/12/2026).
-imposta OPENMETEO__FLOOD_URL http://openmeteo:8080/v1/flood
-imposta OPENMETEO__MARINE_URL http://openmeteo:8080/v1/marine
-imposta OPENMETEO__MODELS ecmwf_ifs025
+# Il profilo meteo (#862), opt-in. `autonomous`: un'istanza Open-Meteo propria
+# (profilo compose `meteo`, ~11 GB di disco) per previsione, archivio, portate
+# e onde; nuovo_host.sh la avvia, poi `make weather-autonomous` scrive il
+# profilo SOLO se il canary passa. `public`: l'API pubblica, solo non
+# commerciale e con un tetto di 10.000 chiamate al giorno che gli sweep di
+# tutta Italia superano in un tick (#142): incendio e alluvione resterebbero
+# «non misurati». Un .env che ha già un profilo, o gli URL singoli di prima
+# della #862, non si tocca.
+if [ -z "$METEO" ] && [ -z "$(valore OPENMETEO__PROFILE)" ] &&
+  [ -z "$(valore OPENMETEO__FORECAST_URL)" ] && [ -t 0 ]; then
+  printf "  Meteo da un'istanza Open-Meteo propria (autonomous) o dall'API pubblica (public)? [autonomous/public] "
+  read -r METEO || METEO=""
+fi
+case "$METEO" in
+  "") ;;
+  autonomous) export LIMEN_WEATHER_PROFILE=autonomous ;;
+  public) scrivi OPENMETEO__PROFILE public ;;
+  *) stop "--meteo vuole autonomous o public, non $METEO" ;;
+esac
+if [ -z "$METEO" ] && [ -z "$(valore OPENMETEO__PROFILE)" ] && [ -z "$(valore OPENMETEO__FORECAST_URL)" ]; then
+  nota "meteo dall'API pubblica (tetto 10.000 chiamate/giorno). Per l'istanza propria: make meteo-up && make weather-autonomous"
+fi
 
 # Backup notturno: senza un bucket non se ne fa nessuno. Se non ce n'è uno
 # esterno, un MinIO locale (make backup-up): protegge da errori e da un

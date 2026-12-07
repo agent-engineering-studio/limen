@@ -24,6 +24,7 @@ from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 from limen.integrations._http import SharedHttpClient, fetch_with_retry
 from limen.integrations.openmeteo.dtos import MeteoSnapshot, ModelRain, WeatherSample
+from limen.integrations.openmeteo.profile import PUBLIC_URLS, endpoint_url, operational_model
 from limen.observability.metrics import get_metrics
 
 if TYPE_CHECKING:
@@ -32,28 +33,28 @@ if TYPE_CHECKING:
 log = get_logger(__name__)
 
 #: Gli endpoint pubblici. Restano i default: un deployment che non ospita
-#: nulla non deve configurare niente. `OPENMETEO__*_URL` li sostituisce con
-#: l'istanza propria (#142).
-FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
-ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
-PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
-HISTORICAL_FORECAST_URL = "https://historical-forecast-api.open-meteo.com/v1/forecast"
+#: nulla non deve configurare niente. ``OPENMETEO__PROFILE`` (#862) o gli
+#: ``OPENMETEO__*_URL`` li sostituiscono con l'istanza propria (#142).
+FORECAST_URL = PUBLIC_URLS["forecast"]
+ARCHIVE_URL = PUBLIC_URLS["archive"]
+PREVIOUS_RUNS_URL = PUBLIC_URLS["previous_runs"]
+HISTORICAL_FORECAST_URL = PUBLIC_URLS["historical_forecast"]
 
 
 def forecast_url() -> str:
-    return get_settings().openmeteo.forecast_url or FORECAST_URL
+    return endpoint_url("forecast")
 
 
 def archive_url() -> str:
-    return get_settings().openmeteo.archive_url or ARCHIVE_URL
+    return endpoint_url("archive")
 
 
 def previous_runs_url() -> str:
-    return get_settings().openmeteo.previous_runs_url or PREVIOUS_RUNS_URL
+    return endpoint_url("previous_runs")
 
 
 def historical_forecast_url() -> str:
-    return get_settings().openmeteo.historical_forecast_url or HISTORICAL_FORECAST_URL
+    return endpoint_url("historical_forecast")
 
 
 async def timed_get(
@@ -83,7 +84,7 @@ def weather_model() -> str | None:
     L'API pubblica sceglie da se' con `best_match`; un'istanza propria serve
     solo cio' che ha sincronizzato e va nominata, o risponde a vuoto.
     """
-    return get_settings().openmeteo.models or None
+    return operational_model(get_settings().openmeteo)
 
 
 # Per project doc §2.3 — the dynamic-weather variables we need.
@@ -145,7 +146,9 @@ def _parse_hourly(payload: dict[str, Any]) -> list[WeatherSample]:
 
     out: list[WeatherSample] = []
     for i, ts in enumerate(times):
-        precip_v = _maybe_float(precip, i) or 0.0
+        # Un ``null`` resta ``None``: farne 0,0 mm dipingeva asciutta la coda
+        # mancante della finestra e chiudeva il cancello d'innesco (#857).
+        precip_v = _maybe_float(precip, i)
         parsed = datetime.fromisoformat(ts)
         if parsed.tzinfo is None:
             # Open-Meteo returns naive timestamps in the requested timezone
@@ -330,8 +333,8 @@ class OpenMeteoHttpClient:
         ``require_precipitation`` turns a node whose precipitation is null at
         every hour into an empty series. Un'istanza Open-Meteo propria risponde
         così per un modello che non ha sincronizzato (``cerra`` in archivio,
-        #833), e il parser farebbe di ogni ``null`` 0,0 mm: una serie asciutta
-        indistinguibile da una vera.
+        #833). Il parser tiene ogni ``null`` come ora non misurata (#857), ma
+        una serie tutta non misurata è un nodo senza risposta, e lo si dice.
         """
         return await self._hourly_grid(
             nodes=nodes,
@@ -365,12 +368,17 @@ class OpenMeteoHttpClient:
         serie = await self.get_rainfall_grid(
             nodes=[(lon, lat)], window_start=inizio, window_end=fine, use_archive=False
         )
-        campioni = [
-            s.precipitation_mm for s in (serie[0] if serie else []) if inizio <= s.timestamp < fine
-        ]
+        finestra = [s for s in (serie[0] if serie else []) if inizio <= s.timestamp < fine]
+        campioni = [s.precipitation_mm for s in finestra if s.precipitation_mm is not None]
         if not campioni:
             return None
-        return {"total_mm": float(sum(campioni)), "peak_mmh": float(max(campioni))}
+        # ``missing_hours`` (#857): con ore mancanti il totale è un minimo, non
+        # la pioggia prevista, e il riquadro deve poterlo dire.
+        return {
+            "total_mm": float(sum(campioni)),
+            "peak_mmh": float(max(campioni)),
+            "missing_hours": float(hours - len(campioni)),
+        }
 
     async def get_rain_by_model(
         self, *, lon: float, lat: float, models: tuple[str, ...], hours: int = 72

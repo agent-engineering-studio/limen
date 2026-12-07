@@ -118,6 +118,12 @@ services:
       # rete, quindi l'indirizzo è `http://openmeteo:8080/...`. La porta 8085
       # sul loopback dell'host serve a `make meteo-check`, non a noi: da un
       # container `host.docker.internal` risolve al gateway, non al loopback.
+      # L'interruttore unico (#862): `autonomous` manda previsione, archivio,
+      # portate e onde all'istanza, `public` all'API pubblica, e in entrambi i
+      # casi vince sui quattro URL qui sotto. Lo scrivono `make
+      # weather-autonomous` (dopo il canary) e `make weather-public`.
+      OPENMETEO__PROFILE: ${OPENMETEO__PROFILE:-}
+      OPENMETEO__INSTANCE_URL: ${OPENMETEO__INSTANCE_URL:-}
       OPENMETEO__FORECAST_URL: ${OPENMETEO__FORECAST_URL:-}
       OPENMETEO__ARCHIVE_URL: ${OPENMETEO__ARCHIVE_URL:-}
       # Portata (GloFAS) e onde dalla stessa istanza (#858).

@@ -38,14 +38,22 @@ def _to_series(samples_in: Iterable[Any]) -> RainfallSeries:
     already-typed RainfallSample. Both expose ``timestamp`` +
     ``precipitation_mm``; we duck-type on those attributes so the assembler
     stays decoupled from Open-Meteo specifics.
+
+    Un'ora con ``precipitation_mm`` ``None`` resta nella serie come ora non
+    misurata (#857), invece di sparire: limen-core la tiene fuori dalla
+    cumulata, dentro l'evento di Caine come limite inferiore, e una finestra
+    senza ore misurate non chiude il cancello d'innesco. Con tutte le ore
+    misurate la serie è la stessa di prima, campione per campione.
     """
     samples: list[RainfallSample] = []
     for s in samples_in:
         ts = getattr(s, "timestamp", None)
-        precip = getattr(s, "precipitation_mm", None)
-        if ts is None or precip is None:
+        if ts is None:
             continue
-        samples.append(RainfallSample(timestamp=ts, precipitation_mm=float(precip)))
+        precip = getattr(s, "precipitation_mm", None)
+        samples.append(
+            RainfallSample(timestamp=ts, precipitation_mm=None if precip is None else float(precip))
+        )
     return RainfallSeries(samples=tuple(samples))
 
 
@@ -89,7 +97,9 @@ def assemble_bundles(
             centroid = ctx.cell_centroids.get(cell_id)
             if centroid is not None:
                 series = node_series[nearest_node(centroid[0], centroid[1], nodes)]
-                if series.samples:
+                # Un nodo senza alcuna ora misurata vale quanto un nodo che non
+                # ha risposto: si ripiega sulla serie dell'AOI.
+                if series.measured:
                     rainfall = series
         fire_weather = None
         fwi_tetto: float | None = None

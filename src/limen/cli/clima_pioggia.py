@@ -58,7 +58,6 @@ from typing import Any
 
 import numpy as np
 
-from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 from limen.core.scoring.regional_thresholds import load_regional_thresholds
 from limen.data.db import lifespan_pool
@@ -70,6 +69,7 @@ from limen.data.repos.cell_static_factors_repo import (
 from limen.integrations._http import SharedHttpClient
 from limen.integrations.openmeteo.client import OpenMeteoHttpClient
 from limen.integrations.openmeteo.grid import build_rain_nodes
+from limen.integrations.openmeteo.profile import on_instance
 
 log = get_logger(__name__)
 
@@ -243,7 +243,9 @@ async def clima_aoi(
                 log.warning("clima_pioggia.incompleto", aoi_id=aoi_id, anno=anno, da_nodo=k)
                 return None
             for i, serie in enumerate(serie_anno):
-                orarie[i].append(np.array([s.precipitation_mm for s in serie]))
+                # Un'ora ``null`` vale 0,0 come prima di #857: i riferimenti
+                # della cumulata sono già calibrati, e spostarli muove la v1.1.
+                orarie[i].append(np.array([s.precipitation_mm or 0.0 for s in serie]))
         out.extend(
             (lon, lat, quantile_cumulata(o, ore=ore, quantile=quantile))
             for (lon, lat), o in zip(gruppo, orarie, strict=True)
@@ -308,7 +310,7 @@ async def run() -> int:
     # Tredici anni orari per ~4.000 nodi finiscono in una AOI le 10.000
     # chiamate al giorno dell'API pubblica, che lo sweep divide con questo
     # comando: senza un'istanza propria si scrive solo ciò che è già nel file.
-    scarica = bool(get_settings().openmeteo.archive_url)
+    scarica = on_instance("archive")
     if not scarica:
         log.warning("clima_pioggia.senza_istanza", hint="OPENMETEO__ARCHIVE_URL")
 

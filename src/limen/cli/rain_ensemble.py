@@ -121,6 +121,9 @@ async def _osservate(lon: float, lat: float, inizio: date, fine: date) -> dict[d
     somme: dict[date, float] = defaultdict(float)
     ore: dict[date, int] = defaultdict(int)
     for s in serie[0] if serie else []:
+        # Un'ora non misurata non conta fra le 24: il giorno resta fuori (#857).
+        if s.precipitation_mm is None:
+            continue
         somme[s.timestamp.date()] += s.precipitation_mm
         ore[s.timestamp.date()] += 1
     return {g: max(v, 0.0) for g, v in somme.items() if ore[g] == 24}

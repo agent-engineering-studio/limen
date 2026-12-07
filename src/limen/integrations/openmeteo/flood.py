@@ -31,6 +31,7 @@ from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 from limen.integrations._http import SharedHttpClient
 from limen.integrations.openmeteo.client import forecast_url, timed_get, weather_model
+from limen.integrations.openmeteo.profile import PUBLIC_URLS, endpoint_url
 
 log = get_logger(__name__)
 
@@ -39,16 +40,16 @@ log = get_logger(__name__)
 #: con l'istanza propria, che li serve dal bucket AWS (#858). Con una chiave
 #: EWDS la previsione per nodo arriva da `glofas_previsione`, e di qui passano
 #: solo il ripiego e lo scalare per AOI delle frane.
-FLOOD_URL = "https://flood-api.open-meteo.com/v1/flood"
-MARINE_URL = "https://marine-api.open-meteo.com/v1/marine"
+FLOOD_URL = PUBLIC_URLS["flood"]
+MARINE_URL = PUBLIC_URLS["marine"]
 
 
 def flood_url() -> str:
-    return get_settings().openmeteo.flood_url or FLOOD_URL
+    return endpoint_url("flood")
 
 
 def marine_url() -> str:
-    return get_settings().openmeteo.marine_url or MARINE_URL
+    return endpoint_url("marine")
 
 
 # Wave height (m) mapped to the maximal coastal signal (1.0).
