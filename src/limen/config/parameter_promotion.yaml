@@ -1,0 +1,49 @@
+# La promozione dei parametri del laboratorio (#880).
+#
+# Il laboratorio propone, il codice valida, l'operatore autorizza. Con
+# LAB__APPLY=false (default) nessuna versione diventa attiva: l'audit dice
+# cosa sarebbe successo e perché (dry_run). Un rifiuto chiude comunque la
+# proposta, che è la direzione prudente. Con LAB__APPLY=true il laboratorio attiva da solo una versione che
+# passa tutti i controlli qui sotto. Una versione attiva **non** cambia le
+# allerte pubbliche: le legge solo l'ombra del laboratorio, finché un ADR
+# approvato non dice altrimenti (docs/architecture.md, «Promozione dei parametri»).
+#
+# Ogni pericolo è indipendente: una versione per pericolo e tipo, e al più
+# una modifica ogni `min_days_between_changes` giorni.
+min_days_between_changes: 7
+
+# Le famiglie di parametri che il laboratorio può proporre, con i loro limiti
+# tipizzati: una proposta fuori da questi è rifiutata prima di ogni altra
+# cosa, qualunque cosa dica il gate.
+kinds:
+  alert_rule:
+    aggregation: [day, max, mean, ewma]
+    window_days: {low: 1, high: 5}
+    decay: {low: 0.0, high: 0.9}
+
+# Prima di attivare serve la prova prospettica: la versione proposta misurata
+# in ombra sul periodo sigillato (#873), dopo la proposta, con abbastanza
+# episodi. Non basta un numero di notti: contano gli eventi.
+prospective:
+  min_events: 30
+  min_episodes: 10
+
+# Il rollback: `rollback_reasons` dice di tornare indietro se la misura in
+# ombra sul periodo sigillato viola il carico o perde più di
+# `lead_recall_drop` di recall con anticipo rispetto alla versione precedente.
+# Lo chiamerà l'ombra prospettica (#876); fino ad allora il rollback è il
+# comando dell'operatore `limen lab params rollback`.
+rollback:
+  lead_recall_drop: 0.05
+
+hazards:
+  landslide:
+    kinds: [alert_rule]
+  # Gli eventi alluvionali sono pochi: con campione insufficiente il gate dà
+  # INDETERMINATE, che qui non attiva mai niente.
+  flood:
+    kinds: [alert_rule]
+  # Gli incendi hanno stagioni e regioni molto diverse: il gate per regione
+  # del benchmark (subgroups) resta obbligatorio.
+  wildfire:
+    kinds: [alert_rule]

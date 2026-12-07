@@ -1,0 +1,190 @@
+"""Promozione dei parametri del laboratorio: proposta, decisione, rollback (#880).
+
+``consider_experiment`` gira nel runner a fine corsa. Per una ricerca finita
+(``tune-alert-rule``) registra la regola migliore come proposta, con il
+verdetto del gate sul periodo di prova, poi applica la policy:
+
+- con ``LAB__APPLY=false`` (default) la decisione è solo registrata, in prova;
+- con ``LAB__APPLY=true`` una decisione ``activate`` diventa attiva, con un
+  compare-and-swap sulla versione attiva.
+
+L'operatore ha tre comandi: ``limen lab params list``, ``approve ID`` (la sua
+autorizzazione esplicita: attiva anche con l'interruttore spento, ma solo se
+la policy dice ``activate``) e ``rollback --hazard H`` (il kill switch:
+toglie la versione attiva e rimette la precedente).
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from datetime import UTC, datetime
+from typing import Any
+
+from limen.core import parameter_promotion as pp
+from limen.core.logging import get_logger
+from limen.data.repos import esperimenti_repo as repo
+from limen.data.repos import lab_parameters_repo as params_repo
+
+log = get_logger(__name__)
+
+KIND = "alert_rule"
+
+
+def proposal_from_metrics(
+    experiment: repo.Esperimento,
+) -> tuple[str, dict[str, Any], dict[str, Any] | None] | None:
+    """Pericolo misurato, regola migliore e gate sulla prova di una ricerca; ``None`` se non c'è.
+
+    Il pericolo è quello che la ricerca ha misurato (``metriche["hazard"]``),
+    non l'etichetta della riga in coda: le due possono non coincidere."""
+    m = experiment.metriche or {}
+    best = m.get("best")
+    if experiment.comando != "tune-alert-rule" or not best or not m.get("hazard"):
+        return None
+    return str(m["hazard"]), dict(best["candidate"]), m.get("gate_on_test")
+
+
+async def _decide_and_apply(
+    version: params_repo.ParameterVersion,
+    *,
+    apply_switch: bool,
+    actor: str,
+    evidence: pp.ProspectiveEvidence | None,
+) -> pp.Decision:
+    current = await params_repo.active(version.hazard, version.kind)
+    decision = pp.decide(
+        pp.Proposal(
+            hazard=version.hazard,
+            kind=version.kind,
+            params=version.params,
+            gate_outcome=(version.gate or {}).get("outcome"),
+            proposed_at=version.created_at,
+        ),
+        active_params=None if current is None else current.params,
+        last_change_at=await params_repo.last_change_at(version.hazard, version.kind),
+        evidence=evidence,
+        apply_switch=apply_switch,
+        now=datetime.now(UTC),
+        p=pp.policy(),
+    )
+    if decision.action == "activate" and apply_switch:
+        await params_repo.activate(
+            version,
+            expected_active_id=None if current is None else current.id,
+            actor=actor,
+            checks=decision.checks,
+        )
+        log.warning(
+            "lab.params.activated",
+            version=version.id,
+            hazard=version.hazard,
+            params=version.params,
+            actor=actor,
+        )
+    else:
+        await params_repo.record(version, decision, actor=actor)
+        log.info(
+            "lab.params.decision",
+            version=version.id,
+            action=decision.action,
+            dry_run=decision.dry_run,
+            reasons=list(decision.reasons),
+        )
+    return decision
+
+
+async def consider_experiment(experiment_id: int, *, apply_switch: bool) -> None:
+    """Dopo una corsa finita: la proposta e la decisione.
+
+    Non solleva: il runner continua, e un errore lascia la proposta non
+    registrata, cioè niente di attivo (la direzione prudente)."""
+    try:
+        experiment = await repo.dettaglio(experiment_id)
+        found = None if experiment is None else proposal_from_metrics(experiment)
+        if experiment is None or found is None:
+            return
+        hazard, params, gate = found
+        if experiment.hazard_type not in (None, hazard):
+            log.warning(
+                "lab.params.hazard_mismatch",
+                esperimento=experiment.id,
+                riga=experiment.hazard_type,
+                misurato=hazard,
+            )
+        version = await params_repo.propose(
+            hazard,
+            KIND,
+            params,
+            source_experiment_id=experiment.id,
+            gate=gate,
+            actor="lab",
+        )
+        if version.status != "proposed":
+            return
+        # La prova prospettica in ombra sul periodo sigillato non c'è ancora
+        # (#876): senza, la policy tiene la proposta in attesa e non attiva.
+        await _decide_and_apply(version, apply_switch=apply_switch, actor="lab", evidence=None)
+    except Exception:
+        log.exception("lab.params.consider_failed", esperimento=experiment_id)
+
+
+def _line(v: params_repo.ParameterVersion) -> str:
+    gate = (v.gate or {}).get("outcome", "—")
+    return (
+        f"{v.id:>4}  {v.hazard:<9} {v.kind:<10} {v.status:<11} gate {gate:<13} "
+        f"{json.dumps(v.params, sort_keys=True)}  (esperimento {v.source_experiment_id})\n"
+    )
+
+
+async def run(args: Any) -> int:
+    from limen.data.db import close_pool, init_pool
+
+    await init_pool()
+    try:
+        if args.params_action == "list":
+            versions = await params_repo.versions()
+            sys.stdout.write("".join(_line(v) for v in versions) or "Nessuna versione.\n")
+            return 0
+        if args.params_action == "approve":
+            found = [v for v in await params_repo.versions(1000) if v.id == args.id]
+            if not found or found[0].status != "proposed":
+                sys.stdout.write("Non è una proposta aperta.\n")
+                return 1
+            decision = await _decide_and_apply(
+                found[0], apply_switch=True, actor=f"operatore: {args.note}", evidence=None
+            )
+            sys.stdout.write(
+                "Attivata.\n"
+                if decision.action == "activate"
+                else f"Non attivata ({decision.action}): {', '.join(decision.reasons)}\n"
+            )
+            return 0 if decision.action == "activate" else 1
+        if args.params_action == "rollback":
+            restored = await params_repo.rollback(
+                args.hazard, KIND, reasons=[args.reason], actor="operatore"
+            )
+            sys.stdout.write(f"Rollback fatto: attiva {restored or 'nessuna (valori di oggi)'}.\n")
+            return 0
+        return 2
+    finally:
+        await close_pool()
+
+
+def add_parser(lab_actions: Any) -> None:
+    params = lab_actions.add_parser(
+        "params", help="registro dei parametri del laboratorio: proposte, attive, rollback (#880)"
+    )
+    actions = params.add_subparsers(dest="params_action", required=True)
+    actions.add_parser("list", help="le versioni registrate, la più recente prima")
+    ap = actions.add_parser(
+        "approve", help="l'autorizzazione dell'operatore: attiva se la policy lo permette"
+    )
+    ap.add_argument("id", type=int)
+    ap.add_argument("--note", required=True, help="chi autorizza e perché")
+    rb = actions.add_parser("rollback", help="il kill switch: toglie la versione attiva")
+    rb.add_argument("--hazard", required=True, choices=["landslide", "flood", "wildfire"])
+    rb.add_argument("--reason", required=True)
+
+
+__all__ = ["KIND", "add_parser", "consider_experiment", "proposal_from_metrics", "run"]

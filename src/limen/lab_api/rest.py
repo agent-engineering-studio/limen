@@ -74,4 +74,4 @@ async def calibrazioni() -> dict[str, Any]:
 @router.get("/api/lab/applicazioni")
 async def applicazioni() -> dict[str, Any]:
     """Il registro dei parametri applicati dal laboratorio (#880)."""
-    return letture.applicazioni()
+    return await letture.applicazioni()

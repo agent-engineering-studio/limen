@@ -423,6 +423,10 @@ async def _ciclo(cfg: LabSettings, runner: str) -> int:
             await repo.chiudi(esperimento.id, stato="fallito", errore=repr(exc))
             stato = "fallito"
         log.info("lab.esperimento.fine", id=esperimento.id, stato=stato)
+        if stato == "finito":
+            from limen.cli import lab_params
+
+            await lab_params.consider_experiment(esperimento.id, apply_switch=cfg.apply)
 
 
 async def _con_pool(azione: Any) -> Any:
@@ -504,6 +508,10 @@ async def run(args: Any) -> int:
         fatto = await _con_pool(repo.riprova(args.id))
         sys.stdout.write("Di nuovo in coda.\n" if fatto else "Non è fallito né annullato.\n")
         return 0 if fatto else 1
+    if args.azione == "params":
+        from limen.cli import lab_params
+
+        return await lab_params.run(args)
     if args.azione == "decidi":
         fatto = await _con_pool(repo.decidi(args.id, args.decisione, args.nota or ""))
         sys.stdout.write("Decisione registrata.\n" if fatto else "Non è un esperimento finito.\n")
@@ -547,6 +555,9 @@ def aggiungi_parser(sub: Any) -> None:
     dec.add_argument("decisione", choices=list(repo.DECISIONI))
     dec.add_argument("--nota")
     azioni.add_parser("esegui", help="il ciclo del container limen-lab")
+    from limen.cli import lab_params
+
+    lab_params.add_parser(azioni)
 
 
 __all__ = [

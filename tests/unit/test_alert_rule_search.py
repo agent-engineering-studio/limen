@@ -144,3 +144,23 @@ def test_i_giorni_del_periodo_sigillato_escono_dalla_calibrazione() -> None:
     kept, cut = cli.calibration_days(giorni, date(2026, 12, 7))
     assert kept == giorni[:2] and cut == 2
     assert cli.calibration_days(giorni, None) == (giorni, 0)
+
+
+def test_il_gate_sulla_prova_e_appaiato_e_usa_il_protocollo() -> None:
+    serie, eventi = _scenario()
+    cal, test = CAL[:25], CAL[25:]
+    out = ars.gate_on_test(serie, _rule("mean", 4), eventi, cal, test, 0.5, P)
+    assert out["outcome"] in {"GO", "NO_GO", "INDETERMINATE"}
+    assert set(out["checks"]) == {
+        "calibrated_cutoff",
+        "test_load",
+        "sample",
+        "non_regression",
+        "improvement",
+        "subgroups",
+    }
+    assert out["lead_recall_rule"]["stima"] == 1.0
+    assert out["lead_recall_today"]["stima"] == 0.0
+    same = ars.gate_on_test(serie, ars.BASELINE, eventi, cal, test, 0.5, P)
+    assert same["difference"]["stima"] == 0.0
+    assert same["checks"]["improvement"] is False

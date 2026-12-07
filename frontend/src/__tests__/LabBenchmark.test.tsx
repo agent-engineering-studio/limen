@@ -117,4 +117,50 @@ describe("LabBenchmark", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("aaaaaaaaaaaa")).toBeInTheDocument();
   });
+
+  it("mostra il registro dei parametri e le decisioni in prova", async () => {
+    vi.spyOn(defaultApiClient, "getBenchmarkLab").mockResolvedValue({
+      benchmark: [],
+    });
+    vi.spyOn(defaultApiClient, "getCalibrazioniLab").mockResolvedValue({});
+    vi.spyOn(defaultApiClient, "getApplicazioniLab").mockResolvedValue({
+      apply: false,
+      applicazioni: [
+        {
+          id: 1,
+          hazard: "landslide",
+          kind: "alert_rule",
+          params: { aggregation: "max", window_days: 2, decay: 0.5 },
+          params_sha256: "b".repeat(64),
+          status: "proposed",
+          source_experiment_id: 40,
+          gate: { outcome: "INDETERMINATE" },
+          previous_id: null,
+          created_at: "2026-12-07T12:00:00+00:00",
+          activated_at: null,
+          ended_at: null,
+        },
+      ],
+      audit: [
+        {
+          id: 2,
+          version_id: 1,
+          hazard: "landslide",
+          kind: "alert_rule",
+          action: "hold",
+          dry_run: true,
+          actor: "lab",
+          reasons: ["gate", "prospective"],
+          at: "2026-12-07T12:00:01+00:00",
+        },
+      ],
+    });
+    render(<LabBenchmark />);
+    await waitFor(() =>
+      expect(screen.getByText("proposed")).toBeInTheDocument(),
+    );
+    expect(screen.getByText(/le decisioni sono in prova/)).toBeInTheDocument();
+    expect(screen.getByText("INDETERMINATE")).toBeInTheDocument();
+    expect(screen.getByText(/gate, prospective/)).toBeInTheDocument();
+  });
 });

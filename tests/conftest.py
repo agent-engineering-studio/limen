@@ -165,6 +165,8 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
     tables = [
         "app_cache",
         "esperimenti",
+        "lab_parameter_audit",
+        "lab_parameter_versions",
         "risk_assessments",
         "susceptibility",
         "cell_static_factors",

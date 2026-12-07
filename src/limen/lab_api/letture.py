@@ -84,9 +84,20 @@ def calibrazioni() -> dict[str, Any]:
     return out
 
 
-def applicazioni() -> dict[str, Any]:
-    """Il registro dei parametri applicati dal laboratorio (#880).
+async def applicazioni() -> dict[str, Any]:
+    """Il registro dei parametri del laboratorio e l'audit delle decisioni (#880).
 
-    Vuoto finché l'applicazione automatica non esiste: nessun numero in
-    produzione è stato cambiato dal laboratorio."""
-    return {"applicazioni": [], "nota": "l'applicazione automatica non è ancora attiva (#880)"}
+    ``apply`` dice se il laboratorio può attivare da solo; spento, le decisioni
+    nell'audit sono in prova (``dry_run``). Una versione attiva non cambia le
+    allerte pubbliche."""
+    from limen.config.settings import get_settings
+    from limen.data.repos import lab_parameters_repo
+
+    versions = await lab_parameters_repo.versions()
+    return {
+        "apply": get_settings().lab.apply,
+        "applicazioni": [v.to_dict() for v in versions],
+        "audit": await lab_parameters_repo.audit(),
+        "nota": "una versione attiva la legge solo l'ombra del laboratorio: "
+        "le allerte pubbliche non cambiano",
+    }
