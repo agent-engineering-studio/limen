@@ -61,6 +61,13 @@ Il protocollo, `config/benchmark.yaml`, è fissato prima di qualunque misura:
    - Se le serie non hanno giorni di calibrazione la soglia **non si calcola**
      e il report lo scrive: sceglierla in prova sarebbe leakage.
 4. **Metriche in prova:**
+   - recall con anticipo dimostrato (allerta in D-3 … D-1), letta contro
+     l'obiettivo; la recall con il giorno D è il limite alto, con il numero dei
+     colti solo il giorno stesso. L'evento ha il giorno e non l'ora
+     (limen-core#63), e un'allerta del giorno D può essere arrivata dopo
+     (deciso il 7/12/2026, prima di qualunque benchmark finito). Il
+     denominatore sono gli eventi con un giorno misurato in D-3 … D-1, e la
+     non-regressione dello sfidante si legge con la stessa regola;
    - recall, carico, falsi allarmi, precisione, PR-AUC;
    - colti con 0, 1, 2 o 3 giorni di anticipo;
    - divisione per regione e per stagione.

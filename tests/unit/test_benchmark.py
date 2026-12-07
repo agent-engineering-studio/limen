@@ -126,7 +126,9 @@ def test_pr_auc() -> None:
 def _esiti(colti: list[bool]) -> tuple[bm.EsitoEvento, ...]:
     return tuple(
         bm.EsitoEvento(
-            _ev(f"{i:06d}", PROVA[0], episodio=f"ep{i // 2}"), "colto" if c else "mancato"
+            _ev(f"{i:06d}", PROVA[0], episodio=f"ep{i // 2}"),
+            "colto" if c else "mancato",
+            1 if c else None,
         )
         for i, c in enumerate(colti)
     )
@@ -243,6 +245,54 @@ def test_il_glob_di_prima_non_vede_i_tentativi(tmp_path: Path) -> None:
     (tmp_path / "31" / "1" / "serie_landslide_a_V1-era5.csv.gz").touch()
     with pytest.raises(FileNotFoundError):
         cli.file_delle_serie(f"{tmp_path}/*/serie_landslide_*_V1-era5.csv.gz")
+
+
+def test_un_colto_solo_il_giorno_d_non_dimostra_anticipo() -> None:
+    """limen-core#63: l'evento ha il giorno e non l'ora, e l'allerta del giorno
+    D può essere arrivata dopo. È colto, incerto, e l'obiettivo non lo conta."""
+    a, b = PROVA[5], PROVA[10]
+    giorni = CAL + PROVA
+    serie = _serie(
+        {
+            "A": {g: (0.9 if g == a else 0.1) for g in giorni},
+            "B": {g: (0.9 if g == b - timedelta(days=1) else 0.1) for g in giorni},
+        }
+    )
+    eventi = [_ev("A", a, "e1"), _ev("B", b, "e2")]
+    lt = bm.leggi("V1", serie, eventi, CAL, PROVA, 0.5, P)
+    v = lt.pubblica
+    assert (v.colti, v.colti_certi, v.colti_incerti) == (2, 1, 1)
+    assert lt.recall_pubblica.stima == 1.0
+    assert lt.recall_certa_pubblica.stima == 0.5
+    testo = cli.corpo_report(
+        HazardType.LANDSLIDE,
+        [lt],
+        {},
+        P,
+        champion="V1",
+        catalogo="x",
+        calibrazione=CAL,
+        prova=PROVA,
+    )
+    assert "recall con anticipo dimostrato 50.0%" in testo
+    assert "obiettivo non raggiunto (90%)" in testo
+    assert "1 colti solo il giorno stesso" in testo
+
+
+def test_senza_giorni_misurati_prima_di_d_l_anticipo_non_si_giudica() -> None:
+    """Un evento con D-3 … D-1 non misurati non poteva dimostrare anticipo:
+    resta fuori dal denominatore della recall certa, non vi entra da mancato."""
+    a, b = PROVA[5], PROVA[10]
+    giorni = CAL + PROVA
+    serie = _serie(
+        {
+            "A": {g: (None if a - timedelta(days=3) <= g < a else 0.1) for g in giorni},
+            "B": {g: (0.9 if g == b - timedelta(days=1) else 0.1) for g in giorni},
+        }
+    )
+    lt = bm.leggi("V1", serie, [_ev("A", a, "e1"), _ev("B", b, "e2")], CAL, PROVA, 0.5, P)
+    assert (lt.pubblica.verificabili, lt.pubblica.verificabili_certi) == (2, 1)
+    assert lt.recall_certa_pubblica.stima == 1.0
 
 
 def test_le_ore_non_misurate_non_entrano_nel_massimo() -> None:

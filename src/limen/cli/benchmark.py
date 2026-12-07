@@ -139,21 +139,24 @@ def _int(i: bm.Intervallo) -> str:
 
 
 def _righe_valutazione(
-    titolo: str, v: bm.Valutazione, r: bm.Intervallo, p: bm.Protocollo
+    titolo: str, v: bm.Valutazione, r: bm.Intervallo, rc: bm.Intervallo, p: bm.Protocollo
 ) -> list[str]:
+    """``r`` è la recall con il giorno D, ``rc`` quella con anticipo dimostrato:
+    l'obiettivo si legge su ``rc`` (limen-core#63)."""
     anticipi = ", ".join(f"≥ {k} g {v.colti_con_anticipo(k)}" for k in p.anticipi_giorni)
     non_ver = len(v.esiti) - v.verificabili
-    un_giorno = v.colti_con_anticipo(1) / v.verificabili if v.verificabili else None
     traguardo = (
         "—"
-        if r.stima is None
-        else ("raggiunto" if r.stima >= p.obiettivo else f"non raggiunto ({p.obiettivo:.0%})")
+        if rc.stima is None
+        else ("raggiunto" if rc.stima >= p.obiettivo else f"non raggiunto ({p.obiettivo:.0%})")
     )
     return [
-        f"- **{titolo}** (soglia {v.soglia:.4f}): recall {_int(r)} su {v.verificabili} eventi"
-        f" verificabili ({non_ver} non verificabili, {v.fuori_serie} fuori dalle serie),"
-        f" obiettivo {traguardo}; recall con almeno un giorno d'anticipo {_pct(un_giorno)}"
-        f" (il giorno D conta anche un'allerta arrivata dopo l'evento); carico {_pct(v.carico)} di"
+        f"- **{titolo}** (soglia {v.soglia:.4f}): recall con anticipo dimostrato {_int(rc)}"
+        f" su {v.verificabili_certi} eventi con un giorno misurato prima di D"
+        f" ({v.verificabili} verificabili, {non_ver} non verificabili,"
+        f" {v.fuori_serie} fuori dalle serie), obiettivo {traguardo}; con il giorno D"
+        f" {_int(r)}, limite alto: {v.colti_incerti} colti solo il giorno stesso, forse dopo"
+        f" l'evento, che ha il giorno e non l'ora; carico {_pct(v.carico)} di"
         f" {v.comuni_giorno} comuni-giorno; falsi allarmi {_pct(v.far)}; PR-AUC"
         f" {'—' if v.pr_auc is None else f'{v.pr_auc:.3f}'}; colti con anticipo: {anticipi}.",
     ]
@@ -202,10 +205,15 @@ def corpo_report(
                 ),
                 lettura.a_carico,
                 lettura.recall_a_carico,
+                lettura.recall_certa_a_carico,
                 p,
             )
         righe += _righe_valutazione(
-            "Alla soglia pubblica (Moderato)", lettura.pubblica, lettura.recall_pubblica, p
+            "Alla soglia pubblica (Moderato)",
+            lettura.pubblica,
+            lettura.recall_pubblica,
+            lettura.recall_certa_pubblica,
+            p,
         )
         righe += [f"- Nota: {n}" for n in lettura.note]
         base = lettura.a_carico or lettura.pubblica
@@ -327,8 +335,10 @@ async def run() -> int:
                 ),
                 "a_carico": bm.metriche(lt.a_carico, p),
                 "recall_a_carico": bm.intervallo(lt.recall_a_carico),
+                "recall_certa_a_carico": bm.intervallo(lt.recall_certa_a_carico),
                 "pubblica": bm.metriche(lt.pubblica, p),
                 "recall_pubblica": bm.intervallo(lt.recall_pubblica),
+                "recall_certa_pubblica": bm.intervallo(lt.recall_certa_pubblica),
                 "note": list(lt.note),
             }
             for lt in letture
