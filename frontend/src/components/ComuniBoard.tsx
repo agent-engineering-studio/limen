@@ -29,6 +29,7 @@ import {
 } from "../lib/risk-colors";
 import ComuneTrend from "./ComuneTrend";
 import ConfrontoCorse from "./ConfrontoCorse";
+import { FissaNelWorkspace } from "./WorkspacePage";
 import { COLORE_ALLERTA } from "../lib/overlays";
 import { LETTERE } from "./HazardSelector";
 import type {
@@ -1406,6 +1407,7 @@ export function ComuniBoard({
                           hazard={pericolo ?? selected}
                         />
                         <DettaglioCelle istatCode={c.istat_code} onCella={onCella} />
+                        <FissaNelWorkspace istat={c.istat_code} nome={c.name} />
                       </Stack>
                     ) : null}
                   </Box>

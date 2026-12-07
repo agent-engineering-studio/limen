@@ -15,6 +15,7 @@ import {
   useEtichetteRischio,
 } from "../lib/risk-colors";
 import type { HazardType, LegendClass, RiskLevel } from "../types";
+import { useConceptDisclosure } from "./ConceptHint";
 
 const T = testi(
   {
@@ -53,6 +54,7 @@ const T = testi(
     notaListe:
       "Le liste mettono prima le celle vicine a centri abitati e strade (🏠 🛣): stesso rischio, più conseguenze. Colori e numeri seguono sempre la scala qui sopra. ",
     comeSiCalcola: "Come si calcola il rischio",
+    formula: "La formula di questo pericolo",
     esagerato: (x: string) => `Rilievo esagerato ×${x}: i versanti sembrano più ripidi di quanto sono.`,
   },
   {
@@ -90,6 +92,7 @@ const T = testi(
     notaListe:
       "Lists put first the cells near towns and roads (🏠 🛣): same risk, more consequences. Colours and numbers always follow the scale above. ",
     comeSiCalcola: "How the risk is computed",
+    formula: "This hazard's formula",
     esagerato: (x: string) => `Relief exaggerated ×${x}: slopes look steeper than they are.`,
   },
 );
@@ -138,21 +141,39 @@ function NonEAllerta(): JSX.Element {
  *  altri, e senza la riga resterebbe un grigio senza nome (#143). */
 function RigaNonMisurato(): JSX.Element {
   const t = useTesti(T);
+  const { button, panel } = useConceptDisclosure("unmeasured");
   return (
-    <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-      <li className="legend-row">
-        <span
-          className="legend-swatch"
-          role="presentation"
-          aria-hidden
-          style={{ background: COLORE_IGNOTO }}
-        />
-        <span>
-          {t.nonMisurato} <small style={{ color: "var(--muted)" }}>(—)</small>
-        </span>
-        <span className="legend-range">{t.nessunDato}</span>
-      </li>
-    </ul>
+    <>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+        <li className="legend-row">
+          <span
+            className="legend-swatch"
+            role="presentation"
+            aria-hidden
+            style={{ background: COLORE_IGNOTO }}
+          />
+          <span>
+            {t.nonMisurato} <small style={{ color: "var(--muted)" }}>(—)</small> {button}
+          </span>
+          <span className="legend-range">{t.nessunDato}</span>
+        </li>
+      </ul>
+      {panel}
+    </>
+  );
+}
+
+/** La formula del pericolo scelto, aperta sotto la riga (#846). */
+function FormulaPericolo({ hazard }: { hazard: HazardType }): JSX.Element {
+  const t = useTesti(T);
+  const { button, panel } = useConceptDisclosure(`${hazard}.score`);
+  return (
+    <>
+      <p className="legend-note">
+        {t.formula} {button}
+      </p>
+      {panel}
+    </>
   );
 }
 
@@ -288,6 +309,7 @@ export function LegendPanel(): JSX.Element {
       <RigaNonMisurato />
       <p className="legend-note">{t.notaNonMisurato}</p>
       <NotaRilievo />
+      <FormulaPericolo hazard={selected} />
       <p className="legend-note">
         {t.notaListe}
         <a href="#/come-funziona/i-tre-motori">{t.comeSiCalcola}</a>

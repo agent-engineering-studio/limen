@@ -19,6 +19,7 @@ import HomePage from "./components/HomePage";
 import FontiPage from "./components/FontiPage";
 import WeatherPage from "./components/WeatherPage";
 import EventsAtlasPage from "./components/EventsAtlasPage";
+import WorkspacePage from "./components/WorkspacePage";
 import LayerCataloguePage from "./components/LayerCataloguePage";
 import InstallazionePage from "./components/InstallazionePage";
 import IntegrationsPage from "./components/IntegrationsPage";
@@ -612,6 +613,10 @@ export function App(): JSX.Element {
         ) : page === "atlante" ? (
           <div className="explainer-area">
             <EventsAtlasPage />
+          </div>
+        ) : page === "workspace" ? (
+          <div className="explainer-area">
+            <WorkspacePage />
           </div>
         ) : page === "livelli" ? (
           <div className="explainer-area">

@@ -1375,6 +1375,100 @@ h3 {
 .sc-libro {
   font-size: 12px;
 }
+/* Il «?» dei concetti (#846): una disclosure nel flusso, non un popover
+   sospeso, così non copre i controlli della mappa. */
+.kh-bottone {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: 50%;
+  background: var(--panel-raised);
+  color: var(--ink-soft);
+  font: 600 11px/1 var(--font-mono);
+  vertical-align: middle;
+  cursor: pointer;
+}
+.kh-bottone:hover,
+.kh-bottone[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.kh-bottone:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.kh-pannello {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--panel-border);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  background: var(--panel-raised);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  white-space: normal;
+  font-weight: 400;
+}
+.kh-pannello p {
+  margin: 4px 0;
+}
+.kh-titolo {
+  display: block;
+  color: var(--ink);
+}
+.kh-etichetta {
+  display: block;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.kh-formula code {
+  display: block;
+  white-space: pre-line;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink);
+}
+.kh-yaml,
+.kh-link {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.kh-riga td {
+  border-bottom: 0;
+  padding: 0;
+}
+.sc-formula-riga {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+.sc-formula-riga .sc-formula {
+  flex: 1;
+}
+.sc-formula-riga .kh-pannello {
+  flex-basis: 100%;
+}
+.sc-percorso {
+  margin: 6px 0;
+}
+.sc-percorso summary {
+  cursor: pointer;
+  color: var(--ink-soft);
+}
+.sc-percorso ol {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--ink-soft);
+}
+.sc-percorso li {
+  margin-bottom: 4px;
+}
 .popup-briefing {
   margin-top: 8px;
   font-size: 12px;
@@ -6827,6 +6921,158 @@ html[lang="en"] .app-nav a {
   padding-left: 1.1rem;
 }
 
+/* Workspace territoriale (#847): la classe è sempre scritta, il campione di
+   colore le sta accanto; il «non misurato» è tratteggiato, mai una classe. */
+.workspace button {
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  padding: 0.25rem 0.7rem;
+  cursor: pointer;
+}
+.workspace button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.workspace input[type="search"],
+.workspace input[type="text"] {
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  padding: 0.25rem 0.5rem;
+  min-width: 16rem;
+  max-width: 100%;
+}
+.ws-ricerca,
+.ws-condividi {
+  margin-block: 1rem;
+}
+.ws-risultati,
+.ws-eventi,
+.ws-fonti,
+.ws-scadenze {
+  margin: 0.25rem 0;
+  padding-left: 1.1rem;
+}
+.ws-azioni {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-block: 0.5rem;
+}
+.ws-griglia {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+}
+.ws-scheda {
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+}
+.ws-scheda-testa {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+.ws-scheda h3 {
+  margin: 0;
+}
+.ws-scheda h4 {
+  margin: 0.75rem 0 0.25rem;
+}
+.ws-tabella {
+  width: 100%;
+  border-collapse: collapse;
+  margin-block: 0.5rem;
+}
+.ws-tabella th,
+.ws-tabella td {
+  text-align: left;
+  padding: 0.2rem 0.4rem;
+  border-bottom: 1px solid var(--panel-border);
+  vertical-align: top;
+}
+.ws-classe {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+.ws-campione {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 2px;
+  outline: 1px solid var(--panel-border);
+}
+.ws-ignoto {
+  font-weight: 400;
+  font-style: italic;
+  border: 1px dashed var(--muted);
+  border-radius: 4px;
+  padding: 0 0.3rem;
+}
+.ws-muto,
+.ws-num {
+  color: var(--muted);
+}
+.ws-avviso {
+  color: var(--warn);
+}
+.ws-disclaimer {
+  border-left: 3px solid var(--accent);
+  padding-left: 0.75rem;
+}
+.ws-dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+}
+.ws-dl > div {
+  display: contents;
+}
+.ws-dl dd {
+  margin: 0;
+}
+.ws-provenienza {
+  margin-top: 1.5rem;
+  font-size: 0.9em;
+}
+
+/* Il dossier si stampa (o si salva in PDF dal browser): via la testata e i
+   comandi, inchiostro nero su carta, la classe resta scritta. */
+@media print {
+  .app-header,
+  .skip-link,
+  .situation-bar,
+  .ws-non-stampa {
+    display: none !important;
+  }
+  body,
+  .app-shell,
+  .app-main,
+  .workspace {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .workspace a {
+    color: #000;
+  }
+  .ws-muto,
+  .ws-num {
+    color: #333;
+  }
+  .ws-dossier section {
+    break-inside: avoid;
+  }
+  .ws-campione {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
 /* Catalogo dei livelli (#844). Lo stato si legge dal testo e dal segno: il
    colore lo accompagna e basta, e non usa la scala del rischio. «Non
    caricato» è il grigio delle celle non valutate, attenuato e tratteggiato. */

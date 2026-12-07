@@ -369,6 +369,43 @@ lo stesso riassunto in italiano (per gli hook `/hooks/wake` e
 pericolo, classe e punteggio massimi, celle con priorità e comune,
 riepilogo per comune, eventuali cascate tra pericoli e link alla mappa.
 
+## Il meteo: istanza propria o API pubblica
+
+**Limen legge il meteo da una copia propria del servizio Open-Meteo, non
+dall'API pubblica gratuita: quella ha un tetto di 10.000 chiamate al giorno
+e vale solo per uso non commerciale.** Il 29 settembre 2026 il tetto si è
+esaurito e alluvione e incendio sono andati a zero su tutta l'Italia
+([#142](https://github.com/agent-engineering-studio/limen/issues/142)): da
+allora l'istanza propria è la strada normale. La storia, le misure e la
+teoria (corsa, anticipo, ora valida, rianalisi) sono nel
+[capitolo 22 del libro](https://limen-docs.agentengineering.it/22-meteo-autonomo/).
+
+| Che cosa | Dove arriva | Perché |
+|---|---|---|
+| Previsione, archivio `era5`, portata GloFAS, onde | istanza propria con `OPENMETEO__PROFILE=autonomous`, API pubblica con `public` | un interruttore solo per tutte e quattro: nessuno stato a metà |
+| Corse passate e previsioni storiche | sempre API pubblica | l'istanza risponde 200 con le serie vuote; Limen conserva in proprio le corse con `limen weather-archive` (passo notturno `weather_archive`) |
+| Pioggia storica per addestrare | `LIMEN_TRAIN_RAIN_SOURCE`: `openmeteo` (default), `cds-era5`, `cds-cerra` | ERA5 dal CDS e da Open-Meteo è lo stesso dato, ma Open-Meteo arrotonda per difetto e perde il 2–7 % della pioggia: le due fonti non si scambiano a soglia fissa |
+
+Tre regole valgono per chiunque integri:
+
+- **un 200 non basta.** Un servizio che non ha un modello risponde 200 con
+  i valori vuoti: `make meteo-check` (`limen weather-check`) conta i valori
+  di ogni serie, consumatore per consumatore;
+- **un'ora mancante non è un'ora asciutta.** Un valore vuoto resta «non
+  misurato» fino al motore, e una cella senza dato è grigia, non verde;
+- **il profilo non cambia da solo.** `make weather-autonomous` passa
+  all'istanza solo se cinque sonde rispondono con dati; `make
+  weather-public` torna indietro senza condizioni. Un'istanza che non
+  risponde fa degradare a «non misurato», non commuta in silenzio sull'API
+  pubblica.
+
+`GET /api/weather/status` e la pagina [Meteo](#/meteo) dicono il profilo,
+dove punta ogni endpoint, se ogni consumatore riceve dati e se un modello è
+**fermo**: dal 30 novembre 2026 il bucket di Open-Meteo non aggiorna più
+ICON-EU, e la pagina lo scrive «fermo dal …» invece di farlo sparire. Come
+si passa, si torna e si dismette l'istanza: `docs/runbook.md`, «Profilo
+meteo».
+
 ## Le fonti esterne: le trappole già pagate
 
 **Chi interroga le stesse fonti di Limen trova gli stessi inciampi, e nessuno
@@ -379,7 +416,7 @@ di questi produce un errore chiaro.** Sono qui perché il codice che li aggira
 |-------|--------------|-----------|
 | Open-Meteo, più punti | 677 punti in una sola query string non rispondono JSON | Blocchi da 100 punti |
 | Open-Meteo, API pubblica | Il tetto è di 10.000 chiamate al giorno, e ogni località e variabile conta: una griglia nazionale lo esaurisce in un giro, e senza dati il punteggio di alluvione e incendio è zero | Un'istanza propria per previsione e archivio; un dato mancante si tratta come «non misurato» |
-| GloFAS via Open-Meteo | Il flood API non è sul bucket pubblico, quindi non si può ospitare. Un 429, anche orario, vuol dire «riprova domani» | Fermarsi fino alla mezzanotte UTC e non ritentare; due anni di archivio pesano ~52 chiamate per nodo |
+| GloFAS via Open-Meteo | Sull'API pubblica un 429, anche orario, vuol dire «riprova domani». L'istanza propria lo serve dal bucket (misurato il 7/12/2026) | Profilo `autonomous`; sull'API pubblica fermarsi fino alla mezzanotte UTC e non ritentare; due anni di archivio pesano ~52 chiamate per nodo |
 | SINAnet ISPRA (CORINE) | Alla HEAD risponde 404, al GET no | Controllare un file con un GET in streaming, mai con una HEAD |
 
 ## Dati aperti e licenze

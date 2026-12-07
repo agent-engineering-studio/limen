@@ -29,6 +29,20 @@ def _senza_holdout(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(holdout_repo, "register_exposure", _registra)
 
 
+@pytest.fixture(autouse=True)
+def _senza_impronta(monkeypatch: pytest.MonkeyPatch) -> None:
+    """L'impronta legge il database: qui un valore fisso, e nessuna scrittura (#871)."""
+
+    async def _corrente(*_a: Any, **_k: Any) -> tuple[str, dict[str, Any]]:
+        return "f" * 64, {}
+
+    async def _niente(*_a: Any, **_k: Any) -> None:
+        return None
+
+    monkeypatch.setattr(lab.lab_fingerprint, "current", _corrente)
+    monkeypatch.setattr(repo, "set_attempt_fingerprint", _niente)
+
+
 def test_solo_variabili_del_comando_e_una_regione() -> None:
     ok = {"LIMEN_BACKTEST_AOI": "it-liguria", "LIMEN_BACKTEST_PIOGGIA": "emessa"}
     assert core_lab.valida("backtest", ok, []) == ok

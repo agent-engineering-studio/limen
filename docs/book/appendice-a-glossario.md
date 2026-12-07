@@ -90,6 +90,10 @@ colori della mappa (in Limen, la formula scritta). Lo sfidante è un modello
 che gira accanto, viene misurato e non decide nulla finché una persona non lo
 promuove. *Cap. [1](01-il-problema.md), [6](06-ml-e-ai.md).*
 
+**Canary** — Un controllo che, prima di un cambio, chiede a ogni
+consumatore i suoi dati e conta i valori, invece di fidarsi della risposta
+del server. Se una sola serie è vuota, il cambio non si fa. *Cap. [22](22-meteo-autonomo.md).*
+
 **CAP** (*Common Alerting Protocol*) — Il formato internazionale con cui i
 sistemi di emergenza si scambiano gli avvisi: chi avvisa, di che cosa, dove,
 con quale urgenza. Limen non lo usa ancora. *Cap. [9](09-cosa-manca.md).*
@@ -160,6 +164,11 @@ poche ore dopo un disastro; Limen le usa per misurarsi. *Cap. [2](02-le-librerie
 
 **CORINE Land Cover** — La mappa europea dell'uso del suolo: dove ci sono
 boschi, campi, città, acqua. *Cap. [3](03-i-dati.md), [4](04-i-motori.md).*
+
+**Corsa** (di un modello meteo, in inglese *run*) — Una partenza del
+modello da una fotografia dell'atmosfera, che prende il nome dall'ora in cui
+comincia: «la corsa delle 12 UTC». ECMWF IFS ne fa una ogni sei ore, e una
+corsa è disponibile solo ore dopo. *Cap. [22](22-meteo-autonomo.md).*
 
 **Creative Commons** — Una famiglia di licenze per opere e dati. *CC BY*
 chiede solo di citare la fonte; *CC BY-SA* chiede anche di ripubblicare con la
@@ -396,9 +405,13 @@ ricava dalla banca dati resti con la stessa licenza. *Cap. [8](08-trasparenza.md
 scrive le regole comuni per scambiare mappe e dati geografici, come *WMS*,
 *WFS* e *SensorThings*. *Cap. [9](09-cosa-manca.md).*
 
+**Ora valida** (in inglese *valid time*) — L'ora a cui si riferisce un
+valore previsto. La stessa ora valida compare in molte *corse*, con anticipi
+diversi. *Cap. [22](22-meteo-autonomo.md).*
+
 **Open-Meteo** — Un servizio meteo aperto. Limen ne tiene una copia sul
 proprio server, perché il servizio pubblico ha un limite di chiamate al
-giorno. *Cap. [1](01-il-problema.md), [2](02-le-librerie.md).*
+giorno. *Cap. [1](01-il-problema.md), [2](02-le-librerie.md), [22](22-meteo-autonomo.md).*
 
 **OpenStreetMap** — La mappa del mondo fatta dai volontari. Limen ne usa
 strade e ferrovie, e lo sfondo della mappa. *Cap. [3](03-i-dati.md), [8](08-trasparenza.md).*
@@ -406,6 +419,10 @@ strade e ferrovie, e lo sfondo della mappa. *Cap. [3](03-i-dati.md), [8](08-tras
 ## P
 
 **Point-in-time** — Ricostruzione delle sole informazioni disponibili all'istante della previsione. *Cap. [11](11-architettura-evolutiva.md).*
+
+**Profilo meteo** — L'interruttore unico (`OPENMETEO__PROFILE`) che dice
+se Limen legge il meteo dalla propria copia di *Open-Meteo* o dal servizio
+pubblico. Non cambia mai da solo. *Cap. [22](22-meteo-autonomo.md).*
 
 **P1, P2, P3** — Le tre classi delle aree allagabili dei Piani di bacino:
 P3 alta probabilità (un'alluvione ogni 20-50 anni circa), P2 media (ogni

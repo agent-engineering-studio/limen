@@ -14,6 +14,7 @@ from typing import Any
 
 from limen.core import lab_scheduler
 from limen.core.lab import identita
+from limen.core.lab_fingerprint import PastRun
 from limen.data.db import acquire
 
 STATI = ("in_coda", "in_corso", "finito", "fallito", "annullato")
@@ -120,8 +121,8 @@ def _da_riga(r: Any, *, report: bool = False) -> Esperimento:
 _INSERISCI = """
     INSERT INTO esperimenti
         (nome, descrizione, hazard_type, comando, parametri, argomenti, issue, priorita,
-         identita, dipende_da, in_coda_da)
-    VALUES ($1, $2, $3::hazard_type, $4, $5::jsonb, $6, $7, $8, $9, $10, now())
+         identita, dipende_da, in_coda_da, fingerprint, fingerprint_inputs)
+    VALUES ($1, $2, $3::hazard_type, $4, $5::jsonb, $6, $7, $8, $9, $10, now(), $11, $12::jsonb)
     RETURNING id
 """
 
@@ -139,6 +140,9 @@ class Nuova:
     descrizione: str = ""
     priorita: int = 0
     dipende_da: list[str] = field(default_factory=list)
+    #: L'impronta al momento della messa in coda (#871, migrazione 119).
+    fingerprint: str | None = None
+    fingerprint_inputs: dict[str, Any] | None = None
 
 
 def _valori(n: Nuova) -> tuple[Any, ...]:
@@ -153,6 +157,8 @@ def _valori(n: Nuova) -> tuple[Any, ...]:
         n.priorita,
         _identita(n),
         n.dipende_da,
+        n.fingerprint,
+        json.dumps(n.fingerprint_inputs) if n.fingerprint_inputs is not None else None,
     )
 
 
@@ -589,6 +595,155 @@ async def tentativi(esperimento_id: int) -> list[Tentativo]:
     ]
 
 
+async def set_attempt_fingerprint(
+    esperimento_id: int, numero: int, fingerprint: str, document: dict[str, Any]
+) -> None:
+    """L'impronta con cui il tentativo è davvero partito (#871). Solo se aperto."""
+    async with acquire() as conn:
+        await conn.execute(
+            """
+            UPDATE esperimenti_tentativi SET fingerprint = $3, fingerprint_inputs = $4::jsonb
+            WHERE esperimento_id = $1 AND numero = $2 AND stato = 'in_corso'
+            """,
+            esperimento_id,
+            numero,
+            fingerprint,
+            json.dumps(document),
+        )
+
+
+async def runs_with_fingerprint(fingerprint: str) -> list[PastRun]:
+    """Le corse con quell'impronta: i tentativi, e le righe in coda che non ne hanno."""
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            """
+            SELECT e.id, e.nome, t.stato, t.numero, e.decisione, e.decisione_nota
+            FROM esperimenti_tentativi t JOIN esperimenti e ON e.id = t.esperimento_id
+            WHERE t.fingerprint = $1
+            UNION ALL
+            SELECT e.id, e.nome, e.stato, NULL, e.decisione, e.decisione_nota
+            FROM esperimenti e
+            WHERE e.fingerprint = $1
+              AND NOT EXISTS (SELECT 1 FROM esperimenti_tentativi t
+                              WHERE t.esperimento_id = e.id AND t.fingerprint = $1)
+            ORDER BY 1, 4 NULLS LAST
+            """,
+            fingerprint,
+        )
+    return [
+        PastRun(
+            experiment_id=r["id"],
+            name=r["nome"],
+            state=r["stato"],
+            attempt=r["numero"],
+            decision=r["decisione"],
+            decision_note=r["decisione_nota"],
+        )
+        for r in righe
+    ]
+
+
+async def data_snapshot() -> dict[str, str]:
+    """L'ultima versione di ogni ``(source, dataset)``: i dati come li vede una corsa."""
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            """
+            SELECT DISTINCT ON (source, dataset) source, dataset, version
+            FROM dataset_versions
+            ORDER BY source, dataset, fetched_at DESC, id DESC
+            """
+        )
+    return {f"{r['source']}/{r['dataset']}": r["version"] for r in righe}
+
+
+def _iso(v: datetime | None) -> str | None:
+    return v.isoformat() if v is not None else None
+
+
+def _tentativo_storia(t: Any) -> dict[str, Any]:
+    return {
+        "attempt": t["numero"],
+        "state": t["stato"],
+        "runner": t["runner"],
+        "started_at": _iso(t["iniziato_at"]),
+        "finished_at": _iso(t["finito_at"]),
+        "commit": t["commit_sha"],
+        "exit_code": t["codice_uscita"],
+        "error": t["errore"],
+        "metrics": _json(t["metriche"]),
+        "resources": _json(t["risorse"]),
+        "fingerprint": t["fingerprint"],
+    }
+
+
+def _esperimento_storia(r: Any, attempts: list[dict[str, Any]]) -> dict[str, Any]:
+    e = _da_riga(r)
+    return {
+        "id": e.id,
+        "name": e.nome,
+        "description": e.descrizione,
+        "issue": e.issue,
+        "command": e.comando,
+        "hazard": e.hazard_type,
+        "parameters": e.parametri,
+        "arguments": e.argomenti,
+        "identity": e.identita,
+        "fingerprint": r["fingerprint"],
+        "state": e.stato,
+        "created_at": _iso(e.creato_at),
+        "finished_at": _iso(e.finito_at),
+        "metrics": e.metriche,
+        "error": e.errore,
+        "decision": e.decisione,
+        "decision_note": e.decisione_nota,
+        "decided_at": _iso(e.decisione_at),
+        "attempts": attempts,
+    }
+
+
+async def history(*, issue: int | None = None, key: str | None = None) -> list[dict[str, Any]]:
+    """La memoria del laboratorio per un'issue o per un'impronta (#871).
+
+    ``key`` è un prefisso esadecimale: trova le corse con quell'impronta (della
+    messa in coda o di un tentativo) e quelle con quell'identità, cioè la
+    stessa misura su un altro codice o su altri dati. Dal più recente; ogni
+    esperimento con i suoi tentativi, le metriche misurate e la decisione.
+    """
+    if (issue is None) == (key is None):
+        raise ValueError("serve un'issue o un'impronta, una delle due")
+    async with acquire() as conn:
+        if issue is not None:
+            esperimenti = await conn.fetch(
+                f"SELECT {_COLONNE}, fingerprint FROM esperimenti WHERE issue = $1 "
+                "ORDER BY id DESC",
+                issue,
+            )
+        else:
+            esperimenti = await conn.fetch(
+                f"""
+                SELECT {_COLONNE}, fingerprint FROM esperimenti e
+                WHERE e.fingerprint LIKE $1 OR e.identita LIKE $1
+                   OR EXISTS (SELECT 1 FROM esperimenti_tentativi t
+                              WHERE t.esperimento_id = e.id AND t.fingerprint LIKE $1)
+                ORDER BY id DESC
+                """,
+                f"{(key or '').lower()}%",
+            )
+        tentativi = await conn.fetch(
+            """
+            SELECT esperimento_id, numero, stato, runner, iniziato_at, finito_at, commit_sha,
+                   codice_uscita, errore, metriche, risorse, fingerprint
+            FROM esperimenti_tentativi WHERE esperimento_id = ANY($1::bigint[])
+            ORDER BY esperimento_id, numero DESC
+            """,
+            [r["id"] for r in esperimenti],
+        )
+    per_esperimento: dict[int, list[dict[str, Any]]] = {}
+    for t in tentativi:
+        per_esperimento.setdefault(t["esperimento_id"], []).append(_tentativo_storia(t))
+    return [_esperimento_storia(r, per_esperimento.get(r["id"], [])) for r in esperimenti]
+
+
 async def completa_identita() -> int:
     """Scrive l'identità delle righe nate prima della migrazione 108. Idempotente."""
     async with acquire() as conn, conn.transaction():
@@ -668,9 +823,11 @@ __all__ = [
     "chiudi",
     "coda",
     "completa_identita",
+    "data_snapshot",
     "decidi",
     "dettaglio",
     "durate_recenti",
+    "history",
     "inserisci",
     "interrotti",
     "lista",
@@ -679,7 +836,9 @@ __all__ = [
     "prendi",
     "prendi_prossimo",
     "riprova",
+    "runs_with_fingerprint",
     "scegli",
+    "set_attempt_fingerprint",
     "stati_dei_nomi",
     "tentativi",
 ]
