@@ -243,7 +243,9 @@ async def clima_aoi(
                 log.warning("clima_pioggia.incompleto", aoi_id=aoi_id, anno=anno, da_nodo=k)
                 return None
             for i, serie in enumerate(serie_anno):
-                orarie[i].append(np.array([s.precipitation_mm for s in serie]))
+                # Un'ora ``null`` vale 0,0 come prima di #857: i riferimenti
+                # della cumulata sono già calibrati, e spostarli muove la v1.1.
+                orarie[i].append(np.array([s.precipitation_mm or 0.0 for s in serie]))
         out.extend(
             (lon, lat, quantile_cumulata(o, ore=ore, quantile=quantile))
             for (lon, lat), o in zip(gruppo, orarie, strict=True)

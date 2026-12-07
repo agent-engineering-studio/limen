@@ -190,13 +190,14 @@ async def test_rainfall_grid_turns_an_all_null_node_into_an_empty_series(
         nodes=nodes, window_start=start, window_end=end, model="cerra", require_precipitation=True
     )
     assert vuoto == []
-    assert [s.precipitation_mm for s in misurato] == [0.0, 1.5, 0.0]
+    # #857: l'ora ``null`` resta non misurata, non diventa 0,0 mm.
+    assert [s.precipitation_mm for s in misurato] == [0.0, 1.5, None]
 
-    # Senza la richiesta esplicita il comportamento di prima non cambia.
-    zeri, _ = await client.get_rainfall_grid(
+    # Senza la richiesta esplicita il nodo resta, con le ore non misurate.
+    non_misurato, _ = await client.get_rainfall_grid(
         nodes=nodes, window_start=start, window_end=end, model="cerra"
     )
-    assert [s.precipitation_mm for s in zeri] == [0.0, 0.0, 0.0]
+    assert [s.precipitation_mm for s in non_misurato] == [None, None, None]
 
 
 # ---------------------------------------------------------------------------

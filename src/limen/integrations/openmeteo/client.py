@@ -145,7 +145,9 @@ def _parse_hourly(payload: dict[str, Any]) -> list[WeatherSample]:
 
     out: list[WeatherSample] = []
     for i, ts in enumerate(times):
-        precip_v = _maybe_float(precip, i) or 0.0
+        # Un ``null`` resta ``None``: farne 0,0 mm dipingeva asciutta la coda
+        # mancante della finestra e chiudeva il cancello d'innesco (#857).
+        precip_v = _maybe_float(precip, i)
         parsed = datetime.fromisoformat(ts)
         if parsed.tzinfo is None:
             # Open-Meteo returns naive timestamps in the requested timezone
@@ -330,8 +332,8 @@ class OpenMeteoHttpClient:
         ``require_precipitation`` turns a node whose precipitation is null at
         every hour into an empty series. Un'istanza Open-Meteo propria risponde
         così per un modello che non ha sincronizzato (``cerra`` in archivio,
-        #833), e il parser farebbe di ogni ``null`` 0,0 mm: una serie asciutta
-        indistinguibile da una vera.
+        #833). Il parser tiene ogni ``null`` come ora non misurata (#857), ma
+        una serie tutta non misurata è un nodo senza risposta, e lo si dice.
         """
         return await self._hourly_grid(
             nodes=nodes,
@@ -365,12 +367,17 @@ class OpenMeteoHttpClient:
         serie = await self.get_rainfall_grid(
             nodes=[(lon, lat)], window_start=inizio, window_end=fine, use_archive=False
         )
-        campioni = [
-            s.precipitation_mm for s in (serie[0] if serie else []) if inizio <= s.timestamp < fine
-        ]
+        finestra = [s for s in (serie[0] if serie else []) if inizio <= s.timestamp < fine]
+        campioni = [s.precipitation_mm for s in finestra if s.precipitation_mm is not None]
         if not campioni:
             return None
-        return {"total_mm": float(sum(campioni)), "peak_mmh": float(max(campioni))}
+        # ``missing_hours`` (#857): con ore mancanti il totale è un minimo, non
+        # la pioggia prevista, e il riquadro deve poterlo dire.
+        return {
+            "total_mm": float(sum(campioni)),
+            "peak_mmh": float(max(campioni)),
+            "missing_hours": float(hours - len(campioni)),
+        }
 
     async def get_rain_by_model(
         self, *, lon: float, lat: float, models: tuple[str, ...], hours: int = 72
