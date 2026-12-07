@@ -32,6 +32,14 @@ MODELLI: tuple[str, ...] = (
     "ecmwf_aifs025_single",
 )
 
+#: I modelli della forbice nell'ispettore (`/api/cell/{id}/rain-models`), che
+#: legge la previsione configurata e non l'API delle corse passate. Gli stessi
+#: di ``MODELLI`` salvo ICON: `dwd_icon_eu` è quello che l'istanza propria
+#: sincronizza (e l'API pubblica lo serve con lo stesso nome), mentre
+#: `icon_seamless` sull'istanza dava 5 ore su 72 (#859). Il correttore resta
+#: su ``MODELLI``: è addestrato su quelle serie.
+SPREAD_MODELS: tuple[str, ...] = ("dwd_icon_eu", *MODELLI[1:])
+
 #: Quanti nodi servono al correttore della pioggia prima di addestrarlo sul
 #: serio: il campione che `limen rain-ensemble fetch` raccoglie a lotti.
 NODI_CORRETTORE = 150
@@ -40,6 +48,7 @@ NODI_CORRETTORE = 150
 #: artificiale — una rete neurale addestrata sulle rianalisi — e va detto.
 NOMI: dict[str, str] = {
     "icon_seamless": "ICON (DWD, Germania)",
+    "dwd_icon_eu": "ICON-EU (DWD, Germania)",
     "meteofrance_seamless": "Météo-France",
     "ecmwf_ifs025": "ECMWF IFS",
     "gfs_seamless": "GFS (NOAA, USA)",

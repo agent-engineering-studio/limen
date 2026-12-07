@@ -4044,6 +4044,12 @@ html[lang="en"] .app-nav a {
 .cn-forbice .mono {
   text-align: right;
 }
+.cn-assente {
+  grid-column: 2 / 4;
+  font-size: 11.5px;
+  font-style: italic;
+  color: var(--muted);
+}
 .cn-barra {
   height: 6px;
   border-radius: 3px;

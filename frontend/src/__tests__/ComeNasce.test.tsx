@@ -51,6 +51,35 @@ describe("ComeNasce", () => {
     expect(link.getAttribute("href")).toBe("#/regioni/it-piemonte");
   });
 
+  it("un modello chiesto e non arrivato si dice, non sparisce (#859)", async () => {
+    vi.spyOn(defaultApiClient, "getCellRainModels").mockResolvedValue({
+      ...MODELLI,
+      requested: [
+        { id: "dwd_icon_eu", nome: "ICON-EU (DWD, Germania)", available: false, reason: "empty", valid_hours: 0 },
+        { id: "meteofrance_seamless", nome: "Météo-France", available: false, reason: "gappy", valid_hours: 5 },
+        { id: "gfs_seamless", nome: "GFS (NOAA, USA)", available: true, reason: null, valid_hours: 72 },
+      ],
+    });
+    const { container } = render(<ComeNasce cellId="it-basilicata|1|1" hazard="landslide" />);
+
+    expect(await screen.findAllByText("modello non disponibile")).toHaveLength(2);
+    expect(container.textContent).toContain("ICON-EU (DWD, Germania): nessun dato per questo punto");
+    expect(container.textContent).toContain("Météo-France: serie incompleta, 5 ore su 72");
+    // Nessun dato DWD mostrato, nessuna attribuzione DWD.
+    expect(container.textContent).not.toContain("Deutscher Wetterdienst");
+  });
+
+  it("con ICON-EU nella forbice cita il DWD", async () => {
+    vi.spyOn(defaultApiClient, "getCellRainModels").mockResolvedValue({
+      ...MODELLI,
+      modelli: [{ id: "dwd_icon_eu", nome: "ICON-EU (DWD, Germania)", mm: 12 }, ...MODELLI.modelli],
+    });
+    const { container } = render(<ComeNasce cellId="it-basilicata|1|1" hazard="flood" />);
+    await screen.findByText(/pioggia nelle prossime 72 h/);
+    expect(container.textContent).toContain("Based on data from Deutscher Wetterdienst");
+    expect(container.textContent).not.toContain("non disponibile");
+  });
+
   it("per l'incendio non chiede la pioggia dei modelli", async () => {
     const pioggia = vi.spyOn(defaultApiClient, "getCellRainModels").mockResolvedValue(MODELLI);
     render(<ComeNasce cellId="it-basilicata|1|1" hazard="wildfire" />);

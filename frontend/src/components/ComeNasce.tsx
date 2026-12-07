@@ -9,11 +9,12 @@ import { useEffect, useState } from "react";
 import type { JSX } from "react";
 
 import { defaultApiClient } from "../lib/api-client";
-import { meteoEcmwf } from "../lib/attribuzioni";
+import { meteoDwd, meteoEcmwf } from "../lib/attribuzioni";
 import { testi, useLingua, useTesti } from "../lib/i18n";
 import type {
   HazardType,
   ProvenienzaResponse,
+  RainModelRequested,
   RainModelsResponse,
 } from "../types";
 
@@ -32,6 +33,10 @@ const T = testi(
       `I modelli meteo non concordano: da ${da} a ${a} mm. Più la forbice è larga, più il numero sulla mappa va letto con cautela.`,
     concordi: (da: string, a: string) => `I modelli meteo concordano: da ${da} a ${a} mm.`,
     riferimento: "Il numero sulla mappa usa la previsione di riferimento per questo punto.",
+    nonDisponibile: "modello non disponibile",
+    vuoto: "nessun dato per questo punto dalla fonte meteo",
+    bucato: (n: number, ore: number) => `serie incompleta, ${n} ore su ${ore}`,
+    nonRisponde: "la fonte meteo non ha risposto",
     titolo: "Come nasce questo numero",
     numero: "Il numero",
     numeroDd: "una formula scritta e verificabile, la stessa per ogni cella",
@@ -55,6 +60,10 @@ const T = testi(
       `The weather models disagree: from ${da} to ${a} mm. The wider the spread, the more cautiously the number on the map should be read.`,
     concordi: (da: string, a: string) => `The weather models agree: from ${da} to ${a} mm.`,
     riferimento: "The number on the map uses the reference forecast for this point.",
+    nonDisponibile: "model not available",
+    vuoto: "no data for this point from the weather source",
+    bucato: (n: number, ore: number) => `incomplete series, ${n} of ${ore} hours`,
+    nonRisponde: "the weather source did not respond",
     titolo: "How this number is made",
     numero: "The number",
     numeroDd: "a written, verifiable formula, the same for every cell",
@@ -100,16 +109,25 @@ export function RigaProvenienza(): JSX.Element | null {
   );
 }
 
+function motivo(t: (typeof T)["it"], m: RainModelRequested, ore: number): string {
+  if (m.reason === "gappy") return t.bucato(m.valid_hours, ore);
+  if (m.reason === "no_response") return t.nonRisponde;
+  return t.vuoto;
+}
+
 function Forbice({ dati }: { dati: RainModelsResponse }): JSX.Element | null {
   const t = useTesti(T);
   const { lingua } = useLingua();
   const modelli = dati.modelli;
-  if (modelli.length < 2) return null;
+  // Un modello chiesto e non arrivato si dice (#859): sparire in silenzio
+  // faceva sembrare la forbice più stretta di quanto si sa.
+  const mancanti = (dati.requested ?? []).filter((m) => !m.available);
+  if (modelli.length < 2 && mancanti.length === 0) return null;
   const max = Math.max(...modelli.map((m) => m.mm), 1);
   const primo = modelli[0];
   const ultimo = modelli[modelli.length - 1];
-  if (!primo || !ultimo) return null;
-  const rapporto = primo.mm > 0.5 ? ultimo.mm / primo.mm : null;
+  const rapporto = primo && ultimo && primo.mm > 0.5 ? ultimo.mm / primo.mm : null;
+  const conDwd = modelli.some((m) => m.id.startsWith("dwd_") || m.id.startsWith("icon"));
   return (
     <div className="cn-blocco">
       <span className="eyebrow">{t.modelliMeteo}</span>
@@ -123,14 +141,30 @@ function Forbice({ dati }: { dati: RainModelsResponse }): JSX.Element | null {
             <span className="mono">{m.mm.toFixed(0)} mm</span>
           </li>
         ))}
+        {mancanti.map((m) => (
+          <li key={m.id}>
+            <span className="cn-modello">{m.nome}</span>
+            <span className="cn-assente" title={motivo(t, m, dati.hours)}>
+              {t.nonDisponibile}
+            </span>
+          </li>
+        ))}
       </ul>
-      <p className="cn-nota">
-        {rapporto !== null && rapporto >= 2
-          ? t.discordi(primo.mm.toFixed(0), ultimo.mm.toFixed(0))
-          : t.concordi(primo.mm.toFixed(0), ultimo.mm.toFixed(0))}{" "}
-        {t.riferimento}
-      </p>
+      {modelli.length >= 2 && primo && ultimo ? (
+        <p className="cn-nota">
+          {rapporto !== null && rapporto >= 2
+            ? t.discordi(primo.mm.toFixed(0), ultimo.mm.toFixed(0))
+            : t.concordi(primo.mm.toFixed(0), ultimo.mm.toFixed(0))}{" "}
+          {t.riferimento}
+        </p>
+      ) : null}
+      {mancanti.length > 0 ? (
+        <p className="cn-nota">
+          {mancanti.map((m) => `${m.nome}: ${motivo(t, m, dati.hours)}`).join(" · ")}
+        </p>
+      ) : null}
       <p className="cn-nota">{meteoEcmwf(undefined, lingua)}</p>
+      {conDwd ? <p className="cn-nota">{meteoDwd(lingua)}</p> : null}
     </div>
   );
 }

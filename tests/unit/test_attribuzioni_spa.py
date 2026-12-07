@@ -121,3 +121,11 @@ def test_la_frase_ecmwf_accompagna_il_meteo() -> None:
     assert _FRASE_ECMWF in attribuzioni
     for dove in ("components/RiskMap.tsx", "components/HomePage.tsx", "lib/fonti.ts"):
         assert "meteoEcmwf(" in (_SPA / dove).read_text(encoding="utf-8"), dove
+
+
+def test_il_dwd_e_citato_dove_si_vedono_i_suoi_modelli() -> None:
+    """ICON-EU è CC BY 4.0 a condizione di citare il DWD (#859, buco 10 dell'audit)."""
+    attribuzioni = (_SPA / "lib" / "attribuzioni.ts").read_text(encoding="utf-8")
+    assert "Based on data from Deutscher Wetterdienst" in attribuzioni
+    for dove in ("components/ComeNasce.tsx", "lib/fonti.ts"):
+        assert "meteoDwd(" in (_SPA / dove).read_text(encoding="utf-8"), dove
