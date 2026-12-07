@@ -433,6 +433,10 @@ async def run(args: Any) -> int:
     """Le azioni di ``limen lab``."""
     if args.azione == "esegui":
         return await esegui(get_settings().lab)
+    if args.azione == "serve":
+        from limen.lab_api.app import serve
+
+        return await serve(args.host, args.porta)
     if args.azione == "aggiungi":
         try:
             parametri = leggi_parametri(args.parametro or [])
@@ -504,6 +508,11 @@ def aggiungi_parser(sub: Any) -> None:
     )
     agg.add_argument("--descrizione")
     agg.add_argument("--priorita", type=int, default=0)
+    srv = azioni.add_parser(
+        "serve", help="REST e MCP (limen-lab) in sola lettura, per il container lab-api"
+    )
+    srv.add_argument("--host", default="0.0.0.0")
+    srv.add_argument("--porta", type=int, default=8770)
     azioni.add_parser("programma", help="mette in coda le corse nuove del programma")
     azioni.add_parser("lista", help="in corso, coda e risultati")
     ann = azioni.add_parser("annulla", help="toglie un esperimento dalla coda")

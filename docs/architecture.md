@@ -264,3 +264,26 @@ Vedi il [capitolo 23 del libro](book/23-laboratorio-ricerca-ai.md). La coda e il
 Vincolo di progetto: nessun addestramento, fine-tuning, LoRA/QLoRA o distillazione di LLM. Usare modelli già disponibili, probe delle capacità, strumenti in sola lettura, output strutturati validati e fallback deterministico. Profilo local-only esplicito, cloud solo opt-in. ML numerico CPU-first entro budget, nessun training DL obbligatorio. Le nuove funzioni sono architettura obiettivo delle epiche limen#866, limen-ml#11 e limen-agents#13, non dichiarazioni di funzionalità già operative. Nessuna promozione automatica in questa campagna.
 
 **Precisazione del curatore (6 dicembre 2026):** LLM disponibili significa preaddestrati, non necessariamente installati. Sono ammessi modelli Hugging Face o equivalenti in container vLLM/llama.cpp/Ollama, previa verifica licenza e risorse, e Claude via API come opzione esplicita. Nessun training o fine-tuning; local-only senza fallback commerciale e fallback deterministico sempre disponibile.
+
+## ADR · Il laboratorio autonomo: `lab-api` e `lab-aggiorna` (#866, 7/12/2026)
+
+**Contesto.** Il laboratorio (`limen-lab`, #834) diventa il motore di miglioramento di Limen. Misura in background, guidato dagli eventi e dai dati che arrivano; con #880 applicherà da solo i parametri che battono quelli in vigore sull'holdout sigillato (#873). È una decisione dell'utente, registrata su #866. Le misure lunghe non devono più aspettare un deploy, e il laboratorio deve essere leggibile da strumenti e agenti, non solo dalla pagina `#/laboratorio`.
+
+**Decisione.** Due servizi nel compose, con la stessa immagine dell'API:
+
+- **`lab-api`** (`limen lab serve`, `127.0.0.1:8770`, 384 MB). Serve in sola lettura:
+  - la REST `/api/lab/*`: esperimenti, tentativi, programma, benchmark, calibrazioni in vigore, registro delle applicazioni;
+  - il server MCP `limen-lab` su `/mcp`, con sette strumenti `lab_*`.
+
+  Le letture stanno in un modulo solo (`limen.lab_api.letture`). L'API principale monta lo stesso router per la pagina della mappa, così non c'è un secondo codice.
+- **`lab-aggiorna`** (`docker:27-cli`, 64 MB, profilo `lab-segue-main`). Porta `lab` e `lab-api` all'ultimo main verde (`LIMEN_LAB_IMAGE_TAG=latest`) quando il laboratorio non ha una corsa in corso. Un codice che chiede migrazioni non ancora applicate aspetta il deploy (`lab.attende_migrazioni`).
+
+**Alternative scartate.**
+- Le sole route nell'API principale: un agente MCP non avrebbe un server del laboratorio, e la REST sarebbe legata al ciclo di vita della mappa pubblica.
+- Un aggiornamento dell'intero stack: la produzione resta a deploy manuale.
+- Un servizio esterno (Watchtower e simili): aggiornerebbe ogni container, non solo il laboratorio.
+
+**Conseguenze.**
+- **Memoria:** circa 450 MB in più sulla VM Docker da 8 GB, accanto ai 3 GB del laboratorio.
+- **Socket di Docker:** `lab-aggiorna` ha il socket, quindi i poteri di chi lancia lo stack. Tocca solo `lab` e `lab-api` (test in `tests/unit/test_lab_segue_main.py`).
+- **Provenienza:** ogni tentativo registra il commit con cui ha misurato.
