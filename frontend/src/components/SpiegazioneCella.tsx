@@ -16,7 +16,11 @@ import type { JSX } from "react";
 
 import { AVVISO_DI_PIENA, copernicusModificato, meteoEcmwf } from "../lib/attribuzioni";
 import { locale, testi, useLingua } from "../lib/i18n";
+import { componentConcept } from "../lib/knowledge";
+import type { ConceptId } from "../lib/knowledge";
 import type { CellBreakdownResponse, HazardType } from "../types";
+import { ComeLeggereCella } from "./ComeLeggereCella";
+import { ConceptHint, useConceptDisclosure } from "./ConceptHint";
 
 export type Ruolo = "terreno" | "innesco" | "condizione";
 
@@ -208,6 +212,87 @@ function percento(x: number, loc: string): string {
   return x.toLocaleString(loc, { style: "percent", maximumFractionDigits: 0 });
 }
 
+interface PropsRiga {
+  readonly r: RigaComponente;
+  readonly additivo: boolean;
+  readonly t: Testi;
+  readonly loc: string;
+}
+
+/** Una riga della tabella; il «?» del componente, se il registro lo conosce. */
+function RigaTabella({
+  hazard,
+  ...props
+}: PropsRiga & { readonly hazard: HazardType }): JSX.Element {
+  const id = componentConcept(hazard, props.r.key);
+  return id ? <RigaConSpiegazione id={id} {...props} /> : <CelleRiga {...props} hint={null} />;
+}
+
+/** Il pannello aperto va in una riga sua, larga quanto la tabella (#846). */
+function RigaConSpiegazione({ id, ...props }: PropsRiga & { readonly id: ConceptId }): JSX.Element {
+  const { button, panel } = useConceptDisclosure(id);
+  return (
+    <>
+      <CelleRiga {...props} hint={button} />
+      {panel ? (
+        <tr className="kh-riga">
+          <td colSpan={props.additivo ? 4 : 3}>{panel}</td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
+
+function CelleRiga({
+  r,
+  additivo,
+  t,
+  loc,
+  hint,
+}: PropsRiga & { readonly hint: JSX.Element | null }): JSX.Element {
+  return (
+    <tr data-ruolo={r.ruolo}>
+      <th scope="row">
+        <span className="sc-pallino" style={{ background: r.color }} aria-hidden />
+        {r.label}
+        {hint}
+      </th>
+      <td>
+        <span className={`sc-ruolo sc-ruolo-${r.ruolo}`}>{t.ruoli[r.ruolo]}</span>
+      </td>
+      {r.value === null ? (
+        <td colSpan={additivo ? 2 : 1}>
+          <span className="level-chip is-unknown">{t.nonMisurato}</span>
+          <span className="sc-causa">{r.causa}</span>
+        </td>
+      ) : (
+        <>
+          <td className="sc-valore">{r.value.toFixed(3)}</td>
+          {additivo ? (
+            <td className="sc-quota">
+              {r.share === null ? (
+                "—"
+              ) : (
+                <>
+                  <span className="sc-barra" aria-hidden>
+                    <span
+                      style={{
+                        width: `${Math.min(100, r.share * 100)}%`,
+                        background: r.color,
+                      }}
+                    />
+                  </span>
+                  {percento(r.share, loc)}
+                </>
+              )}
+            </td>
+          ) : null}
+        </>
+      )}
+    </tr>
+  );
+}
+
 /** La tabella dei componenti con ruolo, valore e quota. */
 export function PercheQuestoNumero({
   data,
@@ -235,7 +320,10 @@ export function PercheQuestoNumero({
       <span className="eyebrow" id={id}>
         {t.perche}
       </span>
-      <p className="sc-formula">{t.formula[hazard]}</p>
+      <div className="sc-formula-riga">
+        <p className="sc-formula">{t.formula[hazard]}</p>
+        <ConceptHint id={`${hazard}.score`} />
+      </div>
       {hazard === "landslide" && contributi === null ? (
         <p className="sc-nota">{t.altraVersione}</p>
       ) : null}
@@ -250,44 +338,7 @@ export function PercheQuestoNumero({
         </thead>
         <tbody>
           {righe.map((r) => (
-            <tr key={r.key} data-ruolo={r.ruolo}>
-              <th scope="row">
-                <span className="sc-pallino" style={{ background: r.color }} aria-hidden />
-                {r.label}
-              </th>
-              <td>
-                <span className={`sc-ruolo sc-ruolo-${r.ruolo}`}>{t.ruoli[r.ruolo]}</span>
-              </td>
-              {r.value === null ? (
-                <td colSpan={additivo ? 2 : 1}>
-                  <span className="level-chip is-unknown">{t.nonMisurato}</span>
-                  <span className="sc-causa">{r.causa}</span>
-                </td>
-              ) : (
-                <>
-                  <td className="sc-valore">{r.value.toFixed(3)}</td>
-                  {additivo ? (
-                    <td className="sc-quota">
-                      {r.share === null ? (
-                        "—"
-                      ) : (
-                        <>
-                          <span className="sc-barra" aria-hidden>
-                            <span
-                              style={{
-                                width: `${Math.min(100, r.share * 100)}%`,
-                                background: r.color,
-                              }}
-                            />
-                          </span>
-                          {percento(r.share, loc)}
-                        </>
-                      )}
-                    </td>
-                  ) : null}
-                </>
-              )}
-            </tr>
+            <RigaTabella key={r.key} r={r} hazard={hazard} additivo={additivo} t={t} loc={loc} />
           ))}
         </tbody>
       </table>
@@ -376,6 +427,7 @@ export function Provenienza({
           </>
         ) : null}
       </p>
+      <ComeLeggereCella hazard={hazard} />
       <a className="sc-libro" href="#/come-funziona">
         {t.libro}
       </a>
