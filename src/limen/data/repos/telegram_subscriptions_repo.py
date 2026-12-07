@@ -257,7 +257,11 @@ async def status_of(chat_id: int) -> list[ComuneStatus]:
 
 
 async def delivered_within(
-    chat_ids: list[int], istat_codes: list[str], hazard: str, window: timedelta
+    chat_ids: list[int],
+    istat_codes: list[str],
+    hazard: str,
+    window: timedelta,
+    kind: str = "alert",
 ) -> dict[tuple[int, str], str]:
     """Il livello più alto già messo in uscita per (chat, comune) nella finestra."""
     if not chat_ids or not istat_codes:
@@ -270,17 +274,21 @@ async def delivered_within(
             FROM telegram_deliveries
             WHERE chat_id = ANY($1::bigint[]) AND istat_code = ANY($2::text[])
               AND hazard_type = $3::hazard_type AND created_at > now() - $4::interval
+              AND kind = $5
             GROUP BY chat_id, istat_code
             """,
             chat_ids,
             istat_codes,
             hazard,
             window,
+            kind,
         )
     return {(r["chat_id"], r["istat_code"]): r["level"] for r in righe}
 
 
-async def enqueue(chat_id: int, text: str, hazard: str, items: list[tuple[str, str]]) -> int:
+async def enqueue(
+    chat_id: int, text: str, hazard: str, items: list[tuple[str, str]], kind: str = "alert"
+) -> int:
     """Un messaggio in uscita e i comuni ``(istat, livello)`` che dice."""
     async with acquire() as conn, conn.transaction():
         oid: int = await conn.fetchval(
@@ -289,9 +297,10 @@ async def enqueue(chat_id: int, text: str, hazard: str, items: list[tuple[str, s
             text,
         )
         await conn.executemany(
-            "INSERT INTO telegram_deliveries (outbox_id, chat_id, istat_code, hazard_type, level)"
-            " VALUES ($1, $2, $3, $4::hazard_type, $5)",
-            [(oid, chat_id, code, hazard, level) for code, level in items],
+            "INSERT INTO telegram_deliveries"
+            " (outbox_id, chat_id, istat_code, hazard_type, level, kind)"
+            " VALUES ($1, $2, $3, $4::hazard_type, $5, $6)",
+            [(oid, chat_id, code, hazard, level, kind) for code, level in items],
         )
     return oid
 

@@ -56,8 +56,11 @@ CREATE TABLE IF NOT EXISTS telegram_deliveries (
     istat_code  text        NOT NULL,
     hazard_type hazard_type NOT NULL,
     level       text        NOT NULL CHECK (level IN ('High', 'VeryHigh')),
+    -- Un'allerta e una previsione sullo stesso comune non si sopprimono a vicenda.
+    kind        text        NOT NULL DEFAULT 'alert'
+                            CHECK (kind IN ('alert', 'forecast', 'summary')),
     created_at  timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (outbox_id, istat_code)
 );
 CREATE INDEX IF NOT EXISTS telegram_deliveries_dedup_idx
-    ON telegram_deliveries (chat_id, istat_code, hazard_type, created_at);
+    ON telegram_deliveries (chat_id, istat_code, hazard_type, kind, created_at);
