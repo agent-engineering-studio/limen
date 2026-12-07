@@ -78,7 +78,8 @@ async def test_corse_per_comune_e_cella(reset_db: None, pg_pool: object) -> None
         for pericolo, partita, esito in registro:
             await conn.execute(
                 "INSERT INTO job_runs (job_id, scope, host, status, started_at, finished_at)"
-                " VALUES ($1, $2, 'test', $3, $4, $4 + interval '5 minutes')",
+                " VALUES ($1, $2, 'test', $3, $4::timestamptz,"
+                " $4::timestamptz + interval '5 minutes')",
                 JOB_FORECAST_HISTORY,
                 pericolo,
                 esito,
@@ -122,10 +123,13 @@ async def test_la_testata_sa_della_corsa_senza_righe(reset_db: None, pg_pool: ob
 
     partita = datetime.now(UTC) - timedelta(hours=1)
     async with acquire() as conn:
+        # reset_db non svuota job_runs: le corse del test prima sarebbero le più recenti.
+        await conn.execute("DELETE FROM job_runs WHERE job_id = $1", JOB_FORECAST_HISTORY)
         for pericolo, esito, celle in (("landslide", "ok", 0), ("wildfire", "error", None)):
             await conn.execute(
                 "INSERT INTO job_runs (job_id, scope, host, status, started_at, finished_at,"
-                " metrics) VALUES ($1, $2, 'test', $3, $4, $4 + interval '5 minutes',"
+                " metrics) VALUES ($1, $2, 'test', $3, $4::timestamptz,"
+                " $4::timestamptz + interval '5 minutes',"
                 " jsonb_strip_nulls(jsonb_build_object('total', $5::int)))",
                 JOB_FORECAST_HISTORY,
                 pericolo,
