@@ -21,7 +21,7 @@ def _proposal(**kw: object) -> pp.Proposal:
         "proposed_at": NOW - timedelta(days=30),
     }
     base.update(kw)
-    return pp.Proposal(**base)  # type: ignore[arg-type]
+    return pp.Proposal(**base)  # type: ignore[arg-type]  # dizionario di prova eterogeneo
 
 
 def _evidence(**kw: object) -> pp.ProspectiveEvidence:
@@ -29,9 +29,8 @@ def _evidence(**kw: object) -> pp.ProspectiveEvidence:
         "events": 40,
         "episodes": 12,
         "lead_recall": 0.30,
-        "active_lead_recall": 0.20,
+        "reference_lead_recall": 0.20,
         "load": 0.09,
-        "max_load": 0.10,
         "measured_from": NOW - timedelta(days=20),
     }
     base.update(kw)
@@ -125,7 +124,25 @@ def test_poche_notti_non_bastano_contano_gli_episodi() -> None:
 def test_la_prova_prospettica_che_peggiora_rifiuta() -> None:
     assert _decide(evidence=_evidence(load=0.2)).action == "reject"
     assert _decide(evidence=_evidence(lead_recall=0.1)).action == "reject"
-    assert _decide(evidence=_evidence(lead_recall=None)).action == "reject"
+    assert _decide(evidence=_evidence(lead_recall=None)).action == "hold"
+
+
+def test_senza_recall_di_riferimento_non_attiva_mai() -> None:
+    """Senza versione attiva il riferimento è la regola di oggi: mancante, si aspetta."""
+    d = _decide(evidence=_evidence(reference_lead_recall=None))
+    assert d.action == "hold" and d.reasons == ("prospective",)
+    assert _decide(evidence=_evidence(lead_recall=0.10, reference_lead_recall=0.25)).action == (
+        "reject"
+    )
+
+
+def test_una_chiave_di_pericolo_sbagliata_nello_yaml_non_passa() -> None:
+    from pydantic import ValidationError
+
+    data = pp.policy().model_dump(mode="json")
+    data["hazards"]["frana"] = data["hazards"].pop("landslide")
+    with pytest.raises(ValidationError):
+        pp.Policy.model_validate(data)
 
 
 def test_impronta_canonica() -> None:
@@ -141,7 +158,6 @@ def _health(**kw: object) -> pp.Health:
         "lead_recall": 0.20,
         "previous_lead_recall": 0.22,
         "load": 0.09,
-        "max_load": 0.10,
     }
     base.update(kw)
     return pp.Health(**base)  # type: ignore[arg-type]

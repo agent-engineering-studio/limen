@@ -426,9 +426,7 @@ async def _ciclo(cfg: LabSettings, runner: str) -> int:
         if stato == "finito":
             from limen.cli import lab_params
 
-            finito = await repo.dettaglio(esperimento.id)
-            if finito is not None:
-                await lab_params.consider_experiment(finito, apply_switch=cfg.apply)
+            await lab_params.consider_experiment(esperimento.id, apply_switch=cfg.apply)
 
 
 async def _con_pool(azione: Any) -> Any:

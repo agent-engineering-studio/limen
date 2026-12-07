@@ -27,6 +27,9 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from limen.core.benchmark import protocollo
+from limen.core.models.hazard import HazardType
+
 Action = Literal["reject", "hold", "activate"]
 Status = Literal["proposed", "rejected", "active", "retired", "rolled_back"]
 
@@ -79,7 +82,7 @@ class Policy(BaseModel):
     kinds: _Kinds
     prospective: _Prospective
     rollback: _Rollback
-    hazards: dict[str, _Hazard]
+    hazards: dict[HazardType, _Hazard]
 
 
 @cache
@@ -139,11 +142,12 @@ class ProspectiveEvidence:
 
     events: int
     episodes: int
-    #: Recall con anticipo dimostrato della versione proposta e di quella attiva.
+    #: Recall con anticipo dimostrato della versione proposta e del riferimento:
+    #: la versione attiva, o la regola di oggi se non ce n'è. Sempre misurato
+    #: sugli stessi giorni, se no il confronto non vale.
     lead_recall: float | None
-    active_lead_recall: float | None
+    reference_lead_recall: float | None
     load: float | None
-    max_load: float
     measured_from: datetime
 
 
@@ -170,7 +174,10 @@ def decide(
 
     Un controllo che non si può misurare non è superato: dà hold, mai activate.
     """
-    hz = p.hazards.get(proposal.hazard)
+    try:
+        hz = p.hazards.get(HazardType(proposal.hazard))
+    except ValueError:
+        hz = None
     if hz is None or proposal.kind not in hz.kinds:
         return Decision(
             "reject", (f"{proposal.kind} non ammesso per {proposal.hazard}",), not apply_switch
@@ -194,13 +201,13 @@ def decide(
         or evidence.episodes < p.prospective.min_episodes
     ):
         checks["prospective"] = None
+    elif evidence.lead_recall is None or evidence.reference_lead_recall is None:
+        # Senza una delle due recall il confronto non si fa: non è superato.
+        checks["prospective"] = None
     else:
-        ok_load = evidence.load is not None and evidence.load <= evidence.max_load + 1e-9
-        ok_recall = evidence.lead_recall is not None and (
-            evidence.active_lead_recall is None
-            or evidence.lead_recall >= evidence.active_lead_recall
-        )
-        checks["prospective"] = ok_load and ok_recall
+        max_load = protocollo().carico_massimo
+        ok_load = evidence.load is not None and evidence.load <= max_load + 1e-9
+        checks["prospective"] = ok_load and (evidence.lead_recall >= evidence.reference_lead_recall)
     if checks["gate"] is False or checks["prospective"] is False:
         failed = tuple(k for k, v in checks.items() if v is False)
         return Decision("reject", failed, not apply_switch, checks)
@@ -219,7 +226,6 @@ class Health:
     lead_recall: float | None
     previous_lead_recall: float | None
     load: float | None
-    max_load: float
 
 
 def rollback_reasons(h: Health, p: Policy) -> list[str]:
@@ -228,8 +234,9 @@ def rollback_reasons(h: Health, p: Policy) -> list[str]:
     Il carico si controlla sempre; la recall solo con abbastanza episodi, perché
     su pochi eventi una differenza è rumore."""
     out: list[str] = []
-    if h.load is not None and h.load > h.max_load + 1e-9:
-        out.append(f"carico {h.load:.1%} oltre {h.max_load:.0%}")
+    max_load = protocollo().carico_massimo
+    if h.load is not None and h.load > max_load + 1e-9:
+        out.append(f"carico {h.load:.1%} oltre {max_load:.0%}")
     enough = h.events >= p.prospective.min_events and h.episodes >= p.prospective.min_episodes
     if (
         enough

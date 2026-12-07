@@ -339,4 +339,11 @@ champion finché uno sfidante non supera il gate.
   operator-driven» restano come sono.
 - **Rollback automatico:** `rollback_reasons` esiste e decide su carico e
   recall. Lo chiamerà l'ombra di #876 quando misurerà la versione attiva.
+- **Ruolo del laboratorio.** `limen_lab` non può inserire una versione già
+  attiva, perché l'INSERT è concesso per colonne, senza `status`. Può però
+  ancora passare una proposta ad `active` con un UPDATE: gli serve con
+  `LAB__APPLY=true`. Finché nessun percorso di produzione legge le versioni
+  attive, il rischio resta confinato al registro. L'ADR che le collegherà
+  alle allerte deve spostare l'attivazione in una funzione `SECURITY DEFINER`
+  di `limen`, con l'interruttore lato database.
 

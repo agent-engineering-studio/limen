@@ -4,8 +4,11 @@ Sulle serie comune-giorno di un motore, scritte dai backtest, cerca come il
 punteggio giornaliero diventa la grandezza confrontata con la soglia (vedi
 ``config/alert_rule_search.yaml``). Usa **solo la calibrazione**: i giorni del
 periodo di calibrazione del catalogo, tagliati prima dell'inizio del periodo
-sigillato del pericolo (#873), e gli eventi di quei giorni. Il periodo di prova
-non si legge.
+sigillato del pericolo (#873), e gli eventi di quei giorni. La prova si legge
+una volta sola, alla fine, per il gate della regola migliore contro quella di
+oggi (#880): è il verdetto che la proposta porta con sé, non entra nella
+ricerca. Più ricerche sulla stessa prova sono confronti multipli: per questo
+l'attivazione chiede anche la prova prospettica sul sigillato.
 
 Variabili:
 

@@ -15,7 +15,6 @@ _SCRIVE = {
     ("esperimenti_tentativi", "UPDATE"),
     ("lab_exposures", "INSERT"),
     ("lab_parameter_audit", "INSERT"),
-    ("lab_parameter_versions", "INSERT"),
 }
 
 _SCRITTURE = """
@@ -82,3 +81,26 @@ async def test_di_una_versione_il_laboratorio_cambia_solo_stato_e_date(pg_pool: 
         )
     aggiornabili = {r["column_name"] for r in rows if r["can"]}
     assert aggiornabili == {"status", "previous_id", "activated_at", "ended_at"}
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT column_name, has_column_privilege('limen_lab',"
+            " 'lab_parameter_versions', column_name, 'INSERT') AS can"
+            " FROM information_schema.columns WHERE table_name = 'lab_parameter_versions'"
+        )
+    inseribili = {r["column_name"] for r in rows if r["can"]}
+    assert inseribili == {
+        "hazard_type",
+        "kind",
+        "params",
+        "params_sha256",
+        "source_experiment_id",
+        "gate",
+    }
+
+
+async def test_il_laboratorio_non_inserisce_una_versione_gia_attiva(pg_pool: object) -> None:
+    async with acquire() as conn:
+        can = await conn.fetchval(
+            "SELECT has_column_privilege('limen_lab', 'lab_parameter_versions', 'status', 'INSERT')"
+        )
+    assert can is False

@@ -33,13 +33,16 @@ KIND = "alert_rule"
 
 def proposal_from_metrics(
     experiment: repo.Esperimento,
-) -> tuple[dict[str, Any], dict[str, Any] | None] | None:
-    """La regola migliore e il gate sulla prova di una ricerca; ``None`` se non c'è."""
+) -> tuple[str, dict[str, Any], dict[str, Any] | None] | None:
+    """Pericolo misurato, regola migliore e gate sulla prova di una ricerca; ``None`` se non c'è.
+
+    Il pericolo è quello che la ricerca ha misurato (``metriche["hazard"]``),
+    non l'etichetta della riga in coda: le due possono non coincidere."""
     m = experiment.metriche or {}
     best = m.get("best")
-    if experiment.comando != "tune-alert-rule" or not best:
+    if experiment.comando != "tune-alert-rule" or not best or not m.get("hazard"):
         return None
-    return dict(best["candidate"]), m.get("gate_on_test")
+    return str(m["hazard"]), dict(best["candidate"]), m.get("gate_on_test")
 
 
 async def _decide_and_apply(
@@ -91,15 +94,26 @@ async def _decide_and_apply(
     return decision
 
 
-async def consider_experiment(experiment: repo.Esperimento, *, apply_switch: bool) -> None:
-    """Dopo una corsa finita: la proposta e la decisione. Non solleva: il runner continua."""
-    found = proposal_from_metrics(experiment)
-    if found is None or experiment.hazard_type is None:
-        return
-    params, gate = found
+async def consider_experiment(experiment_id: int, *, apply_switch: bool) -> None:
+    """Dopo una corsa finita: la proposta e la decisione.
+
+    Non solleva: il runner continua, e un errore lascia la proposta non
+    registrata, cioè niente di attivo (la direzione prudente)."""
     try:
+        experiment = await repo.dettaglio(experiment_id)
+        found = None if experiment is None else proposal_from_metrics(experiment)
+        if experiment is None or found is None:
+            return
+        hazard, params, gate = found
+        if experiment.hazard_type not in (None, hazard):
+            log.warning(
+                "lab.params.hazard_mismatch",
+                esperimento=experiment.id,
+                riga=experiment.hazard_type,
+                misurato=hazard,
+            )
         version = await params_repo.propose(
-            experiment.hazard_type,
+            hazard,
             KIND,
             params,
             source_experiment_id=experiment.id,
@@ -112,7 +126,7 @@ async def consider_experiment(experiment: repo.Esperimento, *, apply_switch: boo
         # (#876): senza, la policy tiene la proposta in attesa e non attiva.
         await _decide_and_apply(version, apply_switch=apply_switch, actor="lab", evidence=None)
     except Exception:
-        log.exception("lab.params.consider_failed", esperimento=experiment.id)
+        log.exception("lab.params.consider_failed", esperimento=experiment_id)
 
 
 def _line(v: params_repo.ParameterVersion) -> str:

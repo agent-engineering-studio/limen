@@ -55,7 +55,10 @@ CREATE INDEX IF NOT EXISTS lab_parameter_audit_hazard_idx
 -- migrazione 110 scrive qui e da nessun'altra parte. Le versioni non si
 -- cancellano, l'audit non si riscrive, e di una versione cambiano solo stato
 -- e date: parametri, impronta e gate restano quelli proposti.
-GRANT SELECT, INSERT ON lab_parameter_versions TO limen_lab;
+-- Una riga nuova nasce sempre `proposed`: lo stato non si sceglie all'insert.
+GRANT SELECT ON lab_parameter_versions TO limen_lab;
+GRANT INSERT (hazard_type, kind, params, params_sha256, source_experiment_id, gate)
+    ON lab_parameter_versions TO limen_lab;
 GRANT UPDATE (status, previous_id, activated_at, ended_at) ON lab_parameter_versions TO limen_lab;
 GRANT SELECT, INSERT ON lab_parameter_audit TO limen_lab;
 GRANT USAGE ON SEQUENCE lab_parameter_versions_id_seq, lab_parameter_audit_id_seq TO limen_lab;

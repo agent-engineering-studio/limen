@@ -101,8 +101,9 @@ COMANDI: dict[str, Comando] = {
     ),
     "catalogo-verita": Comando(()),
     "benchmark": Comando(("LIMEN_BENCHMARK_",)),
-    # Cerca solo sulla calibrazione e taglia i giorni del periodo sigillato:
-    # non legge la prova, quindi non spende tentativi finali (#872, #873).
+    # Cerca solo sulla calibrazione, legge la prova solo per il gate della
+    # regola migliore, taglia i giorni del periodo sigillato: non spende
+    # tentativi finali (#872, #873, #880).
     "tune-alert-rule": Comando(("LIMEN_TUNE_",)),
 }
 
