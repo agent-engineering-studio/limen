@@ -346,4 +346,3 @@ champion finché uno sfidante non supera il gate.
   attive, il rischio resta confinato al registro. L'ADR che le collegherà
   alle allerte deve spostare l'attivazione in una funzione `SECURITY DEFINER`
   di `limen`, con l'interruttore lato database.
-
