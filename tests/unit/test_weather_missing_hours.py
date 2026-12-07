@@ -125,6 +125,14 @@ def _scenari() -> list[list[list[float | None]]]:
     return [asciutto, temporale, *casuali]
 
 
+@pytest.fixture(autouse=True)
+def _settings_puliti() -> Iterator[None]:
+    """`Settings` legge anche `.env`: la cache non deve passare da un test all'altro."""
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 @pytest.mark.parametrize("scenario", _scenari())
 def test_con_dati_completi_parser_bundle_e_punteggio_sono_identici(
     scenario: list[list[float | None]],
@@ -262,8 +270,8 @@ class _Client:
 
 
 def test_provenienza_api_pubblica(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("OPENMETEO__FORECAST_URL", raising=False)
-    monkeypatch.delenv("OPENMETEO__MODELS", raising=False)
+    monkeypatch.setenv("OPENMETEO__FORECAST_URL", "")
+    monkeypatch.setenv("OPENMETEO__MODELS", "")
     get_settings.cache_clear()
     fonte = OpenMeteoWeatherSource(_Client())
     assert fonte.provenance(endpoint="forecast").as_dict() == {
@@ -307,8 +315,8 @@ async def test_le_letture_passano_al_client() -> None:
 async def test_meteo_fetch_scrive_la_provenienza_nelle_note(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("OPENMETEO__FORECAST_URL", raising=False)
-    monkeypatch.delenv("OPENMETEO__MODELS", raising=False)
+    monkeypatch.setenv("OPENMETEO__FORECAST_URL", "")
+    monkeypatch.setenv("OPENMETEO__MODELS", "")
     get_settings.cache_clear()
     client = _Client()
     ex = MeteoFetchExecutor(source=OpenMeteoWeatherSource(client), window_hours=6)
