@@ -30,5 +30,5 @@ def test_l_aggiornatore_tocca_solo_il_laboratorio() -> None:
     agg = compose["services"]["lab-aggiorna"]
     assert agg["profiles"] == ["lab-segue-main"]
     script = (radice / "infra/docker/lab-aggiorna.sh").read_text()
-    assert "up -d --no-deps lab" in script
+    assert "up -d --no-deps lab lab-api" in script
     assert "stato = 'in_corso'" in script

@@ -526,6 +526,46 @@ services:
     healthcheck:
       disable: true
 
+  lab-api:
+    logging: *log
+    # Il laboratorio letto da fuori (#866): REST /api/lab/* e il server MCP
+    # `limen-lab` su /mcp, in sola lettura (esperimenti, corse, benchmark,
+    # calibrazioni in vigore, registro delle applicazioni). Stesso tag del
+    # laboratorio: segue main con lui. La pagina #/laboratorio passa dall'API,
+    # che monta lo stesso router; questo è per strumenti e agenti.
+    image: ${LIMEN_IMAGE_PREFIX:-limen/}api:${LIMEN_LAB_IMAGE_TAG:-${LIMEN_IMAGE_TAG:-0.1}}
+    container_name: limen-lab-api
+    restart: unless-stopped
+    command: ["limen", "lab", "serve", "--porta", "8770"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *api-env
+      SCHEDULER__ENABLED: "false"
+      # Legge e basta: nessuna credenziale di modelli, posta o sensori (#873).
+      ANTHROPIC_API_KEY: ""
+      OPENAI_API_KEY: ""
+      LLM__FEDELTA_ANTHROPIC_API_KEY: ""
+      LLM__LLAMACPP_API_KEY: ""
+      LLM__OLLAMA_API_KEY: ""
+      INSTALLAZIONE__TOKEN: ""
+      NOTIFICATIONS__EMAIL__PASSWORD: ""
+      IOT__CITTADINI__DB_PASSWORD: ""
+      DB__TILES_PASSWORD: ""
+      MCP_ADMIN_TOKEN: ""
+    ports:
+      - "${LIMEN_LAB_API_BIND:-127.0.0.1}:8770:8770"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8770/health', timeout=3).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: ${LIMEN_LAB_API_MEMORIA:-384m}
+
   lab-aggiorna:
     logging: *log
     # Porta il laboratorio all'ultimo main fra una corsa e l'altra (#866), senza

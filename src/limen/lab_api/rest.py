@@ -1,0 +1,77 @@
+"""Il laboratorio in sola lettura via REST (#834, #866).
+
+Le azioni (mettere in coda, annullare, decidere) sono comandi, ``limen lab``:
+la mappa è pubblica e senza utenti, e qui non si scrive niente. Lo montano sia
+l'API (per la pagina ``#/laboratorio``) sia il container ``lab-api``.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Query, Response
+
+from limen.lab_api import letture
+
+router = APIRouter(tags=["lab"])
+
+
+@router.get("/api/lab/esperimenti")
+async def esperimenti(
+    response: Response,
+    limite: int = Query(200, ge=1, le=500),
+    scarto: int = Query(0, ge=0),
+) -> dict[str, Any]:
+    """Gli esperimenti, senza il testo dei report: in corso, in coda, finiti."""
+    # La pagina li richiede ogni trenta secondi mentre una corsa avanza.
+    response.headers["Cache-Control"] = "no-store"
+    return {"esperimenti": await letture.esperimenti(limite, scarto)}
+
+
+@router.get("/api/lab/esperimenti/{esperimento_id}")
+async def esperimento(esperimento_id: int, response: Response) -> dict[str, Any]:
+    """Un esperimento con il suo report."""
+    response.headers["Cache-Control"] = "no-store"
+    e = await letture.esperimento(esperimento_id)
+    if e is None:
+        raise HTTPException(status_code=404, detail="esperimento non trovato")
+    return e
+
+
+@router.get("/api/lab/esperimenti/{esperimento_id}/tentativi")
+async def tentativi(esperimento_id: int, response: Response) -> dict[str, Any]:
+    """Le corse di un esperimento, dalla più recente: errori, risorse, commit (#871)."""
+    response.headers["Cache-Control"] = "no-store"
+    righe = await letture.tentativi(esperimento_id)
+    if righe is None:
+        raise HTTPException(status_code=404, detail="esperimento non trovato")
+    return {"tentativi": righe}
+
+
+@router.get("/api/lab/programma")
+async def programma() -> dict[str, Any]:
+    """Le issue di misura del laboratorio: le loro corse, o perché oggi non ne hanno.
+
+    Le corse si legano agli esperimenti per nome; lo stato di ciascuna è nella
+    lista degli esperimenti.
+    """
+    return letture.programma()
+
+
+@router.get("/api/lab/benchmark")
+async def benchmark(response: Response, limite: int = Query(50, ge=1, le=200)) -> dict[str, Any]:
+    """I benchmark champion-challenger (#826), dal più recente, con le metriche."""
+    response.headers["Cache-Control"] = "no-store"
+    return {"benchmark": await letture.benchmark(limite)}
+
+
+@router.get("/api/lab/calibrazioni")
+async def calibrazioni() -> dict[str, Any]:
+    """I numeri regolabili in vigore per pericolo, con l'impronta del loro YAML."""
+    return letture.calibrazioni()
+
+
+@router.get("/api/lab/applicazioni")
+async def applicazioni() -> dict[str, Any]:
+    """Il registro dei parametri applicati dal laboratorio (#880)."""
+    return letture.applicazioni()
