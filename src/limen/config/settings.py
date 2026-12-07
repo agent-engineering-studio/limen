@@ -1176,13 +1176,10 @@ class OpenMeteoSettings(BaseSettings):
     fondo e toglie il tetto di 10.000 chiamate al giorno che ha spento
     alluvione e incendio su tutta l'Italia.
 
-    **Portata e onde restano fuori di proposito.** GloFAS non e' pubblicato
-    sul bucket AWS di Open-Meteo -- "climate, flood, satellite and ensemble
-    models are not published due to their immense size" -- quindi il ramo
-    fluviale non si puo' auto-ospitare comunque; e il moto ondoso e' un solo
-    scalare per AOI, venti chiamate l'ora, che non e' mai stato il problema.
-    Dare loro una manopola sarebbe la messa in conto del futuro che questo
-    progetto vieta.
+    Portata (GloFAS) e onde hanno i loro due URL (#858): l'istanza propria
+    le serve dal bucket AWS Open Data, verificato in produzione il 7/12/2026,
+    e l'API pubblica ne pagava la quota (un 429 GloFAS il 1/12). Anche qui
+    vuote vuol dire API pubblica.
     """
 
     model_config = SettingsConfigDict(extra="ignore")
@@ -1194,6 +1191,13 @@ class OpenMeteoSettings(BaseSettings):
     #: Sostituisce `https://archive-api.open-meteo.com/v1/archive`. Serve al
     #: backfill della catena FWI e ai backtest, non allo sweep.
     archive_url: str | None = None
+    #: Sostituisce `https://flood-api.open-meteo.com/v1/flood` (GloFAS): lo
+    #: scalare fluviale per AOI, la previsione per nodo senza chiave EWDS, i
+    #: riferimenti notturni e l'archivio delle portate di `backtest-flood`.
+    flood_url: str | None = None
+    #: Sostituisce `https://marine-api.open-meteo.com/v1/marine`: l'altezza
+    #: d'onda sul centroide, per il componente H delle frane.
+    marine_url: str | None = None
     #: Il modello da nominare nelle richieste. Un'istanza propria serve solo
     #: i modelli che ha sincronizzato e non sa scegliere da se' come fa
     #: `best_match` sull'API pubblica: senza questo risponde a vuoto.

@@ -3,9 +3,9 @@
 L'API pubblica ha un tetto di 10.000 chiamate al giorno e lo sweep ne chiede
 circa diecimila località a tick: esaurirlo ha spento alluvione e incendio su
 tutta l'Italia. Open-Meteo è open source e si ospita, e questi test fissano
-le tre regole della sostituzione: vuota non cambia niente, valorizzata vale
-per le previsioni, e portata e onde restano dove sono perché GloFAS non è
-auto-ospitabile.
+le regole della sostituzione: vuota non cambia niente, valorizzata vale per
+le previsioni, e portata e onde hanno i loro URL (#858), perché l'istanza le
+serve dal bucket ma è un'altra rotta.
 """
 
 from __future__ import annotations
@@ -35,13 +35,79 @@ def test_senza_configurazione_si_parla_con_l_api_pubblica(
     # del repo, e su una macchina che ospita davvero l'istanza quel file le
     # variabili ce le ha. Un test che passa o fallisce secondo la macchina non
     # sta misurando il codice.
-    for chiave in ("OPENMETEO__FORECAST_URL", "OPENMETEO__ARCHIVE_URL", "OPENMETEO__MODELS"):
+    for chiave in (
+        "OPENMETEO__FORECAST_URL",
+        "OPENMETEO__ARCHIVE_URL",
+        "OPENMETEO__FLOOD_URL",
+        "OPENMETEO__MARINE_URL",
+        "OPENMETEO__MODELS",
+    ):
         monkeypatch.setenv(chiave, "")
     get_settings.cache_clear()
 
     assert meteo_client.forecast_url() == meteo_client.FORECAST_URL
     assert meteo_client.archive_url() == meteo_client.ARCHIVE_URL
     assert meteo_client.weather_model() is None
+    assert meteo_flood.flood_url() == meteo_flood.FLOOD_URL
+    assert meteo_flood.marine_url() == meteo_flood.MARINE_URL
+
+
+def test_l_istanza_propria_sostituisce_portata_e_onde(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#858: l'istanza serve GloFAS e onde dal bucket; l'API pubblica ne pagava la quota."""
+    monkeypatch.setenv("OPENMETEO__FLOOD_URL", "http://openmeteo:8080/v1/flood")
+    monkeypatch.setenv("OPENMETEO__MARINE_URL", "http://openmeteo:8080/v1/marine")
+    get_settings.cache_clear()
+
+    assert meteo_flood.flood_url() == "http://openmeteo:8080/v1/flood"
+    assert meteo_flood.marine_url() == "http://openmeteo:8080/v1/marine"
+
+
+async def test_scalari_del_centroide_vanno_agli_url_configurati(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENMETEO__FLOOD_URL", "http://openmeteo:8080/v1/flood")
+    monkeypatch.setenv("OPENMETEO__MARINE_URL", "http://openmeteo:8080/v1/marine")
+    get_settings.cache_clear()
+    chiesti: list[str] = []
+
+    class _Vuota:
+        async def get_json(self, _key: str) -> object:
+            return None
+
+        async def set_json(self, _key: str, _value: object, *, ttl_seconds: int) -> None:
+            return None
+
+    async def _fetch(_method: str, url: str, **_kw: object) -> httpx.Response:
+        chiesti.append(url)
+        return httpx.Response(200, json={}, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(meteo_client, "fetch_with_retry", _fetch)
+    client = meteo_flood.OpenMeteoFloodClient(cache=_Vuota())
+    await client._fluvial(16.0, 41.0)
+    await client._coastal(16.0, 41.0)
+
+    assert chiesti == ["http://openmeteo:8080/v1/flood", "http://openmeteo:8080/v1/marine"]
+
+
+async def test_con_l_istanza_propria_la_pausa_pubblica_non_ferma_glofas(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """La pausa dopo un 429 è della quota pubblica: l'istanza propria non ne ha."""
+    monkeypatch.setattr(meteo_flood, "_pausa_fino", datetime.now(UTC) + timedelta(hours=3))
+    chiesti: list[str] = []
+
+    async def _fetch(_method: str, url: str, **_kw: object) -> httpx.Response:
+        chiesti.append(url)
+        return httpx.Response(200, json={}, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(meteo_client, "fetch_with_retry", _fetch)
+    client = meteo_flood.OpenMeteoFloodClient()
+    assert await client._get(meteo_flood.FLOOD_URL, {}, "openmeteo.flood.fluvial") is None
+    await client._get("http://openmeteo:8080/v1/flood", {}, "openmeteo.flood.fluvial")
+
+    assert chiesti == ["http://openmeteo:8080/v1/flood"]
 
 
 def test_l_istanza_propria_sostituisce_previsione_e_archivio(
@@ -65,10 +131,12 @@ def test_la_griglia_pluviale_segue_la_previsione(monkeypatch: pytest.MonkeyPatch
     from limen.integrations.openmeteo.client import forecast_url
 
     assert forecast_url() == "http://openmeteo:8080/v1/forecast"
-    # GloFAS non è pubblicato sul bucket AWS di Open-Meteo, quindi il ramo
-    # fluviale non si può auto-ospitare e non deve seguire la previsione.
-    assert meteo_flood.FLOOD_URL.startswith("https://flood-api.open-meteo.com")
-    assert meteo_flood.MARINE_URL.startswith("https://marine-api.open-meteo.com")
+    # Portata e onde hanno i loro URL: la previsione non li trascina con sé.
+    monkeypatch.setenv("OPENMETEO__FLOOD_URL", "")
+    monkeypatch.setenv("OPENMETEO__MARINE_URL", "")
+    get_settings.cache_clear()
+    assert meteo_flood.flood_url().startswith("https://flood-api.open-meteo.com")
+    assert meteo_flood.marine_url().startswith("https://marine-api.open-meteo.com")
 
 
 def test_il_modello_si_nomina_solo_sulle_previsioni(monkeypatch: pytest.MonkeyPatch) -> None:

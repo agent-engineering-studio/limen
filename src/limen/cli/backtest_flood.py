@@ -40,8 +40,9 @@ Env:
 * ``LIMEN_BACKTEST_FLOOD_SOGLIE`` — ``locali`` (default: quelle del nodo,
   se `flood.yaml` le chiede e il nodo ha una climatologia) | ``nazionali``.
 * ``LIMEN_BACKTEST_FLOOD_PORTATE`` — da dove vengono le portate storiche che
-  mancano su disco: ``open-meteo`` (default; l'API pubblica, la **stessa quota**
-  dello sweep e del riempimento notturno dei riferimenti) | ``ewds`` (l'EWDS di
+  mancano su disco: ``open-meteo`` (default; ``OPENMETEO__FLOOD_URL`` se c'è,
+  altrimenti l'API pubblica, la **stessa quota** dello sweep e del riempimento
+  notturno dei riferimenti) | ``ewds`` (l'EWDS di
   Copernicus, una griglia sull'Italia al mese, nessuna quota Open-Meteo; serve
   ``COPERNICUS__EWDS_KEY`` e il gruppo ``copernicus``; i mesi in
   ``LIMEN_EWDS_DIR``, default ``$DATA_ROOT/archivio/ewds``).
@@ -490,10 +491,10 @@ async def _fetch_discharges(
                 base, nodes[index], archivio_portate.SerieNodo(dal=lo, al=hi, portate=per_nodo[k])
             )
     elif mancanti:
-        from limen.integrations.openmeteo.flood import FLOOD_URL, OpenMeteoFloodClient
+        from limen.integrations.openmeteo.flood import OpenMeteoFloodClient, flood_url
 
         flow = await OpenMeteoFloodClient().fetch_grid(
-            FLOOD_URL,
+            flood_url(),
             [nodes[i] for i in mancanti],
             {
                 "daily": "river_discharge",

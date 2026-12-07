@@ -65,8 +65,9 @@ comune (mare, estero o coordinate sbagliate): 108 frane, 24 poligoni EMS e
   degli eventi viene dalla Sardegna, il resto da Basilicata ed
   Emilia-Romagna, perché sono le sole regioni con un catasto caricato.
   **Limiti:**
-  - i perimetri EFFIS, che coprono tutta Italia, non sono salvati nel
-    database (il backtest li scarica ogni volta), quindi qui non entrano;
+  - i perimetri EFFIS, che coprono tutta Italia, qui non entravano. Questa
+    frase diceva che non sono salvati nel database: è sbagliata, stanno in
+    `fire_perimeters`. Entrano dal 7/12 (sotto);
   - d'estate in Sardegna c'è un incendio quasi ogni giorno, e la regola delle
     48 h fa di molte settimane un solo episodio. Il conto è prudente: tende a
     sottostimare gli episodi.
@@ -97,13 +98,13 @@ Due cautele:
 | Pericolo | Proposta | Perché |
 |---|---|---|
 | Frane | **GO** come verità del benchmark (#826) | provenienza verificabile, periodi congelati, doppioni tolti, 1.788 episodi in prova |
-| Incendi | **GO con riserva** | 291 episodi, ma tre regioni sole: un risultato vale per quelle tre |
+| Incendi | ~~GO con riserva~~ → **GO**, con la riserva sugli anni 2021-2023 (aggiornamento del 7/12) | 842 episodi in prova in tutte le 20 regioni; sui soli 2024-2025, fuori dalla taratura, 289 |
 | Alluvioni | **NO-GO** | 11 episodi in prova: nessun confronto a ±5 punti è possibile |
 
 ## Cosa manca, in ordine
 
-1. Salvare i perimetri EFFIS come fonte del catalogo, per avere gli incendi
-   su tutta Italia.
+1. ~~Salvare i perimetri EFFIS come fonte del catalogo, per avere gli incendi
+   su tutta Italia.~~ Fatto il 7/12 (sotto).
 2. Per le alluvioni, fonti oltre EMS: inventari regionali degli allagamenti
    e cronaca storica. Ognuna va prima trovata e se ne verifica la licenza;
    qui non se ne cita nessuna che non sia stata controllata.
@@ -113,3 +114,81 @@ Due cautele:
 5. Mettere `catalogo-verita` nel programma del laboratorio (#834), così che
    giri da solo e il benchmark (#826) citi l'impronta del catalogo su cui ha
    misurato.
+
+## Aggiornamento del 7 dicembre 2026: i perimetri EFFIS
+
+I perimetri EFFIS erano già nel database (`fire_perimeters`, 4.104 perimetri
+dello strato `nrt.ba.poly` dal novembre 2020, 569 di `ms:modis.ba.poly` dal
+settembre 2026). Ora il catalogo li legge come fonte `effis`. Le regole sono:
+
+- **solo lo strato `nrt.ba.poly`**: `ms:modis.ba.poly` mappa gli stessi
+  incendi con un sensore più grossolano, e li conterebbe due volte con una
+  data spostata;
+- **la data è quella d'inizio dell'incendio** (`fire_date`), a mezzogiorno
+  UTC, con precisione T3, come i catasti;
+- **il comune è quello del punto interno del perimetro**, come per i catasti.
+  Un incendio grande a cavallo di due comuni conta in uno solo.
+
+Report, provenienza e manifest:
+[`catalogo_verita_2026-12-07.md`](catalogo_verita_2026-12-07.md),
+[`catalogo_verita_ffcafc325055.manifest.json`](catalogo_verita_ffcafc325055.manifest.json).
+Due esecuzioni danno la stessa impronta, `ffcafc325055…`.
+
+### Gli incendi, prima e dopo
+
+| | 5/12 (senza EFFIS) | 7/12 (con EFFIS) |
+|---|---|---|
+| eventi | 27.662 | 31.370 |
+| doppioni tolti | 8.008 | 8.382 |
+| eventi confermati da più fonti | — | 133 (EFFIS e un'altra fonte) |
+| regioni con eventi in prova | 4 | **20** |
+| episodi in prova | 291 | **842** |
+| precisione su un 90 % colto, in prova | ±3,5 punti | ±2,0 punti |
+
+Gli episodi in prova per regione, prima → dopo:
+
+| Regione | Episodi in prova |
+|---|---|
+| Sardegna | 66 → 66 |
+| Sicilia | 0 → 128 |
+| Basilicata | 110 → 113 |
+| Emilia-Romagna | 104 → 109 |
+| Calabria | 0 → 93 |
+| Puglia | 3 → 88 |
+| Lazio | 0 → 53 |
+| Campania | 0 → 41 |
+| Molise | 0 → 28 |
+| Lombardia | 0 → 25 |
+| le altre dieci regioni | da 2 a 20 ciascuna |
+
+### La riserva: EFFIS 2021-2023 è servito a tarare il motore
+
+La tabella `fuel` di `wildfire.yaml` (wildfire-v1.1.0, #295) è stimata sui
+perimetri EFFIS del 2021-2023, che stanno dentro il periodo di prova degli
+incendi (2021-2025). Su quegli anni un confronto con EFFIS **non è fuori
+campione** per il V1. Il catalogo lo dichiara in un campo nuovo della fonte,
+`usata_per_tarare`, che il report mostra nella tabella delle fonti.
+
+| Anni in prova | Episodi | Eventi con EFFIS fra le fonti | Fuori campione per il V1 |
+|---|---|---|---|
+| 2021-2023 | 553 | 1.724 | no, per gli eventi visti da EFFIS |
+| 2024-2025 | 289 | 893 | sì |
+
+I periodi **non si spostano** (sono congelati dal 5/12). Il benchmark degli
+incendi (#826) deve riportare a parte il sottoinsieme 2024-2025, che da solo
+quasi raggiunge l'obiettivo dei 300 episodi.
+
+### Che cosa cambia nella proposta
+
+- **Incendi: GO.** La copertura non è più di tre regioni. La riserva diventa
+  quella sugli anni della taratura, che si gestisce riportando a parte il
+  2024-2025.
+- **Restano due limiti:**
+  - EFFIS vede gli incendi da circa 30 ha in su, mentre i catasti vedono
+    anche quelli piccoli. Dove c'è solo EFFIS, il catalogo sottostima gli
+    incendi piccoli: un tasso di falsi allarmi misurato lì va letto come un
+    tetto, non come un valore;
+  - la regola delle 48 h per gli episodi resta prudente d'estate (vedi
+    sopra).
+- **Frane e alluvioni:** nessun cambio. Questa esecuzione dà 13.863 eventi di
+  frana, due in più del 5/12, venuti dalla cronaca.

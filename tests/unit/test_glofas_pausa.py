@@ -18,6 +18,7 @@ import pytest
 
 from limen.integrations.openmeteo import client as om_client
 from limen.integrations.openmeteo import flood as fl
+from limen.integrations.openmeteo.client import FORECAST_URL
 
 
 @pytest.fixture(autouse=True)
@@ -92,9 +93,9 @@ async def test_la_pausa_non_tocca_la_pioggia(monkeypatch: pytest.MonkeyPatch) ->
         return httpx.Response(200, json={"hourly": {"precipitation": [1.0]}})
 
     monkeypatch.setattr(om_client, "fetch_with_retry", _fetch)
-    await fl.OpenMeteoFloodClient()._get(fl.FORECAST_URL, {}, "openmeteo.flood.pluvial")
+    await fl.OpenMeteoFloodClient()._get(FORECAST_URL, {}, "openmeteo.flood.pluvial")
 
-    assert chiamate == [fl.FORECAST_URL]
+    assert chiamate == [FORECAST_URL]
 
 
 @pytest.mark.asyncio

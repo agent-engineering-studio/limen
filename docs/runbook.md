@@ -233,9 +233,9 @@ Zero esatto ovunque, con `computed_at` recente, non è un territorio calmo:
    la catena si sta spegnendo dal nord — è il fronte del quota che si
    ritira, non una perdita di stato.
 4. La cura è l'istanza propria: `make meteo-up`, `make meteo-check`, e
-   `OPENMETEO__FORECAST_URL` / `__ARCHIVE_URL` nel `.env` (#142). Portata
-   e onde il codice le chiede ancora all'API pubblica (#858), anche se
-   l'istanza propria le serve dal bucket.
+   `OPENMETEO__FORECAST_URL` / `__ARCHIVE_URL` nel `.env` (#142). Anche
+   portata e onde: `OPENMETEO__FLOOD_URL` / `__MARINE_URL` (#858), che
+   l'istanza serve dal bucket AWS. Vuote, tornano all'API pubblica.
 
 ### "L'istanza meteo risponde 200, ma il dato non c'è" — il canary
 
@@ -277,8 +277,9 @@ Che cosa fare quando fallisce:
   deciso, non lanciato a mano); `cerra` sul bucket non c'è (#856).
 - `rain-models` incompleta: il modello sparisce dalla scheda della cella
   (#859 / #861).
-- `glofas`/`marine`: oggi solo informativi, il codice le chiede all'API
-  pubblica finché non c'è la #858.
+- `glofas`/`marine` vuote: l'istanza non legge il bucket. Con
+  `OPENMETEO__FLOOD_URL` / `__MARINE_URL` vuote il codice usa l'API pubblica
+  e queste sonde la interrogano (#858).
 
 L'immagine dell'istanza è scritta una volta sola, in
 `infra/docker/docker-compose.meteo.yml` (`x-openmeteo-image`); lo script di

@@ -1,9 +1,10 @@
 """Le portate GloFAS storiche per nodo, salvate su disco una volta (#478).
 
 `backtest-flood` chiede due anni di portata giornaliera per ogni nodo (il
-riferimento fluviale è un percentile pluriennale, #108) all'API pubblica di
-Open-Meteo, l'unica che serve GloFAS: non si può ospitare. È la stessa quota
-dello sweep, e un 429 la sospende fino a mezzanotte: l'8 novembre 2026 il
+riferimento fluviale è un percentile pluriennale, #108) a Open-Meteo: l'API
+pubblica, o l'istanza propria con ``OPENMETEO__FLOOD_URL`` (#858), che serve
+la stessa GloFAS dal bucket e quindi scrive nella stessa cartella. Sull'API
+pubblica è la stessa quota dello sweep, e un 429 la sospende fino a mezzanotte: l'8 novembre 2026 il
 backtest della #420 è uscito con il ramo fluviale vuoto in tutte e tre le
 varianti, cioè una misura della sola pioggia.
 
@@ -25,7 +26,7 @@ from pathlib import Path
 
 from limen.config.percorsi import radice_dati
 
-#: Le fonti delle portate storiche: l'API pubblica di Open-Meteo, a quota, o
+#: Le fonti delle portate storiche: Open-Meteo (pubblica, a quota, o propria), o
 #: l'EWDS di Copernicus (`cems-glofas-historical`), a coda e senza quota.
 FONTI = ("open-meteo", "ewds")
 

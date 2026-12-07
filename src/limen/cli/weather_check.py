@@ -35,7 +35,7 @@ from limen.integrations.openmeteo.client import (
     forecast_url,
     weather_model,
 )
-from limen.integrations.openmeteo.flood import FLOOD_URL, MARINE_URL
+from limen.integrations.openmeteo.flood import flood_url, marine_url
 from limen.integrations.openmeteo.previous_runs import MODELLI as MODELLI_PIOGGIA
 
 #: Una sonda fallisce in fretta: un 429 o un 5xx isolato si riprova una volta.
@@ -244,8 +244,8 @@ def resolve_urls(base_url: str | None) -> dict[str, str]:
     return {
         "forecast": forecast_url(),
         "archive": archive_url(),
-        "flood": FLOOD_URL,
-        "marine": MARINE_URL,
+        "flood": flood_url(),
+        "marine": marine_url(),
     }
 
 

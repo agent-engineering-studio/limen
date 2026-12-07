@@ -60,13 +60,13 @@ def register_flood_mocks(mock: respx.Router) -> None:
     0.4 m waves) so the flood bonus stays near zero and the assertions
     remain about the landslide path.
     """
-    from limen.integrations.openmeteo.flood import FLOOD_URL, MARINE_URL
+    from limen.integrations.openmeteo.flood import flood_url, marine_url
 
     discharge: list[float] = [10.0] * 31 + [12.0] * 7
     flood_payload: dict[str, Any] = {"daily": {"river_discharge": discharge}}
     marine_payload: dict[str, Any] = {"hourly": {"wave_height": [0.4] * 24}}
-    mock.get(FLOOD_URL).mock(return_value=httpx.Response(200, json=flood_payload))
-    mock.get(MARINE_URL).mock(return_value=httpx.Response(200, json=marine_payload))
+    mock.get(flood_url()).mock(return_value=httpx.Response(200, json=flood_payload))
+    mock.get(marine_url()).mock(return_value=httpx.Response(200, json=marine_payload))
 
 
 def _default_postgis_image() -> str:

@@ -174,13 +174,14 @@ def corpo_report(
     righe += [
         "## Fonti",
         "",
-        "| fonte | pericolo | raccolta | licenza | indipendente da Limen |",
-        "|---|---|---|---|---|",
+        "| fonte | pericolo | raccolta | licenza | indipendente da Limen | usata per tarare |",
+        "|---|---|---|---|---|---|",
     ]
     for nome, f in cfg.fonti.items():
         righe.append(
             f"| {nome} | {f.pericolo.value if f.pericolo else 'alluvione, incendio'} | "
-            f"{f.raccolta} | {f.licenza} | {'sì' if f.indipendente_da_limen else 'no'} |"
+            f"{f.raccolta} | {f.licenza} | {'sì' if f.indipendente_da_limen else 'no'} | "
+            f"{f.usata_per_tarare or '—'} |"
         )
     righe += ["", "## Fuori dai comuni", ""]
     if fuori:

@@ -34,16 +34,22 @@ from limen.integrations.openmeteo.client import forecast_url, timed_get, weather
 
 log = get_logger(__name__)
 
-#: Lo stesso endpoint di previsione del client meteo, e quindi la stessa
-#: istanza propria quando ce n'e' una (#142): da qui passa la griglia
-#: pluviale, che e' il piu' grosso dei consumi rimasti.
-FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
-#: Portata e onde restano sull'API pubblica. GloFAS non e' sul bucket AWS di
-#: Open-Meteo e non si puo' auto-ospitare; le onde sono venti chiamate l'ora.
-#: Con una chiave EWDS la previsione per nodo arriva da `glofas_previsione`, e
-#: di qui passano solo il ripiego e lo scalare per AOI delle frane.
+#: Gli endpoint pubblici di portata e onde. Restano i default, come quelli
+#: del client meteo: `OPENMETEO__FLOOD_URL` / `__MARINE_URL` li sostituiscono
+#: con l'istanza propria, che li serve dal bucket AWS (#858). Con una chiave
+#: EWDS la previsione per nodo arriva da `glofas_previsione`, e di qui passano
+#: solo il ripiego e lo scalare per AOI delle frane.
 FLOOD_URL = "https://flood-api.open-meteo.com/v1/flood"
 MARINE_URL = "https://marine-api.open-meteo.com/v1/marine"
+
+
+def flood_url() -> str:
+    return get_settings().openmeteo.flood_url or FLOOD_URL
+
+
+def marine_url() -> str:
+    return get_settings().openmeteo.marine_url or MARINE_URL
+
 
 # Wave height (m) mapped to the maximal coastal signal (1.0).
 _WAVE_REF_M = 4.0
@@ -128,8 +134,8 @@ _GRID_DEGRADATION_EXC: tuple[type[BaseException], ...] = (*_DEGRADATION_EXC, Val
 
 #: La pausa di GloFAS dopo un 429, condivisa fra processi attraverso la cache.
 #:
-#: GloFAS è l'unica sorgente che non si può ospitare in proprio, e il suo 429
-#: dice «Daily API request limit exceeded. Please try again tomorrow»: un
+#: Vale per l'API pubblica soltanto (l'istanza propria non ha tetto), e il
+#: suo 429 dice «Daily API request limit exceeded. Please try again tomorrow»: un
 #: limite **giornaliero**. La politica di retry condivisa lo tratta come un
 #: 429 qualunque — quattro tentativi, attesa fino a 60 s — e lo fa per ogni
 #: blocco di cento nodi. Misurato il 30 settembre: la previsione d'alluvione
@@ -137,7 +143,8 @@ _GRID_DEGRADATION_EXC: tuple[type[BaseException], ...] = (*_DEGRADATION_EXC, Val
 #: scrivere una riga. Dopo il primo 429 si smette fino alla mezzanotte UTC,
 #: quando il limite riparte; nel frattempo il ramo fluviale è «non so»
 #: (`None`), e l'alluvione si misura sul ramo pluviale, che viene dalla
-#: nostra istanza.
+#: nostra istanza. Con `OPENMETEO__FLOOD_URL` verso l'istanza propria la
+#: pausa non scatta né ferma nulla: tocca solo l'URL pubblico.
 _PAUSA_KEY = "openmeteo:glofas:pausa"
 _pausa_fino: datetime | None = None
 #: Quando si è guardata la cache l'ultima volta. Senza pausa attiva la si
@@ -250,12 +257,24 @@ DEFAULT_REFERENCE_WINDOW_DAYS = 730
 #: di metà del tetto, tolte al riempimento dei riferimenti.
 _FLUVIAL_TTL_SECONDS = 24 * 3600
 
+#: Per quanto valgono i due scalari sul centroide dell'AOI (componente H delle
+#: frane). Erano chiesti a ogni tick orario, per ogni AOI e per frana e
+#: alluvione, senza cache: ~1.920 chiamate al giorno all'API pubblica per un
+#: dato giornaliero (#858). La chiave porta il giorno UTC, quindi la finestra
+#: della richiesta (31 giorni passati e 7 futuri, o 3 di onde) resta quella
+#: che si sarebbe chiesta senza cache; la scadenza dice solo quanto si aspetta
+#: una corsa nuova dentro lo stesso giorno. La portata: una corsa GloFAS al
+#: giorno. Le onde: i modelli marini girano più volte al giorno, sei ore ne
+#: seguono il ricambio.
+_FLUVIAL_CENTROID_TTL_SECONDS = 24 * 3600
+_COASTAL_TTL_SECONDS = 6 * 3600
+
 
 def _with_model(params: dict[str, Any]) -> dict[str, Any]:
     """Nomina il modello, se ce n'e' uno da nominare.
 
-    Solo sulle chiamate di previsione: portata e onde hanno modelli loro e
-    restano sull'API pubblica in ogni caso.
+    Solo sulle chiamate di previsione: portata e onde hanno modelli loro,
+    sull'API pubblica come sull'istanza propria.
     """
     chosen = weather_model()
     return params if chosen is None else {**params, "models": chosen}
@@ -275,6 +294,30 @@ def _floats(values: Any) -> list[float]:
 def _fluvial_key(nodes: list[tuple[float, float]]) -> str:
     fingerprint = ";".join(f"{lon:.4f},{lat:.4f}" for lon, lat in nodes)
     return f"flood:fluvial_forecast:{sha256(fingerprint.encode()).hexdigest()[:32]}"
+
+
+def _centroid_key(signal: str, lon: float, lat: float) -> str:
+    giorno = datetime.now(UTC).date().isoformat()
+    return f"flood:centroid:{signal}:{giorno}:{lon:.4f},{lat:.4f}"
+
+
+def _rapporto_fluviale(payload: dict[str, Any]) -> float | None:
+    """Picco previsto a 7 giorni sulla media dei ~31 giorni passati."""
+    vals = _floats((payload.get("daily") or {}).get("river_discharge"))
+    if len(vals) < 8:
+        return None
+    past, future = vals[:-7], vals[-7:]
+    baseline = sum(past) / len(past) if past else 0.0
+    if baseline <= 0.0 or not future:
+        return None
+    return max(future) / baseline
+
+
+def _onde_norm(payload: dict[str, Any]) -> float | None:
+    nums = _floats((payload.get("hourly") or {}).get("wave_height"))
+    if not nums:
+        return None
+    return min(1.0, max(nums) / _WAVE_REF_M)
 
 
 def _espandi(n: int, indici: list[int], valori: list[float | None]) -> list[float | None]:
@@ -303,6 +346,41 @@ class OpenMeteoFloodClient:
 
     async def _client(self) -> httpx.AsyncClient:
         return self._http if self._http is not None else await SharedHttpClient.get()
+
+    def _store(self) -> _Cache:
+        if self._cache is not None:
+            return self._cache
+        from limen.data.caching.postgres_cache import PostgresCache
+
+        return PostgresCache()
+
+    async def _dalla_cache(self, key: str, label: str) -> tuple[bool, float | None]:
+        """``(trovato, valore)``: il valore può essere ``None`` anche se trovato.
+
+        Uno scalare in cache è avvolto in ``{"value": ...}`` perché «il centroide
+        non è su un fiume» o «non è sul mare» è una risposta, e va ricordata;
+        un degrado invece non arriva mai qui (vedi :meth:`_in_cache`).
+        Cache irraggiungibile ⇒ si richiede: più lento, mai sbagliato.
+        """
+        try:
+            cached = await self._store().get_json(key)
+        except Exception as exc:
+            log.warning(
+                "integration.degraded", label=label, error=str(exc), error_type=type(exc).__name__
+            )
+            return False, None
+        if isinstance(cached, dict) and "value" in cached:
+            v = cached["value"]
+            return True, float(v) if v is not None else None
+        return False, None
+
+    async def _in_cache(self, key: str, value: float | None, *, ttl: int, label: str) -> None:
+        try:
+            await self._store().set_json(key, {"value": value}, ttl_seconds=ttl)
+        except Exception as exc:
+            log.warning(
+                "integration.degraded", label=label, error=str(exc), error_type=type(exc).__name__
+            )
 
     async def _get(self, url: str, params: dict[str, Any], label: str) -> dict[str, Any] | None:
         if url == FLOOD_URL and await _in_pausa():
@@ -466,9 +544,17 @@ class OpenMeteoFloodClient:
         return sum(nums) if nums else None
 
     async def _fluvial(self, lon: float, lat: float) -> float | None:
-        """GloFAS: peak forecast discharge (next 7 d) / recent normal (past ~30 d)."""
+        """GloFAS: peak forecast discharge (next 7 d) / recent normal (past ~30 d).
+
+        In cache per il giorno: una risposta vuota dell'API (``None`` da
+        :meth:`_get`) non ci finisce mai, un centroide lontano dai fiumi sì.
+        """
+        key = _centroid_key("fluvial", lon, lat)
+        trovato, valore = await self._dalla_cache(key, "openmeteo.flood.fluvial_cache")
+        if trovato:
+            return valore
         payload = await self._get(
-            FLOOD_URL,
+            flood_url(),
             {
                 "latitude": lat,
                 "longitude": lon,
@@ -481,14 +567,11 @@ class OpenMeteoFloodClient:
         )
         if payload is None:
             return None
-        vals = _floats((payload.get("daily") or {}).get("river_discharge"))
-        if len(vals) < 8:
-            return None
-        past, future = vals[:-7], vals[-7:]
-        baseline = sum(past) / len(past) if past else 0.0
-        if baseline <= 0.0 or not future:
-            return None
-        return max(future) / baseline
+        valore = _rapporto_fluviale(payload)
+        await self._in_cache(
+            key, valore, ttl=_FLUVIAL_CENTROID_TTL_SECONDS, label="openmeteo.flood.fluvial_cache"
+        )
+        return valore
 
     async def _pluvial_by_node(
         self,
@@ -597,7 +680,7 @@ class OpenMeteoFloodClient:
         """
         end = (today or datetime.now(UTC).date()) - timedelta(days=1)
         results = await self.fetch_grid(
-            FLOOD_URL,
+            flood_url(),
             nodes,
             {
                 "daily": "river_discharge",
@@ -647,11 +730,7 @@ class OpenMeteoFloodClient:
                 rapporti.append(picchi[n] / ref if n in picchi and ref else None)
             return _espandi(len(nodes), noti, rapporti)
         key = _fluvial_key(sotto)
-        cache = self._cache
-        if cache is None:
-            from limen.data.caching.postgres_cache import PostgresCache
-
-            cache = PostgresCache()
+        cache = self._store()
         try:
             cached = await cache.get_json(key)
         except Exception as exc:
@@ -737,7 +816,7 @@ class OpenMeteoFloodClient:
         corso d'acqua" non è "il fiume è in secca".
         """
         results = await self.fetch_grid(
-            FLOOD_URL,
+            flood_url(),
             nodes,
             {
                 "daily": "river_discharge",
@@ -758,9 +837,16 @@ class OpenMeteoFloodClient:
         return out
 
     async def _coastal(self, lon: float, lat: float) -> float | None:
-        """Marine wave height normalised; None for inland points (no marine data)."""
+        """Marine wave height normalised; None for inland points (no marine data).
+
+        In cache come :meth:`_fluvial`: l'entroterra è una risposta, un degrado no.
+        """
+        key = _centroid_key("coastal", lon, lat)
+        trovato, valore = await self._dalla_cache(key, "openmeteo.flood.coastal_cache")
+        if trovato:
+            return valore
         payload = await self._get(
-            MARINE_URL,
+            marine_url(),
             {
                 "latitude": lat,
                 "longitude": lon,
@@ -772,7 +858,8 @@ class OpenMeteoFloodClient:
         )
         if payload is None:
             return None
-        nums = _floats((payload.get("hourly") or {}).get("wave_height"))
-        if not nums:
-            return None
-        return min(1.0, max(nums) / _WAVE_REF_M)
+        valore = _onde_norm(payload)
+        await self._in_cache(
+            key, valore, ttl=_COASTAL_TTL_SECONDS, label="openmeteo.flood.coastal_cache"
+        )
+        return valore
