@@ -34,17 +34,14 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from limen.cli import provenienza
+from limen.core.event_atlas import diagnose_rows
 from limen.core.failure_intelligence import (
     CAUSE_LABELS_IT,
-    CLASS_ORDER,
     Cause,
     Diagnosis,
     DiagnosisParams,
     as_record,
-    diagnose_alert,
-    diagnose_event,
     tally,
-    target_class,
 )
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
@@ -75,10 +72,6 @@ def _parse_dt(env_name: str) -> datetime | None:
 
 def _f(x: float | None, nd: int = 3) -> str:
     return "—" if x is None else f"{x:.{nd}f}"
-
-
-def _neighbour_flag(target: str | None, cls: str) -> bool:
-    return target is not None and CLASS_ORDER.index(cls) >= CLASS_ORDER.index(target)
 
 
 def _counts_table(diagnoses: Sequence[Diagnosis], kind: str) -> list[str]:
@@ -233,43 +226,8 @@ async def run() -> int:
             else []
         )
 
-    diagnoses: list[Diagnosis] = []
-    for e in events:
-        extra: list[str] = []
-        v = vicini.get(e.slug)
-        if v is not None and _neighbour_flag(target_class(e.misura.get("fondo_classe_max")), v.cls):
-            extra.append("neighbour_above")
-        diagnoses.append(
-            diagnose_event(
-                slug=e.slug,
-                hazard=e.hazard,
-                esito=e.esito,
-                misura=e.misura,
-                thresholds=thresholds[e.hazard],
-                params=params,
-                when=e.evento_at,
-                place=e.luogo,
-                precisione_ora=e.precisione_ora,
-                precisione_luogo=e.precisione_luogo,
-                extra_flags=extra,
-            )
-        )
-    for a in alerts:
-        diagnoses.append(
-            diagnose_alert(
-                case=f"{a.istat}:{a.day}",
-                hazard=a.hazard,
-                score=a.score,
-                level=a.level,
-                factors=a.factors,
-                factors_score=a.factors_score,
-                thresholds=thresholds[a.hazard],
-                params=params,
-                when=a.dispatched_at,
-                place=a.comune,
-                cell=a.cell,
-            )
-        )
+    ev_d, al_d = diagnose_rows(events, vicini, alerts, thresholds, params)
+    diagnoses: list[Diagnosis] = [*ev_d, *al_d]
     if not diagnoses:
         log.warning("failure_report.vuoto", dal=dal, al=al)
         return 0

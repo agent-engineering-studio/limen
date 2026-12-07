@@ -734,3 +734,108 @@ class WeatherStatusResponse(BaseModel):
     models: list[WeatherModelItem]
     endpoints: list[WeatherEndpointItem]
     consumers: list[WeatherConsumerItem]
+
+
+class AtlasSource(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["press", "authority", "other"]
+    label: str
+    title: str | None = None
+    url: str | None = None
+    licence: str | None = None
+
+
+class AtlasLead(BaseModel):
+    """L'anticipo sopra il fondo; un intervallo se l'ora dell'evento è incerta."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    hours: int
+    min_hours: int
+    max_hours: int
+    #: La classe più alta fra le corse sopra il fondo.
+    class_: str = Field(alias="class")
+
+
+class AtlasDiagnosis(BaseModel):
+    """La causa deterministica di ``limen.core.failure_intelligence``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["missed", "hit", "not_verifiable", "alert_without_event"]
+    cause: str
+    target: str | None = None
+    gap: float | None = None
+    trigger_name: str | None = None
+    trigger: float | None = None
+    trigger_needed: float | None = None
+    predisposition: float | None = None
+    flags: list[str]
+
+
+class AtlasEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    hazard: HazardType
+    outcome: Literal["ahead", "same_time", "missed", "not_verifiable"]
+    event_at: datetime
+    #: ITALICA: T1 l'ora, T2 la mezza giornata, T3 la giornata.
+    time_precision: str | None = None
+    place: str
+    region: str | None = None
+    municipalities: list[str]
+    lon: float | None = None
+    lat: float | None = None
+    #: ITALICA: P0/P1 il punto, P10 il comune, P100 più comuni.
+    place_precision: str | None = None
+    sources: list[AtlasSource]
+    background: str | None = None
+    forecast_max: str | None = None
+    lead: AtlasLead | None = None
+    diagnosis: AtlasDiagnosis
+
+
+class AtlasAlert(BaseModel):
+    """Un comune-giorno con un'allerta e nessun evento noto: un candidato."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    hazard: HazardType
+    istat: str
+    municipality: str | None = None
+    day: date
+    dispatched_at: datetime
+    level: str
+    score: float
+    lon: float | None = None
+    lat: float | None = None
+    diagnosis: AtlasDiagnosis
+
+
+class AtlasCounts(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    hazard: HazardType
+    events: int
+    ahead: int
+    same_time: int
+    missed: int
+    not_verifiable: int
+    alerts_without_event: int
+
+
+class EventsAtlasResponse(BaseModel):
+    """`GET /api/events-atlas`: pubblico, in sola lettura."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    generated_at: datetime
+    events_from: datetime
+    alerts_from: datetime
+    alerts_to: datetime
+    counts: list[AtlasCounts]
+    events: list[AtlasEvent]
+    alerts_without_event: list[AtlasAlert]

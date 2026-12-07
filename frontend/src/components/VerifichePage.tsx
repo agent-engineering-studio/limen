@@ -22,6 +22,7 @@ const T = testi(
     titolo: "Quello che è successo, e quanto prima Limen l'aveva visto",
     lede: "Frane, alluvioni e incendi riportati dai quotidiani che il sistema aveva previsto nelle ore precedenti.",
     vuoto: "Nessun evento previsto in anticipo, per ora.",
+    atlante: "Il registro intero, con i mancati e le loro cause, è nell'atlante degli eventi →",
     anticipo: "anticipo",
     tutte: "← Tutte le verifiche",
     evento: "Evento",
@@ -50,6 +51,7 @@ const T = testi(
     titolo: "What happened, and how early Limen saw it",
     lede: "Landslides, floods and wildfires reported by Italian newspapers that the system had forecast in the hours before.",
     vuoto: "No event forecast in advance, for now.",
+    atlante: "The whole register, missed events and their causes included, is in the events atlas →",
     anticipo: "lead time",
     tutte: "← All checks",
     evento: "Event",
@@ -138,6 +140,9 @@ function Indice({ verifiche }: { verifiche: readonly Verifica[] }): JSX.Element 
       <div className="exp-eyebrow">{t.occhiello}</div>
       <h2>{t.titolo}</h2>
       <p className="exp-lede">{t.lede}</p>
+      <p className="exp-note">
+        <a href="#/atlante">{t.atlante}</a>
+      </p>
       {verifiche.length === 0 ? (
         <p className="exp-note">{t.vuoto}</p>
       ) : (

@@ -10,6 +10,7 @@ import type {
   SaluteStato,
   SourcesHealthResponse,
   WeatherStatusResponse,
+  EventsAtlasResponse,
   ForecastSchedule,
   ForecastRunsResponse,
   LegendResponse,
@@ -458,6 +459,11 @@ export class ApiClient {
   /** Modelli, corse, endpoint e consumatori del meteo (#861): pubblico. */
   getWeatherStatus(signal?: AbortSignal): Promise<WeatherStatusResponse> {
     return this.request<WeatherStatusResponse>("/api/weather/status", {}, signal);
+  }
+
+  /** L'atlante degli eventi verificati e delle allerte senza evento (#845). */
+  getEventsAtlas(days: number, signal?: AbortSignal): Promise<EventsAtlasResponse> {
+    return this.request<EventsAtlasResponse>(`/api/events-atlas?days=${days}`, {}, signal);
   }
 
   /** Mette in coda dei download per il worker: chiede il token (#403). */
