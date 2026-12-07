@@ -257,6 +257,27 @@ export interface CellBreakdownResponse {
   piena?: Piena | null;
   /** Il radar DPC visto dalla cella (#643): un'etichetta, non entra nel punteggio. */
   radar?: RadarCella | null;
+  /** Le quote dei componenti dove il motore somma (frane, #841). null per le
+   *  formule moltiplicative o per una riga di un'altra versione del modello;
+   *  assente su un'API più vecchia. */
+  contributions?: Contributions | null;
+}
+
+/** Un addendo del punteggio additivo: `key` è quella dei `factors`. */
+export interface Contribution {
+  key: string;
+  value: number;
+  weight: number;
+  weighted: number;
+  /** null quando la somma pesata è zero. */
+  share: number | null;
+}
+
+export interface Contributions {
+  model_version: string;
+  /** Prima del tetto del cancello d'innesco: se supera il punteggio, è stato tagliato. */
+  weighted_sum: number;
+  items: Contribution[];
 }
 
 /** Quanto vede il radar qui e, per l'alluvione, quanto è rara la pioggia caduta (#643). */

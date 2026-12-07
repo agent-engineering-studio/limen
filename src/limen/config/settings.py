@@ -1209,6 +1209,33 @@ class OpenMeteoSettings(BaseSettings):
     #: ``<dominio>/static/meta.json`` per sapere l'ultima corsa di ogni modello.
     #: Vuoto ⇒ il bucket pubblico AWS Open Data di Open-Meteo, senza account.
     bucket_url: str | None = None
+    #: Sostituisce `https://previous-runs-api.open-meteo.com/v1/forecast`
+    #: (``precipitation_previous_dayN``, il correttore della pioggia). Vuota
+    #: vuol dire API pubblica: l'istanza propria non serve queste variabili,
+    #: risponde 200 tutto ``null`` (misurato il 7/12/2026, #855).
+    previous_runs_url: str | None = None
+    #: Sostituisce `https://historical-forecast-api.open-meteo.com/v1/forecast`
+    #: (pioggia emessa dei backtest di frane e alluvioni). Vuota vuol dire API
+    #: pubblica, con la stessa riserva di ``previous_runs_url``.
+    historical_forecast_url: str | None = None
+    #: L'archivio delle corse emesse (#855): un file per (modello, corsa)
+    #: sotto questa cartella. Vuota vuol dire ``$DATA_ROOT/archivio/meteo-corse``.
+    run_archive_dir: str | None = None
+    #: I modelli archiviati, separati da virgola. Solo quelli che l'istanza
+    #: serve con ``run=`` dal bucket: ``ecmwf_ifs025`` sì, ``dwd_icon_eu`` si
+    #: è fermato sul bucket il 30/11/2026.
+    run_archive_models: str = "ecmwf_ifs025"
+    #: Ore di ogni corsa che si tengono: 72 coprono gli anticipi +24/+48/+72 h
+    #: dei backtest.
+    run_archive_hours: int = Field(default=72, ge=1, le=384)
+    #: Quanto indietro cercare corse non ancora archiviate. Il bucket le tiene
+    #: per circa tre mesi (dal 5/9/2026 al 7/12/2026): un recupero una tantum
+    #: si fa con un valore grande, il giro quotidiano con 48 h.
+    run_archive_lookback_hours: int = Field(default=48, ge=6)
+    #: Giorni di corse da tenere; 0 vuol dire per sempre. L'archivio pesa
+    #: circa 0,1 GB l'anno per il reticolo Italia a 0,25°: il default tiene
+    #: tutto, perché i backtest vogliono la storia lunga.
+    run_archive_retention_days: int = Field(default=0, ge=0)
 
 
 class MonitoringSettings(BaseSettings):

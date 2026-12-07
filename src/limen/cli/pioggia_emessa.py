@@ -37,8 +37,6 @@ from limen.core.logging import get_logger
 
 log = get_logger(__name__)
 
-ARCHIVIO_URL = "https://historical-forecast-api.open-meteo.com/v1/forecast"
-
 #: Anticipo in ore → la variabile dell'archivio che lo porta.
 VARIABILE_PER_ANTICIPO: dict[int, str] = {
     24: "precipitation",
@@ -84,10 +82,11 @@ def _file_nodo(cartella: Path, nodo: tuple[float, float]) -> Path:
 async def _scarica(
     nodi: list[tuple[float, float]], inizio: datetime, fine: datetime, modello: str
 ) -> list[dict[str, Any]]:
+    from limen.integrations.openmeteo.client import historical_forecast_url
     from limen.integrations.openmeteo.flood import OpenMeteoFloodClient
 
     return await OpenMeteoFloodClient().fetch_grid(
-        ARCHIVIO_URL,
+        historical_forecast_url(),
         nodi,
         {
             "hourly": ",".join(VARIABILE_PER_ANTICIPO.values()),

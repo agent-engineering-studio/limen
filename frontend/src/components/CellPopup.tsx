@@ -8,10 +8,12 @@ import ComeNasce from "./ComeNasce";
 import ContributoEsperto from "./ContributoEsperto";
 import DatiDiBase from "./DatiDiBase";
 import {
-  AVVISO_DI_PIENA,
-  copernicusModificato,
-  meteoEcmwf,
-} from "../lib/attribuzioni";
+  COMPONENTI,
+  PercheQuestoNumero,
+  Provenienza,
+  SegnaliMancanti,
+} from "./SpiegazioneCella";
+import { meteoEcmwf } from "../lib/attribuzioni";
 import {
   RISK_COLOR_BY_LEVEL,
   RISK_SCURE,
@@ -203,19 +205,6 @@ const T = testi(
       alto: "La pioggia recente sta spingendo il rischio verso l'alto.",
     },
     vicinanze: (exp: string) => `Nelle vicinanze: ${exp}.`,
-    componenti: {
-      s: "S statico",
-      m: "M meteo",
-      e: "E sismico",
-      f: "F post-incendio",
-      h: "H idrologico",
-      fwi_norm: "FWI (tempo)",
-      fuel: "Combustibile",
-      slope: "Pendenza",
-      susceptibility: "Suscettibilità",
-      pluvial: "Pioggia",
-      fluvial: "Fiume",
-    } as Record<string, string>,
     nonRivalutata:
       "Questa cella non è ancora stata rivalutata dal ciclo di " +
       "monitoraggio (le regioni vengono aggiornate a rotazione). " +
@@ -381,19 +370,6 @@ const T = testi(
       alto: "Recent rain is pushing the risk up.",
     },
     vicinanze: (exp: string) => `Nearby: ${exp}.`,
-    componenti: {
-      s: "S static",
-      m: "M weather",
-      e: "E seismic",
-      f: "F post-fire",
-      h: "H hydrological",
-      fwi_norm: "FWI (weather)",
-      fuel: "Fuel",
-      slope: "Slope",
-      susceptibility: "Susceptibility",
-      pluvial: "Rain",
-      fluvial: "River",
-    },
     nonRivalutata:
       "This cell has not yet been reassessed by the monitoring cycle " +
       "(regions are updated in rotation). Try again in a few hours.",
@@ -649,8 +625,6 @@ function plainSummary(
 
 interface Component {
   key: string;
-  label: string;
-  color: string;
   value: number;
 }
 
@@ -659,43 +633,12 @@ function pickScalar(factors: Record<string, unknown>, key: string): number {
   return typeof value === "number" ? value : 0;
 }
 
-// I componenti hanno nomi diversi per pericolo perché descrivono cose
-// diverse: S/M/E/F/H dicono come cede un versante e non significano nulla per
-// un incendio. Prima il popup leggeva solo i primi, quindi una cella
-// d'incendio mostrava cinque barre a 0.000 accanto a un punteggio non nullo.
-const COMPONENTS_BY_HAZARD: Record<
-  string,
-  readonly { key: string; color: string }[]
-> = {
-  landslide: [
-    { key: "s", color: "#7fa7e8" },
-    { key: "m", color: "#ff8a1f" },
-    { key: "e", color: "#c6a8ff" },
-    { key: "f", color: "#ffa552" },
-    { key: "h", color: "#6fd3ee" },
-  ],
-  wildfire: [
-    { key: "fwi_norm", color: "#ff9ad5" },
-    { key: "fuel", color: "#6fcf97" },
-    { key: "slope", color: "#c6a8ff" },
-  ],
-  flood: [
-    { key: "susceptibility", color: "#7fa7e8" },
-    { key: "pluvial", color: "#6fd3ee" },
-    { key: "fluvial", color: "#a8dff0" },
-  ],
-};
-
 function readComponents(
-  t: Testi,
   hazard: HazardType,
   factors: Record<string, unknown>,
 ): Component[] {
-  const spec =
-    COMPONENTS_BY_HAZARD[hazard] ?? COMPONENTS_BY_HAZARD["landslide"] ?? [];
-  return spec.map((c) => ({
-    ...c,
-    label: t.componenti[c.key] ?? c.key,
+  return COMPONENTI[hazard].map((c) => ({
+    key: c.key,
     value: pickScalar(factors, c.key),
   }));
 }
@@ -920,7 +863,7 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
   // arrivata mentre l'utente cambiava, le due cose divergono per un istante e
   // le etichette seguirebbero il selettore invece dei numeri.
   const rowHazard: HazardType = data.hazard_type ?? hazard;
-  const components = readComponents(t, rowHazard, factors);
+  const components = readComponents(rowHazard, factors);
   const level = asLevel(data.level);
 
   // Una cella non misurata è grigia sulla mappa, e questo è il posto dove si
@@ -945,6 +888,7 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
         <p className="verdict verdict-neutral" role="status">
           {t.spiegaNonMisurato}
         </p>
+        <SegnaliMancanti ids={data.completezza?.segnali_mancanti ?? []} />
         {(() => {
           const righe = letturaRadar(data.radar, lingua);
           return righe ? (
@@ -957,6 +901,7 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
             </p>
           ) : null;
         })()}
+        <Provenienza data={data} hazard={rowHazard} place={props.place} />
         <DatiDiBase dati={data.dati_di_base} completezza={data.completezza} />
         <ContributoEsperto
           key={`${data.cell_id}|${rowHazard}`}
@@ -1017,23 +962,7 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
           {t.perche(exposureText(t, props.exposure) ?? "")}
         </p>
       ) : null}
-      <div className="comp-bars">
-        {components.map((c) => (
-          <div className="comp-bar" key={c.key}>
-            <span>{c.label}</span>
-            <span className="track">
-              <span
-                className="fill"
-                style={{
-                  width: `${Math.min(100, c.value * 100)}%`,
-                  background: c.color,
-                }}
-              />
-            </span>
-            <span className="val">{c.value.toFixed(3)}</span>
-          </div>
-        ))}
-      </div>
+      <PercheQuestoNumero data={data} hazard={rowHazard} />
       {outlook ? (
         <p className="rain-outlook">
           <span className="eyebrow" style={{ marginBottom: 2 }}>
@@ -1061,11 +990,9 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
                 })
               : null,
           )}
-          <small className="fonte-meteo">
-            {copernicusModificato(undefined, lingua)}. {AVVISO_DI_PIENA[lingua]}
-          </small>
         </p>
       ) : null}
+      <Provenienza data={data} hazard={rowHazard} place={props.place} />
       <DatiDiBase dati={data.dati_di_base} completezza={data.completezza} />
       <ComeNasce cellId={data.cell_id} hazard={rowHazard} />
       <ContributoEsperto

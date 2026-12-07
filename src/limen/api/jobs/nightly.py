@@ -54,6 +54,7 @@ STEPS = (
     "backup",
     "egms_release",
     "radar_archivio",
+    "weather_archive",
     "piogge_rare",
     "effis_perimetri",
     "ems_alluvioni",
@@ -226,6 +227,7 @@ async def run_nightly_pipeline(deps: AppDependencies) -> dict[str, Any]:
     out["backup"] = await _step("backup", lambda: _backup(deps))
     out["egms_release"] = await _step("egms_release", lambda: _egms_release(deps))
     out["radar_archivio"] = await _step("radar_archivio", lambda: _radar_archivio(deps))
+    out["weather_archive"] = await _step("weather_archive", lambda: _weather_archive(deps))
     out["piogge_rare"] = await _step("piogge_rare", lambda: _piogge_rare(deps))
     out["effis_perimetri"] = await _step("effis_perimetri", _effis_perimetri)
     out["ems_alluvioni"] = await _step("ems_alluvioni", _ems_alluvioni)
@@ -323,6 +325,22 @@ async def _radar_archivio(deps: AppDependencies) -> dict[str, Any]:
     if not cfg.attivo:
         return {"status": "skipped", "reason": "RADAR_ARCHIVE__CARTELLA non impostata"}
     return dict(await archivia(Path(cfg.cartella), giorni=cfg.giorni, massimo=cfg.file_per_notte))
+
+
+async def _weather_archive(deps: AppDependencies) -> dict[str, Any]:
+    """Le corse di pioggia emesse dall'istanza meteo propria, prima che il bucket le perda (#855).
+
+    Il bucket tiene circa tre mesi di corse: chi non le salva non potrà più
+    rifare un backtest sulle previsioni emesse. Senza istanza propria il passo
+    si salta: l'API pubblica non è un ripiego.
+    """
+    from limen.cli.weather_archive import run
+
+    if not deps.settings.openmeteo.forecast_url:
+        return {"status": "skipped", "reason": "OPENMETEO__FORECAST_URL non impostata"}
+    archived = await run()
+    pruned = await run(prune=True)
+    return {"exit_code": archived, "prune_exit_code": pruned}
 
 
 async def _piogge_rare(deps: AppDependencies) -> dict[str, Any]:
