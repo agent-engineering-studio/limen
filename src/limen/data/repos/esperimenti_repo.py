@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
+from limen.core import lab_scheduler
 from limen.core.lab import identita
 from limen.data.db import acquire
 
@@ -47,6 +48,10 @@ class Esperimento:
     tentativo: int = 0
     runner: str | None = None
     battito_at: datetime | None = None
+    #: I nomi delle corse che devono essere finite prima di questa (#876).
+    dipende_da: tuple[str, ...] = ()
+    #: Da quando aspetta in coda; ``None`` = dalla creazione (#876).
+    in_coda_da: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,7 +77,7 @@ _COLONNE = """
     id, nome, descrizione, hazard_type::text AS hazard_type, comando, parametri,
     argomenti, issue, stato, priorita, creato_at, iniziato_at, finito_at, avanzamento, metriche,
     provenienza, errore, decisione, decisione_nota, decisione_at,
-    identita, tentativo, runner, battito_at
+    identita, tentativo, runner, battito_at, dipende_da, in_coda_da
 """
 
 
@@ -107,14 +112,16 @@ def _da_riga(r: Any, *, report: bool = False) -> Esperimento:
         tentativo=r["tentativo"],
         runner=r["runner"],
         battito_at=r["battito_at"],
+        dipende_da=tuple(r["dipende_da"] or ()),
+        in_coda_da=r["in_coda_da"],
     )
 
 
 _INSERISCI = """
     INSERT INTO esperimenti
         (nome, descrizione, hazard_type, comando, parametri, argomenti, issue, priorita,
-         identita)
-    VALUES ($1, $2, $3::hazard_type, $4, $5::jsonb, $6, $7, $8, $9)
+         identita, dipende_da, in_coda_da)
+    VALUES ($1, $2, $3::hazard_type, $4, $5::jsonb, $6, $7, $8, $9, $10, now())
     RETURNING id
 """
 
@@ -131,6 +138,7 @@ class Nuova:
     issue: int | None = None
     descrizione: str = ""
     priorita: int = 0
+    dipende_da: list[str] = field(default_factory=list)
 
 
 def _valori(n: Nuova) -> tuple[Any, ...]:
@@ -144,6 +152,7 @@ def _valori(n: Nuova) -> tuple[Any, ...]:
         n.issue,
         n.priorita,
         _identita(n),
+        n.dipende_da,
     )
 
 
@@ -178,6 +187,16 @@ async def accoda_se_nuove(nuove: list[Nuova]) -> int:
                 continue
             await conn.fetchval(_INSERISCI, *_valori(n))
             fatte += 1
+        # I prerequisiti di una corsa ancora in coda seguono il programma: una
+        # riga messa in coda prima che il programma li dichiarasse li prende
+        # qui (#876). Una corsa partita o finita non cambia.
+        for n in nuove:
+            await conn.execute(
+                "UPDATE esperimenti SET dipende_da = $2"
+                " WHERE nome = $1 AND stato = 'in_coda' AND dipende_da <> $2",
+                n.nome,
+                n.dipende_da,
+            )
     return fatte
 
 
@@ -207,26 +226,143 @@ async def dettaglio(esperimento_id: int) -> Esperimento | None:
     return _da_riga(r, report=True) if r is not None else None
 
 
-async def prendi_prossimo(runner: str, cartella: str) -> Esperimento | None:
-    """Il prossimo della coda, già ``in_corso`` col suo tentativo nuovo.
+async def coda() -> list[Esperimento]:
+    """Le corse in coda, per lo scheduler (#876)."""
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            f"SELECT {_COLONNE} FROM esperimenti WHERE stato = 'in_coda' ORDER BY id"
+        )
+    return [_da_riga(r) for r in righe]
 
-    ``SKIP LOCKED``: due runner non prendono la stessa riga. Il tentativo ha
-    la cartella ``<cartella>/<id>/<numero>``: le corse precedenti restano.
+
+async def stati_dei_nomi(nomi: list[str]) -> list[tuple[str, str]]:
+    """(nome, stato) di ogni riga con uno di quei nomi: i prerequisiti."""
+    if not nomi:
+        return []
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            "SELECT nome, stato FROM esperimenti WHERE nome = ANY($1::text[])", nomi
+        )
+    return [(r["nome"], r["stato"]) for r in righe]
+
+
+async def durate_recenti(ore: float) -> dict[str | None, float]:
+    """Secondi di calcolo per pericolo dei tentativi iniziati nelle ultime ``ore``.
+
+    Un tentativo ancora aperto conta fino a adesso."""
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            """
+            SELECT e.hazard_type::text AS hazard,
+                   sum(extract(epoch FROM coalesce(t.finito_at, now()) - t.iniziato_at)) AS s
+            FROM esperimenti_tentativi t JOIN esperimenti e ON e.id = t.esperimento_id
+            WHERE t.iniziato_at > now() - make_interval(secs => $1)
+            GROUP BY 1
+            """,
+            ore * 3600.0,
+        )
+    return {r["hazard"]: float(r["s"] or 0.0) for r in righe}
+
+
+async def picchi_gb(identita_corsa: str | None) -> list[float]:
+    """I picchi di memoria che contano per la prossima corsa della stessa misura (#876).
+
+    Quello dell'ultimo tentativo riuscito (il codice cambia: un picco vecchio
+    non dice niente del codice di oggi) e quelli dei tentativi persi dopo, che
+    il battito ha registrato mentre giravano: una corsa che ha fatto cadere la
+    VM non riparte col default.
+    """
+    if identita_corsa is None:
+        return []
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            """
+            WITH t AS (
+                SELECT t.*, (t.risorse->>'picco_gb')::float AS gb
+                FROM esperimenti_tentativi t JOIN esperimenti e ON e.id = t.esperimento_id
+                WHERE e.identita = $1
+            ), ultimo_ok AS (
+                SELECT max(iniziato_at) AS da FROM t WHERE stato = 'finito'
+            )
+            SELECT gb FROM t, ultimo_ok
+            WHERE gb IS NOT NULL
+              AND (iniziato_at = ultimo_ok.da
+                   OR (errore = $2 AND (ultimo_ok.da IS NULL OR iniziato_at > ultimo_ok.da)))
+            """,
+            identita_corsa,
+            _INTERROTTO,
+        )
+    return [float(r["gb"]) for r in righe]
+
+
+async def picco_in_corso(esperimento_id: int, numero: int, picco_gb: float) -> None:
+    """Il picco della corsa che gira, scritto dal battito: sopravvive a un crash."""
+    async with acquire() as conn:
+        await conn.execute(
+            """
+            UPDATE esperimenti_tentativi
+            SET risorse = jsonb_build_object('picco_gb', $3::float)
+            WHERE esperimento_id = $1 AND numero = $2 AND stato = 'in_corso'
+            """,
+            esperimento_id,
+            numero,
+            picco_gb,
+        )
+
+
+async def scegli(adesso: datetime | None = None) -> lab_scheduler.Choice:
+    """La prossima corsa secondo ``config/lab_scheduler.yaml``, senza prenderla."""
+    p = lab_scheduler.policy()
+    in_coda = await coda()
+    nomi = sorted({n for e in in_coda for n in e.dipende_da})
+    stati = lab_scheduler.name_states(await stati_dei_nomi(nomi))
+    return lab_scheduler.choose(
+        [
+            lab_scheduler.Candidate(
+                id=e.id,
+                name=e.nome,
+                hazard=e.hazard_type,
+                priority=e.priorita,
+                queued_at=e.in_coda_da or e.creato_at,
+                requires=e.dipende_da,
+            )
+            for e in in_coda
+        ],
+        states=stati,
+        recent_seconds=await durate_recenti(p.fairness_window_hours),
+        now=adesso or datetime.now(UTC),
+        p=p,
+    )
+
+
+async def prendi_prossimo(runner: str, cartella: str) -> Esperimento | None:
+    """La corsa che lo scheduler sceglie, già ``in_corso``; ``None`` se nessuna è pronta."""
+    scelta = await scegli()
+    if scelta.chosen is None:
+        return None
+    return await prendi(scelta.chosen.id, runner, cartella)
+
+
+async def prendi(esperimento_id: int, runner: str, cartella: str) -> Esperimento | None:
+    """La corsa scelta, già ``in_corso`` col suo tentativo nuovo; ``None`` se non è più in coda.
+
+    Compare-and-swap su ``stato = 'in_coda'``: due runner non prendono la
+    stessa riga, e una corsa annullata fra la scelta e la presa non parte. Il
+    tentativo ha la cartella ``<cartella>/<id>/<numero>``: le corse precedenti
+    restano.
     """
     async with acquire() as conn, conn.transaction():
         r = await conn.fetchrow(
             f"""
             UPDATE esperimenti
             SET stato = 'in_corso', iniziato_at = now(), avanzamento = NULL,
-                tentativo = tentativo + 1, runner = $1, battito_at = now()
-            WHERE id = (
-                SELECT id FROM esperimenti WHERE stato = 'in_coda'
-                ORDER BY priorita DESC, creato_at, id
-                LIMIT 1 FOR UPDATE SKIP LOCKED
-            )
+                tentativo = tentativo + 1, runner = $1, battito_at = now(),
+                finito_at = NULL, errore = NULL
+            WHERE id = $2 AND stato = 'in_coda'
             RETURNING {_COLONNE}
             """,
             runner,
+            esperimento_id,
         )
         if r is None:
             return None
@@ -319,27 +455,35 @@ async def chiudi(
 _INTERROTTO = "interrotto: il laboratorio si è fermato durante la corsa"
 
 
-async def interrotti(runner: str, lease_secondi: float) -> int:
-    """Le corse ``in_corso`` che non finiranno più: fallite, con la causa.
+async def interrotti(
+    runner: str,
+    lease_secondi: float,
+    *,
+    includi_propri: bool = True,
+    max_ripresi: int = 0,
+) -> tuple[int, int]:
+    """Le corse ``in_corso`` che non finiranno più. Ritorna (perse, rimesse in coda).
 
-    Sono quelle di questo runner (un riavvio rapido) e quelle il cui battito
-    è più vecchio di ``lease_secondi``. Una corsa di un altro runner vivo non
-    si tocca.
+    Sono quelle di questo runner (un riavvio rapido; ``includi_propri=False``
+    quando il controllo gira durante una corsa propria) e quelle il cui
+    battito è più vecchio di ``lease_secondi``. Una corsa di un altro runner
+    vivo non si tocca. Il tentativo perso si chiude fallito; la corsa torna in
+    coda se è stata persa meno di ``max_ripresi`` volte (#876), se no è fallita.
     """
     async with acquire() as conn, conn.transaction():
         persi = await conn.fetch(
             """
-            UPDATE esperimenti
-            SET stato = 'fallito', finito_at = now(), errore = $3
+            SELECT id, tentativo, ripresi_auto FROM esperimenti
             WHERE stato = 'in_corso'
-              AND (runner IS NULL OR runner = $1
+              AND ((runner IS NULL OR runner = $1) AND $3
                    OR battito_at IS NULL OR battito_at < now() - make_interval(secs => $2))
-            RETURNING id, tentativo
+            FOR UPDATE
             """,
             runner,
             lease_secondi,
-            _INTERROTTO,
+            includi_propri,
         )
+        ripresi = 0
         for r in persi:
             await conn.execute(
                 """
@@ -351,7 +495,23 @@ async def interrotti(runner: str, lease_secondi: float) -> int:
                 r["tentativo"],
                 _INTERROTTO,
             )
-    return len(persi)
+            if r["ripresi_auto"] < max_ripresi:
+                await conn.execute(
+                    "UPDATE esperimenti SET stato = 'in_coda', runner = NULL, avanzamento = NULL,"
+                    " iniziato_at = NULL, in_coda_da = now(), ripresi_auto = ripresi_auto + 1,"
+                    " errore = $2 WHERE id = $1",
+                    r["id"],
+                    f"{_INTERROTTO}: di nuovo in coda",
+                )
+                ripresi += 1
+            else:
+                await conn.execute(
+                    "UPDATE esperimenti SET stato = 'fallito', finito_at = now(), errore = $2"
+                    " WHERE id = $1",
+                    r["id"],
+                    _INTERROTTO,
+                )
+    return len(persi), ripresi
 
 
 async def tentativi(esperimento_id: int) -> list[Tentativo]:
@@ -425,7 +585,8 @@ async def riprova(esperimento_id: int) -> bool:
             """
             UPDATE esperimenti
             SET stato = 'in_coda', iniziato_at = NULL, finito_at = NULL,
-                avanzamento = NULL, errore = NULL, metriche = NULL, provenienza = NULL
+                avanzamento = NULL, errore = NULL, metriche = NULL, provenienza = NULL,
+                in_coda_da = now(), ripresi_auto = 0
             WHERE id = $1 AND stato IN ('fallito', 'annullato')
             """,
             esperimento_id,
@@ -461,12 +622,19 @@ __all__ = [
     "avanza",
     "battito",
     "chiudi",
+    "coda",
     "completa_identita",
     "decidi",
     "dettaglio",
+    "durate_recenti",
     "interrotti",
     "lista",
+    "picchi_gb",
+    "picco_in_corso",
+    "prendi",
     "prendi_prossimo",
     "riprova",
+    "scegli",
+    "stati_dei_nomi",
     "tentativi",
 ]

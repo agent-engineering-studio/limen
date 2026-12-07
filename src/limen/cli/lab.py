@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from limen.config.settings import LabSettings, get_settings
+from limen.core import lab_scheduler
 from limen.core.lab import (
     COMANDI,
     PREFISSI_DI_MISURA,
@@ -257,7 +258,19 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings, *, runner:
         while True:
             await asyncio.sleep(cfg.avanzamento_secondi)
             misura()
-            await repo.battito(esperimento.id, runner)
+            # Un errore del database qui non deve far fallire una misura di
+            # ore già fatta: il battito riprova al giro dopo.
+            try:
+                await repo.battito(esperimento.id, runner)
+                if "picco_gb" in risorse:
+                    await repo.picco_in_corso(
+                        esperimento.id, esperimento.tentativo, risorse["picco_gb"]
+                    )
+                # Una corsa di un runner morto (deploy, riavvio) si vede qui,
+                # non alla fine di questa: se no resta «in corso» per ore (#876).
+                await _controlla_interrotti(runner, cfg, includi_propri=False)
+            except Exception:
+                log.exception("lab.battito.fallito", esperimento=esperimento.id)
 
     def chiusura() -> dict[str, Any]:
         return {
@@ -347,6 +360,7 @@ async def accoda_programma() -> int:
                 issue=issue.numero,
                 descrizione=corsa.descrizione,
                 priorita=corsa.priorita,
+                dipende_da=list(corsa.dopo),
             )
             for issue in programma().issue
             for corsa in issue.corse
@@ -382,31 +396,52 @@ async def esegui(cfg: LabSettings) -> int:
 
 
 async def _ciclo(cfg: LabSettings, runner: str) -> int:
-    # Prima l'identità delle righe di prima della 108: senza, il programma non
-    # riconoscerebbe una misura già corsa sotto un altro nome.
-    senza = await repo.completa_identita()
-    if senza:
-        log.info("lab.identita.completate", esperimenti=senza)
-    nuove = await accoda_programma()
-    if nuove:
-        log.info("lab.programma.in_coda", corse=nuove)
     log.info("lab.avviato", cartella=str(cfg.cartella), runner=runner)
     from limen.data.db import acquire
     from limen.data.migrate import migrazioni_mancanti
 
+    programma_in_coda = False
     while True:
+        # Il laboratorio segue main da solo, l'API no: con una migrazione che
+        # l'API non ha ancora applicato non si tocca il registro, nemmeno per
+        # il programma (#876).
         async with acquire() as conn:
             mancanti = await migrazioni_mancanti(conn)
         if mancanti:
             log.warning("lab.attende_migrazioni", migrazioni=mancanti)
             await asyncio.sleep(cfg.intervallo_secondi)
             continue
-        persi = await repo.interrotti(runner, cfg.lease_secondi)
-        if persi:
-            log.warning("lab.interrotti", esperimenti=persi)
-        esperimento = await repo.prendi_prossimo(runner, str(cfg.cartella))
-        if esperimento is None:
+        if not programma_in_coda:
+            # Prima l'identità delle righe di prima della 108: senza, il
+            # programma non riconoscerebbe una misura già corsa sotto un altro nome.
+            senza = await repo.completa_identita()
+            if senza:
+                log.info("lab.identita.completate", esperimenti=senza)
+            nuove = await accoda_programma()
+            if nuove:
+                log.info("lab.programma.in_coda", corse=nuove)
+            programma_in_coda = True
+        await _controlla_interrotti(runner, cfg, includi_propri=True)
+        scelta = await repo.scegli()
+        if scelta.chosen is None:
+            if scelta.blocked:
+                log.info("lab.coda.bloccata", bloccate=dict(scelta.blocked))
             await asyncio.sleep(cfg.intervallo_secondi)
+            continue
+        # La prima pronta che ci sta in memoria, nell'ordine dello scheduler:
+        # una corsa grande non ferma quelle piccole dietro di lei.
+        prossima = None
+        for candidata in scelta.ranked:
+            attesa = await _memoria_insufficiente(await repo.dettaglio(candidata.id))
+            if attesa is None:
+                prossima = candidata
+                break
+            log.warning("lab.backpressure", esperimento=candidata.id, motivo=attesa)
+        if prossima is None:
+            await asyncio.sleep(lab_scheduler.policy().memory.wait_seconds)
+            continue
+        esperimento = await repo.prendi(prossima.id, runner, str(cfg.cartella))
+        if esperimento is None:
             continue
         log.info(
             "lab.esperimento.inizio",
@@ -427,6 +462,52 @@ async def _ciclo(cfg: LabSettings, runner: str) -> int:
             from limen.cli import lab_params
 
             await lab_params.consider_experiment(esperimento.id, apply_switch=cfg.apply)
+
+
+async def _controlla_interrotti(runner: str, cfg: LabSettings, *, includi_propri: bool) -> None:
+    """Le corse perse (deploy, riavvio, sospensione) tornano in coda, al più N volte (#876)."""
+    persi, ripresi = await repo.interrotti(
+        runner,
+        cfg.lease_secondi,
+        includi_propri=includi_propri,
+        max_ripresi=lab_scheduler.policy().max_interrupted_retries,
+    )
+    if persi:
+        log.warning("lab.interrotti", esperimenti=persi, di_nuovo_in_coda=ripresi)
+
+
+def _leggi(percorso: str) -> str | None:
+    try:
+        return Path(percorso).read_text(encoding="utf-8")
+    except OSError:
+        return None
+
+
+def memoria_libera() -> tuple[float | None, float | None, float | None]:
+    """(GB disponibili nella VM, GB liberi sotto il tetto, tetto del container).
+
+    ``None`` dove non si legge: il controllo allora non blocca."""
+    meminfo = _leggi("/proc/meminfo")
+    tetto, usata = _leggi("/sys/fs/cgroup/memory.max"), _leggi("/sys/fs/cgroup/memory.current")
+    stat = _leggi("/sys/fs/cgroup/memory.stat") or ""
+    return (
+        None if meminfo is None else lab_scheduler.vm_available_gb(meminfo),
+        None
+        if tetto is None or usata is None
+        else lab_scheduler.container_free_gb(tetto, usata, stat),
+        None if tetto is None else lab_scheduler.container_limit_gb(tetto),
+    )
+
+
+async def _memoria_insufficiente(e: repo.Esperimento | None) -> str | None:
+    """Il motivo per aspettare, o ``None`` se la corsa può partire (backpressure, #876)."""
+    if e is None:
+        return None
+    p = lab_scheduler.policy()
+    vm, libera, tetto = memoria_libera()
+    need = lab_scheduler.memory_need_gb(await repo.picchi_gb(e.identita), p, tetto)
+    ok, motivo = lab_scheduler.admit(need, vm_available_gb=vm, container_free_gb=libera, p=p)
+    return None if ok else motivo
 
 
 async def _con_pool(azione: Any) -> Any:
@@ -476,6 +557,12 @@ async def run(args: Any) -> int:
         except ParametriNonValidiError as exc:
             sys.stderr.write(f"{exc}\n")
             return 2
+        if args.dopo:
+            noti = {n for n, _ in await _con_pool(repo.stati_dei_nomi(list(args.dopo)))}
+            ignoti = sorted(set(args.dopo) - noti)
+            if ignoti:
+                sys.stderr.write(f"--dopo: corse non nel registro: {', '.join(ignoti)}\n")
+                return 2
         nuovo = await _con_pool(
             repo.aggiungi(
                 repo.Nuova(
@@ -487,6 +574,7 @@ async def run(args: Any) -> int:
                     issue=args.issue,
                     descrizione=args.descrizione or "",
                     priorita=args.priorita,
+                    dipende_da=args.dopo or [],
                 )
             )
         )
@@ -539,6 +627,9 @@ def aggiungi_parser(sub: Any) -> None:
     )
     agg.add_argument("--descrizione")
     agg.add_argument("--priorita", type=int, default=0)
+    agg.add_argument(
+        "--dopo", action="append", help="nome di una corsa che deve finire prima, ripetibile"
+    )
     srv = azioni.add_parser(
         "serve", help="REST e MCP (limen-lab) in sola lettura, per il container lab-api"
     )

@@ -247,7 +247,9 @@ uv run limen lab aggiungi "nome" --aoi it-liguria -p LIMEN_BACKTEST_START=… -p
                                 # (`--comando`, rules in core/lab.py); the container queues by itself the
                                 # runs of config/lab_programma.yaml (one entry per measurement issue,
                                 # or why it is blocked); `lab programma`, `lab lista`, `lab annulla ID`,
-                                # `lab riprova ID` (a failed run again),
+                                # `lab riprova ID` (a failed run again), `--dopo NOME` (prerequisite);
+                                # interrupted runs requeue themselves ≤2×, next run chosen by
+                                # config/lab_scheduler.yaml (#876),
                                 # `lab decidi ID GO|NO-GO --nota …` (the human decision); #/laboratorio
 uv run limen anticipo 077014 wildfire 2026-10-10T15:00+02:00   # how early Limen saw an event (JSON)
 
