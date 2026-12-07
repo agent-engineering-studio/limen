@@ -54,3 +54,38 @@ def test_una_riga_per_regione_e_il_totale_pesato(
     assert "## Provenienza" in testo
     # La riga di Basilicata viene prima di Sicilia: ordine per AOI.
     assert testo.index("it-basilicata") < testo.index("it-sicilia")
+
+
+def test_il_report_di_una_regione_ha_le_metriche_accanto(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Il laboratorio legge il ``.metriche.json``, il planner le riceve come prove (#870)."""
+    import json
+
+    from limen.cli.lab import risultato
+
+    monkeypatch.setattr(bw, "REPORTS_DIR", tmp_path)
+    out = bw.write_report(
+        _m("it-liguria", 40, 0.5, 0.25, far=0.9),
+        start=date(2024, 6, 1),
+        end=date(2024, 9, 30),
+        alert_level=RiskLevel.High,
+    )
+    metriche = json.loads(out.with_suffix(".metriche.json").read_text(encoding="utf-8"))
+    per_cella = metriche["per_cella"]
+    assert metriche["aoi"] == "it-liguria" and metriche["livello"] == RiskLevel.High.value
+    assert per_cella["hit_rate"] == 0.5 and per_cella["far"] == 0.9
+    assert per_cella["lift"] == pytest.approx(2.0)
+    letto, testo, _ = risultato(tmp_path)
+    assert letto == metriche and "it-liguria" in testo
+
+
+def test_senza_incendi_i_tassi_sono_assenti_non_zero() -> None:
+    m = bw.metriche_report(
+        _m("it-valle-d-aosta", 0, 0.0, 0.0, far_misurato=False),
+        start=date(2025, 6, 1),
+        end=date(2025, 9, 30),
+        alert_level=RiskLevel.High,
+    )["per_cella"]
+    assert m["hit_rate"] is None and m["far"] is None and m["lift"] is None
+    assert m["base_rate"] is None and m["incendi"] == 0

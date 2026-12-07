@@ -591,6 +591,18 @@ def test_write_report_carries_the_numbers_and_the_gate(tmp_path, monkeypatch) ->
         assert "### Gate §2.5" in text
         assert "non valutabile" in text
 
+    import json
+
+    metriche = json.loads(path.with_suffix(".metriche.json").read_text(encoding="utf-8"))
+    modi = metriche["per_modalita"]
+    assert list(modi) == ["issued", "observed", "issued_2", "observed_2"]
+    assert modi["issued"]["hit_rate"] == 0.75 and modi["issued"]["far"] == 0.5
+    # non misurabile: i tassi sono assenti, non zero
+    assert modi["issued_2"]["misurabile"] is False and modi["issued_2"]["hit_rate"] is None
+    # niente di verificabile: il FAR è assente
+    assert modi["observed_2"]["far"] is None
+    assert metriche["aoi"] == "it-test" and metriche["soglie"] == _thresholds().model_version
+
 
 def test_idrometro_sulla_scala_glofas() -> None:
     fluviale = _thresholds().fluvial
