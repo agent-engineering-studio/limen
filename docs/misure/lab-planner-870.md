@@ -12,7 +12,9 @@ dopo il deploy. Fino ad allora nessuna metrica è riportata.
 
 `limen lab plan --hazard landslide|flood|wildfire` esegue una
 sessione. Gira dove c'è il gateway LLM (`docker exec limen-worker …`): il
-container del laboratorio resta senza chiavi.
+container del laboratorio resta senza chiavi, ma la rete verso il gateway ce
+l'ha: lì `LAB__PLANNER_ALLOWED=false` (e il ruolo `limen_lab`, che non scrive
+`spesa_llm`) fanno rifiutare il comando.
 
 1. **Prove in sola lettura** (`core/lab_planner.evidence_of`).
    - Prende al più `evidence_limit` esperimenti finiti del pericolo, i più
@@ -21,7 +23,10 @@ container del laboratorio resta senza chiavi.
      planner e le **metriche numeriche**.
    - Nome, descrizione, report ed errore non arrivano mai al modello: sono
      testo libero e potrebbero portare istruzioni.
-   - Una corsa che tocca il periodo sigillato non è una prova.
+   - Una corsa che finisce oltre `last_day_before(sigillato)` non è una
+     prova: lo stesso margine di due giorni del broker.
+   - Solo chiavi di metriche `[a-z0-9_]`; una riga che non passa lo spazio
+     (vecchia, o scritta a mano) non arriva al modello.
 2. **Il modello**, ruolo `Planner` (`LLM__MODELS__PLANNER`).
    - Passa dalla fabbrica di Limen, quindi dal gateway e dal **tetto mensile**:
      ogni chiamata scrive `spesa_llm` con origine `Planner`.
@@ -46,13 +51,19 @@ container del laboratorio resta senza chiavi.
 - Esplora un passo alla volta ogni manopola (basso, medio, alto) sull'ultimo
   anno intero dello scope, per ogni regione.
 - Passa dallo stesso broker, con un **tetto giornaliero separato**: la
-  baseline non toglie spazio al modello.
+  baseline non toglie spazio al modello. Non mette **mai** in coda da sola,
+  nemmeno con `LAB__PLANNER_ENQUEUE`: serve al confronto.
 
 `--compare [--days N]` stampa, per proponente e pericolo:
 - sessioni, errori della chiamata, sessioni fuori contratto e saltate;
 - richieste, rifiutate dal broker, doppioni;
 - proposte valide, accettate, rifiutate dall'operatore, finite e **utili**;
-- per il modello: chiamate, token e costo da `spesa_llm`.
+- a parte, la spesa del ruolo `Planner` da `spesa_llm`: una sola per tutti i
+  pericoli, comprese le prove di `limen llm-check`. OpenAI, Ollama e Foundry
+  Azure non scrivono `spesa_llm` (lacuna già esistente): con loro vale zero.
+
+Negli errori di una sessione il tetto in dollari non resta mai: un budget
+superato si conserva come «tetto mensile del budget LLM raggiunto».
 
 «Utile» (`useful`) vuol dire una corsa finita che una persona ha deciso **GO**
 (`limen lab decidi`): Limen non decide da solo che una misura è servita.
@@ -95,6 +106,16 @@ container del laboratorio resta senza chiavi.
   - ruff e `mypy --strict` puliti.
 
 ## Limiti
+
+- **Alluvioni e incendi senza prove.** `backtest-flood` e `backtest-wildfire`
+  non scrivono ancora le metriche (`.metriche.json`): per questi pericoli il
+  modello non ha prove e la sessione è `skipped`, mentre la baseline propone.
+  Per ora il confronto vale per le frane.
+- **Il modello registrato è quello chiesto** (per esempio `chat`), non quello
+  che il gateway ha usato dopo un fallback.
+- **`max_tokens`** resta il default della libreria (16000): un tetto basso
+  tronca il piano di un modello che ragiona, e quella sessione conta come
+  errore della chiamata.
 
 - **Confronto da misurare.** Servono sessioni reali di entrambi i
   proponenti, e poi corse finite e decise. Primo controllo:

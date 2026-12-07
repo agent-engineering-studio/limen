@@ -99,7 +99,8 @@ async def session(hazard: str, *, baseline: bool, now: datetime | None = None) -
         )
         return {"session": sid, "outcome": "ok", **_report(rep)}
 
-    if lab_planner.breaker_open(await sessions.recent_model_sessions(), current, p):
+    recent = await sessions.recent_model_sessions(p.planner.breaker.failures)
+    if lab_planner.breaker_open(recent, current, p):
         sid = await sessions.record(
             hazard=hazard,
             proposer="model",
@@ -148,9 +149,24 @@ async def session(hazard: str, *, baseline: bool, now: datetime | None = None) -
         return {"session": sid, "outcome": "call_error"}
 
     result = lab_planner.session_outcome(outcome)
-    rep = await lab_proposte.submit(
-        outcome, hazard=hazard, today=today, sealed_from=sealed_from, modello=model
-    )
+    try:
+        rep = await lab_proposte.submit(
+            outcome, hazard=hazard, today=today, sealed_from=sealed_from, modello=model
+        )
+    except Exception as exc:
+        # La chiamata è già pagata: la sessione resta, poi l'errore sale.
+        await sessions.record(
+            hazard=hazard,
+            proposer="model",
+            model=model,
+            outcome="fallback",
+            mode=outcome.mode,
+            attempts=outcome.attempts,
+            errors=[*outcome.errors, f"submit: {type(exc).__name__}: {exc}"],
+            evidence=len(evidence),
+            requests=len(outcome.requests),
+        )
+        raise
     sid = await sessions.record(
         hazard=hazard,
         proposer="model",
@@ -166,12 +182,30 @@ async def session(hazard: str, *, baseline: bool, now: datetime | None = None) -
     return {"session": sid, "outcome": result, "model": model, **_report(rep)}
 
 
+async def _refusal() -> str | None:
+    """Perché il planner non può girare qui; ``None`` se può."""
+    from limen.config.settings import get_settings
+    from limen.data.db import acquire
+
+    if not get_settings().lab.planner_allowed:
+        return "il planner non gira in questo container (LAB__PLANNER_ALLOWED=false): usa il worker"
+    async with acquire() as conn:
+        utente = await conn.fetchval("SELECT current_user")
+    if utente == "limen_lab":
+        return "il ruolo limen_lab non scrive spesa_llm: il planner gira dal worker"
+    return None
+
+
 async def run(args: Any) -> int:
     from limen.data.db import close_pool, init_pool
     from limen.data.repos import lab_planner_sessions_repo as sessions
 
     await init_pool()
     try:
+        if not args.compare and (motivo := await _refusal()):
+            log.error("lab.planner.refused", reason=motivo)
+            sys.stderr.write(motivo + "\n")
+            return 1
         if args.compare:
             since = None if args.days is None else datetime.now(UTC) - timedelta(days=args.days)
             out: Any = await sessions.compare(since)

@@ -26,7 +26,9 @@ earliest: "2014-01-01"
 # regione grande è già il massimo che il laboratorio regge in 3 GB.
 max_window_days: 366
 
-# Tetti giornalieri (giorno UTC): proposte registrate, proposte messe in coda.
+# Tetti giornalieri (giorno UTC), per proponente (il modello e la baseline
+# senza AI contano a parte): proposte registrate, proposte messe in coda. La
+# baseline non mette mai in coda da sola: serve al confronto.
 max_proposals_per_day: 10
 max_enqueued_per_day: 3
 
@@ -41,7 +43,9 @@ planner:
   evidence_limit: 20
   # Quante proposte chiedere in una sessione.
   max_proposals: 5
-  max_tokens: 2000
+  # Vuoto = il default della libreria (16000): un modello che ragiona spende
+  # i token prima del testo, e un tetto basso tronca il piano (#488).
+  max_tokens:
   # Circuit breaker: dopo `failures` sessioni consecutive del modello finite
   # nel fallback per errore della chiamata, niente chiamate per
   # `cooldown_hours`. Intanto il laboratorio segue il programma statico.

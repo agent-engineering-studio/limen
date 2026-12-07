@@ -88,7 +88,7 @@ async def accept(proposta_id: int, *, da: str, today: date | None = None) -> tup
             if h.hazard_type == pericolo and overlaps(finestra, h.starts_on, h.ends_on):
                 motivi.append(f"la finestra tocca il periodo sigillato dal {h.starts_on}")
     if motivi:
-        await repo.rifiuta(proposta_id, da=da, motivo="; ".join(motivi))
+        await repo.rifiuta(proposta_id, da="ricontrollo", motivo="; ".join(motivi))
         return None, "Rifiutata: " + "; ".join(motivi)
     eid = await repo.accetta(proposta_id, da=da, priorita=lab_broker.policy().priority)
     if eid is None:
@@ -109,7 +109,8 @@ async def submit(
     In coda solo con ``LAB__PLANNER_ENQUEUE``, entro ``max_enqueued_per_day``
     (che conta le sole accettazioni del planner)."""
     p = lab_broker.policy()
-    enqueue = enqueue_enabled()
+    # La baseline serve al confronto: non mette mai in coda da sola.
+    enqueue = enqueue_enabled() and modello != BASELINE
     report = SubmitReport()
     registrate, accettate = await repo.oggi(baseline=modello == BASELINE)
     for req in outcome.requests:

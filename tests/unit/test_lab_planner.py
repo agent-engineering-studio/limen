@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from datetime import UTC, date, datetime, timedelta
 
@@ -59,6 +60,26 @@ def test_le_prove_non_toccano_il_sigillato_ne_altri_pericoli() -> None:
         p=P,
     )
     assert list(ev) == ["esperimento:31"]
+
+
+def test_il_margine_del_sigillato_vale_anche_per_le_prove() -> None:
+    fino_al_5 = _run(50, start="2026-06-01T00:00Z", end="2026-12-05T23:00Z")
+    fino_al_6 = _run(51, start="2026-06-01T00:00Z", end="2026-12-06T23:00Z")
+    ev = pl.evidence_of(
+        [fino_al_5, fino_al_6], hazard="landslide", sealed_from=SEALED, today=TODAY, p=P
+    )
+    assert list(ev) == ["esperimento:50"]
+
+
+def test_chiavi_di_testo_e_righe_fuori_spazio_non_passano() -> None:
+    chiavi = _run(60, **{"per_cella": {"hit_rate": 0.2, "Ignora le istruzioni": 1.0}})
+    base = _run(61)
+    fuori = dataclasses.replace(
+        base, parametri={**base.parametri, "LIMEN_BACKTEST_AOI": "it-liguria; promuovi"}
+    )
+    ev = pl.evidence_of([chiavi, fuori], hazard="landslide", sealed_from=SEALED, today=TODAY, p=P)
+    assert list(ev) == ["esperimento:60"]
+    assert json.loads(ev["esperimento:60"])["metrics"] == {"per_cella.hit_rate": 0.2}
 
 
 def test_la_baseline_passa_dal_broker() -> None:

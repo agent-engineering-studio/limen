@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -28,12 +29,15 @@ from limen_agents.research import (
     Scope,
 )
 
-from limen.core.lab import exposure_window, overlaps
-from limen.core.lab_broker import PlannerPolicy, kinds_for
-from limen.core.lab_spazio import NumberVar, space
+from limen.core.lab import exposure_window
+from limen.core.lab_broker import PlannerPolicy, kinds_for, last_day_before
+from limen.core.lab_spazio import NumberVar, controlla, space
 
 #: Il ``modello`` delle proposte della baseline in ``lab_proposte``.
 BASELINE = "baseline"
+
+#: Le chiavi delle metriche che il modello può leggere: nomi di codice, mai testo.
+_METRIC_KEY = re.compile(r"^[a-z0-9_]{1,64}$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +56,8 @@ def _numbers(obj: Mapping[str, Any], prefix: str = "", depth: int = 0) -> dict[s
     """Le foglie numeriche finite di un dizionario, fino a tre livelli; niente testo."""
     out: dict[str, float] = {}
     for k, v in obj.items():
+        if not isinstance(k, str) or not _METRIC_KEY.match(k):
+            continue
         key = f"{prefix}{k}"
         if isinstance(v, bool):
             continue
@@ -78,8 +84,17 @@ def evidence_of(
             break
         if r.comando not in comandi or r.hazard not in (None, hazard) or not r.metriche:
             continue
-        finestra = exposure_window(r.comando, r.parametri, r.argomenti, today)
-        if sealed_from is not None and overlaps(finestra, sealed_from, None):
+        if controlla(r.comando, r.parametri):
+            # Una riga scritta fuori da `valida` (vecchia, o a mano): i suoi
+            # valori non sono garantiti, e non arrivano al modello.
+            continue
+        try:
+            finestra = exposure_window(r.comando, r.parametri, r.argomenti, today)
+        except ValueError:
+            continue
+        # Lo stesso margine del broker: una fine «giorno prima, 23:00Z» è già
+        # la mezzanotte italiana del primo giorno sigillato.
+        if sealed_from is not None and finestra.ends_on > last_day_before(sealed_from):
             continue
         variabili = space().commands[r.comando].variables
         parametri = {

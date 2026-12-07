@@ -152,7 +152,7 @@ async def test_fornitore_giu_e_circuit_breaker(
     chiamate = len(client.seen)
     out = await lab_plan.session("landslide", baseline=False)
     assert out["outcome"] == "skipped" and len(client.seen) == chiamate
-    assert (await sessions.recent_model_sessions())[0].outcome == "skipped"
+    assert (await sessions.recent_model_sessions(3))[0].outcome == "call_error"
 
 
 async def test_senza_prove_il_modello_non_viene_chiamato(
@@ -172,7 +172,33 @@ async def test_baseline_e_confronto(
     await lab_plan.session("landslide", baseline=False, now=NOW)
     out = await lab_plan.session("landslide", baseline=True, now=NOW)
     assert len(out["registered"]) == 10 and out["over_cap"] > 0
-    righe = {r["proposer"]: r for r in await sessions.compare()}
+    cmp = await sessions.compare()
+    righe = {r["proposer"]: r for r in cmp["by_proposer"]}
     assert righe["baseline"]["valid"] == 10 and righe["baseline"]["sessions"] == 1
     assert righe["model"]["valid"] == 1 and righe["model"]["useful"] == 0
-    assert "cost_usd" in righe["model"] and "cost_usd" not in righe["baseline"]
+    assert set(cmp["planner_spend"]) == {"llm_calls", "input_tokens", "output_tokens", "cost_usd"}
+
+
+async def test_la_baseline_non_mette_mai_in_coda(
+    reset_db: None, pg_pool: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from limen.cli import lab_proposte
+
+    monkeypatch.setattr(lab_proposte, "enqueue_enabled", lambda: True)
+    out = await lab_plan.session("landslide", baseline=True, now=NOW)
+    assert out["registered"] and out["enqueued"] == []
+    assert await esperimenti_repo.lista() == []
+
+
+async def test_il_tetto_del_budget_non_resta_negli_errori(
+    reset_db: None, pg_pool: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from limen.agents.llm_factory.budget import BudgetSuperatoError
+
+    await _evidence()
+    _use(monkeypatch, FakeClient([BudgetSuperatoError("tetto mensile di 10 $ raggiunto")]))
+    out = await lab_plan.session("landslide", baseline=False, now=NOW)
+    assert out["outcome"] == "call_error"
+    async with acquire() as conn:
+        errori = await conn.fetchval("SELECT errors::text FROM lab_planner_sessions")
+    assert "$" not in errori and "10" not in errori and "BudgetSuperatoError" in errori

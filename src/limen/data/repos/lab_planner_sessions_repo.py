@@ -11,6 +11,16 @@ from limen.core.lab_planner import Session
 from limen.data.db import acquire
 
 
+def _public(error: str) -> str:
+    """Un errore come si può conservare: il tetto in dollari non esce mai (#870)."""
+    start = error.find("Budget")
+    if start >= 0 and ("BudgetSuperato" in error or "BudgetExceeded" in error):
+        end = error.find(":", start)
+        head = error if end < 0 else error[:end]
+        return head + ": tetto mensile del budget LLM raggiunto"
+    return error[:500]
+
+
 async def record(
     *,
     hazard: str,
@@ -44,7 +54,7 @@ async def record(
             outcome,
             mode,
             attempts,
-            json.dumps([e[:500] for e in errors]),
+            json.dumps([_public(e) for e in errors]),
             evidence,
             requests,
             list(registered),
@@ -56,22 +66,25 @@ async def record(
     return sid
 
 
-async def recent_model_sessions(limit: int = 20) -> list[Session]:
-    """Le ultime sessioni del modello, di ogni pericolo: il fornitore è uno solo."""
+async def recent_model_sessions(limit: int) -> list[Session]:
+    """Le ultime ``limit`` sessioni del modello che lo hanno chiamato, di ogni pericolo
+    (il fornitore è uno solo); le saltate non contano."""
     async with acquire() as conn:
         rows = await conn.fetch(
             "SELECT started_at, outcome FROM lab_planner_sessions WHERE proposer = 'model'"
-            " ORDER BY started_at DESC LIMIT $1",
+            " AND outcome <> 'skipped' ORDER BY started_at DESC LIMIT $1",
             limit,
         )
     return [Session(r["started_at"], r["outcome"]) for r in rows]
 
 
-async def compare(since: datetime | None = None) -> list[dict[str, Any]]:
-    """Per proponente e pericolo: sessioni, richieste, proposte e cosa ne è stato.
+async def compare(since: datetime | None = None) -> dict[str, Any]:
+    """Per proponente e pericolo: sessioni, richieste, proposte e cosa ne è stato;
+    a parte, la spesa del ruolo ``Planner``.
 
     «Utile» (``useful``) è una corsa finita che una persona ha deciso GO:
-    Limen non decide da solo che una misura è servita."""
+    Limen non decide da solo che una misura è servita. La spesa è una sola,
+    per tutti i pericoli, e comprende le prove di `limen llm-check`."""
     async with acquire() as conn:
         rows = await conn.fetch(
             """
@@ -95,10 +108,11 @@ async def compare(since: datetime | None = None) -> list[dict[str, Any]]:
                        count(*) FILTER (WHERE pr.deciso_da IS DISTINCT FROM 'broker') AS valid,
                        count(*) FILTER (WHERE pr.stato = 'accettata') AS accepted,
                        count(*) FILTER (WHERE pr.stato = 'rifiutata'
-                                        AND pr.deciso_da NOT IN ('broker', 'planner'))
+                                        AND pr.deciso_da LIKE 'operatore%')
                            AS rejected_by_operator,
                        count(e.id) FILTER (WHERE e.stato = 'finito') AS finished,
-                       count(e.id) FILTER (WHERE e.decisione = 'GO') AS useful
+                       count(e.id) FILTER (WHERE e.stato = 'finito' AND e.decisione = 'GO')
+                           AS useful
                 FROM lab_proposte pr
                 LEFT JOIN esperimenti e ON e.id = pr.esperimento_id
                 WHERE $1::timestamptz IS NULL OR pr.creata_at >= $1
@@ -129,14 +143,15 @@ async def compare(since: datetime | None = None) -> list[dict[str, Any]]:
             " WHERE origine = 'Planner' AND ($1::timestamptz IS NULL OR registrata_at >= $1)",
             since,
         )
-    out = [dict(r) for r in rows]
-    for r in out:
-        if r["proposer"] == "model":
-            r["llm_calls"] = int(spend["calls"])
-            r["input_tokens"] = int(spend["inp"])
-            r["output_tokens"] = int(spend["outp"])
-            r["cost_usd"] = float(spend["usd"])
-    return out
+    return {
+        "by_proposer": [dict(r) for r in rows],
+        "planner_spend": {
+            "llm_calls": int(spend["calls"]),
+            "input_tokens": int(spend["inp"]),
+            "output_tokens": int(spend["outp"]),
+            "cost_usd": float(spend["usd"]),
+        },
+    }
 
 
 __all__ = ["compare", "recent_model_sessions", "record"]

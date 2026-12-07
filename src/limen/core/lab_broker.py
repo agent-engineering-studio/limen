@@ -36,7 +36,7 @@ class PlannerSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     evidence_limit: int = Field(ge=0)
     max_proposals: int = Field(ge=1)
-    max_tokens: int = Field(ge=200)
+    max_tokens: int | None = Field(default=None, ge=1000)
     breaker: BreakerSettings
     questions: dict[str, str]
 
