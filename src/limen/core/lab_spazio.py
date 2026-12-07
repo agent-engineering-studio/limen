@@ -79,6 +79,10 @@ class PatternVar(_Base):
 class PathVar(_Base):
     type: Literal["path"]
     roots: tuple[str, ...] = Field(min_length=1)
+    #: Ammette ``dopo:<glob>``: i file che il glob (un nome, senza cartelle)
+    #: trova nei risultati delle corse prerequisito, risolti dal laboratorio
+    #: all'avvio in un elenco esplicito con le impronte (#871).
+    from_prerequisites: bool = False
 
     @model_validator(mode="after")
     def _operator_only(self) -> Self:
@@ -142,6 +146,9 @@ class Space(BaseModel):
 
 
 _REGION = re.compile(r"^it-[a-z]+(-[a-z]+)*$")
+#: Il prefisso di un ingresso letto dai risultati dei prerequisiti (#871).
+PREREQUISITE_INPUT = "dopo:"
+_FILE_GLOB = re.compile(r"^[A-Za-z0-9_*?.\-\[\]]{1,128}$")
 
 
 def _text() -> str:
@@ -228,6 +235,13 @@ def _value_error(raw: str, v: Variable) -> str | None:
         return _number(raw, v)
     if isinstance(v, PatternVar):
         return None if re.fullmatch(v.regex, raw) else "formato non riconosciuto"
+    if raw.startswith(PREREQUISITE_INPUT):
+        if not v.from_prerequisites:
+            return "questa variabile non legge dai prerequisiti"
+        pattern = raw.removeprefix(PREREQUISITE_INPUT)
+        if not _FILE_GLOB.fullmatch(pattern):
+            return "dopo: vuole un nome di file (glob), senza cartelle"
+        return None
     roots = _roots(v)
     for one in raw.split(","):
         one = one.strip()
@@ -322,6 +336,7 @@ def window_value(comando: str, name: str, day: date, *, end: bool) -> str:
 
 
 __all__ = [
+    "PREREQUISITE_INPUT",
     "CommandSpace",
     "Space",
     "controlla",

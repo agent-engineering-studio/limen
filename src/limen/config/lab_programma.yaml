@@ -283,7 +283,7 @@ issue:
         priorita: -2
         parametri:
           LIMEN_BENCHMARK_PERICOLO: landslide
-          LIMEN_BENCHMARK_SERIE: "/var/lib/limen/reports/lab/**/serie_landslide_*_V1-era5-misurato.csv.gz"
+          LIMEN_BENCHMARK_SERIE: "dopo:serie_landslide_*_V1-era5-misurato.csv.gz"
           LIMEN_BENCHMARK_CHAMPION: V1-era5-misurato
 
   - numero: 872
@@ -307,7 +307,7 @@ issue:
         priorita: -3
         parametri:
           LIMEN_TUNE_HAZARD: landslide
-          LIMEN_TUNE_SERIES: "/var/lib/limen/reports/lab/**/serie_landslide_*_V1-era5-misurato.csv.gz"
+          LIMEN_TUNE_SERIES: "dopo:serie_landslide_*_V1-era5-misurato.csv.gz"
           LIMEN_TUNE_ENGINE: V1-era5-misurato
           LIMEN_TUNE_COMPARE: "1"
 

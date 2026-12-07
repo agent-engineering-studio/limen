@@ -168,3 +168,25 @@ def test_lo_schema_rifiuta_percorsi_e_pattern_al_planner() -> None:
         sp.PatternVar(type="pattern", regex="^x$", planner=True)
     with pytest.raises(ValueError):
         sp.NumberVar(type="float", low=1.0, high=0.0)
+
+
+def test_dopo_solo_dove_ammesso_e_solo_un_nome_di_file() -> None:
+    """#871: un ingresso letto dai prerequisiti, non un percorso libero."""
+    from limen.core.lab_spazio import controlla
+
+    assert controlla("benchmark", {"LIMEN_BENCHMARK_SERIE": "dopo:serie_*_V1.csv.gz"}) == []
+    assert controlla("benchmark", {"LIMEN_BENCHMARK_SERIE": "dopo:../x/*.csv"})
+    assert controlla("benchmark", {"LIMEN_BENCHMARK_SERIE": "dopo:a/b.csv"})
+
+
+def test_dopo_senza_prerequisiti_si_rifiuta() -> None:
+    from pydantic import ValidationError
+
+    from limen.core.lab import Corsa
+
+    with pytest.raises(ValidationError, match="senza corse in `dopo`"):
+        Corsa(
+            nome="b",
+            comando="benchmark",
+            parametri={"LIMEN_BENCHMARK_SERIE": "dopo:s_*.csv.gz"},
+        )

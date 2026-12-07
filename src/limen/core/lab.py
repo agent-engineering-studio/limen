@@ -205,6 +205,17 @@ def identita(
     return hashlib.sha256(canonico.encode("utf-8")).hexdigest()
 
 
+def prerequisite_inputs(parametri: Mapping[str, str]) -> dict[str, str]:
+    """``{variabile: glob}`` per i parametri che leggono dai prerequisiti (#871)."""
+    from limen.core.lab_spazio import PREREQUISITE_INPUT
+
+    return {
+        k: v.strip().removeprefix(PREREQUISITE_INPUT)
+        for k, v in parametri.items()
+        if v.strip().startswith(PREREQUISITE_INPUT)
+    }
+
+
 class _Rigido(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -226,6 +237,8 @@ class Corsa(_Rigido):
     @model_validator(mode="after")
     def _eseguibile(self) -> Self:
         valida(self.comando, self.parametri, self.argomenti)
+        if not self.dopo and any(prerequisite_inputs(self.parametri)):
+            raise ValueError(f"«{self.nome}»: `dopo:` nei parametri senza corse in `dopo`")
         return self
 
 
