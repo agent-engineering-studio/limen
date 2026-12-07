@@ -120,6 +120,9 @@ services:
       # container `host.docker.internal` risolve al gateway, non al loopback.
       OPENMETEO__FORECAST_URL: ${OPENMETEO__FORECAST_URL:-}
       OPENMETEO__ARCHIVE_URL: ${OPENMETEO__ARCHIVE_URL:-}
+      # Portata (GloFAS) e onde dalla stessa istanza (#858).
+      OPENMETEO__FLOOD_URL: ${OPENMETEO__FLOOD_URL:-}
+      OPENMETEO__MARINE_URL: ${OPENMETEO__MARINE_URL:-}
       OPENMETEO__MODELS: ${OPENMETEO__MODELS:-}
       # Quale mosaicatura PAI frane (#670). Con il default e non vuota: è un
       # valore fra due, e una stringa vuota fermerebbe l'avvio.

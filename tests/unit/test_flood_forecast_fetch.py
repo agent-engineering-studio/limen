@@ -54,7 +54,7 @@ async def test_client_pluvial_sums_precip(monkeypatch: pytest.MonkeyPatch) -> No
 
 @pytest.mark.asyncio
 async def test_client_fluvial_ratio_peak_over_baseline(monkeypatch: pytest.MonkeyPatch) -> None:
-    c = OpenMeteoFloodClient()
+    c = OpenMeteoFloodClient(cache=_Cache())
 
     async def fake_get(url: str, params: dict[str, Any], label: str) -> dict[str, Any]:
         # 31 past days at 10 + 7 forecast with a peak of 30 → 30 / 10 = 3.0
@@ -68,7 +68,7 @@ async def test_client_fluvial_ratio_peak_over_baseline(monkeypatch: pytest.Monke
 
 @pytest.mark.asyncio
 async def test_client_coastal_none_inland(monkeypatch: pytest.MonkeyPatch) -> None:
-    c = OpenMeteoFloodClient()
+    c = OpenMeteoFloodClient(cache=_Cache())
 
     async def fake_get(url: str, params: dict[str, Any], label: str) -> dict[str, Any]:
         return {"hourly": {"wave_height": []}}  # inland → no marine data
@@ -79,7 +79,7 @@ async def test_client_coastal_none_inland(monkeypatch: pytest.MonkeyPatch) -> No
 
 @pytest.mark.asyncio
 async def test_client_degrades_to_none_when_get_fails(monkeypatch: pytest.MonkeyPatch) -> None:
-    c = OpenMeteoFloodClient()
+    c = OpenMeteoFloodClient(cache=_Cache())
 
     async def fake_get(url: str, params: dict[str, Any], label: str) -> None:
         return None  # simulate a degraded HTTP fetch
@@ -361,3 +361,118 @@ async def test_una_tabella_previsioni_irraggiungibile_torna_a_open_meteo(
         _NODES, reference=[10.0, 10.0, 10.0]
     )
     assert ratios == [3.0, 0.5, None]
+
+
+# ---------------------------------------------------------------------------
+# Scalari sul centroide in cache per il giorno (#858)
+# ---------------------------------------------------------------------------
+class _CacheChiavi:
+    def __init__(self) -> None:
+        self.dati: dict[str, Any] = {}
+        self.writes: list[tuple[str, Any, int]] = []
+
+    async def get_json(self, key: str) -> Any:
+        return self.dati.get(key)
+
+    async def set_json(self, key: str, value: Any, *, ttl_seconds: int) -> None:
+        self.dati[key] = value
+        self.writes.append((key, value, ttl_seconds))
+
+
+def _get_contato(
+    monkeypatch: pytest.MonkeyPatch, c: OpenMeteoFloodClient, payload: dict[str, Any] | None
+) -> list[str]:
+    chiamate: list[str] = []
+
+    async def fake_get(url: str, params: dict[str, Any], label: str) -> dict[str, Any] | None:
+        chiamate.append(label)
+        return payload
+
+    monkeypatch.setattr(c, "_get", fake_get)
+    return chiamate
+
+
+async def test_lo_scalare_fluviale_si_chiede_una_volta_al_giorno(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ogni tick orario, per ogni AOI e per frana e alluvione: ~1.920 chiamate
+    al giorno per un dato giornaliero (#858)."""
+    cache = _CacheChiavi()
+    c = OpenMeteoFloodClient(cache=cache)
+    chiamate = _get_contato(
+        monkeypatch, c, {"daily": {"river_discharge": [10.0] * 31 + [30.0] + [10.0] * 6}}
+    )
+
+    assert await c._fluvial(16.0, 41.0) == pytest.approx(3.0)
+    assert await c._fluvial(16.0, 41.0) == pytest.approx(3.0)
+
+    assert chiamate == ["openmeteo.flood.fluvial"]
+    (key, value, ttl) = cache.writes[0]
+    assert key.startswith("flood:centroid:fluvial:")
+    assert datetime.now(UTC).date().isoformat() in key
+    assert value == {"value": pytest.approx(3.0)}
+    assert ttl == 24 * 3600
+
+
+async def test_le_onde_si_chiedono_al_piu_ogni_sei_ore(monkeypatch: pytest.MonkeyPatch) -> None:
+    cache = _CacheChiavi()
+    c = OpenMeteoFloodClient(cache=cache)
+    chiamate = _get_contato(monkeypatch, c, {"hourly": {"wave_height": [1.0, 2.0]}})
+
+    assert await c._coastal(16.0, 41.0) == pytest.approx(0.5)
+    assert await c._coastal(16.0, 41.0) == pytest.approx(0.5)
+
+    assert chiamate == ["openmeteo.flood.coastal"]
+    (key, _value, ttl) = cache.writes[0]
+    assert key.startswith("flood:centroid:coastal:")
+    assert ttl == 6 * 3600
+
+
+async def test_l_entroterra_e_una_risposta_e_si_ricorda(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Un centroide senza mare risponde vuoto ogni volta: chiederlo ogni ora non
+    lo porta sulla costa."""
+    cache = _CacheChiavi()
+    c = OpenMeteoFloodClient(cache=cache)
+    chiamate = _get_contato(monkeypatch, c, {"hourly": {"wave_height": []}})
+
+    assert await c._coastal(16.0, 41.0) is None
+    assert await c._coastal(16.0, 41.0) is None
+
+    assert chiamate == ["openmeteo.flood.coastal"]
+    assert cache.writes[0][1] == {"value": None}
+
+
+async def test_un_degrado_del_centroide_non_finisce_in_cache(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Un 429 o una rete giù: scriverlo terrebbe la componente H a secco per un giorno."""
+    cache = _CacheChiavi()
+    c = OpenMeteoFloodClient(cache=cache)
+    chiamate = _get_contato(monkeypatch, c, None)
+
+    assert await c._fluvial(16.0, 41.0) is None
+    assert await c._coastal(16.0, 41.0) is None
+    assert await c._fluvial(16.0, 41.0) is None
+
+    assert cache.writes == []
+    assert chiamate == [
+        "openmeteo.flood.fluvial",
+        "openmeteo.flood.coastal",
+        "openmeteo.flood.fluvial",
+    ]
+
+
+async def test_una_cache_irraggiungibile_non_ferma_gli_scalari(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _Giu:
+        async def get_json(self, _key: str) -> Any:
+            raise OSError("cache giù")
+
+        async def set_json(self, _key: str, _value: Any, *, ttl_seconds: int) -> None:
+            raise OSError("cache giù")
+
+    c = OpenMeteoFloodClient(cache=_Giu())
+    _get_contato(monkeypatch, c, {"hourly": {"wave_height": [2.0]}})
+
+    assert await c._coastal(16.0, 41.0) == pytest.approx(0.5)

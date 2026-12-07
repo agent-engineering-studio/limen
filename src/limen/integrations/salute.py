@@ -72,13 +72,18 @@ def _host_open_meteo_locali() -> frozenset[str]:
     from limen.config.settings import get_settings
 
     om = get_settings().openmeteo
-    urls = (om.forecast_url, om.archive_url)
+    urls = (om.forecast_url, om.archive_url, om.flood_url, om.marine_url)
     return frozenset(h for u in urls if u and (h := urlsplit(str(u)).hostname))
 
 
 def fonte_di(url: str) -> str | None:
-    host = (urlsplit(url).hostname or "").lower()
+    parti = urlsplit(url)
+    host = (parti.hostname or "").lower()
     if host.startswith("flood-api.") and host.endswith("open-meteo.com"):
+        return "glofas"
+    # GloFAS dall'istanza propria (#858) resta GloFAS: la pagina dice la portata
+    # dei fiumi, non l'host che la serve.
+    if host in _host_open_meteo_locali() and parti.path.rstrip("/").endswith("/v1/flood"):
         return "glofas"
     if host in _host_open_meteo_locali():
         return "openmeteo_locale"

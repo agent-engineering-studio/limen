@@ -29,10 +29,12 @@
 # Open-Meteo è open source: ospitarlo toglie il tetto e non viola
 # l'invariante "self-hosted, nessun cloud" — è l'opposto.
 #
-# Cosa NON copre. GloFAS non è pubblicato sul bucket AWS di Open-Meteo
-# ("climate, flood, satellite and ensemble models are not published due to
-# their immense size"), quindi il ramo fluviale dell'alluvione resta
-# sull'API pubblica. È il consumo piccolo, ed è in cache sei ore.
+# Portata e onde. L'istanza serve anche `/v1/flood` (GloFAS) e `/v1/marine`
+# leggendoli dal bucket: verificato in produzione il 7/12/2026, 38 giorni su
+# 38 di portata e 168 ore su 168 di onde (docs/misure/weather-autonomy-audit.md).
+# Li usa chi imposta OPENMETEO__FLOOD_URL / __MARINE_URL (#858); vuote, si
+# resta sull'API pubblica. Non si sincronizzano in anticipo: senza rete verso
+# il bucket degradano come l'archivio.
 
 name: limen-meteo
 
