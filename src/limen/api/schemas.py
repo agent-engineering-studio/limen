@@ -609,3 +609,59 @@ class SaluteStato(BaseModel):
     battito: datetime | None = None
     backup: PassoSalute | None = None
     notturno: list[PassoSalute]
+
+
+# ---------------------------------------------------------------------------
+# Salute delle sorgenti (#842)
+# ---------------------------------------------------------------------------
+class UnmeasuredCount(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    unmeasured: int
+    total: int
+
+
+class SourceFeed(BaseModel):
+    """Una componente di un pericolo che la fonte alimenta."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    hazard: HazardType
+    component: str
+    decides_measured: bool
+    likely_cause: bool
+    #: Solo quando la fonte è una causa probabile; `null` non vuol dire zero.
+    cells: UnmeasuredCount | None = None
+    municipalities: UnmeasuredCount | None = None
+
+
+class SourceHealthItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    static: bool
+    status: Literal["ok", "error", "unknown"]
+    last_ok: datetime | None = None
+    last_error: datetime | None = None
+    error: str | None = None
+    http_status: int | None = None
+    feeds: list[SourceFeed]
+
+
+class HazardCoverageItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    hazard: HazardType
+    cells: UnmeasuredCount
+    municipalities: UnmeasuredCount | None = None
+    likely_causes: list[str]
+
+
+class SourcesHealthResponse(BaseModel):
+    """`GET /api/sources/health`: pubblico, in sola lettura, senza segreti."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sources: list[SourceHealthItem]
+    coverage: list[HazardCoverageItem]

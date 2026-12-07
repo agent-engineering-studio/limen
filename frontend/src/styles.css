@@ -5392,3 +5392,46 @@ html[lang="en"] .app-nav a {
     max-height: calc(100% - 120px) !important;
   }
 }
+
+/* Salute delle sorgenti (#842): «ignoto» resta neutro, mai il verde di «risponde». */
+.semaforo-ignoto {
+  border-left-color: var(--panel-border);
+}
+.salute h4 {
+  font-size: 0.95rem;
+  margin: 1rem 0 0.5rem;
+}
+.salute-tabella {
+  overflow-x: auto;
+  margin-top: 1rem;
+}
+.salute-tabella table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.salute-tabella th,
+.salute-tabella td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--panel-border);
+}
+.salute-fonte > th {
+  border-left: 0.4rem solid var(--panel-border);
+}
+.salute-fonte.semaforo-verde > th {
+  border-left-color: var(--ok);
+}
+.salute-fonte.semaforo-rosso > th {
+  border-left-color: var(--warn);
+}
+.salute-alimenta {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.salute-http {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}

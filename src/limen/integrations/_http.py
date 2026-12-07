@@ -147,7 +147,8 @@ async def fetch_with_retry(
     try:
         response = await _fetch(cli, method, url, max_attempts=max_attempts, **kwargs)
     except httpx.HTTPStatusError as exc:
-        salute.annota(url, errore=salute.messaggio(stato_http=exc.response.status_code))
+        stato = exc.response.status_code
+        salute.annota(url, errore=salute.messaggio(stato_http=stato), stato_http=stato)
         raise
     except (httpx.TransportError, httpx.TimeoutException) as exc:
         salute.annota(url, errore=salute.messaggio(eccezione=exc))

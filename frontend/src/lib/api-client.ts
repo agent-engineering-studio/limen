@@ -8,6 +8,7 @@ import type {
   InstallazioneStato,
   RispostaDownload,
   SaluteStato,
+  SourcesHealthResponse,
   ForecastSchedule,
   LegendResponse,
   NationalReportResponse,
@@ -432,6 +433,11 @@ export class ApiClient {
   /** Fonti, quote, non misurato, disco e backup (#408): pubblico. */
   getSalute(signal?: AbortSignal): Promise<SaluteStato> {
     return this.request<SaluteStato>("/api/installazione/salute", {}, signal);
+  }
+
+  /** La salute delle sorgenti (#842): pubblica, in sola lettura. */
+  getSourcesHealth(signal?: AbortSignal): Promise<SourcesHealthResponse> {
+    return this.request<SourcesHealthResponse>("/api/sources/health", {}, signal);
   }
 
   /** Mette in coda dei download per il worker: chiede il token (#403). */
