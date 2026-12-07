@@ -12,6 +12,7 @@ import { defaultApiClient } from "./lib/api-client";
 import { RISK_TEXT_BY_LEVEL, useEtichetteRischio } from "./lib/risk-colors";
 import { LINGUE, testi, useLingua, useLocale, useTesti } from "./lib/i18n";
 import type { ComuneCell, ComuneRisk } from "./types";
+import AppNav from "./components/AppNav";
 import AvvisoAi from "./components/AvvisoAi";
 import FreshnessBadge from "./components/FreshnessBadge";
 import HomePage from "./components/HomePage";
@@ -28,6 +29,7 @@ import PrevisioneTesta from "./components/PrevisioneTesta";
 import RicercaComune from "./components/RicercaComune";
 import RiskMap from "./components/RiskMap";
 import SelettoreVista from "./components/SelettoreVista";
+import SituationBar from "./components/SituationBar";
 import Timeline from "./components/Timeline";
 import SciencePage from "./components/SciencePage";
 import LaboratorioPage from "./components/LaboratorioPage";
@@ -36,83 +38,10 @@ import ShadowPanel from "./components/ShadowPanel";
 import VerifichePage from "./components/VerifichePage";
 import { useForecastSchedule } from "./lib/forecast-schedule";
 import { useBuyMeACoffee } from "./lib/buymeacoffee";
-import { rottaMappa, useMapState, type CellaPrevista } from "./lib/map-state";
+import { useMapState, type CellaPrevista } from "./lib/map-state";
+import { pageFromHash, type Page } from "./lib/navigation";
 import { useHazard, useNomePericolo } from "./lib/hazard";
 import { OVERLAYS, testoOverlay } from "./lib/overlays";
-
-type Page =
-  | "home"
-  | "dashboard"
-  | "guida"
-  | "regioni"
-  | "science"
-  | "shadow"
-  | "integrations"
-  | "sensori"
-  | "privacy"
-  | "partecipare"
-  | "fonti"
-  | "installazione"
-  | "laboratorio"
-  | "verifiche";
-
-function pageFromHash(): Page {
-  // La guida ha una sotto-rotta per sezione, quindi il confronto esatto non
-  // basta. La vecchia documentazione in sei pagine è confluita nella guida:
-  // i suoi link condivisi aprono quella.
-  // La query dopo la rotta (`#/dashboard?cella=…`) non cambia la pagina.
-  const hash = window.location.hash.split("?")[0] ?? "";
-  if (
-    hash.startsWith("#/come-funziona") ||
-    hash.startsWith("#/documentazione")
-  ) {
-    return "guida";
-  }
-  if (hash.startsWith("#/regioni")) {
-    return "regioni";
-  }
-  if (hash.startsWith("#/verifiche")) {
-    return "verifiche";
-  }
-  if (hash.startsWith("#/laboratorio")) {
-    return "laboratorio";
-  }
-  if (hash.startsWith("#/integrazioni")) {
-    return "integrations";
-  }
-  if (hash.startsWith("#/sensori")) {
-    return "sensori";
-  }
-  if (hash.startsWith("#/fonti")) {
-    return "fonti";
-  }
-  // Fuori dal menu: la linkano il piè di pagina e i moduli che chiedono dati.
-  if (hash.startsWith("#/privacy")) {
-    return "privacy";
-  }
-  if (hash.startsWith("#/partecipare")) {
-    return "partecipare";
-  }
-  // Fuori dal menu: ci si arriva dal link che stampa lo script d'installazione.
-  if (hash.startsWith("#/installazione")) {
-    return "installazione";
-  }
-  // `#/italia` è un vecchio deep-link: il quadro nazionale vive in dashboard.
-  if (rottaMappa(hash)) {
-    return "dashboard";
-  }
-  switch (hash) {
-    case "#/modello":
-      return "science";
-    case "#/diagnostica-ml":
-      return "shadow";
-    // Un hash sconosciuto — compresi i vecchi #/accedi, #/registrati,
-    // #/verifica e #/admin — va sulla home: la mappa è pubblica e non c'è
-    // più niente dietro cui mettere una porta.
-    default:
-      return "home";
-  }
-}
 
 const T = testi(
   {
@@ -138,18 +67,16 @@ const T = testi(
     nessuno: "nessuno",
     evidenziato: "evidenziato",
     togliEvidenziazione: "Togli l'evidenziazione del comune",
-    navigazione: "Navigazione",
     tag: "soglia",
-    navRegioni: "Regioni da monitorare",
-    navVerifiche: "Verifiche",
-    navLaboratorio: "Laboratorio",
-    navGuida: "Come funziona",
-    navIntegrazioni: "Integrazioni",
-    navSensori: "Sensori",
-    navFonti: "Fonti",
     lingua: "Lingua",
     nomeLingua: { it: "Italiano", en: "English" },
     soloItaliano: "",
+    saltaAlContenuto: "Salta al contenuto",
+    apriPannello: "Mostra comuni e quadro nazionale",
+    chiudiPannello: "Nascondi il pannello",
+    trovato: (nome: string) => `Mappa su ${nome}`,
+    nessunComune: (q: string) => `Nessun comune trovato per «${q}»`,
+    ricercaFallita: "Ricerca non riuscita: riprova fra poco",
   },
   {
     livelloAttivo: "Active layer",
@@ -174,19 +101,17 @@ const T = testi(
     nessuno: "none",
     evidenziato: "highlighted",
     togliEvidenziazione: "Remove the municipality highlight",
-    navigazione: "Navigation",
     tag: "threshold",
-    navRegioni: "Regions to watch",
-    navVerifiche: "Checks",
-    navLaboratorio: "Laboratory",
-    navGuida: "How it works",
-    navIntegrazioni: "Integrations",
-    navSensori: "Sensors",
-    navFonti: "Sources",
     lingua: "Language",
     nomeLingua: { it: "Italiano", en: "English" },
     soloItaliano:
       "This page is available in Italian only for now. The English version is on its way.",
+    saltaAlContenuto: "Skip to content",
+    apriPannello: "Show municipalities and national overview",
+    chiudiPannello: "Hide the panel",
+    trovato: (nome: string) => `Map on ${nome}`,
+    nessunComune: (q: string) => `No municipality found for “${q}”`,
+    ricercaFallita: "Search failed: try again shortly",
   },
 );
 
@@ -346,8 +271,10 @@ export function App(): JSX.Element {
     impostaOrizzonte: setOrizzonte,
     link,
   } = useMapState();
-  const [page, setPage] = useState<Page>(pageFromHash);
+  const [page, setPage] = useState<Page>(() => pageFromHash());
   const [cerca, setCerca] = useState("");
+  const [esitoRicerca, setEsitoRicerca] = useState<string | null>(null);
+  const [foglioAperto, setFoglioAperto] = useState(false);
   const [puntoIspettore, setPuntoIspettore] = useState<{
     left: number;
     top: number;
@@ -361,6 +288,7 @@ export function App(): JSX.Element {
   useEffect(() => {
     const onHash = (): void => {
       setPage(pageFromHash());
+      setFoglioAperto(false);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -438,12 +366,14 @@ export function App(): JSX.Element {
         .then((r) => {
           const primo = r.comuni[0];
           if (primo) vaiAlComune(primo);
+          setEsitoRicerca(primo ? t.trovato(primo.name) : t.nessunComune(termine));
         })
         .catch(() => {
           // Senza risposta resta la lista filtrata: si sceglie a mano.
+          setEsitoRicerca(t.ricercaFallita);
         });
     },
-    [page, vaiAlComune],
+    [page, vaiAlComune, t],
   );
 
   const vaiAllaCella = useCallback(
@@ -478,7 +408,23 @@ export function App(): JSX.Element {
 
   const dashboard = (
     <>
-      <aside className="sidebar" aria-label={t.pannello}>
+      <aside
+        id="foglio-pannello"
+        className={`sidebar ${foglioAperto ? "is-aperto" : ""}`}
+        aria-label={t.pannello}
+      >
+        {/* Solo sotto i 900 px: la colonna diventa un foglio in basso,
+            chiuso di default perché la mappa resti la prima cosa. */}
+        <button
+          type="button"
+          className="foglio-maniglia"
+          aria-expanded={foglioAperto}
+          aria-controls="foglio-pannello"
+          onClick={() => setFoglioAperto((a) => !a)}
+        >
+          <span className="foglio-tacca" aria-hidden />
+          {foglioAperto ? t.chiudiPannello : t.apriPannello}
+        </button>
         <NationalStrip />
         <PrevisioneTesta />
         <ComuniBoard
@@ -589,67 +535,52 @@ export function App(): JSX.Element {
   );
 
   return (
-    <div className={`app-shell ${page === "home" ? "is-home" : ""}`}>
+    <div
+      className={`app-shell ${page === "home" ? "is-home" : ""} ${
+        page === "dashboard" ? "is-dashboard" : ""
+      }`}
+    >
+      <a
+        className="skip-link"
+        href="#contenuto"
+        onClick={(e) => {
+          // L'hash è la rotta: un'ancora vera porterebbe alla home.
+          e.preventDefault();
+          document.getElementById("contenuto")?.focus();
+        }}
+      >
+        {t.saltaAlContenuto}
+      </a>
       <header className="app-header">
         <a className="brand" href="#/">
           <img src="/logo.png" alt="" className="app-logo" height={36} />
           <span className="brand-name">Limen</span>
           <span className="brand-tag">{t.tag}</span>
         </a>
-        <nav className="app-nav" aria-label={t.navigazione}>
-          <a href="#/" className={page === "home" ? "on" : ""}>
-            Home
-          </a>
-          <a href="#/dashboard" className={page === "dashboard" ? "on" : ""}>
-            Dashboard
-          </a>
-          <a href="#/regioni" className={page === "regioni" ? "on" : ""}>
-            {t.navRegioni}
-          </a>
-          <a href="#/verifiche" className={page === "verifiche" ? "on" : ""}>
-            {t.navVerifiche}
-          </a>
-          <a href="#/laboratorio" className={page === "laboratorio" ? "on" : ""}>
-            {t.navLaboratorio}
-          </a>
-          <a
-            href="#/come-funziona"
-            className={
-              page === "guida" || page === "science" || page === "shadow"
-                ? "on"
-                : ""
-            }
-          >
-            {t.navGuida}
-          </a>
-          <a
-            href="#/integrazioni"
-            className={page === "integrations" ? "on" : ""}
-          >
-            {t.navIntegrazioni}
-          </a>
-          <a href="#/sensori" className={page === "sensori" ? "on" : ""}>
-            {t.navSensori}
-          </a>
-          <a href="#/fonti" className={page === "fonti" ? "on" : ""}>
-            {t.navFonti}
-          </a>
-        </nav>
+        <AppNav page={page} />
         <div className="header-spazio" />
         <RicercaComune
           valore={cerca}
           onCambia={(v) => {
             setCerca(v);
+            setEsitoRicerca(null);
             // Si cerca un comune per vederlo: la lista è sulla dashboard.
             if (v && page !== "dashboard") window.location.hash = "#/dashboard";
           }}
           onInvio={cercaEVai}
+          esito={esitoRicerca}
         />
         <FreshnessBadge />
         <AvvisoAi />
         <SelettoreLingua />
       </header>
 
+      {page === "dashboard" ? <SituationBar /> : null}
+      <main
+        id="contenuto"
+        tabIndex={-1}
+        className={`app-main ${page === "dashboard" ? "is-dashboard" : ""}`}
+      >
       <ErroreLocale chiave={page}>
         {page === "home" ? (
           <HomePage />
@@ -708,6 +639,7 @@ export function App(): JSX.Element {
           dashboard
         )}
       </ErroreLocale>
+      </main>
     </div>
   );
 }
