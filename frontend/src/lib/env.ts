@@ -21,6 +21,8 @@ interface ViteEnv {
   /** GeoServer WMS endpoint for the ISPRA overlays (PAI, IFFI). */
   readonly VITE_GEOSERVER_WMS_URL?: string;
   readonly VITE_MAP_GLYPHS_URL?: string;
+  /** Base URL of the published book (Zensical), for the contextual links. */
+  readonly VITE_BOOK_URL?: string;
 }
 
 const env: ViteEnv =
@@ -106,4 +108,8 @@ export const config = {
   // che non vuole dipendenze esterne punta questa variabile ai propri glifi.
   mapGlyphsUrl:
     env.VITE_MAP_GLYPHS_URL || "https://fonts.openmaptiles.org/{fontstack}/{range}.pbf",
+  // Il libro pubblicato: un'installazione che lo ospita da sé punta qui la
+  // sua copia. Il default è il `site_url` di zensical.toml. Solo link: la
+  // scheda della cella non dipende mai dal sito del libro per mostrare i dati.
+  bookUrl: (env.VITE_BOOK_URL || "https://limen-docs.agentengineering.it/").replace(/\/*$/, "/"),
 } as const;

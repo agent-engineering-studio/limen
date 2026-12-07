@@ -787,6 +787,7 @@ services:
       # e' valido e la mappa resta bianca: il default vive in `lib/env.ts`,
       # questa riga serve a poterlo sostituire con glifi ospitati in casa.
       VITE_MAP_GLYPHS_URL: ${VITE_MAP_GLYPHS_URL:-}
+      VITE_BOOK_URL: ${VITE_BOOK_URL:-}
     command: ["sh", "-c", "npm ci --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5173"]
     volumes:
       - ../../frontend:/app
@@ -822,6 +823,7 @@ services:
         VITE_DEM_PMTILES_URL: ${VITE_DEM_PMTILES_URL:-}
         VITE_GEOSERVER_WMS_URL: ${VITE_GEOSERVER_WMS_URL:-}
         VITE_MAP_GLYPHS_URL: ${VITE_MAP_GLYPHS_URL:-}
+        VITE_BOOK_URL: ${VITE_BOOK_URL:-}
         VITE_DEFAULT_LON: ${VITE_DEFAULT_LON:-}
         VITE_DEFAULT_LAT: ${VITE_DEFAULT_LAT:-}
         VITE_DEFAULT_ZOOM: ${VITE_DEFAULT_ZOOM:-}

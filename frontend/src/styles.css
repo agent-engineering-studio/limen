@@ -1375,6 +1375,100 @@ h3 {
 .sc-libro {
   font-size: 12px;
 }
+/* Il «?» dei concetti (#846): una disclosure nel flusso, non un popover
+   sospeso, così non copre i controlli della mappa. */
+.kh-bottone {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: 50%;
+  background: var(--panel-raised);
+  color: var(--ink-soft);
+  font: 600 11px/1 var(--font-mono);
+  vertical-align: middle;
+  cursor: pointer;
+}
+.kh-bottone:hover,
+.kh-bottone[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.kh-bottone:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.kh-pannello {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--panel-border);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  background: var(--panel-raised);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  white-space: normal;
+  font-weight: 400;
+}
+.kh-pannello p {
+  margin: 4px 0;
+}
+.kh-titolo {
+  display: block;
+  color: var(--ink);
+}
+.kh-etichetta {
+  display: block;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.kh-formula code {
+  display: block;
+  white-space: pre-line;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink);
+}
+.kh-yaml,
+.kh-link {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.kh-riga td {
+  border-bottom: 0;
+  padding: 0;
+}
+.sc-formula-riga {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+.sc-formula-riga .sc-formula {
+  flex: 1;
+}
+.sc-formula-riga .kh-pannello {
+  flex-basis: 100%;
+}
+.sc-percorso {
+  margin: 6px 0;
+}
+.sc-percorso summary {
+  cursor: pointer;
+  color: var(--ink-soft);
+}
+.sc-percorso ol {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--ink-soft);
+}
+.sc-percorso li {
+  margin-bottom: 4px;
+}
 .popup-briefing {
   margin-top: 8px;
   font-size: 12px;

@@ -42,6 +42,8 @@ ARG VITE_DEM_PMTILES_URL
 # scritto nella documentazione senza avere effetto.
 ARG VITE_GEOSERVER_WMS_URL
 ARG VITE_MAP_GLYPHS_URL
+# Il libro per i link contestuali «?» (#846): vuota = libro pubblicato.
+ARG VITE_BOOK_URL
 # Vista iniziale: anche questa e' sostituita a build-time, quindi dichiararla
 # qui e' l'unico modo perche' un deployment possa sceglierla.
 ARG VITE_DEFAULT_LON
@@ -54,6 +56,7 @@ ENV VITE_API_URL=$VITE_API_URL \
     VITE_DEM_PMTILES_URL=$VITE_DEM_PMTILES_URL \
     VITE_GEOSERVER_WMS_URL=$VITE_GEOSERVER_WMS_URL \
     VITE_MAP_GLYPHS_URL=$VITE_MAP_GLYPHS_URL \
+    VITE_BOOK_URL=$VITE_BOOK_URL \
     VITE_DEFAULT_LON=$VITE_DEFAULT_LON \
     VITE_DEFAULT_LAT=$VITE_DEFAULT_LAT \
     VITE_DEFAULT_ZOOM=$VITE_DEFAULT_ZOOM
