@@ -9,6 +9,7 @@
     limen lab esegui          # il container limen-lab: la coda, una corsa alla volta
 
     limen lab programma       # mette in coda le corse nuove del programma
+    limen lab storia 871      # corse, metriche e decisioni di un'issue o di un'impronta (JSON)
 
 Ogni esperimento è un comando di misura di ``limen`` (``backtest``,
 ``backtest-flood``, ``backtest-wildfire``, ``verifiche-report``, …: l'elenco
@@ -38,10 +39,12 @@ import time
 import uuid
 from collections import deque
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from limen.cli import lab_fingerprint
 from limen.config.settings import LabSettings, get_settings
 from limen.core import lab_scheduler
 from limen.core.lab import (
@@ -55,6 +58,7 @@ from limen.core.lab import (
     programma,
     valida,
 )
+from limen.core.lab_fingerprint import duplicate_warning
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.data.repos import esperimenti_repo as repo
@@ -257,6 +261,29 @@ async def risolvi_ingressi(
     return risolti, manifest
 
 
+async def _registra_impronta(
+    esperimento: repo.Esperimento, ingressi: Sequence[Mapping[str, Any]]
+) -> None:
+    """L'impronta del tentativo, sul codice e sui dati con cui parte davvero (#871).
+
+    Sui parametri della riga (``dopo:<glob>``, non i percorsi risolti, che
+    contengono la cartella del tentativo) più lo sha256 di ogni ingresso. Un
+    errore qui non ferma una misura: il tentativo resta senza impronta."""
+    try:
+        impronta, documento = await lab_fingerprint.current(
+            esperimento.comando,
+            esperimento.hazard_type,
+            esperimento.parametri,
+            esperimento.argomenti,
+            inputs=[str(i["sha256"]) for i in ingressi],
+        )
+        await repo.set_attempt_fingerprint(
+            esperimento.id, esperimento.tentativo, impronta, documento
+        )
+    except Exception:
+        log.exception("lab.fingerprint.fallita", esperimento=esperimento.id)
+
+
 async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings, *, runner: str) -> str:
     """Una corsa: il figlio, l'avanzamento nel database, l'esito. Ritorna lo stato.
 
@@ -276,6 +303,7 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings, *, runner:
     except IngressiMancantiError as exc:
         await repo.chiudi(esperimento.id, stato="fallito", errore=str(exc), commit_sha=commit)
         return "fallito"
+    await _registra_impronta(esperimento, ingressi)
     rule = COMANDI[esperimento.comando]
     try:
         final = await holdout_repo.register_exposure(
@@ -614,6 +642,34 @@ def _riga(e: repo.Esperimento) -> str:
     return f"{e.id:>5}  {e.stato:<9}  {e.nome}{misura}{tentativo}{decisione}\n"
 
 
+async def aggiungi_se_nuova(nuova: repo.Nuova, *, force: bool) -> tuple[int | None, str | None]:
+    """Mette in coda con l'impronta di adesso; se la stessa impronta c'è già, avvisa (#871).
+
+    Ritorna (id in coda o ``None`` se non messa, avviso). Con ``force`` la mette
+    lo stesso: rifare una misura identica è lecito, ma va voluto."""
+    impronta, documento = await lab_fingerprint.current(
+        nuova.comando, nuova.hazard, nuova.parametri, nuova.argomenti
+    )
+    avviso = duplicate_warning(impronta, await repo.runs_with_fingerprint(impronta))
+    if avviso and not force:
+        return None, avviso
+    nuovo = await repo.aggiungi(replace(nuova, fingerprint=impronta, fingerprint_inputs=documento))
+    return nuovo, avviso
+
+
+_ESADECIMALE = frozenset("0123456789abcdef")
+
+
+def storia_chiave(chiave: str) -> dict[str, Any]:
+    """Pure: ``871`` o ``#871`` è un'issue; un prefisso esadecimale (≥ 8) un'impronta."""
+    testo = chiave.strip().lower().removeprefix("#")
+    if testo.isdigit() and len(testo) < 8:
+        return {"issue": int(testo)}
+    if len(testo) >= 8 and set(testo) <= _ESADECIMALE:
+        return {"key": testo}
+    raise ValueError(f"né un'issue né un'impronta (almeno 8 cifre esadecimali): {chiave}")
+
+
 async def run(args: Any) -> int:
     """Le azioni di ``limen lab``."""
     if args.azione == "esegui":
@@ -640,23 +696,33 @@ async def run(args: Any) -> int:
             if ignoti:
                 sys.stderr.write(f"--dopo: corse non nel registro: {', '.join(ignoti)}\n")
                 return 2
-        nuovo = await _con_pool(
-            repo.aggiungi(
-                repo.Nuova(
-                    nome=args.nome,
-                    hazard=args.pericolo,
-                    comando=args.comando,
-                    parametri=parametri,
-                    argomenti=args.argomento or [],
-                    issue=args.issue,
-                    descrizione=args.descrizione or "",
-                    priorita=args.priorita,
-                    dipende_da=args.dopo or [],
-                )
-            )
+        nuova = repo.Nuova(
+            nome=args.nome,
+            hazard=args.pericolo,
+            comando=args.comando,
+            parametri=parametri,
+            argomenti=args.argomento or [],
+            issue=args.issue,
+            descrizione=args.descrizione or "",
+            priorita=args.priorita,
+            dipende_da=args.dopo or [],
         )
+        nuovo, avviso = await _con_pool(aggiungi_se_nuova(nuova, force=args.force))
+        if avviso:
+            sys.stderr.write(avviso + "\n")
+        if nuovo is None:
+            return 3
         sys.stdout.write(f"In coda: esperimento {nuovo}.\n")
         return 0
+    if args.azione == "storia":
+        try:
+            chiave = storia_chiave(args.chiave)
+        except ValueError as exc:
+            sys.stderr.write(f"{exc}\n")
+            return 2
+        righe = await _con_pool(repo.history(**chiave))
+        sys.stdout.write(json.dumps(righe, ensure_ascii=False, indent=2) + "\n")
+        return 0 if righe else 1
     if args.azione == "programma":
         nuove = await _con_pool(accoda_programma())
         sys.stdout.write(f"Programma: {nuove} corse nuove in coda.\n")
@@ -719,6 +785,16 @@ def aggiungi_parser(sub: Any) -> None:
     agg.add_argument(
         "--dopo", action="append", help="nome di una corsa che deve finire prima, ripetibile"
     )
+    agg.add_argument(
+        "--force",
+        action="store_true",
+        help="in coda anche se la stessa impronta (misura, codice, dati) è già nel registro",
+    )
+    sto = azioni.add_parser(
+        "storia",
+        help="corse, metriche e decisioni di un'issue o di un'impronta, in JSON",
+    )
+    sto.add_argument("chiave", help="numero dell'issue, o prefisso dell'impronta o dell'identità")
     srv = azioni.add_parser(
         "serve", help="REST e MCP (limen-lab) in sola lettura, per il container lab-api"
     )
@@ -752,6 +828,7 @@ def aggiungi_parser(sub: Any) -> None:
 __all__ = [
     "accoda_programma",
     "aggiungi_parser",
+    "aggiungi_se_nuova",
     "ambiente",
     "avanzamento_da_riga",
     "esegui",
@@ -761,4 +838,5 @@ __all__ = [
     "risorse_da_proc",
     "risultato",
     "run",
+    "storia_chiave",
 ]

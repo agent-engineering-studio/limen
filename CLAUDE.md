@@ -255,6 +255,9 @@ uv run limen lab aggiungi "nome" --aoi it-liguria -p LIMEN_BACKTEST_START=… -p
                                 # interrupted runs requeue themselves ≤2×, next run chosen by
                                 # config/lab_scheduler.yaml (#876),
                                 # `lab decidi ID GO|NO-GO --nota …` (the human decision); #/laboratorio
+                                # `aggiungi` refuses a run whose fingerprint (measure + commit + YAML +
+                                # data snapshot) is already in the registry unless `--force`;
+                                # `lab storia ISSUE|FINGERPRINT` = past runs, metrics, decisions as JSON (#871)
                                 # `lab plan --hazard H [--baseline|--compare]` (AI planner, #870,
                                 # from the worker), `lab proposals list|accept ID|reject ID`
                                 # `lab campaign start --hazard H [--strategy halving|random] --note …`,
