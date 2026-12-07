@@ -154,6 +154,7 @@ from limen.cli.static_snapshot import build_subparser as _build_static_snapshot_
 from limen.cli.static_snapshot import run as _run_static_snapshot
 from limen.cli.sync_egms import run as _run_sync_egms
 from limen.cli.train import run as _run_train
+from limen.cli.tune_alert_rule import run as _run_tune_alert_rule
 from limen.cli.verifiche_report import run as _run_verifiche_report
 from limen.cli.water_wetness_fetch import run as _run_water_wetness_fetch
 from limen.cli.worker import run as _run_worker
@@ -418,6 +419,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "per episodio (env: LIMEN_BENCHMARK_SERIE / _PERICOLO / _CHAMPION) (#826)",
     )
     sub.add_parser(
+        "tune-alert-rule",
+        help="ricerca vincolata della regola d'allerta sulle serie, solo in calibrazione "
+        "(env: LIMEN_TUNE_SERIES / _HAZARD / _ENGINE / _SAMPLER / _BUDGET / _COMPARE) (#872)",
+    )
+    sub.add_parser(
         "shadow-report",
         help="champion vs ML-challenger comparison report (LIMEN_SHADOW_SINCE / _AOI)",
     )
@@ -657,6 +663,7 @@ def main(argv: list[str] | None = None) -> int:
         "verifiche-report": _run_verifiche_report,
         "catalogo-verita": _run_catalogo_verita,
         "benchmark": _run_benchmark,
+        "tune-alert-rule": _run_tune_alert_rule,
         "glofas-soglie": _run_glofas_soglie,
         "qualita-dati": _run_qualita_dati,
         "radar-archivio": _run_radar_archivio,

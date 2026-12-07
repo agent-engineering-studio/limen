@@ -278,6 +278,23 @@ issue:
           LIMEN_BENCHMARK_SERIE: "/var/lib/limen/reports/lab/**/serie_landslide_*_V1-era5-misurato.csv.gz"
           LIMEN_BENCHMARK_CHAMPION: V1-era5-misurato
 
+  - numero: 872
+    titolo: "Ottimizzazione vincolata della regola d'allerta, contro grid e random"
+    pericolo: landslide
+    corse:
+      # Solo calibrazione (2019), sulle serie con i non misurati della #894: la
+      # ricerca TPE e il confronto con grid e random allo stesso budget. Non
+      # cambia niente: la regola migliore passa poi dal gate del benchmark.
+      - nome: "#872 Regola d'allerta frane · calibrazione · V1 ERA5 · TPE contro grid e random"
+        comando: tune-alert-rule
+        pericolo: landslide
+        priorita: -3
+        parametri:
+          LIMEN_TUNE_HAZARD: landslide
+          LIMEN_TUNE_SERIES: "/var/lib/limen/reports/lab/**/serie_landslide_*_V1-era5-misurato.csv.gz"
+          LIMEN_TUNE_ENGINE: V1-era5-misurato
+          LIMEN_TUNE_COMPARE: "1"
+
   - numero: 828
     titolo: "Adaptive Risk Engine — modelli regionali e affidabilità dei dati"
     bloccata: >-

@@ -1,0 +1,30 @@
+# Ricerca vincolata della regola d'allerta sulle serie comune-giorno (#872).
+#
+# Cosa si cerca: come il punteggio giornaliero di un comune diventa la
+# grandezza confrontata con la soglia. Il motore e lo YAML del pericolo non
+# cambiano: si cerca solo sulle serie già scritte dai backtest. La soglia non
+# è un parametro della ricerca: per ogni regola la sceglie il carico (al più
+# `carico_massimo` di benchmark.yaml) sui giorni di calibrazione, senza
+# guardare gli eventi.
+#
+# Le regole sono causali: il giorno d legge solo d e i giorni prima.
+# - day: il punteggio del giorno (la regola di oggi, il baseline);
+# - max: il massimo degli ultimi `window_days` giorni (l'allerta persiste);
+# - mean: la media degli ultimi `window_days` giorni misurati;
+# - ewma: media esponenziale con peso `decay` al giorno nuovo.
+# Un giorno non misurato resta non misurato con ogni regola: nessuna riempie i
+# buchi col passato, e ewma riparte dopo ogni buco.
+space:
+  aggregation: [day, max, mean, ewma]
+  window_days: {low: 1, high: 5}
+  decay: {low: 0.1, high: 0.9, grid_points: 5}
+
+# Il campionatore e il budget di default; il confronto fra campionatori (grid,
+# random, tpe) usa lo stesso budget e questi semi.
+sampler: tpe
+budget: 60
+seed: 345
+compare_seeds: [1, 2, 3, 4, 5]
+# Fold per episodio dentro la calibrazione: la recall di ogni fold dice se la
+# regola migliore regge su episodi diversi o vive di uno solo.
+episode_folds: 4
