@@ -791,7 +791,8 @@ class TrainingSettings(BaseSettings):
     # Spatial-block grid edge (degrees) — coarse enough that nearby cells
     # don't end up in different folds. 0.5° ≈ 50 km in southern Italy.
     spatial_block_deg: float = Field(default=0.5, gt=0.0, le=2.0)
-    spatial_cv_folds: int = Field(default=5, ge=2, le=10)
+    # Almeno 3: la calibrazione separa calibratore, bande e misura per fold (limen-ml#14).
+    spatial_cv_folds: int = Field(default=5, ge=3, le=10)
     # Feature QA: drop the later feature of any pair with |Pearson r|
     # above this before training (SHAP credit otherwise splits across
     # collinear twins). 1.0 disables pruning.

@@ -58,3 +58,36 @@ async def test_run_training_skips_on_empty_dataset(settings) -> None:  # type: i
     assert result.run_id is None
     assert result.validazione_superata is False
     assert result.auc_pr_mean == 0.0
+
+
+def test_la_calibrazione_non_si_misura_sulle_righe_che_ha_visto() -> None:
+    """limen-ml#14: calibratore, bande e Brier del gate su fold disgiunti."""
+    import numpy as np
+    import pytest
+
+    pytest.importorskip("sklearn")
+
+    from limen.ml.train import calibrazione_separata
+
+    rng = np.random.default_rng(7)
+    folds = [[f"b{k}"] for k in range(6)]
+    groups = np.array([f"b{k}" for k in range(6) for _ in range(200)])
+    p = rng.uniform(0, 1, groups.size)
+    y = (rng.uniform(0, 1, groups.size) < p).astype(int)
+    sep = calibrazione_separata(p, y, groups, folds)
+    assert sep.righe == (400, 400, 400)
+    assert set(sep.conformal) == {"q80", "q90", "q95"}
+    assert sep.copertura_q90 is not None and sep.copertura_q90 > 0.8
+    assert 0.0 < sep.brier < 0.25
+
+
+def test_la_calibrazione_vuole_tre_fold() -> None:
+    import numpy as np
+    import pytest
+
+    from limen.ml.train import calibrazione_separata
+
+    with pytest.raises(ValueError, match="3 fold"):
+        calibrazione_separata(
+            np.array([0.1, 0.9]), np.array([0, 1]), np.array(["a", "b"]), [["a"], ["b"]]
+        )
