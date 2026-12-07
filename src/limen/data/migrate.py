@@ -81,6 +81,16 @@ async def _already_applied(
     return None if row is None else str(row["checksum"])
 
 
+async def migrazioni_mancanti(conn: asyncpg.Connection) -> list[str]:
+    """Le migrazioni di questo codice che il database non ha ancora.
+
+    Il laboratorio segue main da solo, l'API no: un codice più nuovo del
+    database aspetta il deploy che le applica, invece di correre su uno
+    schema che non conosce."""
+    fatte = {r["name"] for r in await conn.fetch("SELECT name FROM schema_migrations")}
+    return [nome for nome, _ in _discover_migrations() if nome not in fatte]
+
+
 async def run_migrations(only: Iterable[str] | None = None) -> list[str]:
     """Apply pending migrations.
 

@@ -76,7 +76,9 @@ DOMINIO := $(shell grep -s '^LIMEN_DOMINIO=.' .env)
 # differenza fra uno stack che parte e uno che va in swap.
 GEOSERVER := $(shell grep -s '^LIMEN_GEOSERVER=1' .env)
 AGENTI := $(shell grep -s '^LIMEN_AGENTI=1' .env)
-UP_PROFILES  := $(if $(GEOSERVER),--profile geoserver )--profile $(if $(or $(REGISTRO),$(DOMINIO)),frontend-static,frontend)$(if $(DOMINIO), --profile proxy)$(if $(AGENTI), --profile agenti)
+UP_PROFILES  := $(if $(GEOSERVER),--profile geoserver )--profile $(if $(or $(REGISTRO),$(DOMINIO)),frontend-static,frontend)$(if $(DOMINIO), --profile proxy)$(if $(AGENTI), --profile agenti)$(if $(shell grep -s '^LIMEN_LAB_IMAGE_TAG=.' .env), --profile lab-segue-main)
+# Il servizio lab-aggiorna monta il repository allo stesso percorso (#866).
+export LIMEN_REPO_DIR := $(CURDIR)
 # Dietro il proxy la SPA chiama API, tile e WMS sulla propria origine (Codex,
 # #330): costruita qui con i default del compose chiederebbe localhost:8080,
 # cioè il computer di chi guarda. Un valore nel .env vince sempre.

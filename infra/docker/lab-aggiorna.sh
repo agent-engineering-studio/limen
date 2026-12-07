@@ -1,0 +1,30 @@
+#!/bin/sh
+# Il laboratorio segue main da solo (#866): a ogni giro scarica l'immagine
+# del suo tag (di solito `latest`, l'ultimo main verde) e, se è cambiata e il
+# laboratorio non ha una corsa in corso, ricrea il solo container `lab`.
+# API, worker e mappa restano al tag del deploy, manuale.
+# Il codice nuovo può chiedere migrazioni che il database non ha: allora il
+# laboratorio aspetta il deploy invece di correre (`lab.attende_migrazioni`).
+set -eu
+img="${LIMEN_IMAGE_PREFIX:-limen/}api:${LIMEN_LAB_IMAGE_TAG:?serve LIMEN_LAB_IMAGE_TAG}"
+cd "$LIMEN_REPO_DIR"
+while true; do
+  if docker pull -q "$img" >/dev/null 2>&1; then
+    nuova=$(docker image inspect -f '{{.Id}}' "$img")
+    attuale=$(docker inspect -f '{{.Image}}' limen-lab 2>/dev/null || echo "")
+    if [ "$nuova" != "$attuale" ]; then
+      occupato=$(docker exec limen-postgres psql -U "${POSTGRES_USER:-limen}" -d "${POSTGRES_DB:-limen}" -Atc \
+        "SELECT count(*) FROM esperimenti WHERE stato = 'in_corso'" 2>/dev/null || echo "?")
+      if [ "$occupato" = "0" ]; then
+        echo "lab-aggiorna: nuova immagine $img, ricreo il laboratorio"
+        docker compose --env-file .env -f infra/docker/docker-compose.demo.yml -f infra/docker/docker-compose.geoserver.yml \
+          -p limen up -d --no-deps lab
+      else
+        echo "lab-aggiorna: nuova immagine $img, il laboratorio è occupato ($occupato): al prossimo giro"
+      fi
+    fi
+  else
+    echo "lab-aggiorna: pull di $img fallito, riprovo al prossimo giro"
+  fi
+  sleep "${LAB_AGGIORNA_SECONDI:-900}"
+done

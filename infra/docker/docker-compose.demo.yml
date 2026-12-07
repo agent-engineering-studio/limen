@@ -472,7 +472,11 @@ services:
     #
     # Misura e basta: non scrive punteggi, non promuove modelli. La decisione
     # GO/NO-GO è `limen lab decidi`, di una persona.
-    image: ${LIMEN_IMAGE_PREFIX:-limen/}api:${LIMEN_IMAGE_TAG:-0.1}
+    #
+    # Con LIMEN_LAB_IMAGE_TAG (di solito `latest`) il laboratorio ha un tag suo
+    # e segue main da solo, tramite `lab-aggiorna` (#866); senza, usa quello
+    # del deploy. Ogni tentativo registra il commit con cui ha misurato.
+    image: ${LIMEN_IMAGE_PREFIX:-limen/}api:${LIMEN_LAB_IMAGE_TAG:-${LIMEN_IMAGE_TAG:-0.1}}
     container_name: limen-lab
     restart: unless-stopped
     command: ["limen", "lab", "esegui"]
@@ -521,6 +525,34 @@ services:
     # ascolta: lo stato vero di ogni corsa è nella tabella `esperimenti`.
     healthcheck:
       disable: true
+
+  lab-aggiorna:
+    logging: *log
+    # Porta il laboratorio all'ultimo main fra una corsa e l'altra (#866), senza
+    # deploy: `infra/docker/lab-aggiorna.sh`. Ha il socket di Docker, quindi
+    # gli stessi poteri di chi lancia lo stack: tocca solo il container `lab`.
+    # Si accende con il profilo `lab-segue-main`, che `make up-stack` mette
+    # quando il .env ha LIMEN_LAB_IMAGE_TAG.
+    image: docker:27-cli
+    container_name: limen-lab-aggiorna
+    profiles: ["lab-segue-main"]
+    restart: unless-stopped
+    entrypoint: ["sh", "infra/docker/lab-aggiorna.sh"]
+    working_dir: ${LIMEN_REPO_DIR:-/limen}
+    environment:
+      LIMEN_REPO_DIR: ${LIMEN_REPO_DIR:-/limen}
+      LIMEN_IMAGE_PREFIX: ${LIMEN_IMAGE_PREFIX:-limen/}
+      LIMEN_LAB_IMAGE_TAG: ${LIMEN_LAB_IMAGE_TAG:-}
+      LAB_AGGIORNA_SECONDI: ${LAB_AGGIORNA_SECONDI:-900}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Allo stesso percorso dell'host: il compose risolve i percorsi relativi
+      # dei volumi del laboratorio come li risolve `make up-stack`.
+      - ${LIMEN_REPO_DIR:-../..}:${LIMEN_REPO_DIR:-/limen}:ro
+    deploy:
+      resources:
+        limits:
+          memory: 64m
 
   mcp:
     logging: *log
