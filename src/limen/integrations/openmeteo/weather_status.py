@@ -16,6 +16,7 @@ pubblica non deve tradurre ogni visita in quindici richieste all'istanza.
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -190,6 +191,8 @@ async def cached_report(cache: DistributedCache) -> dict[str, Any]:
         hit = await cache.get_json(CACHE_KEY)
         if isinstance(hit, dict):
             return hit
-        report = asdict(await build_report())
+        # Stessa forma della lettura dalla cache (istanti come stringhe ISO),
+        # così la prima visita e le successive ricevono lo stesso dizionario.
+        report: dict[str, Any] = json.loads(json.dumps(asdict(await build_report()), default=str))
         await cache.set_json(CACHE_KEY, report, ttl_seconds=CACHE_TTL_SECONDS)
         return report
