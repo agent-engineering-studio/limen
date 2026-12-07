@@ -24,6 +24,23 @@ from limen.core.models.hazard import HazardType
 
 
 @dataclass(frozen=True, slots=True)
+class Feed:
+    """Una componente di un pericolo che la fonte alimenta (#842)."""
+
+    hazard: HazardType
+    #: Il nome della componente nel breakdown del pericolo: le lettere della
+    #: frana (``M``, ``H``, …), ``pluvial``/``fluvial``/``susceptibility``
+    #: per l'alluvione, ``fwi`` per l'incendio; ``validation`` è la verifica
+    #: a posteriori, che non entra nel punteggio.
+    component: str
+    #: Senza questa fonte il segnale grezzo che decide ``measured()`` può
+    #: mancare: è una causa possibile delle celle «non misurate». Una fonte
+    #: che muove soltanto un termine additivo (il sisma E, il post-incendio F)
+    #: abbassa l'affidabilità ma non lascia la cella non misurata.
+    decides_measured: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class Fonte:
     id: str
     nome: str
@@ -31,27 +48,62 @@ class Fonte:
     #: Una fonte di dati statici (scaricati una volta, all'ingest) non lascia
     #: celle «non misurate» quando è giù: non è fra le loro cause.
     statica: bool = False
+    feeds: tuple[Feed, ...] = ()
 
 
 _TUTTI = (HazardType.LANDSLIDE, HazardType.FLOOD, HazardType.WILDFIRE)
+_L, _F, _W = HazardType.LANDSLIDE, HazardType.FLOOD, HazardType.WILDFIRE
+
+#: Open-Meteo, locale o pubblico, porta la pioggia della frana (M) e il suo
+#: uplift idraulico (H), la pioggia dell'alluvione e il meteo della catena FWI.
+_METEO = (
+    Feed(_L, "M", decides_measured=True),
+    Feed(_L, "H"),
+    Feed(_F, "pluvial", decides_measured=True),
+    Feed(_W, "fwi", decides_measured=True),
+)
 
 #: Le fonti che la pagina conosce. Una chiamata a un host che non è qui non si
 #: annota: la pagina dice dei dati che muovono la mappa, non di ogni URL.
 FONTI: dict[str, Fonte] = {
     f.id: f
     for f in (
-        Fonte("openmeteo_locale", "Open-Meteo locale (meteo e previsioni)", _TUTTI),
-        Fonte("openmeteo", "Open-Meteo pubblico", _TUTTI),
-        Fonte("glofas", "GloFAS via Open-Meteo (portata dei fiumi)", (HazardType.FLOOD,)),
-        Fonte("dpc", "Radar DPC (pioggia osservata)", (HazardType.FLOOD, HazardType.WILDFIRE)),
-        Fonte("effis", "EFFIS (incendi e FWI europeo)", (HazardType.WILDFIRE,)),
-        Fonte("firms", "NASA FIRMS (fuochi attivi)", (HazardType.WILDFIRE,)),
-        Fonte("ingv", "INGV (terremoti)", (HazardType.LANDSLIDE,)),
+        Fonte("openmeteo_locale", "Open-Meteo locale (meteo e previsioni)", _TUTTI, feeds=_METEO),
+        Fonte("openmeteo", "Open-Meteo pubblico", _TUTTI, feeds=_METEO),
+        Fonte(
+            "glofas",
+            "GloFAS via Open-Meteo (portata dei fiumi)",
+            (HazardType.FLOOD,),
+            feeds=(Feed(_F, "fluvial", decides_measured=True), Feed(_L, "H")),
+        ),
+        Fonte(
+            "dpc",
+            "Radar DPC (pioggia osservata)",
+            (HazardType.FLOOD, HazardType.WILDFIRE),
+            feeds=(
+                Feed(_F, "pluvial", decides_measured=True),
+                Feed(_W, "fwi", decides_measured=True),
+            ),
+        ),
+        Fonte(
+            "effis",
+            "EFFIS (incendi e FWI europeo)",
+            (HazardType.WILDFIRE,),
+            feeds=(Feed(_L, "F"), Feed(_W, "validation")),
+        ),
+        Fonte(
+            "firms",
+            "NASA FIRMS (fuochi attivi)",
+            (HazardType.WILDFIRE,),
+            feeds=(Feed(_L, "F"), Feed(_W, "validation")),
+        ),
+        Fonte("ingv", "INGV (terremoti)", (HazardType.LANDSLIDE,), feeds=(Feed(_L, "E"),)),
         Fonte(
             "eea",
             "EEA Copernicus Land (impermeabilizzazione, acqua e umido)",
             (HazardType.FLOOD,),
             statica=True,
+            feeds=(Feed(_F, "susceptibility"),),
         ),
     )
 }
@@ -62,6 +114,8 @@ class Esito:
     ultimo_ok: datetime | None = None
     ultimo_errore: datetime | None = None
     errore: str | None = None
+    #: Lo stato HTTP dell'ultimo errore; ``None`` se la fonte non ha risposto.
+    stato_http: int | None = None
 
 
 _REGISTRO: dict[str, Esito] = {}
@@ -113,7 +167,13 @@ def messaggio(*, stato_http: int | None = None, eccezione: BaseException | None 
     return "Errore sconosciuto."
 
 
-def annota(url: str, *, errore: str | None = None, quando: datetime | None = None) -> None:
+def annota(
+    url: str,
+    *,
+    errore: str | None = None,
+    stato_http: int | None = None,
+    quando: datetime | None = None,
+) -> None:
     fonte = fonte_di(url)
     if fonte is None:
         return
@@ -124,6 +184,7 @@ def annota(url: str, *, errore: str | None = None, quando: datetime | None = Non
     else:
         esito.ultimo_errore = adesso
         esito.errore = errore
+        esito.stato_http = stato_http
 
 
 def svuota() -> dict[str, Esito]:

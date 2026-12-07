@@ -964,6 +964,49 @@ export interface SaluteStato {
   notturno: PassoSalute[];
 }
 
+// --- Salute delle sorgenti (#842): `GET /api/sources/health` ---
+export interface UnmeasuredCount {
+  unmeasured: number;
+  total: number;
+}
+
+export interface SourceFeed {
+  hazard: HazardType;
+  /** La componente nel breakdown del pericolo (`M`, `pluvial`, `fwi`, …). */
+  component: string;
+  decides_measured: boolean;
+  likely_cause: boolean;
+  /** Solo quando la fonte è una causa probabile: `null` non vuol dire zero. */
+  cells: UnmeasuredCount | null;
+  municipalities: UnmeasuredCount | null;
+}
+
+export type SourceStatus = "ok" | "error" | "unknown";
+
+export interface SourceHealth {
+  id: string;
+  name: string;
+  static: boolean;
+  status: SourceStatus;
+  last_ok: string | null;
+  last_error: string | null;
+  error: string | null;
+  http_status: number | null;
+  feeds: SourceFeed[];
+}
+
+export interface HazardCoverage {
+  hazard: HazardType;
+  cells: UnmeasuredCount;
+  municipalities: UnmeasuredCount | null;
+  likely_causes: string[];
+}
+
+export interface SourcesHealthResponse {
+  sources: SourceHealth[];
+  coverage: HazardCoverage[];
+}
+
 /** Il laboratorio degli esperimenti (#834): `/api/lab/esperimenti`. */
 export type StatoEsperimento = "in_coda" | "in_corso" | "finito" | "fallito" | "annullato";
 

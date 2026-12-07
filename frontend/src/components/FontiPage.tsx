@@ -18,6 +18,7 @@ import { NOMI_PERICOLO } from "../lib/hazard";
 import { testi, useLingua, useTesti } from "../lib/i18n";
 import type { ProvenienzaResponse } from "../types";
 import { useProvenienza } from "./ComeNasce";
+import SourceHealthPanel from "./SourceHealthPanel";
 
 const T = testi(
   {
@@ -245,6 +246,7 @@ export function FontiPage(): JSX.Element {
       <h2>{t.titolo}</h2>
       <p className="exp-lede">{t.lede}</p>
       <p className="fonti-avviso">{t.nonAffiliato}</p>
+      <SourceHealthPanel />
       <Copernicus />
       {ORDINE_RUOLI.map((ruolo) => {
         const elenco = FONTI.filter((f) => f.ruolo === ruolo).map((f) =>
