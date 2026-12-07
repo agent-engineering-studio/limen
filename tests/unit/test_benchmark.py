@@ -335,9 +335,9 @@ def test_il_gate_dice_indeterminato_con_poco_campione() -> None:
     sf = _lettura_con({"A": True, "B": True})
     assert base.a_carico is not None and sf.a_carico is not None
     diff = bm.differenza_appaiata(base.a_carico.esiti, sf.a_carico.esiti, P)
-    g = bm.gate(base, sf, diff, P)
-    assert g.checks["sample"] is False
-    assert g.outcome == "NO_GO"
+    g = bm.gate(base, sf, diff, P.model_copy(update={"min_improvement": 0.0}))
+    assert g.checks["sample"] is None
+    assert g.outcome == "INDETERMINATE"
     assert "sample" in g.reasons
 
 

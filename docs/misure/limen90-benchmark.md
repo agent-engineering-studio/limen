@@ -85,8 +85,9 @@ Il protocollo, `config/benchmark.yaml`, è fissato prima di qualunque misura:
    controllo non misurabile dà INDETERMINATE, mai GO. I controlli:
    - la soglia viene dai soli giorni di calibrazione;
    - in prova lo sfidante accende al più il 10 % dei comuni-giorno;
-   - il campione ha almeno 30 eventi con anticipo giudicabile, da almeno 10
-     episodi;
+   - il campione ha almeno 30 eventi con anticipo giudicabile per entrambi i
+     motori, da almeno 10 episodi (sotto la soglia l'esito è INDETERMINATE:
+     si aspettano altri eventi);
    - non regredisce, con il margine del punto 6;
    - la differenza appaiata stimata è di almeno +2 punti;
    - in ogni regione con almeno 10 eventi per entrambi, lo sfidante non perde
