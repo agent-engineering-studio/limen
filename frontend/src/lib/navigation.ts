@@ -23,7 +23,8 @@ export type Page =
   | "installazione"
   | "laboratorio"
   | "verifiche"
-  | "atlante";
+  | "atlante"
+  | "workspace";
 
 export function pageFromHash(hash: string = window.location.hash): Page {
   // La guida ha una sotto-rotta per sezione, quindi il confronto esatto non
@@ -37,6 +38,7 @@ export function pageFromHash(hash: string = window.location.hash): Page {
   if (rotta.startsWith("#/regioni")) return "regioni";
   if (rotta.startsWith("#/verifiche")) return "verifiche";
   if (rotta.startsWith("#/atlante")) return "atlante";
+  if (rotta.startsWith("#/workspace")) return "workspace";
   if (rotta.startsWith("#/laboratorio")) return "laboratorio";
   if (rotta.startsWith("#/integrazioni")) return "integrations";
   if (rotta.startsWith("#/sensori")) return "sensori";
@@ -69,6 +71,7 @@ export type NavItemId =
   | "regions"
   | "checks"
   | "atlas"
+  | "workspace"
   | "laboratory"
   | "guide"
   | "integrations"
@@ -101,6 +104,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { id: "checks", href: "#/verifiche", pages: ["verifiche"] },
       { id: "atlas", href: "#/atlante", pages: ["atlante"] },
+      { id: "workspace", href: "#/workspace", pages: ["workspace"] },
       { id: "laboratory", href: "#/laboratorio", pages: ["laboratorio"] },
     ],
   },
