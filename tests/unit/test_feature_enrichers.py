@@ -102,10 +102,66 @@ async def test_rain_enrichment_writes_aggregates_and_flags_what_it_cannot_fill(
         "rain_72h_mm": 96.0,
         "rain_30d_mm": 96.0,
         "max_i_24h_mmh": 2.0,
+        "source": "openmeteo:cerra",
     }
     # Nessuna pioggia asciutta inventata: il campione resta senza blocco.
     assert 2 not in conn.updates
     assert 3 not in conn.updates
+
+
+async def test_rain_enrichment_from_the_cds_writes_its_source(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Con ``cds-cerra`` (#856) il limite del 2021 dell'archivio Open-Meteo non
+    vale, e la provenienza nel blocco dice da dove viene la pioggia."""
+    as_of = datetime(2024, 1, 1, tzinfo=UTC)
+    conn = _Conn([{"id": 3, "cell_id": "c", "valuation_time": as_of, "lon": 16.2, "lat": 40.6}])
+    _use(monkeypatch, rain_features, conn)
+
+    class _Cds:
+        async def get_rainfall_grid(self, *, nodes: list[Any], **_kw: Any) -> list[list[Any]]:
+            wet = WeatherSample(timestamp=as_of - timedelta(hours=1), precipitation_mm=3.0)
+            return [[wet] for _ in nodes]
+
+    chosen: list[rain_features.RainSource] = []
+
+    def _grid_for(source: rain_features.RainSource) -> _Cds:
+        chosen.append(source)
+        return _Cds()
+
+    monkeypatch.setattr(rain_features, "rain_grid_for", _grid_for)
+    n = await rain_features.enrich_rain_features(
+        batch_pause_s=0, source=rain_features.RainSource.CDS_CERRA
+    )
+    assert n == 1 and chosen == [rain_features.RainSource.CDS_CERRA]
+    block = json.loads(conn.updates[3][0])
+    assert block["source"] == "cds:cerra" and block["rain_24h_mm"] == 3.0
+
+
+def test_cds_source_without_a_key_refuses_instead_of_falling_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from limen.config.settings import get_settings
+
+    monkeypatch.delenv("COPERNICUS__EWDS_KEY", raising=False)
+    monkeypatch.delenv("COPERNICUS__CDS_KEY", raising=False)
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(ValueError, match="cds-era5"):
+            rain_features.rain_grid_for(rain_features.RainSource.CDS_ERA5)
+    finally:
+        get_settings.cache_clear()
+
+
+def test_train_rejects_an_unknown_rain_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    from limen.cli import train
+
+    monkeypatch.setenv("LIMEN_TRAIN_RAIN_SOURCE", "era5")
+    assert train._rain_source() is None
+    monkeypatch.setenv("LIMEN_TRAIN_RAIN_SOURCE", "cds-era5")
+    assert train._rain_source() is rain_features.RainSource.CDS_ERA5
+    monkeypatch.delenv("LIMEN_TRAIN_RAIN_SOURCE")
+    assert train._rain_source() is rain_features.RainSource.OPENMETEO
 
 
 async def test_rainfall_grid_turns_an_all_null_node_into_an_empty_series(

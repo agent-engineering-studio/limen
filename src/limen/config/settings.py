@@ -954,10 +954,27 @@ class CopernicusSettings(BaseSettings):
     #: PU): è ciò che fa il change detection, l'unico che migliora sulle
     #: etichette indipendenti.
     s1_riferimento: bool = True
+    #: Il Climate Data Store (#856): ERA5 e CERRA orari per la pioggia
+    #: d'addestramento, solo su scelta esplicita (``LIMEN_TRAIN_RAIN_SOURCE``).
+    #: Senza ``cds_key`` vale la chiave dell'EWDS: è lo stesso token ECMWF
+    #: (verificato il 7/12/2026).
+    cds_url: str = "https://cds.climate.copernicus.eu/api"
+    cds_key: SecretStr | None = None
+    #: I file scaricati, uno per (dataset, giorno o mese): una richiesta già
+    #: fatta non si ripete.
+    cds_folder: str = Field(default_factory=lambda: str(radice_dati() / "cds"))
 
     @property
     def attivo(self) -> bool:
         return self.ewds_key is not None and bool(self.ewds_key.get_secret_value())
+
+    @property
+    def cds_secret(self) -> str | None:
+        """La chiave del CDS, o quella dell'EWDS; ``None`` se non ce n'è nessuna."""
+        for chiave in (self.cds_key, self.ewds_key):
+            if chiave is not None and chiave.get_secret_value().strip():
+                return chiave.get_secret_value().strip()
+        return None
 
 
 class PluviometriSettings(BaseSettings):
