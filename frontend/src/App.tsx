@@ -17,6 +17,7 @@ import AvvisoAi from "./components/AvvisoAi";
 import FreshnessBadge from "./components/FreshnessBadge";
 import HomePage from "./components/HomePage";
 import FontiPage from "./components/FontiPage";
+import WeatherPage from "./components/WeatherPage";
 import InstallazionePage from "./components/InstallazionePage";
 import IntegrationsPage from "./components/IntegrationsPage";
 import PartecipaPage from "./components/PartecipaPage";
@@ -630,6 +631,10 @@ export function App(): JSX.Element {
         ) : page === "fonti" ? (
           <div className="explainer-area">
             <FontiPage />
+          </div>
+        ) : page === "meteo" ? (
+          <div className="explainer-area">
+            <WeatherPage />
           </div>
         ) : page === "installazione" ? (
           <div className="explainer-area">

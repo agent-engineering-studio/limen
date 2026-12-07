@@ -665,3 +665,68 @@ class SourcesHealthResponse(BaseModel):
 
     sources: list[SourceHealthItem]
     coverage: list[HazardCoverageItem]
+
+
+# ---------------------------------------------------------------------------
+# Meteo: modelli, corse, endpoint e consumatori (#861)
+# ---------------------------------------------------------------------------
+class WeatherModelItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    roles: list[Literal["operational", "spread"]]
+    #: Il dominio del bucket letto per la corsa; `null` se non ne ha uno.
+    domain: str | None = None
+    #: `unknown` non è «ok»: manca la corsa o la fine dei dati.
+    status: Literal["current", "stalled", "empty", "unknown"]
+    last_run: datetime | None = None
+    run_available: datetime | None = None
+    run_age_hours: float | None = None
+    data_until: datetime | None = None
+    stalled_since: datetime | None = None
+
+
+class WeatherEndpointItem(BaseModel):
+    """Solo il tipo di host: nessun URL esce dall'API."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: Literal["forecast", "archive", "flood", "marine"]
+    host: Literal["own", "public"]
+
+
+class WeatherSeriesItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    series: str
+    known: int
+    total: int
+    ok: bool
+
+
+class WeatherConsumerItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    consumer: str
+    endpoint: Literal["forecast", "archive", "flood", "marine"]
+    required: bool
+    models: list[str]
+    ok: bool
+    error: str | None = None
+    series: list[WeatherSeriesItem]
+
+
+class WeatherStatusResponse(BaseModel):
+    """`GET /api/weather/status`: pubblico, in sola lettura, senza URL né segreti."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    checked_at: datetime
+    #: `null` ⇒ nessun `OPENMETEO__MODELS`: l'API sceglie da sé (`best_match`).
+    operational_model: str | None = None
+    spread_models: list[str]
+    models: list[WeatherModelItem]
+    endpoints: list[WeatherEndpointItem]
+    consumers: list[WeatherConsumerItem]

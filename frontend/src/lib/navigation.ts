@@ -19,6 +19,7 @@ export type Page =
   | "privacy"
   | "partecipare"
   | "fonti"
+  | "meteo"
   | "installazione"
   | "laboratorio"
   | "verifiche";
@@ -38,6 +39,7 @@ export function pageFromHash(hash: string = window.location.hash): Page {
   if (rotta.startsWith("#/integrazioni")) return "integrations";
   if (rotta.startsWith("#/sensori")) return "sensori";
   if (rotta.startsWith("#/fonti")) return "fonti";
+  if (rotta.startsWith("#/meteo")) return "meteo";
   // Fuori dal menu: la linkano il piè di pagina e i moduli che chiedono dati.
   if (rotta.startsWith("#/privacy")) return "privacy";
   if (rotta.startsWith("#/partecipare")) return "partecipare";
@@ -68,7 +70,8 @@ export type NavItemId =
   | "guide"
   | "integrations"
   | "sensors"
-  | "sources";
+  | "sources"
+  | "weather";
 
 export interface NavItem {
   id: NavItemId;
@@ -104,6 +107,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { id: "integrations", href: "#/integrazioni", pages: ["integrations"] },
       { id: "sensors", href: "#/sensori", pages: ["sensori"] },
       { id: "sources", href: "#/fonti", pages: ["fonti"] },
+      { id: "weather", href: "#/meteo", pages: ["meteo"] },
     ],
   },
 ];

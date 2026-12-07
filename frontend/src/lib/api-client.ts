@@ -9,6 +9,7 @@ import type {
   RispostaDownload,
   SaluteStato,
   SourcesHealthResponse,
+  WeatherStatusResponse,
   ForecastSchedule,
   LegendResponse,
   NationalReportResponse,
@@ -438,6 +439,11 @@ export class ApiClient {
   /** La salute delle sorgenti (#842): pubblica, in sola lettura. */
   getSourcesHealth(signal?: AbortSignal): Promise<SourcesHealthResponse> {
     return this.request<SourcesHealthResponse>("/api/sources/health", {}, signal);
+  }
+
+  /** Modelli, corse, endpoint e consumatori del meteo (#861): pubblico. */
+  getWeatherStatus(signal?: AbortSignal): Promise<WeatherStatusResponse> {
+    return this.request<WeatherStatusResponse>("/api/weather/status", {}, signal);
   }
 
   /** Mette in coda dei download per il worker: chiede il token (#403). */

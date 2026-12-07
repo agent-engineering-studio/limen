@@ -1204,6 +1204,11 @@ class OpenMeteoSettings(BaseSettings):
     #: Per l'Italia `dwd_icon_eu` (7 km, umidita' del suolo e neve comprese);
     #: per l'archivio il sync e' `copernicus_era5` (``models=era5``).
     models: str | None = None
+    #: Il bucket da cui l'istanza propria sincronizza (``REMOTE_DATA_DIRECTORY``
+    #: del compose ``meteo``): la pagina «Meteo» (#861) ne legge
+    #: ``<dominio>/static/meta.json`` per sapere l'ultima corsa di ogni modello.
+    #: Vuoto ⇒ il bucket pubblico AWS Open Data di Open-Meteo, senza account.
+    bucket_url: str | None = None
 
 
 class MonitoringSettings(BaseSettings):

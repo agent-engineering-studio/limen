@@ -40,6 +40,7 @@ const T = testi(
       integrations: "Integrazioni",
       sensors: "Sensori",
       sources: "Fonti",
+      weather: "Meteo",
     } satisfies Record<NavItemId, string>,
   },
   {
@@ -58,6 +59,7 @@ const T = testi(
       integrations: "Integrations",
       sensors: "Sensors",
       sources: "Sources",
+      weather: "Weather",
     },
   },
 );
