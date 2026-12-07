@@ -12,7 +12,7 @@
 
 CREATE TABLE IF NOT EXISTS lab_holdouts (
     id                    bigserial   PRIMARY KEY,
-    hazard_type           text        NOT NULL,
+    hazard_type           hazard_type NOT NULL,
     starts_on             date        NOT NULL,
     ends_on               date,
     final_attempt_budget  integer     NOT NULL CHECK (final_attempt_budget >= 0),
@@ -27,10 +27,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS lab_holdouts_open_idx
 
 CREATE TABLE IF NOT EXISTS lab_exposures (
     id               bigserial   PRIMARY KEY,
-    experiment_id    bigint      NOT NULL REFERENCES esperimenti (id) ON DELETE CASCADE,
+    -- Senza cascade: cancellare un esperimento non restituisce il tentativo
+    -- finale che ha speso.
+    experiment_id    bigint      NOT NULL REFERENCES esperimenti (id),
     attempt          integer     NOT NULL,
     command          text        NOT NULL,
-    hazard_type      text,
+    hazard_type      hazard_type,
     region           text,
     starts_on        date,
     ends_on          date        NOT NULL,
@@ -49,5 +51,5 @@ CREATE INDEX IF NOT EXISTS lab_exposures_holdout_idx
 -- tre tentativi finali per pericolo.
 INSERT INTO lab_holdouts (hazard_type, starts_on, final_attempt_budget)
 SELECT h, DATE '2026-12-07', 3
-FROM unnest(ARRAY['landslide', 'flood', 'wildfire']) AS h
+FROM unnest(ARRAY['landslide', 'flood', 'wildfire']::hazard_type[]) AS h
 WHERE NOT EXISTS (SELECT 1 FROM lab_holdouts WHERE hazard_type = h AND spent_at IS NULL);

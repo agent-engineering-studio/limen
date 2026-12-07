@@ -48,7 +48,7 @@ async def register_exposure(
                 """
                 SELECT id, starts_on, ends_on, final_attempt_budget
                 FROM lab_holdouts
-                WHERE hazard_type = $1 AND spent_at IS NULL
+                WHERE hazard_type = $1::hazard_type AND spent_at IS NULL
                 FOR UPDATE
                 """,
                 hazard,
@@ -83,7 +83,7 @@ async def register_exposure(
             """
             INSERT INTO lab_exposures (experiment_id, attempt, command, hazard_type,
                                        region, starts_on, ends_on, holdout_id, final_attempt)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            VALUES ($1, $2, $3, $4::hazard_type, $5, $6, $7, $8, $9)
             """,
             experiment_id,
             attempt,
@@ -103,7 +103,7 @@ async def open_holdouts() -> list[Holdout]:
     async with acquire() as conn:
         rows = await conn.fetch(
             """
-            SELECT h.id, h.hazard_type, h.starts_on, h.ends_on, h.final_attempt_budget,
+            SELECT h.id, h.hazard_type::text AS hazard_type, h.starts_on, h.ends_on, h.final_attempt_budget,
                    count(DISTINCT e.experiment_id) FILTER (WHERE e.final_attempt) AS used
             FROM lab_holdouts h
             LEFT JOIN lab_exposures e ON e.holdout_id = h.id
