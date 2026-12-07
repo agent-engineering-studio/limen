@@ -43,13 +43,19 @@ async def register_exposure(
     Solleva :class:`HoldoutExhaustedError`, senza scrivere niente, quando la
     corsa tarerebbe sul periodo sigillato e il budget è finito."""
     async with acquire() as conn, conn.transaction():
+        # Un lock consultivo per pericolo invece di FOR UPDATE: il ruolo
+        # `limen_lab` (migrazione 110) legge `lab_holdouts` e non può
+        # aggiornarla, e FOR UPDATE chiede il privilegio UPDATE.
+        await conn.execute(
+            "SELECT pg_advisory_xact_lock(hashtext('limen-lab-holdout:' || $1::text))",
+            hazard or "",
+        )
         row = (
             await conn.fetchrow(
                 """
                 SELECT id, starts_on, ends_on, final_attempt_budget
                 FROM lab_holdouts
                 WHERE hazard_type = $1::hazard_type AND spent_at IS NULL
-                FOR UPDATE
                 """,
                 hazard,
             )
