@@ -14,7 +14,7 @@ import pytest
 from limen.cli import backtest, lab
 from limen.config.settings import LabSettings
 from limen.core import lab as core_lab
-from limen.core.lab import ExposureWindow, exposure_window, overlaps
+from limen.core.lab import ExposureWindow, command_hazard, exposure_window, overlaps
 from limen.data.repos import esperimenti_repo as repo
 from limen.data.repos import lab_holdout_repo as holdout_repo
 
@@ -575,12 +575,30 @@ def test_la_finestra_di_un_backtest_viene_dai_parametri() -> None:
     w = exposure_window(
         "backtest",
         {"LIMEN_BACKTEST_START": "2025-10-01T00:00:00Z", "LIMEN_BACKTEST_END": "2027-03-01"},
+        [],
         oggi,
     )
     assert w == ExposureWindow(date(2025, 10, 1), oggi, tuning=True)
-    senza_fine = exposure_window("backtest-flood", {}, oggi)
+    senza_fine = exposure_window("backtest-flood", {}, [], oggi)
     assert senza_fine.ends_on == oggi and senza_fine.starts_on is None
-    assert not exposure_window("verifiche-report", {}, oggi).tuning
+    assert not exposure_window("verifiche-report", {}, [], oggi).tuning
+
+
+def test_una_misura_sceglie_sugli_anni_della_verifica() -> None:
+    oggi = date(2026, 12, 7)
+    args = ["--pericolo", "flood", "--stima", "2021-2023", "--verifica", "2024-2026"]
+    w = exposure_window("misura", {}, args, oggi)
+    assert w == ExposureWindow(date(2024, 1, 1), oggi, tuning=True)
+    assert command_hazard("misura", None, args) == "flood"
+    coltivi = exposure_window("misura-coltivi", {}, ["--verifica=2023-2024"], oggi)
+    assert coltivi.ends_on == date(2024, 12, 31) and coltivi.tuning
+    assert exposure_window("misura-coltivi", {}, [], oggi).starts_on == date(2024, 1, 1)
+
+
+def test_il_pericolo_del_comando_vince_sulla_riga() -> None:
+    assert command_hazard("backtest", "flood", []) == "landslide"
+    assert command_hazard("verifiche-report", None, []) is None
+    assert command_hazard("benchmark", "flood", []) == "flood"
 
 
 def test_overlaps() -> None:

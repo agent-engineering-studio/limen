@@ -55,3 +55,18 @@ async def test_il_budget_dei_tentativi_finali_si_esaurisce(reset_db: None, pg_po
 async def test_un_report_legge_il_periodo_senza_spendere(reset_db: None, pg_pool: object) -> None:
     eid = await _nuovo("report")
     assert not await _esponi(eid, ExposureWindow(None, date(2027, 1, 31), tuning=False))
+
+
+async def test_un_report_trasversale_lascia_traccia_su_ogni_periodo(
+    reset_db: None, pg_pool: object
+) -> None:
+    from limen.data.db import acquire
+
+    eid = await _nuovo("trasversale")
+    finestra = ExposureWindow(None, date(2027, 1, 31), tuning=False)
+    assert not await holdout.register_exposure(eid, 1, "verifiche-report", None, None, finestra)
+    async with acquire() as conn:
+        periodi = await conn.fetchval(
+            "SELECT count(DISTINCT holdout_id) FROM lab_exposures WHERE experiment_id = $1", eid
+        )
+    assert periodi == 3

@@ -42,8 +42,16 @@ class Comando:
     #: Le variabili di inizio e fine della finestra che il comando rigioca
     #: (#873). ``None``: il comando legge tutto fino a oggi (report, catalogo).
     window: tuple[str, str] | None = None
-    #: Il pericolo che il comando misura quando la riga non lo dice.
+    #: Il pericolo che il comando misura: vince sulla riga, che non può
+    #: spostare un backtest frane sul periodo sigillato di un altro pericolo.
     hazard: str | None = None
+    #: L'argomento che porta il pericolo, per i comandi che lo prendono da lì.
+    hazard_argument: str | None = None
+    #: L'argomento con gli anni della verifica (``2024-2026``), per i comandi
+    #: che scelgono una feature su quegli anni: sono tentativi come i backtest.
+    years_argument: str | None = None
+    #: Gli anni della verifica quando l'argomento manca (il default del comando).
+    default_years: str | None = None
 
 
 COMANDI: dict[str, Comando] = {
@@ -81,8 +89,16 @@ COMANDI: dict[str, Comando] = {
     ),
     "verifiche-report": Comando(("LIMEN_VERIFICHE_",)),
     "shadow-report": Comando(("LIMEN_SHADOW_",)),
-    "misura": Comando((), argomenti=True),
-    "misura-coltivi": Comando((), argomenti=True),
+    "misura": Comando(
+        (), argomenti=True, hazard_argument="--pericolo", years_argument="--verifica"
+    ),
+    "misura-coltivi": Comando(
+        (),
+        argomenti=True,
+        hazard="wildfire",
+        years_argument="--verifica",
+        default_years="2024-2026",
+    ),
     "catalogo-verita": Comando(()),
     "benchmark": Comando(("LIMEN_BENCHMARK_",)),
 }
@@ -250,26 +266,57 @@ class ExposureWindow:
     tuning: bool
 
 
-def _data(valore: str | None) -> date | None:
-    if not valore:
+def _parse_date(value: str | None) -> date | None:
+    if not value:
         return None
     try:
-        return datetime.fromisoformat(valore.strip().replace("Z", "+00:00")).date()
+        return datetime.fromisoformat(value.strip().replace("Z", "+00:00")).date()
     except ValueError:
-        return date.fromisoformat(valore.strip()[:10])
+        return date.fromisoformat(value.strip()[:10])
 
 
-def exposure_window(comando: str, parametri: Mapping[str, str], today: date) -> ExposureWindow:
-    """La finestra di una corsa dai suoi parametri.
+def _argument(arguments: Sequence[str], name: str) -> str | None:
+    """Il valore di ``--nome X`` o ``--nome=X``; l'ultimo se ripetuto, come argparse."""
+    found: str | None = None
+    for i, a in enumerate(arguments):
+        if a == name and i + 1 < len(arguments):
+            found = arguments[i + 1]
+        elif a.startswith(name + "="):
+            found = a.split("=", 1)[1]
+    return found
+
+
+def command_hazard(comando: str, hazard: str | None, arguments: Sequence[str]) -> str | None:
+    """Il pericolo di una corsa: quello del comando, poi dei suoi argomenti, poi della riga."""
+    rule = COMANDI[comando]
+    if rule.hazard:
+        return rule.hazard
+    if rule.hazard_argument and (value := _argument(arguments, rule.hazard_argument)):
+        return value
+    return hazard
+
+
+def exposure_window(
+    comando: str, parametri: Mapping[str, str], arguments: Sequence[str], today: date
+) -> ExposureWindow:
+    """La finestra di una corsa dai suoi parametri o argomenti.
 
     Un comando senza finestra (report, catalogo) legge fino a oggi. Una
-    finestra senza fine dichiarata conta fino a oggi: nel dubbio una corsa ha
+    finestra senza fine leggibile conta fino a oggi: nel dubbio una corsa ha
     visto i dati recenti, mai il contrario."""
-    spec = COMANDI[comando].window
-    if spec is None:
-        return ExposureWindow(None, today, tuning=False)
-    inizio, fine = (_data(parametri.get(v)) for v in spec)
-    return ExposureWindow(inizio, min(fine or today, today), tuning=True)
+    rule = COMANDI[comando]
+    if rule.window is not None:
+        start, end = (_parse_date(parametri.get(v)) for v in rule.window)
+        return ExposureWindow(start, min(end or today, today), tuning=True)
+    if rule.years_argument is not None:
+        years = _argument(arguments, rule.years_argument) or rule.default_years or ""
+        first, _, last = years.partition("-")
+        try:
+            start_y, end_y = int(first), int(last or first)
+        except ValueError:
+            return ExposureWindow(None, today, tuning=True)
+        return ExposureWindow(date(start_y, 1, 1), min(date(end_y, 12, 31), today), tuning=True)
+    return ExposureWindow(None, today, tuning=False)
 
 
 def overlaps(window: ExposureWindow, starts_on: date, ends_on: date | None) -> bool:
@@ -289,6 +336,7 @@ __all__ = [
     "IssueLab",
     "ParametriNonValidiError",
     "Programma",
+    "command_hazard",
     "credenziale_esclusa",
     "exposure_window",
     "identita",

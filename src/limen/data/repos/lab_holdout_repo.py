@@ -40,66 +40,73 @@ async def register_exposure(
 ) -> bool:
     """Registra la finestra della corsa; ritorna se è un tentativo finale.
 
-    Solleva :class:`HoldoutExhaustedError`, senza scrivere niente, quando la
-    corsa tarerebbe sul periodo sigillato e il budget è finito."""
+    Un comando senza pericolo (un report trasversale) registra una riga per
+    ogni periodo sigillato aperto che tocca, senza spendere: il registro dice
+    comunque chi lo ha letto. Solleva :class:`HoldoutExhaustedError`, senza
+    scrivere niente, quando la corsa tarerebbe sul periodo sigillato e il
+    budget è finito."""
     async with acquire() as conn, conn.transaction():
         # Un lock consultivo per pericolo invece di FOR UPDATE: il ruolo
-        # `limen_lab` (migrazione 110) legge `lab_holdouts` e non può
-        # aggiornarla, e FOR UPDATE chiede il privilegio UPDATE.
+        # `limen_lab` legge `lab_holdouts` e non può aggiornarla, e FOR
+        # UPDATE chiede il privilegio UPDATE.
         await conn.execute(
             "SELECT pg_advisory_xact_lock(hashtext('limen-lab-holdout:' || $1::text))",
             hazard or "",
         )
-        row = (
-            await conn.fetchrow(
-                """
-                SELECT id, starts_on, ends_on, final_attempt_budget
-                FROM lab_holdouts
-                WHERE hazard_type = $1::hazard_type AND spent_at IS NULL
-                """,
-                hazard,
-            )
-            if hazard
-            else None
+        rows = await conn.fetch(
+            """
+            SELECT id, hazard_type::text AS hazard_type, starts_on, ends_on,
+                   final_attempt_budget
+            FROM lab_holdouts
+            WHERE spent_at IS NULL AND ($1::hazard_type IS NULL OR hazard_type = $1::hazard_type)
+            """,
+            hazard,
         )
-        holdout_id: int | None = None
+        touched = [r for r in rows if overlaps(window, r["starts_on"], r["ends_on"])]
         final = False
-        if row is not None and overlaps(window, row["starts_on"], row["ends_on"]):
-            holdout_id = row["id"]
-            if window.tuning:
-                gia = await conn.fetchval(
-                    "SELECT EXISTS (SELECT 1 FROM lab_exposures"
-                    " WHERE holdout_id = $1 AND experiment_id = $2 AND final_attempt)",
-                    holdout_id,
-                    experiment_id,
+        if hazard is not None and window.tuning and touched:
+            row = touched[0]
+            already = await conn.fetchval(
+                "SELECT EXISTS (SELECT 1 FROM lab_exposures"
+                " WHERE holdout_id = $1 AND experiment_id = $2 AND final_attempt)",
+                row["id"],
+                experiment_id,
+            )
+            if not already:
+                used = await conn.fetchval(
+                    "SELECT count(DISTINCT experiment_id) FROM lab_exposures"
+                    " WHERE holdout_id = $1 AND final_attempt",
+                    row["id"],
                 )
-                if not gia:
-                    usati = await conn.fetchval(
-                        "SELECT count(DISTINCT experiment_id) FROM lab_exposures"
-                        " WHERE holdout_id = $1 AND final_attempt",
-                        holdout_id,
+                if used >= row["final_attempt_budget"]:
+                    raise HoldoutExhaustedError(
+                        f"periodo sigillato {hazard} dal {row['starts_on']}: "
+                        f"{used}/{row['final_attempt_budget']} tentativi finali usati"
                     )
-                    if usati >= row["final_attempt_budget"]:
-                        raise HoldoutExhaustedError(
-                            f"periodo sigillato {hazard} dal {row['starts_on']}: "
-                            f"{usati}/{row['final_attempt_budget']} tentativi finali usati"
-                        )
-                final = True
-        await conn.execute(
+            final = True
+        targets: list[tuple[int | None, str | None]] = [
+            (r["id"], r["hazard_type"]) for r in touched
+        ] or [(None, hazard)]
+        await conn.executemany(
             """
             INSERT INTO lab_exposures (experiment_id, attempt, command, hazard_type,
                                        region, starts_on, ends_on, holdout_id, final_attempt)
             VALUES ($1, $2, $3, $4::hazard_type, $5, $6, $7, $8, $9)
             """,
-            experiment_id,
-            attempt,
-            command,
-            hazard,
-            region,
-            window.starts_on,
-            window.ends_on,
-            holdout_id,
-            final,
+            [
+                (
+                    experiment_id,
+                    attempt,
+                    command,
+                    target_hazard,
+                    region,
+                    window.starts_on,
+                    window.ends_on,
+                    holdout_id,
+                    final,
+                )
+                for holdout_id, target_hazard in targets
+            ],
         )
     return final
 

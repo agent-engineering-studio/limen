@@ -46,6 +46,7 @@ from limen.core.lab import (
     COMANDI,
     PREFISSI_DI_MISURA,
     ParametriNonValidiError,
+    command_hazard,
     credenziale_esclusa,
     exposure_window,
     programma,
@@ -208,21 +209,26 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings, *, runner:
     except ParametriNonValidiError as exc:
         await repo.chiudi(esperimento.id, stato="fallito", errore=str(exc), commit_sha=commit)
         return "fallito"
-    regola = COMANDI[esperimento.comando]
+    rule = COMANDI[esperimento.comando]
     try:
-        finale = await holdout_repo.register_exposure(
+        final = await holdout_repo.register_exposure(
             esperimento.id,
             esperimento.tentativo,
             esperimento.comando,
-            esperimento.hazard_type or regola.hazard,
-            parametri.get(regola.aoi) if regola.aoi else None,
-            exposure_window(esperimento.comando, parametri, datetime.now(UTC).date()),
+            command_hazard(esperimento.comando, esperimento.hazard_type, esperimento.argomenti),
+            parametri.get(rule.aoi) if rule.aoi else None,
+            exposure_window(
+                esperimento.comando,
+                parametri,
+                esperimento.argomenti,
+                datetime.now(UTC).date(),
+            ),
         )
     except holdout_repo.HoldoutExhaustedError as exc:
         await repo.chiudi(esperimento.id, stato="fallito", errore=str(exc), commit_sha=commit)
         return "fallito"
-    if finale:
-        log.warning("lab.holdout.tentativo_finale", esperimento=esperimento.id)
+    if final:
+        log.warning("lab.holdout.final_attempt", esperimento=esperimento.id)
     cartella = cfg.cartella / str(esperimento.id) / str(esperimento.tentativo)
     cartella.mkdir(parents=True, exist_ok=True)
     inizio = time.monotonic()
