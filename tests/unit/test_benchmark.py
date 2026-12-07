@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -242,3 +243,15 @@ def test_il_glob_di_prima_non_vede_i_tentativi(tmp_path: Path) -> None:
     (tmp_path / "31" / "1" / "serie_landslide_a_V1-era5.csv.gz").touch()
     with pytest.raises(FileNotFoundError):
         cli.file_delle_serie(f"{tmp_path}/*/serie_landslide_*_V1-era5.csv.gz")
+
+
+def test_le_ore_non_misurate_non_entrano_nel_massimo() -> None:
+    ore = [datetime(2020, 12, 31, 23, tzinfo=UTC) + timedelta(hours=h) for h in range(24)]
+    serie = bm.serie_da_orario(
+        {"A": [math.nan] * 23 + [0.4], "B": [math.nan] * 24, "C": [0.9] + [math.nan] * 23}, ore
+    )
+    assert serie == {
+        "A": {date(2021, 1, 1): 0.4},
+        "B": {date(2021, 1, 1): None},
+        "C": {date(2021, 1, 1): 0.9},
+    }
