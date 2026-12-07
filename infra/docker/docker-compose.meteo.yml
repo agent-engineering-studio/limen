@@ -17,9 +17,16 @@
 # chiede rispondono 24 ore su 24, con numeri plausibili (Bari, 29 set 2026:
 # 17,8 -> 23,6 gradi, umidita' 93 -> 64 %, umidita' del suolo 0,033-0,039).
 # I due servizi `openmeteo-sync-*` scaricano in anticipo, e ricontrollano
-# ogni OPENMETEO_SYNC_MINUTI (60): servono a togliere la latenza della prima
-# lettura e a funzionare senza rete, non ad accendere il servizio. Prima era
-# un cron dell'host che nessuno aveva installato (#306).
+# ogni OPENMETEO_SYNC_INTERVAL_MINUTES (60): servono a togliere la latenza della
+# prima lettura e a funzionare senza rete, non ad accendere il servizio. Prima
+# era un cron dell'host che nessuno aveva installato (#306).
+#
+# L'intervallo è latenza: una corsa che arriva sul bucket subito dopo un giro
+# aspetta il giro dopo. Misurato il 7/12/2026 (#853): corsa delle 12 UTC sul
+# bucket alle 20:06, nell'istanza alle 21:16 (+9 h 16) con 60 minuti; con 15
+# l'attesa massima scende da 60 a 15 minuti (+8 h 25 circa, download compreso),
+# al costo di un `meta.json` letto ogni 15 minuti per modello — il volume
+# scaricato non cambia. Il vecchio nome OPENMETEO_SYNC_MINUTI vale ancora.
 #
 # Perché esiste. Ogni tick orario chiedeva a Open-Meteo circa diecimila
 # località — 1446 nodi FWI per quattro variabili, più 8538 nodi alluvione su
@@ -107,7 +114,7 @@ services:
       - --past-days
       - "${OPENMETEO_PAST_DAYS:-7}"
       - --repeat-interval
-      - "${OPENMETEO_SYNC_MINUTI:-60}"
+      - "${OPENMETEO_SYNC_INTERVAL_MINUTES:-${OPENMETEO_SYNC_MINUTI:-60}}"
 
   openmeteo-sync-icon:
     <<: *openmeteo-sync
@@ -119,7 +126,7 @@ services:
       - --past-days
       - "${OPENMETEO_PAST_DAYS:-7}"
       - --repeat-interval
-      - "${OPENMETEO_SYNC_MINUTI:-60}"
+      - "${OPENMETEO_SYNC_INTERVAL_MINUTES:-${OPENMETEO_SYNC_MINUTI:-60}}"
 
 networks:
   limen:

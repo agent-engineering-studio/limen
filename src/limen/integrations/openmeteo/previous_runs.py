@@ -16,10 +16,9 @@ import httpx
 
 from limen.core.logging import get_logger
 from limen.integrations._http import SharedHttpClient, fetch_with_retry
+from limen.integrations.openmeteo.client import previous_runs_url
 
 log = get_logger(__name__)
-
-PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
 
 #: I modelli confrontati: due regionali ad alta risoluzione, due globali e il
 #: modello a reti neurali di ECMWF. AIFS c'è solo dal 2025: prima i suoi
@@ -88,7 +87,7 @@ async def previsioni_giornaliere(
     }
     try:
         resp = await fetch_with_retry(
-            "GET", PREVIOUS_RUNS_URL, client=await SharedHttpClient.get(), params=params
+            "GET", previous_runs_url(), client=await SharedHttpClient.get(), params=params
         )
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 429:

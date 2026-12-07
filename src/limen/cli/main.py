@@ -55,6 +55,7 @@ Usage:
     limen worker             Batch process: scheduler + IoT, no HTTP.
     limen llm-check          Probe the inference engine: model + latency per agent role.
     limen weather-check      Il meteo che ogni consumatore chiede risponde con serie non vuote?
+    limen weather-archive    Archivia la pioggia delle corse emesse (run=) dall'istanza propria.
     limen llm-spesa          Token e spesa su Claude del mese, contro il tetto mensile.
     limen train              Extract training samples and train the V2 ML model (MLflow).
     limen shadow-report      Champion vs ML-challenger comparison over the shadow window.
@@ -160,6 +161,7 @@ from limen.cli.train import run as _run_train
 from limen.cli.tune_alert_rule import run as _run_tune_alert_rule
 from limen.cli.verifiche_report import run as _run_verifiche_report
 from limen.cli.water_wetness_fetch import run as _run_water_wetness_fetch
+from limen.cli.weather_archive import run as _run_weather_archive
 from limen.cli.weather_check import run as _run_weather_check
 from limen.cli.worker import run as _run_worker
 from limen.cli.worldcover_sync import run as _run_worldcover_sync
@@ -390,6 +392,30 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="sonda tutto su questa istanza Open-Meteo (es. http://127.0.0.1:8085); "
         "senza, gli URL che il codice usa",
+    )
+    weather_archive = sub.add_parser(
+        "weather-archive",
+        help="archivia la pioggia delle corse emesse dall'istanza Open-Meteo propria (#855)",
+    )
+    weather_archive.add_argument(
+        "--base-url",
+        default=None,
+        help="istanza Open-Meteo (es. http://127.0.0.1:8085); senza, OPENMETEO__FORECAST_URL",
+    )
+    weather_archive.add_argument(
+        "--lookback-hours",
+        type=int,
+        default=None,
+        help="quanto indietro cercare corse mancanti (default "
+        "OPENMETEO__RUN_ARCHIVE_LOOKBACK_HOURS; ~2200 per recuperare il bucket)",
+    )
+    weather_archive.add_argument(
+        "--prune",
+        action="store_true",
+        help="togli le corse oltre OPENMETEO__RUN_ARCHIVE_RETENTION_DAYS invece di archiviare",
+    )
+    weather_archive.add_argument(
+        "--dry-run", action="store_true", help="con --prune, elenca senza togliere"
     )
     sub.add_parser(
         "llm-spesa",
@@ -743,6 +769,15 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_run_llm_check(capacita=args.capacita))
     if args.command == "weather-check":
         return asyncio.run(_run_weather_check(base_url=args.base_url))
+    if args.command == "weather-archive":
+        return asyncio.run(
+            _run_weather_archive(
+                base_url=args.base_url,
+                lookback_hours=args.lookback_hours,
+                prune=args.prune,
+                dry_run=args.dry_run,
+            )
+        )
     if args.command == "lab":
         try:
             return asyncio.run(_run_lab(args))
