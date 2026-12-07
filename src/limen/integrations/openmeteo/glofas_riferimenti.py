@@ -22,6 +22,10 @@ resto.
 Un lotto fallito non si salva. ``fetch_grid`` restituisce un dizionario vuoto
 per ogni punto di un lotto fallito, ed è diverso da una risposta con la serie
 vuota: solo la seconda vuol dire «qui non c'è un fiume da misurare».
+
+Con `OPENMETEO__FLOOD_URL` verso l'istanza propria (#858) i lotti vanno lì, e
+la pausa dopo un 429 pubblico non li ferma; budget e ritmo restano quelli
+pensati per la quota pubblica, più prudenti del necessario.
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ from limen.integrations.openmeteo.flood import (
     OpenMeteoFloodClient,
     _floats,
     _in_pausa,
+    flood_url,
     percentile_of,
 )
 
@@ -115,17 +120,18 @@ async def riempi(
         soglia_pioggia_mm=soglia_pioggia_mm,
     )
     client = client or OpenMeteoFloodClient()
+    url = flood_url()
     fine = (oggi or datetime.now(UTC).date()) - timedelta(days=1)
     salvati = con_fiume = 0
     for i in range(0, len(nodi), lotto_n):
         if i:
             await attendi(pausa_dopo(lotto_n * peso))
-        if await _in_pausa():
+        if url == FLOOD_URL and await _in_pausa():
             log.info("glofas.riferimenti.pausa", salvati=salvati, mancanti=len(nodi) - i)
             break
         lotto = nodi[i : i + lotto_n]
         punti = await client.fetch_grid(
-            FLOOD_URL,
+            url,
             lotto,
             {
                 "daily": "river_discharge",

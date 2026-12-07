@@ -233,9 +233,9 @@ Zero esatto ovunque, con `computed_at` recente, non è un territorio calmo:
    la catena si sta spegnendo dal nord — è il fronte del quota che si
    ritira, non una perdita di stato.
 4. La cura è l'istanza propria: `make meteo-up`, `make meteo-check`, e
-   `OPENMETEO__FORECAST_URL` / `__ARCHIVE_URL` nel `.env` (#142). Portata
-   e onde restano sull'API pubblica in ogni caso: GloFAS non è pubblicato
-   sul bucket AWS di Open-Meteo.
+   `OPENMETEO__FORECAST_URL` / `__ARCHIVE_URL` nel `.env` (#142). Anche
+   portata e onde: `OPENMETEO__FLOOD_URL` / `__MARINE_URL` (#858), che
+   l'istanza serve dal bucket AWS. Vuote, tornano all'API pubblica.
 
 ### "pg_tileserv risponde 404 su una vista appena creata"
 

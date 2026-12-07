@@ -163,6 +163,10 @@ fi
 # e senza meteo incendio e alluvione restano «non misurati» (#142).
 imposta OPENMETEO__FORECAST_URL http://openmeteo:8080/v1/forecast
 imposta OPENMETEO__ARCHIVE_URL http://openmeteo:8080/v1/archive
+# Portata (GloFAS) e onde: la stessa istanza le legge dal bucket (#858), e
+# l'API pubblica ne pagava la quota (un 429 GloFAS il 1/12/2026).
+imposta OPENMETEO__FLOOD_URL http://openmeteo:8080/v1/flood
+imposta OPENMETEO__MARINE_URL http://openmeteo:8080/v1/marine
 imposta OPENMETEO__MODELS ecmwf_ifs025
 
 # Backup notturno: senza un bucket non se ne fa nessuno. Se non ce n'è uno
