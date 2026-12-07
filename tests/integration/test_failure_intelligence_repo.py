@@ -54,10 +54,11 @@ async def _seed(adesso: datetime) -> None:
         evento = adesso - timedelta(hours=2)
         await conn.execute(
             "INSERT INTO verifiche_eventi (slug, hazard_type, esito, evento_at, precisione_ora,"
-            " luogo, comuni, geom, precisione_luogo, misura) VALUES"
+            " luogo, comuni, geom, precisione_luogo, misura, regione, fonti) VALUES"
             " ('fi-alluvione', 'flood', 'mancata', $1, 'T2', 'FI', '{997001}',"
             "  ST_SetSRID(ST_MakePoint(15.195, 41.095), 4326), 'P1',"
-            '  \'{"fondo_classe_max": "None"}\'::jsonb)',
+            "  '{\"fondo_classe_max\": \"None\"}'::jsonb, 'Puglia',"
+            '  \'[{"testata": "T", "url": "https://x.it"}]\'::jsonb)',
             evento,
         )
         # Una previsione Alto nel comune vicino, 24 h prima e puntata all'evento.
@@ -94,6 +95,10 @@ async def test_le_tre_letture(reset_db: None, pg_pool: object) -> None:
     assert [e.slug for e in eventi] == ["fi-alluvione"]
     assert eventi[0].hazard is HazardType.FLOOD
     assert eventi[0].misura == {"fondo_classe_max": "None"}
+    # L'atlante (#845): il punto, la regione e le fonti.
+    assert (eventi[0].lon, eventi[0].lat) == pytest.approx((15.195, 41.095))
+    assert eventi[0].regione == "Puglia"
+    assert eventi[0].fonti == ({"testata": "T", "url": "https://x.it"},)
 
     vicini = await repo.neighbour_peaks(["fi-alluvione"], radius_km=10, tolerance_h=12)
     v = vicini["fi-alluvione"]
@@ -109,3 +114,6 @@ async def test_le_tre_letture(reset_db: None, pg_pool: object) -> None:
     assert a.factors == _FATTORI
     assert a.factors_score == pytest.approx(0.70)
     assert a.score == pytest.approx(0.72)
+    # Il punto interno del comune 997002 (lon 15.2-15.4, lat 41.0-41.2).
+    assert a.lon is not None and 15.2 <= a.lon <= 15.4
+    assert a.lat is not None and 41.0 <= a.lat <= 41.2

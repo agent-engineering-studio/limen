@@ -41,6 +41,11 @@ class EventRow:
     precisione_ora: str | None
     precisione_luogo: str | None
     misura: dict[str, Any]
+    regione: str | None = None
+    #: Il punto registrato (dalla notizia, o il centroide dei comuni).
+    lon: float | None = None
+    lat: float | None = None
+    fonti: tuple[dict[str, Any], ...] = ()
 
 
 def _json(v: Any) -> Any:
@@ -52,7 +57,8 @@ async def verified_events(*, dal: datetime | None, al: datetime | None) -> list[
         rows = await conn.fetch(
             """
             SELECT slug, hazard_type::text AS hazard, esito, evento_at, luogo, comuni,
-                   precisione_ora, precisione_luogo, misura
+                   precisione_ora, precisione_luogo, misura, regione, fonti,
+                   ST_X(geom) AS lon, ST_Y(geom) AS lat
             FROM verifiche_eventi
             WHERE ($1::timestamptz IS NULL OR evento_at >= $1)
               AND ($2::timestamptz IS NULL OR evento_at < $2)
@@ -73,6 +79,10 @@ async def verified_events(*, dal: datetime | None, al: datetime | None) -> list[
             precisione_ora=r["precisione_ora"],
             precisione_luogo=r["precisione_luogo"],
             misura=_json(r["misura"]) or {},
+            regione=r["regione"],
+            lon=r["lon"],
+            lat=r["lat"],
+            fonti=tuple(_json(r["fonti"]) or ()),
         )
         for r in rows
     ]
@@ -159,6 +169,9 @@ class AlertRow:
     factors_at: datetime | None
     #: Il punteggio della riga del breakdown, che può differire da ``score``.
     factors_score: float | None
+    #: Il punto interno del comune: l'allerta è per comune-giorno, non per punto.
+    lon: float | None = None
+    lat: float | None = None
 
 
 _SQL_ALLERTE = """
@@ -196,7 +209,7 @@ veri AS (
 )
 SELECT a.hazard_type::text AS hazard, a.istat_code, cm.name AS comune, a.giorno, a.cell_id,
        a.dispatched_at, a.score, a.level, r.factors, r.computed_at,
-       r.score AS factors_score
+       r.score AS factors_score, ST_X(cm.centroid) AS lon, ST_Y(cm.centroid) AS lat
 FROM a
 LEFT JOIN comuni cm ON cm.istat_code = a.istat_code
 LEFT JOIN LATERAL (
@@ -239,6 +252,8 @@ async def alerts_without_event(*, dal: datetime, al: datetime) -> list[AlertRow]
             factors=_json(r["factors"]),
             factors_at=r["computed_at"],
             factors_score=None if r["factors_score"] is None else float(r["factors_score"]),
+            lon=r["lon"],
+            lat=r["lat"],
         )
         for r in rows
     ]

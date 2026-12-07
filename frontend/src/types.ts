@@ -1323,3 +1323,91 @@ export interface WeatherStatusResponse {
   endpoints: WeatherEndpoint[];
   consumers: WeatherConsumer[];
 }
+
+// --- Atlante degli eventi (#845) --------------------------------------------
+
+export type AtlasOutcome = "ahead" | "same_time" | "missed" | "not_verifiable";
+
+export interface AtlasSource {
+  kind: "press" | "authority" | "other";
+  label: string;
+  title: string | null;
+  url: string | null;
+  licence: string | null;
+}
+
+/** L'anticipo sopra il fondo; un intervallo se l'ora dell'evento è incerta. */
+export interface AtlasLead {
+  hours: number;
+  min_hours: number;
+  max_hours: number;
+  class: string;
+}
+
+/** La causa deterministica della failure intelligence (#832). */
+export interface AtlasDiagnosis {
+  kind: "missed" | "hit" | "not_verifiable" | "alert_without_event";
+  cause: string;
+  target: string | null;
+  gap: number | null;
+  trigger_name: string | null;
+  trigger: number | null;
+  trigger_needed: number | null;
+  predisposition: number | null;
+  flags: string[];
+}
+
+export interface AtlasEvent {
+  id: string;
+  hazard: HazardType;
+  outcome: AtlasOutcome;
+  event_at: string;
+  /** ITALICA: T1 l'ora, T2 la mezza giornata, T3 la giornata. */
+  time_precision: string | null;
+  place: string;
+  region: string | null;
+  municipalities: string[];
+  lon: number | null;
+  lat: number | null;
+  /** ITALICA: P0/P1 il punto, P10 il comune, P100 più comuni. */
+  place_precision: string | null;
+  sources: AtlasSource[];
+  background: string | null;
+  forecast_max: string | null;
+  lead: AtlasLead | null;
+  diagnosis: AtlasDiagnosis;
+}
+
+export interface AtlasAlert {
+  id: string;
+  hazard: HazardType;
+  istat: string;
+  municipality: string | null;
+  day: string;
+  dispatched_at: string;
+  level: string;
+  score: number;
+  lon: number | null;
+  lat: number | null;
+  diagnosis: AtlasDiagnosis;
+}
+
+export interface AtlasCounts {
+  hazard: HazardType;
+  events: number;
+  ahead: number;
+  same_time: number;
+  missed: number;
+  not_verifiable: number;
+  alerts_without_event: number;
+}
+
+export interface EventsAtlasResponse {
+  generated_at: string;
+  events_from: string;
+  alerts_from: string;
+  alerts_to: string;
+  counts: AtlasCounts[];
+  events: AtlasEvent[];
+  alerts_without_event: AtlasAlert[];
+}
