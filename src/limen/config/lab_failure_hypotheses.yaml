@@ -1,0 +1,141 @@
+# Dagli errori alle ipotesi del laboratorio (#875).
+#
+# `limen failure-report` dà una causa deterministica a ogni evento mancato e a
+# ogni allerta senza evento noto (#832). `limen lab proponi-da-errori` raggruppa
+# quei casi per (tipo, pericolo, regione, causa), li ordina per
+# conteggio × gravità e, per la causa dominante di ogni gruppo, propone la misura
+# di questa tabella. Niente entra in coda da solo: senza `--accoda` è solo un
+# elenco; con `--accoda` le proposte passano da `lab_proposte` con i tetti
+# giornalieri del planner (`lab_planner.yaml`).
+#
+# Nessuna misura qui cambia il punteggio o uno YAML dei pericoli: sono
+# backtest che rigiocano il passato con una manopola di misura (la classe che
+# conta come allerta), o compiti per l'operatore (caricare un dato, controllare
+# una fonte) che non diventano mai una corsa.
+version: 1
+
+# La gravità di un caso: il peso del suo tipo per il peso della classe che
+# contava (per un mancato la classe che serviva, per un'allerta la sua). Un
+# tipo che non è qui (gli eventi colti) non entra nei gruppi.
+severity:
+  kinds:
+    missed: 1.0
+    alert_without_event: 0.5
+    not_verifiable: 0.25
+  classes:
+    Low: 1.0
+    Moderate: 2.0
+    High: 3.0
+    VeryHigh: 4.0
+  # La classe di un caso senza classe (un non verificabile).
+  default_class: 1.0
+
+# Un gruppo sotto questi casi è aneddoto, non ipotesi.
+min_cases: 2
+# Quante proposte al più per giro, nell'ordine del rango.
+max_proposals: 5
+# Quanti casi di un gruppo finiscono fra le prove della proposta.
+max_evidence: 10
+# Il backtest copre i giorni dei casi con questo margine prima e dopo, entro
+# la finestra massima del planner e mai nel periodo sigillato.
+window_pad_days: 14
+
+# La causa → la misura candidata. `action`:
+#   backtest  una corsa del laboratorio sul comando del pericolo, nella regione
+#             del gruppo; `parameters` per pericolo (un pericolo che manca non
+#             ha la misura)
+#   task      un compito per l'operatore: si stampa, non si mette in coda
+causes:
+  trigger_below_threshold:
+    action: backtest
+    hypothesis: >-
+      Gli eventi mancati stavano sotto la soglia dell'allerta: con la classe
+      Moderato come allerta il backtest dice quanti se ne colgono e a che carico.
+    falsified_if: >-
+      La quota di eventi colti non cresce, o il carico cresce oltre il tetto
+      del benchmark (10 %).
+    parameters:
+      landslide: {LIMEN_BACKTEST_HIGH_LEVEL: Moderate}
+      flood: {LIMEN_BACKTEST_FLOOD_LEVEL: Moderate}
+      wildfire: {LIMEN_BACKTEST_WILDFIRE_LEVEL: Moderate}
+  trigger_gate:
+    action: backtest
+    hypothesis: >-
+      Il cancello d'innesco ha tagliato il punteggio sotto la soglia: il
+      backtest con Moderato come allerta misura cosa resta del segnale.
+    falsified_if: >-
+      Gli eventi del gruppo restano mancati anche con Moderato come allerta.
+    parameters:
+      landslide: {LIMEN_BACKTEST_HIGH_LEVEL: Moderate}
+  trigger_driven:
+    action: backtest
+    hypothesis: >-
+      Le allerte senza evento noto erano spinte dall'innesco: con Molto alto
+      come allerta il backtest dice quante ne restano e quanti eventi si perdono.
+    falsified_if: >-
+      Il carico non scende, o la quota di eventi colti scende più del carico.
+    parameters:
+      landslide: {LIMEN_BACKTEST_HIGH_LEVEL: VeryHigh}
+      flood: {LIMEN_BACKTEST_FLOOD_LEVEL: VeryHigh}
+      wildfire: {LIMEN_BACKTEST_WILDFIRE_LEVEL: VeryHigh}
+  unmeasured:
+    action: task
+    task: >-
+      Controllo di copertura delle fonti nei giorni dei casi: `limen data-status`
+      e `make meteo-check`; un input dinamico assente non è un errore del modello.
+  history_missing:
+    action: task
+    task: >-
+      Caricamento dei dati: lo storico delle valutazioni non copre i casi
+      (retention o prima dell'installazione); rigiocarli con un backtest.
+  not_assessed:
+    action: task
+    task: >-
+      Il pericolo non è stato valutato nei giorni prima: controllare `job_runs`
+      e l'abilitazione del pericolo nella regione.
+  no_forecast_run:
+    action: task
+    task: >-
+      Nessuna corsa previsionale puntava ai casi: controllare le ore di
+      `limen-forecast-history` nei giorni dei casi.
+  no_evidence:
+    action: task
+    task: >-
+      Nessun breakdown da leggere: controllare la misura congelata in
+      `verifiche_eventi` (`limen registra-verifica` di nuovo).
+  static_unmapped:
+    action: task
+    task: >-
+      Caricamento dei dati statici: la suscettibilità è quella di ripiego;
+      `make static-data`, poi `limen data-status`.
+  low_predisposition:
+    action: task
+    task: >-
+      La predisposizione statica è troppo bassa per la classe che serviva:
+      misurarla con `limen misura` sulla feature, prima di toccare lo YAML.
+  background_ceiling:
+    action: task
+    task: >-
+      Il fondo è già la classe più alta raggiungibile dal terreno: è un limite
+      della scala delle classi, da discutere su #345, non una misura.
+  late_signal:
+    action: task
+    task: >-
+      Il segnale è arrivato tardi: confrontare la pioggia emessa con quella
+      osservata (`LIMEN_BACKTEST_PIOGGIA=emessa`), solo a mano per la quota
+      dell'archivio pubblico.
+  predisposition_driven:
+    action: task
+    task: >-
+      Allerte spinte dal terreno: misurare il cancello `alerts.min_predisposition`
+      con il backtest del pericolo (incendio: `LIMEN_BACKTEST_WILDFIRE_CANCELLO`).
+  other_component:
+    action: task
+    task: >-
+      Allerte spinte da un altro componente (sisma, incendio, idrologia):
+      leggere il breakdown dei casi.
+  unknown:
+    action: task
+    task: >-
+      Formula non ricostruita: controllare la versione del modello delle righe
+      (`reconstruction_mismatch`).

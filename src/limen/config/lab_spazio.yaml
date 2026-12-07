@@ -136,6 +136,17 @@ commands:
     rules:
       - {order: [LIMEN_VERIFICHE_DAL, LIMEN_VERIFICHE_AL]}
 
+  failure-report:
+    variables:
+      LIMEN_FAILURE_DAL: {type: datetime}
+      LIMEN_FAILURE_AL: {type: datetime}
+      LIMEN_FAILURE_RADIUS_KM: {type: float, low: 1, high: 50, step: 1, unit: km}
+      LIMEN_FAILURE_TOLERANCE_H: {type: int, low: 0, high: 72, unit: ore}
+      LIMEN_FAILURE_NEAR_MARGIN: {type: float, low: 0.0, high: 0.5}
+      LIMEN_FAILURE_ALERTS: {type: enum, values: ["0", "1"]}
+    rules:
+      - {order: [LIMEN_FAILURE_DAL, LIMEN_FAILURE_AL]}
+
   shadow-report:
     variables:
       LIMEN_SHADOW_AOI: {type: region}

@@ -381,6 +381,8 @@ class Diagnosis:
     flags: tuple[str, ...] = ()
     evidence: Evidence | None = None
     note: str = ""
+    #: L'AOI del caso (``it-liguria``), per raggruppare gli errori per regione (#875).
+    region: str | None = None
 
 
 def _evidence_from_measure(
@@ -697,6 +699,7 @@ def as_record(x: Diagnosis) -> dict[str, Any]:
         "cause_it": CAUSE_LABELS_IT[x.cause],
         "when": x.when.isoformat() if x.when else None,
         "place": x.place,
+        "region": x.region,
         "esito": x.esito,
         "background": x.background,
         "forecast_max": x.forecast_max,

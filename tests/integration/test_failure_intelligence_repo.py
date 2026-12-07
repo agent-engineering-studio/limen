@@ -98,6 +98,7 @@ async def test_le_tre_letture(reset_db: None, pg_pool: object) -> None:
     # L'atlante (#845): il punto, la regione e le fonti.
     assert (eventi[0].lon, eventi[0].lat) == pytest.approx((15.195, 41.095))
     assert eventi[0].regione == "Puglia"
+    assert eventi[0].aoi_id == AOI
     assert eventi[0].fonti == ({"testata": "T", "url": "https://x.it"},)
 
     vicini = await repo.neighbour_peaks(["fi-alluvione"], radius_km=10, tolerance_h=12)
@@ -117,3 +118,4 @@ async def test_le_tre_letture(reset_db: None, pg_pool: object) -> None:
     # Il punto interno del comune 997002 (lon 15.2-15.4, lat 41.0-41.2).
     assert a.lon is not None and 15.2 <= a.lon <= 15.4
     assert a.lat is not None and 41.0 <= a.lat <= 41.2
+    assert a.aoi_id == AOI

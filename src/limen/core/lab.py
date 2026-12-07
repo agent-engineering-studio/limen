@@ -100,6 +100,10 @@ COMANDI: dict[str, Comando] = {
         default_years="2024-2026",
     ),
     "catalogo-verita": Comando(()),
+    # La diagnosi degli errori (#832, #875): legge il registro delle verifiche
+    # e le allerte fino a oggi, non sceglie niente; le metriche portano i
+    # gruppi da cui `lab proponi-da-errori` ricava le ipotesi.
+    "failure-report": Comando(("LIMEN_FAILURE_",)),
     "benchmark": Comando(("LIMEN_BENCHMARK_",)),
     # Cerca solo sulla calibrazione, legge la prova solo per il gate della
     # regola migliore, taglia i giorni del periodo sigillato: non spende
