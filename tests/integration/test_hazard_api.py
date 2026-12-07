@@ -181,6 +181,9 @@ async def test_the_filter_selects_the_requested_hazard(client: httpx.AsyncClient
     assert flood.status_code == 200
     assert flood.json()["hazard_type"] == HazardType.FLOOD.value
     assert flood.json()["score"] == pytest.approx(0.42)
+    # Righe senza breakdown leggibile né versione del modello: nessuna quota.
+    assert default.json()["contributions"] is None
+    assert flood.json()["contributions"] is None
 
     # Anche la serie storica: il filtro non è solo sul breakdown.
     hist = await client.get(f"/api/cell/{quoted}/history?hazard={HazardType.FLOOD.value}")
@@ -329,3 +332,42 @@ async def test_la_piena_prevista_in_periodi_di_ritorno(client: httpx.AsyncClient
     # La frana non ha l'etichetta.
     frana = await client.get(f"/api/cell/{quoted}/breakdown")
     assert frana.json()["piena"] is None
+
+
+async def test_the_landslide_breakdown_carries_the_shares(client: httpx.AsyncClient) -> None:
+    """#841: le quote dei componenti, dai pesi dello YAML, solo per le frane."""
+    import json
+
+    from limen.core.models.risk import ComponentBreakdown, MeteoBreakdown, StaticBreakdown
+    from limen.core.scoring.regional_thresholds import load_regional_thresholds
+
+    cell_id = await _seed_two_hazard_rows()
+    t = load_regional_thresholds()
+    factors = ComponentBreakdown(
+        s=0.4,
+        m=0.5,
+        e=0.0,
+        f=0.0,
+        h=0.0,
+        static_terms=StaticBreakdown(
+            susc_ispra=0.0, iffi_density=0.2, slope=0.5, pai=0.3, litho_weight=0.6
+        ),
+        meteo_terms=MeteoBreakdown(
+            caine_excess=0.1, caine_norm=0.2, api_factor=0.3, soil_factor=0.4
+        ),
+    ).factors_payload()
+    async with acquire() as conn:
+        await conn.execute(
+            "UPDATE latest_risk SET factors = $2::jsonb, explanation = $3::jsonb"
+            " WHERE cell_id = $1 AND hazard_type = 'landslide'",
+            cell_id,
+            json.dumps(factors),
+            json.dumps({"model_version": t.model_version}),
+        )
+    body = (await client.get(f"/api/cell/{cell_id.replace('|', '%7C')}/breakdown")).json()
+
+    quote = {c["key"]: c["share"] for c in body["contributions"]["items"]}
+    totale = 0.4 * t.weights.static + 0.5 * t.weights.meteo
+    assert quote["s"] == pytest.approx(0.4 * t.weights.static / totale)
+    assert quote["m"] == pytest.approx(0.5 * t.weights.meteo / totale)
+    assert quote["e"] == 0.0

@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from limen.config.catalogo_dati import Livello
 from limen.core.affidabilita_iffi import AffidabilitaIffi
+from limen.core.cell_explain import Contributions
 from limen.core.dati_di_base import Completezza, DatoDiBase
 from limen.core.models.context import (
     CellRiskRecord,
@@ -185,6 +186,9 @@ class CellBreakdownResponse(BaseModel):
     piena: PienaOut | None = None
     #: Quanto vede il radar qui e, per l'alluvione, quanto è rara la pioggia caduta (#643).
     radar: RadarOut | None = None
+    #: Le quote dei componenti dove il motore somma (frane, #841); None per
+    #: le formule moltiplicative o per una riga di un'altra versione del modello.
+    contributions: Contributions | None = None
 
 
 class AlertItem(BaseModel):
