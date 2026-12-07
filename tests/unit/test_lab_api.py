@@ -71,11 +71,25 @@ def test_le_calibrazioni_hanno_i_blocchi_regolabili_e_l_impronta() -> None:
     assert "weights" in cal["landslide"]["parametri"]
 
 
-def test_il_registro_delle_applicazioni_e_vuoto_finche_non_esiste() -> None:
+def test_il_registro_delle_applicazioni_legge_versioni_e_audit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from limen.data.repos import lab_parameters_repo
+
+    async def versions(limit: int = 100) -> list[Any]:
+        return []
+
+    async def audit(limit: int = 200) -> list[dict[str, Any]]:
+        return [{"action": "hold", "dry_run": True}]
+
+    monkeypatch.setattr(lab_parameters_repo, "versions", versions)
+    monkeypatch.setattr(lab_parameters_repo, "audit", audit)
     app = FastAPI()
     app.include_router(router)
     r = TestClient(app).get("/api/lab/applicazioni").json()
     assert r["applicazioni"] == []
+    assert r["apply"] is False
+    assert r["audit"] == [{"action": "hold", "dry_run": True}]
 
 
 @pytest.mark.usefixtures("lista")

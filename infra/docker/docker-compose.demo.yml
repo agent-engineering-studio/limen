@@ -494,6 +494,7 @@ services:
       DB__COMMAND_TIMEOUT_SECONDS: ${LIMEN_WORKER_DB_TIMEOUT_SECONDS:-120}
       LAB__CARTELLA: /var/lib/limen/reports/lab
       LAB__DURATA_MASSIMA_ORE: ${LAB__DURATA_MASSIMA_ORE:-24}
+      LAB__APPLY: ${LAB__APPLY:-false}
       DATA_ROOT: ${DATA_ROOT:-${LIMEN_DATA_ROOT:-/var/lib/limen/dati}}
       # Una misura non usa modelli, posta, installazione, tile né sensori dei
       # cittadini: le loro credenziali non entrano nel laboratorio (#873). Le
@@ -549,6 +550,8 @@ services:
     environment:
       <<: *api-env
       SCHEDULER__ENABLED: "false"
+      # Solo per mostrare l'interruttore nella pagina: lab-api non attiva niente.
+      LAB__APPLY: ${LAB__APPLY:-false}
       # Legge e basta: nessuna credenziale di modelli, posta o sensori (#873).
       ANTHROPIC_API_KEY: ""
       OPENAI_API_KEY: ""

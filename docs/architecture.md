@@ -287,3 +287,56 @@ Vincolo di progetto: nessun addestramento, fine-tuning, LoRA/QLoRA o distillazio
 - **Memoria:** circa 450 MB in più sulla VM Docker da 8 GB, accanto ai 3 GB del laboratorio.
 - **Socket di Docker:** `lab-updater` ha il socket, quindi i poteri di chi lancia lo stack. Tocca solo `lab` e `lab-api` (test in `tests/unit/test_lab_follows_main.py`).
 - **Provenienza:** ogni tentativo registra il commit con cui ha misurato.
+
+## ADR · Promozione dei parametri del laboratorio (#880, 7/12/2026)
+
+**Contesto.** La ricerca del laboratorio (#872, `limen tune-alert-rule`)
+produce una regola d'allerta candidata. L'utente ha chiesto l'applicazione
+automatica. CLAUDE.md vieta l'auto-promozione di un **modello** e tiene il V1
+champion finché uno sfidante non supera il gate.
+
+**Decisione.** Sono tre ruoli separati, e nessuno scavalca gli altri:
+
+1. **Proposta.** Alla fine di una ricerca il runner registra la regola
+   migliore in `lab_parameter_versions` (migrazione 111). La registra con il
+   gate del benchmark calcolato sui giorni di prova, senza mai toccare il
+   periodo sigillato.
+2. **Validazione.** `core/parameter_promotion.decide` è pura e
+   deterministica. Applica la policy di `config/parameter_promotion.yaml`:
+   - limiti tipizzati;
+   - un tipo ammesso per pericolo;
+   - gate GO, dove INDETERMINATE aspetta e NO_GO rifiuta;
+   - al più una modifica ogni 7 giorni per pericolo;
+   - prova prospettica in ombra sul periodo sigillato, misurata dopo la
+     proposta e con almeno 30 eventi da 10 episodi (contano gli episodi, non
+     le notti).
+
+   Un controllo non misurabile non è superato.
+3. **Autorizzazione.** `LAB__APPLY`, spento di default, oppure
+   `limen lab params approve ID --note …` dell'operatore. Anche l'operatore
+   attiva solo ciò che la policy dice `activate`. Spento, ogni decisione
+   finisce nell'audit come `dry_run`.
+
+**Garanzie.**
+- **Attivazione.** È un compare-and-swap sulla versione attiva attesa, in
+  una transazione con lock consultivo per (pericolo, tipo). Un indice unico
+  parziale impedisce due versioni attive.
+- **Rollback.** `limen lab params rollback --hazard H --reason …` è il kill
+  switch: rimette la versione precedente, oppure nessuna, cioè i valori di
+  oggi.
+- **Audit.** `lab_parameter_audit` registra ogni passo con attore e motivi,
+  e il ruolo `limen_lab` può solo inserirvi.
+- **Allerte pubbliche.** Una versione attiva **non** le cambia: oggi non la
+  legge nessun percorso di produzione.
+
+**Cosa resta fuori.**
+- **Prova prospettica:** l'ombra che misura una versione sul periodo
+  sigillato arriva con #876. Finché manca, la policy tiene ogni proposta in
+  `hold`, quindi niente diventa attivo, nemmeno con `LAB__APPLY=true`.
+- **Allerte pubbliche:** collegare la versione attiva alle allerte pubbliche
+  richiede un ADR separato e approvato, perché cambierebbe il champion senza
+  backtest §2.5. Gli invarianti «V1 stays the baseline» e «Promotion gate is
+  operator-driven» restano come sono.
+- **Rollback automatico:** `rollback_reasons` esiste e decide su carico e
+  recall. Lo chiamerà l'ombra di #876 quando misurerà la versione attiva.
+

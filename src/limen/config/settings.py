@@ -1029,6 +1029,11 @@ class LabSettings(BaseSettings):
     # Una corsa `in_corso` senza battito da più di tanto è interrotta (#871).
     # Il battito arriva ogni `avanzamento_secondi`: il margine copre un DB lento.
     lease_secondi: float = Field(default=300.0, gt=0)
+    # L'autorizzazione del laboratorio ad attivare da solo i parametri che
+    # passano la policy (#880, config/parameter_promotion.yaml). Spenta, ogni
+    # decisione resta in prova: registrata, non eseguita. Una versione attiva
+    # non cambia comunque le allerte pubbliche.
+    apply: bool = False
 
 
 class BackupSettings(BaseSettings):

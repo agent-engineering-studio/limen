@@ -1107,9 +1107,38 @@ export interface CalibrazionePericolo {
   parametri: Record<string, unknown>;
 }
 
-export type ApplicazioneLab = Record<string, unknown>;
+/** Una versione di parametri del laboratorio (#880). */
+export interface ApplicazioneLab {
+  id: number;
+  hazard: string;
+  kind: string;
+  params: Record<string, unknown>;
+  params_sha256: string;
+  status: "proposed" | "rejected" | "active" | "retired" | "rolled_back";
+  source_experiment_id: number | null;
+  gate: { outcome?: string } | null;
+  previous_id: number | null;
+  created_at: string;
+  activated_at: string | null;
+  ended_at: string | null;
+}
+
+/** Una decisione sul registro, anche in prova (#880). */
+export interface DecisioneLab {
+  id: number;
+  version_id: number | null;
+  hazard: string;
+  kind: string;
+  action: string;
+  dry_run: boolean;
+  actor: string;
+  reasons: string[];
+  at: string;
+}
 
 export interface ApplicazioniLab {
+  apply?: boolean;
   applicazioni: ApplicazioneLab[];
+  audit?: DecisioneLab[];
   nota?: string;
 }

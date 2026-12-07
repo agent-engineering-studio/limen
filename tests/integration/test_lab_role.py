@@ -14,6 +14,9 @@ _SCRIVE = {
     ("esperimenti_tentativi", "INSERT"),
     ("esperimenti_tentativi", "UPDATE"),
     ("lab_exposures", "INSERT"),
+    ("lab_parameter_audit", "INSERT"),
+    ("lab_parameter_versions", "INSERT"),
+    ("lab_parameter_versions", "UPDATE"),
 }
 
 _SCRITTURE = """

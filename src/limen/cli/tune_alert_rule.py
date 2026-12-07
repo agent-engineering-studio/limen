@@ -41,6 +41,7 @@ from limen.cli.benchmark import (
     eventi_veri,
     file_delle_serie,
     giorni_dei_periodi,
+    soglia_pubblica,
     unisci_serie,
 )
 from limen.core import alert_rule_search as ars
@@ -176,8 +177,11 @@ async def run() -> int:
         sealed = {h.hazard_type: h.starts_on for h in await lab_holdout_repo.open_holdouts()}
     catalogue = episodi(deduplica(reading.segnalazioni, cfg), cfg)
     catalogue_sig = impronta(catalogue, cfg)
-    calibration_all, _test = giorni_dei_periodi(series, hazard, cfg)
+    calibration_all, test_all = giorni_dei_periodi(series, hazard, cfg)
     days, cut = calibration_days(calibration_all, sealed.get(hazard.value))
+    # La prova si ferma anche lei prima del periodo sigillato: il sigillato
+    # lo legge solo l'ombra prospettica (#880), mai la ricerca.
+    test_days, test_cut = calibration_days(test_all, sealed.get(hazard.value))
     kept = set(days)
     all_events = [e for e in eventi_veri(catalogue, hazard) if e.giorno in kept]
     cal_events = [
@@ -200,6 +204,24 @@ async def run() -> int:
         folds["migliore"] = ars.fold_recalls(
             series[engine], best.candidate, cal_events, days, p, ep_folds, all_events
         )
+    gate_test: dict[str, Any] | None = None
+    if best is not None:
+        test_events = [
+            e
+            for e in eventi_veri([e for e in catalogue if e.periodo == "prova"], hazard)
+            if e.giorno in set(test_days)
+        ]
+        gate_test = ars.gate_on_test(
+            series[engine],
+            best.candidate,
+            test_events,
+            days,
+            test_days,
+            soglia_pubblica(hazard),
+            p,
+            [e for e in eventi_veri(catalogue, hazard) if e.giorno in set(days) | set(test_days)],
+        )
+        gate_test["sealed_days_removed"] = test_cut
     comparison = (
         op.compare_samplers(
             space, ars.OBJECTIVES, evaluator, budget=budget, seeds=search.compare_seeds
@@ -243,6 +265,7 @@ async def run() -> int:
             "cutoff": baseline.cutoff,
         },
         "best": None if best is None else best.to_dict(),
+        "gate_on_test": gate_test,
         "pareto": [t.to_dict() for t in study.pareto()],
         "counts": study.counts(),
         "folds": folds,

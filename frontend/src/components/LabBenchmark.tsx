@@ -65,8 +65,18 @@ const T = testi(
     regredisce: "peggiora il champion",
     autotuning: "Auto-tuning",
     autotuningLede:
-      "I parametri che battono quelli in vigore sull'holdout sigillato, con il protocollo del benchmark, vengono applicati dal laboratorio e registrati qui con il valore prima e dopo; se la misura successiva peggiora, si torna indietro da soli.",
+      "Una ricerca del laboratorio propone una versione di parametri con il gate del benchmark sui giorni di prova. La policy la tiene in attesa finché la prova prospettica in ombra sul periodo sigillato non ha abbastanza episodi, e al più una modifica a settimana per pericolo. Una versione attiva la legge solo l'ombra: le allerte pubbliche non cambiano. Il rollback rimette la versione precedente.",
     nessunaApplicazione: "Nessun parametro è stato cambiato dal laboratorio.",
+    interruttore: (on: boolean): string =>
+      on
+        ? "Attivazione automatica: accesa (LAB__APPLY)"
+        : "Attivazione automatica: spenta (LAB__APPLY), le decisioni sono in prova",
+    versione: "Versione",
+    pericolo: "Pericolo",
+    parametri: "Parametri",
+    stato: "Stato",
+    decisioni: "Decisioni",
+    inProva: "in prova",
     calibrazioni: "Parametri in vigore",
     calibrazioniLede:
       "I numeri regolabili di ogni pericolo, dallo YAML in produzione. L'impronta dice se due misure hanno visto gli stessi.",
@@ -96,8 +106,18 @@ const T = testi(
     regredisce: "worse than the champion",
     autotuning: "Auto-tuning",
     autotuningLede:
-      "Parameters that beat the ones in force on the sealed holdout, under the benchmark protocol, are applied by the laboratory and logged here with the value before and after; if the next measurement is worse, they roll back on their own.",
+      "A laboratory search proposes a parameter version together with the benchmark gate on the test days. The policy holds it until the prospective shadow test on the sealed period has enough episodes, and allows at most one change a week per hazard. An active version is read by the shadow only: public alerts do not change. A rollback restores the previous version.",
     nessunaApplicazione: "No parameter has been changed by the laboratory.",
+    interruttore: (on: boolean): string =>
+      on
+        ? "Automatic activation: on (LAB__APPLY)"
+        : "Automatic activation: off (LAB__APPLY), decisions are dry runs",
+    versione: "Version",
+    pericolo: "Hazard",
+    parametri: "Parameters",
+    stato: "Status",
+    decisioni: "Decisions",
+    inProva: "dry run",
     calibrazioni: "Parameters in force",
     calibrazioniLede:
       "The tunable numbers of each hazard, from the production YAML. The fingerprint says whether two measurements saw the same ones.",
@@ -234,10 +254,50 @@ export default function LabBenchmark(): JSX.Element {
             {app.nota && <> ({app.nota})</>}
           </p>
         )}
+        {app && app.apply !== undefined && (
+          <p className="shadow-muted">{t.interruttore(app.apply)}</p>
+        )}
         {app && app.applicazioni.length > 0 && (
-          <pre className="lab-json">
-            {JSON.stringify(app.applicazioni, null, 2)}
-          </pre>
+          <table className="shadow-table">
+            <thead>
+              <tr>
+                <th>{t.versione}</th>
+                <th>{t.pericolo}</th>
+                <th>{t.parametri}</th>
+                <th>{t.stato}</th>
+                <th>gate</th>
+              </tr>
+            </thead>
+            <tbody>
+              {app.applicazioni.map((v) => (
+                <tr key={v.id}>
+                  <td>{v.id}</td>
+                  <td>{v.hazard}</td>
+                  <td>
+                    <code>{JSON.stringify(v.params)}</code>
+                  </td>
+                  <td>{v.status}</td>
+                  <td>{v.gate?.outcome ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {app?.audit && app.audit.length > 0 && (
+          <details>
+            <summary>{t.decisioni}</summary>
+            <ul className="lab-lista">
+              {app.audit.map((d) => (
+                <li key={d.id}>
+                  {d.at.slice(0, 16).replace("T", " ")} · {d.hazard} ·{" "}
+                  <strong>{d.action}</strong>
+                  {d.dry_run && <> ({t.inProva})</>}
+                  {d.reasons.length > 0 && <> · {d.reasons.join(", ")}</>} ·{" "}
+                  {d.actor}
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
       </section>
 

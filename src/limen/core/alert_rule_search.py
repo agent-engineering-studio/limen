@@ -278,6 +278,56 @@ def fold_recalls(
     ]
 
 
+def gate_on_test(
+    series: bm.Serie,
+    rule: Mapping[str, op.Value],
+    test_events: Sequence[bm.EventoVero],
+    calibration: Sequence[date],
+    test: Sequence[date],
+    public_cutoff: float,
+    p: bm.Protocollo,
+    all_events: Sequence[bm.EventoVero] | None = None,
+) -> dict[str, Any]:
+    """Il gate del benchmark (#873) della regola contro quella di oggi, sui giorni di prova.
+
+    Le due serie vengono dalla stessa grezza, quindi la differenza è appaiata.
+    È la prova che una proposta porta con sé (#880): la ricerca ha visto solo la
+    calibrazione, la prova si guarda una volta, qui."""
+    base = bm.leggi(
+        "oggi",
+        apply_rule(series, BASELINE),
+        test_events,
+        calibration,
+        test,
+        public_cutoff,
+        p,
+        all_events,
+    )
+    new = bm.leggi(
+        "regola",
+        apply_rule(series, rule),
+        test_events,
+        calibration,
+        test,
+        public_cutoff,
+        p,
+        all_events,
+    )
+    if base.a_carico is None or new.a_carico is None:
+        diff = bm.Intervallo(None, None, None)
+    else:
+        diff = bm.differenza_appaiata(base.a_carico.esiti, new.a_carico.esiti, p)
+    verdict = bm.gate(base, new, diff, p)
+    return {
+        "outcome": verdict.outcome,
+        "checks": dict(verdict.checks),
+        "difference": bm.intervallo(diff),
+        "lead_recall_today": bm.intervallo(base.recall_certa_a_carico),
+        "lead_recall_rule": bm.intervallo(new.recall_certa_a_carico),
+        "load_rule": new.a_carico.carico if new.a_carico else None,
+    }
+
+
 __all__ = [
     "BASELINE",
     "OBJECTIVES",
@@ -287,6 +337,7 @@ __all__ = [
     "apply_rule",
     "episode_folds",
     "fold_recalls",
+    "gate_on_test",
     "make_evaluator",
     "normalize",
     "read_rule",

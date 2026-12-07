@@ -62,7 +62,7 @@ async def lab_calibrazioni() -> dict[str, Any]:
 
 async def lab_applicazioni() -> dict[str, Any]:
     """Il registro dei parametri applicati dal laboratorio (#880)."""
-    return letture.applicazioni()
+    return await letture.applicazioni()
 
 
 STRUMENTI = (

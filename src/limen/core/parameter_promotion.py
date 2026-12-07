@@ -1,0 +1,260 @@
+"""La promozione controllata dei parametri del laboratorio (#880). Puro.
+
+Tre ruoli distinti:
+
+- **proposta**: il laboratorio (una ricerca come ``tune-alert-rule``) propone
+  una versione di parametri con il verdetto del gate del benchmark;
+- **validazione**: questo modulo dice, in modo deterministico, se la proposta
+  può diventare attiva e perché no;
+- **autorizzazione**: ``LAB__APPLY`` (o l'approvazione esplicita di un
+  operatore con ``limen lab params approve``). Spento, ogni decisione è in
+  prova: si registra cosa sarebbe successo, non si attiva niente.
+
+Una versione attiva non cambia le allerte pubbliche (vedi lo YAML).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from functools import cache
+from importlib import resources
+from typing import Any, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field
+
+Action = Literal["reject", "hold", "activate"]
+Status = Literal["proposed", "rejected", "active", "retired", "rolled_back"]
+
+
+class _IntRange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    low: int
+    high: int
+
+
+class _FloatRange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    low: float
+    high: float
+
+
+class AlertRuleLimits(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    aggregation: list[str] = Field(min_length=1)
+    window_days: _IntRange
+    decay: _FloatRange
+
+
+class _Kinds(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    alert_rule: AlertRuleLimits
+
+
+class _Prospective(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    min_events: int = Field(ge=1)
+    min_episodes: int = Field(ge=1)
+
+
+class _Rollback(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lead_recall_drop: float = Field(ge=0.0, le=1.0)
+
+
+class _Hazard(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kinds: list[Literal["alert_rule"]]
+
+
+class Policy(BaseModel):
+    """``config/parameter_promotion.yaml``."""
+
+    model_config = ConfigDict(extra="forbid")
+    min_days_between_changes: int = Field(ge=0)
+    kinds: _Kinds
+    prospective: _Prospective
+    rollback: _Rollback
+    hazards: dict[str, _Hazard]
+
+
+@cache
+def policy() -> Policy:
+    text = resources.files("limen.config").joinpath("parameter_promotion.yaml").read_text("utf-8")
+    return Policy.model_validate(yaml.safe_load(text))
+
+
+def params_sha256(kind: str, params: Mapping[str, Any]) -> str:
+    """L'impronta di una versione: tipo e parametri in JSON canonico."""
+    canonical = json.dumps({"kind": kind, "params": params}, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def check_limits(kind: str, params: Mapping[str, Any], p: Policy) -> list[str]:
+    """Le violazioni dei limiti tipizzati; vuota se la proposta è dentro."""
+    if kind != "alert_rule":
+        return [f"tipo di parametri sconosciuto: {kind}"]
+    lim = p.kinds.alert_rule
+    out: list[str] = []
+    expected = {"aggregation", "window_days", "decay"}
+    if set(params) != expected:
+        return [f"parametri attesi {sorted(expected)}, ricevuti {sorted(params)}"]
+    if params["aggregation"] not in lim.aggregation:
+        out.append(f"aggregation {params['aggregation']!r} non ammessa")
+    w = params["window_days"]
+    if (
+        isinstance(w, bool)
+        or not isinstance(w, int)
+        or not lim.window_days.low <= w <= lim.window_days.high
+    ):
+        out.append(f"window_days {w!r} fuori da [{lim.window_days.low}, {lim.window_days.high}]")
+    d = params["decay"]
+    if (
+        isinstance(d, bool)
+        or not isinstance(d, int | float)
+        or not lim.decay.low <= float(d) <= lim.decay.high
+    ):
+        out.append(f"decay {d!r} fuori da [{lim.decay.low}, {lim.decay.high}]")
+    return out
+
+
+@dataclass(frozen=True, slots=True)
+class Proposal:
+    hazard: str
+    kind: str
+    params: Mapping[str, Any]
+    #: L'esito del gate del benchmark sul periodo di prova: GO, NO_GO,
+    #: INDETERMINATE; ``None`` se la proposta non ne ha uno.
+    gate_outcome: str | None
+    proposed_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ProspectiveEvidence:
+    """La versione proposta misurata in ombra sul periodo sigillato, dopo la proposta."""
+
+    events: int
+    episodes: int
+    #: Recall con anticipo dimostrato della versione proposta e di quella attiva.
+    lead_recall: float | None
+    active_lead_recall: float | None
+    load: float | None
+    max_load: float
+    measured_from: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    action: Action
+    reasons: tuple[str, ...]
+    #: Vero se l'interruttore era spento: la decisione è registrata, non eseguita.
+    dry_run: bool
+    checks: Mapping[str, bool | None] = field(default_factory=dict)
+
+
+def decide(
+    proposal: Proposal,
+    *,
+    active_params: Mapping[str, Any] | None,
+    last_change_at: datetime | None,
+    evidence: ProspectiveEvidence | None,
+    apply_switch: bool,
+    now: datetime,
+    p: Policy,
+) -> Decision:
+    """Se la proposta può diventare attiva: reject (mai), hold (non ancora), activate.
+
+    Un controllo che non si può misurare non è superato: dà hold, mai activate.
+    """
+    hz = p.hazards.get(proposal.hazard)
+    if hz is None or proposal.kind not in hz.kinds:
+        return Decision(
+            "reject", (f"{proposal.kind} non ammesso per {proposal.hazard}",), not apply_switch
+        )
+    if violations := check_limits(proposal.kind, proposal.params, p):
+        return Decision("reject", tuple(violations), not apply_switch)
+    if active_params is not None and dict(active_params) == dict(proposal.params):
+        return Decision("reject", ("uguale alla versione attiva",), not apply_switch)
+    checks: dict[str, bool | None] = {
+        "gate": None
+        if proposal.gate_outcome in (None, "INDETERMINATE")
+        else proposal.gate_outcome == "GO",
+        "cadence": True
+        if last_change_at is None
+        else now - last_change_at >= timedelta(days=p.min_days_between_changes),
+    }
+    if (
+        evidence is None
+        or evidence.measured_from < proposal.proposed_at
+        or evidence.events < p.prospective.min_events
+        or evidence.episodes < p.prospective.min_episodes
+    ):
+        checks["prospective"] = None
+    else:
+        ok_load = evidence.load is not None and evidence.load <= evidence.max_load + 1e-9
+        ok_recall = evidence.lead_recall is not None and (
+            evidence.active_lead_recall is None
+            or evidence.lead_recall >= evidence.active_lead_recall
+        )
+        checks["prospective"] = ok_load and ok_recall
+    if checks["gate"] is False or checks["prospective"] is False:
+        failed = tuple(k for k, v in checks.items() if v is False)
+        return Decision("reject", failed, not apply_switch, checks)
+    pending = tuple(k for k, v in checks.items() if v is not True)
+    if pending:
+        return Decision("hold", pending, not apply_switch, checks)
+    return Decision("activate", (), not apply_switch, checks)
+
+
+@dataclass(frozen=True, slots=True)
+class Health:
+    """La versione attiva misurata in ombra sul periodo sigillato."""
+
+    events: int
+    episodes: int
+    lead_recall: float | None
+    previous_lead_recall: float | None
+    load: float | None
+    max_load: float
+
+
+def rollback_reasons(h: Health, p: Policy) -> list[str]:
+    """Perché tornare indietro; vuota se la versione attiva regge.
+
+    Il carico si controlla sempre; la recall solo con abbastanza episodi, perché
+    su pochi eventi una differenza è rumore."""
+    out: list[str] = []
+    if h.load is not None and h.load > h.max_load + 1e-9:
+        out.append(f"carico {h.load:.1%} oltre {h.max_load:.0%}")
+    enough = h.events >= p.prospective.min_events and h.episodes >= p.prospective.min_episodes
+    if (
+        enough
+        and h.lead_recall is not None
+        and h.previous_lead_recall is not None
+        and h.lead_recall < h.previous_lead_recall - p.rollback.lead_recall_drop
+    ):
+        out.append(
+            f"recall con anticipo {h.lead_recall:.1%} sotto la versione precedente "
+            f"({h.previous_lead_recall:.1%}) di più di {p.rollback.lead_recall_drop:.0%}"
+        )
+    return out
+
+
+__all__ = [
+    "Action",
+    "Decision",
+    "Health",
+    "Policy",
+    "Proposal",
+    "ProspectiveEvidence",
+    "Status",
+    "check_limits",
+    "decide",
+    "params_sha256",
+    "policy",
+    "rollback_reasons",
+]
