@@ -853,7 +853,9 @@ def _evaluate(
                     if scored.score >= serie[h]:
                         d.s[h], d.m[h] = bd.s, bd.m
                 serie[h] = max(serie[h], scored.score)
-                if misurato and scored.breakdown.measured():
+                # Dall'ingresso, uguale per ogni motore: lo sfidante ML non
+                # scrive i segnali, e il suo measured() direbbe sempre sì.
+                if misurato and bundles[i].dynamic.rainfall.measured:
                     m = misurato[comune]
                     if not m[h] >= scored.score:
                         m[h] = scored.score
