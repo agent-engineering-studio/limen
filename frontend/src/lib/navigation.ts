@@ -23,7 +23,8 @@ export type Page =
   | "installazione"
   | "laboratorio"
   | "verifiche"
-  | "atlante";
+  | "atlante"
+  | "livelli";
 
 export function pageFromHash(hash: string = window.location.hash): Page {
   // La guida ha una sotto-rotta per sezione, quindi il confronto esatto non
@@ -37,6 +38,7 @@ export function pageFromHash(hash: string = window.location.hash): Page {
   if (rotta.startsWith("#/regioni")) return "regioni";
   if (rotta.startsWith("#/verifiche")) return "verifiche";
   if (rotta.startsWith("#/atlante")) return "atlante";
+  if (rotta.startsWith("#/livelli")) return "livelli";
   if (rotta.startsWith("#/laboratorio")) return "laboratorio";
   if (rotta.startsWith("#/integrazioni")) return "integrations";
   if (rotta.startsWith("#/sensori")) return "sensori";
@@ -67,6 +69,7 @@ export type NavMode = "monitoring" | "analysis" | "research";
 export type NavItemId =
   | "map"
   | "regions"
+  | "layers"
   | "checks"
   | "atlas"
   | "laboratory"
@@ -94,6 +97,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { id: "map", href: "#/dashboard", pages: ["dashboard"] },
       { id: "regions", href: "#/regioni", pages: ["regioni"] },
+      { id: "layers", href: "#/livelli", pages: ["livelli"] },
     ],
   },
   {
