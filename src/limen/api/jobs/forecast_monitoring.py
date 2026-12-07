@@ -92,10 +92,10 @@ def build_forecast_payload(
 async def _enqueue_subscribers(
     deps: AppDependencies, fc: ForecastRun, triggered: list[CellRiskRecord], hazard: HazardType
 ) -> None:
-    if not deps.settings.notifications.telegram.subscriptions.enabled:
-        return
     from limen.notifications import telegram_subscribers
 
+    if not telegram_subscribers.active(deps.settings.notifications.telegram):
+        return
     try:
         await telegram_subscribers.enqueue(
             [(c.cell_id, c.level) for c in triggered],

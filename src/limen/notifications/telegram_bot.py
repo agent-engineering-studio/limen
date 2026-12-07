@@ -57,8 +57,9 @@ _MAX_CHOICES = 8
 
 INFORMATIVA = (
     "<b>Limen — allerte per comune</b>\n\n"
-    "Ti mando le allerte di frana, allagamento e incendio <b>solo per i comuni a cui "
-    "ti iscrivi</b>, quando il modello di Limen li porta ad «Alto» o più.\n\n"
+    "Ti scrivo quando il modello di Limen porta ad «Alto» o più il pericolo di frana, "
+    "allagamento o incendio, <b>solo per i comuni a cui ti iscrivi</b>. Per gli "
+    "allagamenti è una stima del modello, non un avviso di piena.\n\n"
     "Per iscriverti: condividi la posizione (📎 → Posizione) oppure scrivi "
     "<code>/comune Bari</code>.\n\n"
     "<b>Che dati tengo</b>: l'identificativo di questa chat e i codici ISTAT dei "
@@ -175,7 +176,7 @@ async def _iscrivi(chat_id: int, comune: subs.Comune, cfg: TelegramChannelSettin
     )
     nome = html.escape(_label(comune))
     if esito == "added":
-        return f"✅ Iscritto a <b>{nome}</b>. Riceverai le allerte di questo comune."
+        return f"✅ Iscritto a <b>{nome}</b>. Ti scriverò quando questo comune sale ad «Alto»."
     if esito == "already":
         return f"Sei già iscritto a <b>{nome}</b>."
     return (
@@ -373,7 +374,8 @@ class TelegramBot:
         }
         if self._offset is not None:
             body["offset"] = self._offset
-        updates = await self._api.call("getUpdates", body, timeout_s=timeout + 15)
+        # Senza retry: un 429 dice già quanto aspettare, e lo aspetta il ciclo.
+        updates = await self._api.call("getUpdates", body, timeout_s=timeout + 15, retry=False)
         for update in updates or []:
             # Avanzare prima di rispondere: un aggiornamento che fa fallire
             # la risposta non torna in loop a ogni giro.
@@ -386,17 +388,29 @@ class TelegramBot:
         return len(updates or [])
 
     async def drain_once(self) -> float | None:
-        """Spedisce i messaggi in coda. Ritorna quanto aspettare, se Telegram lo chiede."""
+        """Spedisce i messaggi in coda; ritorna quanto aspettare prima del giro dopo.
+
+        Un 429, un 5xx o un guasto di rete non sono colpa del messaggio: si
+        aspetta e si riprova, senza consumarne i tentativi. Una coda piena
+        riparte subito. Fra due messaggi alla stessa chat passa almeno un
+        secondo, il limite di Telegram per chat.
+        """
         cfg = self._cfg.subscriptions
         righe = await subs.pending(
-            limit=50,
+            limit=_BATCH,
             max_age=timedelta(minutes=cfg.outbox_max_age_minutes),
             max_attempts=cfg.outbox_max_attempts,
         )
         pausa = 1.0 / cfg.max_messages_per_second
+        orologio = asyncio.get_running_loop().time
+        ultimo: dict[int, float] = {}
         for i, r in enumerate(righe):
-            if i:
-                await asyncio.sleep(pausa)
+            attesa = pausa if i else 0.0
+            if r.chat_id in ultimo:
+                attesa = max(attesa, _PER_CHAT_S - (orologio() - ultimo[r.chat_id]))
+            if attesa > 0:
+                await asyncio.sleep(attesa)
+            ultimo[r.chat_id] = orologio()
             corpo = Reply(r.chat_id, r.text).body()
             try:
                 await self._api.call("sendMessage", corpo, retry=False)
@@ -408,19 +422,18 @@ class TelegramBot:
                     await subs.delete_chat(r.chat_id)
                     log.info("telegram_bot.chat_removed", status=exc.status)
                     continue
-                await subs.mark_failed(r.id, f"{exc.status}: {exc.description}")
                 if exc.status == 429:
                     return exc.retry_after or 5.0
                 if exc.status >= 500:
                     return 30.0
+                await subs.mark_failed(r.id, f"{exc.status}: {exc.description}")
                 log.warning("telegram_bot.send.refused", status=exc.status, error=exc.description)
                 continue
             except ConnectionError as exc:
-                await subs.mark_failed(r.id, str(exc))
                 log.warning("telegram_bot.send.degraded", error=str(exc)[:300])
                 return 30.0
             await subs.mark_sent(r.id)
-        return None
+        return 0.0 if len(righe) == _BATCH else None
 
     async def _poll_loop(self, stop: asyncio.Event) -> None:
         attesa = 5.0
@@ -444,15 +457,10 @@ class TelegramBot:
             attesa = min(attesa * 2, 300.0)
 
     async def _drain_loop(self, stop: asyncio.Event) -> None:
-        ultima_pulizia = 0.0
         while not stop.is_set():
-            attesa = _DRAIN_EVERY_S
             try:
-                attesa = await self.drain_once() or _DRAIN_EVERY_S
-                adesso = asyncio.get_running_loop().time()
-                if adesso - ultima_pulizia > 3600:
-                    await subs.purge(timedelta(days=7))
-                    ultima_pulizia = adesso
+                pronto = await self.drain_once()
+                attesa = _DRAIN_EVERY_S if pronto is None else pronto
             except Exception as exc:
                 log.warning("telegram_bot.drain.failed", error=self._err(exc))
                 attesa = 30.0
@@ -478,6 +486,8 @@ class TelegramBot:
 
 
 _DRAIN_EVERY_S = 5.0
+_BATCH = 50
+_PER_CHAT_S = 1.0
 
 
 async def _sleep(stop: asyncio.Event, seconds: float) -> None:

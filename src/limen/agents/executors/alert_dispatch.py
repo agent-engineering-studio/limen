@@ -190,12 +190,11 @@ class AlertDispatchExecutor(Executor):
     async def _enqueue_subscribers(
         self, aoi_id: str, records: list[CellRiskRecord], alert_settings: AlertSettings
     ) -> None:
-        tg = get_settings().notifications.telegram
-        if not tg.subscriptions.enabled:
+        from limen.notifications import telegram_subscribers
+
+        if not telegram_subscribers.active(get_settings().notifications.telegram):
             return
         try:
-            from limen.notifications import telegram_subscribers
-
             alti = [r for r in records if level_at_least(r.level, RiskLevel.High)]
             if not alti:
                 return

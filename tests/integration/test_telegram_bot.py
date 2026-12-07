@@ -159,11 +159,11 @@ async def test_la_coda_rispetta_la_dedup_per_chat_e_le_salite_di_classe(
     from limen.core.models.risk import RiskLevel
     from limen.notifications import telegram_subscribers as ch
 
-    async def tags(cells: list[str]) -> tuple[dict[str, str], dict[str, str]]:
-        istat = {"c1": "C003", "c2": "C003", "c9": "C002"}
+    async def tags(cells: list[str]) -> tuple[dict[str, list[str]], dict[str, str]]:
+        istat = {"c1": ["C003"], "c2": ["C003"], "c9": ["C002"]}
         return {c: istat[c] for c in cells}, {"C003": "Bari", "C002": "San Marco"}
 
-    monkeypatch.setattr(ch, "comune_tags", tags)
+    monkeypatch.setattr(ch, "comune_tags_all", tags)
     await _seed()
     await handle(_msg("/comune Bari"), _CFG)
     await subs.subscribe(777, "C001", max_municipalities=5)
@@ -191,6 +191,13 @@ async def test_la_coda_rispetta_la_dedup_per_chat_e_le_salite_di_classe(
     assert [r.chat_id for r in righe] == [CHAT, CHAT, CHAT]
     assert "Bari" in righe[0].text and "San Marco" not in righe[0].text
     assert "previsione frana a +72 h" in righe[2].text
+    # Un messaggio morto (tentativi finiti) non conta come detto: l'allerta riparte.
+    async with acquire() as conn:
+        await conn.execute("UPDATE telegram_outbox SET attempts = 5")
+    assert await giro(RiskLevel.VeryHigh) == 1
+    # Una chat sparita fra la lettura e la scrittura non toglie niente alle altre.
+    await subs.delete_chat(CHAT)
+    assert await giro(RiskLevel.VeryHigh) == 0
 
 
 async def test_il_riepilogo_va_solo_a_chi_lo_ha_chiesto(reset_db: None, pg_pool: object) -> None:
@@ -250,7 +257,28 @@ async def test_il_bot_spedisce_la_coda_e_toglie_chi_lo_ha_bloccato(
     [resta] = await subs.pending(limit=10, max_age=timedelta(hours=1), max_attempts=5)
     assert resta.chat_id == 3
     async with acquire() as conn:
-        assert await conn.fetchval("SELECT attempts FROM telegram_outbox WHERE chat_id = 3") == 1
+        # Il 429 non è colpa del messaggio: niente tentativi consumati.
+        assert await conn.fetchval("SELECT attempts FROM telegram_outbox WHERE chat_id = 3") == 0
         assert await conn.fetchval(
             "SELECT sent_at IS NOT NULL FROM telegram_outbox WHERE chat_id = 1"
         )
+
+
+async def test_un_comune_senza_celle_sue_riceve_le_allerte(reset_db: None, pg_pool: object) -> None:
+    """Atrani non ha un centro di cella: prende le celle che lo toccano (067)."""
+    from limen.data.repos.comune_risk import comune_tags_all
+
+    await _seed()
+    async with acquire() as conn:
+        await conn.execute(
+            "INSERT INTO grid_cells (id, aoi_id, row_idx, col_idx, geom, area_km2) VALUES "
+            "('it-test|0|0', 'it-test', 0, 0, ST_MakeEnvelope(2.1, 0.1, 2.2, 0.2, 4326), 1.0)"
+        )
+        await conn.execute(
+            "INSERT INTO cell_comune (cell_id, istat_code) VALUES ('it-test|0|0', 'C003')"
+        )
+        await conn.execute(
+            "INSERT INTO cell_comune_extra (cell_id, istat_code) VALUES ('it-test|0|0', 'C002')"
+        )
+    per_cella, nomi = await comune_tags_all(["it-test|0|0"])
+    assert per_cella == {"it-test|0|0": ["C002", "C003"]} and nomi["C003"] == "Bari"

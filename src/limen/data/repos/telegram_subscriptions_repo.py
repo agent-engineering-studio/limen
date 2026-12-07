@@ -6,7 +6,7 @@ condivisa entra solo in :func:`comune_at` e non si scrive da nessuna parte.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -256,41 +256,58 @@ async def status_of(chat_id: int) -> list[ComuneStatus]:
     ]
 
 
-async def delivered_within(
-    chat_ids: list[int],
-    istat_codes: list[str],
+#: Il testo e i comuni ``(istat, livello)`` di un messaggio, dato quanto la
+#: chat ha già ricevuto per comune; ``None`` se non c'è niente di nuovo.
+Build = Callable[[dict[str, str]], tuple[str, list[tuple[str, str]]] | None]
+
+
+async def enqueue_new(
+    chat_id: int,
     hazard: str,
+    kind: str,
+    build: Build,
+    *,
     window: timedelta,
-    kind: str = "alert",
-) -> dict[tuple[int, str], str]:
-    """Il livello più alto già messo in uscita per (chat, comune) nella finestra."""
-    if not chat_ids or not istat_codes:
-        return {}
-    async with acquire() as conn:
+    max_attempts: int,
+    max_age: timedelta,
+) -> int | None:
+    """Mette in uscita un messaggio se ``build`` ha qualcosa di nuovo per la chat.
+
+    Tutto in una transazione con la riga della chat bloccata: due sweep in
+    parallelo (un comune di confine sta in due regioni) non mandano lo stesso
+    comune due volte, e una chat appena cancellata da ``/stop`` non fa
+    fallire gli altri. Conta come già detto solo un messaggio spedito, o
+    ancora vivo in coda: uno morto per tentativi o per età non zittisce
+    l'allerta dopo.
+    """
+    async with acquire() as conn, conn.transaction():
+        if not await conn.fetchval(
+            "SELECT 1 FROM telegram_chats WHERE chat_id = $1 FOR UPDATE", chat_id
+        ):
+            return None
         righe = await conn.fetch(
             """
-            SELECT chat_id, istat_code,
-                   CASE WHEN bool_or(level = 'VeryHigh') THEN 'VeryHigh' ELSE 'High' END AS level
-            FROM telegram_deliveries
-            WHERE chat_id = ANY($1::bigint[]) AND istat_code = ANY($2::text[])
-              AND hazard_type = $3::hazard_type AND created_at > now() - $4::interval
-              AND kind = $5
-            GROUP BY chat_id, istat_code
+            SELECT d.istat_code,
+                   CASE WHEN bool_or(d.level = 'VeryHigh') THEN 'VeryHigh' ELSE 'High' END
+                       AS level
+            FROM telegram_deliveries d JOIN telegram_outbox o ON o.id = d.outbox_id
+            WHERE d.chat_id = $1 AND d.hazard_type = $2::hazard_type AND d.kind = $3
+              AND d.created_at > now() - $4::interval
+              AND (o.sent_at IS NOT NULL
+                   OR (o.attempts < $5 AND o.created_at > now() - $6::interval))
+            GROUP BY d.istat_code
             """,
-            chat_ids,
-            istat_codes,
+            chat_id,
             hazard,
-            window,
             kind,
+            window,
+            max_attempts,
+            max_age,
         )
-    return {(r["chat_id"], r["istat_code"]): r["level"] for r in righe}
-
-
-async def enqueue(
-    chat_id: int, text: str, hazard: str, items: list[tuple[str, str]], kind: str = "alert"
-) -> int:
-    """Un messaggio in uscita e i comuni ``(istat, livello)`` che dice."""
-    async with acquire() as conn, conn.transaction():
+        out = build({r["istat_code"]: r["level"] for r in righe})
+        if out is None:
+            return None
+        text, items = out
         oid: int = await conn.fetchval(
             "INSERT INTO telegram_outbox (chat_id, text) VALUES ($1, $2) RETURNING id",
             chat_id,
@@ -303,6 +320,21 @@ async def enqueue(
             [(oid, chat_id, code, hazard, level, kind) for code, level in items],
         )
     return oid
+
+
+async def enqueue(
+    chat_id: int, text: str, hazard: str, items: list[tuple[str, str]], kind: str = "alert"
+) -> int | None:
+    """Un messaggio senza dedup (il riepilogo). ``None`` se la chat non c'è più."""
+    return await enqueue_new(
+        chat_id,
+        hazard,
+        kind,
+        lambda _: (text, items),
+        window=timedelta(0),
+        max_attempts=1,
+        max_age=timedelta(0),
+    )
 
 
 @dataclass(frozen=True, slots=True)

@@ -25,8 +25,19 @@ _SEND = f"{_API}/bot{_TOKEN}/sendMessage"
 
 def _alerts() -> list[ch.ComuneAlert]:
     cells = [("b1", H), ("b2", M), ("b3", M), ("m1", VH), ("m2", H), ("x", VH)]
-    istat = {"b1": "072006", "b2": "072006", "b3": "072006", "m1": "015146", "m2": "015146"}
+    istat = {
+        "b1": ["072006"],
+        "b2": ["072006"],
+        "b3": ["072006"],
+        "m1": ["015146"],
+        "m2": ["015146"],
+    }
     return ch.comune_alerts(cells, istat, {"072006": "Bari", "015146": "Milano"})
+
+
+def test_una_cella_in_due_comuni_conta_per_entrambi() -> None:
+    [a, b] = ch.comune_alerts([("c", H)], {"c": ["X1", "X2"]}, {"X1": "A", "X2": "B"})
+    assert (a.istat_code, b.istat_code, a.level, b.level) == ("X1", "X2", "High", "High")
 
 
 def test_dalle_celle_ai_comuni_senza_le_celle_fuori_comune() -> None:
@@ -57,7 +68,7 @@ def test_stessa_classe_non_si_ripete_una_classe_piu_alta_si() -> None:
 def test_il_testo_conta_le_aree_alla_soglia_della_chat_ed_e_html_sicuro() -> None:
     bari = [a for a in _alerts() if a.name == "Bari"]
     testo = ch.render(HazardType.LANDSLIDE, bari, "High", map_url="https://l.test/?a=<1>", now=_NOW)
-    assert "frana: Alto" in testo and "1 area da «alto» in su" in testo
+    assert "frana: Alto (alle 07/12 00:00 UTC)" in testo and "1 area da «alto» in su" in testo
     assert "Milano" not in testo and "&lt;1&gt;" in testo and "/stop" in testo
     assert "Copernicus" not in testo
 
