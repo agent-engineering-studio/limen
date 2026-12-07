@@ -57,6 +57,7 @@ Usage:
     limen weather-check      Il meteo che ogni consumatore chiede risponde con serie non vuote?
     limen weather-profile    Profilo meteo in uso, e il cancello (check) prima di autonomous.
     limen weather-archive    Archivia la pioggia delle corse emesse (run=) dall'istanza propria.
+    limen weather-equivalence  Due fonti meteo sugli stessi nodi: metriche, classi, GO/NO-GO.
     limen llm-spesa          Token e spesa su Claude del mese, contro il tetto mensile.
     limen train              Extract training samples and train the V2 ML model (MLflow).
     limen shadow-report      Champion vs ML-challenger comparison over the shadow window.
@@ -71,6 +72,7 @@ import asyncio
 import os
 import sys
 from collections.abc import Callable, Coroutine
+from pathlib import Path
 from typing import Any
 
 from limen import __version__
@@ -165,6 +167,8 @@ from limen.cli.verifiche_report import run as _run_verifiche_report
 from limen.cli.water_wetness_fetch import run as _run_water_wetness_fetch
 from limen.cli.weather_archive import run as _run_weather_archive
 from limen.cli.weather_check import run as _run_weather_check
+from limen.cli.weather_equivalence import COMPARES as _WE_COMPARES
+from limen.cli.weather_equivalence import run as _run_weather_equivalence
 from limen.cli.worker import run as _run_worker
 from limen.cli.worldcover_sync import run as _run_worldcover_sync
 from limen.config.settings import get_settings
@@ -429,6 +433,41 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     weather_archive.add_argument(
         "--dry-run", action="store_true", help="con --prune, elenca senza togliere"
+    )
+    weather_eq = sub.add_parser(
+        "weather-equivalence",
+        help="confronta due fonti meteo sugli stessi nodi e ore: metriche, classi che "
+        "cambierebbero, GO/NO-GO contro config/weather_equivalence.yaml (#860); misura soltanto",
+    )
+    weather_eq.add_argument("--compare", required=True, choices=_WE_COMPARES)
+    weather_eq.add_argument(
+        "--aoi",
+        default=None,
+        help="legge in sola lettura il terreno delle celle e calcola le classi che cambiano",
+    )
+    weather_eq.add_argument(
+        "--nodes", type=int, default=None, help="nodi campionati (default sampling.nodes)"
+    )
+    weather_eq.add_argument(
+        "--instance-url",
+        default=None,
+        help="radice dell'istanza Open-Meteo (es. http://127.0.0.1:8085); "
+        "senza, OPENMETEO__INSTANCE_URL",
+    )
+    weather_eq.add_argument(
+        "--endpoint",
+        choices=["forecast", "archive"],
+        default="forecast",
+        help="con public-instance, quale endpoint confrontare",
+    )
+    weather_eq.add_argument("--model", default=None, help="modello Open-Meteo da nominare")
+    weather_eq.add_argument(
+        "--run", default=None, help="con instance-archive, la corsa (default l'ultima archiviata)"
+    )
+    weather_eq.add_argument("--start", default=None, help="inizio della finestra d'archivio (UTC)")
+    weather_eq.add_argument("--end", default=None, help="fine della finestra d'archivio (UTC)")
+    weather_eq.add_argument(
+        "--config", default=None, type=Path, help="tolleranze alternative (YAML)"
     )
     sub.add_parser(
         "llm-spesa",
@@ -793,6 +832,21 @@ def main(argv: list[str] | None = None) -> int:
                 lookback_hours=args.lookback_hours,
                 prune=args.prune,
                 dry_run=args.dry_run,
+            )
+        )
+    if args.command == "weather-equivalence":
+        return asyncio.run(
+            _run_weather_equivalence(
+                compare=args.compare,
+                aoi=args.aoi,
+                nodes=args.nodes,
+                instance_url=args.instance_url,
+                endpoint=args.endpoint,
+                model=args.model,
+                run_time=args.run,
+                start=args.start,
+                end=args.end,
+                config_path=args.config,
             )
         )
     if args.command == "lab":
