@@ -402,6 +402,13 @@ def _con_previsione(comune: dict[str, Any], previsto: dict[str, Any]) -> dict[st
     }
 
 
+#: Il termine cercato trova il comune per nome o per codice ISTAT (#840): chi
+#: scrive «063049» ha già il codice in mano e non deve indovinare come il
+#: catalogo scrive il nome. Il confronto sul codice è esatto, perché un
+#: pezzo di codice troverebbe comuni a caso.
+_RICERCA = "($3::text IS NULL OR pc.name ILIKE '%' || $3 || '%' OR pc.istat_code = $3)"
+
+
 async def top_comuni(
     *,
     aoi_id: str | None,
@@ -444,7 +451,7 @@ async def top_comuni(
                 SELECT pc.* FROM per_comune pc
                 JOIN previsti pv ON pv.istat_code = pc.istat_code
                 WHERE ($1::text IS NULL OR pc.aoi_id = $1)
-                  AND ($3::text IS NULL OR pc.name ILIKE '%' || $3 || '%')
+                  AND {_RICERCA}
                 ORDER BY pv.fc_priority DESC, pc.name
                 LIMIT $2
                 """,
@@ -473,7 +480,7 @@ async def top_comuni(
                 SELECT pc.* FROM per_comune pc
                 {filtro}
                 WHERE ($1::text IS NULL OR pc.aoi_id = $1)
-                  AND ($3::text IS NULL OR pc.name ILIKE '%' || $3 || '%')
+                  AND {_RICERCA}
                   AND ($4::text IS NOT NULL OR ({misurato}{rango} >= $5))
                 ORDER BY {priorita} DESC NULLS LAST, {rango} DESC, pc.n_alert DESC, pc.name
                 LIMIT $2

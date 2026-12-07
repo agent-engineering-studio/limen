@@ -38,11 +38,71 @@
   --hz-landslide: #c6a8ff;
   --hz-flood: #6fd3ee;
   --hz-wildfire: #ff9ad5;
+  /* Bordi e riempimenti che prima erano scritti a mano nelle regole (#840):
+     ora un tema chiaro li cambia tutti da qui. */
+  --line: #263140;
+  --line-hover: #3a4859;
+  --line-contrast: rgb(255 255 255 / 18%);
+  --fill-soft: rgb(255 255 255 / 12%);
+  --ink-mid: #a9b6c4;
+  --hero-glow: #1a1109;
+  --accent-box: #1f150c;
+  --accent-box-line: #4a2b12;
   --font-ui: "Archivo", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-family: var(--font-ui);
   color: var(--text);
   background: var(--bg);
+}
+
+
+/* Il tema chiaro (#840). Solo l'interfaccia: la mappa resta sulla base
+   scura, perché la scala del rischio dipinta al 70 % sopra un fondo chiaro
+   non può tenere 1,5:1 fra cinque classi (lo dimostra risk-colors.test.ts).
+   I colori di stato si scuriscono fin sopra 4,5:1 sul pannello bianco. */
+:root[data-mantine-color-scheme="light"] {
+  color-scheme: light;
+  --bg: #f3f5f8;
+  --panel: #ffffff;
+  --panel-raised: #f6f8fa;
+  --hover: #e7ecf1;
+  --panel-border: #d3dbe4;
+  --hairline: #e2e7ed;
+  --line-strong: #aab6c3;
+  --line: #d3dbe4;
+  --line-hover: #aab6c3;
+  --line-contrast: rgb(0 0 0 / 18%);
+  --fill-soft: rgb(0 0 0 / 7%);
+  --text: #111821;
+  --ink: #111821;
+  --ink-soft: #2c3846;
+  --ink-mid: #3d4a5a;
+  --muted: #4f5d6e;
+  --accent: #a84e00;
+  --accent-soft: rgb(168 78 0 / 10%);
+  --accent-line: rgb(168 78 0 / 35%);
+  --on-accent: #ffffff;
+  --amber: #a84e00;
+  --amber-hover: #8a3f00;
+  --amber-deep: #8a3f00;
+  --ok: #1b7340;
+  --ok-bg: rgb(27 115 64 / 8%);
+  --ok-line: rgb(27 115 64 / 35%);
+  --watch: #7a5c00;
+  --watch-bg: rgb(122 92 0 / 8%);
+  --watch-line: rgb(122 92 0 / 35%);
+  --warn: #b4203c;
+  --warn-bg: rgb(180 32 60 / 8%);
+  --warn-line: rgb(180 32 60 / 40%);
+  --violet: #6741b8;
+  --violet-bg: rgb(103 65 184 / 10%);
+  --live: #15803d;
+  --hz-landslide: #6741b8;
+  --hz-flood: #0b6e8a;
+  --hz-wildfire: #b0236f;
+  --hero-glow: #fbeedd;
+  --accent-box: #fff4e8;
+  --accent-box-line: #f0c9a0;
 }
 
 body {
@@ -167,7 +227,7 @@ body,
   width: 18px;
   height: 18px;
   border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid var(--line-contrast);
 }
 
 .legend-range {
@@ -638,7 +698,7 @@ body,
     175deg,
     var(--panel) 0%,
     var(--bg) 78%,
-    #1a1109 100%
+    var(--hero-glow) 100%
   );
   color: var(--ink);
   overflow: hidden;
@@ -989,9 +1049,9 @@ h3 {
 .hero {
   background: radial-gradient(
     120% 140% at 15% 0%,
-    #151d27 0%,
-    #0a0e13 55%,
-    #1a1109 100%
+    var(--panel-raised) 0%,
+    var(--bg) 55%,
+    var(--hero-glow) 100%
   );
 }
 .hero-contours path {
@@ -1192,7 +1252,7 @@ h3 {
   width: 9px;
   height: 9px;
   border-radius: 2px;
-  border: 1px solid rgb(255 255 255 / 18%);
+  border: 1px solid var(--line-contrast);
   flex: none;
 }
 /* «Non misurato»: nessun colore della scala, perché non è una classe.
@@ -1733,7 +1793,7 @@ h3 {
     175deg,
     var(--panel) 0%,
     var(--bg) 78%,
-    #1a1109 100%
+    var(--hero-glow) 100%
   );
   color: var(--ink);
   overflow: hidden;
@@ -2084,9 +2144,9 @@ h3 {
 .hero {
   background: radial-gradient(
     120% 140% at 15% 0%,
-    #151d27 0%,
-    #0a0e13 55%,
-    #1a1109 100%
+    var(--panel-raised) 0%,
+    var(--bg) 55%,
+    var(--hero-glow) 100%
   );
 }
 .hero-contours path {
@@ -2287,7 +2347,7 @@ h3 {
   width: 9px;
   height: 9px;
   border-radius: 2px;
-  border: 1px solid rgb(255 255 255 / 18%);
+  border: 1px solid var(--line-contrast);
   flex: none;
 }
 /* «Non misurato»: nessun colore della scala, perché non è una classe.
@@ -2433,7 +2493,7 @@ h3 {
   max-height: 100%;
   overflow-y: auto;
   background: var(--panel-raised);
-  border: 1px solid #2b3747;
+  border: 1px solid var(--line-hover);
   border-radius: 12px;
   box-shadow: 0 20px 50px rgb(0 0 0 / 50%);
   padding: 16px;
@@ -2590,7 +2650,7 @@ h3 {
   bottom: 26px;
   left: 12px;
   z-index: 10;
-  background: rgba(13, 18, 24, 0.92);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
   backdrop-filter: blur(4px);
   border: 1px solid var(--panel-border);
   border-radius: 10px;
@@ -2814,7 +2874,7 @@ h3 {
   width: 18px;
   height: 18px;
   border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--line-contrast);
 }
 .sci-scale-range {
   font-variant-numeric: tabular-nums;
@@ -3071,7 +3131,7 @@ h3 {
   width: 14px;
   height: 14px;
   border-radius: 3px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--line-contrast);
 }
 
 /* --- Sottosezioni teoria ML + riferimenti (SciencePage, issue #16) --- */
@@ -3133,7 +3193,7 @@ h3 {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--fill-soft);
   align-items: center;
   justify-content: center;
   font-size: 11px;
@@ -3714,7 +3774,7 @@ h3 {
   height: 10px;
   flex: none;
   border-radius: 2px;
-  border: 1px solid rgb(255 255 255 / 18%);
+  border: 1px solid var(--line-contrast);
 }
 
 /* «Non misurato» (#143). Un tratteggio e non un colore: la scala del rischio
@@ -3900,7 +3960,7 @@ h3 {
 }
 .maplibregl-ctrl-attrib,
 .maplibregl-ctrl-attrib.maplibregl-compact {
-  background: rgb(13 18 24 / 80%) !important;
+  background: color-mix(in srgb, var(--panel) 80%, transparent) !important;
   color: var(--muted);
 }
 .maplibregl-ctrl-attrib a {
@@ -3940,7 +4000,7 @@ html[lang="en"] .app-nav a {
   max-width: 880px;
   margin: 16px auto 0;
   padding: 10px 14px;
-  border: 1px solid #263140;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--panel-raised);
   color: var(--ink-soft);
@@ -3948,7 +4008,7 @@ html[lang="en"] .app-nav a {
 }
 .lingua-switch {
   display: inline-flex;
-  border: 1px solid #263140;
+  border: 1px solid var(--line);
   border-radius: 6px;
   overflow: hidden;
   flex: none;
@@ -3965,6 +4025,10 @@ html[lang="en"] .app-nav a {
   background: var(--hover);
   color: var(--ink);
 }
+.tema-switch button {
+  display: inline-flex;
+  align-items: center;
+}
 .lingua-switch button:focus-visible {
   outline: 2px solid var(--ink-soft);
   outline-offset: -2px;
@@ -3974,7 +4038,7 @@ html[lang="en"] .app-nav a {
 }
 .header-cerca input {
   background: var(--panel-raised);
-  border-color: #263140;
+  border-color: var(--line);
 }
 .header-meta {
   display: inline-flex;
@@ -4095,7 +4159,7 @@ html[lang="en"] .app-nav a {
   font: inherit;
   color: var(--ink);
   background: transparent;
-  border: 1px solid #1a222d;
+  border: 1px solid var(--hairline);
   border-radius: 10px;
   cursor: pointer;
 }
@@ -4104,7 +4168,7 @@ html[lang="en"] .app-nav a {
 }
 .hz-riga.on {
   background: var(--hover);
-  border-color: #3a4859;
+  border-color: var(--line-hover);
 }
 .hz-riga:focus-visible {
   outline: 2px solid var(--accent);
@@ -4281,7 +4345,7 @@ html[lang="en"] .app-nav a {
 .cb-haz {
   padding: 2px 7px;
   border-radius: 4px;
-  background: #141c26;
+  background: var(--panel-raised);
   font-size: 11px;
 }
 .cb-sigla {
@@ -4299,8 +4363,8 @@ html[lang="en"] .app-nav a {
   gap: 4px;
   padding: 12px 16px;
   border-radius: 10px;
-  background: rgb(13 18 24 / 88%);
-  border: 1px solid #263140;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border: 1px solid var(--line);
   backdrop-filter: blur(8px);
   pointer-events: none;
 }
@@ -4335,19 +4399,19 @@ html[lang="en"] .app-nav a {
   height: 40px;
   padding: 0 14px;
   border-radius: 8px;
-  border: 1px solid #263140;
-  background: rgb(13 18 24 / 88%);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
   color: var(--ink);
   font-size: 13px;
   font-weight: 600;
 }
 .map-bottone:hover {
-  border-color: #3a4859;
+  border-color: var(--line-hover);
 }
 .map-vista {
   align-self: center;
-  border: 1px solid #263140;
-  background: rgb(13 18 24 / 88%);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
 }
 .map-bottone:focus-visible {
   outline: 2px solid var(--accent);
@@ -4362,7 +4426,7 @@ html[lang="en"] .app-nav a {
 }
 .map-livelli {
   background: var(--panel-raised);
-  border-color: #2b3747;
+  border-color: var(--line-hover);
 }
 .map-livelli .overlay-control {
   position: static;
@@ -4386,8 +4450,8 @@ html[lang="en"] .app-nav a {
   color: var(--muted);
 }
 .map-legenda .legend-panel {
-  background: rgb(13 18 24 / 90%);
-  border: 1px solid #263140;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  border: 1px solid var(--line);
   border-radius: 10px;
   backdrop-filter: blur(8px);
   max-height: 60vh;
@@ -4428,8 +4492,8 @@ html[lang="en"] .app-nav a {
   gap: 4px;
   padding: 6px;
   border-radius: 12px;
-  background: rgb(13 18 24 / 92%);
-  border: 1px solid #263140;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid var(--line);
   backdrop-filter: blur(8px);
 }
 .timeline-play {
@@ -4464,7 +4528,7 @@ html[lang="en"] .app-nav a {
 }
 .timeline-tappa.on {
   background: var(--panel-border);
-  color: #fff;
+  color: var(--ink);
 }
 .timeline-tappa:disabled {
   opacity: 0.45;
@@ -4549,8 +4613,8 @@ html[lang="en"] .app-nav a {
     90deg,
     var(--bg) 0%,
     var(--bg) 42%,
-    rgb(10 14 19 / 55%) 70%,
-    rgb(10 14 19 / 10%) 100%
+    color-mix(in srgb, var(--bg) 55%, transparent) 70%,
+    color-mix(in srgb, var(--bg) 10%, transparent) 100%
   );
 }
 .home .hero-inner {
@@ -4583,7 +4647,7 @@ html[lang="en"] .app-nav a {
   max-width: 560px;
   font-size: 18px;
   line-height: 1.6;
-  color: #a9b6c4;
+  color: var(--ink-mid);
 }
 .home .hero-actions {
   margin: 0;
@@ -4598,7 +4662,7 @@ html[lang="en"] .app-nav a {
   border-radius: 10px;
 }
 .home .btn-ghost {
-  border-color: #334155;
+  border-color: var(--line-hover);
   color: var(--ink);
 }
 .home .hero-stats {
@@ -4656,7 +4720,7 @@ html[lang="en"] .app-nav a {
 .home-lede {
   margin: 0;
   line-height: 1.6;
-  color: #a9b6c4;
+  color: var(--ink-mid);
 }
 .home-carte {
   display: grid;
@@ -4685,7 +4749,7 @@ html[lang="en"] .app-nav a {
 .home-carta p {
   margin: 0;
   line-height: 1.6;
-  color: #a9b6c4;
+  color: var(--ink-mid);
   flex: 1;
 }
 .home-formula {
@@ -4707,7 +4771,7 @@ html[lang="en"] .app-nav a {
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
-  border-top: 2px solid #263140;
+  border-top: 2px solid var(--line);
 }
 .home-linea li {
   display: flex;
@@ -4747,7 +4811,7 @@ html[lang="en"] .app-nav a {
 .home-linea p {
   margin: 0;
   line-height: 1.6;
-  color: #a9b6c4;
+  color: var(--ink-mid);
 }
 .home-nota {
   font-size: 12px;
@@ -4784,7 +4848,7 @@ html[lang="en"] .app-nav a {
   gap: 4px;
 }
 .home-elenco li > span:last-child > span {
-  color: #a9b6c4;
+  color: var(--ink-mid);
   line-height: 1.5;
 }
 .home-sezione:has(.home-cta) {
@@ -4824,13 +4888,13 @@ html[lang="en"] .app-nav a {
   padding: 0 28px;
   border-radius: 12px;
   background: var(--bg);
-  color: #fff;
+  color: var(--ink);
   font-weight: 700;
   text-decoration: none;
 }
 .home-cta-bottone:hover {
-  color: #fff;
-  background: #000;
+  color: var(--ink);
+  background: var(--hover);
 }
 .home .home-footer {
   max-width: none;
@@ -4861,8 +4925,8 @@ html[lang="en"] .app-nav a {
   margin-bottom: 8px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: #1f150c;
-  border: 1px solid #4a2b12;
+  background: var(--accent-box);
+  border: 1px solid var(--accent-box-line);
   font-size: 13px;
 }
 .ispettore-previsto .eyebrow {
@@ -4950,7 +5014,7 @@ html[lang="en"] .app-nav a {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  border: 1px solid rgb(255 255 255 / 30%);
+  border: 1px solid var(--line-contrast);
   transform: translateY(1px);
 }
 /* Il confronto con il bollettino: in arancio quando Limen vede qualcosa che
@@ -6073,7 +6137,7 @@ html[lang="en"] .app-nav a {
 }
 .nav-modo-menu {
   background: var(--panel-raised);
-  border-color: #2b3747;
+  border-color: var(--line-hover);
 }
 .nav-modo-menu {
   padding: 6px;
@@ -6112,7 +6176,7 @@ html[lang="en"] .app-nav a {
   justify-content: center;
   width: 40px;
   height: 40px;
-  border: 1px solid #263140;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: transparent;
   color: var(--ink);
@@ -6148,7 +6212,7 @@ html[lang="en"] .app-nav a {
 .nav-cassetto-chiudi {
   width: 40px;
   height: 40px;
-  border: 1px solid #263140;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: transparent;
   color: var(--ink);
@@ -6248,14 +6312,14 @@ html[lang="en"] .app-nav a {
   min-height: 36px;
   padding: 3px 10px 3px 3px;
   border-radius: 9px;
-  border: 1px solid #263140;
+  border: 1px solid var(--line);
   background: var(--panel-raised);
   color: var(--ink);
   font: inherit;
   cursor: pointer;
 }
 .sb-pericolo:hover:not(:disabled) {
-  border-color: #3a4859;
+  border-color: var(--line-hover);
 }
 .sb-pericolo.on {
   border-color: var(--accent-line);
@@ -6311,7 +6375,7 @@ html[lang="en"] .app-nav a {
   gap: 8px;
   padding: 4px 10px;
   border-radius: 999px;
-  border: 1px solid #263140;
+  border: 1px solid var(--line);
   color: var(--ink);
   text-decoration: none;
 }
@@ -6335,7 +6399,7 @@ html[lang="en"] .app-nav a {
   background: var(--warn);
 }
 .sb-fonti:hover {
-  border-color: #3a4859;
+  border-color: var(--line-hover);
   color: var(--ink);
 }
 .situation-bar .sb-stima {
@@ -6348,7 +6412,7 @@ html[lang="en"] .app-nav a {
 }
 .sb-riprova {
   background: transparent;
-  border: 1px solid #263140;
+  border: 1px solid var(--line);
   border-radius: 6px;
   color: var(--ink);
   font: inherit;
@@ -6383,6 +6447,9 @@ html[lang="en"] .app-nav a {
   }
   .app-header .lingua-switch {
     margin-left: auto;
+  }
+  .app-header .tema-switch {
+    margin-left: 0;
   }
   .cerca-comune {
     order: 10;

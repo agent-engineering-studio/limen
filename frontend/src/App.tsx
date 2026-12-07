@@ -12,7 +12,7 @@ import { defaultApiClient } from "./lib/api-client";
 import { RISK_TEXT_BY_LEVEL, useEtichetteRischio } from "./lib/risk-colors";
 import { LINGUE, testi, useLingua, useLocale, useTesti } from "./lib/i18n";
 import type { ComuneCell, ComuneRisk } from "./types";
-import AppNav from "./components/AppNav";
+import AppNav, { SelettoreTema } from "./components/AppNav";
 import AvvisoAi from "./components/AvvisoAi";
 import FreshnessBadge from "./components/FreshnessBadge";
 import HomePage from "./components/HomePage";
@@ -27,7 +27,7 @@ import LegendPanel from "./components/LegendPanel";
 import NationalStrip from "./components/NationalStrip";
 import OverlayControl from "./components/OverlayControl";
 import PrevisioneTesta from "./components/PrevisioneTesta";
-import RicercaComune from "./components/RicercaComune";
+import RicercaComune, { eCodiceIstat } from "./components/RicercaComune";
 import RiskMap from "./components/RiskMap";
 import SelettoreVista from "./components/SelettoreVista";
 import SituationBar from "./components/SituationBar";
@@ -76,7 +76,9 @@ const T = testi(
     apriPannello: "Mostra comuni e quadro nazionale",
     chiudiPannello: "Nascondi il pannello",
     trovato: (nome: string) => `Mappa su ${nome}`,
+    trovatoCodice: (nome: string, codice: string) => `Mappa su ${nome} (codice ISTAT ${codice})`,
     nessunComune: (q: string) => `Nessun comune trovato per «${q}»`,
+    nessunCodice: (q: string) => `Nessun comune con codice ISTAT ${q}`,
     ricercaFallita: "Ricerca non riuscita: riprova fra poco",
   },
   {
@@ -111,7 +113,9 @@ const T = testi(
     apriPannello: "Show municipalities and national overview",
     chiudiPannello: "Hide the panel",
     trovato: (nome: string) => `Map on ${nome}`,
+    trovatoCodice: (nome: string, codice: string) => `Map on ${nome} (ISTAT code ${codice})`,
     nessunComune: (q: string) => `No municipality found for “${q}”`,
+    nessunCodice: (q: string) => `No municipality with ISTAT code ${q}`,
     ricercaFallita: "Search failed: try again shortly",
   },
 );
@@ -367,7 +371,16 @@ export function App(): JSX.Element {
         .then((r) => {
           const primo = r.comuni[0];
           if (primo) vaiAlComune(primo);
-          setEsitoRicerca(primo ? t.trovato(primo.name) : t.nessunComune(termine));
+          const codice = eCodiceIstat(termine);
+          setEsitoRicerca(
+            primo
+              ? codice
+                ? t.trovatoCodice(primo.name, termine)
+                : t.trovato(primo.name)
+              : codice
+                ? t.nessunCodice(termine)
+                : t.nessunComune(termine),
+          );
         })
         .catch(() => {
           // Senza risposta resta la lista filtrata: si sceglie a mano.
@@ -574,6 +587,7 @@ export function App(): JSX.Element {
         <FreshnessBadge />
         <AvvisoAi />
         <SelettoreLingua />
+        <SelettoreTema />
       </header>
 
       {page === "dashboard" ? <SituationBar /> : null}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { COLORE_IGNOTO, RISK_CLASSES, maplibreColorMatch } from "../lib/risk-colors";
+import { BASEMAP_LAYER } from "../lib/basemap";
 import { OMBREGGIATURA } from "../lib/rilievo";
 
 /** L'espressione di classe, dentro il `case` che la protegge. */
@@ -126,5 +127,40 @@ describe("la scala del rischio sul rilievo", () => {
         }
       }
     }
+  });
+});
+
+describe("la scala del rischio e il tema chiaro (#840)", () => {
+  // Il fondo di una carta OSM chiara, e il grigio più scuro che una base
+  // chiara desaturata può dare prima di smettere di essere chiara.
+  const FONDI_CHIARI = ["#f2efe9", "#c8c8c8"];
+
+  it("sopra un fondo chiaro nessuna scala a cinque classi tiene 1,5:1 al 70 %", () => {
+    // Fra cinque classi ordinate per luminanza le quattro distanze si
+    // moltiplicano: servono 1,5⁴ ≈ 5,06 fra la più chiara e la più scura.
+    // Dipinta al 70 %, una cella eredita il 30 % del fondo: la più scura
+    // possibile ha 0,3·Lf, la più chiara 0,7 + 0,3·Lf. Su un fondo chiaro lo
+    // scarto non ci arriva, qualunque siano i cinque colori.
+    for (const fondo of FONDI_CHIARI) {
+      const lf = luminanza(lineare(fondo));
+      const massimo = (0.7 + 0.3 * lf + 0.05) / (0.3 * lf + 0.05);
+      expect(massimo, fondo).toBeLessThan(1.5 ** 4);
+    }
+  });
+
+  it("la scala di oggi sul fondo chiaro scende sotto la soglia", () => {
+    // Misura, non auspicio: nessuno e basso si confondono (1,1:1).
+    const base = lineare(FONDI_CHIARI[0]!);
+    const dipinte = RISK_CLASSES.map((c) => lineare(c.color).map((v, i) => 0.7 * v + 0.3 * base[i]!));
+    expect(contrasto(dipinte[0]!, dipinte[1]!)).toBeLessThan(1.5);
+  });
+
+  it("per questo la mappa resta sulla base scura in entrambi i temi", () => {
+    // La base è una sola e non dipende dal tema: le tile OSM invertite, il
+    // bianco della carta portato al fondo. È il fondo su cui le prove sopra
+    // valgono; un tema chiaro cambia l'interfaccia, non la mappa.
+    expect(BASEMAP_LAYER.paint["raster-brightness-min"]).toBeGreaterThan(
+      BASEMAP_LAYER.paint["raster-brightness-max"],
+    );
   });
 });

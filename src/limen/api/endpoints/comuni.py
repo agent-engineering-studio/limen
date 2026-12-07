@@ -33,8 +33,9 @@ async def list_comuni(
     limit: int = 50,
     q: str | None = Query(
         None,
-        description="Cerca per nome. Con una ricerca la soglia non si applica: "
-        "chi cerca il proprio comune vuole vederlo anche quando è tranquillo.",
+        description="Cerca per nome o per codice ISTAT a sei cifre. Con una ricerca "
+        "la soglia non si applica: chi cerca il proprio comune vuole vederlo anche "
+        "quando è tranquillo.",
         max_length=64,
     ),
     order: Literal["now", "forecast"] = Query(
