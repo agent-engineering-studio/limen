@@ -449,10 +449,10 @@ class ApiSettings(BaseSettings):
 class TelegramSubscriptionsSettings(BaseSettings):
     """Il bot con le iscrizioni per comune (#838).
 
-    Spento di default. Acceso, il worker riceve i comandi in long polling
-    (nessuna porta pubblica) e il canale ``telegram_subscribers`` manda a
-    ogni chat solo i comuni a cui è iscritta. Usa il ``bot_token`` del
-    canale operatori; il ``chat_id`` fisso resta il canale operatori.
+    Spento di default. Acceso, il passo d'allerta mette in coda per ogni chat
+    solo i comuni a cui è iscritta, e il worker riceve i comandi in long
+    polling (nessuna porta pubblica) e spedisce la coda. Usa il ``bot_token``
+    del canale operatori; il ``chat_id`` fisso resta il canale operatori.
     """
 
     model_config = SettingsConfigDict(extra="ignore")
@@ -462,6 +462,9 @@ class TelegramSubscriptionsSettings(BaseSettings):
     poll_timeout_seconds: int = Field(default=50, ge=1, le=60)
     #: Il tetto globale di Telegram è ~30 messaggi al secondo.
     max_messages_per_second: float = Field(default=25.0, gt=0.0, le=30.0)
+    #: Un'allerta rimasta in coda oltre questo non parte più: è vecchia.
+    outbox_max_age_minutes: int = Field(default=180, ge=5, le=1440)
+    outbox_max_attempts: int = Field(default=5, ge=1, le=20)
 
 
 class TelegramChannelSettings(BaseSettings):

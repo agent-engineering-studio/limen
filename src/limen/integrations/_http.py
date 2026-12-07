@@ -129,6 +129,7 @@ async def fetch_with_retry(
     url: str,
     *,
     client: httpx.AsyncClient | None = None,
+    max_attempts: int = 4,
     **kwargs: Any,
 ) -> httpx.Response:
     """HTTP request wrapped in :data:`RETRY_POLICY`.
@@ -136,11 +137,15 @@ async def fetch_with_retry(
     Raises ``httpx.HTTPStatusError`` on 4xx (non-retryable) only after the
     retry policy has given up — callers can therefore distinguish "client
     bug" from "transient server hiccup".
+
+    ``max_attempts=1`` is for a call that is not idempotent and whose source
+    says itself how long to wait (Telegram's ``retry_after``, #838): a 429 or
+    a 5xx then raises at once and the caller decides.
     """
     cli = client or await SharedHttpClient.get()
 
     try:
-        response = await _fetch(cli, method, url, **kwargs)
+        response = await _fetch(cli, method, url, max_attempts=max_attempts, **kwargs)
     except httpx.HTTPStatusError as exc:
         salute.annota(url, errore=salute.messaggio(stato_http=exc.response.status_code))
         raise
@@ -152,8 +157,10 @@ async def fetch_with_retry(
     return response
 
 
-async def _fetch(cli: httpx.AsyncClient, method: str, url: str, **kwargs: Any) -> httpx.Response:
-    async for attempt in make_retry_policy():
+async def _fetch(
+    cli: httpx.AsyncClient, method: str, url: str, *, max_attempts: int = 4, **kwargs: Any
+) -> httpx.Response:
+    async for attempt in make_retry_policy(max_attempts=max_attempts):
         with attempt:
             response = await cli.request(method, url, **kwargs)
             if response.status_code >= 400:

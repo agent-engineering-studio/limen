@@ -16,6 +16,7 @@ import contextlib
 import html
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -30,19 +31,33 @@ from limen.report.palette import RISK_CLASSES
 
 log = get_logger(__name__)
 
-HAZARD_IT: dict[str, str] = {"landslide": "frana", "flood": "alluvione", "wildfire": "incendio"}
+# «Allagamento» come nel resto di Limen: il punteggio non è un avviso di piena.
+HAZARD_IT: dict[str, str] = {"landslide": "frana", "flood": "allagamento", "wildfire": "incendio"}
 _HAZARD_BY_IT: dict[str, str] = {
     **{v: k for k, v in HAZARD_IT.items()},
     "frane": "landslide",
+    "allagamenti": "flood",
+    "alluvione": "flood",
     "alluvioni": "flood",
     "incendi": "wildfire",
 }
+_YES = {"si", "sì", "on", "attiva"}
+_NO = {"no", "off", "disattiva"}
 LEVEL_IT: dict[str, str] = {c.level.value: c.label_it for c in RISK_CLASSES}
+
+
+def copernicus_note(year: int) -> str:
+    """L'attribuzione che la licenza CEMS chiede su ogni punteggio di allagamento."""
+    from limen.report.regioni_pdf import attribuzione_copernicus
+
+    return attribuzione_copernicus(year)
+
+
 _MAX_CHOICES = 8
 
 INFORMATIVA = (
     "<b>Limen — allerte per comune</b>\n\n"
-    "Ti mando le allerte di frana, alluvione e incendio <b>solo per i comuni a cui "
+    "Ti mando le allerte di frana, allagamento e incendio <b>solo per i comuni a cui "
     "ti iscrivi</b>, quando il modello di Limen li porta ad «Alto» o più.\n\n"
     "Per iscriverti: condividi la posizione (📎 → Posizione) oppure scrivi "
     "<code>/comune Bari</code>.\n\n"
@@ -93,22 +108,38 @@ class BotApi:
     """Le chiamate all'API del bot. Il token sta nell'URL: mai nei log."""
 
     def __init__(self, settings: TelegramChannelSettings) -> None:
-        assert settings.bot_token is not None
-        self._token = settings.bot_token.get_secret_value()
+        token = settings.bot_token.get_secret_value() if settings.bot_token else ""
+        if not token:
+            raise ValueError("bot_token vuoto")
+        self._token = token
         self._base = f"{settings.api_base_url.rstrip('/')}/bot{self._token}"
 
     def redact(self, text: str) -> str:
         return text.replace(self._token, "***")
 
-    async def call(self, method: str, body: Mapping[str, Any], *, timeout_s: float = 15.0) -> Any:
+    async def call(
+        self,
+        method: str,
+        body: Mapping[str, Any],
+        *,
+        timeout_s: float = 15.0,
+        retry: bool = True,
+    ) -> Any:
         """Il ``result`` della chiamata; :class:`TelegramApiError` se Telegram dice no.
 
         Un guasto di trasporto sale come ``ConnectionError`` col token tolto.
+        ``retry=False`` per ``sendMessage``: ripetere un POST dopo un timeout
+        manda due volte lo stesso messaggio, e un 429 dice già quanto aspettare.
         """
         client = await SharedHttpClient.get()
         try:
             resp = await fetch_with_retry(
-                "POST", f"{self._base}/{method}", client=client, json=body, timeout=timeout_s
+                "POST",
+                f"{self._base}/{method}",
+                client=client,
+                max_attempts=4 if retry else 1,
+                json=body,
+                timeout=timeout_s,
             )
         except httpx.HTTPStatusError as exc:
             resp = exc.response
@@ -188,6 +219,8 @@ async def _stato(chat_id: int) -> str:
         # Un comune senza celle misurate non è un comune calmo.
         classe = LEVEL_IT.get(r.worst_class, r.worst_class) if r.measured else "non misurato"
         out.append(f"• {html.escape(r.name)} · {HAZARD_IT.get(r.hazard, r.hazard)}: {classe}")
+    if any(r.hazard == "flood" for r in righe):
+        out += ["", f"<i>{copernicus_note(datetime.now(UTC).year)}</i>"]
     return "\n".join(out)
 
 
@@ -229,11 +262,11 @@ async def _command(chat_id: int, text: str, cfg: TelegramChannelSettings) -> Rep
             return Reply(
                 chat_id,
                 f"{_prefs_text(prefs)}\n\nPer cambiarli: <code>/pericoli frana incendio</code> "
-                "(frana, alluvione, incendio).",
+                "(frana, allagamento, incendio).",
             )
         parole = args.lower().replace(",", " ").split()
         if not parole or any(w not in _HAZARD_BY_IT for w in parole):
-            return Reply(chat_id, "Pericoli ammessi: frana, alluvione, incendio.")
+            return Reply(chat_id, "Pericoli ammessi: frana, allagamento, incendio.")
         prefs = await subs.set_hazards(chat_id, {_HAZARD_BY_IT[w] for w in parole})
         return Reply(chat_id, _prefs_text(prefs))
     if comando == "/soglia":
@@ -244,10 +277,14 @@ async def _command(chat_id: int, text: str, cfg: TelegramChannelSettings) -> Rep
                 chat_id, "Scrivi <code>/soglia alto</code> oppure <code>/soglia molto alto</code>."
             )
         return Reply(chat_id, _prefs_text(await subs.set_min_level(chat_id, livelli[scelta])))
-    if comando == "/previsioni":
-        return Reply(chat_id, _prefs_text(await subs.toggle(chat_id, "forecasts")))
-    if comando == "/riepilogo":
-        return Reply(chat_id, _prefs_text(await subs.toggle(chat_id, "daily_summary")))
+    if comando in ("/previsioni", "/riepilogo"):
+        campo = "forecasts" if comando == "/previsioni" else "daily_summary"
+        scelta = args.lower()
+        if scelta not in _YES | _NO:
+            return Reply(
+                chat_id, f"Scrivi <code>{comando} sì</code> oppure <code>{comando} no</code>."
+            )
+        return Reply(chat_id, _prefs_text(await subs.set_flag(chat_id, campo, scelta in _YES)))
     if comando == "/stop":
         await subs.delete_chat(chat_id)
         return Reply(chat_id, "Ho cancellato questa chat e tutte le sue iscrizioni. Ciao!")
@@ -277,9 +314,11 @@ async def handle(update: Mapping[str, Any], cfg: TelegramChannelSettings) -> lis
     msg = update.get("message")
     if not isinstance(msg, Mapping) or (msg.get("from") or {}).get("is_bot"):
         return []
-    chat_id = (msg.get("chat") or {}).get("id")
+    chat = msg.get("chat") or {}
+    chat_id = chat.get("id")
     if not isinstance(chat_id, int):
         return []
+    privata = chat.get("type") == "private"
     loc = msg.get("location")
     if isinstance(loc, Mapping):
         # La posizione serve solo a trovare il comune: non si scrive.
@@ -289,19 +328,28 @@ async def handle(update: Mapping[str, Any], cfg: TelegramChannelSettings) -> lis
         return [Reply(chat_id, await _iscrivi(chat_id, comune, cfg))]
     text = str(msg.get("text") or "").strip()
     if not text.startswith("/"):
-        if not text:
+        # Il testo libero è un nome di comune solo in privato: in un gruppo
+        # (anche quello degli operatori, stesso token) è conversazione.
+        if not text or not privata:
             return []
         return [await _comune(chat_id, text, cfg)]
     return [await _command(chat_id, text, cfg)]
 
 
 class TelegramBot:
-    """Il ciclo di long polling. Un guasto di una risposta non ferma il ciclo."""
+    """Due cicli: i comandi in long polling e la coda dei messaggi in uscita.
+
+    Un guasto di una risposta o di un invio non ferma il bot, e il bot non
+    ferma mai il worker.
+    """
 
     def __init__(self, cfg: TelegramChannelSettings) -> None:
         self._cfg = cfg
         self._api = BotApi(cfg)
         self._offset: int | None = None
+
+    def _err(self, exc: BaseException) -> str:
+        return self._api.redact(f"{type(exc).__name__}: {exc}")[:300]
 
     async def send(self, reply: Reply) -> None:
         if reply.callback_id:
@@ -309,7 +357,7 @@ class TelegramBot:
                 await self._api.call(
                     "answerCallbackQuery", {"callback_query_id": reply.callback_id}
                 )
-        await self._api.call("sendMessage", reply.body())
+        await self._api.call("sendMessage", reply.body(), retry=False)
 
     async def poll_once(self) -> int:
         """Un giro di ``getUpdates``. Ritorna quanti aggiornamenti ha trattato."""
@@ -329,14 +377,47 @@ class TelegramBot:
                 for reply in await handle(update, self._cfg):
                     await self.send(reply)
             except Exception as exc:
-                log.warning(
-                    "telegram_bot.update.failed",
-                    error=self._api.redact(f"{type(exc).__name__}: {exc}")[:300],
-                )
+                log.warning("telegram_bot.update.failed", error=self._err(exc))
         return len(updates or [])
 
-    async def run(self, stop: asyncio.Event) -> None:
-        log.info("telegram_bot.started")
+    async def drain_once(self) -> float | None:
+        """Spedisce i messaggi in coda. Ritorna quanto aspettare, se Telegram lo chiede."""
+        cfg = self._cfg.subscriptions
+        righe = await subs.pending(
+            limit=50,
+            max_age=timedelta(minutes=cfg.outbox_max_age_minutes),
+            max_attempts=cfg.outbox_max_attempts,
+        )
+        pausa = 1.0 / cfg.max_messages_per_second
+        for i, r in enumerate(righe):
+            if i:
+                await asyncio.sleep(pausa)
+            corpo = Reply(r.chat_id, r.text).body()
+            try:
+                await self._api.call("sendMessage", corpo, retry=False)
+            except TelegramApiError as exc:
+                if exc.status == 403 or (
+                    exc.status == 400 and "chat not found" in exc.description.lower()
+                ):
+                    # Bot bloccato o chat sparita: l'iscrizione non serve più.
+                    await subs.delete_chat(r.chat_id)
+                    log.info("telegram_bot.chat_removed", status=exc.status)
+                    continue
+                await subs.mark_failed(r.id, f"{exc.status}: {exc.description}")
+                if exc.status == 429:
+                    return exc.retry_after or 5.0
+                if exc.status >= 500:
+                    return 30.0
+                log.warning("telegram_bot.send.refused", status=exc.status, error=exc.description)
+                continue
+            except ConnectionError as exc:
+                await subs.mark_failed(r.id, str(exc))
+                log.warning("telegram_bot.send.degraded", error=str(exc)[:300])
+                return 30.0
+            await subs.mark_sent(r.id)
+        return None
+
+    async def _poll_loop(self, stop: asyncio.Event) -> None:
         attesa = 5.0
         while not stop.is_set():
             try:
@@ -352,15 +433,60 @@ class TelegramBot:
                     attesa = 60.0
             except ConnectionError as exc:
                 log.warning("telegram_bot.poll.degraded", error=str(exc)[:300])
-            except Exception as exc:  # il bot non deve mai fermare il worker
-                log.warning(
-                    "telegram_bot.poll.failed",
-                    error=self._api.redact(f"{type(exc).__name__}: {exc}")[:300],
-                )
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), timeout=attesa)
+            except Exception as exc:
+                log.warning("telegram_bot.poll.failed", error=self._err(exc))
+            await _sleep(stop, attesa)
             attesa = min(attesa * 2, 300.0)
-        log.info("telegram_bot.stopped")
+
+    async def _drain_loop(self, stop: asyncio.Event) -> None:
+        ultima_pulizia = 0.0
+        while not stop.is_set():
+            attesa = _DRAIN_EVERY_S
+            try:
+                attesa = await self.drain_once() or _DRAIN_EVERY_S
+                adesso = asyncio.get_running_loop().time()
+                if adesso - ultima_pulizia > 3600:
+                    await subs.purge(timedelta(days=7))
+                    ultima_pulizia = adesso
+            except Exception as exc:
+                log.warning("telegram_bot.drain.failed", error=self._err(exc))
+                attesa = 30.0
+            await _sleep(stop, min(attesa, 300.0))
+
+    async def run(self, stop: asyncio.Event) -> None:
+        log.info("telegram_bot.started")
+        try:
+            await asyncio.gather(self._poll_loop(stop), self._drain_loop(stop))
+        finally:
+            # Telegram considera letto un aggiornamento solo alla richiesta
+            # successiva: senza questa conferma, al riavvio si rileggono gli
+            # ultimi comandi.
+            if self._offset is not None:
+                with contextlib.suppress(Exception):
+                    await asyncio.wait_for(
+                        self._api.call(
+                            "getUpdates", {"offset": self._offset, "timeout": 0}, retry=False
+                        ),
+                        timeout=5,
+                    )
+            log.info("telegram_bot.stopped")
 
 
-__all__ = ["HAZARD_IT", "LEVEL_IT", "BotApi", "Reply", "TelegramApiError", "TelegramBot", "handle"]
+_DRAIN_EVERY_S = 5.0
+
+
+async def _sleep(stop: asyncio.Event, seconds: float) -> None:
+    with contextlib.suppress(TimeoutError):
+        await asyncio.wait_for(stop.wait(), timeout=seconds)
+
+
+__all__ = [
+    "HAZARD_IT",
+    "LEVEL_IT",
+    "BotApi",
+    "Reply",
+    "TelegramApiError",
+    "TelegramBot",
+    "copernicus_note",
+    "handle",
+]

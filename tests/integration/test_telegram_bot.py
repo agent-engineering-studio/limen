@@ -43,7 +43,11 @@ async def _seed() -> None:
 
 
 def _msg(text: str | None = None, **extra: Any) -> dict[str, Any]:
-    m: dict[str, Any] = {"chat": {"id": CHAT}, "from": {"id": CHAT, "is_bot": False}, **extra}
+    m: dict[str, Any] = {
+        "chat": {"id": CHAT, "type": "private"},
+        "from": {"id": CHAT, "is_bot": False},
+        **extra,
+    }
     if text is not None:
         m["text"] = text
     return {"update_id": 1, "message": m}
@@ -101,7 +105,9 @@ async def test_preferenze_e_filtro_dei_destinatari(reset_db: None, pg_pool: obje
     [(prefs, codes)] = await subs.recipients(["C003", "C001"], "wildfire")
     assert prefs.chat_id == CHAT and codes == ["C003"]
     await handle(_msg("/soglia molto alto"), _CFG)
-    await handle(_msg("/previsioni"), _CFG)
+    # Esplicito: riletto dopo un riavvio, lo stesso comando non inverte niente.
+    await handle(_msg("/previsioni sì"), _CFG)
+    await handle(_msg("/previsioni sì"), _CFG)
     p = await subs.prefs_of(CHAT)
     assert p is not None and (p.min_level, p.forecasts, p.daily_summary) == (
         "VeryHigh",
@@ -129,3 +135,95 @@ async def test_rimuovi_e_messaggi_di_altri_bot(reset_db: None, pg_pool: object) 
     bot = _msg("/comune Bari")
     bot["message"]["from"]["is_bot"] = True
     assert await handle(bot, _CFG) == []
+
+
+async def test_nei_gruppi_il_testo_libero_non_e_un_comune(reset_db: None, pg_pool: object) -> None:
+    await _seed()
+    gruppo = _msg("Bari")
+    gruppo["message"]["chat"] = {"id": -100, "type": "supergroup"}
+    assert await handle(gruppo, _CFG) == []
+    [r] = await handle(_msg("Bari"), _CFG)
+    assert "Iscritto" in r.text
+
+
+async def test_la_coda_rispetta_la_dedup_per_chat_e_le_salite_di_classe(
+    reset_db: None, pg_pool: object
+) -> None:
+    """Bari Alto alle 10, ancora Alto alle 11: un messaggio; Molto alto: un altro."""
+    from datetime import timedelta
+
+    from limen.core.models.hazard import HazardType
+    from limen.core.models.risk import RiskLevel
+    from limen.notifications import telegram_subscribers as ch
+
+    await _seed()
+    await handle(_msg("/comune Bari"), _CFG)
+    altro = 777
+    await subs.subscribe(altro, "C001", max_municipalities=5)
+
+    async def giro(level: RiskLevel) -> int:
+        return await ch.enqueue(
+            [("c1", level), ("c2", RiskLevel.Moderate), ("c9", RiskLevel.VeryHigh)],
+            {"c1": "C003", "c2": "C003", "c9": "C002"},
+            {"C003": "Bari", "C002": "San Marco"},
+            hazard=HazardType.LANDSLIDE,
+            aoi_id="it-test",
+            map_base_url="https://limen.test",
+            window=timedelta(hours=3),
+        )
+
+    assert await giro(RiskLevel.High) == 1
+    assert await giro(RiskLevel.High) == 0
+    assert await giro(RiskLevel.VeryHigh) == 1
+    assert await giro(RiskLevel.Moderate) == 0
+    righe = await subs.pending(limit=10, max_age=timedelta(hours=1), max_attempts=5)
+    assert [r.chat_id for r in righe] == [CHAT, CHAT]
+    assert "Bari" in righe[0].text and "San Marco" not in righe[0].text
+
+
+async def test_il_bot_spedisce_la_coda_e_toglie_chi_lo_ha_bloccato(
+    reset_db: None, pg_pool: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    from datetime import timedelta
+
+    import httpx
+    import respx
+
+    from limen.integrations._http import SharedHttpClient
+    from limen.notifications.telegram_bot import TelegramBot
+
+    await _seed()
+    for chat in (1, 2, 3):
+        await subs.subscribe(chat, "C003", max_municipalities=5)
+        await subs.enqueue(chat, f"ciao {chat}", "landslide", [("C003", "High")])
+    cfg = TelegramChannelSettings(
+        bot_token=SecretStr("1:x"),
+        api_base_url="https://tg.test",
+        subscriptions=TelegramSubscriptionsSettings(enabled=True, max_messages_per_second=30),
+    )
+
+    def risposta(request: httpx.Request) -> httpx.Response:
+        chat = json.loads(request.content)["chat_id"]
+        if chat == 2:
+            return httpx.Response(403, json={"ok": False, "description": "bot was blocked"})
+        if chat == 3:
+            return httpx.Response(
+                429, json={"ok": False, "description": "x", "parameters": {"retry_after": 9}}
+            )
+        return httpx.Response(200, json={"ok": True, "result": {}})
+
+    await SharedHttpClient.aclose()
+    with respx.mock:
+        route = respx.post("https://tg.test/bot1:x/sendMessage").mock(side_effect=risposta)
+        assert await TelegramBot(cfg).drain_once() == 9
+    await SharedHttpClient.aclose()
+    assert route.call_count == 3
+    assert await subs.prefs_of(2) is None
+    [resta] = await subs.pending(limit=10, max_age=timedelta(hours=1), max_attempts=5)
+    assert resta.chat_id == 3
+    async with acquire() as conn:
+        assert await conn.fetchval("SELECT attempts FROM telegram_outbox WHERE chat_id = 3") == 1
+        assert await conn.fetchval(
+            "SELECT sent_at IS NOT NULL FROM telegram_outbox WHERE chat_id = 1"
+        )

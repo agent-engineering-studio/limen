@@ -400,7 +400,7 @@ async def run(*, check_health: bool = False) -> int:
         # porta pubblica. Il worker è a una replica: un solo poller per token.
         bot: asyncio.Task[None] | None = None
         tg = settings.notifications.telegram
-        if tg.subscriptions.enabled and tg.bot_token is not None:
+        if tg.subscriptions.enabled and tg.bot_token and tg.bot_token.get_secret_value():
             from limen.notifications.telegram_bot import TelegramBot
 
             bot = asyncio.create_task(TelegramBot(tg).run(stop))

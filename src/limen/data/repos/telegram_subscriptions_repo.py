@@ -8,12 +8,15 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import timedelta
 
 from asyncpg import Record
 
+from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
 
-ALL_HAZARDS: tuple[str, ...] = ("landslide", "flood", "wildfire")
+ALL_HAZARDS: tuple[str, ...] = tuple(h.value for h in HazardType)
+_CHAT = "chat_id, hazards::text[] AS hazards, min_level, forecasts, daily_summary"
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,7 +95,7 @@ async def ensure_chat(chat_id: int) -> ChatPrefs:
 
 async def prefs_of(chat_id: int) -> ChatPrefs | None:
     async with acquire() as conn:
-        r = await conn.fetchrow("SELECT * FROM telegram_chats WHERE chat_id = $1", chat_id)
+        r = await conn.fetchrow(f"SELECT {_CHAT} FROM telegram_chats WHERE chat_id = $1", chat_id)
     return _prefs(r) if r else None
 
 
@@ -165,8 +168,8 @@ async def set_hazards(chat_id: int, hazards: Iterable[str]) -> ChatPrefs:
     await ensure_chat(chat_id)
     async with acquire() as conn:
         r = await conn.fetchrow(
-            "UPDATE telegram_chats SET hazards = $2, updated_at = now()"
-            " WHERE chat_id = $1 RETURNING *",
+            "UPDATE telegram_chats SET hazards = $2::text[]::hazard_type[], updated_at = now()"
+            f" WHERE chat_id = $1 RETURNING {_CHAT}",
             chat_id,
             [h for h in ALL_HAZARDS if h in set(hazards)],
         )
@@ -178,22 +181,24 @@ async def set_min_level(chat_id: int, level: str) -> ChatPrefs:
     async with acquire() as conn:
         r = await conn.fetchrow(
             "UPDATE telegram_chats SET min_level = $2, updated_at = now()"
-            " WHERE chat_id = $1 RETURNING *",
+            f" WHERE chat_id = $1 RETURNING {_CHAT}",
             chat_id,
             level,
         )
     return _prefs(r)
 
 
-async def toggle(chat_id: int, field: str) -> ChatPrefs:
+async def set_flag(chat_id: int, field: str, value: bool) -> ChatPrefs:
+    """Un valore esplicito, non un interruttore: un comando riletto non lo inverte."""
     if field not in ("forecasts", "daily_summary"):
         raise ValueError(field)
     await ensure_chat(chat_id)
     async with acquire() as conn:
         r = await conn.fetchrow(
-            f"UPDATE telegram_chats SET {field} = NOT {field}, updated_at = now()"
-            " WHERE chat_id = $1 RETURNING *",
+            f"UPDATE telegram_chats SET {field} = $2, updated_at = now()"
+            f" WHERE chat_id = $1 RETURNING {_CHAT}",
             chat_id,
+            value,
         )
     return _prefs(r)
 
@@ -210,9 +215,10 @@ async def recipients(istat_codes: Iterable[str], hazard: str) -> list[tuple[Chat
     async with acquire() as conn:
         righe = await conn.fetch(
             """
-            SELECT ch.*, array_agg(s.istat_code ORDER BY s.istat_code) AS codes
+            SELECT ch.chat_id, ch.hazards::text[] AS hazards, ch.min_level, ch.forecasts,
+                   ch.daily_summary, array_agg(s.istat_code ORDER BY s.istat_code) AS codes
             FROM telegram_subscriptions s JOIN telegram_chats ch USING (chat_id)
-            WHERE s.istat_code = ANY($1::text[]) AND $2 = ANY(ch.hazards)
+            WHERE s.istat_code = ANY($1::text[]) AND $2::hazard_type = ANY(ch.hazards)
             GROUP BY ch.chat_id
             ORDER BY ch.chat_id
             """,
@@ -239,7 +245,7 @@ async def status_of(chat_id: int) -> list[ComuneStatus]:
             FROM telegram_subscriptions s
             JOIN telegram_chats ch USING (chat_id)
             JOIN mv_comune_risk m ON m.istat_code = s.istat_code
-            WHERE s.chat_id = $1 AND m.hazard_type::text = ANY(ch.hazards)
+            WHERE s.chat_id = $1 AND m.hazard_type = ANY(ch.hazards)
             ORDER BY m.name, m.istat_code, m.hazard_type
             """,
             chat_id,
@@ -248,3 +254,89 @@ async def status_of(chat_id: int) -> list[ComuneStatus]:
         ComuneStatus(r["istat_code"], r["name"], r["hazard"], r["worst_class"], r["measured"])
         for r in righe
     ]
+
+
+async def delivered_within(
+    chat_ids: list[int], istat_codes: list[str], hazard: str, window: timedelta
+) -> dict[tuple[int, str], str]:
+    """Il livello più alto già messo in uscita per (chat, comune) nella finestra."""
+    if not chat_ids or not istat_codes:
+        return {}
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            """
+            SELECT chat_id, istat_code,
+                   CASE WHEN bool_or(level = 'VeryHigh') THEN 'VeryHigh' ELSE 'High' END AS level
+            FROM telegram_deliveries
+            WHERE chat_id = ANY($1::bigint[]) AND istat_code = ANY($2::text[])
+              AND hazard_type = $3::hazard_type AND created_at > now() - $4::interval
+            GROUP BY chat_id, istat_code
+            """,
+            chat_ids,
+            istat_codes,
+            hazard,
+            window,
+        )
+    return {(r["chat_id"], r["istat_code"]): r["level"] for r in righe}
+
+
+async def enqueue(chat_id: int, text: str, hazard: str, items: list[tuple[str, str]]) -> int:
+    """Un messaggio in uscita e i comuni ``(istat, livello)`` che dice."""
+    async with acquire() as conn, conn.transaction():
+        oid: int = await conn.fetchval(
+            "INSERT INTO telegram_outbox (chat_id, text) VALUES ($1, $2) RETURNING id",
+            chat_id,
+            text,
+        )
+        await conn.executemany(
+            "INSERT INTO telegram_deliveries (outbox_id, chat_id, istat_code, hazard_type, level)"
+            " VALUES ($1, $2, $3, $4::hazard_type, $5)",
+            [(oid, chat_id, code, hazard, level) for code, level in items],
+        )
+    return oid
+
+
+@dataclass(frozen=True, slots=True)
+class Pending:
+    id: int
+    chat_id: int
+    text: str
+
+
+async def pending(*, limit: int, max_age: timedelta, max_attempts: int) -> list[Pending]:
+    """I messaggi da spedire, dal più vecchio. Un'allerta scaduta non parte più."""
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            """
+            SELECT id, chat_id, text FROM telegram_outbox
+            WHERE sent_at IS NULL AND attempts < $3 AND created_at > now() - $2::interval
+            ORDER BY id LIMIT $1
+            """,
+            limit,
+            max_age,
+            max_attempts,
+        )
+    return [Pending(r["id"], r["chat_id"], r["text"]) for r in righe]
+
+
+async def mark_sent(outbox_id: int) -> None:
+    async with acquire() as conn:
+        await conn.execute("UPDATE telegram_outbox SET sent_at = now() WHERE id = $1", outbox_id)
+
+
+async def mark_failed(outbox_id: int, error: str) -> None:
+    async with acquire() as conn:
+        await conn.execute(
+            "UPDATE telegram_outbox SET attempts = attempts + 1, last_error = $2 WHERE id = $1",
+            outbox_id,
+            error[:500],
+        )
+
+
+async def purge(older_than: timedelta) -> int:
+    """I messaggi vecchi, spediti o no, con le loro consegne."""
+    async with acquire() as conn:
+        out = await conn.execute(
+            "DELETE FROM telegram_outbox WHERE created_at < now() - $1::interval", older_than
+        )
+    return int(out.split()[-1])

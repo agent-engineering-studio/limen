@@ -210,6 +210,36 @@ class AlertDispatchExecutor(Executor):
             return self._rate_limit
         return (ctx_settings or get_settings()).notifications.rate_limit
 
+    async def _enqueue_subscribers(
+        self, aoi_id: str, records: list[CellRiskRecord], alert_settings: AlertSettings
+    ) -> None:
+        tg = get_settings().notifications.telegram
+        if not tg.subscriptions.enabled:
+            return
+        try:
+            from limen.notifications import telegram_subscribers
+
+            alti = [r for r in records if level_at_least(r.level, RiskLevel.High)]
+            if not alti:
+                return
+            istat, nomi = await _comune_tags([r.cell_id for r in alti])
+            await telegram_subscribers.enqueue(
+                [(r.cell_id, r.level) for r in alti],
+                istat,
+                nomi,
+                hazard=self._hazard,
+                aoi_id=aoi_id,
+                map_base_url=alert_settings.map_base_url,
+                window=timedelta(minutes=alert_settings.dedup_window_minutes),
+            )
+        except Exception as exc:
+            log.warning(
+                "alert_dispatch.subscribers.degraded",
+                aoi_id=aoi_id,
+                error=str(exc)[:300],
+                error_type=type(exc).__name__,
+            )
+
     @handler
     async def run(self, ctx: MonitoringContext) -> MonitoringContext:
         if ctx.assessment is None:
@@ -257,6 +287,12 @@ class AlertDispatchExecutor(Executor):
             mult = 1.0 + exposure.get(record.cell_id, 0.0)
             prioritised.append((record, record.score * mult))
         prioritised.sort(key=lambda pr: pr[1], reverse=True)
+
+        # Gli iscritti per comune (#838) prima della dedup e del tetto orario:
+        # quelle regole proteggono gli operatori, e qui farebbero perdere a
+        # chi segue un comune proprio il suo passaggio di classe. Hanno la
+        # loro dedup per chat. Mai un'eccezione verso le allerte operative.
+        await self._enqueue_subscribers(ctx.aoi_id, above_threshold, alert_settings)
 
         # Dedup — skip cells alerted inside the window.
         window = timedelta(minutes=alert_settings.dedup_window_minutes)
