@@ -1,0 +1,131 @@
+"""Il bot per comune contro PostGIS vero (#838): iscrizioni, stato, /stop."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from pydantic import SecretStr
+
+from limen.config.settings import TelegramChannelSettings, TelegramSubscriptionsSettings
+from limen.data.db import acquire
+from limen.data.repos import telegram_subscriptions_repo as subs
+from limen.notifications.telegram_bot import handle
+
+pytestmark = pytest.mark.integration
+
+_CFG = TelegramChannelSettings(
+    bot_token=SecretStr("1:x"),
+    subscriptions=TelegramSubscriptionsSettings(enabled=True, max_municipalities=2),
+)
+CHAT = 4242
+
+
+async def _seed() -> None:
+    async with acquire() as conn:
+        await conn.execute(
+            "INSERT INTO aoi (id, name, geom) VALUES ('it-test','Test', "
+            "ST_Multi(ST_GeomFromText('POLYGON((0 0,0 4,4 4,4 0,0 0))',4326)))"
+        )
+        for code, nome, x in [
+            ("C001", "San Marco", 0),
+            ("C002", "San Marco", 1),
+            ("C003", "Bari", 2),
+        ]:
+            await conn.execute(
+                "INSERT INTO comuni (istat_code, name, aoi_id, geom) VALUES ($1, $2, 'it-test', "
+                "ST_Multi(ST_MakeEnvelope($3::float8, 0, $3::float8 + 1, 1, 4326)))",
+                code,
+                nome,
+                float(x),
+            )
+        await conn.execute("SELECT refresh_mv_latest_risk()")
+
+
+def _msg(text: str | None = None, **extra: Any) -> dict[str, Any]:
+    m: dict[str, Any] = {"chat": {"id": CHAT}, "from": {"id": CHAT, "is_bot": False}, **extra}
+    if text is not None:
+        m["text"] = text
+    return {"update_id": 1, "message": m}
+
+
+async def test_la_posizione_iscrive_al_comune_e_non_si_salva(
+    reset_db: None, pg_pool: object
+) -> None:
+    await _seed()
+    [r] = await handle(_msg(location={"longitude": 2.5, "latitude": 0.5}), _CFG)
+    assert "Bari" in r.text and "Iscritto" in r.text
+    assert [c.istat_code for c in await subs.subscriptions_of(CHAT)] == ["C003"]
+    async with acquire() as conn:
+        colonne = await conn.fetch(
+            "SELECT column_name FROM information_schema.columns"
+            " WHERE table_name IN ('telegram_chats', 'telegram_subscriptions')"
+        )
+    assert not {c["column_name"] for c in colonne} & {"lon", "lat", "geom", "location"}
+    [fuori] = await handle(_msg(location={"longitude": 50.0, "latitude": 50.0}), _CFG)
+    assert "Non trovo" in fuori.text
+
+
+async def test_omonimi_pulsanti_e_tetto_dei_comuni(reset_db: None, pg_pool: object) -> None:
+    await _seed()
+    [scelta] = await handle(_msg("/comune San Marco"), _CFG)
+    assert [d for _, d in scelta.buttons] == ["sub:C001", "sub:C002"]
+    cb = {
+        "update_id": 2,
+        "callback_query": {"id": "q", "data": "sub:C002", "message": {"chat": {"id": CHAT}}},
+    }
+    [ok] = await handle(cb, _CFG)
+    assert ok.callback_id == "q" and "ISTAT C002" in ok.text
+    [bari] = await handle(_msg("/comune bari"), _CFG)
+    assert "Iscritto" in bari.text
+    [pieno] = await handle(_msg("/comune San Marco"), _CFG)
+    assert pieno.buttons
+    cb["callback_query"]["data"] = "sub:C001"
+    [troppi] = await handle(cb, _CFG)
+    assert "Hai già 2 comuni" in troppi.text
+
+
+async def test_stato_dice_non_misurato_mai_nessun_pericolo(reset_db: None, pg_pool: object) -> None:
+    await _seed()
+    await handle(_msg("/comune Bari"), _CFG)
+    [r] = await handle(_msg("/stato"), _CFG)
+    assert "non misurato" in r.text and "Nessuno" not in r.text
+
+
+async def test_preferenze_e_filtro_dei_destinatari(reset_db: None, pg_pool: object) -> None:
+    await _seed()
+    await handle(_msg("/comune Bari"), _CFG)
+    [r] = await handle(_msg("/pericoli incendio"), _CFG)
+    assert "incendio" in r.text
+    assert await subs.recipients(["C003"], "landslide") == []
+    [(prefs, codes)] = await subs.recipients(["C003", "C001"], "wildfire")
+    assert prefs.chat_id == CHAT and codes == ["C003"]
+    await handle(_msg("/soglia molto alto"), _CFG)
+    await handle(_msg("/previsioni"), _CFG)
+    p = await subs.prefs_of(CHAT)
+    assert p is not None and (p.min_level, p.forecasts, p.daily_summary) == (
+        "VeryHigh",
+        True,
+        False,
+    )
+
+
+async def test_stop_cancella_tutto(reset_db: None, pg_pool: object) -> None:
+    await _seed()
+    await handle(_msg("/comune Bari"), _CFG)
+    [r] = await handle(_msg("/stop"), _CFG)
+    assert "cancellato" in r.text
+    assert await subs.prefs_of(CHAT) is None
+    assert await subs.subscriptions_of(CHAT) == []
+    async with acquire() as conn:
+        assert await conn.fetchval("SELECT count(*) FROM telegram_subscriptions") == 0
+
+
+async def test_rimuovi_e_messaggi_di_altri_bot(reset_db: None, pg_pool: object) -> None:
+    await _seed()
+    await handle(_msg("/comune Bari"), _CFG)
+    [r] = await handle(_msg("/rimuovi Bari"), _CFG)
+    assert "Tolto" in r.text and await subs.subscriptions_of(CHAT) == []
+    bot = _msg("/comune Bari")
+    bot["message"]["from"]["is_bot"] = True
+    assert await handle(bot, _CFG) == []

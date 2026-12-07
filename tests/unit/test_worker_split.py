@@ -20,7 +20,7 @@ from typing import Any
 import pytest
 
 from limen.cli import worker as worker_mod
-from limen.config.settings import IotSettings, Settings
+from limen.config.settings import IotSettings, NotificationsSettings, Settings
 from limen.data.repos.job_runs_repo import JobRun
 
 
@@ -235,6 +235,7 @@ def _patch_lifecycle(monkeypatch: pytest.MonkeyPatch, *, schema_ok: bool) -> dic
         db = None
         enable_insitu = False
         iot = IotSettings()
+        notifications = NotificationsSettings()
 
     class _Deps:
         thresholds = None

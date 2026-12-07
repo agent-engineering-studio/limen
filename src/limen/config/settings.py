@@ -446,6 +446,24 @@ class ApiSettings(BaseSettings):
     otel_service_name: str = "limen-api"
 
 
+class TelegramSubscriptionsSettings(BaseSettings):
+    """Il bot con le iscrizioni per comune (#838).
+
+    Spento di default. Acceso, il worker riceve i comandi in long polling
+    (nessuna porta pubblica) e il canale ``telegram_subscribers`` manda a
+    ogni chat solo i comuni a cui è iscritta. Usa il ``bot_token`` del
+    canale operatori; il ``chat_id`` fisso resta il canale operatori.
+    """
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    enabled: bool = False
+    max_municipalities: int = Field(default=10, ge=1, le=100)
+    poll_timeout_seconds: int = Field(default=50, ge=1, le=60)
+    #: Il tetto globale di Telegram è ~30 messaggi al secondo.
+    max_messages_per_second: float = Field(default=25.0, gt=0.0, le=30.0)
+
+
 class TelegramChannelSettings(BaseSettings):
     """Telegram bot config. Disabled when ``bot_token`` is empty."""
 
@@ -456,6 +474,9 @@ class TelegramChannelSettings(BaseSettings):
     parse_mode: Literal["HTML", "MarkdownV2"] = "HTML"
     disable_web_page_preview: bool = True
     api_base_url: str = "https://api.telegram.org"
+    subscriptions: TelegramSubscriptionsSettings = Field(
+        default_factory=TelegramSubscriptionsSettings
+    )
 
 
 class MqttChannelSettings(BaseSettings):

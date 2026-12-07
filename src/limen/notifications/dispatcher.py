@@ -17,6 +17,7 @@ from limen.notifications.base import AlertPayload, NotificationChannel
 from limen.notifications.email import EmailChannel
 from limen.notifications.mqtt import MqttChannel
 from limen.notifications.telegram import TelegramChannel
+from limen.notifications.telegram_subscribers import TelegramSubscribersChannel
 from limen.notifications.webhook import WebhookChannel
 
 log = get_logger(__name__)
@@ -86,6 +87,10 @@ def build_default_dispatcher(
     enabled = set(settings.enabled_channels)
     if "telegram" in enabled:
         channels.append(TelegramChannel(settings.telegram))
+    # Gli iscritti per comune (#838) non stanno in `enabled_channels`: li
+    # accende il loro interruttore, che accende anche il bot nel worker.
+    if settings.telegram.subscriptions.enabled:
+        channels.append(TelegramSubscribersChannel(settings.telegram))
     if "mqtt" in enabled:
         channels.append(MqttChannel(settings.mqtt))
     if "email" in enabled:
