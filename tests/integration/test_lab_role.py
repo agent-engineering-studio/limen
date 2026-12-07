@@ -124,3 +124,32 @@ async def test_di_una_proposta_il_laboratorio_cambia_solo_stato_e_decisione(
         "deciso_at",
     }
     assert "stato" not in {r["column_name"] for r in rows if r["ins"]}
+
+
+async def test_il_laboratorio_fa_avanzare_una_campagna(reset_db: None, pg_pool: object) -> None:
+    """Il runner gira come limen_lab: blocca la riga, lega la corsa, salva lo stato (#876)."""
+    async with acquire() as conn, conn.transaction():
+        cid = await conn.fetchval(
+            "INSERT INTO lab_campaigns (hazard_type, command, knob, strategy, config_sha256,"
+            " ladder, candidates, state, created_by) VALUES ('landslide', 'backtest', 'k',"
+            " 'halving', 'x', '{}', '{}', '{}', 'test') RETURNING id"
+        )
+        await conn.execute("SET LOCAL ROLE limen_lab")
+        await conn.fetchrow("SELECT id FROM lab_campaigns WHERE id = $1 FOR UPDATE", cid)
+        eid = await conn.fetchval(
+            "INSERT INTO esperimenti (nome, comando, parametri) VALUES ('c', 'backtest', '{}')"
+            " RETURNING id"
+        )
+        await conn.execute(
+            "INSERT INTO lab_campaign_runs (campaign_id, candidate, fidelity, subset,"
+            " experiment_id) VALUES ($1, '0.1', 'screening', 's', $2)",
+            cid,
+            eid,
+        )
+        await conn.execute(
+            "UPDATE lab_campaigns SET state = '{}', status = 'done', spent_hours = 1,"
+            " updated_at = now() WHERE id = $1",
+            cid,
+        )
+        with pytest.raises(Exception, match="permission denied"):
+            await conn.execute("UPDATE lab_campaigns SET ladder = '{}' WHERE id = $1", cid)
