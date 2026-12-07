@@ -71,7 +71,7 @@ La navigazione tematica propone percorsi alternativi alla lettura numerica.
 | Parte | Capitoli |
 |---|---|
 | I. Comprendere il territorio | [1. Il problema e cosa fa Limen](01-il-problema.md); [12. La scienza dei fenomeni naturali](12-scienza-fenomeni.md) |
-| II. Osservare il territorio | [2. I mattoni: le librerie](02-le-librerie.md); [3. I dati](03-i-dati.md); [14. Meteorologia e previsione probabilistica](14-meteorologia.md); [15. GeoIntelligence e osservazione della Terra](15-geointelligence.md) |
+| II. Osservare il territorio | [2. I mattoni: le librerie](02-le-librerie.md); [3. I dati](03-i-dati.md); [14. Meteorologia e previsione probabilistica](14-meteorologia.md); [15. GeoIntelligence e osservazione della Terra](15-geointelligence.md); [22. Il meteo in casa](22-meteo-autonomo.md) |
 | III. Modellare e prevedere | [4. Dal dato al punteggio](04-i-motori.md); [13. La matematica di Limen](13-matematica.md); [21. Laboratorio didattico](21-laboratorio-didattico.md) |
 | IV. Misurare e imparare | [5. Misurare prima di cambiare](05-misurare.md); [6. Machine learning e AI](06-ml-e-ai.md); [9. Cosa manca](09-cosa-manca.md); [11. Limen 90: architettura evolutiva](11-architettura-evolutiva.md); [16. Incertezza e affidabilità scientifica](16-incertezza.md); [17. AI e memoria del territorio](17-ai-memoria.md); [18. Anatomia degli eventi e delle prove reali](18-atlante-eventi.md); [23. Laboratorio di ricerca AI](23-laboratorio-ricerca-ai.md) |
 | V. Costruire la piattaforma | [7. Come gira](07-come-gira.md); [8. Trasparenza, licenze, costi](08-trasparenza.md); [19. Architettura agentica e OpenDecision](19-architettura-agentica.md) |
@@ -102,6 +102,7 @@ La navigazione tematica propone percorsi alternativi alla lettura numerica.
 | 19 | [Architettura agentica e OpenDecision](19-architettura-agentica.md) | MCP, evidenze e supervisione |
 | 20 | [Limen per i Comuni e la Protezione civile](20-comuni.md) | uso responsabile, piloti e confronto dei servizi |
 | 21 | [Laboratorio didattico](21-laboratorio-didattico.md) | cinque simulatori locali e esercizi |
+| 22 | [Il meteo in casa: un'infrastruttura meteorologica autonoma](22-meteo-autonomo.md) | perché Limen tiene una copia propria del servizio meteo, l'archivio delle corse, il CDS, le ore mancanti, il profilo meteo e i modelli fermi; corsa, anticipo, ora valida, rianalisi |
 | 23 | [Limen Autonomous Research Lab](23-laboratorio-ricerca-ai.md) | ricerca assistita, librerie ML e agenti, LLM già disponibili |
 | A | [Glossario](appendice-a-glossario.md) | ogni parola non ovvia |
 | B | [Bibliografia](appendice-b-bibliografia.md) | articoli, rapporti, dati |

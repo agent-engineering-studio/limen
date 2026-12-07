@@ -196,6 +196,16 @@ e le misure si fanno con un solo comando, `limen misura-radar`: i numeri su
 | 19–20 | Integrazione e piloti con enti | Evidenze e decisioni umane | [#768](https://github.com/agent-engineering-studio/limen/issues/768) |
 | 21 | Test browser e accessibilità del laboratorio | — | Revisione della PR editoriale |
 
+## Capitolo 22. [Il meteo in casa](22-meteo-autonomo.md)
+
+| Capitolo | Gap | Proposta di open data | Issue |
+|---|---|---|---|
+| 22 | L'autonomia meteo non è ancora dichiarata: restano chiamate all'API pubblica (corse passate, previsioni storiche) e un archivio che arriva dal bucket. | — | [#850](https://github.com/agent-engineering-studio/limen/issues/850) |
+| 22 | L'archivio delle corse emesse c'è, ma correttore e backtest non lo leggono ancora. | un archivio pubblico, con licenza aperta e retention lunga, delle corse emesse dei modelli ad area limitata italiani (come ICON-2I) | [#855](https://github.com/agent-engineering-studio/limen/issues/855) |
+| 22 | CERRA dal CDS non è provato su un file vero; la pioggia antecedente a 30 giorni dipende dal bucket oltre il settimo giorno. | — | [#856](https://github.com/agent-engineering-studio/limen/issues/856) |
+| 22 | ERA5 da Open-Meteo perde il 2–7 % della pioggia rispetto al CDS (arrotondamento): le due fonti non sono intercambiabili a soglia fissa. | — | [#712](https://github.com/agent-engineering-studio/limen/issues/712) |
+| 22 | Nessun modello di riserva per lo sweep quando quello operativo si ferma (il caso ICON-EU dal 30/11/2026). | — | [#859](https://github.com/agent-engineering-studio/limen/issues/859) |
+
 ## Capitolo 23. [Laboratorio di ricerca AI](23-laboratorio-ricerca-ai.md)
 
 | Gap | Intervento |

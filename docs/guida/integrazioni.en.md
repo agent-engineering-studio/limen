@@ -363,6 +363,43 @@ are the same Italian summary (for OpenClaw's `/hooks/wake` and
 maximum class and score, cells with priority and municipality, summary per
 municipality, any cascades between hazards and a link to the map.
 
+## Weather: own instance or public API
+
+**Limen reads the weather from its own copy of the Open-Meteo service, not
+from the free public API: that one is capped at 10,000 calls a day and is
+for non-commercial use only.** On 29 September 2026 the cap ran out and
+flood and wildfire dropped to zero across Italy
+([#142](https://github.com/agent-engineering-studio/limen/issues/142)):
+since then the own instance is the normal path. The history, the
+measurements and the theory (run, lead time, valid time, reanalysis) are in
+[chapter 22 of the book](https://limen-docs.agentengineering.it/22-meteo-autonomo/) (in Italian).
+
+| What | Where it comes from | Why |
+|---|---|---|
+| Forecast, `era5` archive, GloFAS discharge, waves | own instance with `OPENMETEO__PROFILE=autonomous`, public API with `public` | one switch for all four: no half-way state |
+| Previous runs and historical forecasts | always the public API | the instance answers 200 with empty series; Limen keeps its own copy of the runs with `limen weather-archive` (nightly step `weather_archive`) |
+| Historical rain for training | `LIMEN_TRAIN_RAIN_SOURCE`: `openmeteo` (default), `cds-era5`, `cds-cerra` | ERA5 from the CDS and from Open-Meteo is the same data, but Open-Meteo rounds down and loses 2–7 % of the rain: the two sources do not swap at a fixed threshold |
+
+Three rules hold for anyone integrating:
+
+- **a 200 is not enough.** A service that lacks a model answers 200 with
+  empty values: `make meteo-check` (`limen weather-check`) counts the values
+  of every series, consumer by consumer;
+- **a missing hour is not a dry hour.** An empty value stays "not measured"
+  all the way to the engine, and a cell with no data is grey, not green;
+- **the profile never switches by itself.** `make weather-autonomous`
+  moves to the instance only if five probes answer with data; `make
+  weather-public` goes back unconditionally. An instance that stops
+  answering degrades to "not measured"; it does not silently fall back to
+  the public API.
+
+`GET /api/weather/status` and the [Weather](#/meteo) page show the profile,
+where each endpoint points, whether every consumer gets data and whether a
+model is **stalled**: since 30 November 2026 the Open-Meteo bucket no longer
+updates ICON-EU, and the page says "stalled since …" instead of hiding it.
+How to switch, roll back and decommission the instance: `docs/runbook.md`,
+"Profilo meteo".
+
 ## External sources: the traps already paid for
 
 **Anyone calling the same sources as Limen meets the same traps, and none of
@@ -373,7 +410,7 @@ is tied to Limen and did not become a library.
 |--------|--------------|------------|
 | Open-Meteo, many points | 677 points in one query string do not answer JSON | Batches of 100 points |
 | Open-Meteo, public API | The cap is 10,000 calls a day, and every location and variable counts: a national grid spends it in one run, and with no data the flood and wildfire scores are zero | Your own instance for forecast and archive; treat missing data as "not measured" |
-| GloFAS through Open-Meteo | The flood API is not on the public bucket, so it cannot be self-hosted. A 429, even an hourly one, means "try again tomorrow" | Stop until midnight UTC and do not retry; two years of archive weigh ~52 calls per node |
+| GloFAS through Open-Meteo | On the public API a 429, even an hourly one, means "try again tomorrow". The own instance serves it from the bucket (measured on 7/12/2026) | `autonomous` profile; on the public API stop until midnight UTC and do not retry; two years of archive weigh ~52 calls per node |
 | ISPRA SINAnet (CORINE) | It answers 404 to HEAD but not to GET | Check a file with a streamed GET, never with HEAD |
 
 ## Open data and licences
