@@ -18,6 +18,7 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from functools import cache
 from importlib import resources
 from typing import Self
@@ -38,6 +39,11 @@ class Comando:
     #: Variabili con un valore imposto: senza, il comando non parte.
     obbligatorie: Mapping[str, str] = field(default_factory=dict)
     argomenti: bool = False
+    #: Le variabili di inizio e fine della finestra che il comando rigioca
+    #: (#873). ``None``: il comando legge tutto fino a oggi (report, catalogo).
+    window: tuple[str, str] | None = None
+    #: Il pericolo che il comando misura quando la riga non lo dice.
+    hazard: str | None = None
 
 
 COMANDI: dict[str, Comando] = {
@@ -47,6 +53,8 @@ COMANDI: dict[str, Comando] = {
         ("LIMEN_BACKTEST_",),
         aoi="LIMEN_BACKTEST_AOI",
         vietate=frozenset({"LIMEN_BACKTEST_SFIDANTE"}),
+        window=("LIMEN_BACKTEST_START", "LIMEN_BACKTEST_END"),
+        hazard="landslide",
     ),
     # Le portate dall'EWDS, mai dall'API pubblica di GloFAS: un backtest di
     # due anni su una regione sono decine di migliaia di chiamate, e un 429 su
@@ -62,8 +70,15 @@ COMANDI: dict[str, Comando] = {
             "LIMEN_BACKTEST_FLOOD_PORTATE": "ewds",
             "LIMEN_BACKTEST_FLOOD_MODE": "observed",
         },
+        window=("LIMEN_BACKTEST_FLOOD_START", "LIMEN_BACKTEST_FLOOD_END"),
+        hazard="flood",
     ),
-    "backtest-wildfire": Comando(("LIMEN_BACKTEST_WILDFIRE_",), aoi="LIMEN_BACKTEST_WILDFIRE_AOI"),
+    "backtest-wildfire": Comando(
+        ("LIMEN_BACKTEST_WILDFIRE_",),
+        aoi="LIMEN_BACKTEST_WILDFIRE_AOI",
+        window=("LIMEN_BACKTEST_WILDFIRE_START", "LIMEN_BACKTEST_WILDFIRE_END"),
+        hazard="wildfire",
+    ),
     "verifiche-report": Comando(("LIMEN_VERIFICHE_",)),
     "shadow-report": Comando(("LIMEN_SHADOW_",)),
     "misura": Comando((), argomenti=True),
@@ -224,18 +239,61 @@ def programma() -> Programma:
     return leggi_programma(testo)
 
 
+@dataclass(frozen=True, slots=True)
+class ExposureWindow:
+    """Le date che una corsa legge (#873). ``starts_on`` ``None``: dall'inizio."""
+
+    starts_on: date | None
+    ends_on: date
+    #: Vero se il comando sceglie su queste date (un backtest); falso per i
+    #: report di monitoraggio, che le leggono senza tararci niente.
+    tuning: bool
+
+
+def _data(valore: str | None) -> date | None:
+    if not valore:
+        return None
+    try:
+        return datetime.fromisoformat(valore.strip().replace("Z", "+00:00")).date()
+    except ValueError:
+        return date.fromisoformat(valore.strip()[:10])
+
+
+def exposure_window(comando: str, parametri: Mapping[str, str], today: date) -> ExposureWindow:
+    """La finestra di una corsa dai suoi parametri.
+
+    Un comando senza finestra (report, catalogo) legge fino a oggi. Una
+    finestra senza fine dichiarata conta fino a oggi: nel dubbio una corsa ha
+    visto i dati recenti, mai il contrario."""
+    spec = COMANDI[comando].window
+    if spec is None:
+        return ExposureWindow(None, today, tuning=False)
+    inizio, fine = (_data(parametri.get(v)) for v in spec)
+    return ExposureWindow(inizio, min(fine or today, today), tuning=True)
+
+
+def overlaps(window: ExposureWindow, starts_on: date, ends_on: date | None) -> bool:
+    """Se la finestra tocca il periodo ``[starts_on, ends_on]`` (``None``: aperto)."""
+    if window.ends_on < starts_on:
+        return False
+    return not (ends_on is not None and window.starts_on is not None and window.starts_on > ends_on)
+
+
 __all__ = [
     "COMANDI",
     "CREDENZIALI_DI_MISURA",
     "PREFISSI_DI_MISURA",
     "Comando",
     "Corsa",
+    "ExposureWindow",
     "IssueLab",
     "ParametriNonValidiError",
     "Programma",
     "credenziale_esclusa",
+    "exposure_window",
     "identita",
     "leggi_programma",
+    "overlaps",
     "programma",
     "valida",
 ]

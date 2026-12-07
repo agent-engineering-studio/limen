@@ -47,12 +47,14 @@ from limen.core.lab import (
     PREFISSI_DI_MISURA,
     ParametriNonValidiError,
     credenziale_esclusa,
+    exposure_window,
     programma,
     valida,
 )
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.data.repos import esperimenti_repo as repo
+from limen.data.repos import lab_holdout_repo as holdout_repo
 
 log = get_logger(__name__)
 
@@ -206,6 +208,21 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings, *, runner:
     except ParametriNonValidiError as exc:
         await repo.chiudi(esperimento.id, stato="fallito", errore=str(exc), commit_sha=commit)
         return "fallito"
+    regola = COMANDI[esperimento.comando]
+    try:
+        finale = await holdout_repo.register_exposure(
+            esperimento.id,
+            esperimento.tentativo,
+            esperimento.comando,
+            esperimento.hazard_type or regola.hazard,
+            parametri.get(regola.aoi) if regola.aoi else None,
+            exposure_window(esperimento.comando, parametri, datetime.now(UTC).date()),
+        )
+    except holdout_repo.HoldoutExhaustedError as exc:
+        await repo.chiudi(esperimento.id, stato="fallito", errore=str(exc), commit_sha=commit)
+        return "fallito"
+    if finale:
+        log.warning("lab.holdout.tentativo_finale", esperimento=esperimento.id)
     cartella = cfg.cartella / str(esperimento.id) / str(esperimento.tentativo)
     cartella.mkdir(parents=True, exist_ok=True)
     inizio = time.monotonic()

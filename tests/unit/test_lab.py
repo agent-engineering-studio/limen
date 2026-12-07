@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +14,19 @@ import pytest
 from limen.cli import backtest, lab
 from limen.config.settings import LabSettings
 from limen.core import lab as core_lab
+from limen.core.lab import ExposureWindow, exposure_window, overlaps
 from limen.data.repos import esperimenti_repo as repo
+from limen.data.repos import lab_holdout_repo as holdout_repo
+
+
+@pytest.fixture(autouse=True)
+def _senza_holdout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Il registro delle esposizioni sta nel database: qui una corsa non è finale."""
+
+    async def _registra(*_a: Any, **_k: Any) -> bool:
+        return False
+
+    monkeypatch.setattr(holdout_repo, "register_exposure", _registra)
 
 
 def test_solo_variabili_del_comando_e_una_regione() -> None:
@@ -537,3 +549,45 @@ def test_l_identita_ignora_nome_e_ordine_dei_parametri() -> None:
 
 def test_ogni_runner_ha_un_nome_suo() -> None:
     assert lab.identificativo_runner() != lab.identificativo_runner()
+
+
+async def test_a_budget_esaurito_la_corsa_non_parte(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    registro = _Registro()
+    monkeypatch.setattr(repo, "chiudi", registro.chiudi)
+
+    async def _esaurito(*_a: Any, **_k: Any) -> bool:
+        raise holdout_repo.HoldoutExhaustedError("periodo sigillato landslide: 3/3")
+
+    monkeypatch.setattr(holdout_repo, "register_exposure", _esaurito)
+    stato = await lab.esegui_uno(
+        _esperimento({"LIMEN_BACKTEST_AOI": "it-liguria"}),
+        LabSettings(cartella=tmp_path / "lab"),
+        runner="prova",
+    )
+    assert stato == "fallito"
+    assert not (tmp_path / "lab").exists()
+
+
+def test_la_finestra_di_un_backtest_viene_dai_parametri() -> None:
+    oggi = date(2026, 12, 7)
+    w = exposure_window(
+        "backtest",
+        {"LIMEN_BACKTEST_START": "2025-10-01T00:00:00Z", "LIMEN_BACKTEST_END": "2027-03-01"},
+        oggi,
+    )
+    assert w == ExposureWindow(date(2025, 10, 1), oggi, tuning=True)
+    senza_fine = exposure_window("backtest-flood", {}, oggi)
+    assert senza_fine.ends_on == oggi and senza_fine.starts_on is None
+    assert not exposure_window("verifiche-report", {}, oggi).tuning
+
+
+def test_overlaps() -> None:
+    w = ExposureWindow(date(2026, 1, 1), date(2026, 12, 7), tuning=True)
+    assert overlaps(w, date(2026, 12, 7), None)
+    assert not overlaps(w, date(2026, 12, 8), None)
+    assert not overlaps(w, date(2025, 1, 1), date(2025, 12, 31))
+    assert overlaps(
+        ExposureWindow(None, date(2026, 1, 1), True), date(2025, 1, 1), date(2025, 2, 1)
+    )

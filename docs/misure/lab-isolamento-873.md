@@ -103,3 +103,25 @@ bump di `limen-core<0.17` in limen-ml e limen-agents.
 
 Revert della PR. Le corse tornano a ereditare l'ambiente intero, e il compose
 torna a passare le credenziali al laboratorio. Nessuna migrazione.
+
+## Parte 2: holdout sigillato e budget dei tentativi finali (migrazione 109)
+
+- **Congelamento.** Dal 7/12/2026 ogni pericolo ha un periodo sigillato aperto
+  (`lab_holdouts`), con tre tentativi finali. Il periodo inizia quel giorno:
+  oggi nessun periodo passato è vergine (vedi sopra), quindi la prova intatta
+  sono gli eventi da qui in avanti.
+- **Registro delle esposizioni.** Prima di partire, ogni corsa scrive in
+  `lab_exposures` la finestra di date che legge. Un comando senza finestra,
+  come un report o il catalogo, legge fino a oggi. Una finestra senza fine
+  conta fino a oggi.
+- **Budget.** Un backtest la cui finestra tocca il periodo sigillato del suo
+  pericolo è un tentativo finale. Quando il budget è finito il runner chiude
+  la corsa come fallita senza farla partire. Una corsa caduta e ripetuta
+  conta una volta sola, perché il conteggio è per esperimento.
+- **Rotazione.** Quando un periodo è speso (`spent_at`) entra nella
+  calibrazione e se ne apre uno nuovo. La scrive #880, insieme
+  all'applicazione automatica.
+- **Gate.** Il verdetto GO / NO_GO / INDETERMINATE dello sfidante è nella PR
+  del benchmark (#903).
+- **Ancora da fare:** il ruolo `limen_lab` del database, con i soli permessi
+  della misura.
