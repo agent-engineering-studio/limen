@@ -9,6 +9,7 @@ import type {
   RispostaDownload,
   SaluteStato,
   SourcesHealthResponse,
+  LayersCoverageResponse,
   WeatherStatusResponse,
   EventsAtlasResponse,
   ForecastSchedule,
@@ -454,6 +455,11 @@ export class ApiClient {
   /** La salute delle sorgenti (#842): pubblica, in sola lettura. */
   getSourcesHealth(signal?: AbortSignal): Promise<SourcesHealthResponse> {
     return this.request<SourcesHealthResponse>("/api/sources/health", {}, signal);
+  }
+
+  /** Copertura dei dati statici e freschezza per pericolo (#844): pubblico. */
+  getLayersCoverage(signal?: AbortSignal): Promise<LayersCoverageResponse> {
+    return this.request<LayersCoverageResponse>("/api/layers/coverage", {}, signal);
   }
 
   /** Modelli, corse, endpoint e consumatori del meteo (#861): pubblico. */
