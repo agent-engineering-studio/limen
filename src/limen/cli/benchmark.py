@@ -167,6 +167,7 @@ def corpo_report(
     letture: Sequence[bm.Lettura],
     confronti: Mapping[str, tuple[bm.Intervallo, bool | None]],
     p: bm.Protocollo,
+    gates: Mapping[str, bm.GateVerdict] | None = None,
     *,
     champion: str,
     catalogo: str,
@@ -241,6 +242,21 @@ def corpo_report(
             esito = "—" if ok is None else ("sì" if ok else "no")
             righe.append(f"| {nome} | {_int(diff)} | {esito} |")
         righe.append("")
+    if gates:
+        righe += [
+            "## Gate dello sfidante (#873)",
+            "",
+            f"GO solo se tutti i controlli passano; un controllo non misurabile è"
+            f" INDETERMINATE. Campione ≥ {p.min_events} eventi da ≥ {p.min_episodes}"
+            f" episodi, guadagno ≥ {p.min_improvement:.0%}, nessuna regione con"
+            f" ≥ {p.min_subgroup_events} eventi che perde più di {p.subgroup_margin:.0%}.",
+            "",
+            "| sfidante | esito | controlli non superati |",
+            "|---|---|---|",
+        ]
+        for nome, g in gates.items():
+            righe.append(f"| {nome} | {g.outcome} | {', '.join(g.reasons) or '—'} |")
+        righe.append("")
     righe += [
         "Il benchmark misura: non promuove nessun motore e non cambia le soglie pubbliche.",
         "",
@@ -289,6 +305,7 @@ async def run() -> int:
             continue
         diff = bm.differenza_appaiata(base.a_carico.esiti, sf.a_carico.esiti, p)
         confronti[sf.motore] = (diff, bm.non_regredisce(diff, sf.a_carico.carico, p))
+    gates = {sf.motore: bm.gate(base, sf, confronti[sf.motore][0], p) for sf in letture[1:]}
 
     impronta_serie = {str(pp.name): _sha(b) for pp, b in grezzi.items()}
     protocollo_testo = _testo_config("benchmark.yaml")
@@ -347,6 +364,10 @@ async def run() -> int:
             k: {"differenza": bm.intervallo(d), "non_regredisce": ok}
             for k, (d, ok) in confronti.items()
         },
+        "gate": {
+            k: {"outcome": g.outcome, "checks": dict(g.checks), "reasons": list(g.reasons)}
+            for k, g in gates.items()
+        },
     }
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     nome = f"benchmark_{hazard.value}_{firma}"
@@ -363,6 +384,7 @@ async def run() -> int:
             letture,
             confronti,
             p,
+            gates,
             champion=champion,
             catalogo=firma_catalogo[:12],
             calibrazione=calibrazione,
