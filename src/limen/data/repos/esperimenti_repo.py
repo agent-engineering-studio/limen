@@ -192,15 +192,24 @@ async def accoda_se_nuove(nuove: list[Nuova]) -> int:
                 continue
             await conn.fetchval(_INSERISCI, *_valori(n))
             fatte += 1
-        # I prerequisiti di una corsa ancora in coda seguono il programma: una
-        # riga messa in coda prima che il programma li dichiarasse li prende
-        # qui (#876). Una corsa partita o finita non cambia.
+        # I prerequisiti e i parametri di una corsa ancora in coda seguono il
+        # programma: una riga messa in coda prima li prende qui (#876, #871).
+        # Una corsa partita o finita non cambia.
         for n in nuove:
             await conn.execute(
                 "UPDATE esperimenti SET dipende_da = $2"
                 " WHERE nome = $1 AND stato = 'in_coda' AND dipende_da <> $2",
                 n.nome,
                 n.dipende_da,
+            )
+            # Anche i parametri: una riga in coda con il glob di prima prende
+            # l'ingresso esplicito dai prerequisiti (#871). Identità compresa.
+            await conn.execute(
+                "UPDATE esperimenti SET parametri = $2::jsonb, identita = $3"
+                " WHERE nome = $1 AND stato = 'in_coda' AND parametri <> $2::jsonb",
+                n.nome,
+                json.dumps(n.parametri),
+                _identita(n),
             )
     return fatte
 
@@ -267,6 +276,36 @@ async def durate_recenti(ore: float) -> dict[str | None, float]:
             ore * 3600.0,
         )
     return {r["hazard"]: float(r["s"] or 0.0) for r in righe}
+
+
+@dataclass(frozen=True, slots=True)
+class Risultato:
+    """Dove sono i file di una corsa finita: l'ultimo tentativo riuscito (#871)."""
+
+    esperimento_id: int
+    tentativo: int | None
+    cartella: str | None
+
+
+async def risultati_finiti(nomi: list[str]) -> dict[str, Risultato]:
+    """Per ogni nome, la corsa finita più recente e il suo ultimo tentativo riuscito.
+
+    Una corsa di prima della 108 non ha tentativi: ``tentativo`` e
+    ``cartella`` sono ``None`` e i file stanno in ``<cartella del lab>/<id>``.
+    """
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            """
+            SELECT DISTINCT ON (e.nome) e.nome, e.id, t.numero, t.cartella
+            FROM esperimenti e
+            LEFT JOIN esperimenti_tentativi t
+              ON t.esperimento_id = e.id AND t.stato = 'finito'
+            WHERE e.nome = ANY($1::text[]) AND e.stato = 'finito'
+            ORDER BY e.nome, e.id DESC, t.numero DESC NULLS LAST
+            """,
+            nomi,
+        )
+    return {r["nome"]: Risultato(r["id"], r["numero"], r["cartella"]) for r in righe}
 
 
 async def picchi_gb(identita_corsa: str | None) -> list[float]:

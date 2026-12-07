@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import os
 import socket
@@ -36,7 +37,7 @@ import sys
 import time
 import uuid
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -50,6 +51,7 @@ from limen.core.lab import (
     command_hazard,
     credenziale_esclusa,
     exposure_window,
+    prerequisite_inputs,
     programma,
     valida,
 )
@@ -199,6 +201,62 @@ def ambiente(
     }
 
 
+class IngressiMancantiError(RuntimeError):
+    """Un prerequisito finito non ha i file che la corsa legge."""
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for blocco in iter(lambda: f.read(1 << 20), b""):
+            h.update(blocco)
+    return h.hexdigest()
+
+
+async def risolvi_ingressi(
+    parametri: Mapping[str, str], dopo: Sequence[str], cartella_lab: Path
+) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    """``dopo:<glob>`` diventa l'elenco esplicito dei file dei prerequisiti (#871).
+
+    Per ogni prerequisito si guarda solo l'ultimo tentativo riuscito della
+    sua corsa finita più recente: mai un tentativo fallito, mai la cartella
+    di un'altra corsa. Ritorna i parametri risolti e il manifest (file,
+    corsa, tentativo, sha256). Un prerequisito senza file solleva: una misura
+    con un ingresso mancante sarebbe parziale.
+    """
+    globs = prerequisite_inputs(parametri)
+    if not globs:
+        return dict(parametri), []
+    trovati = await repo.risultati_finiti(list(dopo))
+    risolti = dict(parametri)
+    manifest: list[dict[str, Any]] = []
+    for variabile, glob in sorted(globs.items()):
+        percorsi: list[str] = []
+        for nome in dopo:
+            r = trovati.get(nome)
+            if r is None:
+                raise IngressiMancantiError(f"«{nome}» non è finito")
+            base = Path(r.cartella) if r.cartella else cartella_lab / str(r.esperimento_id)
+            files = sorted(base.glob(glob))
+            if not files:
+                raise IngressiMancantiError(f"«{nome}» non ha file {glob} in {base}")
+            for f in files:
+                percorsi.append(str(f))
+                manifest.append(
+                    {
+                        "variable": variabile,
+                        "experiment_id": r.esperimento_id,
+                        "attempt": r.tentativo,
+                        "prerequisite": nome,
+                        "file": str(f),
+                        "bytes": f.stat().st_size,
+                        "sha256": _sha256(f),
+                    }
+                )
+        risolti[variabile] = ",".join(percorsi)
+    return risolti, manifest
+
+
 async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings, *, runner: str) -> str:
     """Una corsa: il figlio, l'avanzamento nel database, l'esito. Ritorna lo stato.
 
@@ -209,6 +267,13 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings, *, runner:
     try:
         parametri = valida(esperimento.comando, esperimento.parametri, esperimento.argomenti)
     except ParametriNonValidiError as exc:
+        await repo.chiudi(esperimento.id, stato="fallito", errore=str(exc), commit_sha=commit)
+        return "fallito"
+    try:
+        parametri, ingressi = await risolvi_ingressi(
+            parametri, esperimento.dipende_da, cfg.cartella
+        )
+    except IngressiMancantiError as exc:
         await repo.chiudi(esperimento.id, stato="fallito", errore=str(exc), commit_sha=commit)
         return "fallito"
     rule = COMANDI[esperimento.comando]
@@ -233,6 +298,11 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings, *, runner:
         log.warning("lab.holdout.final_attempt", esperimento=esperimento.id)
     cartella = cfg.cartella / str(esperimento.id) / str(esperimento.tentativo)
     cartella.mkdir(parents=True, exist_ok=True)
+    if ingressi:
+        (cartella / "inputs.manifest.json").write_text(
+            json.dumps(ingressi, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        log.info("lab.ingressi", esperimento=esperimento.id, file=len(ingressi))
     inizio = time.monotonic()
     figlio = await asyncio.create_subprocess_exec(
         sys.executable,

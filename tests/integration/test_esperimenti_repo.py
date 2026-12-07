@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
+from pathlib import Path
+
 import pytest
 
 from limen.data.repos import esperimenti_repo as repo
@@ -293,3 +296,63 @@ async def test_i_picchi_che_contano_sono_l_ultimo_riuscito_e_i_persi_dopo(
     await repo.picco_in_corso(eid, e.tentativo, 1.8)
     await repo.interrotti(_RUNNER, 300, max_ripresi=2)
     assert sorted(await repo.picchi_gb(e.identita)) == [1.1, 1.8]
+
+
+async def test_il_programma_aggiorna_i_parametri_di_una_corsa_in_coda(
+    reset_db: None, pg_pool: object
+) -> None:
+    """#871: una riga in coda col glob di prima prende l'ingresso dai prerequisiti."""
+    vecchia = repo.Nuova(
+        nome="b",
+        hazard=None,
+        comando="benchmark",
+        parametri={"LIMEN_BENCHMARK_SERIE": "/var/lib/limen/reports/lab/**/s_*.csv.gz"},
+    )
+    assert await repo.accoda_se_nuove([vecchia]) == 1
+    [prima] = await repo.lista()
+    nuova = repo.Nuova(
+        nome="b",
+        hazard=None,
+        comando="benchmark",
+        parametri={"LIMEN_BENCHMARK_SERIE": "dopo:s_*.csv.gz"},
+    )
+    assert await repo.accoda_se_nuove([nuova]) == 0
+    [dopo] = await repo.lista()
+    assert dopo.parametri == {"LIMEN_BENCHMARK_SERIE": "dopo:s_*.csv.gz"}
+    assert dopo.identita != prima.identita
+
+
+async def test_gli_ingressi_vengono_dall_ultimo_tentativo_riuscito(
+    reset_db: None, pg_pool: object, tmp_path: Path
+) -> None:
+    """#871: elenco esplicito con le impronte, mai i file di un tentativo fallito."""
+    from limen.cli.lab import IngressiMancantiError, risolvi_ingressi
+
+    eid = await _nuovo("Liguria 2019")
+    await repo.prendi_prossimo(_RUNNER, str(tmp_path))
+    (tmp_path / str(eid) / "1").mkdir(parents=True)
+    (tmp_path / str(eid) / "1" / "serie_x.csv.gz").write_bytes(b"rotta")
+    await repo.chiudi(eid, stato="fallito", errore="uscito con -9")
+    assert await repo.riprova(eid)
+    await repo.prendi_prossimo(_RUNNER, str(tmp_path))
+    (tmp_path / str(eid) / "2").mkdir(parents=True)
+    buona = tmp_path / str(eid) / "2" / "serie_x.csv.gz"
+    buona.write_bytes(b"buona")
+    await repo.chiudi(eid, stato="finito", metriche={})
+
+    parametri, manifest = await risolvi_ingressi(
+        {"LIMEN_BENCHMARK_SERIE": "dopo:serie_*.csv.gz", "ALTRO": "1"},
+        ["Liguria 2019"],
+        tmp_path,
+    )
+    assert parametri == {"LIMEN_BENCHMARK_SERIE": str(buona), "ALTRO": "1"}
+    [voce] = manifest
+    assert (voce["experiment_id"], voce["attempt"], voce["file"]) == (eid, 2, str(buona))
+    assert voce["sha256"] == hashlib.sha256(b"buona").hexdigest()
+
+    with pytest.raises(IngressiMancantiError, match="non ha file"):
+        await risolvi_ingressi({"V": "dopo:altro_*.csv"}, ["Liguria 2019"], tmp_path)
+    with pytest.raises(IngressiMancantiError, match="non è finito"):
+        await risolvi_ingressi({"V": "dopo:serie_*.csv.gz"}, ["mai partita"], tmp_path)
+    # Senza `dopo:` niente da risolvere.
+    assert await risolvi_ingressi({"V": "/x"}, [], tmp_path) == ({"V": "/x"}, [])

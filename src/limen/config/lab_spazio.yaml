@@ -143,14 +143,16 @@ commands:
 
   benchmark:
     variables:
-      LIMEN_BENCHMARK_SERIE: {type: path, roots: [/var/lib/limen/reports/, $DATA_ROOT]}
+      LIMEN_BENCHMARK_SERIE:
+        {type: path, roots: [/var/lib/limen/reports/, $DATA_ROOT], from_prerequisites: true}
       LIMEN_BENCHMARK_CHAMPION: {type: pattern, regex: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
       LIMEN_BENCHMARK_PERICOLO: {type: enum, values: [landslide, flood, wildfire]}
 
   tune-alert-rule:
     variables:
       LIMEN_TUNE_HAZARD: {type: enum, values: [landslide, flood, wildfire]}
-      LIMEN_TUNE_SERIES: {type: path, roots: [/var/lib/limen/reports/, $DATA_ROOT]}
+      LIMEN_TUNE_SERIES:
+        {type: path, roots: [/var/lib/limen/reports/, $DATA_ROOT], from_prerequisites: true}
       LIMEN_TUNE_ENGINE: {type: pattern, regex: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
       LIMEN_TUNE_SAMPLER: {type: enum, values: [grid, random, tpe, nsga2]}
       LIMEN_TUNE_BUDGET: {type: int, low: 1, high: 500, unit: valutazioni}
