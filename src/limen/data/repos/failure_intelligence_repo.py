@@ -46,6 +46,9 @@ class EventRow:
     lon: float | None = None
     lat: float | None = None
     fonti: tuple[dict[str, Any], ...] = ()
+    #: L'AOI del primo comune dell'evento: la regione su cui il laboratorio
+    #: può rigiocarlo (#875). ``None`` se il comune non è in nessuna AOI.
+    aoi_id: str | None = None
 
 
 def _json(v: Any) -> Any:
@@ -58,7 +61,11 @@ async def verified_events(*, dal: datetime | None, al: datetime | None) -> list[
             """
             SELECT slug, hazard_type::text AS hazard, esito, evento_at, luogo, comuni,
                    precisione_ora, precisione_luogo, misura, regione, fonti,
-                   ST_X(geom) AS lon, ST_Y(geom) AS lat
+                   ST_X(geom) AS lon, ST_Y(geom) AS lat,
+                   (SELECT c.aoi_id FROM comuni c
+                    WHERE c.istat_code = ANY (verifiche_eventi.comuni)
+                    ORDER BY array_position(verifiche_eventi.comuni, c.istat_code)
+                    LIMIT 1) AS aoi_id
             FROM verifiche_eventi
             WHERE ($1::timestamptz IS NULL OR evento_at >= $1)
               AND ($2::timestamptz IS NULL OR evento_at < $2)
@@ -83,6 +90,7 @@ async def verified_events(*, dal: datetime | None, al: datetime | None) -> list[
             lon=r["lon"],
             lat=r["lat"],
             fonti=tuple(_json(r["fonti"]) or ()),
+            aoi_id=r["aoi_id"],
         )
         for r in rows
     ]
@@ -172,6 +180,7 @@ class AlertRow:
     #: Il punto interno del comune: l'allerta è per comune-giorno, non per punto.
     lon: float | None = None
     lat: float | None = None
+    aoi_id: str | None = None
 
 
 _SQL_ALLERTE = """
@@ -209,7 +218,8 @@ veri AS (
 )
 SELECT a.hazard_type::text AS hazard, a.istat_code, cm.name AS comune, a.giorno, a.cell_id,
        a.dispatched_at, a.score, a.level, r.factors, r.computed_at,
-       r.score AS factors_score, ST_X(cm.centroid) AS lon, ST_Y(cm.centroid) AS lat
+       r.score AS factors_score, ST_X(cm.centroid) AS lon, ST_Y(cm.centroid) AS lat,
+       cm.aoi_id
 FROM a
 LEFT JOIN comuni cm ON cm.istat_code = a.istat_code
 LEFT JOIN LATERAL (
@@ -254,6 +264,7 @@ async def alerts_without_event(*, dal: datetime, al: datetime) -> list[AlertRow]
             factors_score=None if r["factors_score"] is None else float(r["factors_score"]),
             lon=r["lon"],
             lat=r["lat"],
+            aoi_id=r["aoi_id"],
         )
         for r in rows
     ]

@@ -9,6 +9,7 @@
     limen lab esegui          # il container limen-lab: la coda, una corsa alla volta
 
     limen lab programma       # mette in coda le corse nuove del programma
+    limen lab proponi-da-errori [--accoda]   # dagli errori di failure-report alle misure (#875)
 
 Ogni esperimento è un comando di misura di ``limen`` (``backtest``,
 ``backtest-flood``, ``backtest-wildfire``, ``verifiche-report``, …: l'elenco
@@ -96,7 +97,9 @@ def avanzamento_da_riga(riga: str) -> dict[str, Any] | None:
             "ore_fatte": evento.get("ore_fatte"),
             "ore_totali": evento.get("ore_totali"),
         }
-    if nome.startswith(("backtest", "openmeteo.snapshot", "misura", "verifiche", "shadow")):
+    if nome.startswith(
+        ("backtest", "openmeteo.snapshot", "misura", "verifiche", "shadow", "failure_report")
+    ):
         return {"fase": nome}
     return None
 
@@ -685,6 +688,10 @@ async def run(args: Any) -> int:
         from limen.cli import lab_proposte
 
         return await lab_proposte.run(args)
+    if args.azione == "proponi-da-errori":
+        from limen.cli import lab_errori
+
+        return await lab_errori.run(args)
     if args.azione == "params":
         from limen.cli import lab_params
 
@@ -747,6 +754,9 @@ def aggiungi_parser(sub: Any) -> None:
     from limen.cli import lab_plan
 
     lab_plan.add_parser(azioni)
+    from limen.cli import lab_errori
+
+    lab_errori.add_parser(azioni)
 
 
 __all__ = [

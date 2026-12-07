@@ -10,8 +10,11 @@ un'allerta e nessun evento noto dice cosa l'ha spinta. La tassonomia è in
 scrittura nel database (le letture sono transazioni ``readonly`` e qui non
 si applicano migrazioni).
 
-Escono il report Markdown con la provenienza e il dossier JSON, un record per
-caso, in ``LIMEN_REPORTS_DIR``.
+Escono il report Markdown con la provenienza, il dossier JSON (un record per
+caso) e le metriche (conteggi e gruppi per tipo, pericolo, regione e causa,
+:mod:`limen.core.lab_failures`) in ``LIMEN_REPORTS_DIR``. Nel laboratorio
+(``limen lab aggiungi --comando failure-report``) le metriche finiscono nella
+riga dell'esperimento.
 
 Env knobs:
 
@@ -34,6 +37,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from limen.cli import provenienza
+from limen.core import lab_failures
 from limen.core.event_atlas import diagnose_rows
 from limen.core.failure_intelligence import (
     CAUSE_LABELS_IT,
@@ -166,6 +170,7 @@ def write_report(
     oggi = datetime.now(UTC).date()
     out = REPORTS_DIR / f"failure_report_{oggi}.md"
     dossier = REPORTS_DIR / f"failure_report_{oggi}.json"
+    metriche = REPORTS_DIR / f"failure_report_{oggi}.metriche.json"
     finestra = f"{dal.date() if dal else 'inizio'} → {al.date() if al else 'oggi'}"
     lines = [
         "# Failure intelligence — perché un evento è stato mancato (#832)",
@@ -193,8 +198,19 @@ def write_report(
         elif kind != "not_verifiable":
             lines += [_flag_line(sel), "", *_event_table(sel)]
     provenienza.scrivi_report(out, "\n".join(lines))
+    records = [as_record(d) for d in diagnoses]
     dossier.write_text(
-        json.dumps([as_record(d) for d in diagnoses], ensure_ascii=False, indent=1, default=str)
+        json.dumps(records, ensure_ascii=False, indent=1, default=str) + "\n",
+        encoding="utf-8",
+    )
+    # Le metriche accanto al report: il laboratorio le archivia nella riga
+    # dell'esperimento, e `limen lab proponi-da-errori` riparte dai gruppi (#875).
+    metriche.write_text(
+        json.dumps(
+            lab_failures.metrics(records, lab_failures.policy()),
+            ensure_ascii=False,
+            indent=1,
+        )
         + "\n",
         encoding="utf-8",
     )
