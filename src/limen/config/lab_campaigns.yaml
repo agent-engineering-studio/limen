@@ -1,0 +1,59 @@
+# Le campagne a più fedeltà del laboratorio (#876, limen-ml#15).
+#
+# Una campagna confronta i valori di UNA manopola del planner (i punti della
+# sua griglia in config/lab_spazio.yaml) con il successive halving: ogni
+# candidato corre sul gradino economico, i migliori salgono al successivo, e
+# solo uno arriva al gradino pieno. La politica è di limen_ml.fidelity; qui
+# stanno i gradini, il budget e la metrica. Le corse passano dal broker del
+# planner (regioni, finestra massima, mai il periodo sigillato) e dalla coda
+# di sempre (scheduler, backpressure, una corsa alla volta).
+#
+# Ogni gradino elenca i sottoinsiemi NUOVI: il gradino comprende anche quelli
+# dei gradini sotto. Ogni sottoinsieme è una regione su un periodo, dentro il
+# periodo di CALIBRAZIONE del catalogo (config/catalogo_verita.yaml): la
+# campagna non tocca mai la prova né il sigillato, e si rifiuta di partire
+# se un sottoinsieme ne esce.
+#
+# Il gradino economico deve rappresentare ogni regione che conta: se non la
+# contiene, la potatura la ignora (risultato negativo di limen-ml#15).
+# `aggregate: worst` classifica un candidato sul sottoinsieme peggiore, ma
+# solo dai gradini che lo contengono.
+#
+# `cost_hours` è la stima di una corsa (le durate vere del laboratorio): il
+# budget si spende sul costo VERO delle corse, letto a fine corsa; il piano
+# iniziale usa la stima.
+version: 1
+
+campaigns:
+  landslide:
+    command: backtest
+    knob: LIMEN_BACKTEST_RAIN_NODE_DEG
+    # La recall a pari carico per comune (obiettivo #345): colti_carico /
+    # eventi. Senza eventi nel sottoinsieme il valore non è misurato, non zero.
+    # Senza una soglia sotto il carico (troppi pari merito) il backtest scrive
+    # 0 colti: non è misurato, e `requires` lo dice.
+    metric:
+      numerator: per_comune.colti_carico
+      denominator: per_comune.eventi
+      requires: per_comune.soglia_carico
+    eta: 3
+    aggregate: worst
+    seed: 876
+    # 9 × 2,5 h + 3 × (2,5 + 10) h + 1 × (12,5 + 9,5) h = 82 h di laboratorio:
+    # 3–4 giorni. La ricerca standard allo stesso budget (`--strategy random`)
+    # fa 4 candidati sul gradino pieno (4 × 22 h = 88 h).
+    budget_hours: 90
+    # Liguria per prima: 369 frane nel 2019 e la corsa più breve (5.400 km²,
+    # 2,5 h misurate). Piemonte (100 frane, ~10 h stimate dalla superficie)
+    # e Lombardia (115 frane, 9,4 h misurate)
+    # entrano solo per chi sale.
+    rungs:
+      - name: screening
+        subsets:
+          - {region: it-liguria, start: "2019-01-01", end: "2019-12-24", cost_hours: 2.5}
+      - name: regions
+        subsets:
+          - {region: it-piemonte, start: "2019-01-01", end: "2019-12-24", cost_hours: 10.0}
+      - name: calibration
+        subsets:
+          - {region: it-lombardia, start: "2019-01-01", end: "2019-12-24", cost_hours: 9.5}

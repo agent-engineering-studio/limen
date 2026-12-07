@@ -422,6 +422,12 @@ async def _ciclo(cfg: LabSettings, runner: str) -> int:
                 log.info("lab.programma.in_coda", corse=nuove)
             programma_in_coda = True
         await _controlla_interrotti(runner, cfg, includi_propri=True)
+        # A ogni giro, anche a coda vuota: una corsa finita, fallita o
+        # annullata a mano può chiudere una valutazione di una campagna, e una
+        # valutazione fatta solo di corse riusate non mette niente in coda (#876).
+        from limen.cli import lab_campaign
+
+        await lab_campaign.advance_all()
         scelta = await repo.scegli()
         if scelta.chosen is None:
             if scelta.blocked:
@@ -596,6 +602,10 @@ async def run(args: Any) -> int:
         fatto = await _con_pool(repo.riprova(args.id))
         sys.stdout.write("Di nuovo in coda.\n" if fatto else "Non è fallito né annullato.\n")
         return 0 if fatto else 1
+    if args.azione == "campaign":
+        from limen.cli import lab_campaign
+
+        return await lab_campaign.run(args)
     if args.azione == "plan":
         from limen.cli import lab_plan
 
@@ -660,6 +670,9 @@ def aggiungi_parser(sub: Any) -> None:
     from limen.cli import lab_proposte
 
     lab_proposte.add_parser(azioni)
+    from limen.cli import lab_campaign
+
+    lab_campaign.add_parser(azioni)
     from limen.cli import lab_plan
 
     lab_plan.add_parser(azioni)
