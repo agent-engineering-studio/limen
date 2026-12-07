@@ -297,6 +297,8 @@ services:
       # La raccolta quotidiana degli eventi dalla stampa (#347), anche lei in
       # batch all'API di Claude con ANTHROPIC_API_KEY. Vuota = spenta.
       LLM__MODELS__EVENTI: ${LLM__MODELS__EVENTI:-}
+      # Il planner del laboratorio (#870), a mano: `limen lab plan`.
+      LLM__MODELS__PLANNER: ${LLM__MODELS__PLANNER:-chat}
       LLM__EVENTI_ORA_UTC: ${LLM__EVENTI_ORA_UTC:-6}
       LLM__EVENTI_GIORNI: ${LLM__EVENTI_GIORNI:-3}
       # Champion/challenger: shadow runs the ML model in parallel (writes
@@ -496,6 +498,8 @@ services:
       LAB__DURATA_MASSIMA_ORE: ${LAB__DURATA_MASSIMA_ORE:-24}
       LAB__APPLY: ${LAB__APPLY:-false}
       LAB__PLANNER_ENQUEUE: ${LAB__PLANNER_ENQUEUE:-false}
+      # Il planner gira dal worker, mai da qui (#870).
+      LAB__PLANNER_ALLOWED: "false"
       DATA_ROOT: ${DATA_ROOT:-${LIMEN_DATA_ROOT:-/var/lib/limen/dati}}
       # Una misura non usa modelli, posta, installazione, tile né sensori dei
       # cittadini: le loro credenziali non entrano nel laboratorio (#873). Le
@@ -553,6 +557,7 @@ services:
       SCHEDULER__ENABLED: "false"
       # Solo per mostrare l'interruttore nella pagina: lab-api non attiva niente.
       LAB__APPLY: ${LAB__APPLY:-false}
+      LAB__PLANNER_ALLOWED: "false"
       # Legge e basta: nessuna credenziale di modelli, posta o sensori (#873).
       ANTHROPIC_API_KEY: ""
       OPENAI_API_KEY: ""

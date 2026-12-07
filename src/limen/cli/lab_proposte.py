@@ -3,8 +3,8 @@
 :func:`submit` prende l'esito di ``limen_agents.research.propose`` e, per ogni
 richiesta, la fa validare dal broker, scarta i doppioni, rispetta il tetto
 giornaliero e la registra in ``lab_proposte``. Con ``LAB__PLANNER_ENQUEUE``
-spento (default) si ferma lì: l'operatore decide con ``limen lab proposte
-accetta ID`` o ``rifiuta ID``.
+spento (default) si ferma lì: l'operatore decide con ``limen lab proposals
+accept ID`` o ``reject ID``.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from limen.core.lab import (
     overlaps,
     valida,
 )
+from limen.core.lab_planner import BASELINE
 from limen.core.lab_spazio import space_sha256
 from limen.core.logging import get_logger
 from limen.data.repos import lab_holdout_repo
@@ -87,7 +88,7 @@ async def accept(proposta_id: int, *, da: str, today: date | None = None) -> tup
             if h.hazard_type == pericolo and overlaps(finestra, h.starts_on, h.ends_on):
                 motivi.append(f"la finestra tocca il periodo sigillato dal {h.starts_on}")
     if motivi:
-        await repo.rifiuta(proposta_id, da=da, motivo="; ".join(motivi))
+        await repo.rifiuta(proposta_id, da="ricontrollo", motivo="; ".join(motivi))
         return None, "Rifiutata: " + "; ".join(motivi)
     eid = await repo.accetta(proposta_id, da=da, priorita=lab_broker.policy().priority)
     if eid is None:
@@ -108,9 +109,10 @@ async def submit(
     In coda solo con ``LAB__PLANNER_ENQUEUE``, entro ``max_enqueued_per_day``
     (che conta le sole accettazioni del planner)."""
     p = lab_broker.policy()
-    enqueue = enqueue_enabled()
+    # La baseline serve al confronto: non mette mai in coda da sola.
+    enqueue = enqueue_enabled() and modello != BASELINE
     report = SubmitReport()
-    registrate, accettate = await repo.oggi()
+    registrate, accettate = await repo.oggi(baseline=modello == BASELINE)
     for req in outcome.requests:
         ipotesi = _hypothesis(outcome, req.hypothesis)
         if req.hazard != hazard:
@@ -173,17 +175,17 @@ async def run(args: Any) -> int:
 
     await init_pool()
     try:
-        if args.proposte_action == "lista":
+        if args.proposals_action == "list":
             righe = await repo.lista()
             sys.stdout.write("".join(_riga(x) for x in righe) or "Nessuna proposta.\n")
             return 0
-        if args.proposte_action == "accetta":
+        if args.proposals_action == "accept":
             # L'operatore non ha tetti giornalieri: i tetti valgono per il planner.
-            eid, messaggio = await accept(args.id, da=f"operatore: {args.nota}")
+            eid, messaggio = await accept(args.id, da=f"operatore: {args.note}")
             sys.stdout.write(messaggio + "\n")
             return 0 if eid else 1
-        if args.proposte_action == "rifiuta":
-            fatto = await repo.rifiuta(args.id, da="operatore", motivo=args.nota)
+        if args.proposals_action == "reject":
+            fatto = await repo.rifiuta(args.id, da="operatore", motivo=args.note)
             sys.stdout.write("Rifiutata.\n" if fatto else "Non è una proposta aperta.\n")
             return 0 if fatto else 1
         return 2
@@ -193,16 +195,16 @@ async def run(args: Any) -> int:
 
 def add_parser(lab_actions: Any) -> None:
     pr = lab_actions.add_parser(
-        "proposte", help="le misure proposte dal planner: lista, accetta, rifiuta (#870)"
+        "proposals", help="le misure proposte dal planner: list, accept, reject (#870)"
     )
-    actions = pr.add_subparsers(dest="proposte_action", required=True)
-    actions.add_parser("lista", help="le proposte, la più recente prima")
-    acc = actions.add_parser("accetta", help="la proposta diventa una corsa in coda")
+    actions = pr.add_subparsers(dest="proposals_action", required=True)
+    actions.add_parser("list", help="le proposte, la più recente prima")
+    acc = actions.add_parser("accept", help="la proposta diventa una corsa in coda")
     acc.add_argument("id", type=int)
-    acc.add_argument("--nota", required=True, help="chi accetta e perché")
-    rif = actions.add_parser("rifiuta", help="la proposta si chiude senza corsa")
+    acc.add_argument("--note", required=True, help="chi accetta e perché")
+    rif = actions.add_parser("reject", help="la proposta si chiude senza corsa")
     rif.add_argument("id", type=int)
-    rif.add_argument("--nota", required=True, help="perché")
+    rif.add_argument("--note", required=True, help="perché")
 
 
 __all__ = ["SubmitReport", "accept", "add_parser", "enqueue_enabled", "run", "submit"]

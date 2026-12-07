@@ -153,6 +153,9 @@ class LLMModels(BaseSettings):
     # L'estrattore degli eventi dalla stampa (#347). Opt-in come il revisore:
     # il job gira solo se LLM__MODELS__EVENTI è dichiarato, in batch all'API.
     eventi: str = "claude-sonnet-5-5"
+    # Il planner del laboratorio (#870): `limen lab plan`, a mano, dal
+    # worker. Propone misure; il broker le valida e un operatore le accetta.
+    planner: str = "claude-sonnet-5-5"
 
 
 class LLMSettings(BaseSettings):
@@ -1036,8 +1039,12 @@ class LabSettings(BaseSettings):
     apply: bool = False
     # Le proposte valide del planner AI (#870) entrano in coda da sole, entro
     # i tetti di config/lab_planner.yaml. Spento (default): restano proposte,
-    # e l'operatore le accetta con `limen lab proposte accetta ID`.
+    # e l'operatore le accetta con `limen lab proposals accept ID`.
     planner_enqueue: bool = False
+    # Dove il planner può girare. Il laboratorio e lab-api lo spengono: non
+    # hanno chiavi, il loro ruolo DB non scrive `spesa_llm`, e una chiamata
+    # al gateway da lì sfuggirebbe al tetto mensile (#870).
+    planner_allowed: bool = True
 
 
 class BackupSettings(BaseSettings):

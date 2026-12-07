@@ -3,7 +3,7 @@
 # Il planner (un modello, attraverso limen_agents.research) propone misure;
 # il broker le valida di nuovo qui e le registra in `lab_proposte`. Per
 # default nessuna proposta entra in coda da sola (propose-only): l'operatore
-# la accetta con `limen lab proposte accetta ID`. LAB__PLANNER_ENQUEUE=true
+# la accetta con `limen lab proposals accept ID`. LAB__PLANNER_ENQUEUE=true
 # mette in coda da sola una proposta valida, entro i tetti qui sotto.
 version: 1
 
@@ -26,9 +26,41 @@ earliest: "2014-01-01"
 # regione grande è già il massimo che il laboratorio regge in 3 GB.
 max_window_days: 366
 
-# Tetti giornalieri (giorno UTC): proposte registrate, proposte messe in coda.
+# Tetti giornalieri (giorno UTC), per proponente (il modello e la baseline
+# senza AI contano a parte): proposte registrate, proposte messe in coda. La
+# baseline non mette mai in coda da sola: serve al confronto.
 max_proposals_per_day: 10
 max_enqueued_per_day: 3
 
 # Le corse del planner vanno in coda sotto quelle del programma.
 priority: -5
+
+# Il planner (`limen lab plan`, #870 parte 2).
+planner:
+  # Quanti esperimenti finiti, i più recenti, diventano prove per il modello.
+  # Solo numeri e parametri: nome, descrizione e report (testo libero, che
+  # potrebbe portare istruzioni) non arrivano mai al modello.
+  evidence_limit: 20
+  # Quante proposte chiedere in una sessione.
+  max_proposals: 5
+  # Vuoto = il default della libreria (16000): un modello che ragiona spende
+  # i token prima del testo, e un tetto basso tronca il piano (#488).
+  max_tokens:
+  # Circuit breaker: dopo `failures` sessioni consecutive del modello finite
+  # nel fallback per errore della chiamata, niente chiamate per
+  # `cooldown_hours`. Intanto il laboratorio segue il programma statico.
+  breaker:
+    failures: 3
+    cooldown_hours: 24
+  # La domanda per pericolo. Testo nostro, non del modello.
+  questions:
+    landslide: >-
+      Which backtests would best test whether a different rain-node grid
+      changes how many landslides the V1 engine catches, and with what lead
+      time, at the same alert load?
+    flood: >-
+      Which backtests would best test whether a different node grid changes
+      how many floods the engine catches at the same alert load?
+    wildfire: >-
+      Which backtests would best test whether a different predisposition gate
+      changes how many burnt areas the engine catches against the base rate?

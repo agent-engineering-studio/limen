@@ -24,6 +24,23 @@ from limen.core.lab import COMANDI, ParametriNonValidiError, identita, valida
 from limen.core.lab_spazio import format_number, planner_bounds, window_value
 
 
+class BreakerSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    failures: int = Field(ge=1)
+    cooldown_hours: float = Field(gt=0)
+
+
+class PlannerSettings(BaseModel):
+    """Il blocco ``planner`` di ``config/lab_planner.yaml`` (#870 parte 2)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    evidence_limit: int = Field(ge=0)
+    max_proposals: int = Field(ge=1)
+    max_tokens: int | None = Field(default=None, ge=1000)
+    breaker: BreakerSettings
+    questions: dict[str, str]
+
+
 class PlannerPolicy(BaseModel):
     """``config/lab_planner.yaml``."""
 
@@ -36,6 +53,7 @@ class PlannerPolicy(BaseModel):
     max_proposals_per_day: int = Field(ge=0)
     max_enqueued_per_day: int = Field(ge=0)
     priority: int
+    planner: PlannerSettings
 
 
 @cache

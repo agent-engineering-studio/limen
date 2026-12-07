@@ -66,6 +66,8 @@ _ROLE_FIELDS: dict[str, str] = {
     "Orchestrator": "orchestrator",
     "Scorer": "scorer",
     "Summarizer": "summarizer",
+    # Il planner del laboratorio (#870): propone misure, non tocca i punteggi.
+    "Planner": "planner",
 }
 
 
