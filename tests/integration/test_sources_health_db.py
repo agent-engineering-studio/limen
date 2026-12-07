@@ -32,6 +32,8 @@ async def test_the_http_status_follows_the_latest_error(reset_db: None) -> None:
 
 async def _seed(measured: list[bool | None]) -> None:
     async with acquire() as conn:
+        # Altri test spengono dei pericoli e non li riaccendono: qui servono tutti.
+        await conn.execute("UPDATE hazards SET enabled = true")
         await conn.execute(
             "INSERT INTO aoi (id, name, geom) VALUES ('it-test','Test', "
             "ST_Multi(ST_GeomFromText('POLYGON((0 0,0 2,2 2,2 0,0 0))',4326)))"
