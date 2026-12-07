@@ -44,9 +44,12 @@ const T = testi(
     operativo: "Modello del punteggio",
     operativoNessuno: "nessuno impostato: l'API sceglie da sé (best_match)",
     forbice: "Forbice dei modelli nella scheda cella",
+    ripieghi: "Ripieghi dello sweep, in ordine",
+    ripieghiNessuno: "nessuno: con la corsa ferma la cella resta «non misurata»",
+    esclusi: "Fuori dalla forbice (corsa ferma)",
     modello: "Modello",
     ruolo: "Ruolo",
-    ruoli: { operational: "punteggio", spread: "forbice" },
+    ruoli: { operational: "punteggio", fallback: "ripiego", spread: "forbice" },
     stato: "Stato",
     ultimaCorsa: "Ultima corsa pubblicata",
     datiFino: "Dati sull'endpoint fino a",
@@ -100,9 +103,12 @@ const T = testi(
     operativo: "Scoring model",
     operativoNessuno: "none set: the API chooses by itself (best_match)",
     forbice: "Model spread in the cell card",
+    ripieghi: "Sweep fallbacks, in order",
+    ripieghiNessuno: "none: with a stalled run the cell stays «not measured»",
+    esclusi: "Left out of the spread (stalled run)",
     modello: "Model",
     ruolo: "Role",
-    ruoli: { operational: "score", spread: "spread" },
+    ruoli: { operational: "score", fallback: "fallback", spread: "spread" },
     stato: "Status",
     ultimaCorsa: "Last published run",
     datiFino: "Data on the endpoint until",
@@ -261,6 +267,20 @@ function Modelli({
           <strong>{t.forbice}</strong>:{" "}
           {stato.spread_models.map((m) => nome.get(m) ?? m).join(", ")}
         </li>
+        {stato.fallback_models !== undefined && (
+          <li>
+            <strong>{t.ripieghi}</strong>:{" "}
+            {stato.fallback_models.length > 0
+              ? stato.fallback_models.map((m) => nome.get(m) ?? m).join(" → ")
+              : t.ripieghiNessuno}
+          </li>
+        )}
+        {stato.spread_excluded !== undefined && stato.spread_excluded.length > 0 && (
+          <li>
+            <strong>{t.esclusi}</strong>:{" "}
+            {stato.spread_excluded.map((m) => nome.get(m) ?? m).join(", ")}
+          </li>
+        )}
       </ul>
       <div className="salute-tabella">
         <table>

@@ -37,6 +37,7 @@ const T = testi(
     vuoto: "nessun dato per questo punto dalla fonte meteo",
     bucato: (n: number, ore: number) => `serie incompleta, ${n} ore su ${ore}`,
     nonRisponde: "la fonte meteo non ha risposto",
+    fermo: "la corsa del modello è ferma: fuori dalla forbice",
     titolo: "Come nasce questo numero",
     numero: "Il numero",
     numeroDd: "una formula scritta e verificabile, la stessa per ogni cella",
@@ -64,6 +65,7 @@ const T = testi(
     vuoto: "no data for this point from the weather source",
     bucato: (n: number, ore: number) => `incomplete series, ${n} of ${ore} hours`,
     nonRisponde: "the weather source did not respond",
+    fermo: "the model's run is stalled: left out of the spread",
     titolo: "How this number is made",
     numero: "The number",
     numeroDd: "a written, verifiable formula, the same for every cell",
@@ -112,6 +114,7 @@ export function RigaProvenienza(): JSX.Element | null {
 function motivo(t: (typeof T)["it"], m: RainModelRequested, ore: number): string {
   if (m.reason === "gappy") return t.bucato(m.valid_hours, ore);
   if (m.reason === "no_response") return t.nonRisponde;
+  if (m.reason === "stalled") return t.fermo;
   return t.vuoto;
 }
 

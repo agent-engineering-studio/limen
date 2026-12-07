@@ -32,6 +32,7 @@ from limen.core.scoring.resolver import resolve_challenger, resolve_scoring_engi
 from limen.data.caching.postgres_cache import DistributedCache, PostgresCache
 from limen.data.object_store import ObjectStore, build_object_store
 from limen.integrations.openmeteo.client import OpenMeteoHttpClient
+from limen.integrations.openmeteo.redundancy import RunHealth, default_health
 from limen.notifications.dispatcher import (
     NotificationDispatcher,
     build_default_dispatcher,
@@ -66,6 +67,8 @@ class AppDependencies:
     # Il meteo che il riquadro della cella chiede (#159): lo stesso client, e
     # quindi la stessa istanza, del punteggio.
     openmeteo: OpenMeteoHttpClient = field(default_factory=OpenMeteoHttpClient)
+    # Quali corse sono ferme (#859): la forbice della cella non le conta.
+    weather_health: RunHealth = field(default_factory=default_health)
 
     @classmethod
     async def build(
