@@ -27,6 +27,7 @@ from limen.api.endpoints import (
     standard,
     status,
     tiles,
+    weather,
 )
 
 
@@ -50,6 +51,7 @@ def all_routers() -> Iterable[APIRouter]:
         ems.router,
         lab.router,
         sources.router,
+        weather.router,
     )
 
 

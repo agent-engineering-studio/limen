@@ -1269,3 +1269,57 @@ export interface ApplicazioniLab {
   audit?: DecisioneLab[];
   nota?: string;
 }
+
+// --- Meteo (#861): `GET /api/weather/status` ---
+/** `unknown` non è «ok»: manca la corsa o la fine dei dati. */
+export type WeatherModelStatus = "current" | "stalled" | "empty" | "unknown";
+export type WeatherEndpointId = "forecast" | "archive" | "flood" | "marine";
+
+export interface WeatherModel {
+  id: string;
+  name: string;
+  roles: ("operational" | "spread")[];
+  /** Il dominio del bucket letto per la corsa. */
+  domain: string | null;
+  status: WeatherModelStatus;
+  last_run: string | null;
+  run_available: string | null;
+  run_age_hours: number | null;
+  /** Ultima ora con un valore sull'endpoint di previsione configurato. */
+  data_until: string | null;
+  stalled_since: string | null;
+}
+
+export interface WeatherEndpoint {
+  id: WeatherEndpointId;
+  /** Solo il tipo di host: l'URL non esce dall'API. */
+  host: "own" | "public";
+}
+
+export interface WeatherSeries {
+  series: string;
+  known: number;
+  total: number;
+  ok: boolean;
+}
+
+export interface WeatherConsumer {
+  name: string;
+  consumer: string;
+  endpoint: WeatherEndpointId;
+  required: boolean;
+  models: string[];
+  ok: boolean;
+  error: string | null;
+  series: WeatherSeries[];
+}
+
+export interface WeatherStatusResponse {
+  checked_at: string;
+  /** `null` ⇒ nessun `OPENMETEO__MODELS`: l'API sceglie da sé. */
+  operational_model: string | null;
+  spread_models: string[];
+  models: WeatherModel[];
+  endpoints: WeatherEndpoint[];
+  consumers: WeatherConsumer[];
+}
