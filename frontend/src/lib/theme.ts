@@ -1,4 +1,4 @@
-import { createTheme, type MantineColorsTuple } from "@mantine/core";
+import { createTheme, localStorageColorSchemeManager, type MantineColorsTuple } from "@mantine/core";
 
 // Il tema della sala operativa (#155): fondo scuro a gradini, un solo
 // accento arancio per ciò che si può premere. Sono gli stessi valori dei
@@ -57,3 +57,10 @@ export const theme = createTheme({
   spacing: { xs: "6px", sm: "10px", md: "14px", lg: "20px", xl: "28px" },
   headings: { fontWeight: "800" },
 });
+
+/** Dove resta la scelta del tema (#840): chiaro, scuro o quello del sistema.
+ *  La stessa chiave la legge lo script in `index.html` prima del primo
+ *  disegno, così una pagina chiara non lampeggia di scuro. */
+export const CHIAVE_TEMA = "limen-tema";
+
+export const GESTORE_TEMA = localStorageColorSchemeManager({ key: CHIAVE_TEMA });

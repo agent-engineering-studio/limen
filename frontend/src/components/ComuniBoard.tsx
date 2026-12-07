@@ -225,7 +225,7 @@ const T = testi(
     riprova: "Riprova",
     nessunTrovato: (termine: string) => `Nessun comune trovato per «${termine}»`,
     nessunSopra: "Nessun comune sopra la soglia",
-    controllaNome: "Controlla il nome: la ricerca è sul nome ufficiale del comune.",
+    controllaNome: "Controlla il nome: la ricerca è sul nome ufficiale del comune o sul codice ISTAT a sei cifre.",
     nessunoPer: (nome: string, prossime: boolean) =>
       `Nessun comune ha celle in classe Moderata o superiore per ${nome}${prossime ? " nelle prossime 72 ore" : ""}.`,
     nessunoTutti:
@@ -382,7 +382,7 @@ const T = testi(
     riprova: "Retry",
     nessunTrovato: (termine: string) => `No municipality found for «${termine}»`,
     nessunSopra: "No municipality above the threshold",
-    controllaNome: "Check the name: the search uses the official municipality name.",
+    controllaNome: "Check the name: the search uses the official municipality name or the six-digit ISTAT code.",
     nessunoPer: (nome: string, prossime: boolean) =>
       `No municipality has cells in Moderate class or above for ${nome}${prossime ? " in the next 72 hours" : ""}.`,
     nessunoTutti:

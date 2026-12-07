@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from limen.data.db import acquire
+from limen.data.repos import comune_risk
 
 
 async def _seed_minimal() -> None:
@@ -89,3 +90,18 @@ async def test_comune_rollup(reset_db: None) -> None:
     assert tile is not None
     assert tile["worst_class"] == "High"
     assert tile["worst_hazard"] == "landslide"
+
+
+async def test_la_ricerca_trova_il_comune_per_codice_istat(reset_db: None) -> None:
+    """Il termine trova il comune per nome o per codice ISTAT esatto (#840);
+    un pezzo di codice non trova niente."""
+    await _seed_minimal()
+    async with acquire() as conn:
+        await conn.execute("SELECT rebuild_latest_risk()")
+        await conn.execute("SELECT refresh_mv_latest_risk()")
+    per_codice = await comune_risk.top_comuni(aoi_id=None, limit=5, query="C001")
+    per_nome = await comune_risk.top_comuni(aoi_id=None, limit=5, query="testv")
+    pezzo = await comune_risk.top_comuni(aoi_id=None, limit=5, query="C00")
+    assert [c["istat_code"] for c in per_codice] == ["C001"]
+    assert [c["istat_code"] for c in per_nome] == ["C001"]
+    assert pezzo == []

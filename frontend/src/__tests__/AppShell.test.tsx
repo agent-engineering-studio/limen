@@ -4,8 +4,13 @@
 import { fireEvent, render, screen, waitFor, within } from "../test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import AppNav from "../components/AppNav";
-import RicercaComune from "../components/RicercaComune";
+import { MantineProvider } from "@mantine/core";
+import { render as renderNudo } from "@testing-library/react";
+
+import AppNav, { SelettoreTema } from "../components/AppNav";
+import RicercaComune, { eCodiceIstat } from "../components/RicercaComune";
+import { LinguaProvider } from "../lib/i18n";
+import { CHIAVE_TEMA, GESTORE_TEMA, theme } from "../lib/theme";
 import SituationBar, {
   hazardChipState,
   lastComputed,
@@ -308,8 +313,65 @@ describe("l'esito della ricerca", () => {
     render(
       <RicercaComune valore="Xyz" onCambia={() => {}} onInvio={() => {}} esito="Nessun comune trovato per «Xyz»" />,
     );
-    const campo = screen.getByRole("searchbox", { name: "Cerca un comune" });
+    const campo = screen.getByRole("searchbox", { name: "Cerca un comune per nome o codice ISTAT" });
     expect(campo).toHaveAccessibleDescription("Nessun comune trovato per «Xyz»");
     expect(screen.getByRole("search")).toBeInTheDocument();
+  });
+});
+
+describe("la ricerca per codice ISTAT", () => {
+  it("riconosce sei cifre, non un pezzo di codice né un nome", () => {
+    expect(eCodiceIstat("063049")).toBe(true);
+    expect(eCodiceIstat(" 001272 ")).toBe(true);
+    expect(eCodiceIstat("63049")).toBe(false);
+    expect(eCodiceIstat("Napoli")).toBe(false);
+  });
+
+  it("il campo dice che accetta anche il codice, e annuncia l'esito", () => {
+    render(
+      <RicercaComune
+        valore="063049"
+        onCambia={() => {}}
+        onInvio={() => {}}
+        esito="Mappa su Napoli (codice ISTAT 063049)"
+      />,
+    );
+    const campo = screen.getByRole("searchbox", { name: /codice ISTAT/ });
+    expect(campo).toHaveAttribute("placeholder", "Comune o codice ISTAT…");
+    expect(screen.getByText("Mappa su Napoli (codice ISTAT 063049)", { selector: "[aria-live]" })).toBeInTheDocument();
+  });
+});
+
+describe("il tema", () => {
+  function monta() {
+    return renderNudo(
+      <LinguaProvider iniziale="it">
+        <MantineProvider theme={theme} defaultColorScheme="dark" colorSchemeManager={GESTORE_TEMA}>
+          <SelettoreTema />
+        </MantineProvider>
+      </LinguaProvider>,
+    );
+  }
+
+  beforeEach(() => {
+    window.localStorage.removeItem(CHIAVE_TEMA);
+  });
+
+  it("parte scuro e ricorda la scelta", () => {
+    monta();
+    expect(screen.getByRole("group", { name: "Tema" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Scuro" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Chiaro" }));
+    expect(screen.getByRole("button", { name: "Chiaro" })).toHaveAttribute("aria-pressed", "true");
+    expect(window.localStorage.getItem(CHIAVE_TEMA)).toBe("light");
+    expect(document.documentElement).toHaveAttribute("data-mantine-color-scheme", "light");
+  });
+
+  it("si può tornare a seguire il sistema", () => {
+    window.localStorage.setItem(CHIAVE_TEMA, "light");
+    monta();
+    expect(screen.getByRole("button", { name: "Chiaro" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Come il sistema" }));
+    expect(window.localStorage.getItem(CHIAVE_TEMA)).toBe("auto");
   });
 });

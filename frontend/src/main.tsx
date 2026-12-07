@@ -10,7 +10,7 @@ import { HazardProvider } from "./lib/hazard";
 import { LinguaProvider } from "./lib/i18n";
 import { MapStateProvider, pericoloDaHash } from "./lib/map-state";
 import { trovaRilievo } from "./lib/rilievo";
-import { theme } from "./lib/theme";
+import { GESTORE_TEMA, theme } from "./lib/theme";
 // L'ordine conta: gli stili di Mantine per primi, i nostri dopo, così una
 // regola del progetto vince su quella del componente e non viceversa.
 import "@mantine/core/styles.css";
@@ -29,7 +29,7 @@ if (!root) {
 void trovaRilievo().finally(() => ReactDOM.createRoot(root).render(
     <React.StrictMode>
         <LinguaProvider>
-            <MantineProvider theme={theme} forceColorScheme="dark">
+            <MantineProvider theme={theme} defaultColorScheme="dark" colorSchemeManager={GESTORE_TEMA}>
                 <HazardProvider iniziale={pericoloDaHash(window.location.hash)}>
                     <MapStateProvider>
                         <App />

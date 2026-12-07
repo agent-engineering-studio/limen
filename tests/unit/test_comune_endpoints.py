@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
@@ -159,3 +161,32 @@ def test_il_confine_del_comune_arriva_con_il_riquadro(monkeypatch: pytest.Monkey
         # I confini cambiano con un decreto, non con uno sweep.
         assert "max-age=86400" in ok.headers["cache-control"]
         assert c.get("/api/comune/999999/geometry").status_code == 404
+
+
+class _ConnCheRegistra:
+    """Una connessione finta: tiene l'SQL e i parametri, risponde vuoto."""
+
+    def __init__(self) -> None:
+        self.chiamate: list[tuple[str, tuple[Any, ...]]] = []
+
+    async def fetch(self, sql: str, *args: Any) -> list[Any]:
+        self.chiamate.append((sql, args))
+        return []
+
+
+@pytest.mark.parametrize("order", ["now", "forecast"])
+async def test_il_codice_istat_trova_il_comune(monkeypatch: pytest.MonkeyPatch, order: str) -> None:
+    """Chi scrive «063049» cerca Napoli per codice (#840): il termine va
+    confrontato anche con `istat_code`, esatto, in entrambi gli ordini."""
+    conn = _ConnCheRegistra()
+
+    @asynccontextmanager
+    async def _acquire() -> AsyncIterator[_ConnCheRegistra]:
+        yield conn
+
+    monkeypatch.setattr(comune_risk_repo, "acquire", _acquire)
+    await comune_risk_repo.top_comuni(aoi_id=None, limit=5, query="063049", order=order)
+    sql, args = conn.chiamate[0]
+    assert "pc.istat_code = $3" in sql
+    assert "pc.name ILIKE '%' || $3 || '%'" in sql
+    assert args[2] == "063049"

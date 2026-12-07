@@ -4,7 +4,6 @@ import { Box, Group, Skeleton, Text } from "@mantine/core";
 
 import { defaultApiClient } from "../lib/api-client";
 import { testi, useLocale, useTesti } from "../lib/i18n";
-import { HAZARD_HUE } from "../lib/risk-colors";
 import type { ComuneHistory, HazardType, SeriePunto } from "../types";
 
 // L'andamento del comune: passato solido, **futuro tratteggiato**, una linea
@@ -239,11 +238,11 @@ export default function ComuneTrend({
               x2={W - PAD_R}
               y1={y(s.y)}
               y2={y(s.y)}
-              stroke="#1e2733"
+              style={{ stroke: "var(--panel-border)" }}
               strokeWidth={1}
               strokeDasharray="2 3"
             />
-            <text x={0} y={y(s.y) + 3} fontSize={7} fill="#94a3b4">
+            <text x={0} y={y(s.y) + 3} fontSize={7} style={{ fill: "var(--muted)" }}>
               {t.soglia[s.livello]}
             </text>
           </g>
@@ -257,10 +256,10 @@ export default function ComuneTrend({
               x2={xAdesso}
               y1={PAD_T}
               y2={H - PAD_B}
-              stroke="#3a4655"
+              style={{ stroke: "var(--line-hover)" }}
               strokeWidth={1}
             />
-            <text x={xAdesso + 2} y={H - PAD_B + 9} fontSize={7} fill="#94a3b4">
+            <text x={xAdesso + 2} y={H - PAD_B + 9} fontSize={7} style={{ fill: "var(--muted)" }}>
               {t.ora}
             </text>
           </g>
@@ -278,20 +277,20 @@ export default function ComuneTrend({
                 <path
                   d={tracciato(o)}
                   fill="none"
-                  stroke={HAZARD_HUE[h]}
+                  style={{ stroke: `var(--hz-${h})` }}
                   strokeWidth={1.6}
                   strokeLinejoin="round"
                   strokeLinecap="round"
                 />
               ) : null}
               {o.map((p, i) => (
-                <circle key={i} cx={p.x} cy={p.y} r={1.4} fill={HAZARD_HUE[h]} />
+                <circle key={i} cx={p.x} cy={p.y} r={1.4} style={{ fill: `var(--hz-${h})` }} />
               ))}
               {fp.length > 1 ? (
                 <path
                   d={tracciato(fp)}
                   fill="none"
-                  stroke={HAZARD_HUE[h]}
+                  style={{ stroke: `var(--hz-${h})` }}
                   strokeWidth={1.6}
                   strokeDasharray="3 3"
                   strokeLinejoin="round"
@@ -305,8 +304,7 @@ export default function ComuneTrend({
                   cx={p.x}
                   cy={p.y}
                   r={1.8}
-                  fill="#0d1218"
-                  stroke={HAZARD_HUE[h]}
+                  style={{ fill: "var(--panel)", stroke: `var(--hz-${h})` }}
                   strokeWidth={1.2}
                 />
               ))}
@@ -329,7 +327,7 @@ export default function ComuneTrend({
                 style={{
                   width: 10,
                   height: 2,
-                  background: HAZARD_HUE[h],
+                  background: `var(--hz-${h})`,
                   borderRadius: 1,
                 }}
                 aria-hidden

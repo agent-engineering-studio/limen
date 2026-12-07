@@ -6,14 +6,20 @@ import { useHotkeys } from "@mantine/hooks";
 import { testi, useTesti } from "../lib/i18n";
 
 const T = testi(
-  { placeholder: "Cerca un comune…", aria: "Cerca un comune" },
-  { placeholder: "Find a town…", aria: "Search a municipality" },
+  { placeholder: "Comune o codice ISTAT…", aria: "Cerca un comune per nome o codice ISTAT" },
+  { placeholder: "Town or ISTAT code…", aria: "Search a municipality by name or ISTAT code" },
 );
+
+/** Sei cifre: il codice ISTAT del comune, che il server confronta esatto. */
+export function eCodiceIstat(termine: string): boolean {
+  return /^\d{6}$/.test(termine.trim());
+}
 
 /** La ricerca del comune, nella barra in alto (#155).
  *
  *  Controllata: il testo filtra la lista dei comuni nella colonna, che è
- *  dove si vede il risultato; Invio porta la mappa sul primo trovato. ⌘K (o
+ *  dove si vede il risultato; Invio porta la mappa sul primo trovato. Il
+ *  termine è un nome o un codice ISTAT a sei cifre (#840). ⌘K (o
  *  Ctrl+K) la raggiunge da qualunque punto della pagina. */
 export function RicercaComune({
   valore,

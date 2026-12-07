@@ -12,6 +12,16 @@
       href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
+    <script>
+      // Il tema scelto (#840) prima del primo disegno: la stessa chiave di
+      // CHIAVE_TEMA in src/lib/theme.ts. Senza scelta resta lo scuro.
+      (function () {
+        var t = "dark";
+        try { t = localStorage.getItem("limen-tema") || "dark"; } catch (e) {}
+        if (t === "auto") t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        document.documentElement.setAttribute("data-mantine-color-scheme", t === "light" ? "light" : "dark");
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
