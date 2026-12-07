@@ -57,10 +57,12 @@ async def test_the_catalogue_reads_the_coverage_of_the_seeded_grid(pg_pool: obje
     await run_seed(only=[SEED_SMALL_AOI])
     async with acquire() as conn:
         await conn.execute("TRUNCATE cell_static_factors CASCADE")
+        # Altri test lasciano le loro AOI: ognuna con celle e senza DTM manca.
+        regions_with_cells = await conn.fetchval("SELECT count(DISTINCT aoi_id) FROM grid_cells")
 
     report = await layer_catalogue.load()
 
     assert report["total_cells"] > 0
     dtm = next(s for s in report["static"] if s["id"] == "dtm")
     assert dtm["loaded"] == 0
-    assert dtm["regions_missing"] == 1
+    assert dtm["regions_missing"] == regions_with_cells >= 1
