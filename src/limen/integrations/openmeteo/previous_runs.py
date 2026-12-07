@@ -9,10 +9,12 @@ pubblico, ed è fatto per girare a lotti e a più riprese (#155, punto 1).
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import date, datetime
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 from typing import Any
 
 import httpx
+from tenacity import RetryError
 
 from limen.core.logging import get_logger
 from limen.integrations._http import SharedHttpClient, fetch_with_retry
@@ -109,3 +111,120 @@ async def previsioni_giornaliere(
             if completi:
                 out[(modello, lead)] = completi
     return out
+
+
+#: Anticipo della finestra di 24 ore (ore) → la variabile che lo porta: per
+#: un'ora, ``_previous_dayN`` è la previsione emessa N giorni prima, quindi la
+#: finestra che finisce L ore dopo la corsa legge il giorno L/24 - 1 (come
+#: ``limen.cli.pioggia_emessa``).
+LEAD_VARIABLES: dict[int, str] = {
+    24: "precipitation",
+    48: "precipitation_previous_day1",
+    72: "precipitation_previous_day2",
+}
+
+Node = tuple[float, float]
+
+
+@dataclass
+class HourlyByLead:
+    """Per (modello, anticipo) e per nodo, la pioggia oraria; ``None`` = ora non servita."""
+
+    series: dict[tuple[str, int], dict[Node, dict[datetime, float | None]]] = field(
+        default_factory=dict
+    )
+    calls: int = 0
+    degraded_batches: int = 0
+    quota_exhausted: bool = False
+
+
+async def hourly_by_lead(
+    nodes: list[Node],
+    *,
+    start: date,
+    end: date,
+    models: tuple[str, ...],
+    leads: tuple[int, ...],
+    batch_size: int = 100,
+) -> HourlyByLead:
+    """La pioggia oraria emessa con ciascun anticipo, cento nodi per richiesta.
+
+    Una lettura: un lotto che fallisce degrada (``integration.degraded``) e i
+    suoi nodi restano senza valori; un 429 ferma le richieste e tiene quelli
+    già letti (``quota_exhausted``), perché la quota è la stessa di GloFAS.
+    """
+    variables = {lead: LEAD_VARIABLES[lead] for lead in leads}
+    base: dict[str, Any] = {
+        "start_date": start.isoformat(),
+        "end_date": end.isoformat(),
+        "hourly": ",".join(variables.values()),
+        "models": ",".join(models),
+        "timezone": "UTC",
+    }
+    out = HourlyByLead()
+    http = await SharedHttpClient.get()
+    for i in range(0, len(nodes), batch_size):
+        batch = nodes[i : i + batch_size]
+        params = {
+            **base,
+            "latitude": ",".join(f"{lat:.4f}" for _, lat in batch),
+            "longitude": ",".join(f"{lon:.4f}" for lon, _ in batch),
+        }
+        out.calls += 1
+        try:
+            resp = await fetch_with_retry("GET", previous_runs_url(), client=http, params=params)
+            payload = resp.json()
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 429:
+                log.warning("integration.degraded", label="previous_runs", error="quota_429")
+                out.quota_exhausted = True
+                return out
+            log.warning("integration.degraded", label="previous_runs", error=str(exc)[:300])
+            out.degraded_batches += 1
+            continue
+        except (httpx.HTTPError, RetryError, ValueError) as exc:
+            log.warning("integration.degraded", label="previous_runs", error=str(exc)[:300])
+            out.degraded_batches += 1
+            continue
+        if resp.status_code == 429:
+            log.warning("integration.degraded", label="previous_runs", error="quota_429")
+            out.quota_exhausted = True
+            return out
+        points = payload if isinstance(payload, list) else [payload]
+        if resp.status_code >= 400 or len(points) != len(batch):
+            log.warning(
+                "integration.degraded",
+                label="previous_runs",
+                status=resp.status_code,
+                points=len(points),
+                batch=len(batch),
+            )
+            out.degraded_batches += 1
+            continue
+        for node, point in zip(batch, points, strict=True):
+            _store(out, node, point, models, variables)
+    return out
+
+
+def _store(
+    out: HourlyByLead,
+    node: Node,
+    point: Any,
+    models: tuple[str, ...],
+    variables: dict[int, str],
+) -> None:
+    hourly = point.get("hourly") if isinstance(point, dict) else None
+    if not isinstance(hourly, dict):
+        return
+    times = [datetime.fromisoformat(t).replace(tzinfo=UTC) for t in hourly.get("time", [])]
+    for model in models:
+        for lead, variable in variables.items():
+            values = hourly.get(f"{variable}_{model}")
+            # Con un modello solo Open-Meteo non mette il suffisso.
+            if values is None and len(models) == 1:
+                values = hourly.get(variable)
+            if not values:
+                continue
+            out.series.setdefault((model, lead), {})[node] = {
+                t: None if v is None else float(v) for t, v in zip(times, values, strict=False)
+            }

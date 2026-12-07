@@ -59,6 +59,7 @@ Usage:
     limen weather-profile    Profilo meteo in uso, e il cancello (check) prima di autonomous.
     limen weather-archive    Archivia la pioggia delle corse emesse (run=) dall'istanza propria.
     limen weather-equivalence  Due fonti meteo sugli stessi nodi: metriche, classi, GO/NO-GO.
+    limen weather-skill      Skill della pioggia per modello e anticipo contro il «Merging» DPC.
     limen llm-spesa          Token e spesa su Claude del mese, contro il tetto mensile.
     limen train              Extract training samples and train the V2 ML model (MLflow).
     limen shadow-report      Champion vs ML-challenger comparison over the shadow window.
@@ -172,6 +173,7 @@ from limen.cli.weather_archive import run as _run_weather_archive
 from limen.cli.weather_check import run as _run_weather_check
 from limen.cli.weather_equivalence import COMPARES as _WE_COMPARES
 from limen.cli.weather_equivalence import run as _run_weather_equivalence
+from limen.cli.weather_skill import run as _run_weather_skill
 from limen.cli.worker import run as _run_worker
 from limen.cli.worldcover_sync import run as _run_worldcover_sync
 from limen.config.settings import get_settings
@@ -436,6 +438,13 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     weather_archive.add_argument(
         "--dry-run", action="store_true", help="con --prune, elenca senza togliere"
+    )
+    sub.add_parser(
+        "weather-skill",
+        help="skill della pioggia prevista per modello e anticipo (+24/+48/+72 h) contro il "
+        "«Merging» DPC (ERA5 dove manca): bias, MAE, POD/FAR/CSI, FSS, spread-skill; misura "
+        "soltanto (env: LIMEN_WEATHER_SKILL_START / _END / _REFERENCE / _FORECASTS / "
+        "_API_NODES) (#827)",
     )
     weather_eq = sub.add_parser(
         "weather-equivalence",
@@ -766,6 +775,7 @@ def main(argv: list[str] | None = None) -> int:
         "failure-report": _run_failure_report,
         "benchmark": _run_benchmark,
         "tune-alert-rule": _run_tune_alert_rule,
+        "weather-skill": _run_weather_skill,
         "glofas-soglie": _run_glofas_soglie,
         "qualita-dati": _run_qualita_dati,
         "radar-archivio": _run_radar_archivio,
