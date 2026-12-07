@@ -36,6 +36,8 @@ log = get_logger(__name__)
 #: l'istanza propria (#142).
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
+PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
+HISTORICAL_FORECAST_URL = "https://historical-forecast-api.open-meteo.com/v1/forecast"
 
 
 def forecast_url() -> str:
@@ -44,6 +46,14 @@ def forecast_url() -> str:
 
 def archive_url() -> str:
     return get_settings().openmeteo.archive_url or ARCHIVE_URL
+
+
+def previous_runs_url() -> str:
+    return get_settings().openmeteo.previous_runs_url or PREVIOUS_RUNS_URL
+
+
+def historical_forecast_url() -> str:
+    return get_settings().openmeteo.historical_forecast_url or HISTORICAL_FORECAST_URL
 
 
 async def timed_get(

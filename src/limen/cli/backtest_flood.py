@@ -564,13 +564,14 @@ async def _fetch_node_series(
     if chiave in _SERIES_CACHE:
         log.info("backtest_flood.series_cached", nodes=len(nodes), start=str(start), end=str(end))
         return _SERIES_CACHE[chiave]
+    from limen.integrations.openmeteo.client import historical_forecast_url
     from limen.integrations.openmeteo.flood import OpenMeteoFloodClient
 
     client = OpenMeteoFloodClient()
     # +3 giorni: l'accumulo a 72 h del penultimo giorno guarda oltre la fine.
     fetch_end = end + timedelta(days=3)
     hist = await client.fetch_grid(
-        "https://historical-forecast-api.open-meteo.com/v1/forecast",
+        historical_forecast_url(),
         nodes,
         {
             "hourly": (
