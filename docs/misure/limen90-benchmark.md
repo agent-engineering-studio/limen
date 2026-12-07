@@ -80,6 +80,20 @@ Il protocollo, `config/benchmark.yaml`, è fissato prima di qualunque misura:
    regredisce se:
    - il limite basso della differenza di recall è ≥ −2 punti;
    - il suo carico in prova è ≤ 10 %.
+6b. **Gate dello sfidante (#873, fissato il 7/12/2026 prima di qualunque
+   benchmark finito).** È GO solo se passano tutti i controlli; un
+   controllo non misurabile dà INDETERMINATE, mai GO. I controlli:
+   - la soglia viene dai soli giorni di calibrazione;
+   - in prova lo sfidante accende al più il 10 % dei comuni-giorno;
+   - il campione ha almeno 30 eventi con anticipo giudicabile per entrambi i
+     motori, da almeno 10 episodi (sotto la soglia l'esito è INDETERMINATE:
+     si aspettano altri eventi);
+   - non regredisce, con il margine del punto 6;
+   - la differenza appaiata stimata è di almeno +2 punti;
+   - in ogni regione con almeno 10 eventi per entrambi, lo sfidante non perde
+     più di 10 punti di recall con anticipo dimostrato.
+
+   Con #880 è questo gate a decidere se un parametro si applica.
 7. **Non misurato:**
    - un comune-giorno senza punteggio esce dal carico;
    - un evento senza alcun giorno misurato nella finestra è «non

@@ -305,3 +305,56 @@ def test_le_ore_non_misurate_non_entrano_nel_massimo() -> None:
         "B": {date(2021, 1, 1): None},
         "C": {date(2021, 1, 1): 0.9},
     }
+
+
+def _lettura_con(colti_prima: dict[str, bool], regione: str = "it-liguria") -> bm.Lettura:
+    """Una lettura con un evento per comune, colto un giorno prima oppure mancato."""
+    giorni = CAL + PROVA
+    d = PROVA[10]
+    serie = _serie(
+        {
+            c: {
+                g: (
+                    0.9
+                    if colto and g == d - timedelta(days=1)
+                    else (g.day % 10) / 20
+                    if g in CAL
+                    else 0.1
+                )
+                for g in giorni
+            }
+            for c, colto in colti_prima.items()
+        }
+    )
+    eventi = [_ev(c, d, f"ep{i}", regione) for i, c in enumerate(colti_prima)]
+    return bm.leggi("m", serie, eventi, CAL, PROVA, 0.5, P)
+
+
+def test_il_gate_dice_indeterminato_con_poco_campione() -> None:
+    base = _lettura_con({"A": False, "B": True})
+    sf = _lettura_con({"A": True, "B": True})
+    assert base.a_carico is not None and sf.a_carico is not None
+    diff = bm.differenza_appaiata(base.a_carico.esiti, sf.a_carico.esiti, P)
+    g = bm.gate(base, sf, diff, P.model_copy(update={"min_improvement": 0.0}))
+    assert g.checks["sample"] is None
+    assert g.outcome == "INDETERMINATE"
+    assert "sample" in g.reasons
+
+
+def test_il_gate_senza_misura_non_e_mai_go() -> None:
+    v = bm.GateVerdict({"a": True, "b": None})
+    assert v.outcome == "INDETERMINATE"
+    assert bm.GateVerdict({"a": True, "b": None, "c": False}).outcome == "NO_GO"
+    assert bm.GateVerdict({"a": True}).outcome == "GO"
+
+
+def test_il_gate_passa_con_campione_guadagno_e_regioni() -> None:
+    p = P.model_copy(update={"min_events": 2, "min_episodes": 2, "min_subgroup_events": 2})
+    comuni = [f"{i:06d}" for i in range(4)]
+    base = _lettura_con({c: i < 2 for i, c in enumerate(comuni)})
+    sf = _lettura_con(dict.fromkeys(comuni, True))
+    assert base.a_carico is not None and sf.a_carico is not None
+    diff = bm.differenza_appaiata(base.a_carico.esiti, sf.a_carico.esiti, p)
+    g = bm.gate(base, sf, diff, p)
+    assert g.checks["improvement"] is True and g.checks["subgroups"] is True
+    assert g.checks["sample"] is True

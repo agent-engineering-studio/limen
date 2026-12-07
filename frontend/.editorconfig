@@ -1,0 +1,4 @@
+# Il frontend rientra di 2 spazi (la radice dice 4, per Python): senza
+# questo file prettier riformatta interi file a 4 (#900).
+[*.{ts,tsx,js,jsx,css,json,html}]
+indent_size = 2

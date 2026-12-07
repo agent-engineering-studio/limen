@@ -36,3 +36,20 @@ margine_non_regressione: 0.02
 repliche: 2000
 livello: 0.95
 seme: 345
+
+# Il gate dello sfidante (#873), fissato il 7/12/2026 prima di qualunque
+# benchmark finito; con #880 è lui a decidere se un parametro si applica.
+# GO solo se tutti i controlli passano; un controllo non misurabile dà
+# INDETERMINATE, mai GO.
+# - campione: almeno 30 eventi con anticipo giudicabile per entrambi i motori
+#   (gli stessi della differenza appaiata), da almeno 10 episodi; sotto è
+#   INDETERMINATE, non NO_GO: si aspettano altri eventi;
+min_events: 30
+min_episodes: 10
+# - guadagno: la differenza appaiata stimata (anticipo dimostrato) di almeno
+#   2 punti, oltre alla non-regressione col margine sopra;
+min_improvement: 0.02
+# - regioni: dove entrambi hanno almeno 10 eventi, lo sfidante non perde più
+#   di 10 punti di recall con anticipo dimostrato.
+min_subgroup_events: 10
+subgroup_margin: 0.10

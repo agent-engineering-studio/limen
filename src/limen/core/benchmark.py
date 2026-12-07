@@ -56,6 +56,13 @@ class Protocollo(BaseModel):
     repliche: int = Field(ge=100)
     livello: float = Field(gt=0.5, lt=1.0)
     seme: int
+    # Il gate dello sfidante (#873): quanto campione serve per dire qualcosa,
+    # quanto deve guadagnare, quanto può perdere in una regione.
+    min_events: int = Field(ge=1)
+    min_episodes: int = Field(ge=1)
+    min_improvement: float = Field(ge=0.0)
+    min_subgroup_events: int = Field(ge=1)
+    subgroup_margin: float = Field(ge=0.0)
 
 
 def leggi_protocollo(testo: str) -> Protocollo:
@@ -383,6 +390,18 @@ def recall_a_cluster(
     return Intervallo(stima, basso, alto)
 
 
+def _chiave(e: EsitoEvento) -> tuple[str, date, str]:
+    return (e.evento.istat, e.evento.giorno, e.evento.episodio)
+
+
+def _paired_keys(
+    champion: Iterable[EsitoEvento], challenger: Iterable[EsitoEvento]
+) -> set[tuple[str, date, str]]:
+    """Gli eventi con anticipo giudicabile per entrambi: il campione del confronto."""
+    a = {_chiave(e) for e in champion if _verificabile(e, True)}
+    return a & {_chiave(e) for e in challenger if _verificabile(e, True)}
+
+
 def differenza_appaiata(
     champion: Iterable[EsitoEvento],
     sfidante: Iterable[EsitoEvento],
@@ -396,11 +415,8 @@ def differenza_appaiata(
     Di default sui colti con anticipo dimostrato, come l'obiettivo: uno sfidante
     che guadagna solo colti del giorno D non deve passare per non peggiore."""
 
-    def chiave(e: EsitoEvento) -> tuple[str, date, str]:
-        return (e.evento.istat, e.evento.giorno, e.evento.episodio)
-
-    a = {chiave(e): e for e in champion if _verificabile(e, certi)}
-    b = {chiave(e): e for e in sfidante if _verificabile(e, certi)}
+    a = {_chiave(e): e for e in champion if _verificabile(e, certi)}
+    b = {_chiave(e): e for e in sfidante if _verificabile(e, certi)}
     comuni = sorted(a.keys() & b.keys())
     per_ep: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
     for k in comuni:
@@ -424,15 +440,18 @@ def differenza_appaiata(
 
 
 def per_gruppo(
-    esiti: Iterable[EsitoEvento], gruppo: Literal["regione", "stagione"]
+    esiti: Iterable[EsitoEvento],
+    gruppo: Literal["regione", "stagione"],
+    *,
+    certi: bool = False,
 ) -> dict[str, tuple[int, int]]:
-    """Colti e verificabili per regione o stagione."""
+    """Colti e verificabili per regione o stagione (``certi``: con anticipo dimostrato)."""
     out: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     for e in esiti:
-        if e.esito == "non_verificabile":
+        if not _verificabile(e, certi):
             continue
         k = getattr(e.evento, gruppo)
-        out[k][0] += e.esito == "colto"
+        out[k][0] += _colto(e, certi)
         out[k][1] += 1
     return {k: (v[0], v[1]) for k, v in sorted(out.items())}
 
@@ -509,6 +528,76 @@ def non_regredisce(diff: Intervallo, carico: float | None, p: Protocollo) -> boo
     return diff.basso >= -p.margine_non_regressione and carico <= p.carico_massimo + 1e-9
 
 
+GateOutcome = Literal["GO", "NO_GO", "INDETERMINATE"]
+
+
+@dataclass(frozen=True, slots=True)
+class GateVerdict:
+    """Se uno sfidante può prendere il posto del champion, controllo per controllo (#873).
+
+    Ogni controllo è ``True``, ``False`` o ``None`` (non misurabile), come
+    ``limen_core.backtest.Eligibility``: un controllo senza risposta non è
+    superato. Un ``False`` è NO_GO; senza ``False`` ma con un ``None`` è
+    INDETERMINATE; GO solo se tutti sono ``True``."""
+
+    checks: Mapping[str, bool | None]
+
+    @property
+    def reasons(self) -> tuple[str, ...]:
+        return tuple(k for k, v in self.checks.items() if v is not True)
+
+    @property
+    def outcome(self) -> GateOutcome:
+        if any(v is False for v in self.checks.values()):
+            return "NO_GO"
+        return "INDETERMINATE" if self.reasons else "GO"
+
+
+def gate(champion: Lettura, challenger: Lettura, diff: Intervallo, p: Protocollo) -> GateVerdict:
+    """Il gate deterministico, fissato prima di misurare, sulla lettura a carico fisso.
+
+    - ``calibrated_cutoff``: la soglia viene dai giorni di calibrazione;
+    - ``test_load``: in prova accende al più ``carico_massimo`` dei comuni-giorno;
+    - ``sample``: almeno ``min_events`` eventi con anticipo giudicabile *per
+      entrambi* (gli stessi della differenza appaiata) da ``min_episodes``
+      episodi. Sotto la soglia è ``None``: un campione piccolo non boccia lo
+      sfidante, dice che non si può ancora decidere (INDETERMINATE);
+    - ``non_regression``: il limite basso della differenza appaiata (anticipo
+      dimostrato) è ≥ -``margine_non_regressione``;
+    - ``improvement``: la differenza stimata è ≥ ``min_improvement``;
+    - ``subgroups``: in nessuna regione con almeno ``min_subgroup_events``
+      eventi per entrambi lo sfidante perde più di ``subgroup_margin``.
+    """
+    a, c = champion.a_carico, challenger.a_carico
+    checks: dict[str, bool | None] = {
+        "calibrated_cutoff": None if c is None else challenger.budget is not None,
+        "test_load": None if c is None or c.carico is None else c.carico <= p.carico_massimo + 1e-9,
+    }
+    if a is None or c is None:
+        checks["sample"] = None
+    else:
+        paired = _paired_keys(a.esiti, c.esiti)
+        enough = len(paired) >= p.min_events and len({k[2] for k in paired}) >= p.min_episodes
+        checks["sample"] = True if enough else None
+    checks["non_regression"] = (
+        None if diff.basso is None else diff.basso >= -p.margine_non_regressione
+    )
+    checks["improvement"] = None if diff.stima is None else diff.stima >= p.min_improvement
+    if a is None or c is None:
+        checks["subgroups"] = None
+    else:
+        base = per_gruppo(a.esiti, "regione", certi=True)
+        new = per_gruppo(c.esiti, "regione", certi=True)
+        worse = [
+            r
+            for r in base.keys() & new.keys()
+            if min(base[r][1], new[r][1]) >= p.min_subgroup_events
+            and new[r][0] / new[r][1] < base[r][0] / base[r][1] - p.subgroup_margin
+        ]
+        checks["subgroups"] = not worse
+    return GateVerdict(checks)
+
+
 def metriche(v: Valutazione | None, p: Protocollo) -> dict[str, object] | None:
     if v is None:
         return None
@@ -541,12 +630,15 @@ def intervallo(i: Intervallo) -> dict[str, float | None]:
 __all__ = [
     "EsitoEvento",
     "EventoVero",
+    "GateOutcome",
+    "GateVerdict",
     "Intervallo",
     "Lettura",
     "Protocollo",
     "Serie",
     "Valutazione",
     "differenza_appaiata",
+    "gate",
     "giorni_misurati",
     "giorno_italiano",
     "intervallo",
