@@ -107,12 +107,25 @@ superato si conserva come «tetto mensile del budget LLM raggiunto».
 
 ## Limiti
 
-- **Alluvioni e incendi senza prove.** `backtest-flood` e `backtest-wildfire`
-  non scrivono ancora le metriche (`.metriche.json`): per questi pericoli il
-  modello non ha prove e la sessione è `skipped`, mentre la baseline propone.
-  Per ora il confronto vale per le frane.
-- **Il modello registrato è quello chiesto** (per esempio `chat`), non quello
-  che il gateway ha usato dopo un fallback.
+- **Alluvioni e incendi: prove dalle corse nuove.**
+  - Dal 7/12 anche `backtest-flood` e `backtest-wildfire` scrivono il
+    `.metriche.json` accanto al report:
+    - alluvioni: una voce per replica in `per_modalita`;
+    - incendi: `per_cella`, con lift e carico.
+  - Un tasso non misurabile vale `None`, non zero:
+    - una replica senza dato;
+    - nessuna cella allagata o nessun incendio;
+    - nessun giorno verificabile;
+    - il FAR degli incendi senza carico per cella.
+  - Le corse finite prima non hanno metriche: il modello comincia ad avere
+    prove su questi pericoli dalle prossime corse del programma.
+  - Le campagne (#876) restano solo per le frane: per alluvioni e incendi
+    manca una metrica a pari carico per comune.
+- ~~Il modello registrato è quello chiesto~~: dal 7/12 sessione e proposte
+  registrano il modello che ha risposto davvero
+  (`LlamaCppChatClient.effective_model`, dall'intestazione del gateway). Dopo
+  un fallback di `fast-cloud`, quindi, si legge `chat-8b` e non il nome
+  chiesto.
 - **`max_tokens`** resta il default della libreria (16000): un tetto basso
   tronca il piano di un modello che ragiona, e quella sessione conta come
   errore della chiamata.

@@ -65,17 +65,20 @@ non somma più i prodotti di monitoraggio della stessa AOI (#713).
 from __future__ import annotations
 
 import asyncio
+import json
+import math
 import os
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from copernicus_ems.ml import Scores
 from glofas_ewds import peak_ratios, reference_before
 
 from limen.cli import provenienza
+from limen.cli.backtest import gemello_metriche
 from limen.config.percorsi import radice_dati
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
@@ -1243,6 +1246,64 @@ def riga_idrometri(nodi: int, soglie: tuple[float, float]) -> str:
     )
 
 
+def _finito(x: float) -> float | None:
+    return x if math.isfinite(x) else None
+
+
+def metriche_report(
+    *,
+    aoi_id: str,
+    start: datetime,
+    end: datetime,
+    runs: Sequence[FloodBacktestMetrics],
+    model_version: str,
+) -> dict[str, Any]:
+    """Pure: i numeri del report, per replica, senza ricalcolarne nessuno (#870).
+
+    Il laboratorio li legge accanto al report (``.metriche.json``), il planner
+    li riceve come prove. Una replica non misurabile ha i tassi a ``None``:
+    il dato assente non è un modello che non coglie niente.
+    """
+
+    def tasso(run: FloodBacktestMetrics, x: float) -> float | None:
+        return _finito(x) if run.measurable else None
+
+    per_modalita: dict[str, dict[str, Any]] = {}
+    for run in runs:
+        # Due repliche nella stessa modalità (una variante) non si sovrascrivono.
+        chiave, n = str(run.mode), 2
+        while chiave in per_modalita:
+            chiave, n = f"{run.mode}_{n}", n + 1
+        per_modalita[chiave] = {
+            "misurabile": run.measurable,
+            "giorni": run.days,
+            "celle": run.cells_scored,
+            "celle_vere": run.truth_cells,
+            "colti": run.hits,
+            "mancati": run.misses,
+            "episodi": run.alert_episodes,
+            "giorni_veri": run.true_days,
+            "giorni_falsi": run.false_days,
+            "giorni_non_verificabili": run.unverifiable_days,
+            "da_pioggia": run.pluvial_driven,
+            "da_portata": run.fluvial_driven,
+            "fermate_dal_cancello": run.gated,
+            # Senza celle allagate niente hit rate; senza giorni verificabili
+            # niente FAR: assenti, non «0 %», come nel report.
+            "hit_rate": tasso(run, run.hit_rate) if run.truth_cells else None,
+            "far": tasso(run, run.far) if run.true_days + run.false_days else None,
+            "base_rate": tasso(run, run.base_rate),
+            "anticipo_medio_ore": tasso(run, run.mean_lead_hours),
+        }
+    return {
+        "aoi": aoi_id,
+        "inizio": start.isoformat(),
+        "fine": end.isoformat(),
+        "soglie": model_version,
+        "per_modalita": per_modalita,
+    }
+
+
 def _write_report(
     *,
     aoi_id: str,
@@ -1444,6 +1505,22 @@ def _write_report(
                 f"su {run.true_days + run.false_days + run.unverifiable_days}."
             )
     provenienza.scrivi_report(out, "\n".join(lines))
+    gemello_metriche(out).write_text(
+        json.dumps(
+            metriche_report(
+                aoi_id=aoi_id,
+                start=start,
+                end=end,
+                runs=runs,
+                model_version=thresholds.model_version,
+            ),
+            ensure_ascii=False,
+            indent=2,
+            allow_nan=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     return out
 
 

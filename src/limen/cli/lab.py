@@ -112,8 +112,9 @@ def risultato(
 ) -> tuple[dict[str, Any] | None, str, dict[str, Any] | None]:
     """Metriche, report e provenienza della corsa, dalla sua cartella.
 
-    Il backtest delle frane scrive le metriche accanto al report; gli altri
-    comandi solo il report, e allora le metriche sono ``None``. Più report
+    I backtest di frane, alluvioni e incendi (e le ricerche) scrivono le
+    metriche accanto al report; gli altri comandi solo il report, e allora le
+    metriche sono ``None``. Più report
     (una misura per regione) diventano un testo solo. Solleva
     ``FileNotFoundError`` se il comando è uscito senza report: una corsa senza
     numeri non è finita.

@@ -155,7 +155,10 @@ async def test_la_spesa_va_su_chi_ha_risposto_davvero(registro: Registro, gatewa
         return_value=_risposta("anthropic/claude-haiku-5-5")
     )
     client = LlamaCppChatClient(base_url=_GATEWAY, model="fast-cloud", ruolo="RiskAnalyst")
+    assert client.effective_model is None
     await client.chat(_MSG)
+    # Il planner registra questo nella sessione, non «fast-cloud» (#870).
+    assert client.effective_model == "claude-haiku-5-5"
     riga = registro.righe[0]
     assert riga["origine"] == "RiskAnalyst" and riga["modello"] == "claude-haiku-5-5"
     # 1000 token a 0,10 $ e 200 a 0,50 $ per milione.

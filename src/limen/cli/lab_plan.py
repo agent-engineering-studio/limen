@@ -136,6 +136,10 @@ async def session(hazard: str, *, baseline: bool, now: datetime | None = None) -
             evidence=evidence,
             max_tokens=p.planner.max_tokens,
         )
+        # Il modello che ha risposto davvero: dietro un nome del gateway può
+        # esserci un fallback (#870). I client senza gateway rispondono con
+        # il modello chiesto.
+        model = str(getattr(client, "effective_model", None) or "") or model
     except Exception as exc:  # qualunque guasto del fornitore: fallback, mai un'eccezione
         log.warning(
             "lab.planner.call_error",

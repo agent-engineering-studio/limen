@@ -115,6 +115,10 @@ class LlamaCppChatClient(_lib.LlamaCppChatClient):
             post=self._posta,
         )
         self._solo_locale = llm.local_only
+        #: Il modello che ha risposto all'ultima chat di questo client, per chi
+        #: registra una sessione sequenziale (il planner, #870). Chi fa chat
+        #: concorrenti sullo stesso client legge la ContextVar, non questo.
+        self.effective_model: str | None = None
 
     @property
     def timeout_seconds(self) -> float:
@@ -155,6 +159,7 @@ class LlamaCppChatClient(_lib.LlamaCppChatClient):
             response_format=response_format,
         )
         effettivo = _effettivo.get()
+        self.effective_model = effettivo
         if self._solo_locale and a_pagamento(effettivo):
             # Il resolver ha già rifiutato i nomi a pagamento: qui arriva solo
             # un fallback del gateway verso il cloud. La spesa è registrata

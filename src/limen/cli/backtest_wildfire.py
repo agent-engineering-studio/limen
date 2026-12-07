@@ -70,17 +70,21 @@ regione con il totale pesato sulle celle bruciate.
 
 from __future__ import annotations
 
+import json
+import math
 import os
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from fwi_chain import FwiState, advance
 
 from limen.cli import provenienza
+from limen.cli.backtest import gemello_metriche
 from limen.cli.fwi_backfill import params_from
 from limen.config.settings import get_settings
 from limen.core.logging import get_logger
@@ -853,6 +857,45 @@ def _lift_spaziale(metrics: WildfireBacktestMetrics) -> float:
     return metrics.hit_rate / metrics.carico_celle if metrics.carico_celle > 0 else 0.0
 
 
+def metriche_report(
+    metrics: WildfireBacktestMetrics, *, start: date, end: date, alert_level: RiskLevel
+) -> dict[str, Any]:
+    """Pure: i numeri del report, senza ricalcolarne nessuno (#870).
+
+    Il laboratorio li legge accanto al report (``.metriche.json``), il planner
+    li riceve come prove. Senza incendi veri i tassi sono ``None``, non zero;
+    il FAR c'è solo quando viene dal carico per cella (#479).
+    """
+    misurato = metrics.truth_fires > 0
+
+    def tasso(x: float) -> float | None:
+        return x if misurato and math.isfinite(x) else None
+
+    return {
+        "aoi": metrics.aoi_id,
+        "inizio": start.isoformat(),
+        "fine": end.isoformat(),
+        "livello": alert_level.value,
+        "pioggia": metrics.pioggia,
+        "per_cella": {
+            "incendi": metrics.truth_fires,
+            "celle_allertate": metrics.cells_warned,
+            "colti": metrics.hits,
+            "falsi_allarmi": metrics.false_alarms,
+            "mancati": metrics.misses,
+            "hit_rate": tasso(metrics.hit_rate),
+            "far": tasso(metrics.far) if metrics.far_misurato else None,
+            "anticipo_medio_ore": tasso(metrics.mean_lead_hours),
+            "base_rate": tasso(metrics.base_rate),
+            "lift": tasso(_lift(metrics)) if metrics.base_rate > 0 else None,
+            "carico_meteo": metrics.carico_meteo,
+            "carico_celle": metrics.carico_celle,
+            "picco_celle": metrics.picco_celle,
+            "lift_spaziale": tasso(_lift_spaziale(metrics)) if metrics.carico_celle > 0 else None,
+        },
+    }
+
+
 def write_report(
     metrics: WildfireBacktestMetrics,
     *,
@@ -923,6 +966,16 @@ def write_report(
             "non zero.",
         )
     provenienza.scrivi_report(out, "\n".join(lines))
+    gemello_metriche(out).write_text(
+        json.dumps(
+            metriche_report(metrics, start=start, end=end, alert_level=alert_level),
+            ensure_ascii=False,
+            indent=2,
+            allow_nan=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     return out
 
 
