@@ -50,6 +50,8 @@ class Esperimento:
     battito_at: datetime | None = None
     #: I nomi delle corse che devono essere finite prima di questa (#876).
     dipende_da: tuple[str, ...] = ()
+    #: Da quando aspetta in coda; ``None`` = dalla creazione (#876).
+    in_coda_da: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,7 +77,7 @@ _COLONNE = """
     id, nome, descrizione, hazard_type::text AS hazard_type, comando, parametri,
     argomenti, issue, stato, priorita, creato_at, iniziato_at, finito_at, avanzamento, metriche,
     provenienza, errore, decisione, decisione_nota, decisione_at,
-    identita, tentativo, runner, battito_at, dipende_da
+    identita, tentativo, runner, battito_at, dipende_da, in_coda_da
 """
 
 
@@ -111,14 +113,15 @@ def _da_riga(r: Any, *, report: bool = False) -> Esperimento:
         runner=r["runner"],
         battito_at=r["battito_at"],
         dipende_da=tuple(r["dipende_da"] or ()),
+        in_coda_da=r["in_coda_da"],
     )
 
 
 _INSERISCI = """
     INSERT INTO esperimenti
         (nome, descrizione, hazard_type, comando, parametri, argomenti, issue, priorita,
-         identita, dipende_da)
-    VALUES ($1, $2, $3::hazard_type, $4, $5::jsonb, $6, $7, $8, $9, $10)
+         identita, dipende_da, in_coda_da)
+    VALUES ($1, $2, $3::hazard_type, $4, $5::jsonb, $6, $7, $8, $9, $10, now())
     RETURNING id
 """
 
@@ -262,19 +265,49 @@ async def durate_recenti(ore: float) -> dict[str | None, float]:
 
 
 async def picchi_gb(identita_corsa: str | None) -> list[float]:
-    """I picchi di memoria dei tentativi passati della stessa misura (#871)."""
+    """I picchi di memoria che contano per la prossima corsa della stessa misura (#876).
+
+    Quello dell'ultimo tentativo riuscito (il codice cambia: un picco vecchio
+    non dice niente del codice di oggi) e quelli dei tentativi persi dopo, che
+    il battito ha registrato mentre giravano: una corsa che ha fatto cadere la
+    VM non riparte col default.
+    """
     if identita_corsa is None:
         return []
     async with acquire() as conn:
         righe = await conn.fetch(
             """
-            SELECT (t.risorse->>'picco_gb')::float AS gb
-            FROM esperimenti_tentativi t JOIN esperimenti e ON e.id = t.esperimento_id
-            WHERE e.identita = $1 AND t.risorse ? 'picco_gb'
+            WITH t AS (
+                SELECT t.*, (t.risorse->>'picco_gb')::float AS gb
+                FROM esperimenti_tentativi t JOIN esperimenti e ON e.id = t.esperimento_id
+                WHERE e.identita = $1
+            ), ultimo_ok AS (
+                SELECT max(iniziato_at) AS da FROM t WHERE stato = 'finito'
+            )
+            SELECT gb FROM t, ultimo_ok
+            WHERE gb IS NOT NULL
+              AND (iniziato_at = ultimo_ok.da
+                   OR (errore = $2 AND (ultimo_ok.da IS NULL OR iniziato_at > ultimo_ok.da)))
             """,
             identita_corsa,
+            _INTERROTTO,
         )
-    return [float(r["gb"]) for r in righe if r["gb"] is not None]
+    return [float(r["gb"]) for r in righe]
+
+
+async def picco_in_corso(esperimento_id: int, numero: int, picco_gb: float) -> None:
+    """Il picco della corsa che gira, scritto dal battito: sopravvive a un crash."""
+    async with acquire() as conn:
+        await conn.execute(
+            """
+            UPDATE esperimenti_tentativi
+            SET risorse = jsonb_build_object('picco_gb', $3::float)
+            WHERE esperimento_id = $1 AND numero = $2 AND stato = 'in_corso'
+            """,
+            esperimento_id,
+            numero,
+            picco_gb,
+        )
 
 
 async def scegli(adesso: datetime | None = None) -> lab_scheduler.Choice:
@@ -290,7 +323,7 @@ async def scegli(adesso: datetime | None = None) -> lab_scheduler.Choice:
                 name=e.nome,
                 hazard=e.hazard_type,
                 priority=e.priorita,
-                queued_at=e.creato_at,
+                queued_at=e.in_coda_da or e.creato_at,
                 requires=e.dipende_da,
             )
             for e in in_coda
@@ -440,7 +473,7 @@ async def interrotti(
     async with acquire() as conn, conn.transaction():
         persi = await conn.fetch(
             """
-            SELECT id, tentativo FROM esperimenti
+            SELECT id, tentativo, ripresi_auto FROM esperimenti
             WHERE stato = 'in_corso'
               AND ((runner IS NULL OR runner = $1) AND $3
                    OR battito_at IS NULL OR battito_at < now() - make_interval(secs => $2))
@@ -462,16 +495,10 @@ async def interrotti(
                 r["tentativo"],
                 _INTERROTTO,
             )
-            gia_persi = await conn.fetchval(
-                "SELECT count(*) FROM esperimenti_tentativi"
-                " WHERE esperimento_id = $1 AND errore = $2 AND numero <> $3",
-                r["id"],
-                _INTERROTTO,
-                r["tentativo"],
-            )
-            if gia_persi < max_ripresi:
+            if r["ripresi_auto"] < max_ripresi:
                 await conn.execute(
                     "UPDATE esperimenti SET stato = 'in_coda', runner = NULL, avanzamento = NULL,"
+                    " iniziato_at = NULL, in_coda_da = now(), ripresi_auto = ripresi_auto + 1,"
                     " errore = $2 WHERE id = $1",
                     r["id"],
                     f"{_INTERROTTO}: di nuovo in coda",
@@ -558,7 +585,8 @@ async def riprova(esperimento_id: int) -> bool:
             """
             UPDATE esperimenti
             SET stato = 'in_coda', iniziato_at = NULL, finito_at = NULL,
-                avanzamento = NULL, errore = NULL, metriche = NULL, provenienza = NULL
+                avanzamento = NULL, errore = NULL, metriche = NULL, provenienza = NULL,
+                in_coda_da = now(), ripresi_auto = 0
             WHERE id = $1 AND stato IN ('fallito', 'annullato')
             """,
             esperimento_id,
@@ -602,6 +630,7 @@ __all__ = [
     "interrotti",
     "lista",
     "picchi_gb",
+    "picco_in_corso",
     "prendi",
     "prendi_prossimo",
     "riprova",

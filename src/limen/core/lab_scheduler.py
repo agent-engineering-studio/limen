@@ -52,9 +52,9 @@ class Candidate:
     requires: tuple[str, ...] = ()
 
 
-#: Lo stato di un nome della coda per i prerequisiti: ``finished`` se almeno
-#: una corsa con quel nome è finita, ``pending`` se ce n'è una in coda o in
-#: corso, ``dead`` se esistono solo corse fallite o annullate.
+#: Lo stato di un nome della coda per i prerequisiti: ``pending`` se una corsa
+#: con quel nome è in coda o in corso, se no ``finished`` se almeno una è
+#: finita, ``dead`` se esistono solo corse fallite o annullate.
 NameState = str
 
 
@@ -65,10 +65,12 @@ def name_states(rows: Iterable[tuple[str, str]]) -> dict[str, NameState]:
         seen.setdefault(name, set()).add(state)
     out: dict[str, NameState] = {}
     for name, states in seen.items():
-        if "finito" in states:
-            out[name] = "finished"
-        elif states & {"in_coda", "in_corso"}:
+        # Una corsa con quel nome che gira o aspetta vince su una finita: sta
+        # riscrivendo i suoi file, e chi dipende deve leggere quelli nuovi.
+        if states & {"in_coda", "in_corso"}:
             out[name] = "pending"
+        elif "finito" in states:
+            out[name] = "finished"
         else:
             out[name] = "dead"
     return out
@@ -106,6 +108,9 @@ def effective_priority(
 @dataclass(frozen=True, slots=True)
 class Choice:
     chosen: Candidate | None
+    #: Le corse pronte nell'ordine dello scheduler: con la backpressure il
+    #: runner prende la prima che ci sta, non aspetta sulla testa della coda.
+    ranked: tuple[Candidate, ...]
     #: id → priorità effettiva delle corse pronte, id → motivo delle bloccate.
     scores: Mapping[int, float]
     blocked: Mapping[int, str]
@@ -130,13 +135,24 @@ def choose(
             blocked[c.id] = reason
     ready = [c for c in candidates if c.id in scores]
     ready.sort(key=lambda c: (-scores[c.id], c.queued_at, c.id))
-    return Choice(ready[0] if ready else None, scores, blocked)
+    return Choice(ready[0] if ready else None, tuple(ready), scores, blocked)
 
 
-def memory_need_gb(previous_peaks_gb: Iterable[float | None], p: SchedulerPolicy) -> float:
-    """La memoria che la corsa chiede: il picco più alto già visto, o il default."""
+def memory_need_gb(
+    previous_peaks_gb: Iterable[float | None],
+    p: SchedulerPolicy,
+    container_limit_gb: float | None = None,
+) -> float:
+    """La memoria che la corsa chiede: il picco più alto fra quelli che contano, o il default.
+
+    Mai oltre il tetto del container meno il margine: sotto quel tetto la corsa
+    è già girata, o il kernel la ferma lui; chiedere di più la bloccherebbe per
+    sempre."""
     peaks = [x for x in previous_peaks_gb if x is not None and x > 0]
-    return max(peaks) if peaks else p.memory.default_need_gb
+    need = max(peaks) if peaks else p.memory.default_need_gb
+    if container_limit_gb is not None:
+        need = min(need, max(container_limit_gb - p.memory.margin_gb, 0.0))
+    return need
 
 
 def admit(
@@ -156,21 +172,42 @@ def admit(
 
 
 def vm_available_gb(meminfo: str) -> float | None:
-    """``MemAvailable`` da ``/proc/meminfo``, in GB."""
+    """``MemAvailable`` da ``/proc/meminfo``, in GB; ``None`` se non si legge."""
     for line in meminfo.splitlines():
         if line.startswith("MemAvailable:"):
-            return int(line.split()[1]) / 1024 / 1024
+            try:
+                return int(line.split()[1]) / 1024 / 1024
+            except (IndexError, ValueError):
+                return None
     return None
 
 
-def container_free_gb(memory_max: str, memory_current: str) -> float | None:
-    """Spazio sotto il tetto del cgroup v2; ``None`` senza tetto (``max``)."""
-    if memory_max.strip() == "max":
-        return None
+def container_limit_gb(memory_max: str) -> float | None:
+    """Il tetto del cgroup v2 in GB; ``None`` senza tetto (``max``) o illeggibile."""
     try:
-        return (int(memory_max) - int(memory_current)) / 1024**3
+        return None if memory_max.strip() == "max" else int(memory_max) / 1024**3
     except ValueError:
         return None
+
+
+def container_free_gb(memory_max: str, memory_current: str, memory_stat: str = "") -> float | None:
+    """Spazio sotto il tetto del cgroup v2, come lo conta ``docker stats``.
+
+    ``memory.current`` comprende la cache dei file, che il kernel libera da
+    solo sotto pressione: dopo un backtest che ha letto gigabyte di file un
+    container fermo sembrerebbe pieno. Si toglie ``inactive_file``."""
+    limit = container_limit_gb(memory_max)
+    if limit is None:
+        return None
+    try:
+        used = int(memory_current)
+    except ValueError:
+        return None
+    for line in memory_stat.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0] == "inactive_file" and parts[1].isdigit():
+            used -= int(parts[1])
+    return limit - max(used, 0) / 1024**3
 
 
 def retry_interrupted(previous_interruptions: int, p: SchedulerPolicy) -> bool:
@@ -186,6 +223,7 @@ __all__ = [
     "blocked_reason",
     "choose",
     "container_free_gb",
+    "container_limit_gb",
     "effective_priority",
     "hazard_shares",
     "memory_need_gb",

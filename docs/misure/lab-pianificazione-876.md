@@ -57,6 +57,33 @@ diventava `fallito`, e rimetterla in coda era un `lab riprova` a mano.
 - **Concorrenza.** Resta seriale: una corsa alla volta, niente esecuzione
   parallela automatica.
 
+## Correzioni dopo la revisione
+
+- **Programma e migrazioni.** Il programma va in coda solo dopo l'attesa
+  delle migrazioni. Prima, un laboratorio aggiornato dal `lab-updater` prima
+  che l'API applicasse la 112 andava in crash-loop sulla colonna mancante.
+- **Testa della coda.**
+  - Con la backpressure il runner prende la prima corsa pronta **che ci sta**,
+    nell'ordine dello scheduler: una corsa grande non ferma quelle piccole.
+  - La richiesta non supera mai il tetto del container meno il margine.
+  - Lo spazio libero nel container non conta la cache dei file
+    (`inactive_file` di `memory.stat`, come `docker stats`).
+- **Picchi che contano.** Contano il picco dell'ultimo tentativo riuscito e
+  quelli dei tentativi persi dopo. Il battito scrive il picco della corsa
+  mentre gira, così una corsa che ha fatto cadere la VM non riparte col
+  default.
+- **Attesa e riprese.**
+  - L'attesa conta da `in_coda_da`, impostato all'inserimento, alla ripresa
+    e da `riprova`, non dalla creazione.
+  - Il tetto delle riprese automatiche (`ripresi_auto`) riparte da zero con
+    `riprova`.
+- **Prerequisiti.**
+  - Una corsa con lo stesso nome che gira di nuovo vince su una finita: chi
+    dipende aspetta i file nuovi.
+  - `--dopo` rifiuta i nomi che non sono nel registro.
+- **Battito.** Un errore del database nel battito non fa più fallire una
+  misura di ore già fatta.
+
 ## Prove
 
 - `tests/unit/test_lab_scheduler.py`:

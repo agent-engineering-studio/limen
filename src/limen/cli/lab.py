@@ -258,13 +258,19 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings, *, runner:
         while True:
             await asyncio.sleep(cfg.avanzamento_secondi)
             misura()
-            await repo.battito(esperimento.id, runner)
-            # Una corsa di un runner morto (deploy, riavvio) si vede qui, non
-            # alla fine di questa: se no resta «in corso» per ore (#876).
+            # Un errore del database qui non deve far fallire una misura di
+            # ore già fatta: il battito riprova al giro dopo.
             try:
+                await repo.battito(esperimento.id, runner)
+                if "picco_gb" in risorse:
+                    await repo.picco_in_corso(
+                        esperimento.id, esperimento.tentativo, risorse["picco_gb"]
+                    )
+                # Una corsa di un runner morto (deploy, riavvio) si vede qui,
+                # non alla fine di questa: se no resta «in corso» per ore (#876).
                 await _controlla_interrotti(runner, cfg, includi_propri=False)
             except Exception:
-                log.exception("lab.interrotti.controllo_fallito")
+                log.exception("lab.battito.fallito", esperimento=esperimento.id)
 
     def chiusura() -> dict[str, Any]:
         return {
@@ -390,25 +396,31 @@ async def esegui(cfg: LabSettings) -> int:
 
 
 async def _ciclo(cfg: LabSettings, runner: str) -> int:
-    # Prima l'identità delle righe di prima della 108: senza, il programma non
-    # riconoscerebbe una misura già corsa sotto un altro nome.
-    senza = await repo.completa_identita()
-    if senza:
-        log.info("lab.identita.completate", esperimenti=senza)
-    nuove = await accoda_programma()
-    if nuove:
-        log.info("lab.programma.in_coda", corse=nuove)
     log.info("lab.avviato", cartella=str(cfg.cartella), runner=runner)
     from limen.data.db import acquire
     from limen.data.migrate import migrazioni_mancanti
 
+    programma_in_coda = False
     while True:
+        # Il laboratorio segue main da solo, l'API no: con una migrazione che
+        # l'API non ha ancora applicato non si tocca il registro, nemmeno per
+        # il programma (#876).
         async with acquire() as conn:
             mancanti = await migrazioni_mancanti(conn)
         if mancanti:
             log.warning("lab.attende_migrazioni", migrazioni=mancanti)
             await asyncio.sleep(cfg.intervallo_secondi)
             continue
+        if not programma_in_coda:
+            # Prima l'identità delle righe di prima della 108: senza, il
+            # programma non riconoscerebbe una misura già corsa sotto un altro nome.
+            senza = await repo.completa_identita()
+            if senza:
+                log.info("lab.identita.completate", esperimenti=senza)
+            nuove = await accoda_programma()
+            if nuove:
+                log.info("lab.programma.in_coda", corse=nuove)
+            programma_in_coda = True
         await _controlla_interrotti(runner, cfg, includi_propri=True)
         scelta = await repo.scegli()
         if scelta.chosen is None:
@@ -416,12 +428,19 @@ async def _ciclo(cfg: LabSettings, runner: str) -> int:
                 log.info("lab.coda.bloccata", bloccate=dict(scelta.blocked))
             await asyncio.sleep(cfg.intervallo_secondi)
             continue
-        attesa = await _memoria_insufficiente(scelta.chosen.id)
-        if attesa is not None:
-            log.warning("lab.backpressure", esperimento=scelta.chosen.id, motivo=attesa)
+        # La prima pronta che ci sta in memoria, nell'ordine dello scheduler:
+        # una corsa grande non ferma quelle piccole dietro di lei.
+        prossima = None
+        for candidata in scelta.ranked:
+            attesa = await _memoria_insufficiente(await repo.dettaglio(candidata.id))
+            if attesa is None:
+                prossima = candidata
+                break
+            log.warning("lab.backpressure", esperimento=candidata.id, motivo=attesa)
+        if prossima is None:
             await asyncio.sleep(lab_scheduler.policy().memory.wait_seconds)
             continue
-        esperimento = await repo.prendi(scelta.chosen.id, runner, str(cfg.cartella))
+        esperimento = await repo.prendi(prossima.id, runner, str(cfg.cartella))
         if esperimento is None:
             continue
         log.info(
@@ -464,25 +483,30 @@ def _leggi(percorso: str) -> str | None:
         return None
 
 
-def memoria_libera() -> tuple[float | None, float | None]:
-    """(GB disponibili nella VM, GB sotto il tetto del container); ``None`` dove non si legge."""
+def memoria_libera() -> tuple[float | None, float | None, float | None]:
+    """(GB disponibili nella VM, GB liberi sotto il tetto, tetto del container).
+
+    ``None`` dove non si legge: il controllo allora non blocca."""
     meminfo = _leggi("/proc/meminfo")
     tetto, usata = _leggi("/sys/fs/cgroup/memory.max"), _leggi("/sys/fs/cgroup/memory.current")
+    stat = _leggi("/sys/fs/cgroup/memory.stat") or ""
     return (
         None if meminfo is None else lab_scheduler.vm_available_gb(meminfo),
-        None if tetto is None or usata is None else lab_scheduler.container_free_gb(tetto, usata),
+        None
+        if tetto is None or usata is None
+        else lab_scheduler.container_free_gb(tetto, usata, stat),
+        None if tetto is None else lab_scheduler.container_limit_gb(tetto),
     )
 
 
-async def _memoria_insufficiente(esperimento_id: int) -> str | None:
+async def _memoria_insufficiente(e: repo.Esperimento | None) -> str | None:
     """Il motivo per aspettare, o ``None`` se la corsa può partire (backpressure, #876)."""
-    e = await repo.dettaglio(esperimento_id)
     if e is None:
         return None
     p = lab_scheduler.policy()
-    need = lab_scheduler.memory_need_gb(await repo.picchi_gb(e.identita), p)
-    vm, container = memoria_libera()
-    ok, motivo = lab_scheduler.admit(need, vm_available_gb=vm, container_free_gb=container, p=p)
+    vm, libera, tetto = memoria_libera()
+    need = lab_scheduler.memory_need_gb(await repo.picchi_gb(e.identita), p, tetto)
+    ok, motivo = lab_scheduler.admit(need, vm_available_gb=vm, container_free_gb=libera, p=p)
     return None if ok else motivo
 
 
@@ -533,6 +557,12 @@ async def run(args: Any) -> int:
         except ParametriNonValidiError as exc:
             sys.stderr.write(f"{exc}\n")
             return 2
+        if args.dopo:
+            noti = {n for n, _ in await _con_pool(repo.stati_dei_nomi(list(args.dopo)))}
+            ignoti = sorted(set(args.dopo) - noti)
+            if ignoti:
+                sys.stderr.write(f"--dopo: corse non nel registro: {', '.join(ignoti)}\n")
+                return 2
         nuovo = await _con_pool(
             repo.aggiungi(
                 repo.Nuova(

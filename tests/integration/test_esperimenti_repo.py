@@ -249,3 +249,47 @@ async def test_il_programma_aggiorna_i_prerequisiti_di_una_corsa_in_coda(
     assert await repo.accoda_se_nuove([con]) == 0
     [e] = await repo.lista()
     assert e.dipende_da == ("a",)
+
+
+async def test_riprova_azzera_le_riprese_e_l_attesa(reset_db: None, pg_pool: object) -> None:
+    eid = await _nuovo("persa e ripresa a mano")
+    for _ in range(3):
+        assert await repo.prendi_prossimo(_RUNNER, "/lab") is not None
+        await repo.interrotti(_RUNNER, 300, max_ripresi=2)
+    e = await repo.dettaglio(eid)
+    assert e is not None and e.stato == "fallito"
+    assert await repo.riprova(eid)
+    assert await repo.prendi_prossimo(_RUNNER, "/lab") is not None
+    assert await repo.interrotti(_RUNNER, 300, max_ripresi=2) == (1, 1)
+    e = await repo.dettaglio(eid)
+    assert e is not None and e.stato == "in_coda" and e.in_coda_da is not None
+    assert e.iniziato_at is None
+
+
+async def test_i_picchi_che_contano_sono_l_ultimo_riuscito_e_i_persi_dopo(
+    reset_db: None, pg_pool: object
+) -> None:
+    eid = await _nuovo("memoria")
+    e = await repo.prendi_prossimo(_RUNNER, "/lab")
+    assert e is not None
+    await repo.picco_in_corso(eid, e.tentativo, 2.9)
+    await repo.chiudi(
+        eid, stato="finito", metriche=None, report="# r", provenienza={}, risorse={"picco_gb": 2.9}
+    )
+    assert await repo.riprova(eid) is False
+    from limen.data.db import acquire
+
+    async with acquire() as conn:
+        await conn.execute("UPDATE esperimenti SET stato = 'in_coda' WHERE id = $1", eid)
+    e = await repo.prendi_prossimo(_RUNNER, "/lab")
+    assert e is not None
+    await repo.chiudi(
+        eid, stato="finito", metriche=None, report="# r", provenienza={}, risorse={"picco_gb": 1.1}
+    )
+    async with acquire() as conn:
+        await conn.execute("UPDATE esperimenti SET stato = 'in_coda' WHERE id = $1", eid)
+    e = await repo.prendi_prossimo(_RUNNER, "/lab")
+    assert e is not None
+    await repo.picco_in_corso(eid, e.tentativo, 1.8)
+    await repo.interrotti(_RUNNER, 300, max_ripresi=2)
+    assert sorted(await repo.picchi_gb(e.identita)) == [1.1, 1.8]

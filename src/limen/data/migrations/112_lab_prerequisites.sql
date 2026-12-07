@@ -12,3 +12,15 @@
 
 ALTER TABLE esperimenti
     ADD COLUMN IF NOT EXISTS dipende_da text[] NOT NULL DEFAULT '{}';
+
+-- Da quando la corsa aspetta: l'attesa dello scheduler conta da qui, non
+-- dalla creazione. Una corsa rimessa in coda (`riprova`, o ripresa dopo
+-- un'interruzione) riparte da zero.
+ALTER TABLE esperimenti
+    ADD COLUMN IF NOT EXISTS in_coda_da timestamptz;
+
+-- Le riprese automatiche dopo un'interruzione dall'ultima volta che un
+-- operatore l'ha rimessa in coda: il tetto `max_interrupted_retries` vale da
+-- lì, non su tutta la storia.
+ALTER TABLE esperimenti
+    ADD COLUMN IF NOT EXISTS ripresi_auto integer NOT NULL DEFAULT 0;

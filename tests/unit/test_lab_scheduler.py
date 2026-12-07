@@ -37,6 +37,7 @@ def test_priorita_poi_eta_poi_id_riproducibile() -> None:
     cands = [_c(3), _c(2, age_days=1), _c(1, prio=5), _c(4)]
     assert _choose(cands).chosen.id == 1  # type: ignore[union-attr]
     assert _choose(cands[::-1]).chosen.id == 1  # type: ignore[union-attr]
+    assert [c.id for c in _choose(cands).ranked] == [1, 2, 3, 4]
     assert _choose([_c(4), _c(3)]).chosen.id == 3  # type: ignore[union-attr]
 
 
@@ -73,11 +74,15 @@ def test_lo_stato_di_un_nome() -> None:
         [("a", "fallito"), ("a", "finito"), ("b", "fallito"), ("b", "in_coda"), ("c", "annullato")]
     )
     assert s == {"a": "finished", "b": "pending", "c": "dead"}
+    # Una corsa con lo stesso nome che sta girando di nuovo vince sulla finita.
+    assert ls.name_states([("a", "finito"), ("a", "in_coda")]) == {"a": "pending"}
 
 
 def test_memoria_dal_picco_piu_alto_o_dal_default() -> None:
     assert ls.memory_need_gb([0.8, None, 1.4], P) == 1.4
     assert ls.memory_need_gb([], P) == P.memory.default_need_gb
+    # Mai oltre il tetto meno il margine: se no non partirebbe mai.
+    assert ls.memory_need_gb([2.9], P, container_limit_gb=3.0) == 2.5
 
 
 def test_backpressure_e_fallback() -> None:
@@ -95,6 +100,10 @@ def test_letture_della_memoria() -> None:
     assert ls.container_free_gb("max\n", "1") is None
     assert ls.container_free_gb(str(3 * 1024**3), str(1024**3)) == 2.0
     assert ls.container_free_gb("x", "1") is None
+    stat = f"anon 1\ninactive_file {1024**3}\n"
+    assert ls.container_free_gb(str(3 * 1024**3), str(3 * 1024**3), stat) == 1.0
+    assert ls.vm_available_gb("MemAvailable: x kB\n") is None
+    assert ls.container_limit_gb("max") is None
 
 
 def test_riprova_limitata_delle_interrotte() -> None:
