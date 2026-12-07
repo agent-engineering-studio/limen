@@ -14,7 +14,7 @@ fermo deve dire «fermo dal …», non sparire né risultare in regola.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 from urllib.parse import urlsplit
@@ -109,6 +109,11 @@ class WeatherReport:
     models: list[ModelReport]
     endpoints: list[EndpointReport]
     consumers: list[ConsumerReport]
+    #: ``OPENMETEO__PROFILE`` effettivo (#862): ``mixed`` vuol dire URL
+    #: singoli che puntano in parte all'istanza e in parte all'API pubblica.
+    profile: Literal["public", "autonomous", "mixed"] = "public"
+    #: Gli endpoint che restano pubblici con qualunque profilo.
+    public_only: list[str] = field(default_factory=list)
 
 
 def host_kind(configured_url: str | None) -> HostKind:

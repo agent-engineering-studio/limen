@@ -30,7 +30,9 @@ from limen.integrations.openmeteo.previous_runs import SPREAD_MODELS
 
 
 @pytest.fixture(autouse=True)
-def _settings_pulite() -> Iterator[None]:
+def _settings_pulite(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    # Il profilo (#862) vince sugli URL singoli che questi test impostano.
+    monkeypatch.setenv("OPENMETEO__PROFILE", "")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
