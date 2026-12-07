@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import time
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import httpx
 from tenacity import RetryError
@@ -23,7 +23,7 @@ from tenacity import RetryError
 from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 from limen.integrations._http import SharedHttpClient, fetch_with_retry
-from limen.integrations.openmeteo.dtos import MeteoSnapshot, WeatherSample
+from limen.integrations.openmeteo.dtos import MeteoSnapshot, ModelRain, WeatherSample
 from limen.observability.metrics import get_metrics
 
 if TYPE_CHECKING:
@@ -364,15 +364,17 @@ class OpenMeteoHttpClient:
 
     async def get_rain_by_model(
         self, *, lon: float, lat: float, models: tuple[str, ...], hours: int = 72
-    ) -> dict[str, float] | None:
+    ) -> list[ModelRain] | None:
         """La pioggia delle prossime ``hours`` ore su un punto, modello per modello.
 
         La previsione del punteggio legge un modello solo, e la forbice fra i
         modelli non si vede: su Trieste, il 6 ottobre 2026, da 29 mm (GFS) a
         93 mm (ECMWF IFS) nelle stesse 72 ore. Una sola richiesta per tutti i
-        modelli, alla previsione configurata. Un modello che non copre il
-        punto o l'orizzonte manca dal risultato invece di valere zero; ``None``
-        quando la fonte non risponde.
+        modelli, alla previsione configurata. Un modello per voce richiesta,
+        nello stesso ordine: uno che non copre il punto o l'orizzonte ha
+        ``mm=None`` e il motivo, mai zero (#859: sull'istanza propria ICON
+        spariva senza che nessuno lo sapesse). ``None`` quando la fonte non
+        risponde.
         """
         params: dict[str, Any] = {
             "latitude": f"{lat:.4f}",
@@ -392,14 +394,27 @@ class OpenMeteoHttpClient:
         except _DEGRADATION_EXC as exc:
             log.warning("integration.degraded", label="openmeteo.rain_by_model", error=str(exc))
             return None
+        if resp.is_error:
+            # Un 400 («modello sconosciuto») non è una serie vuota: è la fonte che rifiuta.
+            log.warning(
+                "integration.degraded",
+                label="openmeteo.rain_by_model",
+                error=f"HTTP {resp.status_code}",
+            )
+            return None
         hourly = resp.json().get("hourly") or {}
-        out: dict[str, float] = {}
+        out: list[ModelRain] = []
         for model in models:
-            serie = hourly.get(f"precipitation_{model}") or []
-            if len(serie) < hours or any(v is None for v in serie[:hours]):
-                continue
-            out[model] = float(sum(serie[:hours]))
-        return out or None
+            valori = (hourly.get(f"precipitation_{model}") or [])[:hours]
+            valide = sum(v is not None for v in valori)
+            if valide == hours:
+                out.append(ModelRain(model=model, mm=float(sum(valori)), valid_hours=valide))
+            else:
+                reason: Literal["empty", "gappy"] = "empty" if valide == 0 else "gappy"
+                out.append(ModelRain(model=model, mm=None, valid_hours=valide, reason=reason))
+        if all(m.mm is None for m in out):
+            log.warning("integration.degraded", label="openmeteo.rain_by_model", error="no model")
+        return out
 
     async def get_daily_rain_grid(
         self,

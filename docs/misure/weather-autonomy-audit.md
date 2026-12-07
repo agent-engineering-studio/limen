@@ -152,11 +152,11 @@ Due licenze da non confondere: quella **del software** (il server Open-Meteo) e 
 | 3 | Archivio non sincronizzato; lo script `--archive` sincronizza le variabili sbagliate | backtest, climatologie e API_30 dipendono dal bucket | #855 / #856 |
 | 4 | `cerra` vuoto sull'istanza propria | feature di pioggia del ML vuote | #856 (CERRA dal CDS) e, subito, un controllo «non nullo» in `limen train` |
 | 5 | `previous-runs-api` e `historical-forecast-api` scritti nel codice | ensemble e previsioni emesse solo dall'API pubblica | #855 (archivio delle corse) |
-| 6 | `rain-models` chiede 5 modelli, l'istanza ne ha 2 | tre modelli spariscono dalla UI senza avviso | #859 / #861 |
+| 6 | `rain-models` chiede 5 modelli, l'istanza ne ha 2 | tre modelli spariscono dalla UI senza avviso | #859: la risposta dice ogni modello mancante e perché, la UI scrive «modello non disponibile» (vedi sotto) |
 | 7 | `meteo-check` prova solo `/v1/forecast` senza `models` | un archivio, GloFAS o un modello vuoti passano il controllo | #862 (canary) |
 | 8 | `openmeteo.api.duration` mai registrata | nessuna latenza in Grafana | #855 |
 | 9 | Immagine bloccata alla 1.6.0 (ultima 1.8.0); lo script di sync usa `:latest` | due versioni diverse fra server e sincronizzatori | #862 |
-| 10 | Attribuzione DWD mancante | licenza CC BY | #861 |
+| 10 | Attribuzione DWD mancante | licenza CC BY | #859: aggiunta (`meteoDwd` in `lib/attribuzioni.ts`, forbice e pagina Fonti, README) |
 
 ## GO / NO-GO
 
@@ -175,3 +175,73 @@ Due licenze da non confondere: quella **del software** (il server Open-Meteo) e 
 ## Rollback
 
 Solo documentazione: nessun codice, nessuna configurazione e nessun dato cambiato.
+
+## Aggiornamento del 7/12 sera: ICON sull'istanza propria (#859)
+
+Prove in sola lettura dalle 20:55 UTC, punto Potenza (40,64 N, 15,80 E) e poi
+Trieste e Bari, `hourly=precipitation&forecast_hours=72`, contando i valori non
+nulli.
+
+| Modello, istanza propria | Ore non nulle su 72 |
+|---|---|
+| `icon_seamless` | 5 (fino al 8/12 00:00) |
+| `dwd_icon_eu` (sincronizzato) | **0** |
+| `meteofrance_seamless`, `ecmwf_ifs025`, `gfs_seamless`, `ecmwf_aifs025_single` | 72 |
+
+Sull'API pubblica `dwd_icon_eu` e `icon_seamless` danno 72/72 sugli stessi punti.
+
+**Perché.** Non è il sincronizzatore: `limen-openmeteo-sync-icon` gira e ricontrolla
+ogni ora. È il bucket. Il `static/meta.json` di
+`openmeteo.s3.amazonaws.com/data/<dominio>/` dice l'ultima corsa pubblicata:
+
+| Dominio nel bucket | Ultima corsa | Dati fino a |
+|---|---|---|
+| `dwd_icon_eu` | 30/11 12 UTC | 5/12 13 UTC |
+| `dwd_icon` | 30/11 12 UTC | 8/12 01 UTC |
+| `dwd_icon_d2` | 30/11 15 UTC | 2/12 16 UTC |
+| `ecmwf_ifs025`, `ecmwf_aifs025_single`, `ncep_gfs025`, `meteofrance_arpege_europe`, `italia_meteo_arpae_icon_2i` | 7/12 12 UTC | — |
+
+**Open-Meteo non pubblica più i domini DWD sul bucket dal 30/11/2026**, mentre li
+serve ancora dalla sua API. Le 5 ore di `icon_seamless` sono la coda di `dwd_icon`
+globale; il volume locale ha `dwd_icon_eu` fermo al 30/11 (`meta.json` del 1/12).
+La misura delle 0,49 s «completa» della tabella sopra precede la fine dei dati.
+
+**Che cosa cambia nel codice (#859).**
+- La forbice chiede `dwd_icon_eu` invece di `icon_seamless` (`SPREAD_MODELS` in
+  `previous_runs.py`): è il modello che l'istanza sincronizza, e l'API pubblica lo
+  serve con lo stesso nome (72/72). Il correttore resta su `MODELLI`, con cui è
+  addestrato.
+- `/api/cell/{id}/rain-models` aggiunge `requested`: per ogni modello chiesto
+  `available`, `reason` (`empty`, `gappy`, `no_response`) e `valid_hours`.
+  `modelli` resta com'era. La SPA scrive «modello non disponibile» con il motivo.
+- Oggi sull'istanza propria ICON-EU risulta quindi «non disponibile, nessun dato»:
+  è vero, ed è meglio di un modello che sparisce.
+
+**Lo sweep non è toccato.** In produzione `OPENMETEO__MODELS=ecmwf_ifs025`, corrente
+(corsa del 7/12 12 UTC).
+
+### Ridondanza per lo sweep: proposta misurata, non implementata
+
+Domanda: se la serie di `OPENMETEO__MODELS` è vuota per un nodo, il client può
+ripiegare su un secondo modello sincronizzato?
+
+- **Oggi non c'è un secondo modello da usare.** L'unico altro sincronizzato è
+  `dwd_icon_eu`, e il bucket non lo aggiorna dal 30/11: il ripiego leggerebbe zero
+  ore (o, peggio, una corsa vecchia di giorni se un giorno tornasse a metà).
+- **ICON-EU non porta le variabili del punteggio frane.** `.env.example` lo dice già:
+  solo `ecmwf_ifs025` ha le due bande di umidità del suolo che il componente M legge.
+  Un ripiego per variabile cambierebbe la formula a metà sweep.
+- **Candidati veri, dal bucket e correnti il 7/12:** `ncep_gfs025` (globale, 0,25°) e
+  `italia_meteo_arpae_icon_2i` (ItaliaMeteo ICON-2I, 2,2 km sull'Italia, 65/72 ore
+  sulla pubblica: orizzonte corto). Entrambi da sincronizzare e da misurare.
+
+Prossimo passo, se lo si vuole: un sidecar di sync per `ncep_gfs025` (solo
+`precipitation`), un ripiego **per nodo e solo per la pioggia** nel client quando la
+serie primaria è vuota, il modello effettivo scritto in `MeteoSnapshot.source` e
+riportato da `/api/provenienza` (oggi dice solo `OPENMETEO__MODELS`), mai verso
+l'API pubblica. Prima di accenderlo, un backtest: GFS e IFS divergono (Trieste, 6/10:
+29 contro 93 mm in 72 h), e un ripiego silenzioso sposterebbe il campione V1.
+
+**Da fare sul server (non in questa PR):** fermare `openmeteo-sync-icon` o puntarlo
+(`OPENMETEO_ICON_MODEL`) su un dominio che il bucket aggiorna; finché resta così
+sincronizza un dato fermo.

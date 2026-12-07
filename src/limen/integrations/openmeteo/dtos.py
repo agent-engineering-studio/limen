@@ -8,6 +8,7 @@ its own aggregation.
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -122,3 +123,20 @@ class MeteoSnapshot(BaseModel):
             wind_speed_kmh=max(noon.wind_speed_kmh, 0.0),
             rain_24h_mm=float(rain),
         )
+
+
+class ModelRain(BaseModel):
+    """La pioggia di un modello su un punto, o perché manca (#859).
+
+    ``mm`` è ``None`` quando il modello manca: ``reason`` dice se la serie
+    era tutta vuota (``empty``: il modello non copre il punto, o l'istanza
+    non ha corse recenti) o bucata (``gappy``: una somma con ore mancanti
+    sembrerebbe meno pioggia). ``valid_hours`` conta le ore con un valore.
+    """
+
+    model_config = {"frozen": True}
+
+    model: str
+    mm: float | None
+    valid_hours: int
+    reason: Literal["empty", "gappy"] | None = None

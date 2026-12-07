@@ -686,12 +686,24 @@ export interface AllertaUfficiale {
   domani: AllertaGiorno | null;
 }
 
+/** Un modello chiesto per la forbice: c'era o no, e perché no (#859).
+ *  `empty` nessun valore, `gappy` ore mancanti, `no_response` la fonte tace. */
+export interface RainModelRequested {
+  id: string;
+  nome: string;
+  available: boolean;
+  reason: "empty" | "gappy" | "no_response" | null;
+  valid_hours: number;
+}
+
 /** `GET /api/cell/{id}/rain-models`: la pioggia a 72 ore secondo cinque
- *  modelli meteo, dal più asciutto al più piovoso. Vuoto se la fonte tace. */
+ *  modelli meteo, dal più asciutto al più piovoso. Vuoto se la fonte tace.
+ *  `requested` manca nelle risposte di un'API precedente alla #859. */
 export interface RainModelsResponse {
   cell_id: string;
   hours: number;
   modelli: { id: string; nome: string; mm: number }[];
+  requested?: RainModelRequested[];
 }
 
 /** `GET /api/aoi/{id}/spiegazione`: il testo che l'AI ha scritto per la

@@ -41,3 +41,20 @@ export function meteoEcmwf(
     ? `Meteo: Open-Meteo.com, dati © ${anno} ECMWF (CC BY 4.0). ECMWF non risponde di errori od omissioni nei dati: «${ECMWF_NON_RESPONSABILITA}».`
     : `Weather data by Open-Meteo.com, © ${anno} ECMWF (CC BY 4.0). ${ECMWF_NON_RESPONSABILITA}.`;
 }
+
+// I modelli ICON del Deutscher Wetterdienst (ICON-EU, dall'istanza Open-Meteo
+// propria o dall'API pubblica) sono CC BY 4.0 a condizione di citare la
+// fonte. Per dati elaborati il DWD chiede «Based on data from Deutscher
+// Wetterdienst» seguito da cosa è stato cambiato
+// (dwd.de/EN/service/legal_notice/templates_dwd_as_source.html, letto il
+// 7/12/2026): qui la pioggia oraria è sommata sulle 72 ore. In inglese anche
+// nella pagina italiana, come la frase ECMWF: è la formula del titolare.
+export const DWD_FONTE =
+  "Based on data from Deutscher Wetterdienst, summed over individual values";
+
+/** Dove la pagina mostra un dato di un modello DWD (la forbice dei modelli). */
+export function meteoDwd(lingua: Lingua = "it"): string {
+  return lingua === "it"
+    ? `Modelli ICON: dati del Deutscher Wetterdienst (DWD), CC BY 4.0, sommati sulle 72 ore — «${DWD_FONTE}».`
+    : `ICON models: ${DWD_FONTE} (DWD, CC BY 4.0).`;
+}

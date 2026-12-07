@@ -10,15 +10,23 @@ serve dal bucket ma è un'altra rotta.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from fastapi import Response
 
+from limen.api.endpoints import risk as risk_endpoints
 from limen.config.settings import get_settings
 from limen.integrations.openmeteo import client as meteo_client
 from limen.integrations.openmeteo import flood as meteo_flood
+from limen.integrations.openmeteo.dtos import ModelRain
+from limen.integrations.openmeteo.previous_runs import SPREAD_MODELS
 
 
 @pytest.fixture(autouse=True)
@@ -218,7 +226,7 @@ async def test_senza_dati_il_riquadro_dice_non_lo_so(monkeypatch: pytest.MonkeyP
 async def test_la_forbice_dei_modelli_chiede_tutti_i_modelli_in_una_volta(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Un modello senza dati sul punto manca dal risultato: non vale zero."""
+    """Un modello senza dati sul punto non vale zero: dice perché manca (#859)."""
     monkeypatch.setenv("OPENMETEO__FORECAST_URL", "http://openmeteo:8080/v1/forecast")
     get_settings.cache_clear()
     chieste: list[httpx.URL] = []
@@ -232,21 +240,29 @@ async def test_la_forbice_dei_modelli_chiede_tutti_i_modelli_in_una_volta(
                     "precipitation_a": [1.0] * 72,
                     "precipitation_b": [0.5] * 72,
                     "precipitation_c": [None] * 72,
+                    "precipitation_d": [0.0] * 5 + [None] * 67,
                 }
             },
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(risponde)) as http:
         esito = await meteo_client.OpenMeteoHttpClient(http_client=http).get_rain_by_model(
-            lon=13.78, lat=45.65, models=("a", "b", "c")
+            lon=13.78, lat=45.65, models=("a", "b", "c", "d", "e")
         )
 
     assert len(chieste) == 1
-    assert chieste[0].params["models"] == "a,b,c"
-    assert esito == {"a": 72.0, "b": 36.0}
+    assert chieste[0].params["models"] == "a,b,c,d,e"
+    assert esito is not None
+    assert [(m.model, m.mm, m.reason, m.valid_hours) for m in esito] == [
+        ("a", 72.0, None, 72),
+        ("b", 36.0, None, 72),
+        ("c", None, "empty", 0),
+        ("d", None, "gappy", 5),
+        ("e", None, "empty", 0),
+    ]
 
 
-async def test_la_forbice_senza_risposta_e_none(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_la_forbice_con_la_serie_vuota_dice_vuoto(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENMETEO__FORECAST_URL", "http://openmeteo:8080/v1/forecast")
     get_settings.cache_clear()
 
@@ -257,4 +273,72 @@ async def test_la_forbice_senza_risposta_e_none(monkeypatch: pytest.MonkeyPatch)
         esito = await meteo_client.OpenMeteoHttpClient(http_client=http).get_rain_by_model(
             lon=13.78, lat=45.65, models=("a",)
         )
+    assert esito is not None
+    assert [(m.mm, m.reason) for m in esito] == [(None, "empty")]
+
+
+async def test_la_forbice_senza_risposta_e_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENMETEO__FORECAST_URL", "http://openmeteo:8080/v1/forecast")
+    get_settings.cache_clear()
+
+    def giu(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"reason": "not found"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(giu)) as http:
+        esito = await meteo_client.OpenMeteoHttpClient(http_client=http).get_rain_by_model(
+            lon=13.78, lat=45.65, models=("a",)
+        )
     assert esito is None
+
+
+class _Conn:
+    async def fetchrow(self, *_: object) -> dict[str, float]:
+        return {"lon": 15.8, "lat": 40.64}
+
+
+@asynccontextmanager
+async def _acquire() -> AsyncIterator[_Conn]:
+    yield _Conn()
+
+
+_TRE = [
+    ModelRain(model="ecmwf_ifs025", mm=12.34, valid_hours=72),
+    ModelRain(model="dwd_icon_eu", mm=None, valid_hours=0, reason="empty"),
+    ModelRain(model="gfs_seamless", mm=3.0, valid_hours=72),
+]
+
+
+@pytest.mark.parametrize(
+    ("risposta", "attese"),
+    [
+        (
+            _TRE,
+            [
+                ("ecmwf_ifs025", True, None),
+                ("dwd_icon_eu", False, "empty"),
+                ("gfs_seamless", True, None),
+            ],
+        ),
+        (None, [(m, False, "no_response") for m in SPREAD_MODELS]),
+    ],
+)
+async def test_rain_models_dice_quale_modello_manca_e_perche(
+    monkeypatch: pytest.MonkeyPatch,
+    risposta: list[ModelRain] | None,
+    attese: list[tuple[str, bool, str | None]],
+) -> None:
+    """Il modello che manca resta nella risposta, col motivo (#859)."""
+    monkeypatch.setattr(risk_endpoints, "acquire", _acquire)
+    meteo = SimpleNamespace(get_rain_by_model=AsyncMock(return_value=risposta))
+    response = Response()
+    deps: Any = SimpleNamespace(openmeteo=meteo)
+
+    corpo = await risk_endpoints.cell_rain_models("it-basilicata|1|1", response, deps)
+
+    assert meteo.get_rain_by_model.call_args.kwargs["models"] == SPREAD_MODELS
+    assert [(r["id"], r["available"], r["reason"]) for r in corpo["requested"]] == attese
+    presenti = risposta is not None
+    assert [m["id"] for m in corpo["modelli"]] == (
+        ["gfs_seamless", "ecmwf_ifs025"] if presenti else []
+    )
+    assert response.headers["Cache-Control"] == ("public, max-age=1800" if presenti else "no-store")

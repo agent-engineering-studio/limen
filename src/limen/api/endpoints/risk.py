@@ -41,8 +41,7 @@ from limen.data.repos import (
 )
 from limen.data.repos.assessment_repo import record_from_row
 from limen.integrations.dpc.cella import radar_per_cella
-from limen.integrations.openmeteo.previous_runs import MODELLI as MODELLI_PIOGGIA
-from limen.integrations.openmeteo.previous_runs import NODI_CORRETTORE
+from limen.integrations.openmeteo.previous_runs import NODI_CORRETTORE, SPREAD_MODELS
 from limen.integrations.openmeteo.previous_runs import NOMI as NOMI_MODELLI
 
 router = APIRouter(tags=["risk"])
@@ -471,21 +470,50 @@ async def cell_rain_models(cell_id: str, response: Response, deps: DepsDep) -> d
     """La pioggia delle prossime 72 ore sulla cella secondo cinque modelli meteo.
 
     Il punteggio legge un modello solo; questa è la forbice che quel numero
-    nasconde. ``modelli`` è vuoto quando la fonte non risponde.
+    nasconde. ``modelli`` tiene solo i modelli con la serie completa, dal più
+    asciutto al più piovoso, ed è vuoto quando la fonte non risponde.
+    ``requested`` (#859) dice di ogni modello chiesto se c'era e, se no,
+    perché: ``empty`` (nessun valore), ``gappy`` (ore mancanti) o
+    ``no_response`` (la fonte non ha risposto). Un modello che manca si dice,
+    non si nasconde.
     """
     async with acquire() as conn:
         row = await conn.fetchrow(_CELL_CENTROID_SQL, cell_id)
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"cella sconosciuta: {cell_id}")
     per_modello = await deps.openmeteo.get_rain_by_model(
-        lon=row["lon"], lat=row["lat"], models=MODELLI_PIOGGIA
+        lon=row["lon"], lat=row["lat"], models=SPREAD_MODELS
     )
-    response.headers["Cache-Control"] = "public, max-age=1800" if per_modello else "no-store"
+    presenti = [m for m in per_modello or [] if m.mm is not None]
+    response.headers["Cache-Control"] = "public, max-age=1800" if presenti else "no-store"
     modelli = [
-        {"id": m, "nome": NOMI_MODELLI[m], "mm": round(mm, 1)}
-        for m, mm in sorted((per_modello or {}).items(), key=lambda kv: kv[1])
+        {"id": m.model, "nome": NOMI_MODELLI[m.model], "mm": round(m.mm, 1)}
+        for m in sorted(presenti, key=lambda m: m.mm or 0.0)
+        if m.mm is not None
     ]
-    return {"cell_id": cell_id, "hours": 72, "modelli": modelli}
+    if per_modello is None:
+        requested: list[dict[str, Any]] = [
+            {
+                "id": m,
+                "nome": NOMI_MODELLI[m],
+                "available": False,
+                "reason": "no_response",
+                "valid_hours": 0,
+            }
+            for m in SPREAD_MODELS
+        ]
+    else:
+        requested = [
+            {
+                "id": m.model,
+                "nome": NOMI_MODELLI[m.model],
+                "available": m.mm is not None,
+                "reason": m.reason,
+                "valid_hours": m.valid_hours,
+            }
+            for m in per_modello
+        ]
+    return {"cell_id": cell_id, "hours": 72, "modelli": modelli, "requested": requested}
 
 
 @router.get("/api/aoi/{aoi_id}/spiegazione")

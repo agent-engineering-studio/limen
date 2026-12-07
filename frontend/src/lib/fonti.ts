@@ -15,7 +15,7 @@
 // gli altri, il nome.
 
 import type { HazardType } from "../types";
-import { meteoEcmwf } from "./attribuzioni";
+import { meteoDwd, meteoEcmwf } from "./attribuzioni";
 import type { Lingua } from "./i18n";
 
 export type RuoloFonte =
@@ -154,7 +154,10 @@ export const FONTI: readonly Fonte[] = [
       "Landslide, weather component M = 0.45 rain above the Caine threshold (curves for North, Centre, South) + 0.30 rain of the last 30 days + 0.25 soil moisture, plus rain on snow (up to +0.15). Flood: 72-hour rain per node, from 40 mm (onset) to 120 mm (full), damped when the soil is dry. Wildfire: the inputs of the Canadian FWI chain (Van Wagner 1987).",
     ),
     licenza: "CC BY 4.0",
-    attribuzione: t(meteoEcmwf(undefined, "it"), meteoEcmwf(undefined, "en")),
+    attribuzione: t(
+      `${meteoEcmwf(undefined, "it")} ${meteoDwd("it")}`,
+      `${meteoEcmwf(undefined, "en")} ${meteoDwd("en")}`,
+    ),
     url: "https://open-meteo.com",
   },
   {

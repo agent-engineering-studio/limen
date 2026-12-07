@@ -1136,6 +1136,13 @@ anything derived from them:
   footer, the cell forecast and the Sources page
   (`frontend/src/lib/attribuzioni.ts`).
   <https://www.ecmwf.int/en/forecasts/datasets/open-data>
+* **Deutscher Wetterdienst (DWD)** (ICON-EU, in the cell inspector's model
+  spread) — CC BY 4.0, provided the source is acknowledged; for processed data
+  DWD's template is «Based on data from Deutscher Wetterdienst» plus what was
+  changed. Limen writes «Based on data from Deutscher Wetterdienst, summed over
+  individual values» next to the spread whenever an ICON model is shown, and on
+  the Sources page (`frontend/src/lib/attribuzioni.ts`).
+  <https://www.dwd.de/EN/service/legal_notice/templates_dwd_as_source.html>
 * **Copernicus EMS — GloFAS** — CEMS-Floods licence: publishers of derived
   data must state **«Contains modified Copernicus Emergency Management
   Service information [year]»** and must not present it as a flood warning.
