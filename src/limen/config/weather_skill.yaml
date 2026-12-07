@@ -1,0 +1,104 @@
+# La skill meteorologica della pioggia (#827, parte di #345): quanto bene
+# ogni modello prevede la pioggia di 24 ore a +24/+48/+72 h, contro le
+# cumulate DPC «Merging» (radar + pluviometri) e, dove mancano, contro ERA5,
+# dichiarata come tale. `limen weather-skill` misura soltanto: non tocca
+# punteggi, soglie dei pericoli né allerte.
+#
+# Le soglie e il protocollo si fissano prima di guardare un risultato:
+# cambiarli dopo è selezione opportunistica.
+version: "weather-skill-v1"
+
+# Gli anticipi misurati: la finestra di 24 ore che finisce L ore dopo la
+# corsa. Solo 24, 48 e 72: sono gli anticipi che l'API delle corse passate
+# porta (`precipitation`, `_previous_day1`, `_previous_day2`, come in
+# `pioggia_emessa`).
+leads_hours: [24, 48, 72]
+
+# L'ora UTC in cui finiscono le finestre verificate. Multiplo di 6: è l'ora di
+# una corsa (00/06/12/18) e la fine di un blocco CUM3 del «Merging». Una sola
+# ora al giorno tiene le finestre disgiunte.
+valid_hours_utc: [0]
+
+# I modelli: quelli della forbice dell'ispettore (`SPREAD_MODELS`).
+models:
+  - dwd_icon_eu
+  - meteofrance_seamless
+  - ecmwf_ifs025
+  - gfs_seamless
+  - ecmwf_aifs025_single
+
+# Il modello contro cui ogni altro si confronta, appaiato (stessi nodi, stesse
+# finestre, stessa verità): quello dell'istanza propria.
+baseline_model: ecmwf_ifs025
+
+# Meno coppie di così e una cella del report si stampa ma non si legge.
+min_pairs: 30
+
+# Le soglie categoriche sulla pioggia di 24 ore (mm, «evento» = valore ≥ soglia).
+#  - wet: il giorno piovoso;
+#  - moderate, heavy: le piogge che preparano le frane (antecedenti);
+#  - flood_pluvial: il `threshold_mm` del ramo pluviale di flood.yaml (là su
+#    72 ore: qui caduto in un giorno, è un caso più severo);
+#  - very_heavy: il nubifragio che innesca frane e allagamenti da solo.
+thresholds_mm:
+  wet: 1.0
+  moderate: 10.0
+  heavy: 20.0
+  flood_pluvial: 40.0
+  very_heavy: 80.0
+
+# Fractions Skill Score sul reticolo a 0,25°: finestre di n x n nodi. Solo le
+# coppie dall'archivio delle corse, che copre tutto il reticolo; il campione
+# dell'API è troppo rado per un vicinato.
+fss:
+  enabled: true
+  thresholds: [heavy, flood_pluvial]
+  windows_nodes: [1, 3, 5]
+
+# La verità.
+reference:
+  # Dove il «Merging» manca, ERA5 (dall'archivio Open-Meteo configurato),
+  # sempre etichettata `era5` e mai mescolata alle metriche `merging`.
+  era5_fallback: true
+  # Il salto massimo fra due blocchi CUM3 consecutivi oltre il quale
+  # `RainGrid.check` giudica il fotogramma (lo stesso 150 di flood.yaml
+  # `observed.max_step_mm`). Un blocco rifiutato è un buco, non lo zero e
+  # nemmeno il blocco prima. Poi i valori oltre il record italiano delle 3 ore
+  # (`record_ceiling`) diventano «non misurato».
+  max_step_mm: 150.0
+  # La verità di un nodo è la media dei pixel nel suo riquadro 0,25°, non un
+  # pixel: la previsione è quella di una cella da 25 km.
+  box_half_deg: 0.125
+  # Meno di questa quota di pixel validi nel riquadro e il blocco del nodo
+  # non è misurato.
+  min_valid_share: 0.5
+
+# Spread-skill: lo scarto fra i modelli contro l'errore della loro media.
+spread:
+  min_members: 3
+  bins: 5
+
+# Intervalli bootstrap per giorno (le finestre dello stesso giorno sono lo
+# stesso tempo, non osservazioni indipendenti).
+bootstrap:
+  replicates: 1000
+  level: 0.90
+  seed: 827
+
+# Campionamento: l'archivio delle corse e il radar sono su disco e si leggono
+# per intero; l'API delle corse passate e ERA5 costano quota, e si chiedono
+# solo per un campione fisso di nodi, cento per richiesta.
+sampling:
+  seed: 827
+  api_nodes: 60
+  era5_nodes: 300
+  batch_size: 100
+
+# Le macro-aree del report: la prima che contiene il nodo vince, il resto è
+# `altro`. Riquadri lon/lat (ovest, sud, est, nord).
+regions:
+  sardegna: [8.0, 38.8, 10.0, 41.4]
+  sicilia: [12.0, 36.5, 15.8, 38.4]
+  nord: [6.0, 43.7, 14.0, 47.5]
+  centro: [9.5, 41.3, 14.5, 43.7]
+  sud: [13.0, 37.8, 19.0, 42.2]
