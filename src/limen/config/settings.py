@@ -1198,7 +1198,7 @@ class OpenMeteoSettings(BaseSettings):
     #: i modelli che ha sincronizzato e non sa scegliere da se' come fa
     #: `best_match` sull'API pubblica: senza questo risponde a vuoto.
     #: Per l'Italia `dwd_icon_eu` (7 km, umidita' del suolo e neve comprese);
-    #: per l'archivio il sync e' `copernicus_era5_land`.
+    #: per l'archivio il sync e' `copernicus_era5` (``models=era5``).
     models: str | None = None
 
 

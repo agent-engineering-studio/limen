@@ -53,6 +53,7 @@ Usage:
     limen serve              Start the FastAPI HTTP server (uvicorn on :8080).
     limen worker             Batch process: scheduler + IoT, no HTTP.
     limen llm-check          Probe the inference engine: model + latency per agent role.
+    limen weather-check      Il meteo che ogni consumatore chiede risponde con serie non vuote?
     limen llm-spesa          Token e spesa su Claude del mese, contro il tetto mensile.
     limen train              Extract training samples and train the V2 ML model (MLflow).
     limen shadow-report      Champion vs ML-challenger comparison over the shadow window.
@@ -157,6 +158,7 @@ from limen.cli.train import run as _run_train
 from limen.cli.tune_alert_rule import run as _run_tune_alert_rule
 from limen.cli.verifiche_report import run as _run_verifiche_report
 from limen.cli.water_wetness_fetch import run as _run_water_wetness_fetch
+from limen.cli.weather_check import run as _run_weather_check
 from limen.cli.worker import run as _run_worker
 from limen.cli.worldcover_sync import run as _run_worldcover_sync
 from limen.config.settings import get_settings
@@ -376,6 +378,16 @@ def _build_parser() -> argparse.ArgumentParser:
         "--capacita",
         action="store_true",
         help="also measure JSON mode and tool calling per local gateway model (#878)",
+    )
+    weather_check = sub.add_parser(
+        "weather-check",
+        help="canary meteo: ogni consumatore riceve serie non nulle? (exit 1 se no, #862)",
+    )
+    weather_check.add_argument(
+        "--base-url",
+        default=None,
+        help="sonda tutto su questa istanza Open-Meteo (es. http://127.0.0.1:8085); "
+        "senza, gli URL che il codice usa",
     )
     sub.add_parser(
         "llm-spesa",
@@ -721,6 +733,8 @@ def main(argv: list[str] | None = None) -> int:
             return 130
     if args.command == "llm-check":
         return asyncio.run(_run_llm_check(capacita=args.capacita))
+    if args.command == "weather-check":
+        return asyncio.run(_run_weather_check(base_url=args.base_url))
     if args.command == "lab":
         try:
             return asyncio.run(_run_lab(args))

@@ -171,7 +171,7 @@ help:
 	@echo "GeoServer vector-data layer (opt-in, mcp-geo-server)"
 	@echo "  make meteo-up           istanza Open-Meteo propria (profilo meteo, opt-in)"
 	@echo "  make meteo-sync         un sync a mano (quello continuo gira in meteo-up)"
-	@echo "  make meteo-check        quali variabili rispondono davvero"
+	@echo "  make meteo-check        canary: ogni consumatore riceve serie non nulle?"
 	@echo "  make irene-up           IRENE, nowcast appreso di FBK (parte anche con make up; LIMEN_IRENE=0 lo spegne)"
 	@echo "  make irene-check        IRENE risponde? quale modello ha caricato?"
 	@echo "  make sensori-ca-init    CA dei sensori + certificati di server e ingestore (#260)"
@@ -601,8 +601,10 @@ meteo-logs:
 meteo-sync:
 	./scripts/openmeteo_sync.sh
 
-# Dice quali variabili rispondono davvero. L'healthcheck del container no:
-# risponde anche a volume vuoto.
+# Il canary (#862): ogni consumatore — sweep, scheda della cella, API_30,
+# archivio era5 e cerra, GloFAS, onde — con le sue variabili e i suoi modelli,
+# contando i valori non nulli. Esce con 1 se una serie è vuota. L'healthcheck
+# del container no: risponde anche a volume vuoto.
 meteo-check:
 	./scripts/openmeteo_sync.sh --check
 

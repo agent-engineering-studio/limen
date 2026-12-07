@@ -234,8 +234,57 @@ Zero esatto ovunque, con `computed_at` recente, non è un territorio calmo:
    ritira, non una perdita di stato.
 4. La cura è l'istanza propria: `make meteo-up`, `make meteo-check`, e
    `OPENMETEO__FORECAST_URL` / `__ARCHIVE_URL` nel `.env` (#142). Portata
-   e onde restano sull'API pubblica in ogni caso: GloFAS non è pubblicato
-   sul bucket AWS di Open-Meteo.
+   e onde il codice le chiede ancora all'API pubblica (#858), anche se
+   l'istanza propria le serve dal bucket.
+
+### "L'istanza meteo risponde 200, ma il dato non c'è" — il canary
+
+Un'istanza Open-Meteo che non ha un modello o una variabile non dà errore:
+risponde 200 con la serie tutta `null`. L'healthcheck del container non lo
+vede, e il vecchio `meteo-check` (solo `/v1/forecast`, senza `models`)
+nemmeno: il 7/12/2026 `cerra` dava 0/48 valori e passava (audit
+[#852](misure/weather-autonomy-audit.md)).
+
+`make meteo-check` esegue `limen weather-check --base-url
+http://127.0.0.1:8085` (`OPENMETEO_BASE_URL` per un altro indirizzo). Per
+ogni consumatore chiede **le sue variabili con i suoi modelli** e conta i
+valori non nulli di ogni serie:
+
+| Sonda | Consumatore | Endpoint e modelli |
+|---|---|---|
+| `sweep` (indispensabile) | sweep orario e previsioni: pioggia, suolo, neve, meteo FWI | `/v1/forecast`, `OPENMETEO__MODELS` |
+| `rain-models` | scheda cella «Come nasce» | `/v1/forecast`, i cinque modelli di `previous_runs.MODELLI`; una serie con un solo `null` è scartata e conta come vuota |
+| `api-30` | pioggia antecedente API_30 | `/v1/archive`, `OPENMETEO__MODELS`, ultimi 30 giorni |
+| `archive-era5` | backtest, climatologie, `fwi-backfill` | `/v1/archive`, `era5`, Genova 23–24/11/2019 |
+| `archive-cerra` | `limen train`, feature di pioggia | `/v1/archive`, `cerra` |
+| `glofas` | portata (H della frana, ramo fluviale) | `/v1/flood` |
+| `marine` | onde (H della frana) | `/v1/marine` |
+
+Esce con **1** se una serie è vuota (o bucata, per `rain-models`) o una
+richiesta fallisce, anche se il consumatore è facoltativo: un consumatore
+che riceve zero valori senza errore è proprio il guasto da fermare. Ogni
+riga dice se il dato è indispensabile al punteggio. Senza `--base-url`
+(`uv run limen weather-check` o dal container) sonda gli URL che il codice
+usa davvero: `OPENMETEO__*_URL`, o l'API pubblica se vuote.
+
+Che cosa fare quando fallisce:
+
+- `sweep` vuota: il sincronizzatore del modello in `OPENMETEO__MODELS` non
+  gira (`make meteo-logs`, `docker ps | grep openmeteo-sync`), o il modello
+  nominato non è fra quelli sincronizzati. È l'unica che spegne il punteggio.
+- `archive-*` vuota: l'istanza non ha quel modello d'archivio. `era5` si
+  sincronizza con `./scripts/openmeteo_sync.sh --archive` (gigabyte: va
+  deciso, non lanciato a mano); `cerra` sul bucket non c'è (#856).
+- `rain-models` incompleta: il modello sparisce dalla scheda della cella
+  (#859 / #861).
+- `glofas`/`marine`: oggi solo informativi, il codice le chiede all'API
+  pubblica finché non c'è la #858.
+
+L'immagine dell'istanza è scritta una volta sola, in
+`infra/docker/docker-compose.meteo.yml` (`x-openmeteo-image`); lo script di
+sync la legge da lì e `OPENMETEO_IMAGE` la sostituisce in tutti e due.
+Rollback di un aggiornamento d'immagine: rimettere la versione precedente
+in quella riga, `make meteo-up`, `make meteo-check`.
 
 ### "pg_tileserv risponde 404 su una vista appena creata"
 

@@ -29,8 +29,8 @@ from tenacity import RetryError
 
 from limen.config.settings import get_settings
 from limen.core.logging import get_logger
-from limen.integrations._http import SharedHttpClient, fetch_with_retry
-from limen.integrations.openmeteo.client import forecast_url, weather_model
+from limen.integrations._http import SharedHttpClient
+from limen.integrations.openmeteo.client import forecast_url, timed_get, weather_model
 
 log = get_logger(__name__)
 
@@ -308,7 +308,7 @@ class OpenMeteoFloodClient:
         if url == FLOOD_URL and await _in_pausa():
             return None
         try:
-            resp = await fetch_with_retry("GET", url, client=await self._client(), params=params)
+            resp = await timed_get(url, client=await self._client(), params=params, call=label)
         except _DEGRADATION_EXC as exc:
             log.warning(
                 "integration.degraded", label=label, error=str(exc), error_type=type(exc).__name__
@@ -354,8 +354,8 @@ class OpenMeteoFloodClient:
                 "longitude": ",".join(f"{lon:.4f}" for lon, _ in batch),
             }
             try:
-                resp = await fetch_with_retry(
-                    "GET", url, client=await self._client(), params=batch_params
+                resp = await timed_get(
+                    url, client=await self._client(), params=batch_params, call=label
                 )
                 payload = resp.json()
             except _GRID_DEGRADATION_EXC as exc:
