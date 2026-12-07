@@ -19,7 +19,8 @@ from limen.api import dependencies
 from limen.api.endpoints import comuni as comuni_ep
 from limen.api.endpoints import risk as risk_ep
 from limen.data.repos import forecast_runs_repo
-from limen.data.repos.forecast_runs_repo import componi_corse, fasce
+from limen.data.repos.forecast_runs_repo import componi_corse, fasce, stato_fascia
+from limen.data.repos.forecast_schedule import stato_corse_per_pericolo
 
 
 def _t(giorno: int, ora: int, minuto: int = 0) -> datetime:
@@ -55,8 +56,12 @@ def _riga(quando: datetime, h: int, score: float, classe: str, misurata: Any = T
     }
 
 
+def _corsa(slot: datetime, stop: datetime, state: str = "rows") -> dict[str, Any]:
+    return {"slot": slot, "stop": stop, "issued_at": slot + timedelta(minutes=1), "state": state}
+
+
 def test_validita_e_righe_per_corsa() -> None:
-    corse = [(_t(7, 8, 20), _t(7, 8, 25)), (_t(6, 8, 20), _t(6, 8, 24))]
+    corse = [_corsa(_t(7, 8, 20), _t(7, 9)), _corsa(_t(6, 8, 20), _t(6, 14, 20))]
     righe = [
         _riga(_t(7, 8, 40), 24, 0.5, "Moderate"),
         _riga(_t(7, 8, 41), 24, 0.7, "High"),
@@ -64,7 +69,8 @@ def test_validita_e_righe_per_corsa() -> None:
     ]
     out = componi_corse(corse, righe, (24, 48, 72))
     oggi, ieri = out
-    assert oggi["issued_at"] == _t(7, 8, 25).isoformat()
+    assert oggi["issued_at"] == _t(7, 8, 21).isoformat()
+    assert oggi["state"] == "rows"
     p24 = oggi["steps"][0]
     assert p24["valid_at"] == (_t(7, 8, 20) + timedelta(hours=24)).isoformat()
     assert (p24["score"], p24["level"], p24["stored"]) == (0.7, "High", True)
@@ -76,7 +82,8 @@ def test_validita_e_righe_per_corsa() -> None:
 
 
 def test_nessuna_riga_non_e_basso() -> None:
-    out = componi_corse([(_t(7, 8, 20), _t(7, 8, 25))], [], (24,))
+    out = componi_corse([_corsa(_t(7, 8, 20), _t(7, 9), "empty")], [], (24,))
+    assert out[0]["state"] == "empty"
     passo = out[0]["steps"][0]
     assert passo["stored"] is False
     assert passo["score"] is None and passo["level"] is None
@@ -84,12 +91,27 @@ def test_nessuna_riga_non_e_basso() -> None:
     assert passo["measured"] is True
 
 
+def test_una_corsa_fallita_o_mancante_non_ha_scadenze() -> None:
+    righe = [_riga(_t(7, 8, 40), 24, 0.5, "Moderate")]
+    fallita, mancante = componi_corse(
+        [
+            _corsa(_t(7, 8, 20), _t(7, 9), "failed"),
+            {"slot": _t(7, 2, 20), "stop": _t(7, 8, 20), "issued_at": None, "state": "missing"},
+        ],
+        righe,
+        (24,),
+    )
+    # Le righe parziali di una corsa fallita non si confrontano.
+    assert fallita["steps"] == [] and fallita["state"] == "failed"
+    assert mancante["issued_at"] is None and mancante["state"] == "missing"
+
+
 def test_sole_righe_non_misurate_non_danno_un_punteggio() -> None:
     righe = [
         _riga(_t(7, 8, 40), 24, 0.55, "Moderate", misurata=False),
         _riga(_t(7, 8, 40), 48, 0.4, "Moderate", misurata=None),
     ]
-    passi = componi_corse([(_t(7, 8, 20), _t(7, 8, 25))], righe, (24, 48))[0]["steps"]
+    passi = componi_corse([_corsa(_t(7, 8, 20), _t(7, 9))], righe, (24, 48))[0]["steps"]
     assert passi[0] == {
         "horizon_h": 24,
         "valid_at": (_t(7, 8, 20) + timedelta(hours=24)).isoformat(),
@@ -100,6 +122,59 @@ def test_sole_righe_non_misurate_non_danno_un_punteggio() -> None:
     }
     # NULL è storico: si legge come misurato.
     assert passi[1]["measured"] is True and passi[1]["score"] == 0.4
+
+
+def test_lo_stato_della_fascia_viene_dal_registro() -> None:
+    partita, riga = _t(7, 8, 20), _t(7, 8, 30)
+    # Riuscita senza righe: la frana v1.1 sotto Moderato ovunque, non «nessuna corsa».
+    assert stato_fascia("ok", partita, None) == ("empty", partita)
+    assert stato_fascia("ok", partita, riga) == ("rows", partita)
+    assert stato_fascia("error", partita, riga) == ("failed", partita)
+    # In corso: nessun esito ancora.
+    assert stato_fascia("running", partita, None) is None
+    # Registro assente: le righe bastano a dire che è girata; senza, manca.
+    assert stato_fascia(None, None, riga) == ("rows", riga)
+    assert stato_fascia(None, None, None) == ("missing", None)
+
+
+def test_il_registro_per_pericolo_distingue_tre_stati() -> None:
+    righe = [
+        {
+            "hazard": "landslide",
+            "status": "ok",
+            "started_at": _t(7, 8, 20),
+            "finished_at": _t(7, 8, 40),
+            "cells": 0,
+        },
+        {
+            "hazard": "wildfire",
+            "status": "error",
+            "started_at": _t(7, 8, 41),
+            "finished_at": _t(7, 8, 42),
+            "cells": None,
+        },
+        {
+            "hazard": "wildfire",
+            "status": "ok",
+            "started_at": _t(7, 2, 20),
+            "finished_at": _t(7, 2, 50),
+            "cells": 12,
+        },
+        {
+            "hazard": "flood",
+            "status": "ok",
+            "started_at": _t(7, 8, 45),
+            "finished_at": _t(7, 8, 50),
+            "cells": 3,
+        },
+    ]
+    stati = stato_corse_per_pericolo(righe)
+    assert stati["landslide"]["state"] == "empty"
+    assert stati["landslide"]["last_ok_at"] == _t(7, 8, 20).isoformat()
+    # L'ultima fallita, ma la mappa mostra ancora quella riuscita prima.
+    assert stati["wildfire"]["state"] == "failed"
+    assert stati["wildfire"]["last_ok_at"] == _t(7, 2, 20).isoformat()
+    assert stati["flood"]["state"] == "rows" and stati["flood"]["cells"] == 3
 
 
 @pytest.fixture

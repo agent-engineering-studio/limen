@@ -157,10 +157,18 @@ export interface ForecastRunStep {
 export interface ForecastRun {
   /** L'ora programmata della corsa (UTC). */
   slot: string;
-  /** La prima riga scritta dalla corsa. */
-  issued_at: string;
+  /** La partenza registrata dallo scheduler (o, senza registro, la prima
+   *  riga scritta). `null` per una corsa mancante. */
+  issued_at: string | null;
+  /** Dal registro dello scheduler (`job_runs`), non dalle righe:
+   *  `rows` riuscita con celle da Moderato in su in Italia, `empty` riuscita
+   *  senza (sotto Moderato ovunque), `failed` fallita, `missing` nessuna
+   *  traccia. Solo `rows` ed `empty` hanno scadenze. */
+  state: ForecastRunState;
   steps: ForecastRunStep[];
 }
+
+export type ForecastRunState = "rows" | "empty" | "failed" | "missing";
 
 /** Mirror di `forecast_runs_repo.forecast_runs`. */
 export interface ForecastRunsResponse {
@@ -616,6 +624,19 @@ export interface ForecastSchedule {
   cells: {
     next_run_at: string | null;
     last_run_by_hazard: Record<string, string>;
+    /** L'ultima corsa conclusa per pericolo, dal registro dello scheduler
+     *  (#843). Un pericolo assente non ha corse negli ultimi tre giorni.
+     *  Facoltativo: un backend più vecchio non lo manda. */
+    runs_by_hazard?: Record<
+      string,
+      {
+        state: "rows" | "empty" | "failed";
+        started_at: string;
+        finished_at: string | null;
+        cells: number | null;
+        last_ok_at: string | null;
+      }
+    >;
   };
   interval_hours: number;
   horizon_hours: number;

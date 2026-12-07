@@ -19,6 +19,52 @@ from limen.data.repos import job_runs_repo
 #: La chiave che il worker scrive a ogni battito (`limen.cli.worker`).
 NEXT_FIRE_KEY = "scheduler:next_fire"
 
+#: Le righe per pericolo della corsa previsionale negli ultimi tre giorni —
+#: la stessa scadenza di `LAST_RUN_KEY`: una corsa più vecchia non è più
+#: quella da mostrare. `scope` è il pericolo (`run_forecast_history_job`);
+#: una riga ancora `running` non dice niente dell'esito, e resta fuori.
+_REGISTRO_PER_PERICOLO_SQL = """
+SELECT scope AS hazard, status, started_at, finished_at,
+       (metrics->>'total')::int AS cells
+FROM job_runs
+WHERE job_id = $1
+  AND scope IS NOT NULL
+  AND status IN ('ok', 'error')
+  AND started_at >= now() - interval '3 days'
+ORDER BY started_at DESC
+"""
+
+
+def stato_corse_per_pericolo(righe: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Pure: per pericolo, l'esito dell'ultima corsa conclusa e l'ultima riuscita.
+
+    `righe` dalla più recente. `state` è una di tre risposte:
+
+    * ``rows``: riuscita, con celle da Moderato in su;
+    * ``empty``: riuscita, nessuna cella da Moderato in su — lo stato
+      previsionale vuoto è il risultato, non un buco;
+    * ``failed``: l'ultima corsa conclusa è fallita.
+
+    Un pericolo senza righe nel registro non c'è: la corsa manca.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    for r in righe:
+        h = str(r["hazard"])
+        stato = out.get(h)
+        if stato is None:
+            ok = r["status"] == "ok"
+            celle = r["cells"]
+            stato = out[h] = {
+                "state": "failed" if not ok else ("empty" if celle == 0 else "rows"),
+                "started_at": r["started_at"].isoformat(),
+                "finished_at": r["finished_at"].isoformat() if r["finished_at"] else None,
+                "cells": celle,
+                "last_ok_at": None,
+            }
+        if stato["last_ok_at"] is None and r["status"] == "ok":
+            stato["last_ok_at"] = r["started_at"].isoformat()
+    return out
+
 
 async def forecast_schedule(
     job_id: str,
@@ -79,10 +125,25 @@ async def forecast_schedule(
     except Exception:
         pass
 
+    # Il registro dello scheduler, per pericolo: è l'unico che sa se la corsa
+    # è girata quando non ha lasciato righe. Dal 5/12 la frana v1.1 tiene
+    # quasi ogni cella sotto Moderato, e dedurre la corsa dalle righe diceva
+    # «nessuna corsa» di una corsa riuscita.
+    try:
+        async with acquire() as conn:
+            registro = await conn.fetch(_REGISTRO_PER_PERICOLO_SQL, cells_job_id)
+    except Exception:
+        registro = []
+    per_pericolo = stato_corse_per_pericolo([dict(r) for r in registro])
+    for pericolo, stato in per_pericolo.items():
+        if stato["last_ok_at"] is not None:
+            ultime[pericolo] = max(ultime.get(pericolo, ""), stato["last_ok_at"])
+
     return {
         "cells": {
             "next_run_at": prossimi.get(cells_job_id) if isinstance(prossimi, dict) else None,
             "last_run_by_hazard": ultime,
+            "runs_by_hazard": per_pericolo,
         },
         "interval_hours": interval_hours,
         "horizon_hours": horizon_hours,

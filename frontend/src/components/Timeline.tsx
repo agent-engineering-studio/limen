@@ -29,7 +29,11 @@ const T = testi(
     nessunaCorsa: "Nessuna corsa previsionale",
     corse: "Corse previsionali per pericolo",
     conCorsa: (nome: string, q: string) => `${nome}: corsa ${q}`,
-    senzaCorsaBreve: (nome: string) => `${nome}: nessuna corsa`,
+    corsaVuota: (nome: string, q: string) =>
+      `${nome}: corsa ${q}, nessuna cella da Moderato in su`,
+    corsaFallita: (nome: string, q: string, mostrata: string | null) =>
+      `${nome}: corsa ${q} fallita${mostrata ? `, mostrata quella ${mostrata}` : ""}`,
+    senzaCorsaBreve: (nome: string) => `${nome}: corsa mancante`,
     valida: (q: string, h: number) => `valida per ${q}, ${h} h dopo la corsa`,
   },
   {
@@ -45,7 +49,10 @@ const T = testi(
     nessunaCorsa: "No forecast run",
     corse: "Forecast runs by hazard",
     conCorsa: (nome: string, q: string) => `${nome}: run ${q}`,
-    senzaCorsaBreve: (nome: string) => `${nome}: no run`,
+    corsaVuota: (nome: string, q: string) => `${nome}: run ${q}, no cell at Moderate or above`,
+    corsaFallita: (nome: string, q: string, mostrata: string | null) =>
+      `${nome}: run ${q} failed${mostrata ? `, showing ${mostrata}` : ""}`,
+    senzaCorsaBreve: (nome: string) => `${nome}: run missing`,
     valida: (q: string, h: number) => `valid for ${q}, ${h} h after the run`,
   },
 );
@@ -126,12 +133,22 @@ export function Timeline({
     }
   };
 
-  // Ogni pericolo con la sua corsa, o senza: nella vista d'insieme un
-  // pericolo senza corsa manca dal futuro, e il suo silenzio non è quiete.
+  // Ogni pericolo con l'esito della sua ultima corsa, dal registro dello
+  // scheduler: riuscita con celle, riuscita senza nessuna cella da Moderato
+  // in su (la frana v1.1 dal 5/12: una mappa vuota che è un risultato), o
+  // mancante/fallita. Dedurlo dalle righe diceva «nessuna corsa» di una
+  // corsa riuscita.
+  const registro = schedule?.cells.runs_by_hazard ?? {};
   const perPericolo = (multi ? available.map((h) => h.hazard) : [selected]).map((h) => {
-    const iso = corse[h];
     const n = nomePericolo(h);
-    return iso ? t.conCorsa(n, quando(new Date(iso).getTime(), loc)) : t.senzaCorsaBreve(n);
+    const ultimaOk = corse[h];
+    const esito = registro[h];
+    const q = (iso: string): string => quando(new Date(iso).getTime(), loc);
+    if (esito?.state === "failed") {
+      return t.corsaFallita(n, q(esito.started_at), ultimaOk ? q(ultimaOk) : null);
+    }
+    if (esito?.state === "empty") return t.corsaVuota(n, q(esito.started_at));
+    return ultimaOk ? t.conCorsa(n, q(ultimaOk)) : t.senzaCorsaBreve(n);
   });
 
   return (

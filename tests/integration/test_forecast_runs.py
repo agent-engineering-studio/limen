@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from limen.api.jobs.ids import JOB_FORECAST_HISTORY
 from limen.data.db import acquire
 from limen.data.repos import forecast_runs_repo
 
@@ -64,21 +65,83 @@ async def test_corse_per_comune_e_cella(reset_db: None, pg_pool: object) -> None
                 h,
                 misurata,
             )
+        # Il registro dello scheduler, una riga per pericolo. La corsa
+        # precedente non ce l'ha: le sue righe bastano a dire che è girata.
+        registro = [
+            ("landslide", corrente, "ok"),
+            # Riuscita senza nessuna cella da Moderato in su (frana v1.1).
+            ("landslide", corrente - timedelta(hours=2), "ok"),
+            ("landslide", corrente - timedelta(hours=3), "error"),
+            # Un altro pericolo non dice nulla della frana.
+            ("wildfire", corrente - timedelta(hours=4), "ok"),
+        ]
+        for pericolo, partita, esito in registro:
+            await conn.execute(
+                "INSERT INTO job_runs (job_id, scope, host, status, started_at, finished_at)"
+                " VALUES ($1, $2, 'test', $3, $4, $4 + interval '5 minutes')",
+                JOB_FORECAST_HISTORY,
+                pericolo,
+                esito,
+                partita + timedelta(seconds=30),
+            )
 
     fine = adesso + timedelta(minutes=1)
     comune = await forecast_runs_repo.forecast_runs(
         hazard="landslide", ore_utc=ore, minuto=0, adesso=fine, istat_code="099001"
     )
-    nuova, vecchia = comune["runs"][:2]
-    assert nuova["slot"] == corrente.isoformat()
+    per_fascia = {r["slot"]: r for r in comune["runs"]}
+    nuova = per_fascia[corrente.isoformat()]
+    vecchia = per_fascia[precedente.isoformat()]
+    assert nuova["state"] == "rows"
+    # L'emissione è la partenza registrata dallo scheduler.
+    assert nuova["issued_at"] == (corrente + timedelta(seconds=30)).isoformat()
     assert [p["level"] for p in nuova["steps"]] == ["VeryHigh", None, None]
     assert nuova["steps"][1]["measured"] is False and nuova["steps"][1]["stored"] is True
     assert nuova["steps"][2]["stored"] is False
+    assert vecchia["state"] == "rows"
     assert vecchia["steps"][0]["level"] == "Moderate"
-    # Solo le fasce con righe sono corse.
-    assert len(comune["runs"]) == 2
+    vuota = per_fascia[(corrente - timedelta(hours=2)).isoformat()]
+    assert vuota["state"] == "empty"
+    assert [p["stored"] for p in vuota["steps"]] == [False, False, False]
+    assert per_fascia[(corrente - timedelta(hours=3)).isoformat()]["state"] == "failed"
+    assert per_fascia[(corrente - timedelta(hours=4)).isoformat()]["state"] == "missing"
+    # Tutte le fasce cercate hanno uno stato, dalla più recente.
+    assert len(comune["runs"]) == 8
+    assert comune["runs"][0]["slot"] == corrente.isoformat()
 
     cella = await forecast_runs_repo.forecast_runs(
         hazard="landslide", ore_utc=ore, minuto=0, adesso=fine, cell_id="c-0"
     )
     assert cella["runs"][0]["steps"][0]["level"] == "High"
+
+
+async def test_la_testata_sa_della_corsa_senza_righe(reset_db: None, pg_pool: object) -> None:
+    """Una corsa riuscita a zero celle è una corsa: lo dice il registro."""
+    from limen.api.jobs.ids import JOB_FORECAST_MONITORING
+    from limen.data.repos.forecast_schedule import forecast_schedule
+
+    partita = datetime.now(UTC) - timedelta(hours=1)
+    async with acquire() as conn:
+        for pericolo, esito, celle in (("landslide", "ok", 0), ("wildfire", "error", None)):
+            await conn.execute(
+                "INSERT INTO job_runs (job_id, scope, host, status, started_at, finished_at,"
+                " metrics) VALUES ($1, $2, 'test', $3, $4, $4 + interval '5 minutes',"
+                " jsonb_strip_nulls(jsonb_build_object('total', $5::int)))",
+                JOB_FORECAST_HISTORY,
+                pericolo,
+                esito,
+                partita,
+                celle,
+            )
+    stato = await forecast_schedule(
+        JOB_FORECAST_MONITORING,
+        interval_hours=6,
+        horizon_hours=72,
+        cells_job_id=JOB_FORECAST_HISTORY,
+    )
+    corse = stato["cells"]["runs_by_hazard"]
+    assert corse["landslide"]["state"] == "empty"
+    assert corse["wildfire"]["state"] == "failed"
+    assert "flood" not in corse
+    # La frana ha una corsa anche senza righe in `latest_forecast`.
+    assert "landslide" in stato["cells"]["last_run_by_hazard"]

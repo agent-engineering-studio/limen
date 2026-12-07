@@ -17,10 +17,11 @@ vi.mock("../lib/api-client", async (importActual) => {
 import ConfrontoCorse, {
   allinea,
   corsaDiConfronto,
+  riuscite,
   variazione,
 } from "../components/ConfrontoCorse";
 import { HazardProvider } from "../lib/hazard";
-import type { ForecastRun, ForecastRunStep } from "../types";
+import type { ForecastRun, ForecastRunState, ForecastRunStep } from "../types";
 
 const ORA = Date.UTC(2026, 11, 7, 8, 20);
 const H = 3600_000;
@@ -37,11 +38,17 @@ function passo(slot: number, h: number, resto: Partial<ForecastRunStep> = {}): F
   };
 }
 
-function corsa(slot: number, passi: Record<number, Partial<ForecastRunStep>> = {}): ForecastRun {
+function corsa(
+  slot: number,
+  passi: Record<number, Partial<ForecastRunStep>> = {},
+  state: ForecastRunState = "rows",
+): ForecastRun {
+  const conScadenze = state === "rows" || state === "empty";
   return {
     slot: new Date(slot).toISOString(),
-    issued_at: new Date(slot + 5 * 60_000).toISOString(),
-    steps: [24, 48, 72].map((h) => passo(slot, h, passi[h])),
+    issued_at: state === "missing" ? null : new Date(slot + 5 * 60_000).toISOString(),
+    state,
+    steps: conScadenze ? [24, 48, 72].map((h) => passo(slot, h, passi[h])) : [],
   };
 }
 
@@ -64,6 +71,16 @@ describe("le regole del confronto", () => {
     expect(corsaDiConfronto(runs)).toBe(2);
     expect(corsaDiConfronto([corsa(ORA), corsa(ORA - 6 * H)])).toBeNull();
     expect(corsaDiConfronto([])).toBeNull();
+  });
+
+  it("si confrontano solo le corse riuscite, anche quelle senza celle", () => {
+    const runs = [
+      corsa(ORA, {}, "failed"),
+      corsa(ORA - 6 * H, {}, "empty"),
+      corsa(ORA - 12 * H, {}, "missing"),
+      corsa(ORA - 30 * H),
+    ];
+    expect(riuscite(runs).map((r) => r.state)).toEqual(["empty", "rows"]);
   });
 
   it("delta solo dove i due numeri ci sono e sono misurati", () => {
@@ -135,7 +152,7 @@ describe("ConfrontoCorse", () => {
       runs: [],
     });
     const { rerender } = monta();
-    await screen.findByText(/Nessuna corsa previsionale archiviata di frana/);
+    await screen.findByText(/Nessuna corsa previsionale riuscita di frana/);
     rerender(
       <HazardProvider>
         <ConfrontoCorse istatCode="077014" hazard="wildfire" />
@@ -148,7 +165,31 @@ describe("ConfrontoCorse", () => {
         expect.any(AbortSignal),
       ),
     );
-    expect(await screen.findByText(/archiviata di incendio/)).toBeInTheDocument();
+    expect(await screen.findByText(/riuscita di incendio/)).toBeInTheDocument();
+  });
+
+  it("una corsa riuscita senza celle è «sotto Moderato ovunque», non «non archiviata»", async () => {
+    // Frana v1.1 dal 5/12: la corsa delle 08:20 è fallita, quella prima è
+    // riuscita senza nessuna cella da Moderato in su in Italia.
+    getComuneForecastRuns.mockResolvedValue({
+      hazard: "landslide",
+      stored_from: "Moderate",
+      horizons: [24, 48, 72],
+      runs: [
+        corsa(ORA, {}, "failed"),
+        corsa(ORA - 6 * H, {}, "empty"),
+        corsa(ORA - 12 * H, {}, "missing"),
+        corsa(ORA - 30 * H, { 48: moderato }),
+      ],
+    });
+    monta();
+    const tabella = await screen.findByRole("table");
+    const righe = within(tabella).getAllByRole("row");
+    expect(righe[1]?.textContent).toContain("sotto Moderato ovunque");
+    expect(righe[1]?.textContent).toContain("scende sotto Moderato");
+    expect(screen.getByText(/nessuna cella da Moderato in su in Italia/)).toBeInTheDocument();
+    // A è l'ultima riuscita, e la fallita più recente è detta.
+    expect(screen.getByText(/Corse più recenti mancanti o fallite: .*\(fallita\)/)).toBeInTheDocument();
   });
 
   it("un errore si può riprovare", async () => {

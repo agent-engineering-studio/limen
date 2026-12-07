@@ -171,7 +171,7 @@ describe("la previsione sulla mappa", () => {
     await waitFor(() => expect(screen.getByText(/^Corsa /)).toBeInTheDocument());
     fireEvent.click(await screen.findByRole("button", { name: "Alluvione" }));
     const corse = await screen.findByRole("list", { name: "Corse previsionali per pericolo" });
-    await waitFor(() => expect(corse.textContent).toContain("Alluvione: nessuna corsa"));
+    await waitFor(() => expect(corse.textContent).toContain("Alluvione: corsa mancante"));
     // Ogni scadenza dice il momento di validità e l'anticipo dalla corsa.
     fireEvent.click(await screen.findByRole("button", { name: "Frana" }));
     await waitFor(() =>
@@ -180,6 +180,39 @@ describe("la previsione sulla mappa", () => {
       ),
     );
     expect(corse.textContent).toMatch(/Frana: corsa/);
+  });
+
+  it("una corsa riuscita senza celle non è «nessuna corsa», una fallita lo dice", async () => {
+    // La frana v1.1 dal 5/12: corsa riuscita, nessuna cella da Moderato in su.
+    const base = corsa(2);
+    const partita = new Date(Date.now() - 2 * 3600_000).toISOString();
+    const prima = new Date(Date.now() - 8 * 3600_000).toISOString();
+    vi.spyOn(defaultApiClient, "getHazards").mockResolvedValue(THREE);
+    vi.spyOn(defaultApiClient, "getForecastSchedule").mockResolvedValue({
+      ...base,
+      cells: {
+        ...base.cells,
+        last_run_by_hazard: { landslide: partita, wildfire: prima },
+        runs_by_hazard: {
+          landslide: { state: "empty", started_at: partita, finished_at: null, cells: 0, last_ok_at: partita },
+          wildfire: { state: "failed", started_at: partita, finished_at: null, cells: null, last_ok_at: prima },
+        },
+      },
+    });
+    render(
+      <HazardProvider>
+        <Timeline orizzonte={0} onCambia={() => {}} />
+      </HazardProvider>,
+    );
+    const corse = await screen.findByRole("list", { name: "Corse previsionali per pericolo" });
+    await waitFor(() =>
+      expect(corse.textContent).toMatch(/Frana: corsa .*, nessuna cella da Moderato in su/),
+    );
+    expect(corse.textContent).toMatch(/Incendio: corsa .* fallita, mostrata quella /);
+    expect(corse.textContent).toContain("Alluvione: corsa mancante");
+    expect(corse.textContent).not.toContain("Frana: corsa mancante");
+    // La frana ha una corsa: il futuro si può scegliere.
+    expect(screen.getByRole("button", { name: /\+24 h/ })).not.toBeDisabled();
   });
 });
 

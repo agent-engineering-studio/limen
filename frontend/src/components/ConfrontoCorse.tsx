@@ -55,8 +55,14 @@ export function allinea(a: ForecastRun, b: ForecastRun | undefined): (ForecastRu
   );
 }
 
+/** Pure: le corse riuscite, le sole che si confrontano. Una corsa riuscita
+ *  senza celle da Moderato in su (`empty`) è una corsa: è il risultato. */
+export function riuscite(runs: ForecastRun[]): ForecastRun[] {
+  return runs.filter((r) => r.state === "rows" || r.state === "empty");
+}
+
 /** Pure: la corsa B di default — la più recente prima di A che condivide
- *  almeno un istante di validità. */
+ *  almeno un istante di validità. `runs` sono le corse riuscite. */
 export function corsaDiConfronto(runs: ForecastRun[]): number | null {
   const [a, ...prima] = runs;
   if (a === undefined) return null;
@@ -71,29 +77,34 @@ const T = testi(
     errore: "Le corse archiviate non si sono potute leggere.",
     riprova: "Riprova",
     vuoto: (nome: string) =>
-      `Nessuna corsa previsionale archiviata di ${nome} nelle ultime 48 ore.`,
+      `Nessuna corsa previsionale riuscita di ${nome} nelle ultime 48 ore.`,
+    nonRiuscite: (elenco: string) =>
+      `Corse più recenti mancanti o fallite: ${elenco}. A è l'ultima riuscita.`,
+    statoCorsa: { failed: "fallita", missing: "mancante" } as Record<string, string>,
     unaSola:
-      "C'è una sola corsa archiviata in questa finestra: non c'è ancora nulla da confrontare.",
+      "C'è una sola corsa riuscita in questa finestra: non c'è ancora nulla da confrontare.",
     corsaA: "Corsa A (ultima)",
     corsaB: "Corsa B",
-    emessa: (fascia: string, scritta: string) => `${fascia} · prima riga ${scritta}`,
+    emessa: (fascia: string, partita: string) => `${fascia} · partita ${partita}`,
+    vuota: " · nessuna cella da Moderato in su in Italia",
     nessunaComune: "nessuna con scadenze in comune",
     validoPer: "Valido per",
     anticipo: (h: number) => `+${h} h`,
     variazione: "Variazione",
-    sotto: "sotto Moderato o non archiviata",
+    sotto: "sotto Moderato o non misurata",
+    sottoOvunque: "sotto Moderato ovunque",
     nonMisurato: "non misurato",
     nonCalcolata: "nessuna scadenza a quest'ora",
     delta: (d: string, da: string, a: string) => (da === a ? `${d} (${a})` : `${d} · ${da} → ${a}`),
     sale: (a: string) => `sale sopra Moderato · ${a}`,
     scende: (da: string) => `scende sotto Moderato (era ${da})`,
-    entrambeSotto: "sotto Moderato in entrambe, o non archiviate",
+    entrambeSotto: "sotto Moderato in entrambe",
     nonConfrontabile: "non confrontabile",
     nonMisuratoConfronto: "non confrontabile: non misurato",
     caption: (nome: string) =>
       `${nome}: cella peggiore del comune per ogni scadenza, nelle due corse, allineate sullo stesso momento di validità.`,
     notaSoglia:
-      "Lo storico tiene solo le celle da Moderato in su: «sotto Moderato o non archiviata» non vuol dire Basso.",
+      "Lo storico tiene solo le celle da Moderato in su, e non quelle non misurate sotto Moderato: «sotto Moderato» non vuol dire Basso. Se la corsa è girata lo dice il registro dello scheduler, non le righe.",
     notaAggiornamento:
       "La variazione è l'aggiornamento della previsione per lo stesso momento, non l'evoluzione del fenomeno. Pericolo stimato, non allerta.",
     fuso: "Orari nel fuso del browser.",
@@ -103,28 +114,33 @@ const T = testi(
     caricamento: "Loading the stored runs…",
     errore: "The stored runs could not be read.",
     riprova: "Retry",
-    vuoto: (nome: string) => `No stored ${nome} forecast run in the last 48 hours.`,
-    unaSola: "Only one stored run in this window: nothing to compare yet.",
+    vuoto: (nome: string) => `No successful ${nome} forecast run in the last 48 hours.`,
+    nonRiuscite: (elenco: string) =>
+      `More recent runs missing or failed: ${elenco}. A is the latest successful one.`,
+    statoCorsa: { failed: "failed", missing: "missing" } as Record<string, string>,
+    unaSola: "Only one successful run in this window: nothing to compare yet.",
     corsaA: "Run A (latest)",
     corsaB: "Run B",
-    emessa: (fascia: string, scritta: string) => `${fascia} · first row ${scritta}`,
+    emessa: (fascia: string, partita: string) => `${fascia} · started ${partita}`,
+    vuota: " · no cell at Moderate or above in Italy",
     nessunaComune: "none with shared times",
     validoPer: "Valid for",
     anticipo: (h: number) => `+${h} h`,
     variazione: "Change",
-    sotto: "below Moderate or not stored",
+    sotto: "below Moderate or not measured",
+    sottoOvunque: "below Moderate everywhere",
     nonMisurato: "not measured",
     nonCalcolata: "no step at this time",
     delta: (d: string, da: string, a: string) => (da === a ? `${d} (${a})` : `${d} · ${da} → ${a}`),
     sale: (a: string) => `rises above Moderate · ${a}`,
     scende: (da: string) => `drops below Moderate (was ${da})`,
-    entrambeSotto: "below Moderate in both, or not stored",
+    entrambeSotto: "below Moderate in both",
     nonConfrontabile: "not comparable",
     nonMisuratoConfronto: "not comparable: not measured",
     caption: (nome: string) =>
       `${nome}: the municipality's worst cell per step, in the two runs, aligned on the same valid time.`,
     notaSoglia:
-      "The history keeps only cells at Moderate and above: «below Moderate or not stored» does not mean Low.",
+      "The history keeps only cells at Moderate and above, not unmeasured cells below Moderate: «below Moderate» does not mean Low. Whether a run happened comes from the scheduler's record, not from stored rows.",
     notaAggiornamento:
       "The change is the forecast update for the same moment, not the evolution of the event. Estimated hazard, not a warning.",
     fuso: "Times in the browser's time zone.",
@@ -172,23 +188,32 @@ export default function ConfrontoCorse({
     return () => ctrl.abort();
   }, [istatCode, hazard, tentativo]);
 
-  const runs = useMemo(() => dati?.runs ?? [], [dati]);
+  const tutte = useMemo(() => dati?.runs ?? [], [dati]);
+  const runs = useMemo(() => riuscite(tutte), [tutte]);
   const indiceB = sceltaB ?? corsaDiConfronto(runs);
   const a = runs[0];
+  // Le corse più recenti di A che non sono riuscite: vanno dette, o A
+  // sembrerebbe l'ultima corsa e non l'ultima riuscita.
+  const saltate = a === undefined ? [] : tutte.slice(0, tutte.indexOf(a));
   const b = indiceB === null ? undefined : runs[indiceB];
   const nome = nomePericolo(hazard);
   const numero = (n: number): string =>
     n.toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const conSegno = (n: number): string => (n > 0 ? `+${numero(n)}` : n < 0 ? `−${numero(-n)}` : numero(0));
 
-  const cella = (p: ForecastRunStep | undefined): string =>
+  const cella = (p: ForecastRunStep | undefined, corsa: ForecastRun | undefined): string =>
     p === undefined
       ? t.nonCalcolata
       : !p.measured
         ? t.nonMisurato
         : p.level === null || p.score === null
-          ? t.sotto
+          ? corsa?.state === "empty"
+            ? t.sottoOvunque
+            : t.sotto
           : `${etichette[p.level]} · ${numero(p.score)}`;
+  const intestazione = (r: ForecastRun): string =>
+    t.emessa(ora(r.slot, loc), r.issued_at ? ora(r.issued_at, loc) : "—") +
+    (r.state === "empty" ? t.vuota : "");
 
   const testoVariazione = (v: Variazione): string => {
     switch (v.tipo) {
@@ -237,8 +262,17 @@ export default function ConfrontoCorse({
     corpo = (
       <>
         <Text size="xs">
-          <strong>{t.corsaA}</strong>: {t.emessa(ora(a.slot, loc), ora(a.issued_at, loc))}
+          <strong>{t.corsaA}</strong>: {intestazione(a)}
         </Text>
+        {saltate.length > 0 ? (
+          <Text size="xs" c="dimmed">
+            {t.nonRiuscite(
+              saltate
+                .map((r) => `${ora(r.slot, loc)} (${t.statoCorsa[r.state] ?? r.state})`)
+                .join(", "),
+            )}
+          </Text>
+        ) : null}
         {runs.length < 2 ? (
           <Text size="xs" c="dimmed">
             {t.unaSola}
@@ -253,7 +287,7 @@ export default function ConfrontoCorse({
               ...(indiceB === null ? [{ value: "", label: t.nessunaComune }] : []),
               ...runs.slice(1).map((r, i) => ({
                 value: String(i + 1),
-                label: t.emessa(ora(r.slot, loc), ora(r.issued_at, loc)),
+                label: intestazione(r),
               })),
             ]}
           />
@@ -275,11 +309,11 @@ export default function ConfrontoCorse({
                 <tr key={p.valid_at}>
                   <th scope="row">{ora(p.valid_at, loc)}</th>
                   <td>
-                    <span className="mono">{t.anticipo(p.horizon_h)}</span> {cella(p)}
+                    <span className="mono">{t.anticipo(p.horizon_h)}</span> {cella(p, a)}
                   </td>
                   <td>
                     {q ? <span className="mono">{t.anticipo(q.horizon_h)}</span> : null}{" "}
-                    {b === undefined ? "—" : cella(q)}
+                    {b === undefined ? "—" : cella(q, b)}
                   </td>
                   <td>{b === undefined ? "—" : testoVariazione(variazione(p, q))}</td>
                 </tr>
