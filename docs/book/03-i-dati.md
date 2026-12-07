@@ -503,7 +503,9 @@ l'indice sia affidabile, e Limen lo ricostruisce dall'archivio meteo. Il
       profilo compose `meteo` (`infra/docker/docker-compose.meteo.yml`,
       modelli `ecmwf_ifs025` e `dwd_icon_eu`), indirizzi in
       `OPENMETEO__FORECAST_URL`/`__ARCHIVE_URL` (vuoti = API pubblica).
-      `make meteo-check` dice quali variabili rispondono davvero.
+      `make meteo-check` (`limen weather-check`, #862) chiede a ogni
+      consumatore le sue variabili con i suoi modelli e fallisce se una
+      serie torna vuota: un 200 tutto `null` non passa più.
     - Radar: `integrations/dpc/` sopra la libreria `dpc-radar`; il controllo
       sul salto fra due mappe è `pluvial.observed.max_step_mm` in
       `config/hazards/flood.yaml` (#429).

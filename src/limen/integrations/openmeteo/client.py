@@ -13,6 +13,7 @@ cells by their nearest meteo centroid before invoking us.
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -23,6 +24,7 @@ from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 from limen.integrations._http import SharedHttpClient, fetch_with_retry
 from limen.integrations.openmeteo.dtos import MeteoSnapshot, WeatherSample
+from limen.observability.metrics import get_metrics
 
 if TYPE_CHECKING:
     pass
@@ -42,6 +44,27 @@ def forecast_url() -> str:
 
 def archive_url() -> str:
     return get_settings().openmeteo.archive_url or ARCHIVE_URL
+
+
+async def timed_get(
+    url: str, *, client: httpx.AsyncClient, params: dict[str, Any], call: str
+) -> httpx.Response:
+    """Una GET a Open-Meteo che registra la sua durata in ``openmeteo.api.duration``.
+
+    Misura anche le chiamate fallite (``outcome=error``, compreso un 4xx, che
+    ``fetch_with_retry`` restituisce invece di sollevare): una fonte lenta che
+    poi degrada è proprio quella da vedere in Grafana.
+    """
+    started = time.monotonic()
+    outcome = "error"
+    try:
+        resp = await fetch_with_retry("GET", url, client=client, params=params)
+        outcome = "ok" if resp.status_code < 400 else "error"
+        return resp
+    finally:
+        get_metrics().openmeteo_api_duration.record(
+            time.monotonic() - started, {"call": call, "outcome": outcome}
+        )
 
 
 def weather_model() -> str | None:
@@ -185,7 +208,9 @@ class OpenMeteoHttpClient:
             source=source,
         )
         try:
-            resp = await fetch_with_retry("GET", url, client=await self._client(), params=params)
+            resp = await timed_get(
+                url, client=await self._client(), params=params, call="openmeteo.snapshot"
+            )
         except _DEGRADATION_EXC as exc:
             log.warning(
                 "integration.degraded",
@@ -245,8 +270,8 @@ class OpenMeteoHttpClient:
             as_of=as_of.isoformat(),
         )
         try:
-            resp = await fetch_with_retry(
-                "GET", archive_url(), client=await self._client(), params=params
+            resp = await timed_get(
+                archive_url(), client=await self._client(), params=params, call="openmeteo.api"
             )
         except _DEGRADATION_EXC as exc:
             log.warning(
@@ -358,8 +383,11 @@ class OpenMeteoHttpClient:
             "timezone": "UTC",
         }
         try:
-            resp = await fetch_with_retry(
-                "GET", forecast_url(), client=await self._client(), params=params
+            resp = await timed_get(
+                forecast_url(),
+                client=await self._client(),
+                params=params,
+                call="openmeteo.rain_by_model",
             )
         except _DEGRADATION_EXC as exc:
             log.warning("integration.degraded", label="openmeteo.rain_by_model", error=str(exc))
@@ -396,8 +424,11 @@ class OpenMeteoHttpClient:
             "timezone": "UTC",
         }
         try:
-            resp = await fetch_with_retry(
-                "GET", archive_url(), client=await self._client(), params=params
+            resp = await timed_get(
+                archive_url(),
+                client=await self._client(),
+                params=params,
+                call="openmeteo.daily_rain_grid",
             )
         except _DEGRADATION_EXC as exc:
             log.warning("integration.degraded", label="openmeteo.daily_rain_grid", error=str(exc))
@@ -472,9 +503,7 @@ class OpenMeteoHttpClient:
             if chosen:
                 params["models"] = chosen
             try:
-                resp = await fetch_with_retry(
-                    "GET", url, client=await self._client(), params=params
-                )
+                resp = await timed_get(url, client=await self._client(), params=params, call=label)
             except _DEGRADATION_EXC as exc:
                 log.warning("integration.degraded", label=label, error=str(exc))
                 out.extend([] for _ in batch)
