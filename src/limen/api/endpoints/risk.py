@@ -35,6 +35,7 @@ from limen.core.scoring.wildfire.climatology import percentile
 from limen.data.db import acquire
 from limen.data.repos import (
     dati_di_base_repo,
+    forecast_runs_repo,
     fwi_climatology_repo,
     glofas_repo,
     spiegazioni_repo,
@@ -648,6 +649,31 @@ async def cell_history(
         forecast.append({"t": target.isoformat(), "score": float(r["score"]), "level": r["class"]})
     forecast.sort(key=lambda x: x["t"])
     return {"observed": observed, "forecast": forecast}
+
+
+@router.get("/api/cell/{cell_id}/forecast-runs")
+async def cell_forecast_runs(
+    cell_id: str,
+    response: Response,
+    deps: DepsDep,
+    hazard: HazardType = DEFAULT_HAZARD,
+) -> dict[str, Any]:
+    """Le ultime corse previsionali archiviate per la cella (#843).
+
+    Stessa forma di `/api/comune/{istat}/forecast-runs`; `stored` falso è
+    «sotto Moderato o non archiviata», non «Basso».
+    """
+    from datetime import UTC, datetime
+
+    response.headers["Cache-Control"] = "public, max-age=300"
+    cfg = deps.settings.scheduler
+    return await forecast_runs_repo.forecast_runs(
+        hazard=hazard.value,
+        ore_utc=cfg.forecast_cells_hours_utc,
+        minuto=cfg.forecast_cells_minute,
+        adesso=datetime.now(UTC),
+        cell_id=cell_id,
+    )
 
 
 @router.get("/api/shadow/reliability")

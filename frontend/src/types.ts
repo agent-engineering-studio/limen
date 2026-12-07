@@ -141,6 +141,36 @@ export interface ComuneHistory {
   forecast: Record<string, SeriePunto[]>;
 }
 
+/** Una scadenza di una corsa archiviata (#843). `stored` falso: nessuna cella
+ *  da Moderato in su — sotto Moderato **o** non archiviata, mai «Basso». */
+export interface ForecastRunStep {
+  horizon_h: number;
+  /** Fascia della corsa + anticipo: lo stesso istante per tutta la corsa. */
+  valid_at: string;
+  stored: boolean;
+  /** Falso solo se le righe c'erano ma erano tutte non misurate. */
+  measured: boolean;
+  score: number | null;
+  level: RiskLevel | null;
+}
+
+export interface ForecastRun {
+  /** L'ora programmata della corsa (UTC). */
+  slot: string;
+  /** La prima riga scritta dalla corsa. */
+  issued_at: string;
+  steps: ForecastRunStep[];
+}
+
+/** Mirror di `forecast_runs_repo.forecast_runs`. */
+export interface ForecastRunsResponse {
+  hazard: HazardType;
+  stored_from: RiskLevel;
+  horizons: number[];
+  /** Dalla più recente. */
+  runs: ForecastRun[];
+}
+
 export interface ComuneDetailResponse {
   comune: ComuneRisk;
   cells: ComuneCell[];

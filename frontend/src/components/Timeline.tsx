@@ -25,6 +25,12 @@ const T = testi(
     nonCalcolata: "non calcolata",
     passato: (q: string) => `${q} · passato`,
     ora: "Ora",
+    corsa: (q: string) => `Corsa ${q}`,
+    nessunaCorsa: "Nessuna corsa previsionale",
+    corse: "Corse previsionali per pericolo",
+    conCorsa: (nome: string, q: string) => `${nome}: corsa ${q}`,
+    senzaCorsaBreve: (nome: string) => `${nome}: nessuna corsa`,
+    valida: (q: string, h: number) => `valida per ${q}, ${h} h dopo la corsa`,
   },
   {
     gruppo: "Time shown on the map",
@@ -35,8 +41,26 @@ const T = testi(
     nonCalcolata: "not computed",
     passato: (q: string) => `${q} · past`,
     ora: "Now",
+    corsa: (q: string) => `Run ${q}`,
+    nessunaCorsa: "No forecast run",
+    corse: "Forecast runs by hazard",
+    conCorsa: (nome: string, q: string) => `${nome}: run ${q}`,
+    senzaCorsaBreve: (nome: string) => `${nome}: no run`,
+    valida: (q: string, h: number) => `valid for ${q}, ${h} h after the run`,
   },
 );
+
+/** «sab 8 dic 08:20 CET»: il momento con il fuso, per chi lo legge a voce. */
+function quandoPieno(ms: number, loc: string): string {
+  return new Date(ms).toLocaleString(loc, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+}
 
 /** La timeline sulla mappa (#155, fase 3): adesso e le tre scadenze della
  *  previsione per cella, con un pulsante che le fa scorrere.
@@ -102,8 +126,26 @@ export function Timeline({
     }
   };
 
+  // Ogni pericolo con la sua corsa, o senza: nella vista d'insieme un
+  // pericolo senza corsa manca dal futuro, e il suo silenzio non è quiete.
+  const perPericolo = (multi ? available.map((h) => h.hazard) : [selected]).map((h) => {
+    const iso = corse[h];
+    const n = nomePericolo(h);
+    return iso ? t.conCorsa(n, quando(new Date(iso).getTime(), loc)) : t.senzaCorsaBreve(n);
+  });
+
   return (
     <div className="timeline" role="group" aria-label={t.gruppo}>
+      <div className="timeline-corsa">
+        <span className="timeline-corsa-ora">
+          {ultima > 0 ? t.corsa(quandoPieno(ultima, loc)) : t.nessunaCorsa}
+        </span>
+        <ul className="timeline-pericoli" aria-label={t.corse}>
+          {perPericolo.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+        </ul>
+      </div>
       <UnstyledButton
         className="timeline-play"
         onClick={avvia}
@@ -139,6 +181,11 @@ export function Timeline({
             key={h}
             className={`timeline-tappa ${orizzonte === h ? "on" : ""} ${passato ? "is-passato" : ""}`}
             aria-pressed={orizzonte === h}
+            title={
+              h > 0 && previsto && bersaglio !== null
+                ? t.valida(quandoPieno(bersaglio, loc), h)
+                : undefined
+            }
             disabled={h > 0 && !previsto}
             onClick={() => {
               scorre.stop();

@@ -52,7 +52,7 @@ const T = testi(
     prossime72: "prossime 72 h",
     adesso: "adesso",
     notaFuturo:
-      "pericolo stimato, non allerta · previsione per cella, solo sopra soglia, da zoom 7",
+      "pericolo stimato, non allerta · previsione per cella, solo sopra soglia, da zoom 7 · grigio = non misurato, non «sotto soglia»",
     notaLettera: " · la lettera dice quale pericolo (A, F, I)",
     nonCalcolata: (nomi: string) => ` · ${nomi}: previsione non calcolata`,
     notaMulti:
@@ -86,7 +86,7 @@ const T = testi(
     prossime72: "next 72 h",
     adesso: "now",
     notaFuturo:
-      "estimated hazard, not a warning · per-cell forecast, above threshold only, from zoom 7",
+      "estimated hazard, not a warning · per-cell forecast, above threshold only, from zoom 7 · grey = not measured, not «below threshold»",
     notaLettera: " · the letter tells which hazard (F, L, W)",
     nonCalcolata: (nomi: string) => ` · ${nomi}: forecast not computed`,
     notaMulti:

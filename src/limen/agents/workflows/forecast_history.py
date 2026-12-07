@@ -34,7 +34,9 @@ _LEVEL_ORDER = (
     RiskLevel.VeryHigh,
 )
 _DEFAULT_FLOOR = RiskLevel.Moderate
-_DEFAULT_HORIZONS = (24, 48, 72)
+#: Gli orizzonti di ogni corsa: anche chi rilegge lo storico parte da qui.
+FORECAST_HORIZONS = (24, 48, 72)
+_DEFAULT_HORIZONS = FORECAST_HORIZONS
 
 _INSERT_SQL = """
 INSERT INTO risk_assessments (

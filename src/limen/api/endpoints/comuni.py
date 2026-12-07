@@ -14,13 +14,15 @@ bruciare mentre si guardano le frane.
 
 from __future__ import annotations
 
-from typing import Literal
+from datetime import UTC, datetime
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
 
+from limen.api.dependencies import DepsDep
 from limen.api.schemas import ComuneDetailResponse, ComuneListResponse, ComuneRisk
-from limen.core.models.hazard import HazardType
-from limen.data.repos import comune_risk
+from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
+from limen.data.repos import comune_risk, forecast_runs_repo
 
 router = APIRouter(tags=["comuni"])
 
@@ -89,3 +91,28 @@ async def comune_history(
     """
     response.headers["Cache-Control"] = "public, max-age=300"
     return await comune_risk.comune_history(istat_code, hours=hours)
+
+
+@router.get("/api/comune/{istat_code}/forecast-runs")
+async def comune_forecast_runs(
+    istat_code: str,
+    response: Response,
+    deps: DepsDep,
+    hazard: HazardType = DEFAULT_HAZARD,
+) -> dict[str, Any]:
+    """Le ultime corse previsionali archiviate per il comune (#843).
+
+    Per ogni corsa: la fascia, quando ha scritto la prima riga e, per ogni
+    scadenza, il momento di validità e la cella peggiore. Lo storico tiene
+    solo le celle da Moderato in su: `stored` falso è «sotto Moderato o non
+    archiviata», non «Basso».
+    """
+    response.headers["Cache-Control"] = "public, max-age=300"
+    cfg = deps.settings.scheduler
+    return await forecast_runs_repo.forecast_runs(
+        hazard=hazard.value,
+        ore_utc=cfg.forecast_cells_hours_utc,
+        minuto=cfg.forecast_cells_minute,
+        adesso=datetime.now(UTC),
+        istat_code=istat_code,
+    )

@@ -157,6 +157,30 @@ describe("la previsione sulla mappa", () => {
     // E si torna all'adesso: «+48 h» su una mappa vuota sembrerebbe quiete.
     await waitFor(() => expect(scelte).toContain(0));
   });
+
+  it("dice quale corsa mostra e, per pericolo, se la corsa c'è (#843)", async () => {
+    vi.spyOn(defaultApiClient, "getHazards").mockResolvedValue(THREE);
+    vi.spyOn(defaultApiClient, "getForecastSchedule").mockResolvedValue(corsa(2));
+    render(
+      <HazardProvider>
+        <HazardSelector />
+        <Timeline orizzonte={24} onCambia={() => {}} />
+      </HazardProvider>,
+    );
+    // L'ora della corsa, non l'ora attuale, con il fuso.
+    await waitFor(() => expect(screen.getByText(/^Corsa /)).toBeInTheDocument());
+    fireEvent.click(await screen.findByRole("button", { name: "Alluvione" }));
+    const corse = await screen.findByRole("list", { name: "Corse previsionali per pericolo" });
+    await waitFor(() => expect(corse.textContent).toContain("Alluvione: nessuna corsa"));
+    // Ogni scadenza dice il momento di validità e l'anticipo dalla corsa.
+    fireEvent.click(await screen.findByRole("button", { name: "Frana" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /\+24 h/ }).getAttribute("title")).toMatch(
+        /^valida per .*, 24 h dopo la corsa$/,
+      ),
+    );
+    expect(corse.textContent).toMatch(/Frana: corsa/);
+  });
 });
 
 describe("come leggere il numero dell'incendio", () => {

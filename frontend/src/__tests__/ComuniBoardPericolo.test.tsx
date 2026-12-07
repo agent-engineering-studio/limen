@@ -16,7 +16,15 @@ vi.mock("../lib/api-client", async (importActual) => {
   const vero = await importActual<typeof import("../lib/api-client")>();
   return {
     ...vero,
-    defaultApiClient: { getTopComuni, getForecastSchedule, getComuneHistory, getLegend, getComune },
+    defaultApiClient: {
+      getTopComuni,
+      getForecastSchedule,
+      getComuneHistory,
+      getLegend,
+      getComune,
+      // Il confronto fra corse (#843) sta sotto il grafico: qui non serve.
+      getComuneForecastRuns: () => new Promise(() => {}),
+    },
   };
 });
 vi.mock("../lib/hazard", () => ({
@@ -31,6 +39,7 @@ vi.mock("../lib/hazard", () => ({
     multi: stato.view === "multi",
     select: () => undefined,
   }),
+  useNomePericolo: () => (h: string) => h,
 }));
 
 import ComuniBoard from "../components/ComuniBoard";
