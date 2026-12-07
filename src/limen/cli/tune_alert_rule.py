@@ -17,7 +17,9 @@ Variabili:
 * ``LIMEN_TUNE_ENGINE``  — l'etichetta del motore nelle serie (default ``V1``);
 * ``LIMEN_TUNE_SAMPLER`` / ``_BUDGET`` / ``_SEED`` — sovrascrivono lo YAML;
 * ``LIMEN_TUNE_COMPARE`` — ``1``: confronta grid, random e tpe allo stesso
-  budget sui semi dello YAML.
+  budget sui semi dello YAML;
+* ``LIMEN_TRUTH_INDEPENDENT_ONLY`` / ``LIMEN_TRUTH_MIN_QUALITY`` — la verità
+  senza le fonti tarate, o sopra una qualità (#874); spente di default.
 
 Scrive in ``LIMEN_REPORTS_DIR`` il report, ``tune_<pericolo>_<impronta>.metriche.json``
 (con lo stato completo dello studio, ripristinabile) e il manifest. Misura e
@@ -49,9 +51,10 @@ from limen.cli.benchmark import (
 )
 from limen.core import alert_rule_search as ars
 from limen.core import benchmark as bm
-from limen.core.catalogo_verita import configurazione, deduplica, episodi, impronta
+from limen.core.catalogo_verita import configurazione, impronta
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
+from limen.core.truth_quality import TruthFilters, build_catalogue
 from limen.data.db import lifespan_pool
 from limen.data.repos import catalogo_verita_repo, lab_holdout_repo
 
@@ -178,7 +181,8 @@ async def run() -> int:
     async with lifespan_pool():
         reading = await catalogo_verita_repo.leggi()
         sealed = {h.hazard_type: h.starts_on for h in await lab_holdout_repo.open_holdouts()}
-    catalogue = episodi(deduplica(reading.segnalazioni, cfg), cfg)
+    truth_filters = TruthFilters.from_env()
+    catalogue = build_catalogue(reading.segnalazioni, cfg, truth_filters)
     catalogue_sig = impronta(catalogue, cfg)
     calibration_all, test_all = giorni_dei_periodi(series, hazard, cfg)
     days, cut = calibration_days(calibration_all, sealed.get(hazard.value))
@@ -251,6 +255,8 @@ async def run() -> int:
         "sealed_days_removed": cut,
         "provenienza": provenienza.provenienza(),
     }
+    if truth_filters.active:
+        manifest["truth_filters"] = truth_filters.as_dict()
     signature = hashlib.sha256(
         json.dumps(
             {k: v for k, v in manifest.items() if k not in ("provenienza", "calibration_days")},

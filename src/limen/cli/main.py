@@ -165,6 +165,7 @@ from limen.cli.static_snapshot import build_subparser as _build_static_snapshot_
 from limen.cli.static_snapshot import run as _run_static_snapshot
 from limen.cli.sync_egms import run as _run_sync_egms
 from limen.cli.train import run as _run_train
+from limen.cli.truth_audit import run as _run_truth_audit
 from limen.cli.tune_alert_rule import run as _run_tune_alert_rule
 from limen.cli.verifiche_report import run as _run_verifiche_report
 from limen.cli.water_wetness_fetch import run as _run_water_wetness_fetch
@@ -511,7 +512,13 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     sub.add_parser(
         "catalogo-verita",
-        help="il catalogo degli eventi veri: fonti unite, doppioni, episodi, periodi (#825)",
+        help="il catalogo degli eventi veri: fonti unite, doppioni, episodi, periodi (#825; "
+        "env: LIMEN_TRUTH_INDEPENDENT_ONLY / _MIN_QUALITY, #874)",
+    )
+    sub.add_parser(
+        "truth-audit",
+        help="indipendenza e qualità della verità: fonti tarate, episodi indipendenti per "
+        "pericolo e periodo (env: LIMEN_TRUTH_MIN_QUALITY) (#874)",
     )
     sub.add_parser(
         "benchmark",
@@ -763,6 +770,7 @@ def main(argv: list[str] | None = None) -> int:
         "shadow-report": _run_shadow_report,
         "verifiche-report": _run_verifiche_report,
         "catalogo-verita": _run_catalogo_verita,
+        "truth-audit": _run_truth_audit,
         "failure-report": _run_failure_report,
         "benchmark": _run_benchmark,
         "tune-alert-rule": _run_tune_alert_rule,

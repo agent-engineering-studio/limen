@@ -158,6 +158,8 @@ commands:
         {type: path, roots: [/var/lib/limen/reports/, $DATA_ROOT], from_prerequisites: true}
       LIMEN_BENCHMARK_CHAMPION: {type: pattern, regex: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
       LIMEN_BENCHMARK_PERICOLO: {type: enum, values: [landslide, flood, wildfire]}
+      LIMEN_TRUTH_INDEPENDENT_ONLY: {type: enum, values: ["0", "1"], allow_empty: true}
+      LIMEN_TRUTH_MIN_QUALITY: {type: int, low: 0, high: 20, unit: punti, allow_empty: true}
 
   tune-alert-rule:
     variables:
@@ -169,3 +171,17 @@ commands:
       LIMEN_TUNE_BUDGET: {type: int, low: 1, high: 500, unit: valutazioni}
       LIMEN_TUNE_SEED: {type: int, low: 0, high: 2147483647}
       LIMEN_TUNE_COMPARE: {type: enum, values: ["0", "1"]}
+      LIMEN_TRUTH_INDEPENDENT_ONLY: {type: enum, values: ["0", "1"], allow_empty: true}
+      LIMEN_TRUTH_MIN_QUALITY: {type: int, low: 0, high: 20, unit: punti, allow_empty: true}
+
+  # La verità del laboratorio (#874): senza le fonti su cui il motore è stato
+  # tarato (`config/truth_quality.yaml`) o sopra una qualità minima. Variabili
+  # dell'operatore: cambiano il metro, non il modello, e il planner non le vede.
+  catalogo-verita:
+    variables:
+      LIMEN_TRUTH_INDEPENDENT_ONLY: {type: enum, values: ["0", "1"], allow_empty: true}
+      LIMEN_TRUTH_MIN_QUALITY: {type: int, low: 0, high: 20, unit: punti, allow_empty: true}
+
+  truth-audit:
+    variables:
+      LIMEN_TRUTH_MIN_QUALITY: {type: int, low: 0, high: 20, unit: punti, allow_empty: true}
