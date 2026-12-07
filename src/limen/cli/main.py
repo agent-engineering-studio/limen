@@ -17,6 +17,7 @@ Usage:
     limen verifiche-report   Eventi verificati contro le previsioni, col tasso di base.
     limen catalogo-verita    Il catalogo degli eventi veri, versionato, con i periodi (#825).
     limen benchmark          Champion e sfidanti sullo stesso protocollo, comune-giorno (#826).
+    limen failure-report     Perché un evento è stato mancato, dal breakdown; sola lettura (#832).
     limen qualita-dati       Job fermi o falliti e celle non misurate, in parole (#421).
     limen glofas-soglie      Soglie GloFAS dei periodi di ritorno per nodo (#522).
     limen raccolta-eventi    Gli eventi della stampa, dai titoli al registro (#347).
@@ -97,6 +98,7 @@ from limen.cli.ems_confronto_pai import build_subparser as _build_ems_pai_subpar
 from limen.cli.ems_confronto_pai import run as _run_ems_pai
 from limen.cli.ems_verdetti import run as _run_ems_verdetti
 from limen.cli.esposizione_sync import run as _run_esposizione_sync
+from limen.cli.failure_report import run as _run_failure_report
 from limen.cli.fedelta_racconti import run as _run_fedelta_racconti
 from limen.cli.fetch_static import run as _run_fetch_static
 from limen.cli.firms_sync import run as _run_firms_sync
@@ -410,6 +412,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "(env: LIMEN_VERIFICHE_DAL / _AL)",
     )
     sub.add_parser(
+        "failure-report",
+        help="perché un evento è stato mancato o un'allerta è partita senza evento, dal "
+        "breakdown salvato; sola lettura (env: LIMEN_FAILURE_DAL / _AL / _RADIUS_KM) (#832)",
+    )
+    sub.add_parser(
         "catalogo-verita",
         help="il catalogo degli eventi veri: fonti unite, doppioni, episodi, periodi (#825)",
     )
@@ -662,6 +669,7 @@ def main(argv: list[str] | None = None) -> int:
         "shadow-report": _run_shadow_report,
         "verifiche-report": _run_verifiche_report,
         "catalogo-verita": _run_catalogo_verita,
+        "failure-report": _run_failure_report,
         "benchmark": _run_benchmark,
         "tune-alert-rule": _run_tune_alert_rule,
         "glofas-soglie": _run_glofas_soglie,
