@@ -1,13 +1,17 @@
 """Le segnalazioni degli eventi veri, collocate nel loro comune (#825). Sola lettura.
 
 Ogni fonte ha la sua tabella e la sua geometria: un punto per le frane, un
-poligono per le aree allagate (EMS) e bruciate (catasti), un elenco di comuni
+poligono per le aree allagate (EMS) e bruciate (catasti, EFFIS), un elenco di comuni
 per la cronaca. Qui diventano tutte una riga per comune, con il codice ISTAT
 e la regione presi dalla geometria del comune, mai dal nome scritto nella
 fonte (che oggi è in 28 grafie, «Lombardy» e «Lombardia» comprese).
 
 Le frane della cronaca stanno sia in ``verifiche_eventi`` sia in
 ``landslide_events`` (``source = 'stampa'``): si leggono solo dalla seconda.
+
+Di EFFIS si legge solo lo strato ``nrt.ba.poly``: ``ms:modis.ba.poly`` mappa gli
+stessi incendi da un sensore più grossolano, e li conterebbe due volte con una
+data diversa.
 """
 
 from __future__ import annotations
@@ -51,6 +55,17 @@ incendi AS (
         WHERE ST_Intersects(c.geom, ST_PointOnSurface(i.geom)) ORDER BY istat_code LIMIT 1
     ) c ON true
 ),
+effis AS (
+    SELECT 'wildfire' AS hazard, 'effis' AS fonte, p.id AS chiave,
+           (p.fire_date::timestamp + interval '12 hours') AT TIME ZONE 'UTC' AS quando,
+           c.istat_code, c.aoi_id, 'T3' AS p_ora, 'P1' AS p_luogo
+    FROM fire_perimeters p
+    JOIN LATERAL (
+        SELECT istat_code, aoi_id FROM comuni c
+        WHERE ST_Intersects(c.geom, ST_PointOnSurface(p.geom)) ORDER BY istat_code LIMIT 1
+    ) c ON true
+    WHERE p.layer = 'nrt.ba.poly' AND p.fire_date IS NOT NULL
+),
 cronaca AS (
     SELECT v.hazard_type::text AS hazard, 'cronaca' AS fonte,
            v.slug || ':' || c.istat_code AS chiave,
@@ -64,6 +79,7 @@ cronaca AS (
 SELECT * FROM frane
 UNION ALL SELECT * FROM allagamenti
 UNION ALL SELECT * FROM incendi
+UNION ALL SELECT * FROM effis
 UNION ALL SELECT * FROM cronaca
 """
 
@@ -77,6 +93,10 @@ WHERE NOT EXISTS (SELECT 1 FROM comuni c WHERE ST_Intersects(c.geom, ST_PointOnS
 UNION ALL
 SELECT 'wildfire:catasti', count(*) FROM catasti_incendi i
 WHERE NOT EXISTS (SELECT 1 FROM comuni c WHERE ST_Intersects(c.geom, ST_PointOnSurface(i.geom)))
+UNION ALL
+SELECT 'wildfire:effis', count(*) FROM fire_perimeters p
+WHERE p.layer = 'nrt.ba.poly' AND p.fire_date IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM comuni c WHERE ST_Intersects(c.geom, ST_PointOnSurface(p.geom)))
 """
 
 
