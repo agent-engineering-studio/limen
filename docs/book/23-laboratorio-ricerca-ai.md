@@ -307,7 +307,7 @@ prove separate. Limen non emette allerte ufficiali.
     Le epiche di libreria sono limen-ml#11 e limen-agents#13.
     Le issue applicative #870–#881 adottano API e release compatibili
     dopo i test, senza copiare algoritmi. Il libro usa il numero 23
-    per lasciare il 22 al capitolo meteo previsto da #863.
+    perché il 22 è il [capitolo sul meteo](22-meteo-autonomo.md) (#863).
     Verificare sempre lo stato reale delle issue e del lockfile.
 
 ## Per approfondire

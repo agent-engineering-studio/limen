@@ -29,6 +29,7 @@ nav = [
     { "3. I dati" = "03-i-dati.md" },
     { "14. Meteorologia e previsione probabilistica" = "14-meteorologia.md" },
     { "15. GeoIntelligence e osservazione della Terra" = "15-geointelligence.md" },
+    { "22. Il meteo in casa" = "22-meteo-autonomo.md" },
   ] },
   { "III. Modellare e prevedere" = [
     { "4. Dal dato al punteggio" = "04-i-motori.md" },
