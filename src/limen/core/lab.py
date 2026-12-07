@@ -18,6 +18,7 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from functools import cache
 from importlib import resources
 from typing import Self
@@ -38,6 +39,19 @@ class Comando:
     #: Variabili con un valore imposto: senza, il comando non parte.
     obbligatorie: Mapping[str, str] = field(default_factory=dict)
     argomenti: bool = False
+    #: Le variabili di inizio e fine della finestra che il comando rigioca
+    #: (#873). ``None``: il comando legge tutto fino a oggi (report, catalogo).
+    window: tuple[str, str] | None = None
+    #: Il pericolo che il comando misura: vince sulla riga, che non può
+    #: spostare un backtest frane sul periodo sigillato di un altro pericolo.
+    hazard: str | None = None
+    #: L'argomento che porta il pericolo, per i comandi che lo prendono da lì.
+    hazard_argument: str | None = None
+    #: L'argomento con gli anni della verifica (``2024-2026``), per i comandi
+    #: che scelgono una feature su quegli anni: sono tentativi come i backtest.
+    years_argument: str | None = None
+    #: Gli anni della verifica quando l'argomento manca (il default del comando).
+    default_years: str | None = None
 
 
 COMANDI: dict[str, Comando] = {
@@ -47,6 +61,8 @@ COMANDI: dict[str, Comando] = {
         ("LIMEN_BACKTEST_",),
         aoi="LIMEN_BACKTEST_AOI",
         vietate=frozenset({"LIMEN_BACKTEST_SFIDANTE"}),
+        window=("LIMEN_BACKTEST_START", "LIMEN_BACKTEST_END"),
+        hazard="landslide",
     ),
     # Le portate dall'EWDS, mai dall'API pubblica di GloFAS: un backtest di
     # due anni su una regione sono decine di migliaia di chiamate, e un 429 su
@@ -62,12 +78,27 @@ COMANDI: dict[str, Comando] = {
             "LIMEN_BACKTEST_FLOOD_PORTATE": "ewds",
             "LIMEN_BACKTEST_FLOOD_MODE": "observed",
         },
+        window=("LIMEN_BACKTEST_FLOOD_START", "LIMEN_BACKTEST_FLOOD_END"),
+        hazard="flood",
     ),
-    "backtest-wildfire": Comando(("LIMEN_BACKTEST_WILDFIRE_",), aoi="LIMEN_BACKTEST_WILDFIRE_AOI"),
+    "backtest-wildfire": Comando(
+        ("LIMEN_BACKTEST_WILDFIRE_",),
+        aoi="LIMEN_BACKTEST_WILDFIRE_AOI",
+        window=("LIMEN_BACKTEST_WILDFIRE_START", "LIMEN_BACKTEST_WILDFIRE_END"),
+        hazard="wildfire",
+    ),
     "verifiche-report": Comando(("LIMEN_VERIFICHE_",)),
     "shadow-report": Comando(("LIMEN_SHADOW_",)),
-    "misura": Comando((), argomenti=True),
-    "misura-coltivi": Comando((), argomenti=True),
+    "misura": Comando(
+        (), argomenti=True, hazard_argument="--pericolo", years_argument="--verifica"
+    ),
+    "misura-coltivi": Comando(
+        (),
+        argomenti=True,
+        hazard="wildfire",
+        years_argument="--verifica",
+        default_years="2024-2026",
+    ),
     "catalogo-verita": Comando(()),
     "benchmark": Comando(("LIMEN_BENCHMARK_",)),
 }
@@ -224,18 +255,93 @@ def programma() -> Programma:
     return leggi_programma(testo)
 
 
+@dataclass(frozen=True, slots=True)
+class ExposureWindow:
+    """Le date che una corsa legge (#873). ``starts_on`` ``None``: dall'inizio."""
+
+    starts_on: date | None
+    ends_on: date
+    #: Vero se il comando sceglie su queste date (un backtest); falso per i
+    #: report di monitoraggio, che le leggono senza tararci niente.
+    tuning: bool
+
+
+def _parse_date(value: str | None) -> date | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.strip().replace("Z", "+00:00")).date()
+    except ValueError:
+        return date.fromisoformat(value.strip()[:10])
+
+
+def _argument(arguments: Sequence[str], name: str) -> str | None:
+    """Il valore di ``--nome X`` o ``--nome=X``; l'ultimo se ripetuto, come argparse."""
+    found: str | None = None
+    for i, a in enumerate(arguments):
+        if a == name and i + 1 < len(arguments):
+            found = arguments[i + 1]
+        elif a.startswith(name + "="):
+            found = a.split("=", 1)[1]
+    return found
+
+
+def command_hazard(comando: str, hazard: str | None, arguments: Sequence[str]) -> str | None:
+    """Il pericolo di una corsa: quello del comando, poi dei suoi argomenti, poi della riga."""
+    rule = COMANDI[comando]
+    if rule.hazard:
+        return rule.hazard
+    if rule.hazard_argument and (value := _argument(arguments, rule.hazard_argument)):
+        return value
+    return hazard
+
+
+def exposure_window(
+    comando: str, parametri: Mapping[str, str], arguments: Sequence[str], today: date
+) -> ExposureWindow:
+    """La finestra di una corsa dai suoi parametri o argomenti.
+
+    Un comando senza finestra (report, catalogo) legge fino a oggi. Una
+    finestra senza fine leggibile conta fino a oggi: nel dubbio una corsa ha
+    visto i dati recenti, mai il contrario."""
+    rule = COMANDI[comando]
+    if rule.window is not None:
+        start, end = (_parse_date(parametri.get(v)) for v in rule.window)
+        return ExposureWindow(start, min(end or today, today), tuning=True)
+    if rule.years_argument is not None:
+        years = _argument(arguments, rule.years_argument) or rule.default_years or ""
+        first, _, last = years.partition("-")
+        try:
+            start_y, end_y = int(first), int(last or first)
+        except ValueError:
+            return ExposureWindow(None, today, tuning=True)
+        return ExposureWindow(date(start_y, 1, 1), min(date(end_y, 12, 31), today), tuning=True)
+    return ExposureWindow(None, today, tuning=False)
+
+
+def overlaps(window: ExposureWindow, starts_on: date, ends_on: date | None) -> bool:
+    """Se la finestra tocca il periodo ``[starts_on, ends_on]`` (``None``: aperto)."""
+    if window.ends_on < starts_on:
+        return False
+    return not (ends_on is not None and window.starts_on is not None and window.starts_on > ends_on)
+
+
 __all__ = [
     "COMANDI",
     "CREDENZIALI_DI_MISURA",
     "PREFISSI_DI_MISURA",
     "Comando",
     "Corsa",
+    "ExposureWindow",
     "IssueLab",
     "ParametriNonValidiError",
     "Programma",
+    "command_hazard",
     "credenziale_esclusa",
+    "exposure_window",
     "identita",
     "leggi_programma",
+    "overlaps",
     "programma",
     "valida",
 ]
