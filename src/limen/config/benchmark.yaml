@@ -17,9 +17,11 @@
 # test li tiene uguali.
 carico_massimo: 0.10
 # Un evento del giorno D è colto se il suo comune è in allerta in uno dei
-# giorni D-finestra … D. Con la grana del giorno sono fino a 96 h prima, e il
-# giorno D conta anche un'allerta arrivata dopo l'evento: il report dà accanto
-# la recall con almeno un giorno d'anticipo, che non ha questo vantaggio.
+# giorni D-finestra … D. L'evento ha il giorno e non l'ora (limen-core#63): un
+# colto solo dal giorno D è *incerto*, perché l'allerta può essere arrivata
+# dopo. L'obiettivo si legge sulla recall con anticipo dimostrato (allerta in
+# D-finestra … D-1); quella con il giorno D è il limite alto, riportato
+# accanto. Fissato il 7/12/2026, prima di qualunque benchmark finito.
 finestra_giorni: 3
 obiettivo: 0.90
 # Anticipi riportati: colto con l'allerta già N giorni prima del giorno D.

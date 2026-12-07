@@ -84,6 +84,14 @@ class EsitoEvento:
     #: Giorni fra la prima allerta nella finestra e il giorno dell'evento.
     anticipo: int | None = None
 
+    @property
+    def certo(self) -> bool:
+        """Colto con un'allerta di un giorno prima di D: anticipo dimostrato.
+
+        L'evento ha solo il giorno, non l'ora (limen-core#63): un'allerta del
+        giorno D può essere arrivata dopo l'evento. È colto, ma *incerto*."""
+        return self.esito == "colto" and self.anticipo is not None and self.anticipo >= 1
+
 
 @dataclass(frozen=True, slots=True)
 class Intervallo:
@@ -107,6 +115,15 @@ class Valutazione:
     @property
     def colti(self) -> int:
         return sum(e.esito == "colto" for e in self.esiti)
+
+    @property
+    def colti_certi(self) -> int:
+        return sum(e.certo for e in self.esiti)
+
+    @property
+    def colti_incerti(self) -> int:
+        """Colti solo dal giorno D: forse dopo l'evento, mai contati come anticipo."""
+        return self.colti - self.colti_certi
 
     @property
     def verificabili(self) -> int:
@@ -312,19 +329,23 @@ def _quantili(valori: list[float], livello: float) -> tuple[float | None, float 
     return q(a), q(1.0 - a)
 
 
-def _per_episodio(esiti: Iterable[EsitoEvento]) -> dict[str, tuple[int, int]]:
+def _per_episodio(esiti: Iterable[EsitoEvento], certi: bool) -> dict[str, tuple[int, int]]:
     out: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     for e in esiti:
         if e.esito == "non_verificabile":
             continue
-        out[e.evento.episodio][0] += e.esito == "colto"
+        out[e.evento.episodio][0] += e.certo if certi else e.esito == "colto"
         out[e.evento.episodio][1] += 1
     return {k: (v[0], v[1]) for k, v in out.items()}
 
 
-def recall_a_cluster(esiti: Iterable[EsitoEvento], p: Protocollo) -> Intervallo:
-    """Recall con l'intervallo bootstrap per episodio (seme fisso)."""
-    episodi = _per_episodio(esiti)
+def recall_a_cluster(
+    esiti: Iterable[EsitoEvento], p: Protocollo, *, certi: bool = False
+) -> Intervallo:
+    """Recall con l'intervallo bootstrap per episodio (seme fisso).
+
+    ``certi`` conta solo i colti con anticipo dimostrato (:attr:`EsitoEvento.certo`)."""
+    episodi = _per_episodio(esiti, certi)
     chiavi = sorted(episodi)
     if not chiavi:
         return Intervallo(None, None, None)
@@ -397,6 +418,9 @@ class Lettura:
     pubblica: Valutazione
     recall_a_carico: Intervallo
     recall_pubblica: Intervallo
+    #: La recall con anticipo dimostrato: quella che si legge contro l'obiettivo.
+    recall_certa_a_carico: Intervallo
+    recall_certa_pubblica: Intervallo
     #: Carico che la soglia calibrata ha avuto in calibrazione.
     carico_in_calibrazione: float | None = None
     note: tuple[str, ...] = field(default=())
@@ -436,6 +460,12 @@ def leggi(
             recall_a_cluster(a_carico.esiti, p) if a_carico else Intervallo(None, None, None)
         ),
         recall_pubblica=recall_a_cluster(pubblica.esiti, p),
+        recall_certa_a_carico=(
+            recall_a_cluster(a_carico.esiti, p, certi=True)
+            if a_carico
+            else Intervallo(None, None, None)
+        ),
+        recall_certa_pubblica=recall_a_cluster(pubblica.esiti, p, certi=True),
         carico_in_calibrazione=carico_cal,
         note=tuple(note),
     )
@@ -456,6 +486,8 @@ def metriche(v: Valutazione | None, p: Protocollo) -> dict[str, object] | None:
         "eventi": len(v.esiti),
         "verificabili": v.verificabili,
         "colti": v.colti,
+        "colti_certi": v.colti_certi,
+        "colti_incerti": v.colti_incerti,
         "recall": v.recall,
         "carico": v.carico,
         "far": v.far,
