@@ -17,6 +17,7 @@ Usage:
     limen verifiche-report   Eventi verificati contro le previsioni, col tasso di base.
     limen catalogo-verita    Il catalogo degli eventi veri, versionato, con i periodi (#825).
     limen benchmark          Champion e sfidanti sullo stesso protocollo, comune-giorno (#826).
+    limen analogs            Gli analoghi storici di un comune o di una cella, JSON (#829).
     limen failure-report     Perché un evento è stato mancato, dal breakdown; sola lettura (#832).
     limen qualita-dati       Job fermi o falliti e celle non misurate, in parole (#421).
     limen glofas-soglie      Soglie GloFAS dei periodi di ritorno per nodo (#522).
@@ -75,6 +76,8 @@ from typing import Any
 
 from limen import __version__
 from limen.cli import weather_profile as _wp
+from limen.cli.analogs import build_subparser as _build_analogs_subparser
+from limen.cli.analogs import run as _run_analogs
 from limen.cli.anticipo import run as _run_anticipo
 from limen.cli.archivia_report import build_subparser as _build_archivia_subparser
 from limen.cli.archivia_report import run as _run_archivia
@@ -635,6 +638,7 @@ def _build_parser() -> argparse.ArgumentParser:
     _build_sensore_subparser(sub)
     _build_misura_subparser(sub)
     _build_misura_coltivi_subparser(sub)
+    _build_analogs_subparser(sub)
     _build_ems_pai_subparser(sub)
     _build_archivia_subparser(sub)
     _build_dati_subparser(sub)
@@ -768,6 +772,8 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_run_ems_pai(args))
         except KeyboardInterrupt:  # pragma: no cover
             return 130
+    if args.command == "analogs":
+        return asyncio.run(_run_analogs(args))
     if args.command == "misura-coltivi":
         try:
             return asyncio.run(_run_misura_coltivi(args))
