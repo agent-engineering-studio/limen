@@ -7,6 +7,12 @@ to 100 nodes per CERRA archive call — the same machinery the backtest uses.
 
 Idempotent: only samples whose ``features`` lack the ``rain`` block are
 fetched; re-runs resume where they left off.
+
+Un nodo che torna senza pioggia (richiesta fallita, o un'istanza Open-Meteo
+propria che per ``cerra`` risponde ``null`` a ogni ora, #833) non scrive
+niente: il campione resta in attesa. Prima riceveva aggregati a zero con un
+flag ``degraded`` che l'addestramento non legge, cioè una pioggia asciutta
+inventata.
 """
 
 from __future__ import annotations
@@ -101,6 +107,7 @@ async def enrich_rain_features(*, batch_pause_s: float = 0.15) -> int:
     )
 
     done = 0
+    unmeasured = 0
     for day, group in sorted(by_day.items()):
         as_of_day = datetime.fromisoformat(day).replace(tzinfo=UTC)
         nodes = sorted({s["node"] for s in group})
@@ -111,6 +118,7 @@ async def enrich_rain_features(*, batch_pause_s: float = 0.15) -> int:
             window_end=as_of_day + timedelta(days=1),
             use_archive=True,
             model="cerra",
+            require_precipitation=True,
         )
         series_by_node = {
             n: [(w.timestamp, w.precipitation_mm) for w in series]
@@ -119,9 +127,10 @@ async def enrich_rain_features(*, batch_pause_s: float = 0.15) -> int:
         async with acquire() as conn, conn.transaction():
             for s in group:
                 series = series_by_node.get(s["node"], [])
-                rain = compute_rain_aggregates(series, s["valuation_time"])
                 if not series:
-                    rain["degraded"] = 1.0
+                    unmeasured += 1
+                    continue
+                rain = compute_rain_aggregates(series, s["valuation_time"])
                 await conn.execute(
                     """
                     UPDATE training_samples
@@ -136,5 +145,12 @@ async def enrich_rain_features(*, batch_pause_s: float = 0.15) -> int:
             log.info("rain_enrich.progress", done=done, total=len(pending))
         await asyncio.sleep(batch_pause_s)
 
-    log.info("rain_enrich.done", enriched=done, out_of_cerra_range=skipped_out_of_range)
+    if unmeasured:
+        log.warning("integration.degraded", label="rain_enrich", unmeasured=unmeasured)
+    log.info(
+        "rain_enrich.done",
+        enriched=done,
+        unmeasured=unmeasured,
+        out_of_cerra_range=skipped_out_of_range,
+    )
     return done

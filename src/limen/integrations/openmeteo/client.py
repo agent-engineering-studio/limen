@@ -116,6 +116,11 @@ def _maybe_float(seq: list[Any], i: int) -> float | None:
     return float(v) if v is not None else None
 
 
+def _precipitation_all_null(payload: dict[str, Any]) -> bool:
+    precip = (payload.get("hourly") or {}).get("precipitation") or []
+    return all(v is None for v in precip)
+
+
 def _parse_hourly(payload: dict[str, Any]) -> list[WeatherSample]:
     hourly = payload.get("hourly") or {}
     times: list[str] = list(hourly.get("time") or [])
@@ -293,6 +298,7 @@ class OpenMeteoHttpClient:
         model: str | None = None,
         use_archive: bool = True,
         with_soil: bool = False,
+        require_precipitation: bool = False,
     ) -> list[list[WeatherSample]]:
         """Hourly precipitation for many ``(lon, lat)`` nodes in one batch.
 
@@ -310,6 +316,12 @@ class OpenMeteoHttpClient:
         order. Nodes that fail to fetch degrade to an empty series (never
         raises). Callers give each grid cell the rainfall of its nearest node
         instead of a single AOI-centroid series.
+
+        ``require_precipitation`` turns a node whose precipitation is null at
+        every hour into an empty series. Un'istanza Open-Meteo propria risponde
+        così per un modello che non ha sincronizzato (``cerra`` in archivio,
+        #833), e il parser farebbe di ogni ``null`` 0,0 mm: una serie asciutta
+        indistinguibile da una vera.
         """
         return await self._hourly_grid(
             nodes=nodes,
@@ -322,6 +334,7 @@ class OpenMeteoHttpClient:
             model=model,
             use_archive=use_archive,
             label="openmeteo.rainfall_grid",
+            require_precipitation=require_precipitation,
         )
 
     async def get_rain_outlook(
@@ -472,6 +485,7 @@ class OpenMeteoHttpClient:
         model: str | None,
         use_archive: bool,
         label: str,
+        require_precipitation: bool = False,
     ) -> list[list[WeatherSample]]:
         url = archive_url() if use_archive else forecast_url()
         out: list[list[WeatherSample]] = []
@@ -498,5 +512,11 @@ class OpenMeteoHttpClient:
             # A single-node request returns an object, not a list.
             results = payload if isinstance(payload, list) else [payload]
             for node_payload in results:
+                if require_precipitation and _precipitation_all_null(node_payload):
+                    log.warning(
+                        "integration.degraded", label=label, reason="precipitation_all_null"
+                    )
+                    out.append([])
+                    continue
                 out.append(_parse_hourly(node_payload))
         return out
