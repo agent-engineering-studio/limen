@@ -16,15 +16,15 @@ while true; do
       occupato=$(docker exec limen-postgres psql -U "${POSTGRES_USER:-limen}" -d "${POSTGRES_DB:-limen}" -Atc \
         "SELECT count(*) FROM esperimenti WHERE stato = 'in_corso'" 2>/dev/null || echo "?")
       if [ "$occupato" = "0" ]; then
-        echo "lab-aggiorna: nuova immagine $img, ricreo il laboratorio"
+        echo "lab-updater: nuova immagine $img, ricreo il laboratorio"
         docker compose --env-file .env -f infra/docker/docker-compose.demo.yml -f infra/docker/docker-compose.geoserver.yml \
           -p limen up -d --no-deps lab lab-api
       else
-        echo "lab-aggiorna: nuova immagine $img, il laboratorio è occupato ($occupato): al prossimo giro"
+        echo "lab-updater: nuova immagine $img, il laboratorio è occupato ($occupato): al prossimo giro"
       fi
     fi
   else
-    echo "lab-aggiorna: pull di $img fallito, riprovo al prossimo giro"
+    echo "lab-updater: pull di $img fallito, riprovo al prossimo giro"
   fi
-  sleep "${LAB_AGGIORNA_SECONDI:-900}"
+  sleep "${LAB_UPDATER_INTERVAL_SECONDS:-900}"
 done

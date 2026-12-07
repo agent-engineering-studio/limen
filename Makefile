@@ -76,8 +76,8 @@ DOMINIO := $(shell grep -s '^LIMEN_DOMINIO=.' .env)
 # differenza fra uno stack che parte e uno che va in swap.
 GEOSERVER := $(shell grep -s '^LIMEN_GEOSERVER=1' .env)
 AGENTI := $(shell grep -s '^LIMEN_AGENTI=1' .env)
-UP_PROFILES  := $(if $(GEOSERVER),--profile geoserver )--profile $(if $(or $(REGISTRO),$(DOMINIO)),frontend-static,frontend)$(if $(DOMINIO), --profile proxy)$(if $(AGENTI), --profile agenti)$(if $(and $(REGISTRO),$(shell grep -s '^LIMEN_LAB_IMAGE_TAG=.' .env)), --profile lab-segue-main)
-# Il servizio lab-aggiorna monta il repository allo stesso percorso (#866).
+UP_PROFILES  := $(if $(GEOSERVER),--profile geoserver )--profile $(if $(or $(REGISTRO),$(DOMINIO)),frontend-static,frontend)$(if $(DOMINIO), --profile proxy)$(if $(AGENTI), --profile agenti)$(if $(and $(REGISTRO),$(shell grep -s '^LIMEN_LAB_IMAGE_TAG=.' .env)), --profile lab-follows-main)
+# Il servizio lab-updater monta il repository allo stesso percorso (#866).
 export LIMEN_REPO_DIR := $(CURDIR)
 # Senza registro le immagini sono costruite sul posto: il laboratorio usa il
 # tag del deploy, mai `limen/api:latest` da Docker Hub. Vuota vince sul .env.
