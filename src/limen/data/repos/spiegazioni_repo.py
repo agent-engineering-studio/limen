@@ -93,20 +93,44 @@ async def leggi(aoi_id: str, hazard: HazardType, lingua: str = "it") -> Spiegazi
     return _da_riga(row) if row is not None else None
 
 
-async def non_fedeli() -> set[tuple[str, str]]:
-    """``(regione, pericolo)`` il cui racconto italiano ha un verdetto «non fedele».
+async def non_fedeli() -> dict[tuple[str, str], tuple[int, str]]:
+    """``(regione, pericolo)`` → ``(run_id, livello)`` dei racconti con verdetto «non fedele».
 
     Il verdetto `null` (nessun giudizio) non è qui: non blocca niente.
     """
     async with acquire() as conn:
         rows = await conn.fetch(
             """
-            SELECT aoi_id, hazard_type
+            SELECT aoi_id, hazard_type, run_id, livello
             FROM spiegazioni_regione
             WHERE lingua = 'it' AND NOT ripiego AND fedelta ->> 'fedele' = 'false'
             """
         )
-    return {(str(r["aoi_id"]), str(r["hazard_type"])) for r in rows}
+    return {
+        (str(r["aoi_id"]), str(r["hazard_type"])): (int(r["run_id"]), str(r["livello"]))
+        for r in rows
+    }
+
+
+async def ripiego_per_infedelta(marca: str) -> dict[tuple[str, str], tuple[int, str]]:
+    """Come :func:`non_fedeli`, per i ripiego scritti dopo un secondo verdetto «non fedele».
+
+    ``marca`` è la chiave in `analisi` che li distingue da un ripiego per
+    modello assente, che invece si riprova al tick dopo.
+    """
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT aoi_id, hazard_type, run_id, livello
+            FROM spiegazioni_regione
+            WHERE lingua = 'it' AND ripiego AND analisi ->> $1 = 'true'
+            """,
+            marca,
+        )
+    return {
+        (str(r["aoi_id"]), str(r["hazard_type"])): (int(r["run_id"]), str(r["livello"]))
+        for r in rows
+    }
 
 
 async def da_tradurre(lingua: str, *, limite: int) -> list[Spiegazione]:

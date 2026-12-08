@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import signal
+import sys
 from typing import Any
 
 from limen.api.jobs.ids import JOB_LAB_AGENTS_HEARTBEAT
@@ -20,6 +21,21 @@ from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 
 log = get_logger(__name__)
+
+
+def owner_refusal(current_user: str, *, allow_owner: bool) -> str | None:
+    """Perché `lab-agents` non parte con questo ruolo; ``None`` se può.
+
+    Chiuso per difetto: con `DB__LAB_PASSWORD` vuoto la compose lo collega come
+    `limen`, il proprietario di ogni tabella, e un servizio con le chiavi dei
+    modelli non deve girare con quel potere per una dimenticanza.
+    """
+    if current_user == "limen_lab" or allow_owner:
+        return None
+    return (
+        f"lab-agents si collega come {current_user!r}, non come limen_lab: imposta "
+        "DB__LAB_PASSWORD (oppure LAB__AGENTS_ALLOW_OWNER=true solo in sviluppo)"
+    )
 
 
 async def run(args: Any) -> int:
@@ -42,6 +58,14 @@ async def run(args: Any) -> int:
     try:
         if not await wait_for_schema():
             log.error("lab_agents.schema.mancante")
+            return 1
+        from limen.data.db import acquire
+
+        async with acquire() as conn:
+            utente = str(await conn.fetchval("SELECT current_user"))
+        if motivo := owner_refusal(utente, allow_owner=settings.lab.agents_allow_owner):
+            log.error("lab_agents.ruolo_non_ammesso", user=utente)
+            sys.stderr.write(motivo + "\n")
             return 1
         await job_runs_repo.chiudi_interrotte(heartbeat_job=JOB_LAB_AGENTS_HEARTBEAT)
         deps = await AppDependencies.build(pool=get_pool(), settings=settings)

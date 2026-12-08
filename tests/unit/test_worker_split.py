@@ -477,3 +477,55 @@ async def test_un_battito_non_scritto_non_pinga_e_non_chiude_la_lettura(
     await asyncio.wait_for(worker_mod._heartbeat_loop(stop, None, None, settings), timeout=5)
     assert letture == ["recent", "recent"]
     assert ping == ["https://kuma.example/api/push/x"]
+
+
+async def test_another_services_heartbeat_skips_the_workers_side_effects(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`lab-agents` scrive il suo battito: né il buco del worker, né il ping del
+    suo monitor, né la salute delle fonti sono suoi."""
+    righe: list[tuple[str, str]] = []
+    ping: list[str] = []
+    salute: list[int] = []
+    dal = dt.datetime.now(dt.UTC) - dt.timedelta(days=5)
+
+    class _Run:
+        status = "ok"
+        started_at = dal
+
+    class _Repo:
+        n = 0
+
+        async def start(self, job_id: str, *, scope: str | None = None) -> int:
+            self.n += 1
+            if self.n >= 2:
+                stop.set()
+            righe.append(("start", job_id))
+            return self.n
+
+        async def finish(self, run_id: int | None, *, status: str, **kw: object) -> None:
+            righe.append(("finish", status))
+
+        async def recent(self, job_id: str | None = None, *, limit: int = 20) -> list[object]:
+            return [_Run()]
+
+    async def _fetch(method: str, url: str, **_: object) -> object:
+        ping.append(url)
+        return type("R", (), {"status_code": 200})()
+
+    async def _salute() -> None:
+        salute.append(1)
+
+    settings = Settings(worker={"ping_url": "https://kuma.example/api/push/x"})
+    monkeypatch.setattr(worker_mod, "job_runs_repo", _Repo())
+    monkeypatch.setattr(worker_mod, "fetch_with_retry", _fetch)
+    monkeypatch.setattr(worker_mod, "_riversa_salute", _salute)
+    monkeypatch.setenv("LIMEN_WORKER_HEARTBEAT_SECONDS", "0.01")
+    stop = asyncio.Event()
+    await asyncio.wait_for(
+        worker_mod._heartbeat_loop(stop, None, None, settings, job_id="limen-lab-agents-heartbeat"),
+        timeout=5,
+    )
+    assert {j for k, j in righe if k == "start"} == {"limen-lab-agents-heartbeat"}
+    assert ping == []
+    assert salute == []

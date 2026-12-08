@@ -44,6 +44,9 @@ class LLMProvider(StrEnum):
     FOUNDRY = "foundry"
     OLLAMA = "ollama"
     LLAMACPP = "llamacpp"
+    # Nessun modello: core, api e mcp non parlano con l'AI (Task 5). Ogni
+    # chiamata fallisce e chi la fa ripiega sul testo deterministico.
+    NONE = "none"
 
 
 class ScoringEngineKind(StrEnum):
@@ -1128,6 +1131,9 @@ class LabSettings(BaseSettings):
     planner_allowed: bool = True
     # L'ora (UTC) della sessione giornaliera del planner nel servizio `lab-agents`.
     planner_hour_utc: int = Field(default=7, ge=0, le=23)
+    # `lab-agents` parte solo come `limen_lab` (migrazione 125): collegato come
+    # proprietario scriverebbe ovunque. Vero solo in sviluppo, dove c'è un ruolo solo.
+    agents_allow_owner: bool = False
     # Il commento dell'LLM sulla revisione scientifica (#877, `limen lab
     # rivedi`). Spento (default): la revisione è solo la checklist
     # deterministica. Acceso aggiunge prosa, mai un cambio di voce o verdetto;

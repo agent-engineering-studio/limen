@@ -363,6 +363,10 @@ services:
       LLM__FEDELTA_ANTHROPIC_API_KEY: ""
       LLM__LLAMACPP_API_KEY: ""
       LLM__OLLAMA_API_KEY: ""
+      # Senza chiavi il resolver ripiegherebbe sul gateway locale: `none` non
+      # ha un modello da raggiungere, e il testo resta deterministico.
+      LLM__PROVIDER: none
+      LAB__PLANNER_ALLOWED: "false"
       # Il tetto di una query del worker, sopra i 30 s dell'API: l'API serve la
       # mappa e deve fallire presto, il worker scrive regioni intere. Il 13/11/2026,
       # dopo un riavvio a cache fredda, quattro regioni da ~24.000 celle hanno
@@ -662,6 +666,14 @@ services:
       # Open-Meteo API, degrading silently on both.
       <<: *api-env
       LIMEN_MCP_TRANSPORT: http
+      # Nessun modello nell'MCP (Task 5): `run_monitor` ripiega sul testo deterministico.
+      ANTHROPIC_API_KEY: ""
+      OPENAI_API_KEY: ""
+      LLM__FEDELTA_ANTHROPIC_API_KEY: ""
+      LLM__LLAMACPP_API_KEY: ""
+      LLM__OLLAMA_API_KEY: ""
+      LLM__PROVIDER: none
+      LAB__PLANNER_ALLOWED: "false"
       # Le password dei ruoli ristretti servono ad api e core, non qui.
       IOT__CITTADINI__DB_PASSWORD: ""
       # Unset ⇒ the run_monitor admin tool is disabled (fail-closed).

@@ -38,6 +38,12 @@ def test_the_hourly_profile_has_no_llm_node() -> None:
     assert _LLM_NODES.isdisjoint(wf.step_names)
 
 
+def test_the_nightly_profile_has_no_llm_node() -> None:
+    """La notte non persiste: la prosa verrebbe buttata, e il core non ha un modello."""
+    wf = build_hazard_workflow(DEFAULT_HAZARD, _deps(), profile="nightly")
+    assert _LLM_NODES.isdisjoint(wf.step_names)
+
+
 def test_the_hourly_profile_still_persists_and_alerts() -> None:
     """Togliere la narrativa non deve togliere l'operatività: l'orario è
     l'unico percorso che scrive la mappa e manda le allerte."""

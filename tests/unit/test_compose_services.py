@@ -102,8 +102,24 @@ def test_lab_agents_e_il_solo_servizio_con_l_ai_a_una_replica() -> None:
     assert agenti["depends_on"]["core"] == {"condition": "service_healthy"}
     # Si collega come `limen_lab` (migrazione 125), e le chiavi le eredita.
     assert "_lab" in agenti["environment"]["DB__CONNECTION_STRING"]
+    # L'AI sta qui: le chiavi non sono svuotate e il provider non è `none`.
     for chiave in _CHIAVI_LLM:
-        assert chiave not in agenti["environment"] or agenti["environment"][chiave] != ""
+        assert agenti["environment"].get(chiave) != ""
+    assert agenti["environment"].get("LLM__PROVIDER") != "none"
+
+
+def test_core_api_e_mcp_non_raggiungono_nessun_modello() -> None:
+    """Senza chiavi il resolver ripiegherebbe sul gateway locale: serve `none`."""
+    for nome, servizio in {
+        "core": BACKEND["services"]["core"],
+        "mcp": BACKEND["services"]["mcp"],
+        "api": FRONTEND["services"]["api"],
+    }.items():
+        env = servizio["environment"]
+        assert env["LLM__PROVIDER"] == "none", nome
+        assert env["LAB__PLANNER_ALLOWED"] == "false", nome
+        for chiave in _CHIAVI_LLM:
+            assert env[chiave] == "", f"{nome}: {chiave}"
 
 
 def test_core_api_lab_e_lab_api_non_hanno_chiavi_llm() -> None:

@@ -253,6 +253,9 @@ async def _heartbeat_loop(
     del worker."""
     period = _heartbeat_seconds()
     impostazioni = settings or get_settings()
+    # Buco, ping del monitor esterno e salute delle fonti sono del worker: un
+    # altro servizio con il suo battito scrive solo la sua riga.
+    proprio = job_id == HEARTBEAT_JOB
     soglia = soglia_interruzione(impostazioni.worker.interruzione_minuti, _watchdog_seconds())
     precedente: datetime | None = None
     letto = False
@@ -275,7 +278,7 @@ async def _heartbeat_loop(
             letto = True
             if sentinella is not None:
                 sentinella.battito()
-            if (dal := interruzione(precedente, adesso, soglia)) is not None:
+            if proprio and (dal := interruzione(precedente, adesso, soglia)) is not None:
                 try:
                     await _segnala_interruzione(dal, adesso, impostazioni)
                 except Exception as exc:
@@ -285,11 +288,12 @@ async def _heartbeat_loop(
                         error_type=type(exc).__name__,
                     )
             precedente = adesso
-            if impostazioni.worker.ping_url:
+            if proprio and impostazioni.worker.ping_url:
                 await _ping(impostazioni.worker.ping_url)
         except Exception as exc:
             log.warning("worker.heartbeat.failed", error=str(exc), error_type=type(exc).__name__)
-        await _riversa_salute()
+        if proprio:
+            await _riversa_salute()
         if scheduler is not None:
             await _publish_next_fire(scheduler, period)
         with contextlib.suppress(TimeoutError):

@@ -221,3 +221,215 @@ async def test_a_null_verdict_blocks_nothing(monkeypatch: pytest.MonkeyPatch) ->
         assert await _enrich(analyst) == 0
         assert analyst.calls == 0
         assert scritto == {}
+
+
+# ---------------------------------------------------------------------------
+# Il ripiego per infedeltà dura quanto il run e la classe; due tick da `_run`
+# ---------------------------------------------------------------------------
+
+
+async def test_two_ticks_through_run_fallback_is_sticky_for_same_run_and_level(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import asynccontextmanager
+
+    from limen.data.repos.job_runs_repo import JobRun
+
+    now = datetime.now(UTC)
+    corse = [
+        JobRun(
+            id=1,
+            job_id="limen-hourly-monitoring",
+            scope="it-x",
+            started_at=now,
+            finished_at=now,
+            status="ok",
+            metrics={
+                "llm_called": False,
+                "assessment_id": 7,
+                "hazard": "landslide",
+                "cells_by_level": {"High": 3},
+            },
+            error=None,
+            host="t",
+        )
+    ]
+    # Lo stato della riga `spiegazioni_regione` della regione, in memoria.
+    riga: dict[str, Any] = {
+        "run_id": 7,
+        "livello": "High",
+        "ripiego": False,
+        "analisi": {"driver": "rain"},
+        "fedelta": {"fedele": False},
+    }
+    chiamate = {"analyst": 0}
+
+    def _corrente() -> spiegazioni_repo.Spiegazione:
+        return spiegazioni_repo.Spiegazione(
+            aoi_id="it-x",
+            hazard=HazardType.LANDSLIDE,
+            run_id=riga["run_id"],
+            livello=riga["livello"],
+            scritta=now,
+            modello="m",
+            ripiego=riga["ripiego"],
+            testo="t",
+            analisi=riga["analisi"],
+            fedelta=riga["fedelta"],
+        )
+
+    async def _finished(job: str, *, hours: int) -> list[Any]:
+        return corse if job == "limen-hourly-monitoring" else []
+
+    async def _summary(*_a: Any) -> object:
+        return object()
+
+    async def _leggi(*_a: Any) -> Any:
+        return _corrente()
+
+    async def _scrivi(**kw: Any) -> None:
+        riga.update(
+            run_id=kw["run_id"],
+            livello=kw["livello"],
+            ripiego=kw["ripiego"],
+            analisi=kw["analisi"],
+            # Una riscrittura azzera il verdetto; il test lo rimette «non fedele»
+            # per i tick in cui il revisore ha giudicato il testo rifatto.
+            fedelta=None,
+        )
+
+    async def _recenti(_h: int) -> dict[tuple[str, str], str]:
+        return {} if riga["ripiego"] else {("it-x", "landslide"): riga["livello"]}
+
+    async def _non_fedeli() -> dict[tuple[str, str], tuple[int, str]]:
+        f = riga["fedelta"]
+        if riga["ripiego"] or not f or f.get("fedele") is not False:
+            return {}
+        return {("it-x", "landslide"): (riga["run_id"], riga["livello"])}
+
+    async def _fermi(marca: str) -> dict[tuple[str, str], tuple[int, str]]:
+        if riga["ripiego"] and (riga["analisi"] or {}).get(marca):
+            return {("it-x", "landslide"): (riga["run_id"], riga["livello"])}
+        return {}
+
+    class _A(_Analyst):
+        async def analyse(self, a: Any) -> _Analysis:
+            chiamate["analyst"] += 1
+            return await super().analyse(a)
+
+    @asynccontextmanager
+    async def _tracked(_job: str, *, scope: str | None = None):  # type: ignore[no-untyped-def]
+        yield {}
+
+    async def _nulla(*_a: Any, **_k: Any) -> Any:
+        return [] if _k.get("limite") else None
+
+    async def _quota(_h: int) -> spiegazioni_repo.QuotaRipiego:
+        return spiegazioni_repo.QuotaRipiego(testi=0, ripiego=0, ultimo_dall_ai=None)
+
+    sr = be.spiegazioni_repo
+    monkeypatch.setattr(be.job_runs_repo, "finished_since", _finished)
+    monkeypatch.setattr(be.assessment_repo, "summary_for_region", _summary)
+    monkeypatch.setattr(sr, "leggi", _leggi)
+    monkeypatch.setattr(sr, "scrivi", _scrivi)
+    monkeypatch.setattr(sr, "recenti", _recenti)
+    monkeypatch.setattr(sr, "non_fedeli", _non_fedeli)
+    monkeypatch.setattr(sr, "ripiego_per_infedelta", _fermi)
+    monkeypatch.setattr(sr, "da_tradurre", _nulla)
+    monkeypatch.setattr(sr, "quota_ripiego", _quota)
+    monkeypatch.setattr(be, "tracked", _tracked)
+    monkeypatch.setattr(be, "briefing_di_ripiego", lambda _a: "Deterministico.")
+    monkeypatch.setattr(be, "RiskAnalystAgent", lambda _c: _A())
+    monkeypatch.setattr(be, "BriefingAgent", lambda _c, grounding=None: _Briefer())
+    deps: Any = SimpleNamespace(
+        settings=Settings(),
+        llm_factory=SimpleNamespace(create=lambda _r: object()),
+        grounding_service=None,
+    )
+
+    await be.run_briefing_enrichment(deps)  # tick 1: rifatto, non è ancora un ripiego
+    assert chiamate["analyst"] == 1
+    assert riga["ripiego"] is False
+    assert riga["analisi"][be._RIFATTA] is True
+
+    riga["fedelta"] = {"fedele": False}  # il revisore giudica ancora «non fedele»
+    await be.run_briefing_enrichment(deps)  # tick 2: ripiego marcato, niente chiamata
+    assert chiamate["analyst"] == 1
+    assert riga["ripiego"] is True
+
+    await be.run_briefing_enrichment(deps)  # tick 3: stesso run e classe, resta fermo
+    assert chiamate["analyst"] == 1
+    assert riga["ripiego"] is True
+
+    corse[0] = JobRun(
+        id=2,
+        job_id="limen-hourly-monitoring",
+        scope="it-x",
+        started_at=now,
+        finished_at=now,
+        status="ok",
+        metrics={
+            "llm_called": False,
+            "assessment_id": 8,
+            "hazard": "landslide",
+            "cells_by_level": {"High": 3},
+        },
+        error=None,
+        host="t",
+    )
+    await be.run_briefing_enrichment(deps)  # nuovo run: racconto nuovo
+    assert chiamate["analyst"] == 2
+    assert riga["ripiego"] is False
+
+
+# ---------------------------------------------------------------------------
+# Il ruolo, il «nessun modello», la settimana prima
+# ---------------------------------------------------------------------------
+
+
+def test_lab_agents_fails_closed_unless_it_is_limen_lab() -> None:
+    from limen.cli.lab_agents import owner_refusal
+
+    assert owner_refusal("limen_lab", allow_owner=False) is None
+    assert owner_refusal("limen", allow_owner=True) is None
+    motivo = owner_refusal("limen", allow_owner=False)
+    assert motivo is not None
+    assert "DB__LAB_PASSWORD" in motivo
+
+
+async def test_the_no_model_provider_never_answers_and_agents_fall_back() -> None:
+    from limen.agents.llm_factory.base import LlmFactoryError
+    from limen.agents.llm_factory.resolver import resolve_llm_factory
+
+    factory = resolve_llm_factory(Settings.model_validate({"llm": {"provider": "none"}}))
+    assert factory.provider == "none"
+    with pytest.raises(LlmFactoryError):
+        await factory.create("Briefing").chat([])
+
+
+async def test_the_weekly_comparison_finds_last_weeks_nightly_row(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import asynccontextmanager
+
+    from limen.data.repos import qualita_dati_repo
+
+    visto: dict[str, Any] = {}
+
+    class _Conn:
+        async def fetchval(self, sql: str, *args: Any) -> Any:
+            visto["sql"] = sql
+            visto["args"] = args
+            return {"non_misurate": {"flood": 0.01}}
+
+    @asynccontextmanager
+    async def _acquire():  # type: ignore[no-untyped-def]
+        yield _Conn()
+
+    monkeypatch.setattr(qualita_dati_repo, "acquire", _acquire)
+    out = await qualita_dati_repo.settimana_prima(datetime.now(UTC))
+    assert out == {"non_misurate": {"flood": 0.01}}
+    assert qualita_dati_repo.JOB == JOB_QUALITA_DATI
+    # Il nuovo id, e la riga di una settimana fa scritta ancora dalla notte.
+    assert visto["args"][0] == JOB_QUALITA_DATI
+    assert visto["args"][3:] == ("limen-nightly", "qualita_dati")

@@ -19,7 +19,7 @@ from apscheduler import AsyncScheduler, ConflictPolicy
 from apscheduler.triggers.cron import CronTrigger
 
 from limen.api.dependencies import AppDependencies
-from limen.api.jobs._tracking import track_job
+from limen.api.jobs._tracking import track_job, tracked
 from limen.api.jobs.briefing_enrichment import run_briefing_enrichment
 from limen.api.jobs.fedelta_racconti import run_fedelta_racconti
 from limen.api.jobs.ids import (
@@ -36,12 +36,21 @@ from limen.core.models.hazard import HazardType
 
 log = get_logger(__name__)
 
+_DOPO_LA_NOTTE_ORE = 3
+
 
 async def run_qualita_dati(deps: AppDependencies) -> dict[str, Any]:
-    """Il riepilogo sulla qualità dei dati, con la sintesi dell'AI se risponde."""
+    """Il riepilogo sulla qualità dei dati, con la sintesi dell'AI se risponde.
+
+    Si traccia da sé e scrive le metriche per intero: `settimana_prima` le
+    rilegge da `job_runs` fra sette giorni, e `track_job` terrebbe solo i conteggi.
+    """
     from limen.cli.qualita_dati import riepilogo
 
-    return await riepilogo(client=deps.llm_factory.create("Briefing"))
+    async with tracked(JOB_QUALITA_DATI) as metrics:
+        out = await riepilogo(client=deps.llm_factory.create("Briefing"))
+        metrics.update(out)
+    return out
 
 
 def planner_hazard(today: datetime) -> str:
@@ -111,11 +120,11 @@ async def register_ai_jobs(scheduler: AsyncScheduler, deps: AppDependencies) -> 
     registered.append(JOB_RACCOLTA_EVENTI)
     log.info("scheduler.registered", job=JOB_RACCOLTA_EVENTI, hour_utc=llm.eventi_ora_utc)
 
-    # All'ora della notte del core: leggeva i suoi errori «di stanotte», ora li
-    # legge dal giorno prima, che è la stessa cosa per un riepilogo settimanale.
-    notte = deps.settings.scheduler.nightly_hour_utc
+    # Tre ore dopo l'inizio della notte del core: ne legge gli errori di
+    # stanotte, quando i passi lunghi sono in genere finiti.
+    notte = (deps.settings.scheduler.nightly_hour_utc + _DOPO_LA_NOTTE_ORE) % 24
     await scheduler.add_schedule(
-        track_job(JOB_QUALITA_DATI)(run_qualita_dati),
+        run_qualita_dati,
         args=(deps,),
         trigger=CronTrigger(hour=notte, minute=0),
         id=JOB_QUALITA_DATI,

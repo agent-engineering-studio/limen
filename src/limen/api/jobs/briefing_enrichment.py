@@ -109,6 +109,9 @@ def _candidates(
 #: Marca in `analisi` del racconto scritto la seconda volta, dopo un verdetto
 #: «non fedele» del revisore: senza, la rifacitura non avrebbe un limite.
 _RIFATTA = "rifatta_per_infedelta"
+#: Marca il ripiego scritto dopo il secondo verdetto «non fedele»: vale per quel
+#: `run_id` e quella classe, e finché non cambiano la regione non si rinarra.
+_RIPIEGO_INFEDELE = "ripiego_per_infedelta"
 
 
 def _infedele(s: spiegazioni_repo.Spiegazione) -> bool:
@@ -132,7 +135,11 @@ async def _enrich_one(
         log.info("job.briefing_enrichment.skip", reason="no state", run_id=run_id, aoi_id=aoi_id)
         return 0
     esistente = await spiegazioni_repo.leggi(aoi_id, hazard)
-    infedele = esistente is not None and not esistente.ripiego and _infedele(esistente)
+    stesso = esistente is not None and esistente.run_id == run_id and esistente.livello == livello
+    if stesso and esistente is not None and (esistente.analisi or {}).get(_RIPIEGO_INFEDELE):
+        log.info("job.briefing_enrichment.skip", reason="infedele", run_id=run_id, aoi_id=aoi_id)
+        return 0
+    infedele = stesso and esistente is not None and not esistente.ripiego and _infedele(esistente)
     if (
         esistente is not None
         and esistente.run_id == run_id
@@ -155,7 +162,7 @@ async def _enrich_one(
             modello=modello,
             ripiego=True,
             testo=briefing_di_ripiego(assessment),
-            analisi=None,
+            analisi={_RIPIEGO_INFEDELE: True},
         )
         log.warning(
             "job.briefing_enrichment.infedele_ripiego",
@@ -231,11 +238,15 @@ async def _run(deps: AppDependencies) -> dict[str, int]:
     if pending:
         spiegate = await spiegazioni_repo.recenti(llm.briefing_min_hours)
         da_rifare = await spiegazioni_repo.non_fedeli()
+        fermi = await spiegazioni_repo.ripiego_per_infedelta(_RIPIEGO_INFEDELE)
         pending = [
             (aoi, hazard, run_id)
             for aoi, hazard, run_id in pending
-            if spiegate.get((aoi, hazard.value)) != livelli.get(run_id)
-            or (aoi, hazard.value) in da_rifare
+            if fermi.get((aoi, hazard.value)) != (run_id, livelli.get(run_id, "None"))
+            and (
+                spiegate.get((aoi, hazard.value)) != livelli.get(run_id)
+                or da_rifare.get((aoi, hazard.value)) == (run_id, livelli.get(run_id, "None"))
+            )
         ]
     if not pending:
         log.info("job.briefing_enrichment.nothing", considered=len(runs))

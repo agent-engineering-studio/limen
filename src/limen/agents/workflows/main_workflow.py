@@ -467,7 +467,7 @@ def build_hazard_workflow(
     # righe già persistite. Non è una degradazione — è dove il tempo era
     # finito: 102 s di RiskAnalyst e 38 di Briefing sui 156 di una regione,
     # contro 0,88 s di scoring.
-    if has_narrative(hazard) and profile != "hourly":
+    if has_narrative(hazard) and profile not in ("hourly", "nightly"):
         builder = builder.add(
             RiskAnalystNode(
                 deps.llm_factory,
@@ -481,8 +481,9 @@ def build_hazard_workflow(
                 min_level=settings.llm.briefing_min_level,
             )
         )
-    elif profile == "hourly":
-        log.info("workflow.narrative.skipped", hazard=hazard.value, reason="hourly profile")
+    elif profile in ("hourly", "nightly"):
+        # Il notturno non persiste: la prosa verrebbe buttata.
+        log.info("workflow.narrative.skipped", hazard=hazard.value, reason=f"{profile} profile")
     else:
         log.info("workflow.narrative.skipped", hazard=hazard.value, reason="no prompt")
     # Il notturno misura, non opera: niente riga in `risk_assessments` e
