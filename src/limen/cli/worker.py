@@ -64,8 +64,6 @@ log = get_logger(__name__)
 #: `limen jobs` mostra anche "il worker è vivo" senza una tabella in più.
 HEARTBEAT_JOB = JOB_WORKER_HEARTBEAT
 
-_MIGRATION_WAIT_MAX_S = MIGRATION_WAIT_MAX_S
-
 
 def _heartbeat_seconds() -> float:
     return float(os.getenv("LIMEN_WORKER_HEARTBEAT_SECONDS", "60"))
@@ -237,7 +235,7 @@ def soglia_interruzione(minuti: int, watchdog_s: float) -> timedelta:
     """Mai sotto un riavvio da sentinella: il watchdog, l'attesa dello schema e
     cinque minuti di margine. Alzare il watchdog non deve far partire una mail
     a ogni riavvio."""
-    riavvio = timedelta(seconds=watchdog_s + _MIGRATION_WAIT_MAX_S) + timedelta(minutes=5)
+    riavvio = timedelta(seconds=watchdog_s + MIGRATION_WAIT_MAX_S) + timedelta(minutes=5)
     return max(timedelta(minutes=minuti), riavvio)
 
 
