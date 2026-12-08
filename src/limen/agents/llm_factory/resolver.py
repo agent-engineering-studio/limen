@@ -69,6 +69,8 @@ _ROLE_FIELDS: dict[str, str] = {
     "Summarizer": "summarizer",
     # Il planner del laboratorio (#870): propone misure, non tocca i punteggi.
     "Planner": "planner",
+    # Il decisore AI del laboratorio (131): decide dentro i gate, non tocca i punteggi.
+    "Decider": "decider",
 }
 
 

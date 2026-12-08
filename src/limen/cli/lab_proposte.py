@@ -65,6 +65,24 @@ def enqueue_enabled() -> bool:
     return get_settings().lab.planner_enqueue
 
 
+async def recheck(proposta: repo.Proposta, giorno: date) -> list[str]:
+    """Perché oggi la proposta non può più diventare una corsa; vuota se può.
+
+    Parametri ancora validi e finestra fuori da ogni periodo sigillato aperto.
+    È il gate di :func:`accept`, e il decisore AI lo legge prima del modello."""
+    try:
+        valida(proposta.comando, proposta.parametri, [])
+    except ParametriNonValidiError as exc:
+        return [str(exc)]
+    motivi: list[str] = []
+    finestra = exposure_window(proposta.comando, proposta.parametri, [], giorno)
+    pericolo = command_hazard(proposta.comando, proposta.hazard, [])
+    for h in await lab_holdout_repo.open_holdouts():
+        if h.hazard_type == pericolo and overlaps(finestra, h.starts_on, h.ends_on):
+            motivi.append(f"la finestra tocca il periodo sigillato dal {h.starts_on}")
+    return motivi
+
+
 async def accept(proposta_id: int, *, da: str, today: date | None = None) -> tuple[int | None, str]:
     """La proposta diventa una corsa, se oggi è ancora valida; (esperimento, messaggio).
 
@@ -76,17 +94,7 @@ async def accept(proposta_id: int, *, da: str, today: date | None = None) -> tup
     proposta = next((x for x in await repo.lista(1000) if x.id == proposta_id), None)
     if proposta is None or proposta.stato != "proposta":
         return None, "Non è una proposta aperta."
-    motivi: list[str] = []
-    try:
-        valida(proposta.comando, proposta.parametri, [])
-    except ParametriNonValidiError as exc:
-        motivi.append(str(exc))
-    else:
-        finestra = exposure_window(proposta.comando, proposta.parametri, [], giorno)
-        pericolo = command_hazard(proposta.comando, proposta.hazard, [])
-        for h in await lab_holdout_repo.open_holdouts():
-            if h.hazard_type == pericolo and overlaps(finestra, h.starts_on, h.ends_on):
-                motivi.append(f"la finestra tocca il periodo sigillato dal {h.starts_on}")
+    motivi = await recheck(proposta, giorno)
     if motivi:
         await repo.rifiuta(proposta_id, da="ricontrollo", motivo="; ".join(motivi))
         return None, "Rifiutata: " + "; ".join(motivi)
@@ -207,4 +215,4 @@ def add_parser(lab_actions: Any) -> None:
     rif.add_argument("--note", required=True, help="perché")
 
 
-__all__ = ["SubmitReport", "accept", "add_parser", "enqueue_enabled", "run", "submit"]
+__all__ = ["SubmitReport", "accept", "add_parser", "enqueue_enabled", "recheck", "run", "submit"]

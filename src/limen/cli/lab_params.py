@@ -66,7 +66,7 @@ def proposal_from_metrics(
     return str(m["hazard"]), params, gate
 
 
-async def _latest_evidence(version: params_repo.ParameterVersion) -> pp.ProspectiveEvidence | None:
+async def latest_evidence(version: params_repo.ParameterVersion) -> pp.ProspectiveEvidence | None:
     """L'ultima evidenza della proposta, solo se misurata contro la versione attiva di adesso."""
     current = await params_repo.active(version.hazard, version.kind)
     return await evidence_repo.latest(version.id, None if current is None else current.id)
@@ -86,7 +86,7 @@ async def _consider_prospective(experiment: repo.Esperimento, *, apply_switch: b
                 version,
                 apply_switch=apply_switch,
                 actor="lab",
-                evidence=await _latest_evidence(version),
+                evidence=await latest_evidence(version),
             )
         except Exception:
             log.exception(
@@ -94,13 +94,13 @@ async def _consider_prospective(experiment: repo.Esperimento, *, apply_switch: b
             )
 
 
-async def _decide_and_apply(
+async def evaluate(
     version: params_repo.ParameterVersion,
     *,
     apply_switch: bool,
-    actor: str,
     evidence: pp.ProspectiveEvidence | None,
-) -> pp.Decision:
+) -> tuple[pp.Decision, params_repo.ParameterVersion | None]:
+    """La decisione della policy sulla proposta e la versione attiva di adesso. Non scrive."""
     current = await params_repo.active(version.hazard, version.kind)
     decision = pp.decide(
         pp.Proposal(
@@ -117,6 +117,17 @@ async def _decide_and_apply(
         now=datetime.now(UTC),
         p=pp.policy(),
     )
+    return decision, current
+
+
+async def _decide_and_apply(
+    version: params_repo.ParameterVersion,
+    *,
+    apply_switch: bool,
+    actor: str,
+    evidence: pp.ProspectiveEvidence | None,
+) -> pp.Decision:
+    decision, current = await evaluate(version, apply_switch=apply_switch, evidence=evidence)
     if decision.action == "activate" and apply_switch:
         try:
             await params_repo.activate(
@@ -196,7 +207,7 @@ async def consider_experiment(experiment_id: int, *, apply_switch: bool) -> None
             version,
             apply_switch=apply_switch,
             actor="lab",
-            evidence=await _latest_evidence(version),
+            evidence=await latest_evidence(version),
         )
     except Exception:
         log.exception("lab.params.consider_failed", esperimento=experiment_id)
@@ -220,7 +231,7 @@ async def approve(version_id: int, note: str, actor: str) -> Esito:
             found[0],
             apply_switch=True,
             actor=f"{actor}: {note}",
-            evidence=await _latest_evidence(found[0]),
+            evidence=await latest_evidence(found[0]),
         )
     except (params_repo.ActiveVersionChangedError, params_repo.ActivationRefusedError) as exc:
         return Esito(1, error=f"Non attivata: {exc}")
@@ -280,6 +291,8 @@ __all__ = [
     "PROSPECTIVE_COMMAND",
     "add_parser",
     "consider_experiment",
+    "evaluate",
+    "latest_evidence",
     "proposal_from_metrics",
     "run",
 ]

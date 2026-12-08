@@ -12,6 +12,7 @@ from limen.api.jobs import briefing_enrichment as be
 from limen.api.jobs.ids import (
     JOB_BRIEFING_ENRICHMENT,
     JOB_FEDELTA_RACCONTI,
+    JOB_LAB_DECIDER,
     JOB_LAB_PLANNER,
     JOB_QUALITA_DATI,
     JOB_RACCOLTA_EVENTI,
@@ -54,6 +55,7 @@ async def test_lab_agents_registers_ai_jobs() -> None:
         JOB_RACCOLTA_EVENTI,
         JOB_QUALITA_DATI,
         JOB_LAB_PLANNER,
+        JOB_LAB_DECIDER,
     }
     # Gli id di oggi non cambiano: la storia in `job_runs` continua.
     assert JOB_BRIEFING_ENRICHMENT == "limen-briefing-enrichment"
@@ -61,6 +63,7 @@ async def test_lab_agents_registers_ai_jobs() -> None:
     assert JOB_RACCOLTA_EVENTI == "limen-raccolta-eventi"
     assert JOB_QUALITA_DATI == "limen-qualita-dati"
     assert JOB_LAB_PLANNER == "limen-lab-planner"
+    assert JOB_LAB_DECIDER == "limen-lab-decider"
 
 
 async def test_planner_allowed_for_lab_role(monkeypatch: pytest.MonkeyPatch) -> None:

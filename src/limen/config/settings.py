@@ -178,6 +178,10 @@ class LLMModels(BaseSettings):
     # Il planner del laboratorio (#870): `limen lab plan`, a mano, dal
     # worker. Propone misure; il broker le valida e un operatore le accetta.
     planner: str = "claude-sonnet-5-5"
+    # Il decisore AI del laboratorio (migrazione 131): accetta o rifiuta le
+    # proposte, dà GO/NO-GO, attiva i parametri, sempre dentro i gate
+    # deterministici. Non tocca i punteggi.
+    decider: str = "claude-sonnet-5-5"
 
 
 class LLMSettings(BaseSettings):
@@ -1149,6 +1153,9 @@ class LabSettings(BaseSettings):
     planner_allowed: bool = True
     # L'ora (UTC) della sessione giornaliera del planner nel servizio `lab-agents`.
     planner_hour_utc: int = Field(default=7, ge=0, le=23)
+    # Ogni quanti minuti gira il decisore AI (`limen-lab-decider`, in `lab-agents`):
+    # decide ciò che aspetta dentro i gate e chiude gli esiti delle decisioni passate.
+    decider_interval_minutes: int = Field(default=60, ge=5)
     # `lab-agents` parte solo come `limen_lab` (migrazione 125): collegato come
     # proprietario scriverebbe ovunque. Vero solo in sviluppo, dove c'è un ruolo solo.
     agents_allow_owner: bool = False
