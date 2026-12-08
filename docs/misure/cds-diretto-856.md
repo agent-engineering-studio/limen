@@ -100,6 +100,12 @@ il lettore CERRA è provato solo su file finti con la forma attesa
 primo file vero prima di usare `cds-cerra` (i due job restano in coda e
 scaricheranno in una cartella di prova).
 
+**Aggiornamento (8/12, 03:37 UTC):** il job ERA5 è arrivato dopo **20.119 s
+(5 h 35 min) di coda**, download 0,5 s, **93 KB** (24 ore d'Italia a 0,25°).
+`read_era5` sul file vero: lettura in 0,22 s; Genova 68,87 mm, prima ora
+2,62 mm, **identica alla serie per punto**; Palermo 6,82 mm (Open-Meteo 6,8 e
+6,7). Il lettore dei campi ERA5 è quindi verificato; CERRA no, ancora in coda.
+
 ### ERA5 per punto (ARCO): la strada che funziona oggi
 
 `reanalysis-era5-single-levels-timeseries` (CC-BY-4.0, come ERA5) non
