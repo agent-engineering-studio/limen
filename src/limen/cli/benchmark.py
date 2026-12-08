@@ -340,6 +340,10 @@ async def run() -> int:
     metr = {
         "pericolo": hazard.value,
         "manifest": f"benchmark_{hazard.value}_{firma}.manifest.json",
+        # Gli stessi del manifest: l'Osservatorio (#834) li legge senza il file.
+        "champion": champion,
+        "giorni_calibrazione": manifest["giorni_calibrazione"],
+        "giorni_prova": manifest["giorni_prova"],
         "motori": {
             lt.motore: {
                 "soglia_calibrata": lt.soglia_calibrata,

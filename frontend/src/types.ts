@@ -1451,3 +1451,144 @@ export interface EventsAtlasResponse {
   events: AtlasEvent[];
   alerts_without_event: AtlasAlert[];
 }
+
+// --- Osservatorio scientifico (#834) -------------------------------------
+
+/** Una quota con il suo denominatore; `value` null = non misurato, mai zero. */
+export interface QuotaOss {
+  value: number | null;
+  numerator: number | null;
+  denominator: number | null;
+}
+
+/** Il tasso di base, con la sua definizione: un hit rate senza è illeggibile. */
+export interface TassoBaseOss extends QuotaOss {
+  definition: "background_moderate" | "alert_load" | "season_base_rate";
+}
+
+export interface IntervalloOss {
+  estimate: number | null;
+  low: number;
+  high: number;
+}
+
+export interface PeriodoOss {
+  from: string | null;
+  to: string | null;
+  days?: number | null;
+}
+
+export interface LiveOss {
+  source: "verifiche";
+  unit: "event";
+  period: PeriodoOss;
+  events: number;
+  unverifiable: number;
+  hit_rate: QuotaOss;
+  base_rate: TassoBaseOss;
+  lift: number | null;
+  anticipated: QuotaOss;
+  missed: number;
+  far: null;
+  alert_load: null;
+  lead_time: { kind: "median_hours"; value: number | null; n: number };
+  interval: null;
+}
+
+export interface LetturaOss {
+  threshold: number | null;
+  events: number | null;
+  hit_rate: QuotaOss;
+  hit_rate_lead: QuotaOss;
+  base_rate: TassoBaseOss;
+  lift: number | null;
+  alert_load: QuotaOss;
+  far: QuotaOss;
+  precision: number | null;
+  pr_auc: number | null;
+  lead_time: {
+    kind: "caught_by_days";
+    denominator: number | null;
+    days: Record<string, number | null>;
+  };
+}
+
+export interface MotoreOss {
+  engine: string;
+  role: "champion" | "challenger";
+  at_fixed_load: LetturaOss | null;
+  at_public_thresholds: LetturaOss | null;
+  interval_hit_rate: IntervalloOss | null;
+  interval_hit_rate_lead: IntervalloOss | null;
+  interval_public_hit_rate: IntervalloOss | null;
+  gate: { outcome: string | null; reasons: string[] } | null;
+  difference: IntervalloOss | null;
+  non_regression: boolean | null;
+}
+
+export interface BenchmarkOss {
+  source: "benchmark";
+  unit: "comune_day";
+  experiment_id: number;
+  name: string;
+  finished_at: string | null;
+  test_period: PeriodoOss | null;
+  calibration_period: PeriodoOss | null;
+  manifest: string | null;
+  champion: string | null;
+  engines: MotoreOss[];
+  decision: string | null;
+  decision_note: string | null;
+}
+
+export interface BacktestOss {
+  source: "backtest";
+  unit: "cell";
+  experiment_id: number;
+  name: string;
+  command: string;
+  aoi: string | null;
+  finished_at: string | null;
+  period: PeriodoOss;
+  events: number | null;
+  hit_rate: QuotaOss;
+  base_rate: TassoBaseOss;
+  lift: number | null;
+  far: QuotaOss;
+  alert_load: QuotaOss | null;
+  lead_time: { kind: "mean_hours"; value: number | null };
+  interval: null;
+  decision: string | null;
+  decision_note: string | null;
+}
+
+export interface PericoloOss {
+  hazard: string;
+  live: LiveOss | null;
+  benchmark: BenchmarkOss | null;
+  backtest: BacktestOss | null;
+}
+
+export interface EsperimentoOss {
+  id: number;
+  name: string;
+  hazard: string | null;
+  command: string;
+  issue: number | null;
+  status: string;
+  finished_at: string | null;
+  metric: { key: string; value: number } | null;
+  decision: string | null;
+  decision_note: string | null;
+  decision_at: string | null;
+  commit: string | null;
+  report_url: string | null;
+}
+
+export interface Osservatorio {
+  generated_at: string;
+  degraded: string[];
+  champion: { engine: string; mode: string; promotion: "operator" };
+  hazards: PericoloOss[];
+  experiments: EsperimentoOss[];
+}
