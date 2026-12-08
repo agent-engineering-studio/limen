@@ -108,14 +108,22 @@ async def riprova(esperimento_id: int, actor: str) -> Esito:
 
 
 async def decidi(
-    esperimento_id: int, decisione: str, nota: str, *, force: bool = False, actor: str
+    esperimento_id: int,
+    decisione: str,
+    nota: str,
+    *,
+    force: bool = False,
+    actor: str,
+    only_if_undecided: bool = False,
 ) -> Esito:
     from limen.cli import lab_review
 
     if decisione not in repo.DECISIONI:
         esito = Esito(2, error=f"decisione non nota: {decisione}")
         return await _registra(actor, "lab_decide", str(esperimento_id), esito)
-    esito = await lab_review.decide_esito(esperimento_id, decisione, nota, force=force)
+    esito = await lab_review.decide_esito(
+        esperimento_id, decisione, nota, force=force, only_if_undecided=only_if_undecided
+    )
     return await _registra(
         actor, "lab_decide", str(esperimento_id), esito, decisione=decisione, nota=nota, force=force
     )

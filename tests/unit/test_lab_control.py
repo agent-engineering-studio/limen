@@ -162,7 +162,9 @@ def registro(monkeypatch: pytest.MonkeyPatch) -> _Registro:
         scritture.append("riprova")
         return False
 
-    async def _decide(_i: int, _d: str, _n: str, *, force: bool) -> Esito:
+    async def _decide(
+        _i: int, _d: str, _n: str, *, force: bool, only_if_undecided: bool = False
+    ) -> Esito:
         scritture.append("decidi")
         return Esito(0, "Decisione registrata.")
 
@@ -396,7 +398,7 @@ async def test_decide_esito_blocking_failure_needs_force(
     async def _build(_i: int, decision: str | None = None) -> Any:
         return {"items": [{"id": "x", "status": "fail", "blocking": True, "note": "n"}]}
 
-    async def _decidi(i: int, d: str, n: str) -> bool:
+    async def _decidi(i: int, d: str, n: str, *, only_if_undecided: bool = False) -> bool:
         scritto.append((i, d, n))
         return True
 

@@ -929,18 +929,24 @@ async def save_review(experiment_id: int, review: dict[str, Any]) -> bool:
     return esito.endswith(" 1")
 
 
-async def decidi(esperimento_id: int, decisione: str, nota: str) -> bool:
-    """La decisione umana, solo su un esperimento finito."""
+async def decidi(
+    esperimento_id: int, decisione: str, nota: str, *, only_if_undecided: bool = False
+) -> bool:
+    """La decisione GO/NO-GO, solo su un esperimento finito.
+
+    ``only_if_undecided``: solo se nessuno ha ancora deciso. Il decisore AI non
+    sovrascrive mai la decisione di una persona."""
     async with acquire() as conn:
         esito: str = await conn.execute(
             """
             UPDATE esperimenti
             SET decisione = $2, decisione_nota = $3, decisione_at = now()
-            WHERE id = $1 AND stato = 'finito'
+            WHERE id = $1 AND stato = 'finito' AND (NOT $4 OR decisione IS NULL)
             """,
             esperimento_id,
             decisione,
             nota,
+            only_if_undecided,
         )
     return esito.endswith(" 1")
 

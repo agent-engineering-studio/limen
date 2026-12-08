@@ -101,8 +101,17 @@ async def build(experiment_id: int, *, decision: str | None = None) -> dict[str,
     return doc
 
 
-async def decide_esito(experiment_id: int, decision: str, note: str, *, force: bool) -> Esito:
-    """La decisione umana: rivede con la decisione proposta, poi la registra o si ferma."""
+async def decide_esito(
+    experiment_id: int,
+    decision: str,
+    note: str,
+    *,
+    force: bool,
+    only_if_undecided: bool = False,
+) -> Esito:
+    """La decisione GO/NO-GO: rivede con la decisione proposta, poi la registra o si ferma.
+
+    ``only_if_undecided`` (il decisore AI): niente se qualcuno ha già deciso."""
     from limen.data.repos import esperimenti_repo as repo
 
     try:
@@ -126,9 +135,10 @@ async def decide_esito(experiment_id: int, decision: str, note: str, *, force: b
             decisione=decision,
             bloccanti=[i["id"] for i in failing],
         )
-    done = await repo.decidi(experiment_id, decision, note)
+    done = await repo.decidi(experiment_id, decision, note, only_if_undecided=only_if_undecided)
     if not done:
-        return Esito(1, "Non è un esperimento finito.", avviso)
+        why = "Già deciso." if only_if_undecided else "Non è un esperimento finito."
+        return Esito(1, why, avviso)
     return Esito(0, "Decisione registrata.", avviso)
 
 
