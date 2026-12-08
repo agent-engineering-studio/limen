@@ -164,6 +164,10 @@ def _valori(n: Nuova) -> tuple[Any, ...]:
     )
 
 
+def _escape_like(testo: str) -> str:
+    return testo.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _identita(n: Nuova) -> str:
     return identita(n.comando, n.hazard, n.parametri, n.argomenti)
 
@@ -193,7 +197,15 @@ async def accoda_se_nuove(nuove: list[Nuova]) -> int:
         await conn.execute("SELECT pg_advisory_xact_lock(hashtext('limen-lab-programma'))")
         for n in nuove:
             if n.periodica:
-                gia = await conn.fetchval("SELECT 1 FROM esperimenti WHERE nome = $1", n.nome)
+                # Una corsa del periodo prima ancora in coda o in corso basta:
+                # con il runner fermo non se ne accumula una per periodo.
+                base = n.nome.rsplit(" · ", 1)[0]
+                gia = await conn.fetchval(
+                    "SELECT 1 FROM esperimenti WHERE nome = $1"
+                    " OR (nome LIKE $2 ESCAPE '\\' AND stato IN ('in_coda', 'in_corso'))",
+                    n.nome,
+                    _escape_like(base) + " · %",
+                )
             else:
                 gia = await conn.fetchval(
                     "SELECT 1 FROM esperimenti WHERE nome = $1 OR identita = $2",
@@ -498,7 +510,9 @@ async def chiudi(
             """,
             esperimento_id,
             numero,
-            stato,
+            # Il tentativo ha solo in_corso, finito e fallito: una corsa non
+            # eseguita (annullata) ha un tentativo che non ha prodotto niente.
+            "fallito" if stato == "annullato" else stato,
             m,
             p,
             errore,

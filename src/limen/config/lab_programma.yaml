@@ -353,7 +353,9 @@ issue:
         every: week
         priorita: 20
       # Le stesse serie del benchmark #826: si rilegge la prova quando le
-      # corse dei backtest ne hanno aggiunte.
+      # corse dei backtest ne hanno aggiunte. Se il glob non trova nessun file
+      # la corsa finisce `annullato` («nessuna serie trovata per <glob>»), non
+      # `fallito`: non c'era niente da misurare.
       - nome: "#884 Benchmark frane · ERA5"
         comando: benchmark
         pericolo: landslide

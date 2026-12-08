@@ -11,15 +11,18 @@ from typing import Any
 import pytest
 
 from limen.cli import lab as cli_lab
-from limen.core.lab import Corsa, leggi_programma, periodic_name, programma
+from limen.core.lab import Corsa, leggi_programma, periodic_name, programma, series_missing
 from limen.data.repos import esperimenti_repo as repo
+
+_APERTI = ("in_coda", "in_corso")
 
 
 class _Conn:
     """Un registro finto: dedup per nome (e per identità se non periodica)."""
 
-    def __init__(self, registro: list[repo.Nuova]) -> None:
+    def __init__(self, registro: list[repo.Nuova], stati: dict[str, str]) -> None:
         self.registro = registro
+        self.stati = stati
 
     def transaction(self) -> Any:
         class _T:
@@ -35,6 +38,17 @@ class _Conn:
         return None
 
     async def fetchval(self, sql: str, *args: Any) -> Any:
+        if "LIKE" in sql:
+            nome, modello = args
+            prefisso = modello.removesuffix("%")
+            return (
+                any(
+                    n.nome == nome
+                    or (n.nome.startswith(prefisso) and self.stati.get(n.nome) in _APERTI)
+                    for n in self.registro
+                )
+                or None
+            )
         if sql.startswith("SELECT 1 FROM esperimenti WHERE nome = $1 OR"):
             nome, ident = args
             return any(n.nome == nome or repo._identita(n) == ident for n in self.registro) or None
@@ -43,10 +57,14 @@ class _Conn:
         return 1
 
 
+STATI: dict[str, str] = {}
+
+
 @pytest.fixture
 def registro(monkeypatch: pytest.MonkeyPatch) -> list[repo.Nuova]:
     voci: list[repo.Nuova] = []
-    conn = _Conn(voci)
+    conn = _Conn(voci, STATI)
+    STATI.clear()
 
     class _Acq:
         async def __aenter__(self) -> _Conn:
@@ -60,6 +78,7 @@ def registro(monkeypatch: pytest.MonkeyPatch) -> list[repo.Nuova]:
 
     def _inserisci(n: repo.Nuova) -> tuple[Any, ...]:
         voci.append(n)
+        STATI[n.nome] = "in_coda"
         return orig(n)
 
     monkeypatch.setattr(repo, "_valori", _inserisci)
@@ -85,8 +104,67 @@ async def test_daily_run_enqueued_once_per_day(
     _programma_con(monkeypatch, every="day")
     assert await cli_lab.accoda_programma(date(2026, 12, 8)) == 1
     assert await cli_lab.accoda_programma(date(2026, 12, 8)) == 0
+    STATI["M · 2026-12-08"] = "finito"
     assert await cli_lab.accoda_programma(date(2026, 12, 9)) == 1
     assert [n.nome for n in registro] == ["M · 2026-12-08", "M · 2026-12-09"]
+
+
+@pytest.mark.parametrize("aperto", ["in_coda", "in_corso"])
+async def test_no_new_row_while_previous_period_is_open(
+    registro: list[repo.Nuova], monkeypatch: pytest.MonkeyPatch, aperto: str
+) -> None:
+    _programma_con(monkeypatch, every="day")
+    await cli_lab.accoda_programma(date(2026, 12, 8))
+    STATI["M · 2026-12-08"] = aperto
+    assert await cli_lab.accoda_programma(date(2026, 12, 9)) == 0
+
+
+@pytest.mark.parametrize("chiuso", ["finito", "fallito"])
+async def test_new_row_once_previous_period_is_closed(
+    registro: list[repo.Nuova], monkeypatch: pytest.MonkeyPatch, chiuso: str
+) -> None:
+    _programma_con(monkeypatch, every="day")
+    await cli_lab.accoda_programma(date(2026, 12, 8))
+    STATI["M · 2026-12-08"] = chiuso
+    assert await cli_lab.accoda_programma(date(2026, 12, 9)) == 1
+
+
+def test_like_pattern_is_escaped() -> None:
+    assert repo._escape_like("a_b%c\\d") == "a\\_b\\%c\\\\d"
+
+
+def test_benchmark_without_series_is_reported_missing(tmp_path: Any) -> None:
+    glob_vuoto = str(tmp_path / "**" / "serie_*.csv.gz")
+    assert series_missing("benchmark", {"LIMEN_BENCHMARK_SERIE": glob_vuoto}) == glob_vuoto
+    (tmp_path / "x").mkdir()
+    (tmp_path / "x" / "serie_a.csv.gz").write_bytes(b"")
+    assert series_missing("benchmark", {"LIMEN_BENCHMARK_SERIE": glob_vuoto}) is None
+    assert series_missing("benchmark", {"LIMEN_BENCHMARK_SERIE": "dopo:serie_*.gz"}) is None
+    assert series_missing("backtest", {"LIMEN_BENCHMARK_SERIE": glob_vuoto}) is None
+
+
+async def test_benchmark_without_series_ends_annullato(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    chiusure: list[dict[str, Any]] = []
+
+    async def _chiudi(_id: int, **kw: Any) -> None:
+        chiusure.append(kw)
+
+    monkeypatch.setattr(repo, "chiudi", _chiudi)
+    glob_vuoto = "/var/lib/limen/reports/lab/**/serie_inesistente_*.csv.gz"
+    esp = SimpleNamespace(
+        id=1,
+        comando="benchmark",
+        hazard_type="landslide",
+        argomenti=[],
+        dipende_da=[],
+        parametri={"LIMEN_BENCHMARK_SERIE": glob_vuoto, "LIMEN_BENCHMARK_PERICOLO": "landslide"},
+    )
+    esito = await cli_lab.esegui_uno(esp, SimpleNamespace(cartella=tmp_path), runner="r")  # type: ignore[arg-type]
+    assert esito == "annullato"
+    assert chiusure[0]["stato"] == "annullato"
+    assert chiusure[0]["errore"] == f"nessuna serie trovata per {glob_vuoto}"
 
 
 async def test_one_shot_entry_keeps_name_and_identity_dedup(

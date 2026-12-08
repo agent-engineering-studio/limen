@@ -61,6 +61,7 @@ from limen.core.lab import (
     periodic_name,
     prerequisite_inputs,
     programma,
+    series_missing,
     valida,
 )
 from limen.core.lab_fingerprint import duplicate_warning
@@ -303,6 +304,14 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings, *, runner:
     except ParametriNonValidiError as exc:
         await repo.chiudi(esperimento.id, stato="fallito", errore=str(exc), commit_sha=commit)
         return "fallito"
+    if (mancante := series_missing(esperimento.comando, parametri)) is not None:
+        await repo.chiudi(
+            esperimento.id,
+            stato="annullato",
+            errore=f"nessuna serie trovata per {mancante}",
+            commit_sha=commit,
+        )
+        return "annullato"
     try:
         parametri, ingressi = await risolvi_ingressi(
             parametri, esperimento.dipende_da, cfg.cartella

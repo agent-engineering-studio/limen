@@ -14,6 +14,7 @@ cui oggi non ne ha. Il container lo mette in coda a ogni avvio; la pagina
 
 from __future__ import annotations
 
+import glob
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
@@ -333,6 +334,25 @@ def periodic_name(nome: str, every: str, today: date) -> str:
     raise ValueError(f"every non ammesso: {every}")
 
 
+def series_missing(comando: str, parametri: Mapping[str, str]) -> str | None:
+    """Il primo glob di `LIMEN_BENCHMARK_SERIE` senza file, o None.
+
+    Solo per i percorsi scritti nel parametro: `dopo:<glob>` lo risolvono i
+    prerequisiti. Un benchmark senza serie non è fallito: non ha cosa misurare.
+    """
+    from limen.core.lab_spazio import PREREQUISITE_INPUT
+
+    if comando != "benchmark":
+        return None
+    spec = parametri.get("LIMEN_BENCHMARK_SERIE", "").strip()
+    if not spec or spec.startswith(PREREQUISITE_INPUT):
+        return None
+    for parte in (p.strip() for p in spec.split(",")):
+        if parte and not glob.glob(parte, recursive=True):  # noqa: PTH207
+            return parte
+    return None
+
+
 def leggi_programma(testo: str) -> Programma:
     return Programma.model_validate(yaml.safe_load(testo))
 
@@ -433,5 +453,6 @@ __all__ = [
     "overlaps",
     "periodic_name",
     "programma",
+    "series_missing",
     "valida",
 ]
