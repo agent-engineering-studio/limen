@@ -13,6 +13,7 @@ import { testi, useLocale, useTesti } from "../lib/i18n";
 import type {
   AllarmeLab,
   BudgetProponenteLab,
+  ControlloLab,
   CorsaLab,
   PlannerLab,
   SaluteLab,
@@ -66,6 +67,10 @@ const T = testi(
     caricamento: "Caricamento dello stato del laboratorio…",
     errore: "Impossibile leggere lo stato del laboratorio.",
     salute: "Salute",
+    inPausa:
+      "Laboratorio in pausa: nessuna corsa nuova parte e il planner non propone. Quella in corso finisce. Si riprende con `limen lab resume`.",
+    pausaTitolo: "in pausa",
+    pausaDa: "messa da",
     stato: {
       ok: "attivo",
       alert: "allarme",
@@ -163,6 +168,10 @@ const T = testi(
     caricamento: "Loading the laboratory status…",
     errore: "Could not read the laboratory status.",
     salute: "Health",
+    inPausa:
+      "Laboratory paused: no new run starts and the planner proposes nothing. A running one finishes. Resume with `limen lab resume`.",
+    pausaTitolo: "paused",
+    pausaDa: "set by",
     stato: {
       ok: "active",
       alert: "alert",
@@ -268,6 +277,21 @@ function Quando({ iso }: { iso: string }): JSX.Element {
         minute: "2-digit",
       })}
     </time>
+  );
+}
+
+function Pausa({ c }: { c: ControlloLab }): JSX.Element {
+  const t = useTesti(T);
+  return (
+    <p className="lab-esito lab-fallito">
+      <strong>{t.pausaTitolo}</strong> · {t.inPausa}
+      {c.changed_by && (
+        <span className="shadow-muted">
+          {" "}
+          ({t.pausaDa} {c.changed_by})
+        </span>
+      )}
+    </p>
   );
 }
 
@@ -583,6 +607,7 @@ export default function LabStato(): JSX.Element {
       )}
       {dati && (
         <>
+          {dati.control?.paused && <Pausa c={dati.control} />}
           <Salute h={dati.health} />
           <Coda corse={dati.runs} />
           <Planner p={dati.planner} />

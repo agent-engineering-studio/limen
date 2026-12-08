@@ -113,7 +113,7 @@ CODA_MAX = 100
 async def stato(adesso: datetime | None = None) -> dict[str, Any]:
     """La coda, la salute del laboratorio e il planner di oggi (#879)."""
     from limen.config.settings import get_settings
-    from limen.core import lab_broker
+    from limen.core import lab_broker, lab_control
     from limen.core import lab_osservabilita as oss
     from limen.data.repos import lab_planner_sessions_repo, lab_proposte_repo
 
@@ -132,6 +132,7 @@ async def stato(adesso: datetime | None = None) -> dict[str, Any]:
     inizio = oss.inizio_giorno(ora)
     return {
         "generated_at": ora.isoformat(),
+        "control": await lab_control.state(),
         "health": oss.salute(
             await esperimenti_repo.attivita(),
             corse,

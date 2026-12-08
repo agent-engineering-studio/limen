@@ -22,6 +22,16 @@ from limen.data.repos import spiegazioni_repo
 from limen.lab_agents import jobs
 
 
+@pytest.fixture(autouse=True)
+def _non_in_pausa(monkeypatch: pytest.MonkeyPatch) -> None:
+    from limen.core import lab_control
+
+    async def _no() -> bool:
+        return False
+
+    monkeypatch.setattr(lab_control, "is_paused", _no)
+
+
 class _Scheduler:
     def __init__(self) -> None:
         self.ids: list[str] = []
@@ -434,3 +444,24 @@ async def test_the_weekly_comparison_finds_last_weeks_nightly_row(
     # Il nuovo id, e la riga di una settimana fa scritta ancora dalla notte.
     assert visto["args"][0] == JOB_QUALITA_DATI
     assert visto["args"][3:] == ("limen-nightly", "qualita_dati")
+
+
+async def test_the_planner_job_skips_while_the_lab_is_paused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from limen.cli import lab_plan
+    from limen.core import lab_control
+
+    async def _si() -> bool:
+        return True
+
+    async def _mai(*_a: Any, **_k: Any) -> Any:
+        raise AssertionError("in pausa il planner non parte")
+
+    monkeypatch.setattr(lab_control, "is_paused", _si)
+    monkeypatch.setattr(lab_plan, "session", _mai)
+    deps: Any = SimpleNamespace(
+        settings=Settings.model_validate({"lab": {"planner_allowed": True}})
+    )
+    out = await jobs.run_lab_planner(deps)
+    assert out == {"status": "skipped", "reason": "laboratorio in pausa"}

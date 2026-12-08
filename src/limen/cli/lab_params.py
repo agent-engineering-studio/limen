@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from limen.core import parameter_promotion as pp
+from limen.core.lab_control import Esito
 from limen.core.logging import get_logger
 from limen.data.repos import esperimenti_repo as repo
 from limen.data.repos import lab_parameters_repo as params_repo
@@ -193,7 +194,30 @@ def _line(v: params_repo.ParameterVersion) -> str:
     )
 
 
+async def approve(version_id: int, note: str) -> Esito:
+    """L'autorizzazione dell'operatore: attiva la proposta se la policy lo permette."""
+    found = [v for v in await params_repo.versions(1000) if v.id == version_id]
+    if not found or found[0].status != "proposed":
+        return Esito(1, "Non è una proposta aperta.")
+    decision = await _decide_and_apply(
+        found[0],
+        apply_switch=True,
+        actor=f"operatore: {note}",
+        evidence=await _latest_evidence(found[0]),
+    )
+    if decision.action == "activate":
+        return Esito(0, "Attivata.")
+    return Esito(1, f"Non attivata ({decision.action}): {', '.join(decision.reasons)}")
+
+
+async def rollback(hazard: str, reason: str) -> Esito:
+    """Il kill switch: toglie la versione attiva."""
+    restored = await params_repo.rollback(hazard, KIND, reasons=[reason], actor="operatore")
+    return Esito(0, f"Rollback fatto: attiva {restored or 'nessuna (valori di oggi)'}.")
+
+
 async def run(args: Any) -> int:
+    from limen.cli import lab_azioni
     from limen.data.db import close_pool, init_pool
 
     await init_pool()
@@ -203,29 +227,15 @@ async def run(args: Any) -> int:
             sys.stdout.write("".join(_line(v) for v in versions) or "Nessuna versione.\n")
             return 0
         if args.params_action == "approve":
-            found = [v for v in await params_repo.versions(1000) if v.id == args.id]
-            if not found or found[0].status != "proposed":
-                sys.stdout.write("Non è una proposta aperta.\n")
-                return 1
-            decision = await _decide_and_apply(
-                found[0],
-                apply_switch=True,
-                actor=f"operatore: {args.note}",
-                evidence=await _latest_evidence(found[0]),
+            esito = await lab_azioni.params_approve(args.id, args.note, lab_azioni.cli_actor())
+        elif args.params_action == "rollback":
+            esito = await lab_azioni.params_rollback(
+                args.hazard, args.reason, lab_azioni.cli_actor()
             )
-            sys.stdout.write(
-                "Attivata.\n"
-                if decision.action == "activate"
-                else f"Non attivata ({decision.action}): {', '.join(decision.reasons)}\n"
-            )
-            return 0 if decision.action == "activate" else 1
-        if args.params_action == "rollback":
-            restored = await params_repo.rollback(
-                args.hazard, KIND, reasons=[args.reason], actor="operatore"
-            )
-            sys.stdout.write(f"Rollback fatto: attiva {restored or 'nessuna (valori di oggi)'}.\n")
-            return 0
-        return 2
+        else:
+            return 2
+        sys.stdout.write(esito.message + "\n")
+        return esito.code
     finally:
         await close_pool()
 

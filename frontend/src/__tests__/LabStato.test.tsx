@@ -248,6 +248,30 @@ describe("LabStato", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("la pausa dell'operatore si legge come testo, non solo come colore", async () => {
+    const s = stato();
+    s.control = {
+      paused: true,
+      changed_at: "2026-12-08T09:00:00Z",
+      changed_by: "cli:gzileni",
+    };
+    vi.spyOn(defaultApiClient, "getStatoLab").mockResolvedValue(s);
+    render(<LabStato />);
+    expect(await screen.findByText("in pausa")).toBeInTheDocument();
+    expect(screen.getByText(/messa da cli:gzileni/)).toBeInTheDocument();
+  });
+
+  it("senza pausa non c'è l'avviso", async () => {
+    const s = stato();
+    s.control = { paused: false, changed_at: null, changed_by: null };
+    vi.spyOn(defaultApiClient, "getStatoLab").mockResolvedValue(s);
+    render(<LabStato />);
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("attivo"),
+    );
+    expect(screen.queryByText("in pausa")).toBeNull();
+  });
+
   it("gli allarmi sono frasi, non solo colore", async () => {
     const s = stato();
     s.health = {

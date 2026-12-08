@@ -66,11 +66,14 @@ async def run_lab_planner(deps: AppDependencies) -> dict[str, Any]:
     tetto pieno spenderebbe il gateway per proposte che il registro scarta.
     """
     from limen.cli import lab_plan
-    from limen.core import lab_broker
+    from limen.core import lab_broker, lab_control
     from limen.data.repos import lab_proposte_repo
 
     if not deps.settings.lab.planner_allowed:
         return {"status": "skipped", "reason": "LAB__PLANNER_ALLOWED=false"}
+    if await lab_control.is_paused():
+        log.info("lab.planner.in_pausa")
+        return {"status": "skipped", "reason": "laboratorio in pausa"}
     registrate, _ = await lab_proposte_repo.oggi(baseline=False)
     if lab_broker.daily_budget_left(registrate, lab_broker.policy()) == 0:
         log.info("lab.planner.cap_reached", registered=registrate)

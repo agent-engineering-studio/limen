@@ -605,7 +605,9 @@ services:
       # Con DB__LAB_PASSWORD nel .env il laboratorio si collega come `limen_lab`
       # (#873): legge tutto, scrive solo la sua coda. Vuota: `limen`, come prima.
       DB__CONNECTION_STRING: postgresql://limen${DB__LAB_PASSWORD:+_lab}:${DB__LAB_PASSWORD:-limen}@postgres:5432/limen
-      MCP_ADMIN_TOKEN: ""
+      # Unset ⇒ gli strumenti MCP dell'operatore (lab_add, lab_pause, ...) non
+      # esistono (fail-closed, #884).
+      MCP_ADMIN_TOKEN: ${MCP_ADMIN_TOKEN:-}
     ports:
       - "${LIMEN_LAB_API_BIND:-127.0.0.1}:8770:8770"
     healthcheck:

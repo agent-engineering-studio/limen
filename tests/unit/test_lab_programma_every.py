@@ -235,6 +235,12 @@ async def test_ciclo_requeues_programme_on_utc_day_change(
     import limen.data.db as db
     import limen.data.migrate as migrate
 
+    async def _non_in_pausa() -> bool:
+        return False
+
+    from limen.core import lab_control
+
+    monkeypatch.setattr(lab_control, "is_paused", _non_in_pausa)
     monkeypatch.setattr(db, "acquire", lambda: _Acq())
     monkeypatch.setattr(migrate, "migrazioni_mancanti", _mancanti)
     monkeypatch.setattr(repo, "completa_identita", lambda: _zero())

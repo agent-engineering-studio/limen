@@ -1,0 +1,153 @@
+"""Le azioni dell'operatore sul laboratorio, le stesse da terminale e da MCP (#884).
+
+``limen lab aggiungi|annulla|riprova|decidi|params approve|params rollback|
+pause|resume`` e gli strumenti ``lab_*`` di ``limen-lab`` chiamano queste
+funzioni: la logica è una, e ogni azione, riuscita o no, lascia una riga in
+``lab_actions`` con chi l'ha fatta (``cli:<utente>`` o ``mcp``). Il pool del
+database è già aperto da chi chiama.
+"""
+
+from __future__ import annotations
+
+import getpass
+from typing import Any
+
+from limen.cli import lab as cli_lab
+from limen.core import lab_control
+from limen.core.lab import COMANDI, ParametriNonValidiError, valida
+from limen.core.lab_control import Esito
+from limen.core.logging import get_logger
+from limen.data.repos import esperimenti_repo as repo
+
+log = get_logger(__name__)
+
+MCP_ACTOR = "mcp"
+
+
+def cli_actor() -> str:
+    try:
+        utente = getpass.getuser()
+    except (KeyError, OSError):
+        utente = ""
+    return f"cli:{utente or 'operator'}"
+
+
+async def _registra(actor: str, action: str, target: str, esito: Esito, **detail: Any) -> Esito:
+    await lab_control.record_action(actor, action, target, {**detail, "code": esito.code})
+    return esito
+
+
+async def aggiungi(
+    *,
+    nome: str,
+    comando: str = "backtest",
+    aoi: str | None = None,
+    pericolo: str | None = None,
+    issue: int | None = None,
+    parametri: list[str] | None = None,
+    argomenti: list[str] | None = None,
+    descrizione: str = "",
+    priorita: int = 0,
+    dopo: list[str] | None = None,
+    force: bool = False,
+    actor: str,
+) -> Esito:
+    """Mette una misura in coda; con la stessa impronta già nel registro avvisa e non la mette."""
+    detail = {"comando": comando, "aoi": aoi, "pericolo": pericolo, "issue": issue, "force": force}
+    try:
+        if comando not in COMANDI:
+            raise ParametriNonValidiError(f"comando non noto: {comando}")
+        valori = cli_lab.leggi_parametri(parametri or [])
+        variabile_aoi = COMANDI[comando].aoi
+        if aoi and variabile_aoi is None:
+            raise ParametriNonValidiError(f"{comando} non prende una regione")
+        if aoi and variabile_aoi is not None:
+            valori[variabile_aoi] = aoi
+        valori = valida(comando, valori, argomenti or [])
+    except ParametriNonValidiError as exc:
+        return await _registra(actor, "lab_add", nome, Esito(2, error=f"{exc}"), **detail)
+    if dopo:
+        noti = {n for n, _ in await repo.stati_dei_nomi(list(dopo))}
+        ignoti = sorted(set(dopo) - noti)
+        if ignoti:
+            esito = Esito(2, error=f"--dopo: corse non nel registro: {', '.join(ignoti)}")
+            return await _registra(actor, "lab_add", nome, esito, **detail)
+    nuova = repo.Nuova(
+        nome=nome,
+        hazard=pericolo,
+        comando=comando,
+        parametri=valori,
+        argomenti=argomenti or [],
+        issue=issue,
+        descrizione=descrizione,
+        priorita=priorita,
+        dipende_da=dopo or [],
+    )
+    nuovo, avviso = await cli_lab.aggiungi_se_nuova(nuova, force=force)
+    if nuovo is None:
+        esito = Esito(3, error=avviso or "")
+    else:
+        esito = Esito(0, f"In coda: esperimento {nuovo}.", avviso or "")
+    return await _registra(actor, "lab_add", nome, esito, esperimento=nuovo, **detail)
+
+
+async def annulla(esperimento_id: int, actor: str) -> Esito:
+    fatto = await repo.annulla(esperimento_id)
+    esito = Esito(0, "Annullato.") if fatto else Esito(1, "Non è in coda: niente da annullare.")
+    return await _registra(actor, "lab_cancel", str(esperimento_id), esito)
+
+
+async def riprova(esperimento_id: int, actor: str) -> Esito:
+    fatto = await repo.riprova(esperimento_id)
+    esito = Esito(0, "Di nuovo in coda.") if fatto else Esito(1, "Non è fallito né annullato.")
+    return await _registra(actor, "lab_retry", str(esperimento_id), esito)
+
+
+async def decidi(
+    esperimento_id: int, decisione: str, nota: str, *, force: bool = False, actor: str
+) -> Esito:
+    from limen.cli import lab_review
+
+    esito = await lab_review.decide_esito(esperimento_id, decisione, nota, force=force)
+    return await _registra(
+        actor, "lab_decide", str(esperimento_id), esito, decisione=decisione, nota=nota, force=force
+    )
+
+
+async def params_approve(version_id: int, note: str, actor: str) -> Esito:
+    from limen.cli import lab_params
+
+    esito = await lab_params.approve(version_id, note)
+    return await _registra(actor, "lab_params_approve", str(version_id), esito, nota=note)
+
+
+async def params_rollback(hazard: str, reason: str, actor: str) -> Esito:
+    from limen.cli import lab_params
+
+    esito = await lab_params.rollback(hazard, reason)
+    return await _registra(actor, "lab_params_rollback", hazard, esito, motivo=reason)
+
+
+async def pausa(actor: str) -> Esito:
+    await lab_control.set_paused(True, actor)
+    esito = Esito(0, "In pausa: nessuna corsa nuova, né il planner. Quella in corso finisce.")
+    return await _registra(actor, "lab_pause", "lab", esito)
+
+
+async def riprendi(actor: str) -> Esito:
+    await lab_control.set_paused(False, actor)
+    return await _registra(actor, "lab_resume", "lab", Esito(0, "Ripreso."))
+
+
+__all__ = [
+    "MCP_ACTOR",
+    "aggiungi",
+    "annulla",
+    "cli_actor",
+    "decidi",
+    "params_approve",
+    "params_rollback",
+    "pausa",
+    "riprendi",
+    "riprova",
+]

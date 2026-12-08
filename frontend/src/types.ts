@@ -1463,8 +1463,16 @@ export interface PlannerLab {
   proposals: PropostaLab[];
 }
 
+export interface ControlloLab {
+  paused: boolean;
+  changed_at: string | null;
+  changed_by: string | null;
+}
+
 export interface StatoLab {
   generated_at: string;
+  /** La pausa dell'operatore (#884); assente da un'API più vecchia. */
+  control?: ControlloLab;
   health: SaluteLab;
   runs: CorsaLab[];
   planner: PlannerLab;

@@ -222,6 +222,12 @@ def repo_finti(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Any]]:
         chiamate.append(("history", (issue, key)))
         return [{"id": 1, "decision": "NO-GO", "decision_note": "carico alto", "attempts": []}]
 
+    async def control() -> dict[str, Any]:
+        return {"paused": False, "changed_at": None, "changed_by": None}
+
+    from limen.core import lab_control
+
+    monkeypatch.setattr(lab_control, "state", control)
     monkeypatch.setattr(esperimenti_repo, "osservabilita", osservabilita)
     monkeypatch.setattr(esperimenti_repo, "attivita", attivita)
     monkeypatch.setattr(esperimenti_repo, "history", history)
@@ -257,7 +263,7 @@ def test_la_route_dello_stato_non_si_mette_in_cache_e_non_si_scrive() -> None:
     r = c.get("/api/lab/stato")
     assert r.status_code == 200
     assert r.headers["cache-control"] == "no-store"
-    assert set(r.json()) == {"generated_at", "health", "runs", "planner"}
+    assert set(r.json()) == {"generated_at", "control", "health", "runs", "planner"}
     assert c.post("/api/lab/stato").status_code == 405
 
 
