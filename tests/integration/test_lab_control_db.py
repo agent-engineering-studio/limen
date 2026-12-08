@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from typing import Any
+
 import pytest
 
 from limen.cli import lab_azioni
@@ -33,6 +36,28 @@ async def test_pause_and_resume_are_recorded_with_their_actor(pg_pool: object) -
         ("mcp", "lab_resume"),
         ("cli:prova", "lab_pause"),
     ]
+
+
+def _dict(v: Any) -> dict[str, Any]:
+    return v if isinstance(v, dict) else json.loads(v)
+
+
+async def test_pause_records_the_note_and_the_state_before(pg_pool: object) -> None:
+    await lab_azioni.riprendi("cli:prima")
+    await lab_azioni.pausa("cli:prova", "manutenzione del disco")
+    await lab_azioni.riprendi("mcp", "disco a posto")
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            "SELECT action, detail FROM lab_actions WHERE action IN ('lab_pause', 'lab_resume')"
+            " ORDER BY id DESC LIMIT 2"
+        )
+    ripresa, pausa = (_dict(r["detail"]) for r in righe)
+    assert pausa["nota"] == "manutenzione del disco"
+    assert pausa["previous"]["paused"] is False
+    assert pausa["previous"]["changed_by"] == "cli:prima"
+    assert ripresa["nota"] == "disco a posto"
+    assert ripresa["previous"]["paused"] is True
+    assert ripresa["previous"]["changed_by"] == "cli:prova"
 
 
 async def test_the_control_table_keeps_one_row(pg_pool: object) -> None:

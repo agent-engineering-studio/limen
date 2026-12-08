@@ -96,15 +96,32 @@ async def set_paused(
     action: tuple[str, str, Mapping[str, Any]] | None = None,
 ) -> None:
     """Cambia la pausa; con ``action`` (azione, bersaglio, dettaglio) la riga del registro
-    è nella stessa transazione: o ci sono entrambe o nessuna."""
+    è nella stessa transazione: o ci sono entrambe o nessuna.
+
+    Il dettaglio della riga porta lo stato di prima (``previous``: pausa, quando e
+    chi l'aveva cambiata), letto sotto lock: dal registro si ricostruisce chi ha
+    tolto la pausa di chi, come per le altre azioni del laboratorio."""
     async with acquire() as conn, conn.transaction():
+        before = await conn.fetchrow(
+            "SELECT paused, changed_at, changed_by FROM lab_control FOR UPDATE"
+        )
         await conn.execute(
             "UPDATE lab_control SET paused = $1, changed_at = now(), changed_by = $2",
             paused,
             actor,
         )
         if action is not None:
-            await _insert_action(conn, actor, *action)
+            name, target, detail = action
+            previous = (
+                None
+                if before is None
+                else {
+                    "paused": bool(before["paused"]),
+                    "changed_at": before["changed_at"].isoformat(),
+                    "changed_by": before["changed_by"],
+                }
+            )
+            await _insert_action(conn, actor, name, target, {**detail, "previous": previous})
     if action is not None:
         log.info("lab.action", actor=actor, action=action[0], target=action[1])
 

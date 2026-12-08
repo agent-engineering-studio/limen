@@ -248,7 +248,7 @@ async def test_every_action_recorded(monkeypatch: pytest.MonkeyPatch, registro: 
     refused = await lab_mcp.lab_params_approve(t, 3, "perché sì")
     assert refused["ok"] is False and refused["code"] == 1
     await lab_mcp.lab_params_rollback(t, "flood", "kill")
-    await lab_mcp.lab_pause(t)
+    await lab_mcp.lab_pause(t, "manutenzione del disco")
     await lab_mcp.lab_resume(t)
     await lab_mcp.lab_correct_event(t, "fonte:x", "independent", True, "episodio a sé")
     rifiutata = await lab_mcp.lab_correct_event(t, "fonte:non-ce", "independent", True, "x")
@@ -271,6 +271,9 @@ async def test_every_action_recorded(monkeypatch: pytest.MonkeyPatch, registro: 
     # Anche l'azione rifiutata e quella che non ha fatto niente lasciano la riga, col suo esito.
     assert [r[3]["code"] for r in registro] == [0, 0, 1, 0, 1, 0, 0, 0, 0, 2]
     assert registro.scritture.count("correct=independent") == 1
+    # Pausa e ripresa portano il perché come le altre azioni.
+    assert registro[6][3]["nota"] == "manutenzione del disco"
+    assert registro[7][3]["nota"] == ""
     assert t not in repr(registro)
 
 

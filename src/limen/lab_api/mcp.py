@@ -198,14 +198,15 @@ async def lab_params_rollback(admin_token: str, pericolo: str, motivo: str) -> d
     )
 
 
-async def lab_pause(admin_token: str) -> dict[str, Any]:
-    """Ferma le corse nuove e il planner; quella in corso finisce (`limen lab pause`)."""
-    return await _azione(admin_token, lambda: lab_azioni.pausa(lab_azioni.MCP_ACTOR))
+async def lab_pause(admin_token: str, nota: str = "") -> dict[str, Any]:
+    """Ferma le corse nuove e il planner; quella in corso finisce (`limen lab pause`).
+    ``nota`` è il perché, nel registro delle azioni."""
+    return await _azione(admin_token, lambda: lab_azioni.pausa(lab_azioni.MCP_ACTOR, nota))
 
 
-async def lab_resume(admin_token: str) -> dict[str, Any]:
-    """Toglie la pausa (`limen lab resume`)."""
-    return await _azione(admin_token, lambda: lab_azioni.riprendi(lab_azioni.MCP_ACTOR))
+async def lab_resume(admin_token: str, nota: str = "") -> dict[str, Any]:
+    """Toglie la pausa (`limen lab resume`); ``nota`` è il perché, nel registro."""
+    return await _azione(admin_token, lambda: lab_azioni.riprendi(lab_azioni.MCP_ACTOR, nota))
 
 
 async def lab_correct_event(
