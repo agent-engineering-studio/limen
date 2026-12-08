@@ -15,6 +15,12 @@ il motore è stato tarato e gli eventi sotto la qualità N. Scrive in ``LIMEN_RE
   quale verità ha misurato;
 * ``catalogo_verita_<data>.md`` — il report, con la provenienza.
 
+Con ``LIMEN_TRUTH_EO_QUALITY=1`` (#830, spento di default) scrive anche
+``catalogo_verita_<impronta>.eo_quality.csv.gz`` e il suo ``.json``: la qualità
+delle evidenze satellitari di ogni evento che ne ha (``config/eo_quality.yaml``),
+una riga per riga del catalogo, con la stessa chiave. Il catalogo, il suo
+manifest e l'impronta non cambiano di un byte.
+
 Non scrive nel database e non tocca il punteggio.
 """
 
@@ -33,11 +39,13 @@ from pathlib import Path
 from typing import cast
 
 from limen.cli import provenienza
+from limen.core import eo_quality as eoq
 from limen.core.catalogo_verita import (
     Configurazione,
     Conteggi,
     Evento,
     Periodo,
+    Segnalazione,
     configurazione,
     conteggi,
     impronta,
@@ -45,9 +53,14 @@ from limen.core.catalogo_verita import (
 )
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
-from limen.core.truth_quality import TruthFilters, build_catalogue
+from limen.core.truth_quality import (
+    TruthFilters,
+    build_catalogue,
+    independent_reports,
+    truth_quality,
+)
 from limen.data.db import lifespan_pool
-from limen.data.repos import catalogo_verita_repo
+from limen.data.repos import catalogo_verita_repo, eo_evidence_repo
 
 log = get_logger(__name__)
 
@@ -221,10 +234,43 @@ def corpo_report(
     return "\n".join(righe) + "\n"
 
 
+def scrivi_qualita_eo(
+    segnalazioni: Sequence[Segnalazione],
+    eventi: Sequence[Evento],
+    cfg: Configurazione,
+    osservazioni: Mapping[tuple[str, str], eoq.EoObservation],
+    *,
+    base: str,
+    firma: str,
+) -> Path:
+    """Il file di qualità EO accanto al catalogo (#830), e il suo manifest."""
+    eo_cfg = eoq.eo_quality_config()
+    evidenze = eoq.catalogue_evidence(segnalazioni, cfg, osservazioni, eo_cfg)
+    righe = eoq.sidecar_rows(eventi, evidenze)
+    dati = eoq.sidecar_csv_gz(righe)
+    percorso = REPORTS_DIR / f"{base}.eo_quality.csv.gz"
+    percorso.write_bytes(dati)
+    manifest = {
+        "impronta_catalogo": firma,
+        "file": percorso.name,
+        "sha256_csv_gz": hashlib.sha256(dati).hexdigest(),
+        "righe": len(righe),
+        "sha256_yaml": hashlib.sha256(eoq.config_text().encode("utf-8")).hexdigest(),
+        "versione_yaml": eo_cfg.version,
+        "distribuzione": eoq.distribution(eventi, evidenze),
+    }
+    (REPORTS_DIR / f"{base}.eo_quality.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    log.info("catalogo_verita.eo_quality", righe=len(righe), file=percorso.name)
+    return percorso
+
+
 async def run() -> int:
     cfg = configurazione()
     async with lifespan_pool():
         lettura = await catalogo_verita_repo.leggi()
+        osservazioni = await eo_evidence_repo.leggi() if eoq.catalogue_flag() else None
     if not lettura.segnalazioni:
         log.warning("catalogo_verita.vuoto")
         return 1
@@ -252,6 +298,15 @@ async def run() -> int:
     (REPORTS_DIR / f"{base}.manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8"
     )
+    if osservazioni is not None:
+        # Le stesse segnalazioni da cui è uscito il catalogo: con il filtro
+        # d'indipendenza le righe tenute possono essere altre.
+        usate = (
+            independent_reports(lettura.segnalazioni, cfg, truth_quality())
+            if filtri.independent_only
+            else lettura.segnalazioni
+        )
+        scrivi_qualita_eo(usate, eventi, cfg, osservazioni, base=base, firma=firma)
     report = provenienza.scrivi_report(
         REPORTS_DIR / f"catalogo_verita_{datetime.now(UTC).date()}.md",
         corpo_report(tutti, cfg, firma=firma, fuori=lettura.fuori_dai_comuni),

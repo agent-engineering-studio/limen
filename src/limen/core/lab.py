@@ -107,6 +107,10 @@ COMANDI: dict[str, Comando] = {
     # gruppi da cui `lab proponi-da-errori` ricava le ipotesi.
     "failure-report": Comando(("LIMEN_FAILURE_",)),
     "benchmark": Comando(("LIMEN_BENCHMARK_", "LIMEN_TRUTH_")),
+    # La qualità delle evidenze satellitari (#830): legge il catalogo e, se le
+    # ha, le serie di un backtest con la soglia del benchmark; divide la misura
+    # per strato, non sceglie niente.
+    "eo-quality-report": Comando(("LIMEN_EO_QUALITY_", "LIMEN_TRUTH_")),
     # S contro frequency ratio (#824): fattori statici e inventario IFFI, nessun
     # periodo; misura e basta, niente entra nel motore.
     "susceptibility-lab": Comando(

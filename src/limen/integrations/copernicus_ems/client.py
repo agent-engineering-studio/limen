@@ -304,6 +304,15 @@ async def fetch_activation_truth(activation: Activation, *, cache_dir: Path) -> 
         if mask is not None:
             masks.append(mask)
         tag = f"{product.product_type}{product.monitoring_number}"
+        made_from = [
+            {
+                "sensor": image.sensor_name,
+                "sensor_type": image.sensor_type,
+                "resolution_class": image.resolution_class,
+                "acquisition_time": image.acquisition_time.isoformat(),
+            }
+            for image in product.images
+        ]
         source = product.layers[OBSERVED_EVENT].url.rsplit("/", 1)[-1]
         for position, feature in enumerate(collection["features"]):
             props = feature.get("properties") or {}
@@ -337,6 +346,10 @@ async def fetch_activation_truth(activation: Activation, *, cache_dir: Path) -> 
                             "category": activation.category,
                             "sub_category": activation.sub_category,
                             "product": source,
+                            # Le immagini da cui è tracciata la mappa (#830):
+                            # sensore, tipo e classe di risoluzione servono
+                            # alla qualità delle evidenze, non al punteggio.
+                            "made_from": made_from,
                         },
                     )
                 )

@@ -91,6 +91,7 @@ def test_ogni_variabile_letta_dai_comandi_e_nello_spazio() -> None:
         "susceptibility-lab": ["susceptibility_lab.py"],
         "verifiche-report": ["verifiche_report.py"],
         "weather-skill": ["weather_skill.py"],
+        "eo-quality-report": ["eo_quality_report.py"],
         "susceptibility-validate": ["susceptibility_validate.py"],
     }
     from limen.core.lab import COMANDI

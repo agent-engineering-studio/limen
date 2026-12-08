@@ -133,26 +133,36 @@ def deduplica(righe: Iterable[Segnalazione], cfg: Configurazione) -> list[Evento
     arrivo) e si ricordano le fonti fuse: un evento visto da due cataloghi è
     una conferma, non due eventi.
     """
-    finestra = timedelta(hours=cfg.doppione_ore)
-    gruppi: dict[tuple[HazardType, str], list[Segnalazione]] = defaultdict(list)
-    for r in righe:
-        gruppi[(r.hazard, r.istat)].append(r)
-    eventi: list[Evento] = []
-    for gruppo in gruppi.values():
-        gruppo.sort(key=lambda r: (r.quando, r.fonte, r.chiave))
-        corrente: list[Segnalazione] = []
-        for r in gruppo:
-            if corrente and r.quando - corrente[0].quando > finestra:
-                eventi.append(_fondi(corrente, cfg))
-                corrente = []
-            corrente.append(r)
-        if corrente:
-            eventi.append(_fondi(corrente, cfg))
+    eventi = [fondi(g, cfg) for g in gruppi_doppioni(righe, cfg)]
     eventi.sort(key=lambda e: (e.hazard.value, e.quando, e.istat))
     return eventi
 
 
-def _fondi(gruppo: list[Segnalazione], cfg: Configurazione) -> Evento:
+def gruppi_doppioni(righe: Iterable[Segnalazione], cfg: Configurazione) -> list[list[Segnalazione]]:
+    """I gruppi di segnalazioni che :func:`deduplica` fonde, uno per evento.
+
+    Servono a chi deve sapere *quali* segnalazioni stanno dietro un evento (la
+    qualità delle evidenze satellitari, #830) senza rifare la regola.
+    """
+    finestra = timedelta(hours=cfg.doppione_ore)
+    per_comune: dict[tuple[HazardType, str], list[Segnalazione]] = defaultdict(list)
+    for r in righe:
+        per_comune[(r.hazard, r.istat)].append(r)
+    out: list[list[Segnalazione]] = []
+    for gruppo in per_comune.values():
+        gruppo.sort(key=lambda r: (r.quando, r.fonte, r.chiave))
+        corrente: list[Segnalazione] = []
+        for r in gruppo:
+            if corrente and r.quando - corrente[0].quando > finestra:
+                out.append(corrente)
+                corrente = []
+            corrente.append(r)
+        if corrente:
+            out.append(corrente)
+    return out
+
+
+def fondi(gruppo: list[Segnalazione], cfg: Configurazione) -> Evento:
     migliore = min(
         gruppo,
         key=lambda r: (
@@ -305,6 +315,8 @@ __all__ = [
     "conteggi",
     "deduplica",
     "episodi",
+    "fondi",
+    "gruppi_doppioni",
     "impronta",
     "leggi_configurazione",
     "periodo_di",

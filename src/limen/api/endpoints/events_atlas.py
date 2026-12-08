@@ -17,7 +17,9 @@ from limen.core import event_atlas
 router = APIRouter(prefix="/api/events-atlas", tags=["verifiche"])
 
 
-@router.get("", response_model=EventsAtlasResponse)
+# exclude_unset: `eo_evidence` (#830) esce solo per gli eventi che ce l'hanno;
+# gli altri campi l'atlante li scrive sempre tutti, quindi restano.
+@router.get("", response_model=EventsAtlasResponse, response_model_exclude_unset=True)
 async def atlas(
     response: Response,
     cache: CacheDep,

@@ -19,6 +19,7 @@ Usage:
     limen verifiche-report   Eventi verificati contro le previsioni, col tasso di base.
     limen catalogo-verita    Il catalogo degli eventi veri, versionato, con i periodi (#825).
     limen benchmark          Champion e sfidanti sullo stesso protocollo, comune-giorno (#826).
+    limen eo-quality-report  Recall e AUC divise per qualità delle evidenze satellitari (#830).
     limen susceptibility-validate  Suscettibilità senza IFFI contro S, a blocchi spaziali (#815).
     limen susceptibility-lab S di produzione contro frequency ratio, per affidabilità IFFI (#824).
     limen analogs            Gli analoghi storici di un comune o di una cella, JSON (#829).
@@ -113,6 +114,7 @@ from limen.cli.effis_sync import run as _run_effis_sync
 from limen.cli.ems_confronto_pai import build_subparser as _build_ems_pai_subparser
 from limen.cli.ems_confronto_pai import run as _run_ems_pai
 from limen.cli.ems_verdetti import run as _run_ems_verdetti
+from limen.cli.eo_quality_report import run as _run_eo_quality_report
 from limen.cli.esposizione_sync import run as _run_esposizione_sync
 from limen.cli.failure_report import run as _run_failure_report
 from limen.cli.fedelta_racconti import run as _run_fedelta_racconti
@@ -551,6 +553,12 @@ def _build_parser() -> argparse.ArgumentParser:
         "per episodio (env: LIMEN_BENCHMARK_SERIE / _PERICOLO / _CHAMPION) (#826)",
     )
     sub.add_parser(
+        "eo-quality-report",
+        help="qualità delle evidenze satellitari del catalogo (sensore, ritardo, risoluzione, "
+        "limiti noti) e recall/AUC per strato; misura soltanto (env: LIMEN_EO_QUALITY_PERICOLO "
+        "/ _SERIE / _MOTORE) (#830)",
+    )
+    sub.add_parser(
         "susceptibility-lab",
         help="S di produzione contro frequency ratio out-of-fold, per affidabilità IFFI; "
         "sola lettura (env: LIMEN_SUSCEPTIBILITY_LAB_AOI / _SEED) (#824)",
@@ -805,6 +813,7 @@ def main(argv: list[str] | None = None) -> int:
         "truth-audit": _run_truth_audit,
         "failure-report": _run_failure_report,
         "benchmark": _run_benchmark,
+        "eo-quality-report": _run_eo_quality_report,
         "susceptibility-lab": _run_susceptibility_lab,
         "tune-alert-rule": _run_tune_alert_rule,
         "weather-skill": _run_weather_skill,

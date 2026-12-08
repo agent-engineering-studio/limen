@@ -369,9 +369,23 @@ issue:
 
   - numero: 830
     titolo: "Earth Observation AI — foundation model e qualità delle evidenze satellitari"
-    bloccata: >-
-      Nessun modello EO gira dentro Limen (niente torch nell'app): la misura va
-      fatta nella libreria e portata qui come report.
+    # La parte deterministica: la qualità delle evidenze satellitari del
+    # catalogo, per sensore e classe (`config/eo_quality.yaml`). Il foundation
+    # model resta fuori: nessun modello EO gira dentro Limen (niente torch
+    # nell'app), la sua misura va fatta nella libreria e portata qui come report.
+    # Senza serie: solo la distribuzione; recall e AUC per strato chiedono
+    # `LIMEN_EO_QUALITY_SERIE` (le serie di un backtest alluvione o incendio).
+    corse:
+      - nome: "#830 Qualità delle evidenze satellitari · alluvioni (EMS)"
+        comando: eo-quality-report
+        priorita: 20
+        parametri:
+          LIMEN_EO_QUALITY_PERICOLO: flood
+      - nome: "#830 Qualità delle evidenze satellitari · incendi (EFFIS)"
+        comando: eo-quality-report
+        priorita: 20
+        parametri:
+          LIMEN_EO_QUALITY_PERICOLO: wildfire
 
   - numero: 831
     titolo: "Geo-Spatial Graph Intelligence — connettività idrologica e territoriale"
