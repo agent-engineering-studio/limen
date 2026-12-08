@@ -173,6 +173,8 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
         "lab_parameter_versions",
         # La prova prospettica (126): la tiene la sua versione.
         "lab_prospective_evidence",
+        # Le decisioni del decisore AI (131): nessuna FK, si svuota a parte.
+        "lab_ai_decisions",
         "risk_assessments",
         "susceptibility",
         "cell_static_factors",
