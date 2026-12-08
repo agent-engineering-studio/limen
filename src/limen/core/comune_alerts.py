@@ -40,9 +40,9 @@ class _Staleness(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    landslide: float = Field(gt=0)
-    flood: float = Field(gt=0)
-    wildfire: float = Field(gt=0)
+    landslide: float = Field(ge=1)
+    flood: float = Field(ge=1)
+    wildfire: float = Field(ge=1)
 
 
 class _BaseRules(BaseModel):

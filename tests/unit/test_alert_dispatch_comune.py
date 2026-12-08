@@ -819,3 +819,14 @@ async def test_dispatch_reads_with_the_staleness_limit(
     assert capture.received == []
     assert calls[0]["max_staleness"] == timedelta(hours=2)
     assert calls[0]["only_alerting"] is True
+
+
+def test_staleness_below_one_hour_is_rejected() -> None:
+    """Sotto l'ora ogni comune diventerebbe «non misurato adesso» tra due giri."""
+    import pytest
+    from pydantic import ValidationError
+
+    from limen.core.comune_alerts import _Staleness
+
+    with pytest.raises(ValidationError):
+        _Staleness(landslide=0.5, flood=2, wildfire=2)
