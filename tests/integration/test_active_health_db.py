@@ -1,4 +1,4 @@
-"""La conferma della regola attiva contro un Postgres vero (#884): altre versioni, rollback, audit."""
+"""La conferma della regola attiva contro un Postgres vero (#884): rollback e audit."""
 
 from __future__ import annotations
 
