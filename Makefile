@@ -230,7 +230,9 @@ up-stack: gs-volumes
 	  echo "[up] manca DB__TILES_PASSWORD nel .env: senza, pg_tileserv non entra e la mappa resta senza tile (#269)."; \
 	  echo "     echo DB__TILES_PASSWORD=\$$(openssl rand -hex 24) >> .env"; exit 1; }
 	$(if $(REGISTRO),@$(MAKE) --no-print-directory pull)
-	docker compose $(COMPOSE_ALL) $(UP_PROFILES) up -d $(UP_BUILD)
+	# --remove-orphans: il vecchio `limen-worker` non è più un servizio, e due
+	# scheduler farebbero girare ogni job due volte.
+	docker compose $(COMPOSE_ALL) $(UP_PROFILES) up -d --remove-orphans $(UP_BUILD)
 	@# Senza l'istanza meteo propria ogni sweep degrada: pioggia «non misurata»
 	@# per le frane, nessuna catena FWI per gli incendi (2026-12-04).
 	@$(MAKE) --no-print-directory meteo-up || echo "[up] Open-Meteo non è partito: gli sweep girano senza pioggia (make meteo-logs, make meteo-check)"
@@ -299,7 +301,7 @@ deploy:
 	if ! git diff --quiet "$$da" "$$a" -- frontend || ! git diff --quiet "$$costruito" "$$a" -- frontend; then \
 	  servizi="$$servizi frontend-static"; profili="--profile frontend-static"; fi; \
 	git -C "$(DEPLOY_DIR)" checkout -q --detach "$$a"; \
-	cd "$(DEPLOY_DIR)" && docker compose $(COMPOSE_DEPLOY) $$profili up -d --build --no-deps $$servizi; \
+	cd "$(DEPLOY_DIR)" && docker compose $(COMPOSE_DEPLOY) $$profili up -d --build --no-deps --remove-orphans $$servizi; \
 	pronta=0; \
 	for i in $$(seq 1 40); do \
 	  docker compose $(COMPOSE_DEPLOY) exec -T api python -c \
@@ -534,7 +536,7 @@ serve:
 # Demo / end-to-end
 # ---------------------------------------------------------------------------
 demo:
-	docker compose -f $(COMPOSE_DEMO) up -d --build
+	docker compose -f $(COMPOSE_DEMO) up -d --build --remove-orphans
 	@echo "[demo] waiting for the API to become ready…"
 	@for i in $$(seq 1 40); do \
 	  status=$$(docker compose -f $(COMPOSE_DEMO) exec -T api python -c \

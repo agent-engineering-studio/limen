@@ -1,7 +1,7 @@
 """All'avvio il worker prepara il database, poi registra i job.
 
 `limen-core` è il solo processo che migra: l'API aspetta lo schema
-(`_wait_for_schema`). Se il worker registrasse i job prima delle migrazioni,
+(`wait_for_schema`). Se il worker registrasse i job prima delle migrazioni,
 scriverebbe su tabelle che non ci sono ancora.
 """
 
@@ -66,11 +66,19 @@ async def test_worker_does_not_start_if_database_preparation_fails(
 
 
 @pytest.mark.asyncio
-async def test_api_waits_for_the_schema_instead_of_migrating(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_api_refuses_to_start_without_the_schema(monkeypatch: pytest.MonkeyPatch) -> None:
     from limen.api import main as api_main
 
     assert not hasattr(api_main, "run_migrations")
-    assert not hasattr(api_main, "imposta_password_dei_ruoli")
-    assert not hasattr(api_main, "crea_database_mlflow")
+
+    async def _init(*_a: Any, **_k: Any) -> object:
+        return object()
+
+    async def _mai(**_k: Any) -> bool:
+        return False
+
+    monkeypatch.setattr(api_main, "init_pool", _init)
+    monkeypatch.setattr(api_main, "wait_for_schema", _mai)
+    with pytest.raises(RuntimeError, match=r"limen migrate.*limen-core"):
+        async with api_main._lifespan_default(api_main.FastAPI()):
+            pass

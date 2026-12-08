@@ -21,6 +21,7 @@ import pytest
 
 from limen.cli import worker as worker_mod
 from limen.config.settings import IotSettings, NotificationsSettings, Settings
+from limen.data import migrate as migrate_mod
 from limen.data.repos.job_runs_repo import JobRun
 
 
@@ -154,7 +155,7 @@ def _patch_acquire(monkeypatch: pytest.MonkeyPatch, conn: _SchemaConn) -> None:
     async def _no_sleep(_s: float) -> None:
         return None
 
-    monkeypatch.setattr(worker_mod.asyncio, "sleep", _no_sleep)
+    monkeypatch.setattr(migrate_mod.asyncio, "sleep", _no_sleep)
 
 
 @pytest.mark.asyncio
@@ -166,7 +167,7 @@ async def test_wait_for_schema_retries_through_errors_until_the_table_exists(
     motivo per aspettare, non per morire."""
     conn = _SchemaConn([ConnectionError("db non ancora su"), False, True])
     _patch_acquire(monkeypatch, conn)
-    assert await worker_mod._wait_for_schema(timeout_s=60) is True
+    assert await migrate_mod.wait_for_schema(timeout_s=60) is True
     assert conn.calls == 3
 
 
@@ -174,7 +175,7 @@ async def test_wait_for_schema_retries_through_errors_until_the_table_exists(
 async def test_wait_for_schema_gives_up_after_the_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     conn = _SchemaConn([False] * 50)
     _patch_acquire(monkeypatch, conn)
-    assert await worker_mod._wait_for_schema(timeout_s=10) is False
+    assert await migrate_mod.wait_for_schema(timeout_s=10) is False
 
 
 def test_heartbeat_period_comes_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -300,6 +300,9 @@ fallisce anche su `main`, perché lo step `radar_archivio` scrive in
   Righe in `risk_assessments_default` sono un difetto, non uno stato normale:
   la retention non le raggiunge. Il log `partitions.default_not_empty` le
   segnala.
+- **Primo aggiornamento**: se `limen-worker` è ancora in `docker ps`,
+  `docker rm -f limen-worker` (`make up` e `make deploy` usano
+  `--remove-orphans`). `limen serve` richiede lo schema: `limen migrate`.
 - Il container `worker` si chiama ora `core` (`limen-core`, #884): applica
   lui le migrazioni, le password dei ruoli e il database di MLflow, e l'API
   aspetta lo schema. Lo stack è in `docker-compose.backend.yml` e

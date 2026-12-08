@@ -474,14 +474,14 @@ async def accoda_programma() -> int:
 
 async def esegui(cfg: LabSettings) -> int:
     """Il ciclo del container: la coda, una corsa alla volta, finché non lo fermano."""
-    from limen.cli.worker import _wait_for_schema
     from limen.data.db import acquire, close_pool, init_pool
+    from limen.data.migrate import wait_for_schema
 
     settings = get_settings()
     await init_pool(settings.db)
     runner = identificativo_runner()
     try:
-        if not await _wait_for_schema():
+        if not await wait_for_schema():
             log.error("lab.schema.mancante")
             return 1
         # Una corsa pesante alla volta sullo stesso database: un secondo

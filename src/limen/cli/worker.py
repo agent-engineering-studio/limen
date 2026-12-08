@@ -10,7 +10,7 @@ servire una mappa pubblica e macinare 312.000 celle allo stesso tempo.
 imposta le password dei ruoli ristretti e crea il database di MLflow prima di
 registrare i job (`prepare_database`). Il worker è a una replica, quindi è il
 solo processo che migra: l'API non lo fa più, aspetta lo schema con
-`_wait_for_schema`, e `core` risulta sano solo dopo il primo battito, cioè a
+`wait_for_schema` (`limen.data.migrate`), e `core` risulta sano solo dopo il primo battito, cioè a
 database pronto. Un `restart: unless-stopped` è sicuro: la preparazione è
 idempotente.
 
@@ -47,7 +47,12 @@ from limen.config.percorsi import radice_dati
 from limen.config.settings import Settings, get_settings
 from limen.core.logging import get_logger
 from limen.data.db import close_pool, get_pool, init_pool
-from limen.data.migrate import crea_database_mlflow, imposta_password_dei_ruoli, run_migrations
+from limen.data.migrate import (
+    MIGRATION_WAIT_MAX_S,
+    crea_database_mlflow,
+    imposta_password_dei_ruoli,
+    run_migrations,
+)
 from limen.data.repos import job_runs_repo, salute_repo
 from limen.integrations import salute
 from limen.integrations._http import fetch_with_retry
@@ -59,7 +64,7 @@ log = get_logger(__name__)
 #: `limen jobs` mostra anche "il worker è vivo" senza una tabella in più.
 HEARTBEAT_JOB = JOB_WORKER_HEARTBEAT
 
-_MIGRATION_WAIT_MAX_S = 300.0
+_MIGRATION_WAIT_MAX_S = MIGRATION_WAIT_MAX_S
 
 
 def _heartbeat_seconds() -> float:
@@ -120,26 +125,6 @@ async def prepare_database(settings: Settings) -> None:
     await run_migrations()
     await imposta_password_dei_ruoli(settings)
     await crea_database_mlflow(settings)
-
-
-async def _wait_for_schema(*, timeout_s: float = _MIGRATION_WAIT_MAX_S) -> bool:
-    """Attende che le migrazioni siano applicate (le applica `core`). Backoff, mai applicare."""
-    from limen.data.db import acquire
-
-    delay = 1.0
-    waited = 0.0
-    while waited < timeout_s:
-        try:
-            async with acquire() as conn:
-                ok = await conn.fetchval("SELECT to_regclass('public.job_runs') IS NOT NULL")
-            if ok:
-                return True
-        except Exception as exc:
-            log.info("worker.schema.waiting", error=str(exc))
-        await asyncio.sleep(delay)
-        waited += delay
-        delay = min(delay * 2, 15.0)
-    return False
 
 
 async def _publish_next_fire(scheduler: Any, period: float) -> None:

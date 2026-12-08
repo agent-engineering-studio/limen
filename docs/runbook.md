@@ -11,6 +11,18 @@ regioni → `ingest-events` (truth set e-ITALICA da Zenodo) →
 `ingest-events --hazard flood` (perimetri Copernicus EMS) →
 `bootstrap-static` → `calibrate`).
 
+## Primo aggiornamento a limen-core (#884)
+
+Il container `limen-worker` è diventato `limen-core`. `make up` e `make deploy`
+passano `--remove-orphans` e lo tolgono da soli; se si aggiorna con un
+`docker compose up` a mano, o `limen-worker` risulta ancora in `docker ps`,
+va tolto: `docker rm -f limen-worker`. Con due scheduler ogni job gira due
+volte.
+
+`limen serve` (l'API da sola, fuori da Docker) non applica più le migrazioni:
+su un database nuovo, prima `limen migrate` (o `make migrate`), oppure avviare
+`limen-core`. Senza schema l'API esce con quel messaggio dopo cinque minuti.
+
 ## Ciclo di una giornata normale
 
 I job periodici girano con APScheduler nel processo **`limen worker`**

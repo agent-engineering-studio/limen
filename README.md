@@ -218,7 +218,7 @@ cp .env.example .env               # works as is for a local demo
 uv sync --all-groups               # install Python dependencies (Intel Mac: see below)
 make up                            # start Postgres + PostGIS, GeoServer, map server, frontend
 make init                          # build the data (see below) — safe to re-run
-uv run limen serve                 # API on http://localhost:8080/docs
+uv run limen serve                 # API on http://localhost:8080/docs (needs the schema: limen-core applies it, or `make migrate`)
 ( cd frontend && npm ci && npm run dev )   # map on http://localhost:5173
 ```
 

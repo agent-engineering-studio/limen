@@ -15,6 +15,7 @@ Design goals:
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import re
@@ -89,6 +90,29 @@ async def migrazioni_mancanti(conn: asyncpg.Connection) -> list[str]:
     schema che non conosce."""
     fatte = {r["name"] for r in await conn.fetch("SELECT name FROM schema_migrations")}
     return [nome for nome, _ in _discover_migrations() if nome not in fatte]
+
+
+MIGRATION_WAIT_MAX_S = 300.0
+
+
+async def wait_for_schema(*, timeout_s: float = MIGRATION_WAIT_MAX_S) -> bool:
+    """Attende le migrazioni (le applica `limen-core`). Backoff, mai applicare."""
+    from limen.data.db import acquire
+
+    delay = 1.0
+    waited = 0.0
+    while waited < timeout_s:
+        try:
+            async with acquire() as conn:
+                ok = await conn.fetchval("SELECT to_regclass('public.job_runs') IS NOT NULL")
+            if ok:
+                return True
+        except Exception as exc:
+            log.info("migrate.schema.waiting", error=str(exc))
+        await asyncio.sleep(delay)
+        waited += delay
+        delay = min(delay * 2, 15.0)
+    return False
 
 
 async def run_migrations(only: Iterable[str] | None = None) -> list[str]:

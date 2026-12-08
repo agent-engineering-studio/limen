@@ -36,6 +36,7 @@ from limen.config.settings import Settings, get_settings
 from limen.core.logging import configure_logging, get_logger
 from limen.core.scoring.resolver import HazardNotScorableError, check_scorable
 from limen.data.db import close_pool, init_pool
+from limen.data.migrate import wait_for_schema
 from limen.data.repos import hazards_repo, partitions_repo
 from limen.integrations._http import SharedHttpClient
 from limen.integrations.iot.mqtt_ingestor import MqttIngestor
@@ -46,6 +47,11 @@ if TYPE_CHECKING:
 
 log = get_logger(__name__)
 
+SCHEMA_NON_PRONTO = (
+    "lo schema del database non è pronto: esegui `limen migrate` (o `make migrate`), "
+    "oppure avvia limen-core, che applica le migrazioni all'avvio"
+)
+
 
 @asynccontextmanager
 async def _lifespan_default(app: FastAPI) -> AsyncIterator[None]:
@@ -55,11 +61,8 @@ async def _lifespan_default(app: FastAPI) -> AsyncIterator[None]:
     pool = await init_pool(settings.db)
     # Le migrazioni, le password dei ruoli e il database di MLflow li prepara
     # `limen-core` (`limen worker`): l'API aspetta lo schema, non lo applica.
-    # Import qui dentro: `limen.cli.worker` importa a sua volta moduli dell'API.
-    from limen.cli.worker import _wait_for_schema
-
-    if not await _wait_for_schema():
-        raise RuntimeError("schema non pronto: limen-core non ha applicato le migrazioni")
+    if not await wait_for_schema():
+        raise RuntimeError(SCHEMA_NON_PRONTO)
     # A missing daily partition makes every INSERT land in the DEFAULT one,
     # where retention cannot reach it. Cheap and idempotent, so it runs on
     # every boot rather than only on the scheduler's first tick. Best-effort:
