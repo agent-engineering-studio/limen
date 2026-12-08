@@ -17,6 +17,7 @@ Usage:
     limen verifiche-report   Eventi verificati contro le previsioni, col tasso di base.
     limen catalogo-verita    Il catalogo degli eventi veri, versionato, con i periodi (#825).
     limen benchmark          Champion e sfidanti sullo stesso protocollo, comune-giorno (#826).
+    limen susceptibility-lab S di produzione contro frequency ratio, per affidabilità IFFI (#824).
     limen analogs            Gli analoghi storici di un comune o di una cella, JSON (#829).
     limen failure-report     Perché un evento è stato mancato, dal breakdown; sola lettura (#832).
     limen qualita-dati       Job fermi o falliti e celle non misurate, in parole (#421).
@@ -164,6 +165,7 @@ from limen.cli.server import run as _run_server
 from limen.cli.shadow_report import run as _run_shadow_report
 from limen.cli.static_snapshot import build_subparser as _build_static_snapshot_subparser
 from limen.cli.static_snapshot import run as _run_static_snapshot
+from limen.cli.susceptibility_lab import run as _run_susceptibility_lab
 from limen.cli.sync_egms import run as _run_sync_egms
 from limen.cli.train import run as _run_train
 from limen.cli.truth_audit import run as _run_truth_audit
@@ -535,6 +537,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "per episodio (env: LIMEN_BENCHMARK_SERIE / _PERICOLO / _CHAMPION) (#826)",
     )
     sub.add_parser(
+        "susceptibility-lab",
+        help="S di produzione contro frequency ratio out-of-fold, per affidabilità IFFI; "
+        "sola lettura (env: LIMEN_SUSCEPTIBILITY_LAB_AOI / _SEED) (#824)",
+    )
+    sub.add_parser(
         "tune-alert-rule",
         help="ricerca vincolata della regola d'allerta sulle serie, solo in calibrazione "
         "(env: LIMEN_TUNE_SERIES / _HAZARD / _ENGINE / _SAMPLER / _BUDGET / _COMPARE) (#872)",
@@ -782,6 +789,7 @@ def main(argv: list[str] | None = None) -> int:
         "truth-audit": _run_truth_audit,
         "failure-report": _run_failure_report,
         "benchmark": _run_benchmark,
+        "susceptibility-lab": _run_susceptibility_lab,
         "tune-alert-rule": _run_tune_alert_rule,
         "weather-skill": _run_weather_skill,
         "glofas-soglie": _run_glofas_soglie,
