@@ -313,7 +313,10 @@ class AlertDispatchExecutor(Executor):
         gov = self._governance()
         comune_window = timedelta(minutes=alert_settings.dedup_window_minutes)
         comuni_soppressi = await comuni_alerted_within(
-            set(istat_per_cella.values()), window=comune_window, hazard=self._hazard
+            set(istat_per_cella.values()),
+            window=comune_window,
+            queue_max_age=timedelta(minutes=gov.digest_max_age_minutes),
+            hazard=self._hazard,
         )
         rimasti = [
             (r, p) for r, p in deduped if istat_per_cella.get(r.cell_id) not in comuni_soppressi

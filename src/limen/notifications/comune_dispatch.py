@@ -175,6 +175,7 @@ async def dispatch_comune_alerts(
         digested = await comuni_max_score_within(
             codes,
             window=now - day_start,
+            queue_max_age=timedelta(minutes=gov.digest_max_age_minutes),
             hazard=hazard,
             now=now,
             comune_rule_only=True,

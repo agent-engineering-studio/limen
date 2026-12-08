@@ -166,3 +166,24 @@ async def test_un_rifiuto_in_prova_chiude_la_proposta_e_resta_nell_audit(
     assert azioni == [("reject", True), ("hold", True), ("propose", False)]
     assert await reg.last_change_at("landslide", "alert_rule") is None
     assert datetime.now(UTC) >= versione.created_at
+
+
+async def test_il_database_rifiuta_un_aggregazione_non_servita(
+    reset_db: None, pg_pool: object
+) -> None:
+    """R36: la funzione 130 attiva una `alert_rule` solo con l'aggregazione `day`,
+    anche se il controllo in Python è stato saltato."""
+    v = await _proposta("a", {**RULE, "aggregation": "max"})
+    await _prova(v, None)
+    with pytest.raises(reg.ActivationRefusedError, match="solo day"):
+        await reg.activate(v, expected_active_id=None, actor="lab")
+    assert await reg.active("landslide", "alert_rule") is None
+    assert [a["action"] for a in await reg.audit()] == ["propose"]
+
+
+async def test_il_rifiuto_scrive_attore_motivi_e_controlli(reset_db: None, pg_pool: object) -> None:
+    v = await _proposta("a")
+    await reg.record(v, Decision("reject", ("carico",), False, {"load": False}), actor="operatore")
+    [riga] = [a for a in await reg.audit() if a["action"] == "reject"]
+    assert riga["actor"] == "operatore" and riga["dry_run"] is False
+    assert "carico" in str(riga["reasons"]) and "load" in str(riga["checks"])

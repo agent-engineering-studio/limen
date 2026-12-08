@@ -126,7 +126,7 @@ async def _decide_and_apply(
                 checks=decision.checks,
             )
         except params_repo.ActivationRefusedError as exc:
-            # Il database ha detto no (gate o prova prospettica): resta in
+            # Il database ha detto no (gate, prova prospettica o aggregazione): resta in
             # attesa, e l'audit lo dice, non solo il log.
             await params_repo.record(
                 version,

@@ -42,6 +42,10 @@ async def _clean(conn: Any, start: date, end: date) -> None:
         " (SELECT id FROM lab_parameter_versions WHERE hazard_type = 'landslide'"
         " AND kind = 'alert_rule')"
     )
+    # Il rifiuto (130) scrive anche lui l'audit, che tiene la versione.
+    await conn.execute(
+        "DELETE FROM lab_parameter_audit WHERE hazard_type = 'landslide' AND kind = 'alert_rule'"
+    )
     await conn.execute(
         "DELETE FROM lab_parameter_versions WHERE hazard_type = 'landslide' AND kind = 'alert_rule'"
     )

@@ -85,6 +85,7 @@ async def comuni_alerted_within(
     istat_codes: Iterable[str],
     *,
     window: timedelta,
+    queue_max_age: timedelta,
     hazard: HazardType = DEFAULT_HAZARD,
     now: datetime | None = None,
     comune_rule_only: bool = False,
@@ -98,6 +99,17 @@ async def comuni_alerted_within(
     dello stesso paese sono lo stesso avviso ricevuto due volte. Resta per
     pericolo, però — un'allerta frana non deve zittire un'allerta alluvione
     sullo stesso comune.
+
+    La finestra conta dall'invio (``sent_at``), non dall'accodamento: un
+    comune accodato alle 23:50 e spedito dal digest dopo mezzanotte è uscito
+    oggi, e con ``created_at`` ripartirebbe lo stesso giorno.
+
+    ``queue_max_age`` è ``digest_max_age_minutes``: il digest non spedisce una
+    voce accodata da più di così (``fetch_queued``), quindi ``created_at`` non
+    è mai più vecchio di ``sent_at`` meno quell'età. Il limite ridondante su
+    ``created_at`` (con un'ora di margine per la durata dell'invio) non toglie
+    righe e rimette in gioco l'indice ``(istat_code, hazard_type, created_at)``,
+    che ``COALESCE(sent_at, created_at)`` da solo non usa.
     """
     codes = [c for c in istat_codes if c]
     if not codes or window.total_seconds() <= 0:
@@ -110,7 +122,9 @@ async def comuni_alerted_within(
             WHERE istat_code = ANY($1::text[])
               AND hazard_type = $4
               AND state = 'sent'
-              AND created_at >= COALESCE($2, now()) - $3::interval
+              AND COALESCE(sent_at, created_at) >= COALESCE($2, now()) - $3::interval
+              AND created_at >= COALESCE($2, now()) - $3::interval - $6::interval
+                                - interval '1 hour'
               AND (NOT $5::boolean OR comune_rule)
             """,
             codes,
@@ -118,6 +132,7 @@ async def comuni_alerted_within(
             window,
             hazard.value,
             comune_rule_only,
+            queue_max_age,
         )
     return {str(r["istat_code"]) for r in rows}
 
@@ -126,6 +141,7 @@ async def comuni_max_score_within(
     istat_codes: Iterable[str],
     *,
     window: timedelta,
+    queue_max_age: timedelta,
     hazard: HazardType = DEFAULT_HAZARD,
     now: datetime | None = None,
     comune_rule_only: bool = False,
@@ -134,7 +150,8 @@ async def comuni_max_score_within(
 
     Serve alla dedup per classe dei comuni usciti col digest: senza il valore
     un comune digerito oggi resterebbe muto fino a mezzanotte anche se la sua
-    classe sale.
+    classe sale. Come lì, la finestra conta dall'invio (``sent_at``), con lo
+    stesso limite ridondante su ``created_at`` da ``queue_max_age``.
     """
     codes = [c for c in istat_codes if c]
     if not codes or window.total_seconds() <= 0:
@@ -147,7 +164,9 @@ async def comuni_max_score_within(
             WHERE istat_code = ANY($1::text[])
               AND hazard_type = $4
               AND state = 'sent'
-              AND created_at >= COALESCE($2, now()) - $3::interval
+              AND COALESCE(sent_at, created_at) >= COALESCE($2, now()) - $3::interval
+              AND created_at >= COALESCE($2, now()) - $3::interval - $6::interval
+                                - interval '1 hour'
               AND (NOT $5::boolean OR comune_rule)
             GROUP BY istat_code
             """,
@@ -156,6 +175,7 @@ async def comuni_max_score_within(
             window,
             hazard.value,
             comune_rule_only,
+            queue_max_age,
         )
     return {str(r["istat_code"]): float(r["s"]) for r in rows}
 

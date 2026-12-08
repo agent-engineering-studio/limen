@@ -30,5 +30,16 @@ def test_l_aggiornatore_tocca_solo_il_laboratorio() -> None:
     agg = compose["services"]["lab-updater"]
     assert agg["profiles"] == ["lab-follows-main"]
     script = (radice / "infra/docker/lab-updater.sh").read_text()
-    assert "up -d --no-deps lab lab-api" in script
+    assert "up -d --no-deps lab lab-api\n" in script
     assert "stato = 'in_corso'" in script
+
+
+def test_lab_agents_segue_il_tag_di_core_non_quello_del_laboratorio() -> None:
+    # R39: scrive testo pubblico contro lo schema di core, cambia col deploy.
+    radice = Path(__file__).resolve().parents[2]
+    compose = yaml.safe_load((radice / "infra/docker/docker-compose.backend.yml").read_text())
+    image = compose["services"]["lab-agents"]["image"]
+    assert image == compose["services"]["core"]["image"]
+    assert "LIMEN_LAB_IMAGE_TAG" not in image
+    script = (radice / "infra/docker/lab-updater.sh").read_text()
+    assert "lab-agents" not in script.split("up -d --no-deps", 1)[1].split("\n", 1)[0]

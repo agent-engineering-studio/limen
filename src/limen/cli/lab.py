@@ -779,9 +779,9 @@ async def run(args: Any) -> int:
         elif args.azione == "riprova":
             fatto = lab_azioni.riprova(args.id, actor)
         elif args.azione == "pause":
-            fatto = lab_azioni.pausa(actor)
+            fatto = lab_azioni.pausa(actor, args.nota or "")
         else:
-            fatto = lab_azioni.riprendi(actor)
+            fatto = lab_azioni.riprendi(actor, args.nota or "")
         return _scrivi(await _con_pool(fatto))
     if args.azione == "correct-event":
         from limen.cli import lab_azioni
@@ -897,11 +897,13 @@ def aggiungi_parser(sub: Any) -> None:
         help="registra anche con voci bloccanti fallite nella revisione (#877)",
     )
     azioni.add_parser("esegui", help="il ciclo del container limen-lab")
-    azioni.add_parser(
+    pau = azioni.add_parser(
         "pause",
         help="ferma le corse nuove della coda e il planner; quella in corso finisce (#884)",
     )
-    azioni.add_parser("resume", help="toglie la pausa del laboratorio (#884)")
+    pau.add_argument("--nota", help="il perché, nel registro delle azioni")
+    res = azioni.add_parser("resume", help="toglie la pausa del laboratorio (#884)")
+    res.add_argument("--nota", help="il perché, nel registro delle azioni")
     cor = azioni.add_parser(
         "correct-event",
         help="corregge un fatto del catalogo della verità, con registro (#884)",

@@ -21,6 +21,17 @@ def _ev(istat: str, giorno: date, episodio: str) -> bm.EventoVero:
     return bm.EventoVero(istat, giorno, episodio, "it-liguria", "inverno")
 
 
+# Lo spazio completo, iniettato: la ricerca di produzione cerca solo `day` (R38), ma la
+# meccanica della ricerca si prova su tutte le regole implementate.
+FULL_SPACE = op.SearchSpace(
+    (
+        op.ChoiceParam("aggregation", ("day", "max", "mean", "ewma")),
+        op.IntParam("window_days", 1, 5),
+        op.FloatParam("decay", 0.1, 0.9, grid_points=5),
+    )
+)
+
+
 def _rule(agg: str, window: int = 1, decay: float = 0.5) -> dict[str, op.Value]:
     return {"aggregation": agg, "window_days": window, "decay": decay}
 
@@ -115,7 +126,7 @@ def test_senza_giorni_di_calibrazione_la_soglia_non_si_calcola() -> None:
 def test_la_ricerca_trova_una_regola_migliore_di_oggi() -> None:
     serie, eventi = _scenario()
     evaluate, baseline = ars.make_evaluator(serie, eventi, CAL, P)
-    space = ars.search_config().search_space()
+    space = FULL_SPACE
     study = op.run(op.Study(space, ars.OBJECTIVES, "grid", 1), evaluate, space.grid_size())
     best = study.best()
     assert best is not None and baseline.lead_recall is not None
@@ -133,7 +144,32 @@ def test_i_fold_di_episodi_sono_deterministici_e_disgiunti() -> None:
 
 def test_lo_yaml_della_ricerca_contiene_il_baseline() -> None:
     space = ars.search_config().search_space()
-    assert space.validate(ars.BASELINE) == ars.BASELINE
+    searched = {p.name: ars.BASELINE[p.name] for p in space.params}
+    assert ars.complete(space.validate(searched)) == ars.BASELINE
+    assert FULL_SPACE.validate(ars.BASELINE) == ars.BASELINE
+
+
+def test_la_ricerca_di_produzione_misura_la_regola_di_oggi() -> None:
+    # Con la sola `day` ogni candidato è la regola di oggi: la ricerca misura
+    # quella e la soglia calibrata dal carico, senza sprecare il budget.
+    serie, eventi = _scenario()
+    evaluate, baseline = ars.make_evaluator(serie, eventi, CAL, P)
+    space = ars.search_config().search_space()
+    assert "aggregation" not in {p.name for p in space.params}
+    study = op.run(op.Study(space, ars.OBJECTIVES, "grid", 1), evaluate, space.grid_size())
+    rules = {tuple(sorted(ars.normalize(ars.complete(t.candidate)).items())) for t in study.trials}
+    assert rules == {tuple(sorted(ars.normalize(ars.BASELINE).items()))}
+    assert baseline.lead_recall is not None
+
+
+def test_la_ricerca_di_produzione_cerca_solo_le_aggregazioni_pubbliche() -> None:
+    from limen.core.parameter_promotion import PUBLIC_AGGREGATIONS
+
+    assert set(ars.search_config().space["aggregation"]) <= PUBLIC_AGGREGATIONS
+    cfg = ars.search_config().model_dump()
+    cfg["space"]["aggregation"] = ["day", "max"]
+    with pytest.raises(ValueError, match="non cercabile"):
+        ars.SearchConfig.model_validate(cfg)
 
 
 # --------------------------------------------------------------------------- cli
@@ -167,3 +203,12 @@ def test_il_gate_sulla_prova_e_appaiato_e_usa_il_protocollo() -> None:
     same = ars.gate_on_test(serie, ars.BASELINE, eventi, cal, test, 0.5, P)
     assert same["difference"]["stima"] == 0.0
     assert same["checks"]["improvement"] is False
+
+
+def test_la_proposta_canonica_non_porta_parametri_inerti() -> None:
+    # Una `day` estratta con finestra e peso a caso si propone come la regola di oggi.
+    assert ars.canonical({"window_days": 4, "decay": 0.3}) == ars.BASELINE
+    assert ars.canonical(_rule("day", 4, 0.3)) == ars.BASELINE
+    # I parametri letti restano; gli altri tornano quelli di oggi.
+    assert ars.canonical(_rule("max", 3, 0.9)) == {**ars.BASELINE, **_rule("max", 3, 0.5)}
+    assert ars.canonical(_rule("ewma", 4, 0.3)) == {**ars.BASELINE, **_rule("ewma", 1, 0.3)}

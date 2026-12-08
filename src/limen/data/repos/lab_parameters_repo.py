@@ -13,10 +13,12 @@ consultivo per (pericolo, tipo):
 Un crash a metà non lascia stati misti: ogni transizione è una transazione, e
 l'indice unico parziale impedisce due versioni attive.
 
-Lo stato di una versione lo cambiano solo le funzioni SECURITY DEFINER della
-migrazione 129 (`lab_params_activate`, `lab_params_rollback`,
-`lab_params_reject`): il ruolo del laboratorio non ha più l'UPDATE, e la
-funzione d'attivazione ricontrolla gate GO e prova prospettica nel database.
+Lo stato di una versione lo cambiano solo le funzioni SECURITY DEFINER delle
+migrazioni 129 e 130 (`lab_params_activate`, `lab_params_rollback`,
+`lab_params_reject`): il ruolo del laboratorio non ha più l'UPDATE, la
+funzione d'attivazione ricontrolla gate GO, prova prospettica e aggregazione
+`day` nel database, e attivazione, rollback e rifiuto scrivono ognuno la
+propria riga d'audit.
 """
 
 from __future__ import annotations
@@ -195,11 +197,21 @@ async def propose(
 async def record(version: ParameterVersion, decision: Decision, *, actor: str) -> None:
     """La decisione nell'audit; un rifiuto chiude la proposta (``rejected``).
 
-    Un'attivazione non passa da qui ma da :func:`activate`."""
+    Il rifiuto passa da ``lab_params_reject`` (migrazione 130), che scrive lui
+    la riga d'audit. Un'attivazione non passa da qui ma da :func:`activate`."""
+    if decision.action == "reject":
+        async with acquire() as conn:
+            await conn.execute(
+                "SELECT lab_params_reject($1, $2, $3::jsonb, $4::jsonb, $5)",
+                version.id,
+                actor,
+                json.dumps(list(decision.reasons)),
+                None if decision.checks is None else json.dumps(dict(decision.checks)),
+                decision.dry_run,
+            )
+        return
     async with acquire() as conn, conn.transaction():
         await _lock(conn, version.hazard, version.kind)
-        if decision.action == "reject":
-            await conn.execute("SELECT lab_params_reject($1)", version.id)
         await _audit(
             conn,
             version.id,

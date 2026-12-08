@@ -74,6 +74,12 @@ def _rule(r: Mapping[str, op.Value]) -> str:
     return f"{agg} su {r['window_days']} giorni"
 
 
+def _complete_trial(t: op.Trial) -> dict[str, Any]:
+    """La prova con la regola intera: la proposta (``limen lab-params``) legge
+    ``candidate`` e ha bisogno anche dell'aggregazione non cercata."""
+    return {**t.to_dict(), "candidate": ars.canonical(t.candidate)}
+
+
 def calibration_days(
     calibrazione: Sequence[date], sealed_from: date | None
 ) -> tuple[list[date], int]:
@@ -118,13 +124,14 @@ def report_body(
         lines += ["", "Nessuna regola ammissibile: niente da proporre.", ""]
     else:
         lines.append(
-            f"| migliore: {_rule(best.candidate)} | {_pct(best.objectives['lead_recall'])} | "
+            f"| migliore: {_rule(ars.canonical(best.candidate))} | "
+            f"{_pct(best.objectives['lead_recall'])} | "
             f"{_pct(best.objectives['load'])} | — |"
         )
         lines += ["", "## Fronte di Pareto (recall con anticipo contro carico)", ""]
         for t in study.pareto():
             lines.append(
-                f"- prova {t.number}: {_rule(t.candidate)}, recall "
+                f"- prova {t.number}: {_rule(ars.canonical(t.candidate))}, recall "
                 f"{_pct(t.objectives['lead_recall'])}, carico {_pct(t.objectives['load'])}"
             )
     if folds:
@@ -204,18 +211,19 @@ async def run() -> int:
     space = search.search_space()
     study = op.run(op.Study(space, ars.OBJECTIVES, sampler, seed), evaluator, budget)
     best = study.best()
+    best_rule = None if best is None else ars.canonical(best.candidate)
     ep_folds = ars.episode_folds(cal_events, search.episode_folds)
     folds: dict[str, list[float | None]] = {
         "oggi": ars.fold_recalls(
             series[engine], ars.BASELINE, cal_events, days, p, ep_folds, all_events
         )
     }
-    if best is not None:
+    if best_rule is not None:
         folds["migliore"] = ars.fold_recalls(
-            series[engine], best.candidate, cal_events, days, p, ep_folds, all_events
+            series[engine], best_rule, cal_events, days, p, ep_folds, all_events
         )
     gate_test: dict[str, Any] | None = None
-    if best is not None:
+    if best_rule is not None:
         test_events = [
             e
             for e in eventi_veri([e for e in catalogue if e.periodo == "prova"], hazard)
@@ -223,7 +231,7 @@ async def run() -> int:
         ]
         gate_test = ars.gate_on_test(
             series[engine],
-            best.candidate,
+            best_rule,
             test_events,
             days,
             test_days,
@@ -284,9 +292,9 @@ async def run() -> int:
             "load": baseline.evaluation.carico if baseline.evaluation else None,
             "cutoff": baseline.cutoff,
         },
-        "best": None if best is None else best.to_dict(),
+        "best": None if best is None else _complete_trial(best),
         "gate_on_test": gate_test,
-        "pareto": [t.to_dict() for t in study.pareto()],
+        "pareto": [_complete_trial(t) for t in study.pareto()],
         "counts": study.counts(),
         "folds": folds,
         "comparison": [

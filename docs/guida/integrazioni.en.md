@@ -76,6 +76,8 @@ curl -s 'http://127.0.0.1:8080/api/aoi/it-puglia/risk/latest?hazard=flood'
 | `GET /api/cell/{cell_id}/rain-outlook` | Rain forecast for the next 48 hours: total in mm and hourly peak. `outlook: null` if the weather source does not answer. |
 | `GET /api/cell/{cell_id}/rain-models` | Rain over the next 72 hours according to five different weather models (ICON, Météo-France, ECMWF IFS, GFS, ECMWF AIFS), from driest to wettest: how much the models agree. |
 | `GET /api/cell/{cell_id}/fwi-normale?fwi=&month=` | How unusual a Fire Weather Index (FWI) value is for that month at that spot: percentile, median and 90th percentile of the local climatology. `normale: null` where there is no climatology. |
+| `GET /api/cell/{cell_id}/forecast-runs?hazard=` | The latest archived forecast runs for the cell: for each run its slot, when it wrote and, for every lead time, the valid time and the class. The archive keeps only cells from Moderate up: `stored: false` means «below Moderate or not archived», not «Low». |
+| `GET /api/cell/{cell_id}/susceptibility-experimental` | Landslide susceptibility computed without the IFFI inventory, next to the production S. It is experimental and does not enter the score. |
 
 ### Municipalities and regions
 
@@ -85,6 +87,8 @@ curl -s 'http://127.0.0.1:8080/api/aoi/it-puglia/risk/latest?hazard=flood'
 | `GET /api/comune/{istat_code}` | One municipality with its cells. `404` if the ISTAT code does not exist. |
 | `GET /api/comune/{istat_code}/geometry` | The municipality's boundary as GeoJSON. |
 | `GET /api/comune/{istat_code}/history?hours=168` | Observed and forecast series per hazard, for the trend charts. |
+| `GET /api/comune/{istat_code}/forecast-runs?hazard=` | The latest archived forecast runs for the municipality, with the worst cell at each lead time; same shape and same caveat as the per-cell route. |
+| `GET /api/situation/{istat_code}` | A municipality's situation in the `limen.situation` contract (used by OpenDecision): class per hazard, forecast peak within 72 hours, dated sources and a disclaimer. `GET /api/situation/schema` returns its JSON schema. |
 | `GET /api/regioni` | The picture per region, most to watch first: hazards, forecast, municipalities, today's and tomorrow's official warning, and the narrative per hazard with its translations. |
 | `GET /api/regioni/rapporto.pdf?aoi=` | The PDF report for one region, or for all of them without `aoi`. Every page carries the Copernicus attribution. |
 
@@ -101,6 +105,10 @@ measured, `attention` is `null`, not zero.
 | `GET /api/alerts/forecast?hazard=&since_hours=72&limit=50` | The forecast notices that were sent: region, hazard, horizon, maximum class, cells involved and text. Without `hazard`, all hazards. |
 | `GET /api/alerts/forecast/schedule` | When the next per-cell forecast runs and when the last one ran for each hazard. |
 | `GET /api/comuni/alerts?hazard=&horizon=0&aoi=&only_alerting=false` | The alert state per municipality: for each one the day value over measured cells, the threshold, `alert`, `measured_now` and the class. `horizon` is 0 (today) or 24, 48 or 72 hours. `alert: null` means «not measured» (also «not measured now», with `measured_now: false`), never «no alert»; a missing municipality must be read the same way. |
+| `GET /api/radar/temporali` | The storms on the latest DPC radar frame (SRI) and where they are heading. Empty list when there is no heavy rain, or when the radar has not been read for more than two rounds: empty does not mean clear. `GET /api/radar/temporali.geojson` returns the same storms for the map, with the line to where they will be in an hour. |
+| `GET /api/ems/attivazioni` | The Copernicus EMS flood activations in the catalogue: water observed by satellites, not alerts. |
+| `GET /api/ems/attivazioni/{codice}/comuni?formato=json` | The municipalities touched by an activation's observed water, with km² per municipality; `formato=csv` for a spreadsheet. |
+| `GET /api/events-atlas?days=365` | The atlas of verified events and of alerts left without an event, for the verification page (at most 3,650 days; cached for an hour). |
 
 ### Measured rain for a landslide zone
 
@@ -158,7 +166,11 @@ attribution.
 | `GET /api/shadow/reliability?aoi=&since=` | The challenger's reliability curve. `sufficient: false` when there are too few real events to draw it. |
 | `GET /health` | Always `200`; `status: degraded` if the database or the cache do not answer. |
 | `GET /ready` | `503` until the API is ready: meant for the container orchestrator. |
-| `GET /api/lab/stato`, `/api/lab/esperimenti`, `/api/lab/storia?issue=` | The laboratory, read-only: queue, pause, health, measurements with their numbers, decisions. `lab-api` serves the same routes, and the rest of `/api/lab/*`. |
+| `GET /api/sources/health` | The health of the external sources: each source, what it feeds, and how many cells and municipalities are «not measured» today per hazard. |
+| `GET /api/layers/coverage` | The catalogue of the map's layers: coverage and freshness of each (cached for fifteen minutes). |
+| `GET /api/observatory` | The scientific Observatory: the scoreboard of measurements per hazard, with the engine in use (cached for ten minutes). |
+| `GET /api/installazione/stato`, `/api/installazione/salute` | What Limen needs, for what, how much is there and what each hazard is missing; once installed, sources, quotas, unmeasured cells, disk and backup. No keys, no amounts. |
+| `GET /api/lab/stato`, `/api/lab/esperimenti`, `/api/lab/esperimenti/{id}` (with `/report` in Markdown and `/tentativi`), `/api/lab/programma`, `/api/lab/benchmark?limite=`, `/api/lab/calibrazioni`, `/api/lab/applicazioni`, `/api/lab/storia?issue=` | The laboratory, read-only: queue, pause, health, measurements with their numbers and their runs, the programme of measurement issues, the champion-challenger benchmarks, the tunable numbers in force, the register of applied parameters, the decisions. `lab-api` serves the same routes. |
 
 ### Sending a contribution
 
@@ -172,6 +184,18 @@ with the cell's current state, and the `201` arrives only after it has been
 sent. Submissions are limited per address and in total every hour (beyond
 the limit, `429`); without a mail server configured the route answers
 `503`. A contribution never changes a score.
+
+### Guided installation
+
+The installation page's three actions need the installation token in the
+`X-Limen-Token` header (`INSTALLAZIONE__TOKEN`; unset ⇒ disabled). It is not
+a user login: it is one shared secret, and reading the state stays public.
+
+| Route | What it does |
+|---|---|
+| `POST /api/installazione/download` | Queues the chosen downloads; the worker runs them, one at a time. |
+| `POST /api/installazione/elabora` | Queues again the loading into cells of the files already downloaded, without downloading anything. |
+| `POST /api/installazione/regioni` | Queues the seeding of new regions; then the worker brings the data into their cells. |
 
 ### Citizen sensors
 
@@ -244,6 +268,16 @@ Read tools (open):
 | `tool_national_report()` | Aggregated national picture + ready-made text in `report_it` and `report_en`; accepts `hazard` to choose the hazard that leads the totals. |
 | `tool_landslide_zone_rain(cell_id?, istat_code?, hours?, until?)` | Rain from the regional gauges near a landslide zone (a cell, or a comune's PAI/IFFI cells): 1, 3, 6, 24 and 72 hour totals and the rain event against its macroregion's trigger threshold. Never for an arbitrary coordinate. Outside the archived networks (today Lombardy and Trentino) it answers "non coperto", never zero. |
 | `tool_rain_before_landslides(cell_id?, istat_code?, since?, until?, hours_before?)` | The zone's dated landslides (e-ITALICA, FraneItalia, fact check) and the gauge rain in the hours before each, against the same threshold. |
+| `tool_radar_rain_at(lon, lat, hours?)` | DPC radar: the rain of the last 1/3/6/12/24 hours at a point (mm), with its frame and how far the radar can be trusted there. `{}` means not measured, not dry. |
+| `tool_radar_area_summary(west, south, east, north, hours?)` | DPC radar: the rain over a lon/lat box — maximum, mean, km² over the thresholds. |
+| `tool_radar_storm_now(west?, south?, east?, north?)` | DPC radar: the storms (≥ 10 mm/h) on the newest frame and where they move. |
+| `tool_radar_rain_ahead(lon, lat, minutes?, mm?)` | DPC radar nowcast (a forecast, 5 to 120 minutes): the rain ahead at a point and the chance of at least `mm`. Good on where the rain goes, poor on peaks. |
+| `tool_radar_official_alert(lon?, lat?, place?)` | The level of the official DPC criticality bulletin, today and tomorrow. |
+| `tool_radar_rarity(lon, lat, hours, mm)` | How rare `mm` of rain in 1/3/6/24 hours is at a place (return period, years). |
+| `tool_radar_status(lon?, lat?)` | Which DPC radars are reported on or off (a hint, not proof). |
+| `tool_ems_attivazioni()` | The Copernicus EMS flood activations in the catalogue (observed water, not alerts). |
+| `tool_ems_registro_comuni(codice)` | The municipalities touched by an EMS activation's observed water, km² per municipality. |
+| `tool_situation(istat_code)` | A municipality's situation in the `limen.situation` contract: classes, 72-hour peak, sources. |
 
 Write tools (enabled only by `MCP_ADMIN_TOKEN`: variable unset ⇒
 disabled, and the tool answers with an error instead of acting):
@@ -265,6 +299,12 @@ instructions add the rules of each source (null means not measured, no
 reading is an alert, quote the attribution). The keys are the environment's
 (`FIRMS_MAP_KEY`, `EGMS_SERVICE_KEY`): without one, that source answers with
 an error. `MCP__DATI_APERTI=false` leaves the `tool_*` ones only.
+
+OpenDecision tools (with `OPENDECISION__MCP_TOOLS`): `describe_application`,
+`gather_evidence`, `on_decision` and `report_outcome`, with the names
+OpenDecision calls. All read-only: Limen brings the municipality's state with
+sources and dates, it neither weighs nor ranks the options, and `on_decision`
+only returns a link.
 
 Registering in a gateway:
 
@@ -294,7 +334,7 @@ laboratory's):
 | `lab_decide` | Records the GO or NO-GO decision on a measurement, with a note. |
 | `lab_params_approve` | Approves a version of the alert rule: it becomes active only if it passes the checks in the database. |
 | `lab_params_rollback` | Goes back to the previous version of the rule: the emergency switch. |
-| `lab_pause`, `lab_resume` | Pauses and resumes the laboratory: no new measurement, no planner proposal; the explanations and the news collection go on. |
+| `lab_pause`, `lab_resume` | Pauses and resumes the laboratory: no new measurement, no planner proposal; the explanations and the news collection go on. They accept a `nota`, the reason, kept in the register with the state before. |
 | `lab_correct_event` | Corrects a fact in the event catalogue (date, municipality, duplicate, independent source) by adding a row to the corrections register, with a reason. The original event does not change. |
 
 Every action, refused ones included, stays in the laboratory's register.

@@ -183,14 +183,18 @@ async def correct_event(
     return await _registra(actor, "lab_correct_event", event_id, esito, **detail)
 
 
-async def pausa(actor: str) -> Esito:
+async def pausa(actor: str, nota: str = "") -> Esito:
     esito = Esito(0, "In pausa: nessuna corsa nuova, né il planner. Quella in corso finisce.")
-    await lab_control.set_paused(True, actor, action=("lab_pause", "lab", {"code": 0}))
+    await lab_control.set_paused(
+        True, actor, action=("lab_pause", "lab", {"code": 0, "nota": nota})
+    )
     return esito
 
 
-async def riprendi(actor: str) -> Esito:
-    await lab_control.set_paused(False, actor, action=("lab_resume", "lab", {"code": 0}))
+async def riprendi(actor: str, nota: str = "") -> Esito:
+    await lab_control.set_paused(
+        False, actor, action=("lab_resume", "lab", {"code": 0, "nota": nota})
+    )
     return Esito(0, "Ripreso.")
 
 

@@ -32,9 +32,10 @@ from typing import Any, Literal
 
 import yaml
 from limen_ml import optimize as op
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from limen.core import benchmark as bm
+from limen.core.parameter_promotion import PUBLIC_AGGREGATIONS
 
 Aggregation = Literal["day", "max", "mean", "ewma"]
 BASELINE: dict[str, op.Value] = {"aggregation": "day", "window_days": 1, "decay": 0.5}
@@ -58,12 +59,29 @@ class SearchConfig(BaseModel):
     compare_seeds: list[int] = Field(min_length=1)
     episode_folds: int = Field(ge=2)
 
+    @field_validator("space")
+    @classmethod
+    def _only_public(cls, v: dict[str, Any]) -> dict[str, Any]:
+        # Cercare una regola che check_limits rifiuterebbe è budget sprecato (R38).
+        if extra := set(v.get("aggregation", [])) - PUBLIC_AGGREGATIONS:
+            raise ValueError(
+                f"aggregation {sorted(extra)} non cercabile: solo {sorted(PUBLIC_AGGREGATIONS)}"
+            )
+        return v
+
     def search_space(self) -> op.SearchSpace:
+        """Lo spazio della ricerca. Con una sola aggregazione ammessa la scelta
+        non è un parametro: i candidati non la portano e :func:`complete` la
+        rimette dal baseline."""
         w = self.space["window_days"]
         d = _Range.model_validate(self.space["decay"])
+        aggregations = tuple(self.space["aggregation"])
+        choice: tuple[op.Param, ...] = (
+            (op.ChoiceParam("aggregation", aggregations),) if len(aggregations) > 1 else ()
+        )
         return op.SearchSpace(
             (
-                op.ChoiceParam("aggregation", tuple(self.space["aggregation"])),
+                *choice,
                 op.IntParam("window_days", int(w["low"]), int(w["high"])),
                 op.FloatParam("decay", d.low, d.high, grid_points=d.grid_points),
             )
@@ -76,16 +94,39 @@ def search_config() -> SearchConfig:
     return SearchConfig.model_validate(yaml.safe_load(testo))
 
 
+def complete(candidate: Mapping[str, op.Value]) -> dict[str, op.Value]:
+    """Il candidato come regola intera: un parametro che lo spazio non cerca
+    resta quello di oggi (``BASELINE``)."""
+    return {**BASELINE, **candidate}
+
+
+def _used(agg: str) -> tuple[str, ...]:
+    """I parametri che l'aggregazione legge davvero."""
+    if agg in ("max", "mean"):
+        return ("aggregation", "window_days")
+    if agg == "ewma":
+        return ("aggregation", "decay")
+    return ("aggregation",)
+
+
 def normalize(rule: Mapping[str, op.Value]) -> dict[str, op.Value]:
     """La regola senza i parametri che non usa: due candidati uguali in sostanza
     hanno la stessa chiave, e la ricerca non li paga due volte."""
     agg = str(rule["aggregation"])
     out: dict[str, op.Value] = {"aggregation": agg, "window_days": 1, "decay": 0.0}
-    if agg in ("max", "mean"):
+    if "window_days" in _used(agg):
         out["window_days"] = int(rule["window_days"])
-    elif agg == "ewma":
+    if "decay" in _used(agg):
         out["decay"] = float(rule["decay"])
     return out
+
+
+def canonical(candidate: Mapping[str, op.Value]) -> dict[str, op.Value]:
+    """La regola intera da proporre: i parametri che l'aggregazione non legge
+    tornano quelli di oggi (``BASELINE``), così una proposta `day` non porta
+    finestra e peso estratti a caso dalla ricerca."""
+    rule = complete(candidate)
+    return complete({k: rule[k] for k in _used(str(rule["aggregation"]))})
 
 
 def apply_rule(
@@ -243,7 +284,7 @@ def make_evaluator(
         )
 
     def evaluate(candidate: Mapping[str, op.Value]) -> op.Evaluation:
-        rule = normalize(candidate)
+        rule = normalize(complete(candidate))
         key = tuple(sorted(rule.items()))
         if key not in memo:
             memo[key] = measure(rule)

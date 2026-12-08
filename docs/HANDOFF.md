@@ -313,6 +313,10 @@ fallisce anche su `main`, perché lo step `radar_archivio` scrive in
   calma: al primo sweep parte ogni comune già in allerta, e dal livello di
   bypass in su (`NOTIFICATIONS__RATE_LIMIT__BYPASS_LEVEL`) scavalca il tetto
   orario. Dettagli in `docs/runbook.md`.
+- **`lab-agents` segue core, non main (R39)**: la sua immagine è
+  `api:${LIMEN_IMAGE_TAG}` come `core` e `api`, e `lab-updater` ricrea solo
+  `lab` e `lab-api`. Prima seguiva `LIMEN_LAB_IMAGE_TAG` e, con `latest` davanti
+  al database, ripartiva ogni cinque minuti.
 - Il container `worker` si chiama ora `core` (`limen-core`, #884): applica
   lui le migrazioni, le password dei ruoli e il database di MLflow, e l'API
   aspetta lo schema. Lo stack è in `docker-compose.backend.yml` e
