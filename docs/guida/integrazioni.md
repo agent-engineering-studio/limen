@@ -383,7 +383,7 @@ teoria (corsa, anticipo, ora valida, rianalisi) sono nel
 | Che cosa | Dove arriva | Perché |
 |---|---|---|
 | Previsione, archivio `era5`, portata GloFAS, onde | istanza propria con `OPENMETEO__PROFILE=autonomous`, API pubblica con `public` | un interruttore solo per tutte e quattro: nessuno stato a metà |
-| Corse passate e previsioni storiche | sempre API pubblica | l'istanza risponde 200 con le serie vuote; Limen conserva in proprio le corse con `limen weather-archive` (passo notturno `weather_archive`) |
+| Corse passate e previsioni storiche | sempre API pubblica | l'istanza risponde 200 con le serie vuote; Limen conserva in proprio le corse con `limen weather-archive` (compito `archive` del passo notturno `weather_batch`) |
 | Pioggia storica per addestrare | `LIMEN_TRAIN_RAIN_SOURCE`: `openmeteo` (default), `cds-era5`, `cds-cerra` | ERA5 dal CDS e da Open-Meteo è lo stesso dato, ma Open-Meteo arrotonda per difetto e perde il 2–7 % della pioggia: le due fonti non si scambiano a soglia fissa |
 
 Tre regole valgono per chiunque integri:

@@ -89,6 +89,7 @@ def test_ogni_variabile_letta_dai_comandi_e_nello_spazio() -> None:
         "tune-alert-rule": ["tune_alert_rule.py"],
         "shadow-report": ["shadow_report.py"],
         "verifiche-report": ["verifiche_report.py"],
+        "weather-skill": ["weather_skill.py"],
     }
     from limen.core.lab import COMANDI
 

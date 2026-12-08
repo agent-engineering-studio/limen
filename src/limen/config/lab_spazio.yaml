@@ -185,3 +185,15 @@ commands:
   truth-audit:
     variables:
       LIMEN_TRUTH_MIN_QUALITY: {type: int, low: 0, high: 20, unit: punti, allow_empty: true}
+
+  # La skill della pioggia (#827). Le corse passate dall'API pubblica costano
+  # quota (la stessa di GloFAS): il tetto dei nodi la tiene piccola.
+  weather-skill:
+    variables:
+      LIMEN_WEATHER_SKILL_START: {type: date}
+      LIMEN_WEATHER_SKILL_END: {type: date}
+      LIMEN_WEATHER_SKILL_REFERENCE: {type: enum, values: [auto, merging, era5]}
+      LIMEN_WEATHER_SKILL_FORECASTS: {type: enum, values: [both, archive, previous-runs]}
+      LIMEN_WEATHER_SKILL_API_NODES: {type: int, low: 0, high: 300, unit: nodi}
+    rules:
+      - {order: [LIMEN_WEATHER_SKILL_START, LIMEN_WEATHER_SKILL_END]}

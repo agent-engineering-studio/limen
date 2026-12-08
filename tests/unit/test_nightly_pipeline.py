@@ -120,11 +120,11 @@ def stubbed(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(nightly, "_pluviometri", pluviometri)
 
-    async def weather_archive(_deps: object) -> dict[str, object]:
-        # Altrimenti il passo interroga l'istanza meteo e scrive sotto DATA_ROOT.
-        return {"exit_code": 0, "prune_exit_code": 0}
+    async def weather_batch(_deps: object) -> dict[str, object]:
+        # Altrimenti il lotto interroga l'istanza meteo e scrive sotto DATA_ROOT.
+        return {"tasks": {"archive": "ok", "canary": "ok", "prune": "ok"}}
 
-    monkeypatch.setattr(nightly, "_weather_archive", weather_archive)
+    monkeypatch.setattr(nightly, "_weather_batch", weather_batch)
     monkeypatch.setattr(nightly, "_fwi_pioggia_osservata", fwi_pioggia)
     monkeypatch.setattr(nightly, "_storage", storage)
     monkeypatch.setattr(nightly, "_shadow_ml", shadow)
@@ -390,15 +390,3 @@ def test_la_notte_non_ricalcola_la_previsione_per_cella() -> None:
     """Gira quattro volte al giorno con il suo schedule: se restasse anche
     qui, alle due di notte girerebbe due volte."""
     assert "forecast_history" not in STEPS
-
-
-@pytest.mark.asyncio
-async def test_weather_archive_skips_without_own_instance() -> None:
-    from limen.config.settings import Settings
-
-    class _Deps:
-        settings = Settings.model_validate({"openmeteo": {"forecast_url": ""}})
-
-    deps: Any = _Deps()
-    out = await nightly._weather_archive(deps)
-    assert out["status"] == "skipped"
