@@ -1,4 +1,4 @@
-"""Il grafo di drenaggio per cella — migrazione 120 (#831).
+"""Il grafo di drenaggio per cella — migrazione 121 (#831).
 
 Le letture sono per AOI e senza geometria pesante: un ``ST_Transform`` del
 centroide di ogni cella (un punto) e nient'altro. Nessun ``ST_Union``, nessuna

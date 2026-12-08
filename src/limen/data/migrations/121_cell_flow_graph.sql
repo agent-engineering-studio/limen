@@ -1,4 +1,4 @@
--- 120 — il grafo di drenaggio fra le celle della griglia (#831).
+-- 121 — il grafo di drenaggio fra le celle della griglia (#831).
 --
 -- Un arco per cella: verso la cella vicina (una delle otto) in cui l'acqua
 -- scende, ricavato offline da `cell_static_factors.elevation_m` con un
