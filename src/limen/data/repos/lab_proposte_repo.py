@@ -274,9 +274,17 @@ async def dal(start: datetime) -> list[Proposta]:
     return [_riga(r) for r in righe]
 
 
+async def conta() -> int:
+    """Le proposte registrate, di ogni stato e proponente."""
+    async with acquire() as conn:
+        n: int = await conn.fetchval("SELECT count(*) FROM lab_proposte")
+    return n
+
+
 __all__ = [
     "Proposta",
     "accetta",
+    "conta",
     "dal",
     "gia_nota",
     "lista",

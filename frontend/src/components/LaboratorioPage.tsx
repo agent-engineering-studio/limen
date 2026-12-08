@@ -452,7 +452,7 @@ export function scheda(
 }
 
 const SCHEDE = [
-  ["esperimenti", "#/laboratorio", "schedaEsperimenti"],
+  ["esperimenti", "#/laboratorio/esperimenti", "schedaEsperimenti"],
   ["stato", "#/laboratorio/stato", "schedaStato"],
   ["storia", "#/laboratorio/storia", "schedaStoria"],
   ["benchmark", "#/laboratorio/benchmark", "schedaBenchmark"],

@@ -57,6 +57,17 @@ import type {
   StatoLab,
   StoriaLab,
 } from "../types";
+import type {
+  LabAiActivity,
+  LabAiDecision,
+  LabAiJobs,
+  LabAiUsage,
+  LabChampion,
+  LabOverview,
+  LabPlannerSession,
+  LabTerritory,
+  LabTimeline,
+} from "./lab-types";
 
 export class ApiClientError extends Error {
   public readonly status: number;
@@ -391,6 +402,63 @@ export class ApiClient {
         ? `issue=${chiave.issue}`
         : `impronta=${encodeURIComponent(chiave.impronta)}`;
     return this.request<StoriaLab>(`/api/lab/storia?${q}`, {}, signal);
+  }
+
+  // --- La dashboard `#/lab`: in sola lettura, niente dollari ---
+
+  getLabAiJobs(signal?: AbortSignal): Promise<LabAiJobs> {
+    return this.request<LabAiJobs>("/api/lab/ai-jobs", {}, signal);
+  }
+
+  getLabAiUsage(signal?: AbortSignal): Promise<LabAiUsage> {
+    return this.request<LabAiUsage>("/api/lab/ai-usage", {}, signal);
+  }
+
+  getLabAiActivity(days = 30, signal?: AbortSignal): Promise<LabAiActivity> {
+    return this.request<LabAiActivity>(`/api/lab/ai-activity?giorni=${days}`, {}, signal);
+  }
+
+  getLabOverview(signal?: AbortSignal): Promise<LabOverview> {
+    return this.request<LabOverview>("/api/lab/overview", {}, signal);
+  }
+
+  getLabTerritory(hazard: HazardType, signal?: AbortSignal): Promise<LabTerritory> {
+    return this.request<LabTerritory>(`/api/lab/territory?hazard=${hazard}`, {}, signal);
+  }
+
+  getLabChampion(signal?: AbortSignal): Promise<LabChampion> {
+    return this.request<LabChampion>("/api/lab/champion", {}, signal);
+  }
+
+  getLabTimeline(days = 30, signal?: AbortSignal): Promise<LabTimeline> {
+    return this.request<LabTimeline>(`/api/lab/timeline?giorni=${days}`, {}, signal);
+  }
+
+  getLabPlannerSessions(
+    limit = 10,
+    signal?: AbortSignal,
+  ): Promise<{ sessions: LabPlannerSession[] }> {
+    return this.request<{ sessions: LabPlannerSession[] }>(
+      `/api/lab/planner-sessions?limite=${limit}`,
+      {},
+      signal,
+    );
+  }
+
+  /** Le decisioni dell'AI. Un 404 (il decisore non è ancora distribuito) è
+   *  una lista vuota: la pagina dice che l'AI non ha ancora deciso. */
+  async getLabAiDecisions(limit = 50, signal?: AbortSignal): Promise<LabAiDecision[]> {
+    try {
+      const r = await this.request<{ decisions: LabAiDecision[] }>(
+        `/api/lab/ai-decisions?limit=${limit}`,
+        {},
+        signal,
+      );
+      return r.decisions ?? [];
+    } catch (e) {
+      if (e instanceof ApiClientError && e.status === 404) return [];
+      throw e;
+    }
   }
 
   getShadowSummary(signal?: AbortSignal): Promise<ShadowSummaryResponse> {

@@ -21,6 +21,7 @@ export type Page =
   | "fonti"
   | "meteo"
   | "installazione"
+  | "lab"
   | "laboratorio"
   | "verifiche"
   | "atlante"
@@ -43,6 +44,9 @@ export function pageFromHash(hash: string = window.location.hash): Page {
   if (rotta.startsWith("#/atlante")) return "atlante";
   if (rotta.startsWith("#/workspace")) return "workspace";
   if (rotta.startsWith("#/livelli")) return "livelli";
+  // `#/lab` è la dashboard del laboratorio e dell'AI; `#/laboratorio` da solo
+  // ci rimanda (`redirectOf`), le sue schede di dettaglio restano dove sono.
+  if (rotta === "#/lab" || rotta === "#/laboratorio" || rotta === "#/laboratorio/") return "lab";
   if (rotta.startsWith("#/laboratorio")) return "laboratorio";
   if (rotta.startsWith("#/osservatorio")) return "osservatorio";
   if (rotta.startsWith("#/integrazioni")) return "integrations";
@@ -68,6 +72,15 @@ export function pageFromHash(hash: string = window.location.hash): Page {
     default:
       return "home";
   }
+}
+
+/** L'hash canonico di un vecchio indirizzo, o `null` se è già quello giusto. */
+export function redirectOf(hash: string = window.location.hash): string | null {
+  const [rotta, query] = hash.split("?");
+  if (rotta === "#/laboratorio" || rotta === "#/laboratorio/") {
+    return query ? `#/lab?${query}` : "#/lab";
+  }
+  return null;
 }
 
 export type NavMode = "monitoring" | "analysis" | "research";
@@ -105,6 +118,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     mode: "monitoring",
     items: [
       { id: "map", href: "#/dashboard", pages: ["dashboard"] },
+      { id: "laboratory", href: "#/lab", pages: ["lab", "laboratorio"] },
       { id: "regions", href: "#/regioni", pages: ["regioni"] },
       { id: "layers", href: "#/livelli", pages: ["livelli"] },
       { id: "notifications", href: "#/notifiche", pages: ["notifiche"] },
@@ -116,7 +130,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { id: "checks", href: "#/verifiche", pages: ["verifiche"] },
       { id: "atlas", href: "#/atlante", pages: ["atlante"] },
       { id: "workspace", href: "#/workspace", pages: ["workspace"] },
-      { id: "laboratory", href: "#/laboratorio", pages: ["laboratorio"] },
     ],
   },
   {

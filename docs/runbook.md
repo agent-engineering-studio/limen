@@ -189,6 +189,26 @@ Tetti, confidenza minima, raffreddamento e finestre di conferma stanno in
 planner (`max_enqueued_per_day`), uno per tutti e due; senza
 `LLM__MODELS__DECIDER` il ruolo usa il modello di default del gateway.
 
+## La dashboard del laboratorio (`#/lab`)
+
+La pagina `#/lab` è la vista del laboratorio e dell'AI, a tutta pagina come la
+mappa; `#/laboratorio` ci rimanda, e le schede di dettaglio restano su
+`#/laboratorio/esperimenti|stato|storia|benchmark`. È **in sola lettura**: non
+ha token né pulsanti, non chiama modelli. Le decisioni le prende l'AI (e
+restano dei comandi `limen lab …` e degli strumenti MCP di `limen-lab` dietro
+`LAB__ADMIN_TOKEN`).
+
+Legge le GET di `limen.lab_api.rest`, che servono sia `api` (la SPA, via
+`/api/`) sia `lab-api`: `ai-jobs`, `ai-usage`, `ai-activity`, `overview`,
+`territory`, `champion`, `timeline`, `planner-sessions`, `campaigns`, più
+`ai-decisions` del decisore. Gli orari dei job AI vengono da
+`limen.lab_agents.schedule`, lo stesso modulo con cui `lab-agents` li registra
+(in UTC). Del tetto `LLM__ANTHROPIC_BUDGET_MENSILE_USD` esce solo la quota in
+percento; errori e motivi passano da un filtro che toglie ogni importo. Le
+soglie della maturità per regione sono in `config/lab_maturity.yaml`. Lo
+sfidante legge tag e metriche del run MLflow (`SCORING__MLFLOW_TRACKING_URI`):
+un registro che non risponde dà «non misurato», non un errore.
+
 ## Sonde di salute
 
 * **Liveness** — `GET /health` restituisce 200 con i booleani `pool` e

@@ -160,19 +160,14 @@ async def compare(since: datetime | None = None) -> dict[str, Any]:
     }
 
 
-async def since(start: datetime) -> list[dict[str, Any]]:
-    """Le sessioni registrate da ``start``, dalla più recente: esito e conti (#879).
+_SESSION_COLUMNS = (
+    "id, hazard_type::text AS hazard, proposer, model, outcome, mode, errors,"
+    " requests, cardinality(registered) AS registered,"
+    " cardinality(enqueued) AS enqueued, rejected, duplicates, over_cap, recorded_at"
+)
 
-    Gli errori sono già pubblici (:func:`public_error`): il tetto in dollari
-    non c'è."""
-    async with acquire() as conn:
-        rows = await conn.fetch(
-            "SELECT id, hazard_type::text AS hazard, proposer, model, outcome, mode, errors,"
-            " requests, cardinality(registered) AS registered,"
-            " cardinality(enqueued) AS enqueued, rejected, duplicates, over_cap, recorded_at"
-            " FROM lab_planner_sessions WHERE recorded_at >= $1 ORDER BY recorded_at DESC",
-            start,
-        )
+
+def _sessions(rows: Sequence[Any]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for r in rows:
         d = dict(r)
@@ -182,4 +177,29 @@ async def since(start: datetime) -> list[dict[str, Any]]:
     return out
 
 
-__all__ = ["compare", "public_error", "recent_model_sessions", "record", "since"]
+async def since(start: datetime) -> list[dict[str, Any]]:
+    """Le sessioni registrate da ``start``, dalla più recente: esito e conti (#879).
+
+    Gli errori sono già pubblici (:func:`public_error`): il tetto in dollari
+    non c'è."""
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            f"SELECT {_SESSION_COLUMNS} FROM lab_planner_sessions WHERE recorded_at >= $1"
+            " ORDER BY recorded_at DESC",
+            start,
+        )
+    return _sessions(rows)
+
+
+async def recent(limit: int) -> list[dict[str, Any]]:
+    """Le ultime ``limit`` sessioni, di ogni proponente, dalla più recente."""
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            f"SELECT {_SESSION_COLUMNS} FROM lab_planner_sessions"
+            " ORDER BY recorded_at DESC, id DESC LIMIT $1",
+            limit,
+        )
+    return _sessions(rows)
+
+
+__all__ = ["compare", "public_error", "recent", "recent_model_sessions", "record", "since"]

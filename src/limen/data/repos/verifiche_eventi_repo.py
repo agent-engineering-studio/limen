@@ -191,6 +191,54 @@ async def elenca(*, dal: datetime | None = None, al: datetime | None = None) -> 
     ]
 
 
+@dataclass(frozen=True, slots=True)
+class RigaTerritorio:
+    """Una verifica con la regione in cui cade il suo punto (``aoi`` di tipo regione)."""
+
+    aoi_id: str | None
+    evento_at: datetime
+    esito: str
+    fondo_classe_max: str | None
+    anticipo_sopra_fondo_ore: int | None
+
+
+async def per_territorio(hazard: HazardType) -> list[RigaTerritorio]:
+    """Le verifiche di un pericolo con la regione del punto, dalla più vecchia.
+
+    La regione si prende dalla geometria e non dalla colonna ``regione``, che è
+    testo libero della fonte. Un punto fuori da ogni regione ha ``aoi_id`` vuoto."""
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT v.esito, v.evento_at, v.fondo_classe_max, v.misura,
+                   (SELECT a.id FROM aoi a
+                    WHERE a.kind = 'region' AND ST_Intersects(a.geom, v.geom)
+                    ORDER BY a.id LIMIT 1) AS aoi_id
+            FROM verifiche_eventi v
+            WHERE v.hazard_type = $1::hazard_type
+            ORDER BY v.evento_at
+            """,
+            hazard.value,
+        )
+    return [
+        RigaTerritorio(
+            aoi_id=r["aoi_id"],
+            evento_at=r["evento_at"],
+            esito=str(r["esito"]),
+            fondo_classe_max=r["fondo_classe_max"],
+            anticipo_sopra_fondo_ore=_sopra(json.loads(r["misura"])),
+        )
+        for r in rows
+    ]
+
+
+async def regioni() -> list[tuple[str, str]]:
+    """Le regioni (``aoi`` di tipo regione): id e nome, in ordine di nome."""
+    async with acquire() as conn:
+        rows = await conn.fetch("SELECT id, name FROM aoi WHERE kind = 'region' ORDER BY name")
+    return [(str(r["id"]), str(r["name"])) for r in rows]
+
+
 def _url_fonti(fonti: Any) -> list[str]:
     if isinstance(fonti, str):  # asyncpg restituisce jsonb come testo
         fonti = json.loads(fonti)

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from limen.data.db import acquire
@@ -104,3 +105,37 @@ async def consumi_del_mese(per: str) -> list[Consumo]:
 
 def primo_del_mese_prossimo(oggi: date) -> date:
     return date(oggi.year + oggi.month // 12, oggi.month % 12 + 1, 1)
+
+
+async def ultimo_modello(origini: Sequence[str], da: datetime, a: datetime) -> str | None:
+    """Il modello dell'ultima chiamata di quelle ``origini`` fra ``da`` e ``a``.
+
+    È il modello che ha risposto davvero (con un ripiego del gateway può non
+    essere quello del ruolo); ``None`` se nella finestra non c'è chiamata."""
+    async with acquire() as conn:
+        modello: str | None = await conn.fetchval(
+            "SELECT modello FROM spesa_llm WHERE origine = ANY($1::text[])"
+            " AND registrata_at >= $2 AND registrata_at <= $3"
+            " ORDER BY registrata_at DESC LIMIT 1",
+            list(origini),
+            da,
+            a,
+        )
+    return modello
+
+
+async def token_giornalieri(giorni: int) -> list[tuple[date, str, int]]:
+    """Token (in + out) per giorno UTC e origine negli ultimi ``giorni``. Mai dollari."""
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            """
+            SELECT (registrata_at AT TIME ZONE 'UTC')::date AS giorno, origine,
+                   coalesce(sum(input_tokens + output_tokens), 0) AS token
+            FROM spesa_llm
+            WHERE registrata_at >= now() - make_interval(days => $1)
+            GROUP BY 1, 2
+            ORDER BY 1, 2
+            """,
+            giorni,
+        )
+    return [(r["giorno"], str(r["origine"]), int(r["token"])) for r in righe]

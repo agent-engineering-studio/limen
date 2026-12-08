@@ -1,0 +1,26 @@
+# Quanto Limen conosce un territorio per pericolo: la maturità 0–4 della
+# dashboard `#/lab` (sezione «Quanto Limen conosce ogni territorio»).
+#
+# Si legge da `verifiche_eventi`, come `limen verifications-report`: per regione e
+# pericolo gli eventi confrontati (senza i `non_verificabile`), la quota presa
+# in anticipo sopra lo sfondo entro `hit_window_hours`, e il tasso di base
+# (eventi il cui comune era già ≥ Moderato nei giorni di fondo). Il rapporto
+# fra le due quote (`lift`) dice quanto la previsione batte il caso.
+#
+# Livello: il più alto i cui due requisiti valgono insieme. Con almeno un
+# evento e nessun livello raggiunto è 0; senza eventi la regione è «non
+# ancora misurata», mai 0.
+hit_window_hours: 72
+levels:
+  - level: 1
+    min_events: 3
+    min_lift: 0.0
+  - level: 2
+    min_events: 10
+    min_lift: 1.0
+  - level: 3
+    min_events: 25
+    min_lift: 1.5
+  - level: 4
+    min_events: 50
+    min_lift: 2.0

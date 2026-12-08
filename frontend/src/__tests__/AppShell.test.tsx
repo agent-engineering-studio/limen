@@ -147,8 +147,10 @@ describe("la testata in tre modalità", () => {
       expect(el).not.toBeNull();
       return el!;
     });
-    const [mappa, regioni] = within(elenco).getAllByRole("link", { hidden: true });
+    const [mappa, laboratorio, regioni] = within(elenco).getAllByRole("link", { hidden: true });
     expect(mappa).toHaveTextContent("Mappa");
+    // Il laboratorio sta accanto alla mappa: è una vista a tutta pagina come lei.
+    expect(laboratorio).toHaveAttribute("href", "#/lab");
     expect(mappa).toHaveAttribute("href", "#/dashboard");
     expect(mappa).toHaveAttribute("aria-current", "page");
     expect(regioni).toHaveTextContent("Regioni da monitorare");
