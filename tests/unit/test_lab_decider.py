@@ -178,7 +178,7 @@ _PROPOSAL = {"kind": "planner_proposal", "decision": "accept", "experiment_id": 
         ),
         # NO-GO per una voce d'infrastruttura (gate che dice GO): resta in attesa.
         ({"experiment_decision": "NO-GO", "experiment_has_gate": True}, None),
-        # Corsa fallita o annullata: in attesa, `lab riprova` può ancora chiuderla.
+        # Corsa fallita o annullata: in attesa, `lab retry` può ancora chiuderla.
         ({"experiment_state": "fallito"}, None),
         ({"experiment_state": "annullato"}, None),
         # Misura senza gate finita: confermata, mai smentita per non averne uno.

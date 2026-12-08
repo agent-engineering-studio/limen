@@ -178,7 +178,7 @@ docker exec limen-lab-agents limen lab decisions --limit 20
 docker exec limen-lab-agents limen lab decisions --json
 ```
 
-Per scavalcarlo si usano i comandi di sempre (`limen lab decidi`, `lab
+Per scavalcarlo si usano i comandi di sempre (`limen lab decide`, `lab
 proposals reject`, `lab params rollback`): il decisore lavora solo su ciò che
 è ancora in attesa, e una decisione di una persona non la sovrascrive mai
 (un GO/NO-GO diverso dal suo diventa l'esito `reverted` della sua). `limen

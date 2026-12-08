@@ -298,7 +298,7 @@ def outcome_of(item: OutcomeInput, *, now: datetime, cfg: DeciderConfig) -> Outc
       solo se il gate dichiarato nelle metriche dice no (una ragione
       scientifica). Corsa fallita o annullata, o NO-GO per una voce
       d'infrastruttura (provenienza, tasso di base) ⇒ resta in attesa: un
-      ``lab riprova`` può ancora chiuderla. Una misura senza gate finita ⇒
+      ``lab retry`` può ancora chiuderla. Una misura senza gate finita ⇒
       ``confirmed``;
     - GO/NO-GO del decisore: una persona che poi decide diversamente ⇒
       ``reverted``; nessuna smentita per ``experiment_window_days`` ⇒

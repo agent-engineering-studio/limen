@@ -236,7 +236,7 @@ async def test_pending_experiments_are_finished_recent_and_undecided(
     reset_db: None, pg_pool: object
 ) -> None:
     ids = []
-    for nome, comando in (("a", "benchmark"), ("b", "benchmark"), ("c", "verifiche-report")):
+    for nome, comando in (("a", "benchmark"), ("b", "benchmark"), ("c", "verifications-report")):
         ids.append(
             await esperimenti_repo.aggiungi(
                 esperimenti_repo.Nuova(nome=nome, hazard="landslide", comando=comando, parametri={})

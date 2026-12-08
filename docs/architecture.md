@@ -533,7 +533,7 @@ laboratorio in pausa. Per ogni soggetto in attesa:
    modello prima di `hold_cooldown_hours`) o `no_go` (esperimenti). Un
    `hold` non impedisce un `accept`/`activate` dopo.
 3. **L'esecuzione** passa dalle funzioni dell'operatore (`lab proposals
-   accept`, `lab decidi`, `lab params approve`) con attore
+   accept`, `lab decide`, `lab params approve`) con attore
    `ai-decider:<modello>`; l'attivazione la ricontrolla
    `lab_params_activate` nel database. Prima di ogni soggetto il decisore
    riguarda la pausa e rilegge il soggetto: una decisione di una persona non

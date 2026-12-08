@@ -52,7 +52,7 @@ outcomes:
   # Più di `rollback.min_days` di config/parameter_promotion.yaml: prima la
   # salute attiva non giudica.
   parameter_window_days: 21
-  # Un GO/NO-GO del decisore che nessuno contraddice (`lab decidi` di una
+  # Un GO/NO-GO del decisore che nessuno contraddice (`lab decide` di una
   # persona, nel registro `lab_actions`) per tanti giorni è confermato, ma
   # valutato da sé (`self_assessed`): pesa meno di una misura.
   experiment_window_days: 14

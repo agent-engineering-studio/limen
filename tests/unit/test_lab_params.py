@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
@@ -129,7 +129,7 @@ async def test_attivazione_rifiutata_dal_database_lascia_una_riga_di_audit(
 )
 async def test_the_runner_decisions_reach_the_ai_decision_log(
     monkeypatch: pytest.MonkeyPatch,
-    action: str,
+    action: Literal["reject", "hold", "activate"],
     apply_switch: bool,
     expected: tuple[str, bool],
 ) -> None:

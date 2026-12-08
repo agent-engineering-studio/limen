@@ -15,7 +15,7 @@ attesa, in quest'ordine:
    Una scelta positiva poco sicura è ``hold``: niente cambia, e il soggetto
    non si richiede prima di ``hold_cooldown_hours``;
 3. **l'esecuzione** con le funzioni dell'operatore (``lab proposals accept``,
-   ``lab decidi`` che non sovrascrive mai una persona, ``lab params approve``),
+   ``lab decide`` che non sovrascrive mai una persona, ``lab params approve``),
    attore ``ai-decider:<modello>``. La riga in ``lab_ai_decisions`` si scrive
    prima dell'azione e si chiude dopo, così un'azione senza riga non esiste.
 

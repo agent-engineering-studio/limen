@@ -84,7 +84,7 @@ async def test_agents_write_only_the_columns_the_repos_write(pg_pool: object) ->
     }
     assert "stato" not in await _colonne("lab_proposte", "INSERT")
     assert "stato" not in await _colonne("esperimenti", "INSERT")
-    # GO/NO-GO del decisore AI (131), con la revisione che `lab decidi` riscrive.
+    # GO/NO-GO del decisore AI (131), con la revisione che `lab decide` riscrive.
     assert await _colonne("esperimenti", "UPDATE") == {
         "decisione",
         "decisione_nota",

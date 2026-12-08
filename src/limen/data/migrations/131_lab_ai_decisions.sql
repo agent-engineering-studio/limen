@@ -25,7 +25,7 @@
 --
 -- Il confine di `limen_lab_agents` (125) si allarga a quello che una decisione
 -- esegue, attraverso le stesse funzioni dell'operatore:
---   `esperimenti` (decisione, nota, data e revisione): GO/NO-GO di `lab decidi`;
+--   `esperimenti` (decisione, nota, data e revisione): GO/NO-GO di `lab decide`;
 --   `lab_actions` (INSERT, e lettura: l'esito di un GO/NO-GO del decisore è una
 --     decisione diversa di una persona registrata lì);
 --   `lab_parameter_audit` (solo INSERT) e le funzioni `lab_params_activate`,
