@@ -14,6 +14,7 @@ from limen.cli.seed import run as run_seed
 from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
 from limen.data.repos import flow_graph_repo, misure_repo
+from limen.integrations.static_bootstrap.fingerprint import SOURCE
 from limen.integrations.static_bootstrap.orchestrator import compute_flow_graph_for_aoi
 from tests.conftest import SEED_SMALL_AOI
 
@@ -85,6 +86,10 @@ async def test_the_step_is_skipped_on_a_second_run_with_the_same_dem(
 ) -> None:
     await run_seed(only=[SEED_SMALL_AOI])
     await _quote_sintetiche()
+    # reset_db non svuota dataset_versions: l'impronta del test prima farebbe
+    # saltare già la prima corsa.
+    async with acquire() as conn:
+        await conn.execute("DELETE FROM dataset_versions WHERE source = $1", SOURCE)
     raster = tmp_path / "dtm.tif"
     raster.write_bytes(b"x" * 64)
     monkeypatch.setenv("LIMEN_DEM_RASTER", str(raster))
@@ -92,8 +97,8 @@ async def test_the_step_is_skipped_on_a_second_run_with_the_same_dem(
     primo = await build_graph.build_for_aoi(SEED_SMALL_AOI, force=False)
     secondo = await build_graph.build_for_aoi(SEED_SMALL_AOI, force=False)
 
-    assert primo.outcomes[-1].ran is True
-    assert secondo.outcomes[-1].reason == "sorgente invariata"
+    assert primo.outcomes[-1].ran is True, primo.outcomes
+    assert secondo.outcomes[-1].reason == "sorgente invariata", secondo.outcomes
 
 
 async def test_measure_graph_writes_markdown_and_json_for_landslides(
