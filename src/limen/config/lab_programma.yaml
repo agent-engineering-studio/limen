@@ -337,6 +337,33 @@ issue:
       Serve il catalogo di #825 deduplicato e diviso per episodi: altrimenti
       gli analoghi copiano gli eventi del periodo di prova.
 
+  - numero: 884
+    titolo: "Misure periodiche del laboratorio"
+    corse:
+      # `every` ripete la misura: il nome della corsa porta il giorno UTC o la
+      # settimana ISO, e il registro, che dedupa per nome, ne accoda una per
+      # periodo. Il container rilegge il programma a ogni cambio di giorno.
+      - nome: "#884 Registro delle verifiche"
+        comando: verifiche-report
+        every: day
+        priorita: 20
+      - nome: "#884 Sfidante ML in ombra contro la V1"
+        comando: shadow-report
+        pericolo: landslide
+        every: week
+        priorita: 20
+      # Le stesse serie del benchmark #826: si rilegge la prova quando le
+      # corse dei backtest ne hanno aggiunte.
+      - nome: "#884 Benchmark frane · ERA5"
+        comando: benchmark
+        pericolo: landslide
+        every: week
+        priorita: 0
+        parametri:
+          LIMEN_BENCHMARK_PERICOLO: landslide
+          LIMEN_BENCHMARK_SERIE: "/var/lib/limen/reports/lab/**/serie_landslide_*_V1-era5.csv.gz"
+          LIMEN_BENCHMARK_CHAMPION: V1-era5
+
   - numero: 832
     titolo: "Failure Intelligence — diagnosi verificabile di errori e mancati allarmi"
     bloccata: >-

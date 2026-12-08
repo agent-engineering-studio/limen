@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from functools import cache
 from importlib import resources
-from typing import Self
+from typing import Literal, Self
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -263,6 +263,9 @@ class Corsa(_Rigido):
     #: I nomi delle corse del programma che devono essere finite prima (#876):
     #: per esempio una misura che legge le serie scritte da altre corse.
     dopo: list[str] = Field(default_factory=list)
+    #: Una misura che si ripete: il nome della corsa porta il giorno o la
+    #: settimana ISO (`periodic_name`), così il registro ne accoda una per periodo.
+    every: Literal["day", "week"] | None = None
 
     @model_validator(mode="after")
     def _eseguibile(self) -> Self:
@@ -318,6 +321,16 @@ class Programma(_Rigido):
         for nome in corse:
             visita(nome, ())
         return self
+
+
+def periodic_name(nome: str, every: str, today: date) -> str:
+    """Pure: il nome di una corsa periodica nel suo periodo; il registro dedupa per nome."""
+    if every == "day":
+        return f"{nome} · {today.isoformat()}"
+    if every == "week":
+        iso = today.isocalendar()
+        return f"{nome} · {iso.year}-W{iso.week:02d}"
+    raise ValueError(f"every non ammesso: {every}")
 
 
 def leggi_programma(testo: str) -> Programma:
@@ -418,6 +431,7 @@ __all__ = [
     "identita",
     "leggi_programma",
     "overlaps",
+    "periodic_name",
     "programma",
     "valida",
 ]

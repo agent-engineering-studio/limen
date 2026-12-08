@@ -143,6 +143,8 @@ class Nuova:
     #: L'impronta al momento della messa in coda (#871, migrazione 119).
     fingerprint: str | None = None
     fingerprint_inputs: dict[str, Any] | None = None
+    #: Una corsa periodica ha la stessa identità a ogni periodo: la dedup è per nome.
+    periodica: bool = False
 
 
 def _valori(n: Nuova) -> tuple[Any, ...]:
@@ -190,11 +192,15 @@ async def accoda_se_nuove(nuove: list[Nuova]) -> int:
     async with acquire() as conn, conn.transaction():
         await conn.execute("SELECT pg_advisory_xact_lock(hashtext('limen-lab-programma'))")
         for n in nuove:
-            if await conn.fetchval(
-                "SELECT 1 FROM esperimenti WHERE nome = $1 OR identita = $2",
-                n.nome,
-                _identita(n),
-            ):
+            if n.periodica:
+                gia = await conn.fetchval("SELECT 1 FROM esperimenti WHERE nome = $1", n.nome)
+            else:
+                gia = await conn.fetchval(
+                    "SELECT 1 FROM esperimenti WHERE nome = $1 OR identita = $2",
+                    n.nome,
+                    _identita(n),
+                )
+            if gia:
                 continue
             await conn.fetchval(_INSERISCI, *_valori(n))
             fatte += 1
