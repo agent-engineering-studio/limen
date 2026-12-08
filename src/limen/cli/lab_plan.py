@@ -190,7 +190,7 @@ async def session(hazard: str, *, baseline: bool, now: datetime | None = None) -
     return {"session": sid, "outcome": result, "model": model, **_report(rep)}
 
 
-async def _refusal() -> str | None:
+async def refusal() -> str | None:
     """Perché il planner non può girare qui; ``None`` se può."""
     from limen.config.settings import get_settings
     from limen.data.db import acquire
@@ -210,7 +210,7 @@ async def run(args: Any) -> int:
 
     await init_pool()
     try:
-        if not args.compare and (motivo := await _refusal()):
+        if not args.compare and (motivo := await refusal()):
             log.error("lab.planner.refused", reason=motivo)
             sys.stderr.write(motivo + "\n")
             return 1
@@ -236,4 +236,4 @@ def add_parser(lab_actions: Any) -> None:
     pr.add_argument("--days", type=int, default=None, help="solo gli ultimi N giorni")
 
 
-__all__ = ["add_parser", "run", "session"]
+__all__ = ["add_parser", "refusal", "run", "session"]

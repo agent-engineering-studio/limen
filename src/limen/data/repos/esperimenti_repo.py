@@ -697,6 +697,7 @@ def _esperimento_storia(r: Any, attempts: list[dict[str, Any]]) -> dict[str, Any
         "decision": e.decisione,
         "decision_note": e.decisione_nota,
         "decided_at": _iso(e.decisione_at),
+        "review": _json(r["review"]),
         "attempts": attempts,
     }
 
@@ -714,14 +715,14 @@ async def history(*, issue: int | None = None, key: str | None = None) -> list[d
     async with acquire() as conn:
         if issue is not None:
             esperimenti = await conn.fetch(
-                f"SELECT {_COLONNE}, fingerprint FROM esperimenti WHERE issue = $1 "
+                f"SELECT {_COLONNE}, fingerprint, review FROM esperimenti WHERE issue = $1 "
                 "ORDER BY id DESC",
                 issue,
             )
         else:
             esperimenti = await conn.fetch(
                 f"""
-                SELECT {_COLONNE}, fingerprint FROM esperimenti e
+                SELECT {_COLONNE}, fingerprint, review FROM esperimenti e
                 WHERE e.fingerprint LIKE $1 OR e.identita LIKE $1
                    OR EXISTS (SELECT 1 FROM esperimenti_tentativi t
                               WHERE t.esperimento_id = e.id AND t.fingerprint LIKE $1)
@@ -785,10 +786,94 @@ async def riprova(esperimento_id: int) -> bool:
             UPDATE esperimenti
             SET stato = 'in_coda', iniziato_at = NULL, finito_at = NULL,
                 avanzamento = NULL, errore = NULL, metriche = NULL, provenienza = NULL,
-                in_coda_da = now(), ripresi_auto = 0
+                review = NULL, in_coda_da = now(), ripresi_auto = 0
             WHERE id = $1 AND stato IN ('fallito', 'annullato')
             """,
             esperimento_id,
+        )
+    return esito.endswith(" 1")
+
+
+async def review_material(experiment_id: int) -> Any | None:
+    """Ciò che il revisore legge (#877): l'esperimento, l'ultimo tentativo, le esposizioni.
+
+    Ritorna un :class:`limen.core.lab_review.Material`, o ``None`` se l'id non c'è.
+    """
+    from limen.core.lab_review import Exposure, Material
+
+    async with acquire() as conn:
+        r = await conn.fetchrow(
+            f"SELECT {_COLONNE}, fingerprint, fingerprint_inputs FROM esperimenti WHERE id = $1",
+            experiment_id,
+        )
+        if r is None:
+            return None
+        t = await conn.fetchrow(
+            """
+            SELECT numero, commit_sha, fingerprint, fingerprint_inputs
+            FROM esperimenti_tentativi WHERE esperimento_id = $1
+            ORDER BY numero DESC LIMIT 1
+            """,
+            experiment_id,
+        )
+        exposures = await conn.fetch(
+            """
+            SELECT attempt, holdout_id, final_attempt, starts_on, ends_on
+            FROM lab_exposures WHERE experiment_id = $1 ORDER BY attempt, id
+            """,
+            experiment_id,
+        )
+    e = _da_riga(r)
+    return Material(
+        experiment_id=e.id,
+        name=e.nome,
+        command=e.comando,
+        hazard=e.hazard_type,
+        state=e.stato,
+        parameters=e.parametri,
+        arguments=tuple(e.argomenti),
+        metrics=e.metriche,
+        provenance=e.provenienza,
+        fingerprint=r["fingerprint"],
+        fingerprint_inputs=_json(r["fingerprint_inputs"]),
+        attempt=t["numero"] if t else None,
+        attempt_commit=t["commit_sha"] if t else None,
+        attempt_fingerprint=t["fingerprint"] if t else None,
+        attempt_fingerprint_inputs=_json(t["fingerprint_inputs"]) if t else None,
+        exposures=tuple(
+            Exposure(
+                x["attempt"], x["holdout_id"], x["final_attempt"], x["starts_on"], x["ends_on"]
+            )
+            for x in exposures
+        ),
+        decision=e.decisione,
+    )
+
+
+async def experiment_by_fingerprint(prefix: str) -> int | None:
+    """L'esperimento finito più recente con quell'impronta (messa in coda o tentativo)."""
+    async with acquire() as conn:
+        found: int | None = await conn.fetchval(
+            """
+            SELECT e.id FROM esperimenti e
+            WHERE e.stato = 'finito'
+              AND (e.fingerprint LIKE $1
+                   OR EXISTS (SELECT 1 FROM esperimenti_tentativi t
+                              WHERE t.esperimento_id = e.id AND t.fingerprint LIKE $1))
+            ORDER BY e.id DESC LIMIT 1
+            """,
+            f"{prefix.lower()}%",
+        )
+    return found
+
+
+async def save_review(experiment_id: int, review: dict[str, Any]) -> bool:
+    """Scrive la revisione su un esperimento finito; la precedente si sostituisce."""
+    async with acquire() as conn:
+        esito: str = await conn.execute(
+            "UPDATE esperimenti SET review = $2::jsonb WHERE id = $1 AND stato = 'finito'",
+            experiment_id,
+            json.dumps(review, ensure_ascii=False),
         )
     return esito.endswith(" 1")
 
@@ -827,6 +912,7 @@ __all__ = [
     "decidi",
     "dettaglio",
     "durate_recenti",
+    "experiment_by_fingerprint",
     "history",
     "inserisci",
     "interrotti",
@@ -835,8 +921,10 @@ __all__ = [
     "picco_in_corso",
     "prendi",
     "prendi_prossimo",
+    "review_material",
     "riprova",
     "runs_with_fingerprint",
+    "save_review",
     "scegli",
     "set_attempt_fingerprint",
     "stati_dei_nomi",

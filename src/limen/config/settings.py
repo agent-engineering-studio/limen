@@ -1104,6 +1104,11 @@ class LabSettings(BaseSettings):
     # hanno chiavi, il loro ruolo DB non scrive `spesa_llm`, e una chiamata
     # al gateway da lì sfuggirebbe al tetto mensile (#870).
     planner_allowed: bool = True
+    # Il commento dell'LLM sulla revisione scientifica (#877, `limen lab
+    # rivedi`). Spento (default): la revisione è solo la checklist
+    # deterministica. Acceso aggiunge prosa, mai un cambio di voce o verdetto;
+    # passa dal gateway e dal tetto mensile, e gira solo dove gira il planner.
+    review_llm: bool = False
 
 
 class BackupSettings(BaseSettings):
