@@ -1,0 +1,27 @@
+# La regola d'allerta per comune di base, un blocco per pericolo (#884).
+#
+# Il laboratorio può proporre una regola diversa (alert_rule_search.yaml,
+# parameter_promotion.yaml); questa è quella da cui si parte. Il valore del
+# giorno di un comune è il massimo sulle sue celle e sulle ore del giorno
+# italiano; `aggregation: day` lo confronta tale e quale con `cutoff`.
+#
+# `cutoff` è il limite inferiore della classe «Moderate» di ogni pericolo
+# (`classes.moderate` in hazards/<pericolo>.yaml), cioè la classe da cui oggi
+# parte l'allerta pubblica (`AlertSettings.min_level`): il carico iniziale
+# resta vicino a quello di oggi. Se cambiano le classi del pericolo, questo
+# valore va riallineato a mano.
+landslide:
+  aggregation: day
+  window_days: 1
+  decay: 0.5
+  cutoff: 0.35
+flood:
+  aggregation: day
+  window_days: 1
+  decay: 0.5
+  cutoff: 0.25
+wildfire:
+  aggregation: day
+  window_days: 1
+  decay: 0.5
+  cutoff: 0.24

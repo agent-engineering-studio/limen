@@ -75,6 +75,8 @@ def test_interruttore_spento_e_in_prova() -> None:
         {"aggregation": "max", "window_days": True, "decay": 0.5},
         {"aggregation": "max", "window_days": 2, "decay": 1.5},
         {"aggregation": "max", "window_days": 2},
+        {"aggregation": "max", "window_days": 2, "decay": 0.5, "cutoff": 0.95},
+        {"aggregation": "max", "window_days": 2, "decay": 0.5, "cutoff": 0.1},
         {"aggregation": "max", "window_days": 2, "decay": 0.5, "soglia": 0.1},
     ],
 )
@@ -170,3 +172,10 @@ def test_rollback_su_carico_sempre_su_recall_solo_con_campione() -> None:
     assert pp.rollback_reasons(_health(lead_recall=0.10), p)
     assert pp.rollback_reasons(_health(lead_recall=0.10, episodes=2), p) == []
     assert pp.rollback_reasons(_health(load=0.12, episodes=2), p)
+
+
+def test_cutoff_dentro_i_limiti_passa_e_opzionale() -> None:
+    base = {"aggregation": "max", "window_days": 2, "decay": 0.5}
+    assert pp.check_limits("alert_rule", base, pp.policy()) == []
+    assert pp.check_limits("alert_rule", {**base, "cutoff": 0.4}, pp.policy()) == []
+    assert pp.check_limits("alert_rule", {**base, "cutoff": 0.95}, pp.policy())

@@ -20,6 +20,7 @@ kinds:
     aggregation: [day, max, mean, ewma]
     window_days: {low: 1, high: 5}
     decay: {low: 0.0, high: 0.9}
+    cutoff: {low: 0.2, high: 0.9}
 
 # Prima di attivare serve la prova prospettica: la versione proposta misurata
 # in ombra sul periodo sigillato (#873), dopo la proposta, con abbastanza

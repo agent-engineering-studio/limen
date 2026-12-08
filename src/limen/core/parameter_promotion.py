@@ -51,6 +51,7 @@ class AlertRuleLimits(BaseModel):
     aggregation: list[str] = Field(min_length=1)
     window_days: _IntRange
     decay: _FloatRange
+    cutoff: _FloatRange
 
 
 class _Kinds(BaseModel):
@@ -104,8 +105,8 @@ def check_limits(kind: str, params: Mapping[str, Any], p: Policy) -> list[str]:
     lim = p.kinds.alert_rule
     out: list[str] = []
     expected = {"aggregation", "window_days", "decay"}
-    if set(params) != expected:
-        return [f"parametri attesi {sorted(expected)}, ricevuti {sorted(params)}"]
+    if not expected <= set(params) or not set(params) <= expected | {"cutoff"}:
+        return [f"parametri attesi {sorted(expected)} (+ cutoff), ricevuti {sorted(params)}"]
     if params["aggregation"] not in lim.aggregation:
         out.append(f"aggregation {params['aggregation']!r} non ammessa")
     w = params["window_days"]
@@ -122,6 +123,14 @@ def check_limits(kind: str, params: Mapping[str, Any], p: Policy) -> list[str]:
         or not lim.decay.low <= float(d) <= lim.decay.high
     ):
         out.append(f"decay {d!r} fuori da [{lim.decay.low}, {lim.decay.high}]")
+    if "cutoff" in params:
+        c = params["cutoff"]
+        if (
+            isinstance(c, bool)
+            or not isinstance(c, int | float)
+            or not lim.cutoff.low <= float(c) <= lim.cutoff.high
+        ):
+            out.append(f"cutoff {c!r} fuori da [{lim.cutoff.low}, {lim.cutoff.high}]")
     return out
 
 
