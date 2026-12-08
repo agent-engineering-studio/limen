@@ -1,0 +1,557 @@
+{
+  "$defs": {
+    "CurrentState": {
+      "additionalProperties": false,
+      "properties": {
+        "computed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Computed At"
+        },
+        "level": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "RiskLevel della cella peggiore; null se non misurato.",
+          "title": "Level"
+        },
+        "measured": {
+          "description": "Falso quando mancava un dato in ingresso: non vuol dire nessun pericolo.",
+          "title": "Measured",
+          "type": "boolean"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Punteggio della cella peggiore; null se non misurato.",
+          "title": "Score"
+        }
+      },
+      "required": [
+        "measured",
+        "level",
+        "score"
+      ],
+      "title": "CurrentState",
+      "type": "object"
+    },
+    "Exposure": {
+      "additionalProperties": false,
+      "properties": {
+        "attribution": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attribution"
+        },
+        "licence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Licence"
+        },
+        "residents": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Residents"
+        },
+        "residents_hydraulic_p2": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Residents Hydraulic P2"
+        },
+        "residents_landslide_p3p4": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Residents Landslide P3P4"
+        },
+        "source_label": {
+          "default": "ISPRA IdroGEO — indicatori di rischio del comune",
+          "title": "Source Label",
+          "type": "string"
+        },
+        "source_url": {
+          "default": "https://idrogeo.isprambiente.it",
+          "title": "Source Url",
+          "type": "string"
+        },
+        "updated": {
+          "title": "Updated",
+          "type": "string"
+        }
+      },
+      "required": [
+        "updated"
+      ],
+      "title": "Exposure",
+      "type": "object"
+    },
+    "ForecastPeak": {
+      "additionalProperties": false,
+      "properties": {
+        "horizon_h": {
+          "title": "Horizon H",
+          "type": "integer"
+        },
+        "level": {
+          "title": "Level",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        },
+        "target_at": {
+          "format": "date-time",
+          "title": "Target At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "score",
+        "horizon_h",
+        "target_at"
+      ],
+      "title": "ForecastPeak",
+      "type": "object"
+    },
+    "HazardSituation": {
+      "additionalProperties": false,
+      "properties": {
+        "attribution": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attribution"
+        },
+        "current": {
+          "$ref": "#/$defs/CurrentState"
+        },
+        "forecast_72h": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ForecastPeak"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Il picco previsto su +24/+48/+72 h; null se nessuna cella è prevista da Moderato in su (vedi forecast_note)."
+        },
+        "forecast_note": {
+          "title": "Forecast Note",
+          "type": "string"
+        },
+        "forecast_run_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Forecast Run At"
+        },
+        "forecast_unmeasured_cells": {
+          "description": "Celle previste senza il dato: non contano come «sotto Moderato».",
+          "minimum": 0,
+          "title": "Forecast Unmeasured Cells",
+          "type": "integer"
+        },
+        "hazard": {
+          "title": "Hazard",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hazard",
+        "label",
+        "current",
+        "forecast_72h",
+        "forecast_unmeasured_cells",
+        "forecast_note"
+      ],
+      "title": "HazardSituation",
+      "type": "object"
+    },
+    "OfficialAlert": {
+      "additionalProperties": false,
+      "properties": {
+        "issued_at": {
+          "format": "date-time",
+          "title": "Issued At",
+          "type": "string"
+        },
+        "source_label": {
+          "default": "Dipartimento della Protezione Civile — bollettino di criticità",
+          "title": "Source Label",
+          "type": "string"
+        },
+        "source_url": {
+          "default": "https://github.com/pcm-dpc/DPC-Bollettini-Criticita-Idrogeologica-Idraulica",
+          "title": "Source Url",
+          "type": "string"
+        },
+        "today": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OfficialAlertDay"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tomorrow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OfficialAlertDay"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "zone": {
+          "title": "Zone",
+          "type": "string"
+        }
+      },
+      "required": [
+        "zone",
+        "issued_at"
+      ],
+      "title": "OfficialAlert",
+      "type": "object"
+    },
+    "OfficialAlertDay": {
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "description": "0 nessuna, 1 gialla, 2 arancione, 3 rossa.",
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Level",
+          "type": "integer"
+        },
+        "valid_on": {
+          "title": "Valid On",
+          "type": "string"
+        }
+      },
+      "required": [
+        "valid_on",
+        "level"
+      ],
+      "title": "OfficialAlertDay",
+      "type": "object"
+    },
+    "SituationObject": {
+      "additionalProperties": false,
+      "description": "L'oggetto, con ``kind`` e ``id`` come nel protocollo di OpenDecision.",
+      "properties": {
+        "id": {
+          "description": "Codice ISTAT del comune.",
+          "pattern": "^\\d{6}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "comune",
+          "default": "comune",
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "url": {
+          "description": "La pagina pubblica del comune su Limen.",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "url"
+      ],
+      "title": "SituationObject",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "url"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "VerifiedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "event_at": {
+          "format": "date-time",
+          "title": "Event At",
+          "type": "string"
+        },
+        "hazard": {
+          "title": "Hazard",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "anticipata, contemporanea, mancata o non_verificabile.",
+          "title": "Outcome",
+          "type": "string"
+        },
+        "place": {
+          "title": "Place",
+          "type": "string"
+        },
+        "slug": {
+          "title": "Slug",
+          "type": "string"
+        },
+        "source_urls": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Urls",
+          "type": "array"
+        }
+      },
+      "required": [
+        "slug",
+        "hazard",
+        "outcome",
+        "event_at",
+        "place",
+        "source_urls"
+      ],
+      "title": "VerifiedEvent",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "aoi_id": {
+      "title": "Aoi Id",
+      "type": "string"
+    },
+    "attention": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "L'indice di attenzione sui pericoli misurati; null se nessuno lo è.",
+      "title": "Attention"
+    },
+    "attributions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Attributions",
+      "type": "array"
+    },
+    "disclaimer": {
+      "default": "Limen non è un sistema di allertamento ufficiale: le classi sono stime di pericolo calcolate da un modello, non valutano esposizione né danni e non sostituiscono i bollettini. Per allerte e decisioni fanno fede la Protezione Civile nazionale e i Centri Funzionali regionali.",
+      "title": "Disclaimer",
+      "type": "string"
+    },
+    "exposure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Exposure"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "forecast_attention": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Forecast Attention"
+    },
+    "format": {
+      "const": "limen.situation",
+      "default": "limen.situation",
+      "title": "Format",
+      "type": "string"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "hazards": {
+      "items": {
+        "$ref": "#/$defs/HazardSituation"
+      },
+      "title": "Hazards",
+      "type": "array"
+    },
+    "limen_version": {
+      "title": "Limen Version",
+      "type": "string"
+    },
+    "object": {
+      "$ref": "#/$defs/SituationObject"
+    },
+    "official_alert": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OfficialAlert"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "opendecision_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Apre in OpenDecision una decisione su questo comune (solo un link: la decisione e la firma restano dell'operatore). Null se non configurato.",
+      "title": "Opendecision Url"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/Source"
+      },
+      "title": "Sources",
+      "type": "array"
+    },
+    "verified_events": {
+      "items": {
+        "$ref": "#/$defs/VerifiedEvent"
+      },
+      "title": "Verified Events",
+      "type": "array"
+    },
+    "verified_events_window_days": {
+      "title": "Verified Events Window Days",
+      "type": "integer"
+    },
+    "version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "generated_at",
+    "limen_version",
+    "object",
+    "aoi_id",
+    "attention",
+    "hazards",
+    "verified_events",
+    "verified_events_window_days",
+    "sources",
+    "attributions"
+  ],
+  "title": "limen.situation 1.0",
+  "type": "object"
+}

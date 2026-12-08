@@ -189,3 +189,45 @@ async def elenca(*, dal: datetime | None = None, al: datetime | None = None) -> 
         )
         for r in rows
     ]
+
+
+def _url_fonti(fonti: Any) -> list[str]:
+    if isinstance(fonti, str):  # asyncpg restituisce jsonb come testo
+        fonti = json.loads(fonti)
+    return [
+        str(f["url"])
+        for f in fonti
+        if isinstance(f, dict) and str(f.get("url", "")).startswith(("http://", "https://"))
+    ]
+
+
+async def per_comune(istat_code: str, *, dal: datetime, al: datetime) -> list[dict[str, Any]]:
+    """Le verifiche che toccano un comune in una finestra, le più recenti prima.
+
+    Per la situazione del comune (#768): solo ciò che si cita — pericolo,
+    esito, quando, dove e gli indirizzi delle fonti — non la misura intera.
+    """
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT slug, hazard_type::text AS hazard, esito, evento_at, luogo, fonti
+            FROM verifiche_eventi
+            WHERE $1 = ANY(comuni) AND evento_at >= $2 AND evento_at <= $3
+            ORDER BY evento_at DESC
+            LIMIT 50
+            """,
+            istat_code,
+            dal,
+            al,
+        )
+    return [
+        {
+            "slug": str(r["slug"]),
+            "hazard": str(r["hazard"]),
+            "esito": str(r["esito"]),
+            "evento_at": r["evento_at"],
+            "luogo": str(r["luogo"]),
+            "source_urls": _url_fonti(r["fonti"]),
+        }
+        for r in rows
+    ]

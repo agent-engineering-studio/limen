@@ -731,6 +731,43 @@ async def comune_history(
     return {"observed": passato, "forecast": futuro}
 
 
+#: Quando è stato calcolato l'adesso, e quando è girata la previsione, per
+#: pericolo: la data di una prova (#768). Le celle previste non misurate si
+#: contano a parte, perché «non misurato» non è «sotto Moderato».
+_TEMPI_COMUNE = """
+SELECT h.hazard, h.computed_at, p.run_at, COALESCE(p.unmeasured, 0) AS unmeasured
+FROM (
+    SELECT lr.hazard_type::text AS hazard, max(lr.computed_at) AS computed_at
+    FROM cell_comune_tutte cc
+    JOIN latest_risk lr ON lr.cell_id = cc.cell_id
+    WHERE cc.istat_code = $1
+    GROUP BY 1
+) h
+LEFT JOIN (
+    SELECT lf.hazard_type::text AS hazard, max(lf.run_at) AS run_at,
+           count(*) FILTER (WHERE lf.measured IS FALSE) AS unmeasured
+    FROM cell_comune_tutte cc
+    JOIN latest_forecast lf ON lf.cell_id = cc.cell_id
+    WHERE cc.istat_code = $1 AND lf.target_at > now()
+    GROUP BY 1
+) p ON p.hazard = h.hazard
+"""
+
+
+async def comune_timing(istat_code: str) -> dict[str, dict[str, Any]]:
+    """``{hazard: {computed_at, forecast_run_at, forecast_unmeasured_cells}}``."""
+    async with acquire() as conn:
+        rows = await conn.fetch(_TEMPI_COMUNE, istat_code)
+    return {
+        str(r["hazard"]): {
+            "computed_at": r["computed_at"],
+            "forecast_run_at": r["run_at"],
+            "forecast_unmeasured_cells": int(r["unmeasured"]),
+        }
+        for r in rows
+    }
+
+
 async def comune_geometry(istat_code: str) -> dict[str, Any] | None:
     """Il confine del comune, per evidenziarlo sulla mappa.
 
