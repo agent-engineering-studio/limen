@@ -12,13 +12,17 @@ il lab.
 
 L'utente vuole tre ruoli netti, nello stesso repository (scelta B, poi 2):
 
-- **`limen-core`** è il servizio dell'intelligence. Fa la raccolta dati da tutte le
-  sorgenti e librerie, tiene i motori e le previsioni, il machine learning
-  (addestramento, sfidante in ombra) e la raccolta degli eventi. Il database è suo.
-- **`limen-lab`** è il servizio che misura e decide. Gestisce benchmark, backtest,
-  fact-checking come misura (cosa avevamo previsto prima di ogni evento), qualità dei
-  dati e dei racconti, campagne di ottimizzazione. Sceglie da solo cosa misurare e
-  applica i parametri vincenti, con un uomo che supervisiona e può intervenire.
+- **`limen-core`** è la parte di calcolo e ML, **senza AI**. Fa la raccolta dati da
+  tutte le sorgenti e librerie, tiene i motori deterministici, le previsioni, le
+  allerte, e il machine learning (feature store, addestramento, sfidante in ombra,
+  drift). Il database è suo.
+- **`limen-lab`** è **tutta l'intelligenza** (correzione dell'utente, 8/12). L'AI legge
+  i dati e le previsioni, le **verifica** sui fatti (gli eventi accaduti) e sulle
+  valutazioni (le misure), e le **corregge**. Ci stanno le spiegazioni, l'analista, il
+  knowledge graph, la raccolta degli eventi dalla cronaca, la fedeltà dei racconti, la
+  qualità dei dati, il planner, il revisore, il libro della ricerca, il fact-checking,
+  i benchmark, i backtest e le campagne. Sceglie da solo cosa misurare e applica le
+  correzioni, con un uomo che supervisiona e può intervenire.
 - **`limen`** è la UI: la SPA e un'API pubblica che legge, senza raccogliere né
   calcolare.
 
@@ -107,10 +111,10 @@ healthcheck). *(Scelta mia: si rinomina il container, non il comando.)*
 - **Monitoraggio, previsioni e report:** `hourly-monitoring`, `forecast-monitoring`,
   `forecast-history`, `nowcast-monitoring`, `firms-monitoring`, `alert-digest`,
   `daily-report`, `html-report`.
-- **Sincronizzazioni e raccolta:** `dpc-bollettini`, `ingv-sync`, `raccolta-eventi`
-  (raccogliere gli eventi è raccolta dati), `verifica-eea` (sonda di una sorgente).
+- **Sincronizzazioni e raccolta:** `dpc-bollettini`, `ingv-sync`, `verifica-eea`
+  (sonda di una sorgente).
 - **Manutenzione e testi:** `partitions`, `cache-cleanup`, `iot-rollup`,
-  `iot-partition-rollover`, `briefing-enrichment`, il battito del worker.
+  `iot-partition-rollover`, il battito del worker.
 - **Notturno, passi di raccolta e ML:** `fwi_pioggia_osservata`, `shadow_ml` (calcola
   i punteggi dello sfidante: è produzione ML), `retrain`, `partitions_maintain`,
   `retention`, `storage`, `backup`, `egms_release`, `radar_archivio`,
@@ -121,9 +125,22 @@ healthcheck). *(Scelta mia: si rinomina il container, non il comando.)*
 decide se partire con `retrain` (shadow → drift → retrain), e il riaddestramento è ML di
 produzione. Il lab legge il drift registrato e lo riporta.
 
-**Passano a `limen-lab`, che ha accesso agli LLM (§2-bis):** `qualita_dati` e
-`fedelta-racconti`, con i loro scritti (`qualita_dati`, il verdetto in
-`spiegazioni_regione`).
+**Passa a `limen-lab` tutto ciò che usa l'AI** (§2-bis). Oggi sta nel worker, nell'API
+e nel flusso principale:
+
+- `briefing-enrichment`, le spiegazioni per regione in `spiegazioni_regione`, con
+  l'analista (`RiskAnalystAgent`), il briefing, la traduzione e il knowledge graph
+  (`GroundingService`). Il profilo «full» del flusso principale, cioè i nodi LLM, gira
+  solo nel lab; `limen-core` usa solo il profilo orario deterministico.
+- `raccolta-eventi`: la cronaca letta con l'estrattore Claude, con scrittura in
+  `verifiche_eventi` e `landslide_events`;
+- `fedelta-racconti`;
+- `qualita_dati` (il riepilogo usa l'LLM);
+- planner, revisione scientifica, libro della ricerca, fact-checking.
+
+`limen-core` e l'API pubblica non hanno più chiavi LLM. L'API mostra i testi già
+scritti dal lab, e il briefing deterministico come ripiego (`deterministic_briefing`,
+che non chiama modelli).
 
 **Passano a `limen-lab` (misurano), come misure periodiche nuove che oggi si lanciano a
 mano:**
@@ -156,8 +173,10 @@ Il disegno lo cambia così:
   `LAB__REVIEW_LLM`, libro della ricerca) girano nel lab. `LAB__PLANNER_ALLOWED`
   diventa vero lì e falso nel worker.
 - **Il budget:** ogni chiamata del lab scrive `spesa_llm` e passa dal tetto mensile
-  (`LLM__ANTHROPIC_BUDGET_MENSILE_USD`). Una migrazione dà a `limen_lab` l'INSERT su
-  `spesa_llm`, più le scritture di qualità dei dati e fedeltà.
+  (`LLM__ANTHROPIC_BUDGET_MENSILE_USD`). Una migrazione dà a `limen_lab` le scritture che il
+  lavoro dell'AI richiede: `spesa_llm`, `spiegazioni_regione`, `verifiche_eventi`,
+  `landslide_events` (gli eventi dalla cronaca), le tabelle della qualità dei dati, e il
+  registro delle correzioni al catalogo (§2-ter).
 - **Resta senza modelli** (scelta mia, da controllare): il **sottoprocesso** di ogni
   misura (backtest, benchmark, ricerca della regola). Una misura deve dare lo stesso
   numero a ogni ripetizione, e la sua impronta (#873) lo garantisce solo se dentro non
@@ -175,6 +194,20 @@ Le righe sui nomi in `CLAUDE.md` vanno aggiornate:
 - «Three cadences»: la notte di `limen-core` produce e basta, le misure stanno nel lab;
 - «APScheduler … in the worker process»: diventa «nel processo `limen-core`»;
 - quella sulla promozione dei parametri del lab (vedi §3).
+
+### 2-ter. Cosa vuol dire «l'AI corregge»
+
+Le regole di oggi («LLM non autorevole», «gli alert non inventano cifre») restano.
+L'AI non scrive mai un punteggio, una classe o un'allerta. Corregge in tre modi, e
+ognuno lascia una traccia:
+
+1. **I parametri** (§3): propone una versione, il lab la misura sul periodo
+   sigillato e in ombra, e solo un GO la attiva, con il rollback automatico.
+2. **I fatti**: corregge il catalogo degli eventi (doppioni, luogo, data, fonte non
+   indipendente) con un registro delle modifiche. La verità su cui si misura migliora,
+   e le misure si rifanno.
+3. **I testi**: blocca o rifà una spiegazione che la fedeltà giudica non fedele ai
+   numeri.
 
 ### 3. I parametri del lab arrivano alle allerte: il livello per comune (l'ADR)
 
@@ -260,7 +293,10 @@ moduli e fallisce in tre casi:
   del §5 e dei non obiettivi (le letture dal vivo di oggi);
 - se `limen.cli.lab*` / `limen.core.lab*` importano gli esecutori di persistenza o di
   allerta;
-- se un job registrato in `limen-core` appartiene alla lista «misura» del lab.
+- se un job registrato in `limen-core` appartiene alla lista «misura» del lab;
+- se il processo `limen-core` o l'API pubblica importano `limen.agents.chat_agents`,
+  `limen.agents.llm_factory` o `limen.agents.grounding` (fa eccezione il briefing
+  deterministico, che non chiama modelli).
 
 I permessi del ruolo `limen_lab` sono già il confine sul database. Il test integrativo
 esistente lo verifica.
@@ -274,7 +310,8 @@ Un PR per passo, ognuno distribuibile da solo:
    database. `lab`, `lab-api` e `api` aspettano `core` sano (`depends_on`), e cambiano
    di conseguenza l'ordine del deploy e `nuovo_host.sh`. È l'unico cambiamento di
    comportamento di questo passo.
-2. Spostamento dei job di misura e cadenze nel lab.
+2. Il lab prende l'AI: chiavi tramite il gateway, permessi, planner, spiegazioni,
+   raccolta eventi, fedeltà, qualità dei dati; job di misura e cadenze nel lab.
 3. Pausa della coda e strumenti MCP di scrittura.
 4. ADR, livello d'allerta per comune in `limen-core` (tabella, calcolo dopo sweep e
    previsioni, notifiche per comune), soglia fra i parametri promuovibili, misura
@@ -331,8 +368,8 @@ con gli stessi nomi ovunque: `limen-core` raccoglie, `limen-lab` misura e decide
 - Si rinomina il container (`limen-core`), non il comando (`limen worker`).
 - `shadow_ml` e `drift_monitor` restano in `limen-core`: producono punteggi dello
   sfidante e decidono il riaddestramento. Il confronto e il rapporto sono nel lab.
-- `raccolta-eventi` resta in `limen-core`, perché raccoglie dati. Il fact-checking
-  come misura è nel lab.
+- La correzione dei fatti tocca il catalogo degli eventi con un registro delle
+  modifiche, mai le righe originali senza traccia.
 - Il sottoprocesso di ogni misura resta senza LLM, perché il numero sia ripetibile.
   L'AI del lab sceglie e giudica, ma non entra nel numero.
 - Le misure periodiche passano dalla coda del lab, non da uno scheduler parallelo.
