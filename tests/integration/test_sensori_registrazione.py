@@ -317,7 +317,7 @@ async def test_quarantena_per_registrante(cella: str, monkeypatch: pytest.Monkey
 
 async def test_cli_richieste(cella: str) -> None:
     await _ricevi(_Posta())
-    args = argparse.Namespace(sensore_command="richieste")
+    args = argparse.Namespace(sensore_command="requests")
     assert await sensore.run(args, ca=_CaFinta()) == 0
 
 
