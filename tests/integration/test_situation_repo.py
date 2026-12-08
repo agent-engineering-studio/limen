@@ -23,6 +23,8 @@ SCHEMA = Path(__file__).parents[2] / "docs" / "contracts" / "situation-1.0.schem
 
 async def _seed() -> None:
     async with acquire() as conn:
+        # reset_db non svuota latest_forecast: le righe del test prima restano.
+        await conn.execute("DELETE FROM latest_forecast WHERE cell_id LIKE 'it-sit|%'")
         await conn.execute(
             "INSERT INTO aoi (id, name, geom) VALUES ('it-sit','Sit', "
             "ST_Multi(ST_GeomFromText('POLYGON((0 0,0 2,2 2,2 0,0 0))',4326)))"
