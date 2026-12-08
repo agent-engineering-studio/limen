@@ -295,7 +295,7 @@ async def run_training(
 
         # Hit rate, falsi allarmi e anticipo non si misurano qui: il campione è
         # caso-controllo e non sa l'ora dell'evento. Li misura `limen backtest`
-        # con LIMEN_BACKTEST_SFIDANTE, che scrive `promoted` (#483).
+        # con LIMEN_BACKTEST_CHALLENGER, che scrive `promoted` (#483).
         validazione = gate_validazione(
             s, ml_auc_pr=auc_pr_mean, ml_brier=brier_calibrated, baseline_auc_pr=baseline_auc
         )

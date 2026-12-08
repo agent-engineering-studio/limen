@@ -62,8 +62,8 @@ predefinito LIMEN_IMPERVIOUSNESS_RASTER "$RADICE/sealing/clms_imd_2018/imd_2018_
 predefinito LIMEN_WATER_WETNESS_RASTER "$RADICE/water_wetness/hrl_ww_2018/ww_2018_50m.tif"
 # Il riferimento della cumulata d'innesco frane (#676): il file è la cache del
 # download, che sono ore; si tiene sotto la radice e non nel container.
-export LIMEN_CLIMA_PIOGGIA="${LIMEN_CLIMA_PIOGGIA:-$RADICE/clima/clima_pioggia.json}"
-mkdir -p "$(dirname "$LIMEN_CLIMA_PIOGGIA")"
+export LIMEN_RAIN_ACC_FILE="${LIMEN_RAIN_ACC_FILE:-$RADICE/clima/clima_pioggia.json}"
+mkdir -p "$(dirname "$LIMEN_RAIN_ACC_FILE")"
 # Le tile EGMS si tengono sotto la radice e non in /tmp (il default di
 # EgmsSettings): con il container usa e getta qui sotto ogni `make up`
 # riscaricherebbe ~7 GB. Con le tile già lì, un sync ripetuto non va in rete
@@ -84,11 +84,11 @@ export LIMEN_DEM_TILES_DIR="${LIMEN_DEM_TILES_DIR:-$RADICE/tiles}"
 # passo 3/7. Un altro DTM vuole la sua, nel .env.
 case "${LIMEN_DEM_RASTER:-}" in
   */HRDTM5m_v1.3.tif)
-    export LIMEN_DEM_ATTRIBUZIONE="${LIMEN_DEM_ATTRIBUZIONE:-<a href=\"https://doi.org/10.5281/zenodo.24009736\">HR-DTM 5 m</a> © Panza et al., IRPI-CNR — <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>, modificato}"
+    export LIMEN_DEM_ATTRIBUTION="${LIMEN_DEM_ATTRIBUTION:-<a href=\"https://doi.org/10.5281/zenodo.24009736\">HR-DTM 5 m</a> © Panza et al., IRPI-CNR — <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>, modificato}"
     ;;
 esac
 # I dati di base ISPRA (IFFI, mosaici PAI e idraulico) li scarica
-# `limen geodati-sync` proprio dove `geoserver-init` li carica: la stessa
+# `limen geodata-sync` proprio dove `geoserver-init` li carica: la stessa
 # GEOSERVER_SHAPEFILE_DIR, assoluta perché diventa anche un mount di Docker.
 have_geodati=0
 # Una cartella che non si crea non deve diventare un mount vuoto «-v :», che
@@ -134,9 +134,9 @@ if [ "$MODO" = docker ]; then
     CONTAINER+=(-e "$v=$assoluto")
   done
   # Le manopole dei comandi passano anche loro (Codex, #329): con l'ambiente
-  # pulito un LIMEN_BOOTSTRAP_FORCE=1 o un LIMEN_EFFIS_GIORNI chiesti
+  # pulito un LIMEN_BOOTSTRAP_FORCE=1 o un LIMEN_EFFIS_DAYS chiesti
   # dall'operatore sparirebbero in silenzio. Sono scalari, non JSON.
-  for v in LIMEN_BOOTSTRAP_FORCE LIMEN_EFFIS_GIORNI LIMEN_VETTORI_FORZA; do
+  for v in LIMEN_BOOTSTRAP_FORCE LIMEN_EFFIS_DAYS LIMEN_VECTORS_FORCE; do
     [ -n "${!v:-}" ] && CONTAINER+=(-e "$v=${!v}")
   done
   # La cartella delle tile EGMS è l'unica in scrittura: il sync ci salva i
@@ -150,16 +150,16 @@ if [ "$MODO" = docker ]; then
     fi
     [ -n "$egms_chiave_shell" ] && CONTAINER+=(-e "EGMS_SERVICE_KEY=$egms_chiave_shell")
   fi
-  # La cache di clima-pioggia in scrittura: senza, ogni giro riscaricherebbe tutto.
-  cartella_clima="$(cd "$(dirname "$LIMEN_CLIMA_PIOGGIA")" && pwd)"
-  CONTAINER+=(-v "$cartella_clima:$cartella_clima" -e "LIMEN_CLIMA_PIOGGIA=$cartella_clima/$(basename "$LIMEN_CLIMA_PIOGGIA")")
+  # La cache di rain-accumulation-climatology in scrittura: senza, ogni giro riscaricherebbe tutto.
+  cartella_clima="$(cd "$(dirname "$LIMEN_RAIN_ACC_FILE")" && pwd)"
+  CONTAINER+=(-v "$cartella_clima:$cartella_clima" -e "LIMEN_RAIN_ACC_FILE=$cartella_clima/$(basename "$LIMEN_RAIN_ACC_FILE")")
   # Le tile del rilievo in scrittura, con la loro attribuzione.
   if [ -n "${LIMEN_DEM_RASTER:-}" ] && [ -e "${LIMEN_DEM_RASTER}" ]; then
     mkdir -p "$LIMEN_DEM_TILES_DIR"
     CONTAINER+=(-v "$LIMEN_DEM_TILES_DIR:$LIMEN_DEM_TILES_DIR" -e "LIMEN_DEM_TILES_DIR=$LIMEN_DEM_TILES_DIR")
-    [ -n "${LIMEN_DEM_ATTRIBUZIONE:-}" ] && CONTAINER+=(-e "LIMEN_DEM_ATTRIBUZIONE=$LIMEN_DEM_ATTRIBUZIONE")
+    [ -n "${LIMEN_DEM_ATTRIBUTION:-}" ] && CONTAINER+=(-e "LIMEN_DEM_ATTRIBUTION=$LIMEN_DEM_ATTRIBUTION")
   fi
-  # La cartella di GeoServer va in scrittura: ci scrive geodati-sync.
+  # La cartella di GeoServer va in scrittura: ci scrive geodata-sync.
   if [ "$have_geodati" -eq 1 ]; then
     CONTAINER+=(-v "$GEOSERVER_DATI:$GEOSERVER_DATI" -e "GEOSERVER_SHAPEFILE_DIR=$GEOSERVER_DATI")
   fi
@@ -191,7 +191,7 @@ gs_risponde() { timeout 3 bash -c "</dev/tcp/${gs_host:?}/${gs_port:?}" 2>/dev/n
 # La sorgente che i comandi `limen` leggeranno davvero: nel container non è
 # GEOSERVER_SOURCE__DB_DSN del .env (che è per l'host, `localhost:55433`) ma
 # API_GEOSERVER_SOURCE_DSN del compose. Decidere con l'altra faceva saltare
-# carica-vettori mentre geoserver-sync leggeva uno schema vuoto (#426).
+# load-vectors mentre geoserver-sync leggeva uno schema vuoto (#426).
 if [ "$MODO" = docker ]; then
   DSN_VETTORI="${API_GEOSERVER_SOURCE_DSN:-}"
   if [ -n "${GEOSERVER_SOURCE__DB_DSN:-}" ] && [ -z "$DSN_VETTORI" ]; then
@@ -221,9 +221,9 @@ if [ -n "$DSN_VETTORI" ]; then
     echo "              oppure accendi GeoServer: il passo 4/7 lo avvia con geoserver-init."
   fi
 else
-  # Il caso normale (#426): `carica-vettori` li porta nel database di Limen.
+  # Il caso normale (#426): `load-vectors` li porta nel database di Limen.
   have_geoserver=1
-  ok "vettori ISPRA nel database di Limen (schema sorgenti, limen carica-vettori)"
+  ok "vettori ISPRA nel database di Limen (schema sorgenti, limen load-vectors)"
 fi
 
 if [ -n "${LIMEN_DEM_RASTER:-}" ] && [ -e "${LIMEN_DEM_RASTER}" ]; then
@@ -293,7 +293,7 @@ geodati_fatto=0
 if [ "$have_geodati" -eq 1 ]; then
   geodati_fatto=1
   if [ "$SCARICA" = 1 ]; then
-    limen geodati-sync || echo "  (qualche file non è arrivato: il prossimo giro lo riprova)"
+    limen geodata-sync || echo "  (qualche file non è arrivato: il prossimo giro lo riprova)"
   fi
   # Su un server nuovo DTM, raster CORINE e geolitologia nascono adesso: i
   # fattori per cella (7/7) devono vederli già a questo giro. La cartella è
@@ -347,14 +347,14 @@ fi
 say "4/7  Sorgenti"
 if [ "$geodati_fatto" -eq 1 ] && [ -z "$DSN_VETTORI" ]; then
   # Gli shapefile nel database di Limen (#426): quelli che geoserver-sync,
-  # seed-comuni e il lookup dei comuni leggono. Salta quelli non cambiati.
-  limen carica-vettori || echo "  (qualche shapefile non è entrato: il prossimo giro lo riprova)"
+  # seed-municipalities e il lookup dei comuni leggono. Salta quelli non cambiati.
+  limen load-vectors || echo "  (qualche shapefile non è entrato: il prossimo giro lo riprova)"
 fi
 if [ "$geodati_fatto" -eq 1 ] && [ "${LIMEN_GEOSERVER:-}" = 1 ]; then
   # GeoServer solo a richiesta, per i WMS di PAI e IFFI (o come sorgente con
   # GEOSERVER_SOURCE__DB_DSN). geoserver-init carica nel suo PostGIS i layer
   # che non ci sono ancora; `compose run` avvia da sé PostGIS e GeoServer, che
-  # poi restano accesi. Per aggiornare un layer dopo un geodati-sync:
+  # poi restano accesi. Per aggiornare un layer dopo un geodata-sync:
   # GEO_INIT_FORCE=true make geoserver-init.
   if [ -n "${LIMEN_COMPOSE:-}" ]; then
     # shellcheck disable=SC2086 # LIMEN_COMPOSE sono opzioni da dividere
@@ -392,12 +392,12 @@ if [ "$SCARICA" = 1 ]; then
   limen worldcover-sync || echo "  (qualche tile WorldCover non e' arrivata: il prossimo giro la riprova)"
   # I catasti regionali (#498): gli incendi piccoli che EFFIS non censisce,
   # solo per il backtest. Pochi MB; un ente giu' non ferma gli altri.
-  limen catasti-incendi || echo "  (un catasto regionale non ha risposto: si prosegue)"
+  limen fire-registries || echo "  (un catasto regionale non ha risposto: si prosegue)"
   # I pluviometri regionali per le zone franose (migrazione 099): l'ultimo anno
   # subito, il resto dello storico lo recupera il passo notturno
-  # `pluviometri` un blocco di mesi per notte (LIMEN_PLUVIOMETRI_TUTTI=1 per
+  # `pluviometri` un blocco di mesi per notte (LIMEN_RAIN_GAUGES_ALL=1 per
   # farlo qui in una volta, ore di download).
-  limen pluviometri-sync || echo "  (pluviometri regionali non raggiungibili: si prosegue)"
+  limen rain-gauges-sync || echo "  (pluviometri regionali non raggiungibili: si prosegue)"
   # Il truth set dell'alluvione (#713): le mappe Copernicus EMS delle
   # attivazioni italiane, in $DATA_ROOT/copernicus-ems; un catalogo non
   # cambiato salta le scritture. Poi i verdetti radar sulle mappe (quality e
@@ -405,7 +405,7 @@ if [ "$SCARICA" = 1 ]; then
   # non scrive niente. Produrli costa unità CDSE, quindi resta a mano:
   # `limen ems-sentinel1`, poi `copernicus-ems quality` e `radar`.
   limen ingest-events --hazard flood || echo "  (Copernicus EMS non raggiungibile: si prosegue)"
-  limen ems-verdetti || echo "  (verdetti EMS non letti: si prosegue)"
+  limen ems-verdicts || echo "  (verdetti EMS non letti: si prosegue)"
 fi
 
 say "6/7  Velocità del terreno EGMS (feature InSAR del modello ML)"
@@ -436,7 +436,7 @@ if [ "$SCARICA" = 1 ]; then
   # che è già nel file, perché l'API pubblica finirebbe la quota dello sweep.
   # Un'AOI incompleta si riprende al prossimo giro; finché manca, le sue celle
   # restano su Caine, senza cancello.
-  limen clima-pioggia || echo "  (riferimento della pioggia incompleto: le celle senza restano su Caine)"
+  limen rain-accumulation-climatology || echo "  (riferimento della pioggia incompleto: le celle senza restano su Caine)"
 fi
 # Dallo stesso DTM, le tile del rilievo per la vista «Rilievo» (#318). Con il
 # DTM invariato il comando non rifà niente; la prima volta sull'Italia sono

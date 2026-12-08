@@ -481,7 +481,7 @@ async def ripristina(
         """
     )
     if altri and not forza:
-        raise BackupError(f"{altri} client connessi al database: ferma API e worker (o --forza)")
+        raise BackupError(f"{altri} client connessi al database: ferma API e worker (o --force)")
     livello = await _livello(conn)
     if livello is not None and livello != manifest.get("migrazioni") and not forza:
         # Un --clean di uno schema più vecchio lascerebbe le tabelle nuove e
@@ -489,7 +489,7 @@ async def ripristina(
         # migrazioni su oggetti che esistono già.
         raise BackupError(
             f"il database è alla migrazione {livello}, il backup a "
-            f"{manifest.get('migrazioni')}: ripristina su un database vuoto (o --forza)"
+            f"{manifest.get('migrazioni')}: ripristina su un database vuoto (o --force)"
         )
 
     lavoro.mkdir(parents=True, exist_ok=True)

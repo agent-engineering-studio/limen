@@ -1,4 +1,4 @@
-"""``limen misura-swi`` — l'SWI 1 km Copernicus aggiunge qualcosa alle frane? (#507)
+"""``limen measure-swi`` — l'SWI 1 km Copernicus aggiunge qualcosa alle frane? (#507)
 
 Solo una misura: niente cambia nel motore. Ripete il protocollo con cui la
 #282 ha scartato l'umidità EDO, sul dato più fine e più fresco di Copernicus
@@ -8,7 +8,7 @@ umidità Open-Meteo?
 
 * **Campione**: frane datate ``P0``/``P1`` dal 2015 (l'SWI parte da lì) al
   2024, ITALICA e FraneItalia (``landslide_events``), una per punto e giorno;
-  ``LIMEN_SWI_EVENTI`` (1500) estratte a caso con seme fisso.
+  ``LIMEN_SWI_EVENTS`` (1500) estratte a caso con seme fisso.
 * **Controlli appaiati**: lo stesso punto, ``_CONTROLLI`` giorni fra 4 e 30
   prima o dopo, lontani almeno tre giorni da ogni frana vicina.
 * **Latenza vera**: l'SWI con etichetta ``D`` è pubblicato circa un giorno e
@@ -18,15 +18,15 @@ umidità Open-Meteo?
   è che il tetto non si confonde con la skill.
 * **Base**: pioggia dei tre giorni ``D-2..D`` (quella che il motore vede con
   la previsione), pioggia dei trenta giorni prima e umidità 0-7 cm a
-  mezzanotte, dall'archivio Open-Meteo (``LIMEN_SWI_ARCHIVIO_URL``, default
+  mezzanotte, dall'archivio Open-Meteo (``LIMEN_SWI_ARCHIVE_URL``, default
   quello configurato).
 * **Lettura**: AUC appaiata di ogni grandezza (la frazione di coppie in cui
   il giorno di frana supera il suo controllo), e il guadagno di AUC
   aggiungendo l'SWI a una logistica sulla base, validata lasciando fuori una
   regione alla volta. GO solo se aggiunge in modo stabile.
 
-Env: ``LIMEN_SWI_EVENTI``, ``LIMEN_SWI_T`` (tempo caratteristico, ``020``),
-``LIMEN_SWI_ARCHIVIO_URL``; chiavi ``COPERNICUS__CDSE_S3_*``. Report in
+Env: ``LIMEN_SWI_EVENTS``, ``LIMEN_SWI_T`` (tempo caratteristico, ``020``),
+``LIMEN_SWI_ARCHIVE_URL``; chiavi ``COPERNICUS__CDSE_S3_*``. Report in
 ``LIMEN_REPORTS_DIR``.
 """
 
@@ -273,9 +273,9 @@ async def run() -> int:
         accesso=cfg.cdse_s3_access_key.get_secret_value(),
         segreto=cfg.cdse_s3_secret_key.get_secret_value(),
     )
-    quanti = int(os.getenv("LIMEN_SWI_EVENTI", "1500"))
+    quanti = int(os.getenv("LIMEN_SWI_EVENTS", "1500"))
     t = os.getenv("LIMEN_SWI_T", "020")
-    url = os.getenv("LIMEN_SWI_ARCHIVIO_URL") or archive_url()
+    url = os.getenv("LIMEN_SWI_ARCHIVE_URL") or archive_url()
     rng = random.Random(_SEME)
 
     async with lifespan_pool():

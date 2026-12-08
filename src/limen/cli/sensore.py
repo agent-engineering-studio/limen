@@ -1,15 +1,15 @@
-"""``limen sensore …`` — l'operatore decide sulle richieste dei sensori (#253).
+"""``limen sensor …`` — l'operatore decide sulle richieste dei sensori (#253).
 
-    limen sensore richieste                       le richieste in attesa
-    limen sensore approva <richiesta>             firma la CSR, crea il dispositivo, manda il cert
-    limen sensore respingi <richiesta>
-    limen sensore revoca <id>                     revoca il certificato e mette in quarantena
-    limen sensore quarantena <id>
-    limen sensore quarantena --registrante <mail> tutti i dispositivi di un registrante
-    limen sensore cancella-registrante <mail>     GDPR: revoca, quarantena, cancella la mail
-    limen sensore ttn-segreto <applicazione>      nuovo segreto del webhook TTN, per mail
-    limen sensore backup-ca                       la CA, cifrata, sullo store del backup
-    limen sensore ripristina-ca --dove <cartella> [--chiave ca-sensori/…]
+    limen sensor requests                       le richieste in attesa
+    limen sensor approve <richiesta>             firma la CSR, crea il dispositivo, manda il cert
+    limen sensor reject <richiesta>
+    limen sensor revoke <id>                     revoca il certificato e mette in quarantena
+    limen sensor quarantine <id>
+    limen sensor quarantine --registrant <mail> tutti i dispositivi di un registrante
+    limen sensor delete-registrant <mail>     GDPR: revoca, quarantena, cancella la mail
+    limen sensor ttn-secret <applicazione>      nuovo segreto del webhook TTN, per mail
+    limen sensor backup-ca                       la CA, cifrata, sullo store del backup
+    limen sensor restore-ca --dir <cartella> [--key ca-sensori/…]
 
 Gira **sull'host**, dalla radice del repo: firmare e revocare passano da
 ``scripts/sensori_ca.sh``, perché la chiave della CA vive in
@@ -27,7 +27,7 @@ Un sensore LoRaWAN (#266) non ha certificato: approvarlo crea, se manca,
 l'applicazione TTN del registrante con un segreto per il webhook, che parte
 nella mail e di cui resta solo lo SHA-256. Rilanciare ``approva`` rimanda la
 mail ma non il segreto: se la prima mail non è partita, o il segreto è perso,
-``ttn-segreto`` ne genera uno nuovo.
+``ttn-secret`` ne genera uno nuovo.
 """
 
 from __future__ import annotations
@@ -243,9 +243,9 @@ async def _approva_lorawan(r: repo.Richiesta, *, settings: Settings) -> int:
     if not partita:
         # Un segreto nuovo che non è partito è perso: se ne genera un altro.
         rimedio = (
-            f"limen sensore ttn-segreto {r.ttn_applicazione}"
+            f"limen sensor ttn-secret {r.ttn_applicazione}"
             if segreto is not None
-            else f"limen sensore approva {r.id}"
+            else f"limen sensor approve {r.id}"
         )
         log.error("sensore.mail_non_partita", device_id=r.device_id, rimedio=rimedio)
         return 1
@@ -284,7 +284,7 @@ async def ttn_segreto(applicazione: str, *, settings: Settings) -> int:
         log.error(
             "sensore.mail_non_partita",
             applicazione=applicazione,
-            rimedio=f"rilancia `limen sensore ttn-segreto {applicazione}`",
+            rimedio=f"rilancia `limen sensor ttn-secret {applicazione}`",
         )
         return 1
     log.info("sensore.segreto_ttn_ruotato", applicazione=applicazione)
@@ -356,7 +356,7 @@ async def approva(richiesta_id: int, *, settings: Settings, ca: CaSensori) -> in
         log.error(
             "sensore.mail_non_partita",
             device_id=r.device_id,
-            rimedio=f"rilancia `limen sensore approva {r.id}` per rimandarla",
+            rimedio=f"rilancia `limen sensor approve {r.id}` per rimandarla",
         )
         return 1
     log.info("sensore.certificato_inviato", device_id=r.device_id)
@@ -437,7 +437,7 @@ async def richieste() -> int:
 
 _PREFISSO_CA = "ca-sensori/"
 #: I comandi che cambiano la CA: dopo, la si salva.
-_CAMBIANO_LA_CA = frozenset({"approva", "revoca", "cancella-registrante"})
+_CAMBIANO_LA_CA = frozenset({"approve", "revoke", "delete-registrant"})
 
 
 def _cartella_ca(settings: Settings) -> Path | None:
@@ -477,7 +477,7 @@ async def ripristina_ca(settings: Settings, *, dove: Path, chiave: str | None) -
         log.error("sensore.ca_senza_backup", hint="BACKUP__BUCKET e BACKUP__PASSPHRASE_CA")
         return 1
     if (dove / "ca").exists() and any((dove / "ca").iterdir()):
-        log.error("sensore.ca_esiste", cartella=str(dove / "ca"), hint="scegli un'altra --dove")
+        log.error("sensore.ca_esiste", cartella=str(dove / "ca"), hint="scegli un'altra --dir")
         return 1
     if chiave is None:
         salvate = await store.list(_PREFISSO_CA)
@@ -496,28 +496,32 @@ async def ripristina_ca(settings: Settings, *, dove: Path, chiave: str | None) -
 
 
 def build_subparser(top: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    p = top.add_parser("sensore", help="registro dei sensori dei cittadini: approva, revoca (#253)")
+    p = top.add_parser("sensor", help="registro dei sensori dei cittadini: approve, revoke (#253)")
     sub = p.add_subparsers(dest="sensore_command", required=True)
-    sub.add_parser("richieste", help="le richieste in attesa")
-    sub.add_parser("approva", help="firma la CSR e crea il dispositivo").add_argument(
+    sub.add_parser("requests", help="le richieste in attesa")
+    sub.add_parser("approve", help="firma la CSR e crea il dispositivo").add_argument(
         "richiesta", type=int
     )
-    sub.add_parser("respingi", help="respinge una richiesta").add_argument("richiesta", type=int)
-    sub.add_parser("revoca", help="revoca il certificato e mette in quarantena").add_argument("id")
-    q = sub.add_parser("quarantena", help="un dispositivo, o tutti quelli di un registrante")
+    sub.add_parser("reject", help="respinge una richiesta").add_argument("richiesta", type=int)
+    sub.add_parser("revoke", help="revoca il certificato e mette in quarantena").add_argument("id")
+    q = sub.add_parser("quarantine", help="un dispositivo, o tutti quelli di un registrante")
     gruppo = q.add_mutually_exclusive_group(required=True)
     gruppo.add_argument("id", nargs="?")
-    gruppo.add_argument("--registrante", metavar="MAIL")
+    gruppo.add_argument("--registrant", dest="registrante", metavar="MAIL")
     sub.add_parser(
-        "cancella-registrante", help="GDPR: revoca e quarantena dei dispositivi, via la mail"
+        "delete-registrant", help="GDPR: revoca e quarantena dei dispositivi, via la mail"
     ).add_argument("email")
     sub.add_parser(
-        "ttn-segreto", help="nuovo segreto del webhook di un'applicazione TTN (#266)"
+        "ttn-secret", help="nuovo segreto del webhook di un'applicazione TTN (#266)"
     ).add_argument("applicazione")
     sub.add_parser("backup-ca", help="la CA, cifrata, sullo store del backup (#304)")
-    rc = sub.add_parser("ripristina-ca", help="la CA da un backup cifrato (#304)")
-    rc.add_argument("--dove", type=Path, required=True, help="cartella in cui ricreare ca/")
-    rc.add_argument("--chiave", help="ca-sensori/<istante>.tar.gz.enc (default: l'ultimo)")
+    rc = sub.add_parser("restore-ca", help="la CA da un backup cifrato (#304)")
+    rc.add_argument(
+        "--dir", dest="dove", type=Path, required=True, help="cartella in cui ricreare ca/"
+    )
+    rc.add_argument(
+        "--key", dest="chiave", help="ca-sensori/<istante>.tar.gz.enc (default: l'ultimo)"
+    )
 
 
 async def run(args: argparse.Namespace, *, ca: CaSensori | None = None) -> int:
@@ -526,23 +530,21 @@ async def run(args: argparse.Namespace, *, ca: CaSensori | None = None) -> int:
     async with lifespan_pool():
         await run_migrations()
         comando: dict[str, Callable[[], Awaitable[int]]] = {
-            "richieste": richieste,
-            "approva": partial(approva, getattr(args, "richiesta", 0), settings=settings, ca=ca),
-            "respingi": partial(respingi, getattr(args, "richiesta", 0)),
-            "revoca": partial(revoca, getattr(args, "id", ""), ca=ca),
-            "quarantena": partial(
+            "requests": richieste,
+            "approve": partial(approva, getattr(args, "richiesta", 0), settings=settings, ca=ca),
+            "reject": partial(respingi, getattr(args, "richiesta", 0)),
+            "revoke": partial(revoca, getattr(args, "id", ""), ca=ca),
+            "quarantine": partial(
                 quarantena,
                 getattr(args, "id", None),
                 registrante=getattr(args, "registrante", None),
             ),
-            "cancella-registrante": partial(
-                cancella_registrante, getattr(args, "email", ""), ca=ca
-            ),
-            "ttn-segreto": partial(
+            "delete-registrant": partial(cancella_registrante, getattr(args, "email", ""), ca=ca),
+            "ttn-secret": partial(
                 ttn_segreto, getattr(args, "applicazione", ""), settings=settings
             ),
             "backup-ca": partial(backup_ca, settings),
-            "ripristina-ca": partial(
+            "restore-ca": partial(
                 ripristina_ca,
                 settings,
                 dove=getattr(args, "dove", Path()),

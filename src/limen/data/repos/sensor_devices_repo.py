@@ -263,7 +263,7 @@ LEFT JOIN LATERAL (
     FROM sensor_observations o
     WHERE o.device_id = d.id AND o.phenomenon_time > now() - interval '24 hours'
 ) q ON true
--- In quarantena c'è anche ciò che `limen sensore cancella-registrante` ha
+-- In quarantena c'è anche ciò che `limen sensor delete-registrant` ha
 -- revocato: la guida promette che non resta nulla che lo colleghi a chi lo
 -- aveva, e l'id l'aveva scelto lui.
 WHERE d.status <> 'quarantined'

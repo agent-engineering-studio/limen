@@ -239,8 +239,8 @@ if [ "$MODO" = "--ripristina" ]; then
   [ -n "${BACKUP__BUCKET:-}${BACKUP__ROOT:-}" ] || stop "manca BACKUP__BUCKET nel .env"
   if [ -n "${LIMEN_SENSORI_DIR:-}" ]; then
     # Prima del worker del ripristino, che monta sensori/client: se manca,
-    # Docker la crea come root, e poi né ripristina-ca né sensori-ca-init ci
-    # possono scrivere (Codex, #314). `ripristina-ca` accetta una ca/ vuota.
+    # Docker la crea come root, e poi né restore-ca né sensori-ca-init ci
+    # possono scrivere (Codex, #314). `restore-ca` accetta una ca/ vuota.
     mkdir -p "$LIMEN_SENSORI_DIR"/{ca,broker,client,data}
     ok "cartelle dei sensori in $LIMEN_SENSORI_DIR, dell'operatore"
   fi
@@ -250,11 +250,11 @@ if [ "$MODO" = "--ripristina" ]; then
   if [ -n "${LIMEN_SENSORI_DIR:-}" ] && [ ! -s "$LIMEN_SENSORI_DIR/ca/ca.key" ]; then
     say "CA dei sensori (#304)"
     if command -v uv >/dev/null; then
-      uv run limen sensore ripristina-ca --dove "$LIMEN_SENSORI_DIR"
+      uv run limen sensor restore-ca --dir "$LIMEN_SENSORI_DIR"
       make --no-print-directory sensori-ca-init
       ok "CA ripristinata, credenziali di broker e ingestore rifatte"
     else
-      no "per la CA serve la CLI sull'host (la chiave non entra nei container): uv run limen sensore ripristina-ca --dove \"$LIMEN_SENSORI_DIR\", poi make sensori-ca-init"
+      no "per la CA serve la CLI sull'host (la chiave non entra nei container): uv run limen sensor restore-ca --dir \"$LIMEN_SENSORI_DIR\", poi make sensori-ca-init"
     fi
   fi
 fi
@@ -276,8 +276,8 @@ limen() { docker exec limen-core limen "$@"; }
 if [ "$MODO" = "--da-zero" ]; then
   pacchetto="$(dotenv LIMEN_PACCHETTO_URL)"
   if [ -n "$pacchetto" ]; then
-    say "pacchetto rapido (limen static-snapshot import --da-url)"
-    if limen static-snapshot import --da-url "$pacchetto"; then
+    say "pacchetto rapido (limen static-snapshot import --from-url)"
+    if limen static-snapshot import --from-url "$pacchetto"; then
       ok "fattori per cella dal pacchetto: poi bootstrap (litologia) e calibrate"
     else
       no "pacchetto non importato (guarda sopra): restano i dati statici"

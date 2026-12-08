@@ -74,8 +74,8 @@ gap si chiude dentro Limen.
 | 5 | Pochi eventi verificati dalla cronaca: con otto non si misura niente. | segnalazioni di enti e cittadini | [#345](https://github.com/agent-engineering-studio/limen/issues/345) |
 | 5 | Alluvione: troppi falsi allarmi (78 % in Emilia-Romagna, obiettivo 30 %). | vedi capitolo 4 | [#474](https://github.com/agent-engineering-studio/limen/issues/474) |
 | 5 | Il ramo dei fiumi non si misura nei backtest quando finisce la quota del servizio delle portate. | in parte: portate salvate su disco per nodo e dichiarate in testa al report; manca il report ER/Lombardia con entrambi i rami | [#478](https://github.com/agent-engineering-studio/limen/issues/478) |
-| 5 | I report delle prove non sono nel repository. | in parte: provenienza in ogni report, `limen archivia-report` → `docs/misure`; mancano i report di riferimento | [#481](https://github.com/agent-engineering-studio/limen/issues/481) |
-| 5 | ~~Le misure veloci sui dati nuovi non sono riproducibili.~~ In parte chiuso: `limen misura` (AUC stratificata e osservate/attese, sola lettura); manca il punteggio del motore offline. | — | [#480](https://github.com/agent-engineering-studio/limen/issues/480) |
+| 5 | I report delle prove non sono nel repository. | in parte: provenienza in ogni report, `limen archive-report` → `docs/misure`; mancano i report di riferimento | [#481](https://github.com/agent-engineering-studio/limen/issues/481) |
+| 5 | ~~Le misure veloci sui dati nuovi non sono riproducibili.~~ In parte chiuso: `limen measure` (AUC stratificata e osservate/attese, sola lettura); manca il punteggio del motore offline. | — | [#480](https://github.com/agent-engineering-studio/limen/issues/480) |
 | 5 | L'incendio è misurato su poche regioni e solo d'estate. | in parte: FAR per giornata-cella e riepilogo nazionale; manca la prova su venti regioni e tutto l'anno | [#479](https://github.com/agent-engineering-studio/limen/issues/479) |
 
 ## Capitolo 6. [Machine learning e AI](06-ml-e-ai.md)
@@ -145,7 +145,7 @@ gap si chiude dentro Limen.
 | 10 | ~~Nessun primo lavoro facile è segnalato.~~ Chiuso: sei issue `good first issue` aperte, con file, verifica e criterio di accettazione. | — | [#510](https://github.com/agent-engineering-studio/limen/issues/510) |
 | 10 | Un solo curatore. | — | [#514](https://github.com/agent-engineering-studio/limen/issues/514) |
 | 10 | ~~La roadmap scritta nel repository è vecchia.~~ Chiuso: `ROADMAP.md` con l'obiettivo #345, lo stato per pericolo e tre orizzonti; `OSS_IMPACT.md` multi-pericolo. | — | [#513](https://github.com/agent-engineering-studio/limen/issues/513) |
-| 10 | Non c'è un modo semplice per un ente di consegnare i propri eventi. In parte chiuso: formato nella guida «Partecipare» e `limen importa-eventi`; manca il primo elenco di un ente. | eventi datati di Regioni e Centri Funzionali come tabella aperta CC BY 4.0, sul modello di [e-ITALICA](https://doi.org/10.5281/zenodo.14204473) | [#509](https://github.com/agent-engineering-studio/limen/issues/509) |
+| 10 | Non c'è un modo semplice per un ente di consegnare i propri eventi. In parte chiuso: formato nella guida «Partecipare» e `limen import-events`; manca il primo elenco di un ente. | eventi datati di Regioni e Centri Funzionali come tabella aperta CC BY 4.0, sul modello di [e-ITALICA](https://doi.org/10.5281/zenodo.14204473) | [#509](https://github.com/agent-engineering-studio/limen/issues/509) |
 | 10 | Manca un piano di finanziamento scritto. | — | [#512](https://github.com/agent-engineering-studio/limen/issues/512) |
 
 ??? note "Per chi sviluppa: come si aggiorna questo registro"
@@ -176,7 +176,7 @@ issue servono a scrivere la richiesta alla Protezione civile e a misurare,
 nel frattempo, quello che si può con i dati che ci sono. La richiesta è
 partita il 19 novembre 2026
 ([lettera](https://github.com/agent-engineering-studio/limen/blob/main/docs/lettere/2026-11-richiesta-radar-dpc.md))
-e le misure si fanno con un solo comando, `limen misura-radar`: i numeri su
+e le misure si fanno con un solo comando, `limen measure-radar`: i numeri su
 155 giorni, dal 10 giugno al 15 novembre 2026, sono nell'appendice E e nel
 [rapporto](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/misura_radar_2026-06-10_2026-11-15.md).
 

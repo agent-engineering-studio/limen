@@ -1,4 +1,4 @@
-"""``limen dpc-bollettini`` — importa l'ultimo bollettino di criticità DPC."""
+"""``limen dpc-bulletins`` — importa l'ultimo bollettino di criticità DPC."""
 
 from __future__ import annotations
 

@@ -9,67 +9,71 @@ Usage:
     limen calibrate          Precompute s_static + per-AOI norm stats; run S vs ISPRA gate.
     limen backtest           Replay a historical window and emit a §2.5 metrics report.
     limen backtest-flood     Replay Copernicus EMS flood perimeters (#64).
-    limen backtest-cosismico ShakeMap shaking vs earthquake-triggered landslides.
+    limen backtest-coseismic ShakeMap shaking vs earthquake-triggered landslides.
     limen ingest-events      Dated event catalogue: --hazard landslide|flood.
     limen ems-sentinel1      Sentinel-1 / EMS label pairs for flood ML (CDSE, PU budget).
-    limen ems-verdetti       Radar verdicts on EMS maps (copernicus-ems reports) → DB.
-    limen ems-confronto-pai  Acqua osservata EMS per classe idraulica ISPRA, sola lettura (#713).
-    limen registra-verifica  Fact check: un evento verificato entra nel registro (074).
-    limen resoconto-radar    Il radar DPC di un evento verificato, in quattro file (#643).
-    limen verifiche-report   Eventi verificati contro le previsioni, col tasso di base.
-    limen catalogo-verita    Il catalogo degli eventi veri, versionato, con i periodi (#825).
+    limen ems-verdicts       Radar verdicts on EMS maps (copernicus-ems reports) → DB.
+    limen ems-pai-compare    Acqua osservata EMS per classe idraulica ISPRA, sola lettura (#713).
+    limen record-verification Fact check: un evento verificato entra nel registro (074).
+    limen radar-event-report Il radar DPC di un evento verificato, in quattro file (#643).
+    limen verifications-report Eventi verificati contro le previsioni, col tasso di base.
+    limen truth-catalog      Il catalogo degli eventi veri, versionato, con i periodi (#825).
     limen benchmark          Champion e sfidanti sullo stesso protocollo, comune-giorno (#826).
     limen eo-quality-report  Recall e AUC divise per qualità delle evidenze satellitari (#830).
-    limen susceptibility-validate  Suscettibilità senza IFFI contro S, a blocchi spaziali (#815).
+    limen susceptibility-validate Suscettibilità senza IFFI contro S, a blocchi spaziali (#815).
     limen susceptibility-lab S di produzione contro frequency ratio, per affidabilità IFFI (#824).
     limen analogs            Gli analoghi storici di un comune o di una cella, JSON (#829).
     limen failure-report     Perché un evento è stato mancato, dal breakdown; sola lettura (#832).
-    limen qualita-dati       Job fermi o falliti e celle non misurate, in parole (#421).
-    limen glofas-soglie      Soglie GloFAS dei periodi di ritorno per nodo (#522).
-    limen raccolta-eventi    Gli eventi della stampa, dai titoli al registro (#347).
-    limen importa-eventi     Gli eventi datati di un ente (CSV o GeoJSON) nel registro (#509).
-    limen anticipo           Quanto prima Limen ha visto un evento, in JSON.
-    limen sensore            Registro dei sensori dei cittadini: approva, revoca (#253).
-    limen misura             AUC e osservate/attese di una feature per cella (#480).
-    limen misura-coltivi     I roghi agricoli anticipano gli incendi? Sola lettura (#714).
-    limen archivia-report    Un report di misura e la sua provenienza in docs/misure (#481).
+    limen data-quality       Job fermi o falliti e celle non misurate, in parole (#421).
+    limen glofas-thresholds  Soglie GloFAS dei periodi di ritorno per nodo (#522).
+    limen collect-events     Gli eventi della stampa, dai titoli al registro (#347).
+    limen import-events      Gli eventi datati di un ente (CSV o GeoJSON) nel registro (#509).
+    limen lead-time          Quanto prima Limen ha visto un evento, in JSON.
+    limen sensor             Registro dei sensori dei cittadini: approve, revoke (#253).
+    limen measure            AUC e osservate/attese di una feature per cella (#480).
+    limen measure-crop-burning I roghi agricoli anticipano gli incendi? Sola lettura (#714).
+    limen archive-report     Un report di misura e la sua provenienza in docs/misure (#481).
     limen lab                Il laboratorio: coda di esperimenti, corse, decisioni (#834).
-    limen dati               Download dei dati statici, eseguiti dal worker: stato | scarica (#402).
-    limen backup             Backup dello stato fuori dal server; `elenco` li elenca (#304).
-    limen restore            Ripristina un backup (`--conferma`: sovrascrive il database).
-    limen static-snapshot    Fattori per cella senza raster: export|import|elenco|pacchetto (#406).
-    limen radar-archivio     Salva il radar DPC «Merging» prima che il DPC lo perda.
-    limen misura-radar       Copertura, bollettini, qualità e ore dell'archivio «Merging».
-    limen fwi-pioggia        Rifà la catena FWI con la pioggia misurata dal DPC.
-    limen pluviometri-sync   Archivio orario dei pluviometri regionali per le zone franose.
-    limen ingest-fire-history  FIRMS country archive (2000+), fire_density + truth set.
+    limen data               Dati statici, scaricati dal worker: status | download (#402).
+    limen backup             Backup dello stato fuori dal server; `list` li elenca (#304).
+    limen restore            Ripristina un backup (`--confirm`: sovrascrive il database).
+    limen static-snapshot    Fattori per cella senza raster: export|import|list|package (#406).
+    limen radar-archive      Salva il radar DPC «Merging» prima che il DPC lo perda.
+    limen measure-radar      Copertura, bollettini, qualità e ore dell'archivio «Merging».
+    limen fwi-rain           Rifà la catena FWI con la pioggia misurata dal DPC.
+    limen rain-gauges-sync   Archivio orario dei pluviometri regionali per le zone franose.
+    limen ingest-fire-history FIRMS country archive (2000+), fire_density + truth set.
     limen worldcover-sync    ESA WorldCover sull'Italia, la terra che firms_client.trust legge.
     limen effis-sync         Perimetri di area bruciata EFFIS: truth set del backtest incendio.
-    limen catasti-incendi    Catasti regionali degli incendi: verità degli incendi piccoli (#498).
+    limen fire-registries    Catasti regionali degli incendi: verità degli incendi piccoli (#498).
     limen monitor-once       Run the MAF landslide workflow once for an AOI.
     limen forecast           Predictive run at now+H hours (forecast rain, no persistence).
     limen firms-sync         Ingest NASA FIRMS active-fire hotspots (FIRMS_MAP_KEY).
-    limen esposizione-sync   Residenti in aree a pericolo frana/alluvione per comune (ISPRA).
-    limen geodati-sync       Gli shapefile di GeoServer: IFFI, PAI, idraulica, ISTAT, CORINE, …
-    limen carica-vettori     IFFI, PAI, idraulica e comuni in Limen, senza GeoServer (#426).
-    limen imperviousness-fetch  Download the CLMS sealed-soil raster (public EEA service).
-    limen water-wetness-fetch  Scarica l'HRL WaterWetness 2018 (EEA, aperto, #420).
+    limen exposure-sync      Residenti in aree a pericolo frana/alluvione per comune (ISPRA).
+    limen geodata-sync       Gli shapefile di GeoServer: IFFI, PAI, idraulica, ISTAT, CORINE, …
+    limen load-vectors       IFFI, PAI, idraulica e comuni in Limen, senza GeoServer (#426).
+    limen imperviousness-fetch Download the CLMS sealed-soil raster (public EEA service).
+    limen water-wetness-fetch Scarica l'HRL WaterWetness 2018 (EEA, aperto, #420).
     limen fetch-static       Sorgenti statiche pubbliche, verificate con il manifest (#305).
     limen review-alerts      Sampled manual-review checklist for the alert FAR protocol.
-    limen fedelta-racconti   Revisore serale: le spiegazioni dell'AI sono fedeli ai dati?
+    limen faithfulness-review Revisore serale: le spiegazioni dell'AI sono fedeli ai dati?
     limen serve              Start the FastAPI HTTP server (uvicorn on :8080).
     limen worker             Batch process: scheduler + IoT, no HTTP.
     limen llm-check          Probe the inference engine: model + latency per agent role.
     limen weather-check      Il meteo che ogni consumatore chiede risponde con serie non vuote?
     limen weather-profile    Profilo meteo in uso, e il cancello (check) prima di autonomous.
     limen weather-archive    Archivia la pioggia delle corse emesse (run=) dall'istanza propria.
-    limen weather-equivalence  Due fonti meteo sugli stessi nodi: metriche, classi, GO/NO-GO.
+    limen weather-equivalence Due fonti meteo sugli stessi nodi: metriche, classi, GO/NO-GO.
     limen weather-skill      Skill della pioggia per modello e anticipo contro il «Merging» DPC.
-    limen llm-spesa          Token e spesa su Claude del mese, contro il tetto mensile.
+    limen llm-spend          Token e spesa su Claude del mese, contro il tetto mensile.
     limen train              Extract training samples and train the V2 ML model (MLflow).
     limen shadow-report      Champion vs ML-challenger comparison over the shadow window.
     limen report build       Generate the static HTML risk report once (idempotent).
     limen --help             Show this help.
+
+I vecchi nomi italiani dei comandi, dei sottocomandi e delle opzioni restano
+alias nascosti (``limen.core.command_names``): funzionano, non compaiono
+nell'``--help`` e loggano ``cli.deprecated_alias`` con il nome nuovo.
 """
 
 from __future__ import annotations
@@ -192,12 +196,15 @@ from limen.cli.weather_skill import run as _run_weather_skill
 from limen.cli.worker import run as _run_worker
 from limen.cli.worldcover_sync import run as _run_worldcover_sync
 from limen.config.settings import get_settings
-from limen.core.logging import configure_logging
+from limen.core.command_names import translate_argv, translate_env
+from limen.core.logging import configure_logging, get_logger
 from limen.core.models.hazard import HazardType
 from limen.integrations.pluviometri_sync import run as _run_pluviometri_sync
 from limen.report.verify import run as _run_verify
 
 Runner = Callable[[], Coroutine[Any, Any, int]]
+
+log = get_logger(__name__)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -218,7 +225,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="checklist markdown per la verifica manuale di un campione di alert (#59)",
     )
     sub.add_parser(
-        "fedelta-racconti",
+        "faithfulness-review",
         help="rilegge un campione di spiegazioni dell'AI e controlla che siano fedeli ai dati",
     )
     sub.add_parser(
@@ -234,7 +241,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="scarica le sorgenti statiche pubbliche e le verifica con il manifest (#305)",
     )
     sub.add_parser(
-        "glofas-riferimenti",
+        "glofas-references",
         help="calcola la portata ordinaria dei nodi GloFAS che ancora non ce l'hanno",
     )
     sub.add_parser(
@@ -242,26 +249,26 @@ def _build_parser() -> argparse.ArgumentParser:
         help="misura: la portata ordinaria di Open-Meteo contro lo storico GloFAS EWDS (#448)",
     )
     sub.add_parser(
-        "idrometri-misura",
+        "measure-river-gauges",
         help="misura: gli idrometri Arpae separano i giorni di piena EMS? (#501)",
     )
     sub.add_parser(
-        "misura-radar",
+        "measure-radar",
         help="misura: copertura, bollettini, qualità e ore dell'archivio «Merging» (#625-#629; "
-        "RADAR_ARCHIVE__CARTELLA, LIMEN_RADAR_DAL / _AL / _MISURE)",
+        "RADAR_ARCHIVE__CARTELLA, LIMEN_RADAR_FROM / _TO / _MEASURES)",
     )
     sub.add_parser(
-        "misura-innesco",
+        "measure-trigger",
         help="misura: caine, cumulata 24 h e cumulata relativa al nodo a parità di carico "
-        "sulle dodici finestre della #122 (#676; vuole `limen clima-pioggia`)",
+        "sulle dodici finestre della #122 (#676; vuole `limen rain-accumulation-climatology`)",
     )
     sub.add_parser(
-        "misura-soglia-radar",
+        "measure-radar-threshold",
         help="misura: la soglia dei pluviometri sulla pioggia del radar storico, frane datate "
         "contro momenti ordinari (#677; vuole lo Zarr di `make radar-data`)",
     )
     sub.add_parser(
-        "misura-swi",
+        "measure-swi",
         help="misura: l'SWI 1 km Copernicus separa i giorni di frana? (#507, protocollo #282)",
     )
     sub.add_parser(
@@ -270,7 +277,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     sub.add_parser("seed", help="apply migrations and seed AOIs + grids")
     sub.add_parser(
-        "seed-comuni",
+        "seed-municipalities",
         help="import ISTAT comune boundaries + tag cells (needs GEOSERVER_SOURCE__DB_DSN)",
     )
     bootstrap = sub.add_parser(
@@ -290,16 +297,16 @@ def _build_parser() -> argparse.ArgumentParser:
         help="scarica i perimetri di area bruciata EFFIS per ogni AOI (truth set incendio)",
     )
     sub.add_parser(
-        "pluviometri-sync",
+        "rain-gauges-sync",
         help="archivio orario dei pluviometri regionali per le zone franose "
-        "(LIMEN_PLUVIOMETRI_TUTTI=1: tutto lo storico in una volta)",
+        "(LIMEN_RAIN_GAUGES_ALL=1: tutto lo storico in una volta)",
     )
     sub.add_parser(
         "worldcover-sync",
         help="ESA WorldCover sull'Italia nell'init (~1,3 GB una volta): la terra di firms trust",
     )
     sub.add_parser(
-        "catasti-incendi",
+        "fire-registries",
         help="catasti regionali degli incendi (Basilicata, Sardegna, E-R): verità del backtest",
     )
     sub.add_parser(
@@ -325,21 +332,21 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     sub.add_parser(
-        "backtest-cosismico",
+        "backtest-coseismic",
         help=(
             "ShakeMap shaking against earthquake-triggered landslide inventories "
-            "(env: LIMEN_BACKTEST_COSISMICO=id=path,... / _CACHE)"
+            "(env: LIMEN_BACKTEST_COSEISMIC=id=path,... / _CACHE)"
         ),
     )
     sub.add_parser(
         "ingv-sync",
         help=(
             "INGV earthquakes + per-cell shaking from the ShakeMaps (#284) "
-            "(env: LIMEN_INGV_GIORNI / LIMEN_INGV_MAGNITUDO)"
+            "(env: LIMEN_INGV_DAYS / LIMEN_INGV_MAGNITUDE)"
         ),
     )
     sub.add_parser(
-        "dpc-bollettini",
+        "dpc-bulletins",
         help="import the latest national alert bulletin of the Protezione Civile (DPC)",
     )
     sub.add_parser(
@@ -368,17 +375,17 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     sub.add_parser(
-        "fwi-confronto",
+        "fwi-compare",
         help=(
             "compare our FWI chain with the official Copernicus one, EWDS + EFFIS "
-            "(env: LIMEN_FWI_CONFRONTO_INIZIO / _FINE / _FONTE)"
+            "(env: LIMEN_FWI_COMPARE_START / _END / _SOURCE)"
         ),
     )
     sub.add_parser(
-        "clima-pioggia",
+        "rain-accumulation-climatology",
         help=(
             "per-node climatology of the rolling rain accumulation, for the landslide "
-            "backtest (env: LIMEN_CLIMA_AOI / _PIOGGIA / _DA / _A / _ORE / _QUANTILE)"
+            "backtest (env: LIMEN_RAIN_ACC_AOI / _FILE / _FROM / _TO / _HOURS / _QUANTILE)"
         ),
     )
     sub.add_parser(
@@ -405,7 +412,8 @@ def _build_parser() -> argparse.ArgumentParser:
         help="probe the inference engine per agent role (model, timeout, latency)",
     )
     llm_check.add_argument(
-        "--capacita",
+        "--capabilities",
+        dest="capacita",
         action="store_true",
         help="also measure JSON mode and tool calling per local gateway model (#878)",
     )
@@ -503,7 +511,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--config", default=None, type=Path, help="tolleranze alternative (YAML)"
     )
     sub.add_parser(
-        "llm-spesa",
+        "llm-spend",
         help="token e spesa su Claude del mese in corso, contro LLM__ANTHROPIC_BUDGET_MENSILE_USD",
     )
     sub.add_parser(
@@ -511,26 +519,26 @@ def _build_parser() -> argparse.ArgumentParser:
         help="extract training samples and train the V2 ML model (LightGBM + MLflow)",
     )
     sub.add_parser(
-        "fwi-pioggia",
+        "fwi-rain",
         help="rifà la catena FWI con la pioggia misurata dal DPC "
-        "(env: LIMEN_FWI_PIOGGIA_DAL / _AL / _FONTE=dpc|archivio)",
+        "(env: LIMEN_FWI_RAIN_FROM / _TO / _SOURCE=dpc|archivio)",
     )
     sub.add_parser(
-        "radar-archivio",
+        "radar-archive",
         help="salva il radar DPC «Merging» (CUM3 + SRT1) prima che il DPC lo perda "
-        "(RADAR_ARCHIVE__CARTELLA, LIMEN_RADAR_MASSIMO)",
+        "(RADAR_ARCHIVE__CARTELLA, LIMEN_RADAR_MAX)",
     )
     sub.add_parser(
-        "glofas-soglie",
+        "glofas-thresholds",
         help="soglie GloFAS v4 della piena da 2/5/20 anni per nodo, per l'etichetta "
         "della cella alluvione (#522; scarica ~500 MB una volta)",
     )
     sub.add_parser(
-        "qualita-dati",
+        "data-quality",
         help="job fermi o falliti e celle non misurate, in parole (#421; anche ogni notte)",
     )
     sub.add_parser(
-        "verifiche-report",
+        "verifications-report",
         help="eventi verificati contro le previsioni, per pericolo e col tasso di base "
         "(env: LIMEN_VERIFICHE_DAL / _AL)",
     )
@@ -540,7 +548,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "breakdown salvato; sola lettura (env: LIMEN_FAILURE_DAL / _AL / _RADIUS_KM) (#832)",
     )
     sub.add_parser(
-        "catalogo-verita",
+        "truth-catalog",
         help="il catalogo degli eventi veri: fonti unite, doppioni, episodi, periodi (#825; "
         "env: LIMEN_TRUTH_INDEPENDENT_ONLY / _MIN_QUALITY, #874)",
     )
@@ -597,18 +605,19 @@ def _build_parser() -> argparse.ArgumentParser:
         help="refresh cell_insar_features from Copernicus EGMS (V2.1)",
     )
     sub.add_parser(
-        "esposizione-sync",
+        "exposure-sync",
         help="ISPRA per-municipality exposure (residents in landslide/flood hazard areas)",
     )
     sub.add_parser(
-        "geodati-sync",
+        "geodata-sync",
         help="download every shapefile geoserver-init loads (IdroGEO, ISTAT, CORINE, geology)",
     )
     sub.add_parser(
-        "carica-vettori",
+        "load-vectors",
         help="IFFI, PAI, idraulica e comuni nello schema `sorgenti`, senza GeoServer (#426)",
     ).add_argument(
-        "--forza",
+        "--force",
+        dest="forza",
         action="store_true",
         help=f"ricarica anche gli shapefile non cambiati (equivale a {VETTORI_FORZA_ENV}=1)",
     )
@@ -616,7 +625,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "geoserver-sync",
         help="load ISPRA IFFI + PAI from GeoServer PostGIS (GEOSERVER_SOURCE__DB_DSN)",
     ).add_argument(
-        "--rigoroso",
+        "--strict",
+        dest="rigoroso",
         action="store_true",
         help=(
             "esce con 1 se una tabella IFFI, PAI o idraulica attesa manca "
@@ -651,12 +661,13 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     ems_s1.add_argument("--dry-run", action="store_true", help="piano e PU, nessuna spesa")
     ems_s1.add_argument(
-        "--codici",
+        "--codes",
+        dest="codici",
         default=None,
-        help="attivazioni separate da virgola (default: LIMEN_EMS_S1_CODICI, o tutte)",
+        help="attivazioni separate da virgola (default: LIMEN_EMS_S1_CODES, o tutte)",
     )
     sub.add_parser(
-        "ems-verdetti",
+        "ems-verdicts",
         help=(
             "verdetti radar di copernicus-ems sulle mappe EMS ($DATA_ROOT/copernicus-ems/"
             "*/sentinel-1) → ems_verdetti; il backtest alluvione li riporta a parte"
@@ -669,33 +680,41 @@ def _build_parser() -> argparse.ArgumentParser:
     dem_tiles.add_argument("--aoi", default=None, help="AOI regionale (default: l'Italia)")
     dem_tiles.add_argument("--zoom-max", type=int, default=11)
     resoconto = sub.add_parser(
-        "resoconto-radar",
+        "radar-event-report",
         help="il radar DPC di un evento verificato: fatti, testo, mappa e grafico orario (#643)",
     )
     resoconto.add_argument("slug", help="lo slug dell'evento in verifiche_eventi")
     registra = sub.add_parser(
-        "registra-verifica",
+        "record-verification",
         help="salva gli eventi del fact check in verifiche_eventi (e le frane nel truth set)",
     )
     registra.add_argument("files", nargs="+", help="file JSON scritti dalla skill limen-fact-check")
     importa = sub.add_parser(
-        "importa-eventi",
+        "import-events",
         help="gli eventi datati di un ente (CSV o GeoJSON) nel registro delle verifiche (#509)",
     )
     importa.add_argument("file", help="CSV (virgola o punto e virgola) o GeoJSON di punti")
-    importa.add_argument("--ente", required=True, help="chi ha fornito gli eventi")
-    importa.add_argument("--licenza", required=True, help="la licenza dei dati, es. «CC BY 4.0»")
+    importa.add_argument(
+        "--authority", dest="ente", required=True, help="chi ha fornito gli eventi"
+    )
+    importa.add_argument(
+        "--license", dest="licenza", required=True, help="la licenza dei dati, es. «CC BY 4.0»"
+    )
     sub.add_parser(
-        "raccolta-eventi",
+        "collect-events",
         help="gli eventi della stampa: Google News, estrattore Claude, due testate (#347)",
     )
     anticipo = sub.add_parser(
-        "anticipo", help="quanto prima Limen ha visto un evento (JSON su stdout, sola lettura)"
+        "lead-time", help="quanto prima Limen ha visto un evento (JSON su stdout, sola lettura)"
     )
     anticipo.add_argument("istat", help="codici ISTAT dei comuni, separati da virgola")
-    anticipo.add_argument("pericolo", choices=[h.value for h in HazardType])
-    anticipo.add_argument("quando", help="ora dell'evento con il fuso, 2026-10-10T15:00+02:00")
-    anticipo.add_argument("--tolleranza", type=int, default=12, help="ore attorno all'evento")
+    anticipo.add_argument("pericolo", metavar="hazard", choices=[h.value for h in HazardType])
+    anticipo.add_argument(
+        "quando", metavar="when", help="ora dell'evento con il fuso, 2026-10-10T15:00+02:00"
+    )
+    anticipo.add_argument(
+        "--tolerance", dest="tolleranza", type=int, default=12, help="ore attorno all'evento"
+    )
     sub.add_parser(
         "ingest-fire-history",
         help=(
@@ -757,7 +776,7 @@ def _load_dotenv() -> None:
 
     ``LIMEN_SENZA_DOTENV=1`` skips it: the lab runner (#834) strips the
     measurement knobs from its child's environment, and ``override=False``
-    would put back any the file sets — a ``LIMEN_BACKTEST_SFIDANTE`` among them.
+    would put back any the file sets — a ``LIMEN_BACKTEST_CHALLENGER`` among them.
     """
     if os.getenv("LIMEN_SENZA_DOTENV") == "1":
         return
@@ -769,11 +788,19 @@ def _load_dotenv() -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # I vecchi nomi italiani restano alias nascosti: la coda del laboratorio,
+    # i cron e gli script dei server li nominano ancora.
+    argv, renamed = translate_argv(sys.argv[1:] if argv is None else argv)
     args = _build_parser().parse_args(argv)
 
     _load_dotenv()
+    renamed_env = translate_env(os.environ)
     settings = get_settings()
     configure_logging(level=settings.log_level, json_output=settings.log_json)
+    for old, new in renamed:
+        log.warning("cli.deprecated_alias", old=old, new=new)
+    for old, new in renamed_env:
+        log.warning("cli.deprecated_alias", old=old, new=new, kind="env")
 
     runners: dict[str, Runner] = {
         "migrate": _run_migrate,
@@ -783,35 +810,35 @@ def main(argv: list[str] | None = None) -> int:
         "water-wetness-fetch": _run_water_wetness_fetch,
         "fetch-static": _run_fetch_static,
         "review-alerts": _run_review_alerts,
-        "glofas-riferimenti": _run_glofas_riferimenti,
+        "glofas-references": _run_glofas_riferimenti,
         "glofas-ewds": _run_glofas_ewds,
-        "idrometri-misura": _run_idrometri_misura,
-        "fedelta-racconti": _run_fedelta_racconti,
-        "raccolta-eventi": _run_raccolta_eventi,
-        "misura-innesco": _run_misura_innesco,
-        "misura-radar": _run_misura_radar,
-        "misura-soglia-radar": _run_misura_soglia_radar,
-        "misura-swi": _run_misura_swi,
+        "measure-river-gauges": _run_idrometri_misura,
+        "faithfulness-review": _run_fedelta_racconti,
+        "collect-events": _run_raccolta_eventi,
+        "measure-trigger": _run_misura_innesco,
+        "measure-radar": _run_misura_radar,
+        "measure-radar-threshold": _run_misura_soglia_radar,
+        "measure-swi": _run_misura_swi,
         "partitions": _run_partitions,
         "seed": _run_seed,
-        "seed-comuni": _run_seed_comuni,
+        "seed-municipalities": _run_seed_comuni,
         "bootstrap-static": _run_bootstrap_static,
         "effis-sync": _run_effis_sync,
-        "ems-verdetti": _run_ems_verdetti,
-        "pluviometri-sync": _run_pluviometri_sync,
-        "catasti-incendi": _run_catasti_incendi,
+        "ems-verdicts": _run_ems_verdetti,
+        "rain-gauges-sync": _run_pluviometri_sync,
+        "fire-registries": _run_catasti_incendi,
         "worldcover-sync": _run_worldcover_sync,
         "calibrate": _run_calibrate,
         "backtest": _run_backtest,
         "backtest-flood": _run_backtest_flood,
         "backtest-wildfire": _run_backtest_wildfire,
-        "backtest-cosismico": _run_backtest_cosismico,
-        "clima-pioggia": _run_clima_pioggia,
+        "backtest-coseismic": _run_backtest_cosismico,
+        "rain-accumulation-climatology": _run_clima_pioggia,
         "fwi-backfill": _run_fwi_backfill,
-        "fwi-confronto": _run_fwi_confronto,
+        "fwi-compare": _run_fwi_confronto,
         "fwi-climatology": _run_fwi_climatology,
         "rain-climatology": _run_rain_climatology,
-        "dpc-bollettini": _run_dpc_bollettini,
+        "dpc-bulletins": _run_dpc_bollettini,
         "ingv-sync": _run_ingv_sync,
         "rain-ensemble-fetch": _run_rain_ens_fetch,
         "rain-ensemble-train": _run_rain_ens_train,
@@ -819,11 +846,11 @@ def main(argv: list[str] | None = None) -> int:
         "forecast": _run_forecast,
         "serve": _run_server,
         "llm-check": _run_llm_check,
-        "llm-spesa": _run_llm_spesa,
+        "llm-spend": _run_llm_spesa,
         "train": _run_train,
         "shadow-report": _run_shadow_report,
-        "verifiche-report": _run_verifiche_report,
-        "catalogo-verita": _run_catalogo_verita,
+        "verifications-report": _run_verifiche_report,
+        "truth-catalog": _run_catalogo_verita,
         "truth-audit": _run_truth_audit,
         "failure-report": _run_failure_report,
         "benchmark": _run_benchmark,
@@ -834,16 +861,16 @@ def main(argv: list[str] | None = None) -> int:
         "active-health": _run_active_health,
         "weather-skill": _run_weather_skill,
         "susceptibility-validate": _run_susceptibility_validate,
-        "glofas-soglie": _run_glofas_soglie,
-        "qualita-dati": _run_qualita_dati,
-        "radar-archivio": _run_radar_archivio,
-        "fwi-pioggia": _run_fwi_pioggia,
+        "glofas-thresholds": _run_glofas_soglie,
+        "data-quality": _run_qualita_dati,
+        "radar-archive": _run_radar_archivio,
+        "fwi-rain": _run_fwi_pioggia,
         # only action is `build`; inspect args.report_command before adding a second.
         "report": _run_report_build,
         "sync-egms": _run_sync_egms,
-        "geodati-sync": _run_geodati_sync,
-        "carica-vettori": _run_carica_vettori,
-        "esposizione-sync": _run_esposizione_sync,
+        "geodata-sync": _run_geodati_sync,
+        "load-vectors": _run_carica_vettori,
+        "exposure-sync": _run_esposizione_sync,
         "ingest-kb": _run_ingest_kb,
         "geoserver-sync": _run_geoserver_sync,
         "firms-sync": _run_firms_sync,
@@ -862,19 +889,19 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_run_static_snapshot(args))
         except KeyboardInterrupt:  # pragma: no cover
             return 130
-    if args.command == "dati":
+    if args.command == "data":
         try:
             return asyncio.run(_run_dati(args))
         except KeyboardInterrupt:  # pragma: no cover
             return 130
-    if args.command == "archivia-report":
+    if args.command == "archive-report":
         return _run_archivia(args)
-    if args.command == "misura":
+    if args.command == "measure":
         try:
             return asyncio.run(_run_misura(args))
         except KeyboardInterrupt:  # pragma: no cover
             return 130
-    if args.command == "ems-confronto-pai":
+    if args.command == "ems-pai-compare":
         try:
             return asyncio.run(_run_ems_pai(args))
         except KeyboardInterrupt:  # pragma: no cover
@@ -885,12 +912,12 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_run_build_graph(args))
     if args.command == "measure-graph":
         return asyncio.run(_run_measure_graph(args))
-    if args.command == "misura-coltivi":
+    if args.command == "measure-crop-burning":
         try:
             return asyncio.run(_run_misura_coltivi(args))
         except KeyboardInterrupt:  # pragma: no cover
             return 130
-    if args.command == "sensore":
+    if args.command == "sensor":
         try:
             return asyncio.run(_run_sensore(args))
         except KeyboardInterrupt:  # pragma: no cover
@@ -937,7 +964,7 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_run_worker(check_health=args.health))
         except KeyboardInterrupt:  # pragma: no cover
             return 130
-    if args.command == "carica-vettori" and args.forza:
+    if args.command == "load-vectors" and args.forza:
         os.environ[VETTORI_FORZA_ENV] = "1"
     if args.command == "geoserver-sync" and args.rigoroso:
         os.environ[GEOSERVER_SYNC_RIGOROSO_ENV] = "1"
@@ -952,7 +979,7 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_run_ingest_events(args.hazard))
         except KeyboardInterrupt:  # pragma: no cover
             return 130
-    if args.command == "anticipo":
+    if args.command == "lead-time":
         return asyncio.run(_run_anticipo(args.istat, args.pericolo, args.quando, args.tolleranza))
     if args.command == "ems-sentinel1":
         from limen.cli import ems_sentinel1
@@ -970,21 +997,21 @@ def main(argv: list[str] | None = None) -> int:
         from limen.cli.dem_tiles import run as run_dem_tiles
 
         return run_dem_tiles(args.aoi, zoom_max=args.zoom_max)
-    if args.command == "importa-eventi":
+    if args.command == "import-events":
         from limen.cli.importa_eventi import run as run_importa_eventi
 
         try:
             return asyncio.run(run_importa_eventi(args.file, ente=args.ente, licenza=args.licenza))
         except KeyboardInterrupt:  # pragma: no cover
             return 130
-    if args.command == "resoconto-radar":
+    if args.command == "radar-event-report":
         from limen.cli.resoconto_radar import run as run_resoconto_radar
 
         try:
             return asyncio.run(run_resoconto_radar(args.slug))
         except KeyboardInterrupt:  # pragma: no cover
             return 130
-    if args.command == "registra-verifica":
+    if args.command == "record-verification":
         try:
             return asyncio.run(_run_registra_verifica(args.files))
         except KeyboardInterrupt:  # pragma: no cover

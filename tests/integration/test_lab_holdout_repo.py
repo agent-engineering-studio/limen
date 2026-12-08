@@ -64,7 +64,7 @@ async def test_un_report_trasversale_lascia_traccia_su_ogni_periodo(
 
     eid = await _nuovo("trasversale")
     finestra = ExposureWindow(None, date(2027, 1, 31), tuning=False)
-    assert not await holdout.register_exposure(eid, 1, "verifiche-report", None, None, finestra)
+    assert not await holdout.register_exposure(eid, 1, "verifications-report", None, None, finestra)
     async with acquire() as conn:
         periodi = await conn.fetchval(
             "SELECT count(DISTINCT holdout_id) FROM lab_exposures WHERE experiment_id = $1", eid

@@ -1,6 +1,6 @@
 """Le azioni dell'operatore sul laboratorio, le stesse da terminale e da MCP (#884).
 
-``limen lab aggiungi|annulla|riprova|decidi|params approve|params rollback|
+``limen lab add|annulla|riprova|decidi|params approve|params rollback|
 pause|resume|correct-event`` e gli strumenti ``lab_*`` di ``limen-lab`` chiamano queste
 funzioni: la logica è una, e ogni azione, riuscita o no, lascia una riga in
 ``lab_actions`` con chi l'ha fatta (``cli:<utente>`` o ``mcp``). Il pool del
@@ -14,6 +14,7 @@ from typing import Any
 
 from limen.cli import lab as cli_lab
 from limen.core import lab_control
+from limen.core.command_names import canonical_arguments, canonical_command
 from limen.core.lab import COMANDI, ParametriNonValidiError, valida
 from limen.core.lab_control import Esito
 from limen.core.logging import get_logger
@@ -54,6 +55,8 @@ async def aggiungi(
     actor: str,
 ) -> Esito:
     """Mette una misura in coda; con la stessa impronta già nel registro avvisa e non la mette."""
+    comando = canonical_command(comando)
+    argomenti = canonical_arguments(comando, argomenti or [])
     detail = {"comando": comando, "aoi": aoi, "pericolo": pericolo, "issue": issue, "force": force}
     try:
         if comando not in COMANDI:
@@ -71,7 +74,7 @@ async def aggiungi(
         noti = {n for n, _ in await repo.stati_dei_nomi(list(dopo))}
         ignoti = sorted(set(dopo) - noti)
         if ignoti:
-            esito = Esito(2, error=f"--dopo: corse non nel registro: {', '.join(ignoti)}")
+            esito = Esito(2, error=f"--after: corse non nel registro: {', '.join(ignoti)}")
             return await _registra(actor, "lab_add", nome, esito, **detail)
     nuova = repo.Nuova(
         nome=nome,
@@ -137,7 +140,7 @@ async def params_rollback(hazard: str, reason: str, actor: str) -> Esito:
 
 #: Le misure che leggono il catalogo della verità, e quindi le correzioni.
 CATALOGUE_MEASURES = (
-    "catalogo-verita, benchmark, tune-alert-rule, prospective-shadow, active-health, "
+    "truth-catalog, benchmark, tune-alert-rule, prospective-shadow, active-health, "
     "eo-quality-report, truth-audit, analogs"
 )
 

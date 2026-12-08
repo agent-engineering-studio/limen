@@ -1,4 +1,4 @@
-"""``limen seed-comuni`` — import ISTAT comune boundaries into the operational
+"""``limen seed-municipalities`` — import ISTAT comune boundaries into the operational
 DB and tag every grid cell with its comune (static, idempotent).
 
 Reads the boundaries once from the GeoServer PostGIS (GEOSERVER_SOURCE__DB_DSN);

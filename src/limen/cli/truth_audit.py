@@ -1,6 +1,6 @@
 """``limen truth-audit`` — indipendenza e qualità della verità del laboratorio (#874).
 
-Legge in sola lettura le stesse segnalazioni di ``limen catalogo-verita`` e,
+Legge in sola lettura le stesse segnalazioni di ``limen truth-catalog`` e,
 con ``config/truth_quality.yaml``, dice per ogni fonte su che cosa il motore è
 stato tarato e, per pericolo e periodo, quanti episodi restano se si tolgono
 le fonti tarate. Con ``LIMEN_TRUTH_MIN_QUALITY=N`` aggiunge gli episodi che

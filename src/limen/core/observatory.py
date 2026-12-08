@@ -4,7 +4,7 @@ Non misura niente di nuovo: rimette in fila, pericolo per pericolo, i numeri che
 esistono già e ne dice la fonte, il denominatore e il periodo.
 
 - **verifiche dal vivo**: il registro ``verifiche_eventi`` letto con la stessa
-  ``riepiloga`` di ``limen verifiche-report``, quindi gli stessi numeri del
+  ``riepiloga`` di ``limen verifications-report``, quindi gli stessi numeri del
   report. Il carico di quel report scandisce tutto lo storico previsionale
   (oltre 150 s): qui non si calcola, e lo si dice;
 - **benchmark** (#826): l'ultimo finito del pericolo, con gli intervalli

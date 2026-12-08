@@ -1,4 +1,4 @@
-"""``limen resoconto-radar SLUG`` — il radar di un evento verificato, in quattro file (#643).
+"""``limen radar-event-report SLUG`` — il radar di un evento verificato, in quattro file (#643).
 
 Per un evento di ``verifiche_eventi`` scrive il resoconto di ``dpc_radar.report``
 sul suo giorno (UTC; due giorni, in due cartelle, per un evento a meno di sei

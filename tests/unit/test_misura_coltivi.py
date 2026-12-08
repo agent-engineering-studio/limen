@@ -1,4 +1,4 @@
-"""Il report di ``limen misura-coltivi`` (#714): puro, dalle celle già lette."""
+"""Il report di ``limen measure-crop-burning`` (#714): puro, dalle celle già lette."""
 
 from __future__ import annotations
 

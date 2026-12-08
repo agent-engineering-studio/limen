@@ -167,7 +167,7 @@ def cambiato(locale: Path, remoto: FileState, *, giorni: int) -> bool:
     Non l'ETag: per nginx è data+dimensione, e ISPRA rigenera ogni notte i
     file IFFI anche a contenuto identico. Un file IFFI conta solo se la copia
     ha passato ``giorni``: il contenuto cambia quasi ogni giorno (87 file su
-    107 in 24 giorni, misurato il 27/11/2026) e ``geodati-sync`` lo riprende da
+    107 in 24 giorni, misurato il 27/11/2026) e ``geodata-sync`` lo riprende da
     sé a quella scadenza; oltre, l'aggiornamento non sta girando. Un mosaico
     cambia ogni qualche anno e conta subito.
     """

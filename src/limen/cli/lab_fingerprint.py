@@ -49,7 +49,7 @@ def engine_versions() -> dict[str, EngineVersion]:
 
 
 async def catalogue_fingerprint() -> str | None:
-    """L'impronta del catalogo della verità, come la calcola ``limen catalogo-verita``.
+    """L'impronta del catalogo della verità, come la calcola ``limen truth-catalog``.
 
     Con il registro delle correzioni non vuoto (#884) entra anche l'impronta
     delle correzioni in vigore: una correzione ``independent`` non cambia il

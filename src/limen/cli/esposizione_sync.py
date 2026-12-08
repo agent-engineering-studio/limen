@@ -1,4 +1,4 @@
-"""`limen esposizione-sync` — l'esposizione ISPRA per comune, subito.
+"""`limen exposure-sync` — l'esposizione ISPRA per comune, subito.
 
 Lo stesso lavoro del passo notturno `esposizione_ispra`, a comando: su un
 server nuovo riempie `esposizione_comuni` senza aspettare la notte (~70 s la

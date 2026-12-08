@@ -205,5 +205,5 @@ async def run(*, dry_run: bool, codici: Sequence[str] = ()) -> int:
 
 
 def codici_da_env() -> list[str]:
-    raw = os.getenv("LIMEN_EMS_S1_CODICI", "")
+    raw = os.getenv("LIMEN_EMS_S1_CODES", "")
     return [c.strip() for c in raw.split(",") if c.strip()]

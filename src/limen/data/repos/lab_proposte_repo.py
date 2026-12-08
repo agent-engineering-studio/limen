@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from limen.core.command_names import canonical_command
 from limen.core.lab_broker import BrokeredRun
 from limen.data.db import acquire
 from limen.data.repos import esperimenti_repo
@@ -53,7 +54,7 @@ def _riga(r: Any) -> Proposta:
     return Proposta(
         id=r["id"],
         hazard=r["hazard"],
-        comando=r["comando"],
+        comando=canonical_command(r["comando"]),
         parametri=_json(r["parametri"]),
         identita=r["identita"],
         nome=r["nome"],

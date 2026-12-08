@@ -5,7 +5,7 @@
         --catalogue reports/catalogo_verita_<impronta>.csv.gz
 
 La verità è il catalogo della #825: letto dal database come ``limen
-catalogo-verita`` (default), o da un catalogo congelato (``--catalogue``), la
+truth-catalog`` (default), o da un catalogo congelato (``--catalogue``), la
 cui impronta finisce nel JSON. Le regole contro il leakage e i pesi sono in
 ``limen.core.analogs`` e ``config/analogs.yaml``.
 
@@ -63,7 +63,7 @@ def build_subparser(top: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         default=[],
         help="episode id to leave out entirely (repeatable)",
     )
-    p.add_argument("--catalogue", help="frozen catalogue (.csv.gz from limen catalogo-verita)")
+    p.add_argument("--catalogue", help="frozen catalogue (.csv.gz from limen truth-catalog)")
 
 
 def _r(x: float | None, n: int = 3) -> float | None:

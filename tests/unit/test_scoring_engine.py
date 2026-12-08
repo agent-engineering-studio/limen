@@ -510,7 +510,7 @@ def test_il_cancello_si_chiude_sulla_cumulata_sotto_soglia() -> None:
 
 
 def test_una_cella_senza_riferimento_non_e_chiusa_dal_cancello(tmp_path: Path) -> None:
-    # Il riferimento manca (nodo in mare, clima-pioggia non ancora girato): la
+    # Il riferimento manca (nodo in mare, rain-accumulation-climatology non ancora girato): la
     # cella torna su Caine e il cancello, misurato sulla cumulata, resta aperto.
     b = _bundle(static=_PREDISPOSTA, api_30_mm=400.0, soil=0.9)
     assert score(b).score == pytest.approx(_caine_solo(tmp_path).score(b).score)

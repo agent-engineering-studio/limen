@@ -1,19 +1,19 @@
 """``limen static-snapshot`` — i fattori per cella senza i raster (#305).
 
     limen static-snapshot export           uno snapshot sullo store BACKUP__*
-    limen static-snapshot elenco           gli snapshot completi
+    limen static-snapshot list           gli snapshot completi
     limen static-snapshot import           carica l'ultimo (dopo migrate e seed)
-    limen static-snapshot import --chiave statico/2026-10-26T14-00-00Z/ --forza
+    limen static-snapshot import --key statico/2026-10-26T14-00-00Z/ --force
 
-    limen static-snapshot pacchetto --uscita DIR      il pacchetto rapido in tre licenze (#406)
-                                    [--url-base URL]  con i metadati DCAT-AP_IT (#504)
-    limen static-snapshot import --da-url URL         scarica manifest e file, poi importa
-    limen static-snapshot import --da-cartella DIR    importa un pacchetto già scaricato
+    limen static-snapshot package --output DIR      il pacchetto rapido in tre licenze (#406)
+                                    [--base-url URL]  con i metadati DCAT-AP_IT (#504)
+    limen static-snapshot import --from-url URL         scarica manifest e file, poi importa
+    limen static-snapshot import --from-dir DIR    importa un pacchetto già scaricato
 
 Lo store è quello del backup (``BACKUP__*``), sotto ``statico/``, e i comandi
 PostgreSQL passano da ``BACKUP__COMANDO_PG`` come per il backup. L'import si
 rifiuta su una migrazione o una griglia diverse da quelle dello snapshot, e
-non sostituisce fattori già calcolati senza ``--forza``.
+non sostituisce fattori già calcolati senza ``--force``.
 
 Il pacchetto non passa dallo store: si scrive in una cartella, da caricare a
 mano come asset di una release, e si importa da un URL o da una cartella.
@@ -43,24 +43,33 @@ def build_subparser(top: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     s = top.add_parser(
         "static-snapshot", help="snapshot dei fattori per cella, senza i raster (#305)"
     )
-    s.add_argument("azione", choices=("export", "import", "elenco", "pacchetto"))
-    s.add_argument("--chiave", help="statico/<istante>/ (default: l'ultimo completo)")
-    s.add_argument("--forza", action="store_true", help="sostituisci i fattori già calcolati qui")
-    s.add_argument("--uscita", type=Path, help="pacchetto: la cartella in cui scriverlo")
+    s.add_argument("azione", choices=("export", "import", "list", "package"))
+    s.add_argument("--key", dest="chiave", help="statico/<istante>/ (default: l'ultimo completo)")
     s.add_argument(
-        "--url-base",
-        help="pacchetto: l'URL della release da cui si scaricano i file (metadati DCAT)",
+        "--force", dest="forza", action="store_true", help="sostituisci i fattori già calcolati qui"
     )
-    s.add_argument("--da-url", help="import del pacchetto: l'URL del suo manifest.json")
-    s.add_argument("--da-cartella", type=Path, help="import di un pacchetto già scaricato")
+    s.add_argument(
+        "--output", dest="uscita", type=Path, help="package: la cartella in cui scriverlo"
+    )
+    s.add_argument(
+        "--base-url",
+        dest="url_base",
+        help="package: l'URL della release da cui si scaricano i file (metadati DCAT)",
+    )
+    s.add_argument(
+        "--from-url", dest="da_url", help="import del pacchetto: l'URL del suo manifest.json"
+    )
+    s.add_argument(
+        "--from-dir", dest="da_cartella", type=Path, help="import di un pacchetto già scaricato"
+    )
 
 
 async def _pacchetto(args: argparse.Namespace) -> int:
     try:
         async with lifespan_pool(), acquire() as conn:
-            if args.azione == "pacchetto":
+            if args.azione == "package":
                 if args.uscita is None:
-                    log.error("static_snapshot.pacchetto", error="serve --uscita DIR")
+                    log.error("static_snapshot.pacchetto", error="serve --output DIR")
                     return 1
                 await esporta_pacchetto(
                     conn=conn,
@@ -85,16 +94,14 @@ async def _pacchetto(args: argparse.Namespace) -> int:
 
 
 async def run(args: argparse.Namespace) -> int:
-    if args.azione == "pacchetto" or (
-        args.azione == "import" and (args.da_url or args.da_cartella)
-    ):
+    if args.azione == "package" or (args.azione == "import" and (args.da_url or args.da_cartella)):
         return await _pacchetto(args)
     settings = get_settings()
     store = _store(settings)
     if store is None:
         return 1
     try:
-        if args.azione == "elenco":
+        if args.azione == "list":
             completi = await snapshot_completi(store)
             for chiave in completi:
                 log.info("static_snapshot.disponibile", chiave=chiave)

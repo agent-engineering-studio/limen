@@ -28,6 +28,8 @@ from typing import Any, Literal, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from limen.core.command_names import canonical_command
+
 #: Cambia se cambia la forma della revisione salvata.
 SCHEMA = 1
 
@@ -224,7 +226,7 @@ def _intervals(metrics: Mapping[str, Any] | None, pairs: Sequence[tuple[str, str
 
 
 def _applies(rule: RuleConfig, m: Material) -> bool:
-    return rule.commands is None or m.command in rule.commands
+    return rule.commands is None or canonical_command(m.command) in rule.commands
 
 
 def _argument(arguments: Sequence[str], name: str) -> str | None:
@@ -459,7 +461,7 @@ def review(
 ) -> dict[str, Any]:
     """La revisione di una misura finita, come documento JSON.
 
-    ``decision`` è quella proposta (``lab decidi``); senza, quella già
+    ``decision`` è quella proposta (``lab decide``); senza, quella già
     registrata sull'esperimento."""
     if m.state != "finito":
         raise NotReviewableError(f"esperimento {m.experiment_id} è {m.state}, non finito")

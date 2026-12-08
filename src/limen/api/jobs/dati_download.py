@@ -1,7 +1,7 @@
 """I download dei dati statici, eseguiti dal worker (#402, epic #409).
 
 Non è una cadenza: un download parte quando qualcuno lo chiede (oggi
-``limen dati scarica``, domani la pagina di installazione), quindi il worker
+``limen data download``, domani la pagina di installazione), quindi il worker
 non lo schedula ma lo **ascolta** — ``LISTEN dati_download`` — e all'avvio
 riprende quello che un riavvio aveva interrotto. Uno alla volta: le sorgenti
 sono servizi pubblici, e due download da 20 GB in parallelo non finirebbero
@@ -53,10 +53,10 @@ PAUSA_DOPO_ERRORE_S = 30.0
 _SCRIPT_STATICI = "/app/scripts/load_static_data.sh"
 #: Dopo i fattori per cella: quello che lo script lascia a `nuovo_host.sh`.
 _PASSI_FINALI = (
-    "seed-comuni",
+    "seed-municipalities",
     "ingest-events",
     "calibrate",
-    "pluviometri-sync",
+    "rain-gauges-sync",
     # La copertura del suolo per firms_client.trust (#714): lo script statico qui
     # gira senza download (LIMEN_STATICI_SCARICA=0), il comando scarica da solo.
     "worldcover-sync",
@@ -485,7 +485,7 @@ class ConsumatoreDownload:
                 await repo.chiudi(
                     repo.ELABORAZIONE,
                     errore=(
-                        "Un download (`make static-data` o `limen geodati-sync`) sta scrivendo "
+                        "Un download (`make static-data` o `limen geodata-sync`) sta scrivendo "
                         "i file da caricare: riprova quando ha finito."
                     ),
                 )
@@ -563,7 +563,7 @@ class ConsumatoreDownload:
                 await repo.chiudi(
                     voce,
                     errore=(
-                        "Un altro download (`make static-data` o `limen geodati-sync`) "
+                        "Un altro download (`make static-data` o `limen geodata-sync`) "
                         "sta scrivendo negli stessi file: riprova quando ha finito."
                     ),
                 )

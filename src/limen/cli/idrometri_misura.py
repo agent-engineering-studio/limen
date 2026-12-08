@@ -1,4 +1,4 @@
-"""``limen idrometri-misura`` — gli idrometri Arpae separano i giorni di piena? (#501)
+"""``limen measure-river-gauges`` — gli idrometri Arpae separano i giorni di piena? (#501)
 
 Solo una misura, niente cambia nel motore. Prima di far entrare il livello
 degli idrometri nel ramo fluviale serve sapere se, normalizzato sulla storia
@@ -13,15 +13,15 @@ servono soglie proprie.
   il percentile e la finestra della piena ordinaria letti da ``flood.yaml``,
   gli stessi di GloFAS.
 * **Giorno di piena** di una stazione: un poligono Copernicus EMS
-  (``flood_events``) entro ``LIMEN_IDROMETRI_RAGGIO_KM`` (5) con data
+  (``flood_events``) entro ``LIMEN_RIVER_GAUGES_RADIUS_KM`` (5) con data
   dell'evento a un giorno o meno. **Giorno qualunque**: a più di tre giorni da
   ogni giorno di piena della stazione.
 * Due letture: il giorno stesso (il tetto: in esercizio il colmo del giorno
   si conosce a giorno finito) e il **giorno prima**, che è ciò che il sistema
   avrebbe avuto a mezzanotte.
 
-Env: ``LIMEN_IDROMETRI_INIZIO`` / ``_FINE`` (date ISO, default maggio 2023),
-``LIMEN_IDROMETRI_RAGGIO_KM``. I mesi Arpae restano su disco in
+Env: ``LIMEN_RIVER_GAUGES_START`` / ``_END`` (date ISO, default maggio 2023),
+``LIMEN_RIVER_GAUGES_RADIUS_KM``. I mesi Arpae restano su disco in
 ``$DATA_ROOT/archivio/arpae``. Il report va in ``LIMEN_REPORTS_DIR``.
 """
 
@@ -144,9 +144,9 @@ async def _giorni_di_piena(
 
 
 async def run() -> int:
-    inizio = date.fromisoformat(os.getenv("LIMEN_IDROMETRI_INIZIO", "2023-05-01"))
-    fine = date.fromisoformat(os.getenv("LIMEN_IDROMETRI_FINE", "2023-05-31"))
-    raggio_km = float(os.getenv("LIMEN_IDROMETRI_RAGGIO_KM", "5"))
+    inizio = date.fromisoformat(os.getenv("LIMEN_RIVER_GAUGES_START", "2023-05-01"))
+    fine = date.fromisoformat(os.getenv("LIMEN_RIVER_GAUGES_END", "2023-05-31"))
+    raggio_km = float(os.getenv("LIMEN_RIVER_GAUGES_RADIUS_KM", "5"))
     soglie = load_hazard_thresholds(HazardType.FLOOD)
     if not isinstance(soglie, FloodThresholds):  # pragma: no cover - schema garantito
         raise TypeError("flood.yaml non è una configurazione alluvione")

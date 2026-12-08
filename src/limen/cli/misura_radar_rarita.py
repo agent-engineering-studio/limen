@@ -1,4 +1,4 @@
-"""``limen misura-radar``, parte «rarita» (#643): quanto aggiunge la rarità accesa.
+"""``limen measure-radar``, parte «rarita» (#643): quanto aggiunge la rarità accesa.
 
 La rarità (``pluvial.observed.rarity``, accesa dal 19/11/2026 con
 ``flood-v1.4.0``) alza il ramo pluviale dell'alluvione al livello della
@@ -281,7 +281,7 @@ def righe_rarita(
             "",
         ]
     righe += [
-        "Il carico di `limen verifiche-report` legge le corse previsionali, dove la rarità "
+        "Il carico di `limen verifications-report` legge le corse previsionali, dove la rarità "
         "**non agisce per costruzione** (la pioggia osservata entra solo nello sweep orario). "
         "Qui si conta lo sweep orario dell'alluvione: righe ≥ Moderato, punteggio senza "
         "rarità ricomposto dai `factors` con le funzioni del motore. L'umidità del suolo non "

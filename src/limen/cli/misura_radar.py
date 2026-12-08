@@ -1,4 +1,4 @@
-"""``limen misura-radar`` — che cosa c'è, e quanto vale, l'archivio del «Merging» (#625-#629).
+"""``limen measure-radar`` — che cosa c'è, e quanto vale, l'archivio del «Merging» (#625-#629).
 
 Solo misure: niente cambia nei motori. Legge l'archivio che il passo notturno
 ``radar_archivio`` tiene dalla #240 (``RADAR_ARCHIVE__CARTELLA``) e scrive un
@@ -35,13 +35,13 @@ libro:
   solo radar contro i pluviometri a 10 minuti di ARPA Lombardia. Una parte di
   quei pluviometri è già dentro il «Merging»: il confronto non è indipendente.
 
-Env: ``LIMEN_RADAR_DAL`` / ``LIMEN_RADAR_AL`` (giorni, default tutto
+Env: ``LIMEN_RADAR_FROM`` / ``LIMEN_RADAR_TO`` (giorni, default tutto
 l'archivio; per ``limen`` senza archivio, gli ultimi ``_GIORNI_LIMEN`` giorni),
-``LIMEN_RADAR_MISURE`` (default tutte tranne ``adozione`` e ``rarita``, che
+``LIMEN_RADAR_MEASURES`` (default tutte tranne ``adozione`` e ``rarita``, che
 vanno chieste: ``copertura,richieste,bollettini,qualita,limen,ore``;
 ``richieste``, ``limen``, ``adozione`` e ``rarita`` girano anche senza
 l'archivio),
-``LIMEN_RADAR_AREE`` (aree monitorate per il conto delle richieste, 20).
+``LIMEN_RADAR_AREAS`` (aree monitorate per il conto delle richieste, 20).
 Report in ``LIMEN_REPORTS_DIR``.
 """
 
@@ -113,7 +113,7 @@ _ORA_PIOVOSA_MM = 1.0
 _ORA_FORTE_MM = 30.0
 #: Il DPC pubblica una cumulata nuova ogni mezz'ora.
 _CUMULATE_AL_GIORNO = 48
-#: ``limen`` senza archivio e senza ``LIMEN_RADAR_DAL``: quanti giorni indietro.
+#: ``limen`` senza archivio e senza ``LIMEN_RADAR_FROM``: quanti giorni indietro.
 _GIORNI_LIMEN = 90
 
 
@@ -369,7 +369,7 @@ def righe_bollettini(zg: list[ZonaGiorno], senza_bollettino: int) -> list[str]:
     righe += [
         "",
         "La classe più alta data da Limen nella stessa zona è nella parte «Limen accanto al "
-        "bollettino» (`LIMEN_RADAR_MISURE=limen`), che legge il database.",
+        "bollettino» (`LIMEN_RADAR_MEASURES=limen`), che legge il database.",
         "",
     ]
     return righe
@@ -857,7 +857,7 @@ async def run() -> int:
     settings = get_settings()
     cfg = settings.radar_archive
     predefinite = ",".join(m for m in MISURE if m not in _SU_RICHIESTA)
-    misure = [m.strip() for m in os.getenv("LIMEN_RADAR_MISURE", predefinite).split(",")]
+    misure = [m.strip() for m in os.getenv("LIMEN_RADAR_MEASURES", predefinite).split(",")]
     if sconosciute := sorted(set(misure) - set(MISURE)):
         log.error("misura_radar.misura_sconosciuta", misure=sconosciute, note=list(MISURE))
         return 2
@@ -865,8 +865,8 @@ async def run() -> int:
         log.error("misura_radar.non_configurato", hint="RADAR_ARCHIVE__CARTELLA")
         return 1
     cartella = Path(cfg.cartella)
-    dal, al = _giorno("LIMEN_RADAR_DAL"), _giorno("LIMEN_RADAR_AL")
-    aree = int(os.getenv("LIMEN_RADAR_AREE", "20"))
+    dal, al = _giorno("LIMEN_RADAR_FROM"), _giorno("LIMEN_RADAR_TO")
+    aree = int(os.getenv("LIMEN_RADAR_AREAS", "20"))
     archivio = MergingArchive(cartella) if cfg.attivo else None
     con_cum = giorni_completi(cartella, "CUM3", dal, al) if cfg.attivo else []
     con_tutto = (

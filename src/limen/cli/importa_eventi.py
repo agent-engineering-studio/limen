@@ -1,4 +1,4 @@
-"""``limen importa-eventi FILE --ente NOME --licenza LICENZA`` — gli eventi
+"""``limen import-events FILE --authority NOME --license LICENZA`` — gli eventi
 datati di un ente nel registro (#509, epica #345).
 
 Il denominatore è il collo di bottiglia: un evento entrava in

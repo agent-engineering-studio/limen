@@ -36,9 +36,9 @@ def run(aoi_id: str | None, *, zoom_max: int = ZOOM_MAX) -> int:
         return 1
     # Niente dicitura di ripiego: la licenza del DTM chiede la sua, e una
     # mappa che scrive «DTM» la pubblica senza.
-    attribuzione = os.environ.get("LIMEN_DEM_ATTRIBUZIONE", "").strip()
+    attribuzione = os.environ.get("LIMEN_DEM_ATTRIBUTION", "").strip()
     if not attribuzione:
-        log.error("dem_tiles.no_attribuzione", env="LIMEN_DEM_ATTRIBUZIONE")
+        log.error("dem_tiles.no_attribuzione", env="LIMEN_DEM_ATTRIBUTION")
         return 1
     nome = (aoi_id or "italia").removeprefix("it-")
     esito = genera(

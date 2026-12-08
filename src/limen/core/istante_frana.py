@@ -8,9 +8,9 @@ può essere caduta, quindi la pioggia prima di lui è tutta quella che può
 averla innescata. La regola è ``ispra_idrogeo.dated.instant_utc`` (0.15).
 
 Prima ogni misura aveva la sua: mezzogiorno di Roma all'importazione
-(FraneItalia, ``limen importa-eventi``), ``+24 h`` in ``pioggia_frane``,
-``+23 h`` in ``misura-innesco``, la mezzanotte UTC più 24 ore in
-``misura-soglia-radar``.
+(FraneItalia, ``limen import-events``), ``+24 h`` in ``pioggia_frane``,
+``+23 h`` in ``measure-trigger``, la mezzanotte UTC più 24 ore in
+``measure-radar-threshold``.
 
 Le righe di ``landslide_events`` restano come sono: per una data senza ora
 l'``event_time`` salvato è un momento qualunque di quel giorno locale

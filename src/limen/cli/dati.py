@@ -1,4 +1,4 @@
-"""``limen dati`` — la coda dei download dei dati statici (#402).
+"""``limen data`` — la coda dei download dei dati statici (#402).
 
 ``stato`` dice a che punto è ogni voce del catalogo; ``scarica`` mette in
 coda le voci chieste e il **worker** le esegue, una alla volta. Il comando non
@@ -22,15 +22,19 @@ log = get_logger(__name__)
 
 
 def build_subparser(top: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    p = top.add_parser("dati", help="download dei dati statici, eseguiti dal worker (#402)")
+    p = top.add_parser("data", help="download dei dati statici, eseguiti dal worker (#402)")
     sub = p.add_subparsers(dest="dati_command", required=True)
-    sub.add_parser("stato", help="a che punto è ogni voce del catalogo")
-    s = sub.add_parser("scarica", help="mette in coda le voci; le scarica il worker")
+    sub.add_parser("status", help="a che punto è ogni voce del catalogo")
+    s = sub.add_parser("download", help="mette in coda le voci; le scarica il worker")
     gruppo = s.add_mutually_exclusive_group(required=True)
-    gruppo.add_argument("voci", nargs="*", default=[], metavar="VOCE")
-    gruppo.add_argument("--essenziali", action="store_true", help="le voci essenziali")
-    gruppo.add_argument("--tutte", action="store_true", help="tutte le voci che si scaricano")
-    sub.add_parser("elabora", help="porta nelle celle i file già scaricati; lo fa il worker")
+    gruppo.add_argument("voci", nargs="*", default=[], metavar="ITEM")
+    gruppo.add_argument(
+        "--essential", dest="essenziali", action="store_true", help="le voci essenziali"
+    )
+    gruppo.add_argument(
+        "--all", dest="tutte", action="store_true", help="tutte le voci che si scaricano"
+    )
+    sub.add_parser("process", help="porta nelle celle i file già scaricati; lo fa il worker")
 
 
 def scelte(args: argparse.Namespace, catalogo: CatalogoDati) -> list[str]:
@@ -43,7 +47,7 @@ def scelte(args: argparse.Namespace, catalogo: CatalogoDati) -> list[str]:
     try:
         return scaricabili(catalogo, args.voci)
     except ValueError as exc:
-        raise SystemExit(f"{exc} Vedi `limen dati stato`.") from exc
+        raise SystemExit(f"{exc} Vedi `limen data status`.") from exc
 
 
 def _peso(byte: float | None) -> str:
@@ -75,9 +79,9 @@ async def run(args: argparse.Namespace) -> int:
     catalogo = carica_catalogo()
     async with lifespan_pool():
         await run_migrations()
-        if args.dati_command == "stato":
+        if args.dati_command == "status":
             return await stato(catalogo)
-        if args.dati_command == "elabora":
+        if args.dati_command == "process":
             accodata = await repo.accoda([repo.ELABORAZIONE], byte_totali={})
             sys.stdout.write("In coda: lo fa il worker.\n" if accodata else "È già in corso.\n")
             return 0
@@ -87,7 +91,7 @@ async def run(args: argparse.Namespace) -> int:
         print(
             f"In coda: {', '.join(accodate) or 'nessuna'}"
             + (f". Già in corso: {', '.join(gia)}" if gia else "")
-            + ".\nLe scarica il worker; `limen dati stato` dice a che punto sono."
+            + ".\nLe scarica il worker; `limen data status` dice a che punto sono."
         )
     return 0
 

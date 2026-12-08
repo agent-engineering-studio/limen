@@ -1,4 +1,4 @@
-"""``limen catalogo-verita`` — il catalogo degli eventi veri, versionato (#825).
+"""``limen truth-catalog`` — il catalogo degli eventi veri, versionato (#825).
 
 Legge in sola lettura le frane (FraneItalia, e-ITALICA, i rilievi del 2022 e
 del 2023, la cronaca), le aree allagate di Copernicus EMS, i catasti degli

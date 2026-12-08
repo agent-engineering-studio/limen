@@ -74,7 +74,7 @@ personali)](https://www.garanteprivacy.it).
   `contributi.*` logs contain neither email nor IP.
 - **Sensors**: tables `sensori_registranti` (email) and `sensori_richieste`
   (position, migration 077); the `sensori.registrazione.*` logs carry only
-  identifiers. Deletion: `limen sensore cancella-registrante <email>`.
+  identifiers. Deletion: `limen sensor delete-registrant <email>`.
 - **Logs**: with the compose's Caddy proxy there is no access log; with nginx
   on the host (`infra/nginx/limen.conf.template`) the `limen.access.log` log
   rotates with the package's logrotate (14 days on Debian and Ubuntu).

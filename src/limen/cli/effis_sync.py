@@ -19,7 +19,7 @@ dopo un sync che porta perimetri nuovi, il giro successivo rifà la fetch una
 volta di troppo e poi si assesta. Una richiesta da ~300 KB per regione è un
 prezzo accettabile; interrogare EFFIS per decidere se interrogarlo no.
 
-``LIMEN_EFFIS_GIORNI`` allarga la finestra (default 90, come il passo
+``LIMEN_EFFIS_DAYS`` allarga la finestra (default 90, come il passo
 notturno): il notturno guarda solo indietro di 90 giorni, quindi uno storico
 lo riempie solo questo comando, una volta (#291 — nel 2025 la Sicilia aveva 23
 perimetri contro 365). Con la finestra lunga forza anche l'impronta.
@@ -91,13 +91,13 @@ async def sincronizza(*, forzato: bool, giorni: int = DEFAULT_LOOKBACK_DAYS) -> 
 async def run() -> int:
     forced = os.environ.get(FORCE_ENV, "").strip().lower() in {"1", "true", "yes"}
     try:
-        giorni = int(os.environ.get("LIMEN_EFFIS_GIORNI", str(DEFAULT_LOOKBACK_DAYS)))
+        giorni = int(os.environ.get("LIMEN_EFFIS_DAYS", str(DEFAULT_LOOKBACK_DAYS)))
     except ValueError:
         giorni = 0
     if giorni < 1:
         # Codex, #292: un numero negativo capovolge la finestra, non entra
         # nessun perimetro e l'impronta si registra lo stesso, spegnendo i giri dopo.
-        log.error("effis_sync.giorni_non_validi", valore=os.environ.get("LIMEN_EFFIS_GIORNI"))
+        log.error("effis_sync.giorni_non_validi", valore=os.environ.get("LIMEN_EFFIS_DAYS"))
         return 1
     async with lifespan_pool():
         # Una finestra più lunga del solito è uno storico da riempire: l'impronta

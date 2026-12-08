@@ -3,28 +3,28 @@
 #
 # Il container `limen-lab` mette in coda a ogni avvio le corse che non
 # conosce ancora (per nome): una corsa già in coda, finita o fallita non torna
-# in coda da sola, e rimetterla è `limen lab aggiungi`. Una corsa nuova è una
+# in coda da sola, e rimetterla è `limen lab add`. Una corsa nuova è una
 # riga qui, con un nome nuovo. Le regole su comandi e variabili sono in
 # `limen.core.lab`: il programma non può chiedere una misura che il runner
 # rifiuterebbe, perché non si carica.
 #
 # Il laboratorio misura e basta: niente qui cambia una soglia del motore. Una
-# misura che convince diventa una proposta, e la decisione è `limen lab decidi`.
+# misura che convince diventa una proposta, e la decisione è `limen lab decide`.
 
 issue:
   - numero: 825
     titolo: "Ground Truth indipendente — catalogo verificato multirischio"
     corse:
       - nome: "#825 Registro delle verifiche: esiti per pericolo e frequenza di base"
-        comando: verifiche-report
+        comando: verifications-report
         priorita: 20
       - nome: "#825 Catalogo degli eventi veri, con impronta"
-        comando: catalogo-verita
+        comando: truth-catalog
         priorita: 20
       # I perimetri EFFIS sono entrati come fonte con la #916: il catalogo
       # cambia impronta, e il benchmark (#826) deve citare quella nuova.
       - nome: "#825 Catalogo degli eventi veri, con i perimetri EFFIS"
-        comando: catalogo-verita
+        comando: truth-catalog
         priorita: 20
 
   - numero: 874
@@ -107,7 +107,7 @@ issue:
     pericolo: wildfire
     corse:
       - nome: "#714 Coltivi sotto i fuochi: anticipano gli incendi al Nord?"
-        comando: misura-coltivi
+        comando: measure-crop-burning
         pericolo: wildfire
         priorita: 20
       - nome: "#714 Incendi · Liguria 2025 · da Moderato"
@@ -205,7 +205,7 @@ issue:
       # Una serie ripetuta in due tentativi deve coincidere, o il benchmark si
       # ferma (`unisci_serie`).
       # Nome nuovo perché il registro deduplica per nome: la riga di prima
-      # (glob `lab/*/`, ciechi sui tentativi) va annullata con `lab annulla`.
+      # (glob `lab/*/`, ciechi sui tentativi) va annullata con `lab cancel`.
       - nome: "#826 Benchmark frane · Liguria, Lombardia, Piemonte · 2019 contro 2024 · ERA5 · tentativi"
         comando: benchmark
         pericolo: landslide
@@ -344,7 +344,7 @@ issue:
       # settimana ISO, e il registro, che dedupa per nome, ne accoda una per
       # periodo. Il container rilegge il programma a ogni cambio di giorno.
       - nome: "#884 Registro delle verifiche"
-        comando: verifiche-report
+        comando: verifications-report
         every: day
         priorita: 20
       - nome: "#884 Sfidante ML in ombra contro la V1"

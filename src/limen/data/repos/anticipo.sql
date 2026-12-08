@@ -1,5 +1,5 @@
 -- Quanto prima Limen ha visto un evento: un oggetto JSON (`anticipo_repo.misura`,
--- `limen anticipo`).
+-- `limen lead-time`).
 --
 -- $1 istat:    i codici ISTAT dei comuni dell'evento
 -- $2 hazard:   landslide | flood | wildfire

@@ -1,16 +1,16 @@
-"""``limen lab proponi-da-errori`` — dagli errori diagnosticati alle misure (#875).
+"""``limen lab propose-from-failures`` — dagli errori diagnosticati alle misure (#875).
 
-    limen lab proponi-da-errori                 # dall'ultimo failure-report del laboratorio
-    limen lab proponi-da-errori --esperimento 41
-    limen lab proponi-da-errori --dossier reports/failure_report_2026-12-08.json
-    limen lab proponi-da-errori --accoda        # le proposte, dentro i tetti del planner
+    limen lab propose-from-failures                 # dall'ultimo failure-report del laboratorio
+    limen lab propose-from-failures --experiment 41
+    limen lab propose-from-failures --dossier reports/failure_report_2026-12-08.json
+    limen lab propose-from-failures --enqueue        # le proposte, dentro i tetti del planner
 
 Legge i gruppi di errori (tipo, pericolo, regione, causa) dalle metriche di
 un ``failure-report`` corso nel laboratorio, o li ricava da un dossier JSON,
 li ordina per conteggio per gravità e propone per ciascuno la misura della
 tabella ``config/lab_failure_hypotheses.yaml`` (:mod:`limen.core.lab_failures`).
 
-Per default è un elenco e basta: niente si scrive. ``--accoda`` registra i
+Per default è un elenco e basta: niente si scrive. ``--enqueue`` registra i
 backtest in ``lab_proposte`` (con l'ipotesi, i casi come prove e
 ``modello = failure-intelligence``) e li mette in coda contando sui tetti
 giornalieri del planner (``max_proposals_per_day``, ``max_enqueued_per_day``):
@@ -76,7 +76,7 @@ async def groups_from_lab(esperimento: int | None) -> tuple[int, list[lab_failur
     if not finiti:
         raise SorgenteMancanteError(
             "nessun failure-report finito nel laboratorio: "
-            "`limen lab aggiungi NOME --comando failure-report`, o --dossier"
+            "`limen lab add NOME --command failure-report`, o --dossier"
         )
     scelto = max(finiti, key=lambda e: e.id)
     assert scelto.metriche is not None
@@ -192,19 +192,21 @@ async def run(args: Any) -> int:
 
 def add_parser(lab_actions: Any) -> None:
     pr = lab_actions.add_parser(
-        "proponi-da-errori",
+        "propose-from-failures",
         help="dai gruppi di errori di failure-report alle misure candidate (#875); "
-        "solo elenco senza --accoda",
+        "solo elenco senza --enqueue",
     )
     src = pr.add_mutually_exclusive_group()
     src.add_argument("--dossier", help="il JSON di un failure-report (un record per caso)")
     src.add_argument(
-        "--esperimento",
+        "--experiment",
+        dest="esperimento",
         type=int,
         help="un failure-report finito nel laboratorio (default: l'ultimo)",
     )
     pr.add_argument(
-        "--accoda",
+        "--enqueue",
+        dest="accoda",
         action="store_true",
         help="registra i backtest in lab_proposte e li mette in coda entro i tetti del planner",
     )

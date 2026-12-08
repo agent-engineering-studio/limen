@@ -1,14 +1,14 @@
 """``limen backup`` e ``limen restore`` — lo stato fuori dal server (#304).
 
     limen backup                  un backup adesso, come il passo notturno
-    limen backup elenco           i backup completi sullo store
-    limen restore --conferma      ripristina l'ultimo backup completo
-    limen restore --chiave backup/2026-10-24T02-05-00Z/ --conferma
+    limen backup list           i backup completi sullo store
+    limen restore --confirm      ripristina l'ultimo backup completo
+    limen restore --key backup/2026-10-24T02-05-00Z/ --confirm
 
 Il ripristino sovrascrive il database di ``DB__CONNECTION_STRING`` (o di
-``BACKUP__DSN``): per questo chiede ``--conferma``, e si rifiuta se altri client
+``BACKUP__DSN``): per questo chiede ``--confirm``, e si rifiuta se altri client
 sono connessi o se il database è a una migrazione diversa da quella del backup
-(``--forza`` per farlo comunque). Un ripristino che non ritrova le righe del
+(``--force`` per farlo comunque). Un ripristino che non ritrova le righe del
 manifest esce con 1. Dall'host di oggi, dove ``pg_dump`` sta solo nel container del
 database, ``BACKUP__COMANDO_PG="docker exec -i limen-postgres"`` e
 ``BACKUP__DSN`` con l'indirizzo visto da dentro quel container.
@@ -100,7 +100,7 @@ async def _ripristina(
     if not conferma:
         log.error(
             "restore.senza_conferma",
-            hint="sovrascrive il database: rilancia con --conferma, con API e worker fermi",
+            hint="sovrascrive il database: rilancia con --confirm, con API e worker fermi",
         )
         return 1
     store = _store(settings)
@@ -133,12 +133,15 @@ async def _ripristina(
 
 def build_subparser(top: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     b = top.add_parser("backup", help="backup dello stato sullo store BACKUP__* (#304)")
-    b.add_argument("azione", nargs="?", choices=("fai", "elenco"), default="fai")
+    b.add_argument("azione", nargs="?", choices=("create", "list"), default="create")
     r = top.add_parser("restore", help="ripristina un backup (#304): sovrascrive il database")
-    r.add_argument("--chiave", help="backup/<istante>/ (default: l'ultimo completo)")
-    r.add_argument("--conferma", action="store_true", help="sì, sovrascrivi il database")
+    r.add_argument("--key", dest="chiave", help="backup/<istante>/ (default: l'ultimo completo)")
     r.add_argument(
-        "--forza",
+        "--confirm", dest="conferma", action="store_true", help="sì, sovrascrivi il database"
+    )
+    r.add_argument(
+        "--force",
+        dest="forza",
         action="store_true",
         help="anche con altri client connessi o a una migrazione diversa",
     )
@@ -151,7 +154,7 @@ async def run(args: argparse.Namespace) -> int:
             return await _ripristina(
                 settings, chiave=args.chiave, conferma=args.conferma, forza=args.forza
             )
-        if args.azione == "elenco":
+        if args.azione == "list":
             return await _elenco(settings)
         return await _fai(settings)
     except BackupError as exc:

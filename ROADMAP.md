@@ -29,7 +29,7 @@ load, because lighting everything up inflates the first number for free.
 | ML challengers | shadow | Landslide AUC-PR 0.60 vs 0.28, wildfire 0.35 vs 0.24 in development; the promotion gate now takes hit rate, false alarms and lead time from the backtest ([#483](https://github.com/agent-engineering-studio/limen/issues/483)). No model is trained on the current installation yet ([#486](https://github.com/agent-engineering-studio/limen/issues/486)). |
 
 The numbers come from `limen backtest`, `backtest-flood`, `backtest-wildfire`
-and `verifiche-report`; the [book](https://limen-docs.agentengineering.it/)
+and `verifications-report`; the [book](https://limen-docs.agentengineering.it/)
 explains each one.
 
 ## Now

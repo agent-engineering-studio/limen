@@ -3,7 +3,7 @@
 Il resolver sceglie il motore locale anche con le chiavi cloud nel .env e
 rifiuta le configurazioni che arriverebbero comunque al cloud; il client del
 gateway scarta una risposta servita da un modello a pagamento; i due lavori che
-vanno solo a Claude non partono; ``llm-check --capacita`` non sonda i modelli
+vanno solo a Claude non partono; ``llm-check --capabilities`` non sonda i modelli
 a pagamento.
 """
 
@@ -194,7 +194,7 @@ async def test_la_raccolta_eventi_non_parte() -> None:
     assert out["status"] == "skipped" and out["reason"] == "LLM__LOCAL_ONLY=true"
 
 
-# --------------------------------------------------------------------------- llm-check --capacita
+# ------------------------------------------------------------------------- llm-check --capabilities
 
 
 async def _senza_db() -> AsyncIterator[None]:
@@ -267,6 +267,6 @@ async def test_capacita_senza_motore_locale_esce_uno(
 def test_capacita_e_un_opzione_del_comando() -> None:
     from limen.cli.main import _build_parser
 
-    args = _build_parser().parse_args(["llm-check", "--capacita"])
+    args = _build_parser().parse_args(["llm-check", "--capabilities"])
     assert args.capacita is True
     assert SimpleNamespace(**vars(_build_parser().parse_args(["llm-check"]))).capacita is False

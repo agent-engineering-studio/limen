@@ -1,7 +1,7 @@
 """Il carico per pericolo: ``carico.sql`` sul database (#345).
 
 La quota di comuni-giorno con una previsione ≥ Moderato, da leggere accanto
-alla quota di eventi colti di ``limen verifiche-report``.
+alla quota di eventi colti di ``limen verifications-report``.
 """
 
 from __future__ import annotations

@@ -50,7 +50,7 @@ dell'operatore, ciascuno col parametro `admin_token`: `lab_add`, `lab_cancel`,
 esistono. `lab_pause` ferma le corse nuove e il planner; quella in corso finisce.
 `lab_correct_event` corregge un fatto del catalogo della verità senza toccare le
 fonti, con una riga in `event_corrections`: la vedono solo le misure sul catalogo
-(catalogo-verita, benchmark, tune-alert-rule, prospective-shadow, active-health,
+(truth-catalog, benchmark, tune-alert-rule, prospective-shadow, active-health,
 eo-quality-report, truth-audit, analogs), non i backtest né il gate ML.
 """
 
@@ -138,7 +138,7 @@ async def lab_add(
     dopo: list[str] | None = None,
     force: bool = False,
 ) -> dict[str, Any]:
-    """Mette una misura in coda (`limen lab aggiungi`). `parametri` sono `LIMEN_X=valore`."""
+    """Mette una misura in coda (`limen lab add`). `parametri` sono `LIMEN_X=valore`."""
     return await _azione(
         admin_token,
         lambda: lab_azioni.aggiungi(
@@ -159,14 +159,14 @@ async def lab_add(
 
 
 async def lab_cancel(admin_token: str, esperimento_id: int) -> dict[str, Any]:
-    """Toglie un esperimento dalla coda (`limen lab annulla`)."""
+    """Toglie un esperimento dalla coda (`limen lab cancel`)."""
     return await _azione(
         admin_token, lambda: lab_azioni.annulla(esperimento_id, lab_azioni.MCP_ACTOR)
     )
 
 
 async def lab_retry(admin_token: str, esperimento_id: int) -> dict[str, Any]:
-    """Rimette in coda una corsa fallita o annullata (`limen lab riprova`)."""
+    """Rimette in coda una corsa fallita o annullata (`limen lab retry`)."""
     return await _azione(
         admin_token, lambda: lab_azioni.riprova(esperimento_id, lab_azioni.MCP_ACTOR)
     )
@@ -175,7 +175,7 @@ async def lab_retry(admin_token: str, esperimento_id: int) -> dict[str, Any]:
 async def lab_decide(
     admin_token: str, esperimento_id: int, decisione: str, nota: str = "", force: bool = False
 ) -> dict[str, Any]:
-    """La decisione GO / NO-GO su un esperimento finito (`limen lab decidi`)."""
+    """La decisione GO / NO-GO su un esperimento finito (`limen lab decide`)."""
     return await _azione(
         admin_token,
         lambda: lab_azioni.decidi(

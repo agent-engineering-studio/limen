@@ -5,7 +5,7 @@ Two env vars wire the shapefiles:
 * ``LIMEN_GEOLOGICAL_SHAPEFILE`` — polygon shapefile carrying the
   lithology label in a configurable attribute column
   (``LIMEN_GEOLOGICAL_FIELD``, default ``legenda_li``: the column of the
-  Carta geolitologica d'Italia 1:500.000 that ``limen geodati-sync``
+  Carta geolitologica d'Italia 1:500.000 that ``limen geodata-sync``
   downloads).
 * ``LIMEN_FAULTS_SHAPEFILE`` — optional; line shapefile with the fault
   geometries. Unset → ``dist_faults_m`` stays NULL.

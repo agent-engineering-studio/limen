@@ -6,8 +6,8 @@ AOI. A no-op when the DSN is unset. Run ``limen bootstrap-static`` afterwards
 (or instead — it calls this loader first) to recompute the per-cell factors.
 
 Una tabella attesa che manca (#665) non ferma il giro: alla fine il comando
-elenca le regioni che ne hanno, e con ``--rigoroso`` (o
-``LIMEN_GEOSERVER_SYNC_RIGOROSO=1``) esce con 1.
+elenca le regioni che ne hanno, e con ``--strict`` (o
+``LIMEN_GEOSERVER_SYNC_STRICT=1``) esce con 1.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from limen.integrations.geoserver_source import sync_geoserver_source_for_aoi
 log = get_logger(__name__)
 
 #: Con questa variabile a ``1`` una tabella attesa che manca fa uscire con 1.
-RIGOROSO_ENV = "LIMEN_GEOSERVER_SYNC_RIGOROSO"
+RIGOROSO_ENV = "LIMEN_GEOSERVER_SYNC_STRICT"
 
 
 async def run() -> int:

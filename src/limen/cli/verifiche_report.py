@@ -1,4 +1,4 @@
-"""``limen verifiche-report`` — quanto prima Limen ha visto gli eventi verificati.
+"""``limen verifications-report`` — quanto prima Limen ha visto gli eventi verificati.
 
 Legge il registro ``verifiche_eventi`` (migrazione 074) e riassume, pericolo
 per pericolo, la stessa domanda del fact check: il comune dell'evento era

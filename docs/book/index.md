@@ -116,7 +116,7 @@ La navigazione tematica propone percorsi alternativi alla lettura numerica.
 | C | [Indice delle librerie](appendice-c-librerie.md) | una riga per ogni libreria, con licenza e link |
 | D | [Registro dei gap](appendice-d-gap.md) | tutti i gap del libro, con la proposta di open data e la issue |
 | E | [Il radar, da vicino](appendice-e-radar.md) | come un radar misura la pioggia, perché sbaglia, i dati aperti della Protezione civile e come leggerli |
-| F | [Registro della ricerca](registro/index.md) | ogni misura del laboratorio con la sua decisione GO/NO-GO, i numeri e la provenienza; generato da `limen lab libro` |
+| F | [Registro della ricerca](registro/index.md) | ogni misura del laboratorio con la sua decisione GO/NO-GO, i numeri e la provenienza; generato da `limen lab book` |
 
 ## Una promessa sui numeri
 

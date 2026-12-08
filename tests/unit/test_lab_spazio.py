@@ -91,7 +91,7 @@ def test_ogni_variabile_letta_dai_comandi_e_nello_spazio() -> None:
         "active-health": ["active_health.py"],
         "shadow-report": ["shadow_report.py"],
         "susceptibility-lab": ["susceptibility_lab.py"],
-        "verifiche-report": ["verifiche_report.py"],
+        "verifications-report": ["verifiche_report.py"],
         "weather-skill": ["weather_skill.py"],
         "eo-quality-report": ["eo_quality_report.py"],
         "susceptibility-validate": ["susceptibility_validate.py"],
@@ -152,8 +152,8 @@ def test_le_dipendenze_fra_variabili() -> None:
 
 
 def test_un_comando_senza_spazio_non_accetta_variabili() -> None:
-    assert sp.controlla("catalogo-verita", {}) == []
-    assert sp.controlla("catalogo-verita", {"LIMEN_X": "1"})
+    assert sp.controlla("truth-catalog", {}) == []
+    assert sp.controlla("truth-catalog", {"LIMEN_X": "1"})
 
 
 def test_valida_applica_lo_spazio() -> None:
@@ -165,7 +165,7 @@ def test_il_planner_vede_solo_numeri() -> None:
     bounds = sp.planner_bounds("backtest")
     assert bounds == {"LIMEN_BACKTEST_RAIN_NODE_DEG": (0.1, 0.5)}
     assert "LIMEN_BACKTEST_CLIMA" not in bounds and "LIMEN_BACKTEST_AOI" not in bounds
-    assert sp.planner_bounds("catalogo-verita") == {}
+    assert sp.planner_bounds("truth-catalog") == {}
 
 
 def test_lo_schema_rifiuta_percorsi_e_pattern_al_planner() -> None:

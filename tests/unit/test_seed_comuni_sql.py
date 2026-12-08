@@ -1,4 +1,4 @@
-"""seed-comuni: the SELECT against the GeoServer source is well-formed."""
+"""seed-municipalities: the SELECT against the GeoServer source is well-formed."""
 
 from __future__ import annotations
 

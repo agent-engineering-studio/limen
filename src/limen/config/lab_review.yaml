@@ -1,8 +1,8 @@
 # La checklist del revisore scientifico del laboratorio (#877).
 #
-# `limen lab rivedi ID|IMPRONTA` controlla una misura finita contro queste
+# `limen lab review ID|IMPRONTA` controlla una misura finita contro queste
 # regole e scrive la revisione accanto all'esperimento (`esperimenti.review`,
-# migrazione 120); `limen lab storia` la mostra e `limen lab decidi` si rifiuta
+# migrazione 120); `limen lab history` la mostra e `limen lab decide` si rifiuta
 # di registrare una decisione con una regola bloccante fallita, salvo `--force`.
 #
 # Le regole sono deterministiche: leggono le metriche della corsa, la sua
@@ -13,7 +13,7 @@
 #
 # `commands` è l'elenco dei comandi del laboratorio a cui la regola si applica
 # (`limen.core.lab.COMANDI`); assente = tutti. `blocking: true` = una `fail`
-# ferma `lab decidi`.
+# ferma `lab decide`.
 #
 # Il revisore non concede un GO e non vede il periodo sigillato: legge solo ciò
 # che la corsa ha già scritto. Il commento facoltativo dell'LLM (sotto, `llm`)
@@ -35,13 +35,13 @@ rules:
     blocking: true
     # Solo i comandi che scelgono qualcosa sui dati (una soglia, una regola,
     # una feature): un backtest rigioca una configurazione fissa.
-    commands: [benchmark, tune-alert-rule, misura, misura-coltivi]
+    commands: [benchmark, tune-alert-rule, measure, measure-crop-burning]
     keys:
       [calibration_days, giorni_calibrazione, soglia_calibrata, carico_in_calibrazione,
        folds, split_block, spatial_block, sealed_days_removed]
-    # Per `misura` e `misura-coltivi` lo split sono gli anni di stima e di
+    # Per `measure` e `measure-crop-burning` lo split sono gli anni di stima e di
     # verifica sulla riga di comando.
-    arguments: ["--stima", "--verifica"]
+    arguments: ["--estimate", "--verify"]
 
   sealed_period:
     title: "Periodo sigillato non toccato"
@@ -51,7 +51,7 @@ rules:
     title: "Numerosità e intervalli"
     blocking: false
     commands: [backtest, backtest-flood, backtest-wildfire, benchmark, tune-alert-rule,
-               misura, misura-coltivi, verifiche-report]
+               measure, measure-crop-burning, verifications-report]
     sample_keys:
       [eventi, incendi, celle_vere, giorni_veri, comuni_giorno_misurati, events, n,
        truth_events]
@@ -63,7 +63,7 @@ rules:
     # Non bloccante finché l'audit d'indipendenza (#874, PR #946) non è in main.
     blocking: false
     commands: [backtest, backtest-flood, backtest-wildfire, benchmark, tune-alert-rule,
-               misura, misura-coltivi, verifiche-report, failure-report]
+               measure, measure-crop-burning, verifications-report, failure-report]
     parameter: LIMEN_TRUTH_INDEPENDENT_ONLY
     keys: [independent_only]
 

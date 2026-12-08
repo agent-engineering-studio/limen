@@ -1,4 +1,4 @@
-"""Le letture di ``limen misura-innesco`` (#676)."""
+"""Le letture di ``limen measure-trigger`` (#676)."""
 
 from __future__ import annotations
 

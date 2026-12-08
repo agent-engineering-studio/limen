@@ -436,7 +436,7 @@ class JobStatusResponse(BaseModel):
 
 class ConsumoLlm(BaseModel):
     """Token e richieste di un giorno o di un modello. Niente dollari: la
-    spesa non è pubblica (`limen llm-spesa`)."""
+    spesa non è pubblica (`limen llm-spend`)."""
 
     chiave: str
     richieste: int

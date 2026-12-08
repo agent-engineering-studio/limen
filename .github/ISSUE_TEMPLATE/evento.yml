@@ -1,5 +1,5 @@
 # Segnala un evento (#511): una frana, un'alluvione o un incendio accaduti
-# davvero. I campi sono quelli del file che `limen registra-verifica` legge
+# davvero. I campi sono quelli del file che `limen record-verification` legge
 # (vedi «Per chi cura il progetto» in docs/guida/partecipare.md); esito e
 # misura li calcola il fact-check, non chi segnala.
 name: Segnala un evento

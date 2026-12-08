@@ -1,6 +1,6 @@
 """#511: i moduli «Segnala un evento» e «Contesta un punteggio».
 
-Il modulo dell'evento chiede quello che `limen registra-verifica` vuole per
+Il modulo dell'evento chiede quello che `limen record-verification` vuole per
 l'evento: se il comando aggiunge un campo obbligatorio, o cambia le scale di
 precisione, questo test chiede di cambiare anche il modulo.
 """

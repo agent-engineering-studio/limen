@@ -22,9 +22,9 @@ Le regole che governano tutto:
 | Le foto della verifica | `frontend/public/verifiche/<slug>/<nome>.jpg` → `src: "/verifiche/<slug>/<nome>.jpg"` |
 | Tipi (lo schema del JSON) | `frontend/src/content/verifiche.ts` (`Verifica`) |
 | Pagina (indice + articolo) | `frontend/src/components/VerifichePage.tsx`, rotta `#/verifiche` e `#/verifiche/<slug>`; la lingua è quella del selettore in testata (`lib/i18n`, anche `?lang=en`): l'italiano dalla radice del JSON, l'inglese dal blocco `en` |
-| Query dell'anticipo | `src/limen/data/repos/anticipo.sql`, lanciata con `uv run limen anticipo` (§4) |
+| Query dell'anticipo | `src/limen/data/repos/anticipo.sql`, lanciata con `uv run limen lead-time` (§4) |
 | Raccolta automatica | job `limen-raccolta-eventi` (#347): ogni mattina Google News → estrattore Claude → due testate → registro; candidati in `candidati_eventi` (084) |
-| Registro degli eventi verificati | tabella `verifiche_eventi` (migrazione 074), scritta da `limen registra-verifica` (`src/limen/cli/registra_verifica.py`) |
+| Registro degli eventi verificati | tabella `verifiche_eventi` (migrazione 074), scritta da `limen record-verification` (`src/limen/cli/registra_verifica.py`) |
 
 Il contenuto della pagina entra nel bundle a build time (`import.meta.glob`): per la pagina **niente migrazioni, niente endpoint**. Se `VerifichePage.tsx` o `verifiche.ts` mancassero (repo vecchio), fermati e dillo: non ricrearli a memoria.
 
@@ -80,10 +80,10 @@ Gli omonimi esistono (es. *Castro*, *Peglio*, *Samone*): scegli per `aoi_id` (la
 
 ```bash
 DB__CONNECTION_STRING=$(docker exec limen-core printenv DB__CONNECTION_STRING | sed 's/@postgres:/@127.0.0.1:/') \
-  uv run limen anticipo 077014 wildfire 2026-10-10T15:00+02:00 --tolleranza 12
+  uv run limen lead-time 077014 wildfire 2026-10-10T15:00+02:00 --tolerance 12
 ```
 
-È la stessa query della raccolta automatica (`anticipo_repo`), e le regole del §5 sono in codice in `limen.core.verifiche.esito`: il fact check a mano e il job decidono allo stesso modo. Il comando non scrive niente e non applica migrazioni. Codici ISTAT separati da virgola; pericolo `landslide` | `flood` | `wildfire`. `--tolleranza` (ore) è l'intorno dell'evento in cui una previsione si considera «puntata lì»: 12 di default; 6 se l'ora è precisa e l'evento breve (una colata), 24 se l'ora è ignota. Su questo disco una chiamata dura 10-60 s: **lanciale in sequenza**, non in parallelo, e non togliere il filtro su `computed_at` (la tabella è partizionata per giorno).
+È la stessa query della raccolta automatica (`anticipo_repo`), e le regole del §5 sono in codice in `limen.core.verifiche.esito`: il fact check a mano e il job decidono allo stesso modo. Il comando non scrive niente e non applica migrazioni. Codici ISTAT separati da virgola; pericolo `landslide` | `flood` | `wildfire`. `--tolerance` (ore) è l'intorno dell'evento in cui una previsione si considera «puntata lì»: 12 di default; 6 se l'ora è precisa e l'evento breve (una colata), 24 se l'ora è ignota. Su questo disco una chiamata dura 10-60 s: **lanciale in sequenza**, non in parallelo, e non togliere il filtro su `computed_at` (la tabella è partizionata per giorno).
 
 L'output è un oggetto JSON:
 
@@ -129,7 +129,7 @@ Prendi i `fattori` della corsa che ha dato l'anticipo (o di `adesso_picco`) e tr
 Per frane e alluvioni, la pioggia vera si legge dal radar con
 
 ```bash
-uv run limen resoconto-radar <slug>
+uv run limen radar-event-report <slug>
 ```
 
 che scrive in `reports/resoconti-radar/<slug>/` `facts.json` (ogni numero con il fotogramma da cui viene), `report.md`, `map.png` (solo radar accanto al «Merging») e `hourly.png`. Un numero di pioggia nell'articolo viene da `facts.json`, non da altrove: «la previsione dava 20 mm, il radar ne ha misurati 152» è il perché più chiaro di un evento mancato o colto. `map.png` è dato aperto DPC (CC BY-SA 4.0): può andare nell'articolo con quell'attribuzione.
@@ -230,10 +230,10 @@ Per **ogni** evento che ha superato il §2 — `anticipata`, `contemporanea`, `m
 
 ```bash
 DB__CONNECTION_STRING=$(docker exec limen-core printenv DB__CONNECTION_STRING | sed 's/@postgres:/@127.0.0.1:/') \
-  uv run limen registra-verifica <scratchpad>/<slug>.registro.json [altri file…]
+  uv run limen record-verification <scratchpad>/<slug>.registro.json [altri file…]
 ```
 
-Idempotente (la chiave è lo slug): rilanciarlo dopo un aggiornamento riscrive la riga e conserva `verificato_at`. Per vedere il conto per pericolo — anticipate, quota con previsione ≥ Moderato e il suo tasso di base — `uv run limen verifiche-report` (stessa `DB__CONNECTION_STRING`; `LIMEN_VERIFICHE_DAL`/`_AL` per una finestra): è il metro delle alluvioni dalla stampa, che non hanno perimetro e non entrano in `flood_events`. Una frana va anche in `landslide_events` con id `stampa:<slug>`; un'alluvione o un incendio restano solo nel registro (`flood_events` vuole il perimetro osservato, non un comune). Un file non valido fa uscire il comando con codice 2 senza scrivere niente: correggi e rilancia.
+Idempotente (la chiave è lo slug): rilanciarlo dopo un aggiornamento riscrive la riga e conserva `verificato_at`. Per vedere il conto per pericolo — anticipate, quota con previsione ≥ Moderato e il suo tasso di base — `uv run limen verifications-report` (stessa `DB__CONNECTION_STRING`; `LIMEN_VERIFICHE_DAL`/`_AL` per una finestra): è il metro delle alluvioni dalla stampa, che non hanno perimetro e non entrano in `flood_events`. Una frana va anche in `landslide_events` con id `stampa:<slug>`; un'alluvione o un incendio restano solo nel registro (`flood_events` vuole il perimetro osservato, non un comune). Un file non valido fa uscire il comando con codice 2 senza scrivere niente: correggi e rilancia.
 
 ### 9. Controllare e pubblicare
 
@@ -277,4 +277,4 @@ Idempotente (la chiave è lo slug): rilanciarlo dopo un aggiornamento riscrive l
 - Non pubblicare un articolo senza il blocco `en` completo.
 - Non chiamare `mancata` un evento fuori retention o fuori copertura: è `non_verificabile`.
 - Non modificare numeri di Limen nel testo per renderli più leggibili oltre l'arrotondamento (punteggi a due decimali, ore intere).
-- Non scrivere nel database se non con `limen registra-verifica` (§8b): mai `INSERT`/`UPDATE` a mano, mai su `risk_assessments` o sulle tabelle del modello.
+- Non scrivere nel database se non con `limen record-verification` (§8b): mai `INSERT`/`UPDATE` a mano, mai su `risk_assessments` o sulle tabelle del modello.

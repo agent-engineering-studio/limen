@@ -332,10 +332,10 @@ async def test_catalogo_verita_coi_filtri_spenti_scrive_gli_stessi_file(
 
 def test_il_laboratorio_accetta_le_variabili_della_verita() -> None:
     on = {"LIMEN_TRUTH_INDEPENDENT_ONLY": "1", "LIMEN_TRUTH_MIN_QUALITY": "6"}
-    assert valida("catalogo-verita", on, []) == on
+    assert valida("truth-catalog", on, []) == on
     assert valida("truth-audit", {"LIMEN_TRUTH_MIN_QUALITY": "6"}, [])
     assert valida("benchmark", {"LIMEN_BENCHMARK_SERIE": "/var/lib/limen/reports/x", **on}, [])
     with pytest.raises(ValueError):
-        valida("catalogo-verita", {"LIMEN_TRUTH_MIN_QUALITY": "99"}, [])
+        valida("truth-catalog", {"LIMEN_TRUTH_MIN_QUALITY": "99"}, [])
     with pytest.raises(ValueError):
         valida("backtest", {"LIMEN_BACKTEST_AOI": "it-liguria", **on}, [])

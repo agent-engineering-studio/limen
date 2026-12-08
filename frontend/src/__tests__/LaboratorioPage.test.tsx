@@ -135,7 +135,7 @@ describe("programma (pure)", () => {
       ),
     ).toBe("it-lombardia");
     expect(
-      regione(esperimento({ comando: "verifiche-report", parametri: {} })),
+      regione(esperimento({ comando: "verifications-report", parametri: {} })),
     ).toBeNull();
   });
 

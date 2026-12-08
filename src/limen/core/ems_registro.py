@@ -4,7 +4,7 @@ Per ogni attivazione alluvionale già in ``flood_events``: i comuni ISTAT
 toccati dall'acqua osservata, i km² per comune (EPSG:3035), quando è
 cominciato l'evento, quando è stato osservato, da quali prodotti EMS.
 
-L'acqua è la stessa di ``limen ems-confronto-pai``: l'unione dei prodotti
+L'acqua è la stessa di ``limen ems-pai-compare``: l'unione dei prodotti
 che non sono di monitoraggio, così un comune ridisegnato tre volte non ha il
 triplo dell'acqua. È acqua **osservata dopo**, da satellite: un limite
 inferiore di ciò che è successo, mai un'allerta né una previsione. Ogni

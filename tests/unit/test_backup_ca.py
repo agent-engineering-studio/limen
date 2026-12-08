@@ -72,7 +72,7 @@ async def test_senza_passphrase_non_esce_niente(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("comando", "esito", "salva"),
-    [("approva", 1, True), ("revoca", 0, True), ("richieste", 0, False)],
+    [("approve", 1, True), ("revoke", 0, True), ("requests", 0, False)],
     ids=["firma_ok_mail_no", "revoca", "non_tocca_la_ca"],
 )
 async def test_la_ca_si_salva_anche_se_il_comando_fallisce_dopo(

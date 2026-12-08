@@ -149,8 +149,8 @@ collaborazione con un ente di ricerca apre anche canali di finanziamento
     - Scomposizione di una cella: `GET /api/cell/{id}/breakdown` (con i «dati
       di base» e la loro fonte); storia: `GET /api/cell/{id}/history`.
     - Misure: `limen backtest`, `limen backtest-flood`,
-      `limen backtest-wildfire`, `limen verifiche-report`,
-      `limen anticipo <comune> <pericolo> <istante>`.
+      `limen backtest-wildfire`, `limen verifications-report`,
+      `limen lead-time <comune> <pericolo> <istante>`.
     - Modello in ombra e regole di promozione: `docs/ml.md`; la promozione è
       sempre manuale.
     - Accesso per assistenti AI: server MCP `limen-ops`
@@ -196,7 +196,7 @@ pagina di installazione.
 ??? note "Per chi sviluppa"
     - Installazione: `scripts/nuovo_host.sh`, poi `#/installazione`
       (token `INSTALLAZIONE__TOKEN`); scelta delle regioni (#407, PR #461).
-    - Registrare un evento verificato: `limen registra-verifica`, tabella
+    - Registrare un evento verificato: `limen record-verification`, tabella
       `verifiche_eventi`; per le frane anche `landslide_events`.
     - Sensori istituzionali (livello 2): `docs/iot.md`,
       `docs/guida/sensori.md`.
@@ -430,7 +430,7 @@ issue indicata.
   «Partecipare» (`#/partecipare`, IT + EN) dice a chi vede un evento, a chi fa
   ricerca, agli enti, a chi conosce un dato o ha un sensore che cosa può fare,
   con un esempio e che cosa succede dopo; i moduli «Segnala un evento» e
-  «Contesta un punteggio» hanno i campi che `limen registra-verifica` legge.
+  «Contesta un punteggio» hanno i campi che `limen record-verification` legge.
   ([#511](https://github.com/agent-engineering-studio/limen/issues/511))
 - ~~**Manca un canale di contatto pubblico.**~~ Chiuso: le
   [discussioni del repository](https://github.com/agent-engineering-studio/limen/discussions)
@@ -451,7 +451,7 @@ issue indicata.
   non decise; `OSS_IMPACT.md` parla dei tre pericoli. ([#513](https://github.com/agent-engineering-studio/limen/issues/513))
 - **Non c'è un modo semplice per un ente di consegnare i propri eventi.**
   *In parte chiuso:* il formato è scritto nella guida «Partecipare» (IT + EN),
-  con un file di esempio, e `limen importa-eventi` porta un CSV o un GeoJSON
+  con un file di esempio, e `limen import-events` porta un CSV o un GeoJSON
   nel registro con la licenza dell'ente, misurato come la cronaca. Manca il
   primo elenco vero di un ente. *Proposta di dati
   aperti:* chiedere alle Regioni e ai Centri Funzionali di pubblicare gli

@@ -39,7 +39,7 @@ data/
 ├── geology/                       # slot pronto (carta geolitologica)
 ├── osm/                           # rete strade/ferrovie OSM (make osm-data)
 ├── radar/it_dpc_sri/              # radar DPC 2010-2025, Zarr (make radar-data) → backtest
-├── radar/dpc_merging/             # radar+pluviometri DPC da giugno 2026 (limen radar-archivio)
+├── radar/dpc_merging/             # radar+pluviometri DPC da giugno 2026 (limen radar-archive)
 └── backups/                       # dump training ML (make dump-training)
 ```
 
@@ -100,7 +100,7 @@ nazionali ISPRA PAI frana e idraulica (idrogeo.isprambiente.it,
 CC-BY 4.0). **Altrove**: i PPR francesi (Géorisques), o qualsiasi
 zonazione suscettibilità/pericolosità nazionale; in mancanza, lo slot
 resta vuoto e S si regge su inventario + DEM. L'ingestione passa dal
-PostGIS di GeoServer (`limen geodati-sync` scarica, `limen geoserver-sync`
+PostGIS di GeoServer (`limen geodata-sync` scarica, `limen geoserver-sync`
 porta in Limen), idraulica compresa.
 
 ### `inventory/` — inventario frane storiche
@@ -217,14 +217,14 @@ Niente di questo è in git: si rigenera con il comando a destra.
 | `data/boundaries/istat_2023/` | confini comunali, provinciali, regionali | 20 MB | ISTAT, CC-BY 3.0 | download manuale (sopra) |
 | `data/inventory/iffi/<regione>/` | inventario frane IFFI, 21 territori | 2,7 GB | ISPRA, CC-BY | download per regione |
 | `data/hazard/landslide/pai_frane_2020_2021/` | mosaicatura PAI frane | 1,9 GB | ISPRA, CC BY-SA 4.0 | idrogeo.isprambiente.it |
-| `data/hazard/hydraulic/pai_idraulica_2020/` | mosaicatura PAI idraulica | 22 MB | ISPRA, CC BY-SA 4.0 | `limen geodati-sync` |
+| `data/hazard/hydraulic/pai_idraulica_2020/` | mosaicatura PAI idraulica | 22 MB | ISPRA, CC BY-SA 4.0 | `limen geodata-sync` |
 | `data/events/italica/ITALICA_v4.csv` | catalogo frane datate | 1 MB | CNR-IRPI, CC-BY 4.0 | `limen ingest-events` |
 | `data/flood_events/EMSR*/` | perimetri allagati osservati (layer GeoJSON), 14 attivazioni | ~200 MB | Copernicus EMS | `limen ingest-events --hazard flood` |
 | `data/fires/firms/` | archivio incendi MODIS/VIIRS 2000- | 34 MB | NASA FIRMS | `limen ingest-fire-history` |
 | `data/sealing/clms_imd_2018/` | suolo sigillato 100 m | 4,5 MB | Copernicus Land (EEA) | `make imperviousness-data` |
 | `data/osm/` | PBF Italia + GPKG strade e ferrovie | 2,3 GB | © OpenStreetMap, ODbL | `make osm-data` |
 | `data/radar/it_dpc_sri/` | radar DPC 2010-2025, Zarr | ~51 GB | FBK su dati DPC, CC BY-SA 4.0 | `make radar-data` |
-| `/srv/data/limen-datasets/radar/dpc_merging/` | radar DPC «Merging» (CUM3 + SRT1) da fine maggio 2026, cresce ogni notte | ~0,5 GB/mese | DPC, CC BY-SA 4.0 | passo notturno `radar_archivio` / `limen radar-archivio` |
+| `/srv/data/limen-datasets/radar/dpc_merging/` | radar DPC «Merging» (CUM3 + SRT1) da fine maggio 2026, cresce ogni notte | ~0,5 GB/mese | DPC, CC BY-SA 4.0 | passo notturno `radar_archivio` / `limen radar-archive` |
 | `data/backups/` | dump del training ML e di MLflow (luglio 2026) | 15 MB | prodotti da Limen | `make dump-training` |
 | `/srv/appdata/git/mcp-geo-server/data/` | shapefile serviti da GeoServer (PAI, IFFI, confini) | 5,8 GB | come sopra | repo `mcp-geo-server` |
 | `/srv/data/limen-datasets/` | dataset montati nel worker (`/var/lib/limen/datasets`) | 1 MB | ITALICA | `limen ingest-events` |

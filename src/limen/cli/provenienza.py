@@ -5,7 +5,7 @@ servono il commit, la ``model_version`` di ogni pericolo, il comando e le
 manopole d'ambiente con cui è uscito. Ogni comando di misura scrive il suo
 report con :func:`scrivi_report`, che aggiunge in coda la sezione
 «Provenienza» e accanto un ``.json`` con gli stessi campi: il secondo è quello
-che ``limen archivia-report`` legge per costruire l'indice di ``docs/misure``.
+che ``limen archive-report`` legge per costruire l'indice di ``docs/misure``.
 
 Dell'ambiente entrano solo le manopole di Limen, mai i segreti (token, chiavi,
 password, stringhe di connessione) e mai il valore di un percorso locale, che

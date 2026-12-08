@@ -116,8 +116,8 @@ issue:
   - numero: 1
     titolo: t
     corse:
-      - {nome: a, comando: catalogo-verita, dopo: [b]}
-      - {nome: b, comando: catalogo-verita, dopo: %s}
+      - {nome: a, comando: truth-catalog, dopo: [b]}
+      - {nome: b, comando: truth-catalog, dopo: %s}
 """
 
 

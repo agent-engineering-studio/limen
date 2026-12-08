@@ -55,7 +55,7 @@ fwi:
   # Il tetto del nodo è la media, sui mesi, del suo quantile mensile, fra
   # `minimo` e `normalisation_max`: al Sud, dove il quantile passa 50, non
   # cambia niente. Si accende dopo `limen backtest-wildfire` con una
-  # climatologia che finisce prima degli anni misurati (LIMEN_FWI_CLIM_FINO).
+  # climatologia che finisce prima degli anni misurati (LIMEN_FWI_CLIM_UNTIL).
   # tetto_per_nodo:
   #   quantile: 95
   #   mesi: [6, 7, 8, 9]
@@ -71,7 +71,7 @@ fwi:
   # hit/base 2,85 → 3,16 e carico meteo 37 → 31 %, hit rate 71 → 64 %;
   # 2025, 760 incendi, rapporto 2,77 → 2,86. Distingue meglio e allerta
   # meno, a costo di qualche incendio visto in meno. Scelto 11 il 2026-10-19.
-  # Cambiarlo vuol dire rifare la catena (fwi-backfill + fwi-pioggia) e
+  # Cambiarlo vuol dire rifare la catena (fwi-backfill + fwi-rain) e
   # riaddestrare lo shadow ML.
   ora_osservazione_utc: 11
 

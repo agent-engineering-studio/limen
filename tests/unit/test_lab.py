@@ -99,15 +99,15 @@ def test_solo_comandi_di_misura_e_opzioni_solo_a_chi_le_prende() -> None:
     with pytest.raises(lab.ParametriNonValidiError, match="non ammesso"):
         core_lab.valida("migrate", {}, [])
     with pytest.raises(lab.ParametriNonValidiError, match="non prende opzioni"):
-        core_lab.valida("verifiche-report", {}, ["--tutto"])
-    assert core_lab.valida("misura", {}, ["--pericolo", "wildfire"]) == {}
+        core_lab.valida("verifications-report", {}, ["--tutto"])
+    assert core_lab.valida("misura", {}, ["--hazard", "wildfire"]) == {}
 
 
 def test_lo_sfidante_non_passa_perche_promuove() -> None:
     """Quel backtest scrive il tag ``promoted``: la promozione è umana."""
-    with pytest.raises(lab.ParametriNonValidiError, match="SFIDANTE"):
+    with pytest.raises(lab.ParametriNonValidiError, match="CHALLENGER"):
         core_lab.valida(
-            "backtest", {"LIMEN_BACKTEST_AOI": "it-liguria", "LIMEN_BACKTEST_SFIDANTE": "3"}, []
+            "backtest", {"LIMEN_BACKTEST_AOI": "it-liguria", "LIMEN_BACKTEST_CHALLENGER": "3"}, []
         )
 
 
@@ -130,7 +130,7 @@ def test_un_issue_ha_corse_o_il_motivo_del_blocco() -> None:
         )
     with pytest.raises(ValueError, match="ripetuti"):
         core_lab.leggi_programma(
-            "issue: [{numero: 1, titolo: x, corse: [{nome: a, comando: verifiche-report},"
+            "issue: [{numero: 1, titolo: x, corse: [{nome: a, comando: verifications-report},"
             " {nome: a, comando: shadow-report}]}]"
         )
 
@@ -421,11 +421,11 @@ async def test_le_opzioni_arrivano_al_comando_e_basta_il_report(
         "d = pathlib.Path(os.environ['LIMEN_REPORTS_DIR'])\n"
         "(d / 'misura.md').write_text(' '.join(sys.argv[1:]))\n",
     )
-    e = _esperimento({}, comando="misura", argomenti=["--pericolo", "wildfire"])
+    e = _esperimento({}, comando="misura", argomenti=["--hazard", "wildfire"])
     assert (
         await lab.esegui_uno(e, LabSettings(cartella=tmp_path / "lab"), runner="prova") == "finito"
     )
-    assert registro.chiusura["report"] == "misura --pericolo wildfire"
+    assert registro.chiusura["report"] == "misura --hazard wildfire"
     assert registro.chiusura["metriche"] is None
 
 
@@ -465,9 +465,9 @@ async def test_una_corsa_troppo_lunga_si_ferma(
 
 def test_le_variabili_del_backtest_della_shell_non_passano(tmp_path: Path) -> None:
     """Uno sfidante esportato nella shell non deve rendere promovente ogni corsa."""
-    base = {"PATH": "/bin", "LIMEN_BACKTEST_SFIDANTE": "7", "LIMEN_BACKTEST_START": "2020-01-01"}
+    base = {"PATH": "/bin", "LIMEN_BACKTEST_CHALLENGER": "7", "LIMEN_BACKTEST_START": "2020-01-01"}
     env = lab.ambiente(base, {"LIMEN_BACKTEST_AOI": "it-liguria"}, tmp_path)
-    assert "LIMEN_BACKTEST_SFIDANTE" not in env
+    assert "LIMEN_BACKTEST_CHALLENGER" not in env
     assert "LIMEN_BACKTEST_START" not in env
     assert env["LIMEN_BACKTEST_AOI"] == "it-liguria"
     # Né il .env del checkout le rimette, né il figlio migra al posto dell'API.
@@ -481,9 +481,9 @@ async def test_una_riga_con_parametri_non_ammessi_non_parte(
     registro = _Registro()
     monkeypatch.setattr(repo, "chiudi", registro.chiudi)
     monkeypatch.setattr(repo, "battito", registro.battito)
-    e = _esperimento({"LIMEN_BACKTEST_AOI": "it-liguria", "LIMEN_BACKTEST_SFIDANTE": "7"})
+    e = _esperimento({"LIMEN_BACKTEST_AOI": "it-liguria", "LIMEN_BACKTEST_CHALLENGER": "7"})
     assert await lab.esegui_uno(e, LabSettings(cartella=tmp_path), runner="prova") == "fallito"
-    assert "SFIDANTE" in registro.chiusura["errore"]
+    assert "CHALLENGER" in registro.chiusura["errore"]
 
 
 def test_una_soglia_infinita_diventa_null_e_il_json_resta_valido() -> None:
@@ -595,23 +595,23 @@ def test_la_finestra_di_un_backtest_viene_dai_parametri() -> None:
     assert w == ExposureWindow(date(2025, 10, 1), oggi, tuning=True)
     senza_fine = exposure_window("backtest-flood", {}, [], oggi)
     assert senza_fine.ends_on == oggi and senza_fine.starts_on is None
-    assert not exposure_window("verifiche-report", {}, [], oggi).tuning
+    assert not exposure_window("verifications-report", {}, [], oggi).tuning
 
 
 def test_una_misura_sceglie_sugli_anni_della_verifica() -> None:
     oggi = date(2026, 12, 7)
-    args = ["--pericolo", "flood", "--stima", "2021-2023", "--verifica", "2024-2026"]
+    args = ["--hazard", "flood", "--estimate", "2021-2023", "--verify", "2024-2026"]
     w = exposure_window("misura", {}, args, oggi)
     assert w == ExposureWindow(date(2024, 1, 1), oggi, tuning=True)
     assert command_hazard("misura", None, args) == "flood"
-    coltivi = exposure_window("misura-coltivi", {}, ["--verifica=2023-2024"], oggi)
+    coltivi = exposure_window("measure-crop-burning", {}, ["--verify=2023-2024"], oggi)
     assert coltivi.ends_on == date(2024, 12, 31) and coltivi.tuning
-    assert exposure_window("misura-coltivi", {}, [], oggi).starts_on == date(2024, 1, 1)
+    assert exposure_window("measure-crop-burning", {}, [], oggi).starts_on == date(2024, 1, 1)
 
 
 def test_il_pericolo_del_comando_vince_sulla_riga() -> None:
     assert command_hazard("backtest", "flood", []) == "landslide"
-    assert command_hazard("verifiche-report", None, []) is None
+    assert command_hazard("verifications-report", None, []) is None
     assert command_hazard("benchmark", "flood", []) == "flood"
 
 

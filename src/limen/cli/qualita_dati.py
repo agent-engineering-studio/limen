@@ -1,4 +1,4 @@
-"""``limen qualita-dati`` — il riepilogo notturno sulla qualità dei dati, a mano (#421).
+"""``limen data-quality`` — il riepilogo notturno sulla qualità dei dati, a mano (#421).
 
 Lo stesso lavoro del passo ``qualita_dati`` della pipeline notturna: job
 fermi rispetto alla loro cadenza, job falliti nelle ultime 24 ore, pericoli

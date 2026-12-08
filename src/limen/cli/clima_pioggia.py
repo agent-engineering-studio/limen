@@ -1,4 +1,4 @@
-"""``limen clima-pioggia`` — la climatologia della cumulata di pioggia per nodo (#243).
+"""``limen rain-accumulation-climatology`` — la climatologia della cumulata per nodo (#243).
 
 Il metro dell'innesco ``cumulata`` di ``landslide.yaml``: per ogni nodo di
 pioggia di un'AOI, il quantile della cumulata su ``ore`` ore, campionata ogni
@@ -25,7 +25,7 @@ Non è ``limen rain-climatology``: quella scrive ``pioggia_climatologia``
 anni interi — dentro cui cadono le finestre da verificare — e una riga sola
 per nodo.
 
-Il risultato va in un file JSON (``LIMEN_CLIMA_PIOGGIA``), che legge il
+Il risultato va in un file JSON (``LIMEN_RAIN_ACC_FILE``), che legge il
 backtest, e in ``cell_static_factors.pioggia_riferimento_mm`` (migrazione
 100), che legge lo sweep: ogni cella prende il riferimento del nodo più
 vicino della sua AOI, come nel backtest (#676). Il database si scrive solo se
@@ -37,14 +37,14 @@ quello della misura, qualunque sia ``OPENMETEO__MODELS``.
 
 Env knobs:
 
-* ``LIMEN_CLIMA_AOI``      — una AOI; assente ⇒ tutte quelle del seed.
-* ``LIMEN_CLIMA_PIOGGIA``  — il file (default ``data/clima_pioggia.json``).
-* ``LIMEN_CLIMA_DA`` / ``_A`` — primo e ultimo anno (default 1995-2007).
-* ``LIMEN_CLIMA_ORE``      — la finestra della cumulata (default 24).
-* ``LIMEN_CLIMA_QUANTILE`` — il quantile (default 0,999).
-* ``LIMEN_CLIMA_DURATE``   — durate più lunghe, in ore separate da virgole
+* ``LIMEN_RAIN_ACC_AOI``      — una AOI; assente ⇒ tutte quelle del seed.
+* ``LIMEN_RAIN_ACC_FILE``  — il file (default ``data/clima_pioggia.json``).
+* ``LIMEN_RAIN_ACC_FROM`` / ``_TO`` — primo e ultimo anno (default 1995-2007).
+* ``LIMEN_RAIN_ACC_HOURS``      — la finestra della cumulata (default 24).
+* ``LIMEN_RAIN_ACC_QUANTILE`` — il quantile (default 0,999).
+* ``LIMEN_RAIN_ACC_DURATIONS``   — durate più lunghe, in ore separate da virgole
   (``48,72``): lo stesso quantile per ognuna, dallo stesso download, sotto
-  ``durate`` nel file (#712). Il riferimento di ``LIMEN_CLIMA_ORE`` non cambia,
+  ``durate`` nel file (#712). Il riferimento di ``LIMEN_RAIN_ACC_HOURS`` non cambia,
   e un'AOI già fatta si riscarica solo se le manca una durata.
 """
 
@@ -80,7 +80,7 @@ _NODI_PER_GRUPPO = 50
 #: Il riferimento della misura #676; un'istanza Open-Meteo propria serve ERA5.
 _MODELLO = "era5"
 
-CLIMA_ENV = "LIMEN_CLIMA_PIOGGIA"
+CLIMA_ENV = "LIMEN_RAIN_ACC_FILE"
 CLIMA_DEFAULT = "data/clima_pioggia.json"
 
 
@@ -280,13 +280,13 @@ async def _scrivi_db(aoi_id: str, clima: dict[str, Any], *, ore: int) -> None:
 
 async def run() -> int:
     path = Path(os.getenv(CLIMA_ENV, CLIMA_DEFAULT))
-    da = int(os.getenv("LIMEN_CLIMA_DA", "1995"))
-    a = int(os.getenv("LIMEN_CLIMA_A", "2007"))
+    da = int(os.getenv("LIMEN_RAIN_ACC_FROM", "1995"))
+    a = int(os.getenv("LIMEN_RAIN_ACC_TO", "2007"))
     anni = range(da, a + 1)
-    ore = int(os.getenv("LIMEN_CLIMA_ORE", "24"))
-    quantile = float(os.getenv("LIMEN_CLIMA_QUANTILE", "0.999"))
+    ore = int(os.getenv("LIMEN_RAIN_ACC_HOURS", "24"))
+    quantile = float(os.getenv("LIMEN_RAIN_ACC_QUANTILE", "0.999"))
     giorni_api = load_regional_thresholds().api.horizon_days
-    durate = durate_da_env(os.getenv("LIMEN_CLIMA_DURATE", ""))
+    durate = durate_da_env(os.getenv("LIMEN_RAIN_ACC_DURATIONS", ""))
     parametri = {
         "ore": ore,
         "quantile": quantile,
@@ -317,7 +317,7 @@ async def run() -> int:
     client = OpenMeteoHttpClient()
     esito = 0
     async with lifespan_pool():
-        one = os.getenv("LIMEN_CLIMA_AOI")
+        one = os.getenv("LIMEN_RAIN_ACC_AOI")
         aoi_ids = [one] if one else await list_aoi_ids()
         for aoi_id in aoi_ids:
             if (

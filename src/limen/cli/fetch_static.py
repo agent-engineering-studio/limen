@@ -171,7 +171,7 @@ async def run() -> int:
 
     async with lifespan_pool(get_settings().db), blocco_download() as libero:
         if not libero:
-            log.error("fetch_static.occupato", hint="il worker sta scaricando: `limen dati stato`")
+            log.error("fetch_static.occupato", hint="il worker sta scaricando: `limen data status`")
             return 1
         dest = _resolve_dest(None)
         if dest.exists() and _chiave(radice, dest) not in manifest:

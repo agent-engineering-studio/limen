@@ -117,7 +117,7 @@ x-api-env: &api-env
   IOT__CITTADINI__DB_PASSWORD: ${IOT__CITTADINI__DB_PASSWORD:-}
   # Modulo di registrazione dei sensori (#253): chiuso finché non lo si
   # apre. Le richieste vanno a CONTRIBUTI__DESTINATARI; si approvano
-  # dall'host con `uv run limen sensore approva`.
+  # dall'host con `uv run limen sensor approve`.
   IOT__CITTADINI__REGISTRAZIONE__APERTA: ${IOT__CITTADINI__REGISTRAZIONE__APERTA:-false}
   IOT__CITTADINI__REGISTRAZIONE__MAX_DISPOSITIVI_PER_REGISTRANTE: ${IOT__CITTADINI__REGISTRAZIONE__MAX_DISPOSITIVI_PER_REGISTRANTE:-3}
   IOT__CITTADINI__REGISTRAZIONE__MAX_PER_IP_ORA: ${IOT__CITTADINI__REGISTRAZIONE__MAX_PER_IP_ORA:-3}
@@ -454,7 +454,7 @@ services:
     # la memoria deve morire lui, non previsioni e allerte.
     #
     # Misura e basta: non scrive punteggi, non promuove modelli. La decisione
-    # GO/NO-GO è `limen lab decidi`, di una persona.
+    # GO/NO-GO è `limen lab decide`, di una persona.
     #
     # Con LIMEN_LAB_IMAGE_TAG (di solito `latest`) il laboratorio ha un tag suo
     # e segue main da solo, tramite `lab-updater` (#866); senza, usa quello
@@ -462,7 +462,7 @@ services:
     image: ${LIMEN_IMAGE_PREFIX:-limen/}api:${LIMEN_LAB_IMAGE_TAG:-${LIMEN_IMAGE_TAG:-0.1}}
     container_name: limen-lab
     restart: unless-stopped
-    command: ["limen", "lab", "esegui"]
+    command: ["limen", "lab", "run"]
     depends_on:
       # Le migrazioni le applica `core`: il laboratorio le attende.
       core:
@@ -512,7 +512,7 @@ services:
         limits:
           # Un anno di Lombardia pesa ~1,1 GB dopo #885. La VM Docker
           # dell'host ha 8 GB per tutto lo stack: non alzarlo oltre il margine.
-          memory: ${LIMEN_LAB_MEMORIA:-3g}
+          memory: ${LIMEN_LAB_MEMORY:-${LIMEN_LAB_MEMORIA:-3g}}
     # L'immagine porta l'healthcheck dell'API (/ready su :8080), che qui non
     # ascolta: lo stato vero di ogni corsa è nella tabella `esperimenti`.
     healthcheck:
@@ -570,7 +570,7 @@ services:
       replicas: 1
       resources:
         limits:
-          memory: ${LIMEN_LAB_AGENTS_MEMORIA:-1g}
+          memory: ${LIMEN_LAB_AGENTS_MEMORY:-${LIMEN_LAB_AGENTS_MEMORIA:-1g}}
     healthcheck:
       # Come il worker: il battito in `job_runs`, non il PID.
       test: ["CMD", "limen", "lab", "agents", "--health"]
@@ -591,7 +591,7 @@ services:
     image: ${LIMEN_IMAGE_PREFIX:-limen/}api:${LIMEN_LAB_IMAGE_TAG:-${LIMEN_IMAGE_TAG:-0.1}}
     container_name: limen-lab-api
     restart: unless-stopped
-    command: ["limen", "lab", "serve", "--porta", "8770"]
+    command: ["limen", "lab", "serve", "--port", "8770"]
     depends_on:
       core:
         condition: service_healthy

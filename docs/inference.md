@@ -62,7 +62,7 @@ rifiuterebbe con un 400. I provider cloud ricevono invece la mappa intera.
 ## Il revisore di fedeltà: `fedelta`
 
 Il revisore serale (`api/jobs/fedelta_racconti.py`, CLI `limen
-fedelta-racconti`). Una volta per sera, a `LLM__FEDELTA_ORA_UTC` (default 21,
+faithfulness-review`). Una volta per sera, a `LLM__FEDELTA_ORA_UTC` (default 21,
 dopo la previsione per cella delle 20:20), rilegge un campione casuale delle
 spiegazioni dell'AI delle ultime 24 ore e ne giudica la fedeltà ai dati da cui
 sono nate (`spiegazioni_regione.ingresso`, migrazione 069):
@@ -145,7 +145,7 @@ applicato, e LiteLLM lo dice all'avvio.
 Cosa si vede: `GET /api/status/llm` (pubblico) dà i token del mese per giorno
 e per modello e se l'AI è in pausa, **senza importi**; la pagina «Diagnostica»
 li mostra, e nell'header compare «AI in pausa» solo a tetto raggiunto. La
-spesa in dollari sta in `limen llm-spesa` e nei log.
+spesa in dollari sta in `limen llm-spend` e nei log.
 
 ## Timeout
 

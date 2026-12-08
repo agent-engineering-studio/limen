@@ -12,7 +12,7 @@ Il laboratorio fa avanzare le campagne a fine di ogni corsa
 (:func:`advance_all`): legge le corse finite di un gradino, le riporta alla
 politica con il loro costo vero e mette in coda il gradino dopo. Niente
 LLM, niente soglie cambiate: una campagna misura e basta. A decidere resta
-l'operatore (``lab decidi``, ``lab params``).
+l'operatore (``lab decide``, ``lab params``).
 """
 
 from __future__ import annotations

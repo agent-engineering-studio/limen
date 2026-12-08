@@ -92,11 +92,11 @@ short row here and its reasoning there.
 | An experiment cannot rewrite its own yardstick | The truth tables (`verifiche_eventi`, `landslide_events`, `candidati_eventi`) are written by `limen_lab_agents` (migration 125, the `lab-agents` role: raccolta eventi from the press), **never** by `limen_lab` (`lab`, `lab-api`, where measurements and decisions run): `limen_lab` may only append to the `event_corrections` overlay (INSERT, via `lab_correct_event` behind `LAB__ADMIN_TOKEN` or the CLI, each a `lab_actions` row), never touch the originals. `limen_lab_agents` reads no personal data (Telegram, sensor registrants: revoked) and needs `DB__LAB_AGENTS_PASSWORD`; `lab-agents` refuses to start as the owner unless `LAB__AGENTS_ALLOW_OWNER=true`. |
 | Event corrections are an overlay, never an UPDATE | The AI fixes the truth catalogue (duplicate, comune, date, source `independent`) by appending to `event_corrections` (migration 128, INSERT only, with actor and reason): `build_catalogue` applies the latest correction per (event, field) on top of the untouched originals, and reports applied / superseded / no-effect / orphaned ones. A revert is a new correction. The catalogue's consumers (benchmark, rule search, prospective shadow, active-health, truth audit, analogs) read through `build_catalogue`; `limen backtest` and the ML gate still read the raw tables. |
 | Bot subscribers are not a dispatcher channel | Per-municipality Telegram subscribers (#838) are queued in `telegram_outbox` by the alert step **before** the operator dedup and the hourly cap, with their own per-chat dedup in `telegram_deliveries` (a higher class gets through, a dead message does not count); the bot in `limen worker` sends the queue. Do not move them into `NotificationDispatcher` or behind `cells_dispatched_within`. → `.claude/rules/notifications.md` |
-| V1 stays the baseline | The deterministic engine is **never removed** or weakened. It is the production champion until a ML challenger beats it on spatial-block CV + the §2.5 backtest (promotion gate in `limen.ml.promozione`: the CV half in `limen train`, hit rate / FAR / lead time from `limen backtest` with `LIMEN_BACKTEST_SFIDANTE`, the challenger alerting at the V1's cell-hour rate — #483). |
+| V1 stays the baseline | The deterministic engine is **never removed** or weakened. It is the production champion until a ML challenger beats it on spatial-block CV + the §2.5 backtest (promotion gate in `limen.ml.promozione`: the CV half in `limen train`, hit rate / FAR / lead time from `limen backtest` with `LIMEN_BACKTEST_CHALLENGER`, the challenger alerting at the V1's cell-hour rate — #483). |
 | Engine selection through Protocol | The workflow holds a `ScoringEngine` Protocol, never a concrete class. `SCORING__ENGINE=deterministic|ml` swaps engines without touching the workflow / API. |
 | Shadow never mutates state | `ShadowChallengerExecutor` writes to `model_runs` only; `cell_results` / `assessment` / alerts remain authoritative to the champion. Persistence failures in the shadow are swallowed. |
 | No spatial leakage | Training uses spatial-block CV (round-robin partition over a coarse degree grid). Random splits are forbidden — the feature store assigns `split_block` at extraction time. |
-| Promotion gate is operator-driven | `limen train` sets `gate_validazione`, `limen backtest` with `LIMEN_BACKTEST_SFIDANTE` sets the `promoted` MLflow tag; transitioning the model version to a stage is a manual `mlflow models transition-stage` call. Auto-promotion is forbidden. |
+| Promotion gate is operator-driven | `limen train` sets `gate_validazione`, `limen backtest` with `LIMEN_BACKTEST_CHALLENGER` sets the `promoted` MLflow tag; transitioning the model version to a stage is a manual `mlflow models transition-stage` call. Auto-promotion is forbidden. |
 | Lab parameters: propose, validate, authorize (#880) | The lab **proposes** a parameter version (`lab_parameter_versions`, migration 111); `core/parameter_promotion.decide` **validates** it against `config/parameter_promotion.yaml` (typed limits, gate GO, one change per hazard per week, prospective shadow evidence with enough episodes); `LAB__APPLY` (default **false**) or `limen lab params approve` **authorizes**. Off ⇒ every decision is audited as `dry_run`. The prospective shadow must show a real gain (more lead recall, or equal recall with fewer alarms) at a load within `prospective.load_tolerance` of the reference. Activation, rollback and reject go only through the `SECURITY DEFINER` functions of migration 129/130 (`lab_params_activate` re-checks gate GO, prospective evidence against the current active version, the compare-and-swap and, since 130, that an `alert_rule` aggregates with `day` (LP002), in the database; `lab_params_reject` writes its own audit row like activation and rollback; `limen_lab` has no UPDATE on the versions); `limen lab params rollback` is the kill switch, and `active-health` rolls back **by itself** (also with `LAB__APPLY=false`) after `rollback.min_days`, resetting the restored version's `activated_at`. The active `alert_rule` feeds the per-comune alert (see the row below; ADR in `docs/architecture.md`). |
 | Lab runs live in a typed space; the planner only proposes (#870) | Every lab run is validated against `config/lab_spazio.yaml` (closed set of variables per command, with type, range, step, unit and rules), not just a `LIMEN_*` prefix. An AI planner's `ExperimentRequest` goes through `core/lab_broker` (kinds, regions, window ending two days before **the sealed period**, only numeric `planner: true` knobs that change the model, never the measuring protocol) and lands in `lab_proposte`; `LAB__PLANNER_ENQUEUE` (default **false**, planner daily caps in `config/lab_planner.yaml`) or `limen lab proposals accept` (operator, no cap) turns it into a run, re-checking space and open holdouts at acceptance. No tool to enqueue, no shell/SQL/URL/path for the model. |
 | The lab planner reads numbers, not text, and runs by hand (#870) | `limen lab plan` (role `Planner`, through the gateway and the monthly cap) gets only `core/lab_planner.evidence_of`: numeric metrics (code keys only) and planner knobs of finished runs that pass the space, **never** names, descriptions, reports, or runs ending after `last_day_before(sealed)`. Provider down / budget / off-contract ⇒ no new run, the static programme goes on; `breaker` in `config/lab_planner.yaml` stops calls after repeated failures. Every session is a `lab_planner_sessions` row; `--baseline` is the non-AI comparison with its own daily cap and **never** enqueues. It runs in `lab-agents` only, once a day at `LAB__PLANNER_HOUR_UTC` (one hazard per day in rotation) and honouring the lab pause; every other container sets `LAB__PLANNER_ALLOWED=false`. Dollars never stay in session errors. |
@@ -232,46 +232,46 @@ uv run limen fwi-backfill       # rebuild the recursive FWI chain from the ERA5 
                                 # (env knobs: LIMEN_FWI_AOI / LIMEN_FWI_DAYS)
 uv run limen backtest-wildfire  # replay the FWI chain against EFFIS burnt-area perimeters
                                 # (env: LIMEN_BACKTEST_WILDFIRE_AOI / _START / _END / _LEVEL)
-uv run --group copernicus limen fwi-confronto  # our FWI chain vs the official Copernicus one
+uv run --group copernicus limen fwi-compare  # our FWI chain vs the official Copernicus one
                                 # (EWDS cems-fire-historical + EFFIS WMS mf010.*; measure only;
-                                #  env: LIMEN_FWI_CONFRONTO_INIZIO / _FINE / _FONTE)
+                                #  env: LIMEN_FWI_COMPARE_START / _END / _SOURCE)
 uv run limen data-status        # which per-cell static layers are loaded, and what gates the rest
 uv run limen dem-tiles [--aoi it-puglia]   # relief tiles (terrain-RGB PMTiles) from LIMEN_DEM_RASTER (#318)
-uv run limen registra-verifica F # fact-check event → verifiche_eventi (+ landslide_events if a landslide)
-uv run limen verifiche-report   # verified events vs forecasts per hazard, with the base rate
-uv run limen raccolta-eventi    # news → Claude extractor → two outlets → verifiche_eventi (#347; daily job too)
-uv run limen misura --pericolo wildfire --feature slope_deg --stima 2021-2023 --verifica 2024-2026
+uv run limen record-verification F # fact-check event → verifiche_eventi (+ landslide_events if a landslide)
+uv run limen verifications-report   # verified events vs forecasts per hazard, with the base rate
+uv run limen collect-events    # news → Claude extractor → two outlets → verifiche_eventi (#347; daily job too)
+uv run limen measure --hazard wildfire --feature slope_deg --estimate 2021-2023 --verify 2024-2026
                                 # read-only stratified AUC + observed/expected of a per-cell feature (#480)
-uv run limen misura-coltivi      # crop_burning_share recomputed up to the estimation end vs EFFIS after (#714)
+uv run limen measure-crop-burning      # crop_burning_share recomputed up to the estimation end vs EFFIS after (#714)
 uv run limen susceptibility-validate  # IFFI-free susceptibility (limen-core FR) vs production S on one AOI:
                                 # spatial-block AUC + ROC, Spearman, class agreement; measure only
                                 # (env: LIMEN_SUSCEPTIBILITY_AOI / _TRUTH=iffi|events / _BLOCK_M / _FOLDS;
                                 #  _SAVE=1 stores the model for the cell card's experimental preview) (#815)
-uv run limen importa-eventi F --ente N --licenza L  # an authority's dated events (CSV/GeoJSON) → verifiche_eventi (#509)
-uv run limen catalogo-verita    # the truth catalogue: sources merged, duplicates, episodes, frozen periods (#825)
+uv run limen import-events F --authority N --license L  # an authority's dated events (CSV/GeoJSON) → verifiche_eventi (#509)
+uv run limen truth-catalog    # the truth catalogue: sources merged, duplicates, episodes, frozen periods (#825)
 uv run limen benchmark          # champion vs challengers on comune-day series (LIMEN_BACKTEST_SERIE):
                                 # threshold from calibration days only, measured on test days,
                                 # episode-cluster bootstrap (env: LIMEN_BENCHMARK_SERIE / _PERICOLO) (#826)
-uv run limen archivia-report R.md  # a measurement report + its provenance (commit, model_version, env) → docs/misure (#481)
-uv run limen lab aggiungi "nome" --aoi it-liguria -p LIMEN_BACKTEST_START=… -p LIMEN_BACKTEST_END=…
+uv run limen archive-report R.md  # a measurement report + its provenance (commit, model_version, env) → docs/misure (#481)
+uv run limen lab add "nome" --aoi it-liguria -p LIMEN_BACKTEST_START=… -p LIMEN_BACKTEST_END=…
                                 # queue a measurement for the limen-lab container (#834): backtest,
-                                # backtest-flood/-wildfire, verifiche-report, shadow-report, misura(-coltivi),
-                                # catalogo-verita, benchmark
-                                # (`--comando`, rules in core/lab.py); the container queues by itself the
+                                # backtest-flood/-wildfire, verifications-report, shadow-report, measure(-crop-burning),
+                                # truth-catalog, benchmark
+                                # (`--command`, rules in core/lab.py); the container queues by itself the
                                 # runs of config/lab_programma.yaml (one entry per measurement issue,
-                                # or why it is blocked); `lab programma`, `lab lista`, `lab annulla ID`,
-                                # `lab riprova ID` (a failed run again), `--dopo NOME` (prerequisite);
+                                # or why it is blocked); `lab program`, `lab list`, `lab cancel ID`,
+                                # `lab retry ID` (a failed run again), `--after NOME` (prerequisite);
                                 # interrupted runs requeue themselves ≤2×, next run chosen by
                                 # config/lab_scheduler.yaml (#876),
-                                # `lab decidi ID GO|NO-GO --nota …` (the human decision); #/laboratorio
-                                # `aggiungi` refuses a run whose fingerprint (measure + commit + YAML +
+                                # `lab decide ID GO|NO-GO --note …` (the human decision); #/laboratorio
+                                # `add` refuses a run whose fingerprint (measure + commit + YAML +
                                 # data snapshot) is already in the registry unless `--force`;
-                                # `lab storia ISSUE|FINGERPRINT` = past runs, metrics, decisions as JSON (#871)
+                                # `lab history ISSUE|FINGERPRINT` = past runs, metrics, decisions as JSON (#871)
                                 # `lab plan --hazard H [--baseline|--compare]` (AI planner, #870,
                                 # from the worker), `lab proposals list|accept ID|reject ID`
                                 # `lab campaign start --hazard H [--strategy halving|random] --note …`,
                                 # `lab campaign list|show ID|cancel ID` (multi-fidelity, #876)
-uv run limen anticipo 077014 wildfire 2026-10-10T15:00+02:00   # how early Limen saw an event (JSON)
+uv run limen lead-time 077014 wildfire 2026-10-10T15:00+02:00   # how early Limen saw an event (JSON)
 
 make data-status            # the same report
 make static-data            # load every configured layer, then report
@@ -353,7 +353,7 @@ extension points already:
   imperviousness ingest and the SPA's cold palette. All three enum hazards
   now have a schema, an engine and a workflow — `check_scorable` passes for
   every one. Two caveats: without the ISPRA hydraulic mosaic loaded (`make static-data`
-  downloads it and `limen carica-vettori` loads it into Limen's own database,
+  downloads it and `limen load-vectors` loads it into Limen's own database,
   schema `sorgenti`, #426 — GeoServer is optional) every cell falls back to
   `susceptibility.unmapped` and the flood map is uniform; and **EFAS return
   periods are deliberately not implemented** — they need a CDS account plus a
@@ -382,7 +382,7 @@ extension points already:
   explicitly parked, not planned — see memory `auth-decision`.
 - DEM, CORINE and the geological map have ingest pipelines
   (`integrations/{dem,corine,geological}`) and the init downloads their
-  sources (`limen geodati-sync`). Where a source is missing the
+  sources (`limen geodata-sync`). Where a source is missing the
   `cell_static_factors` columns stay NULL and the bootstrap logs
   `static_bootstrap.skip`. `limen data-status` says which are loaded.
 

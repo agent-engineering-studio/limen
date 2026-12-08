@@ -21,7 +21,7 @@ cartelle, volumi, ripristino e avvio. README, «Installing on a new server».
    cercano in `GEOSERVER_SHAPEFILE_DIR`, o in `$DATA_ROOT/geoserver`).
    Gli shapefile di quella cartella non vanno più copiati: IFFI, mosaici PAI e
    idraulico, confini ISTAT, CORINE 2018 e geolitologia li scarica
-   `limen geodati-sync` (passo 3/7 di `make init`, ~3,3 GB la prima volta) e
+   `limen geodata-sync` (passo 3/7 di `make init`, ~3,3 GB la prima volta) e
    `geoserver-init` li carica nel PostGIS di GeoServer (passo 4/7). Lo stesso
    comando costruisce il raster CORINE per cella (`clc2018_it_100m.tif`,
    identico pixel per pixel a quello fatto con `gdal_rasterize`) e, se
@@ -84,7 +84,7 @@ cartelle, volumi, ripristino e avvio. README, «Installing on a new server».
       spazio libero sugli altri PV.
    3. `apt install smartmontools && smartctl -a /dev/sdb` per la conferma
       formale (SMART non è installato sull'host).
-4. **Bring-up**: `make up-dev` → `make seed` (o `make migrate`) → `uv run limen seed-comuni`
+4. **Bring-up**: `make up-dev` → `make seed` (o `make migrate`) → `uv run limen seed-municipalities`
    (serve `GEOSERVER_SOURCE__DB_DSN`).
 
 ---
@@ -204,7 +204,7 @@ Versione: implementazione completa, in fase di test. Feature mergiate di recente
   Pagina UI **Integrazioni** (`#/integrazioni`). Guida: `docs/openclaw.md`.
 - **Aggregazione per comune** (PR #54) — `mv_comune_risk` (specchio di
   `v_region_tiles`): classe della peggior cella + profilo + classifica per
-  esposizione. `comuni` + `cell_comune` popolati da `limen seed-comuni`; refresh
+  esposizione. `comuni` + `cell_comune` popolati da `limen seed-municipalities`; refresh
   agganciato a `refresh_mv_latest_risk()`. Superfici: mappa (choropleth comune
   zoom 7–11 + badge celle-in-allerta solo High+ + drill-down), sidebar +
   classifica comuni, REST `/api/comuni` + `/api/comune/{istat}`, tool MCP/A2A
@@ -238,7 +238,7 @@ Prossima: **#252**, l'ingestore del protocollo v2 (SenML su `limen/v2/{id}/obs`)
   la salva cifrata sul bucket del backup dopo ogni firma e revoca (`limen
   sensore backup-ca`, passphrase in `BACKUP__PASSPHRASE_CA`, da tenere anche
   fuori dal server); la copia locale `/srv/backup/limen-sensori/ca` resta un di
-  più. Su un server nuovo: `limen sensore ripristina-ca --dove
+  più. Su un server nuovo: `limen sensor restore-ca --dir
   "$LIMEN_SENSORI_DIR"`, poi `make sensori-ca-init` (tiene la CA e rifà con
   lei le credenziali di broker e ingestore, l'ACL e la CRL) e `make
   sensori-up`. Se la perdi devi ricertificare tutti i dispositivi.
@@ -330,7 +330,7 @@ fallisce anche su `main`, perché lo step `radar_archivio` scrive in
   una riga appartiene e il giorno che dà il nome alla partizione divergono.
 - `refresh_mv_latest_risk()` restituisce il timbro del debounce in caso di
   errore, così un fallimento transitorio non silenzia i retry per 5 minuti.
-  `limen seed-comuni` chiama `refresh_mv_comune_risk()` **diretto**: passare
+  `limen seed-municipalities` chiama `refresh_mv_comune_risk()` **diretto**: passare
   dalla catena con debounce rendeva la prima popolazione un no-op silenzioso.
 - `risk_at()` ordina le feature per `cell_id` (migrazione 029): senza
   quell'ordine i byte del tile dipendevano dall'ordine fisico delle righe,
@@ -487,7 +487,7 @@ make up-dev                  # Postgres 16 + PostGIS + pg_cron + pgvector
 make seed                    # migrazioni + AOI Puglia/Basilicata + griglia 1 km
 make migrate                 # solo migrazioni pendenti
 uv run limen partitions      # partizioni giornaliere mancanti + stato tabelle calde
-uv run limen seed-comuni     # confini ISTAT + tag celle (needs GEOSERVER_SOURCE__DB_DSN)
+uv run limen seed-municipalities     # confini ISTAT + tag celle (needs GEOSERVER_SOURCE__DB_DSN)
 uv run limen bootstrap-static
 uv run limen calibrate
 uv run limen monitor-once    # LIMEN_MONITOR_AOI / CELL_LIMIT

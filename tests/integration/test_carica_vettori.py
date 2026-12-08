@@ -1,7 +1,7 @@
 """`carica_vettori` contro un PostgreSQL vero (#426).
 
 Il punto non è solo che le tabelle esistano: devono avere i nomi, le chiavi
-e la geometria che mcp-geo-server dava loro, perché il loader, `seed-comuni`
+e la geometria che mcp-geo-server dava loro, perché il loader, `seed-municipalities`
 e il lookup dei comuni le leggono per nome — e gli id delle frane devono
 restare quelli, o `iffi_landslides` si riempirebbe di doppioni.
 """

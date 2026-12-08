@@ -174,7 +174,7 @@ output() {
 
 # Esegue una riga di shell nel job `limen-cli` (immagine dell'API, stessi env e
 # volumi del core) e aspetta che finisca; ritorna 1 se fallisce.
-# Uso: esegui_job "limen restore --conferma"
+# Uso: esegui_job "limen restore --confirm"
 # La riga passa come unico argomento di `sh -c`: un argomento che comincia con
 # `-` l'az CLI lo leggerebbe come una sua opzione.
 esegui_job() {

@@ -41,7 +41,7 @@ Env knobs:
 * ``LIMEN_BACKTEST_WILDFIRE_TETTO`` — ``quantile:minimo:mesi`` (es. ``95:35:6-9``):
   il FWI pieno per nodo dalla climatologia (#476) acceso per la misura, con
   quei valori, anche se in ``wildfire.yaml`` è spento. Serve
-  ``fwi_climatology`` (``limen fwi-climatology``, con ``LIMEN_FWI_CLIM_FINO``
+  ``fwi_climatology`` (``limen fwi-climatology``, con ``LIMEN_FWI_CLIM_UNTIL``
   prima degli anni misurati).
 * ``LIMEN_BACKTEST_WILDFIRE_PIOGGIA`` — ``modello`` (default) o ``osservata``:
   la pioggia delle 24 ore fino a mezzogiorno dal «Merging» DPC archiviato
@@ -962,7 +962,7 @@ def write_report(
             f"> **Nessun incendio ({verita.descrizione}) nella finestra.** Le "
             "sorgenti sono pubbliche e non richiedono credenziali: se la tabella "
             "è vuota va eseguito l'ingest (`limen effis-sync`, `limen "
-            "catasti-incendi`). Le metriche sotto sono vuote per costruzione, "
+            "fire-registries`). Le metriche sotto sono vuote per costruzione, "
             "non zero.",
         )
     provenienza.scrivi_report(out, "\n".join(lines))

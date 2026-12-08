@@ -147,7 +147,7 @@ async def test_richiesta_approva_osserva_revoca(
     [avviso] = posta.mail
     assert avviso["rispondi_a"] == MAIL
     rid = await _richiesta_id()
-    assert f"limen sensore approva {rid}" in avviso["testo"]
+    assert f"limen sensor approve {rid}" in avviso["testo"]
     assert [a[1] for a in avviso["allegati"]] == ["image/jpeg"]
     # La richiesta non crea il dispositivo.
     assert await sensor_devices_repo.get_device(ID) is None
@@ -317,7 +317,7 @@ async def test_quarantena_per_registrante(cella: str, monkeypatch: pytest.Monkey
 
 async def test_cli_richieste(cella: str) -> None:
     await _ricevi(_Posta())
-    args = argparse.Namespace(sensore_command="richieste")
+    args = argparse.Namespace(sensore_command="requests")
     assert await sensore.run(args, ca=_CaFinta()) == 0
 
 

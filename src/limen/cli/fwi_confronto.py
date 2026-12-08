@@ -1,4 +1,4 @@
-"""``limen fwi-confronto`` — la nostra catena FWI contro quella ufficiale (#280).
+"""``limen fwi-compare`` — la nostra catena FWI contro quella ufficiale (#280).
 
 Due riferimenti, entrambi Copernicus e aperti:
 
@@ -17,9 +17,9 @@ Un riferimento che non risponde si salta e lo si dice, senza fermare l'altro.
 
 Variabili d'ambiente:
 
-* ``LIMEN_FWI_CONFRONTO_INIZIO`` / ``_FINE`` — date ISO; di default gli
+* ``LIMEN_FWI_COMPARE_START`` / ``_END`` — date ISO; di default gli
   ultimi 30 giorni fino a 5 giorni fa (il ritardo dello storico EWDS).
-* ``LIMEN_FWI_CONFRONTO_FONTE`` — ``ewds``, ``effis`` o ``entrambe`` (default).
+* ``LIMEN_FWI_COMPARE_SOURCE`` — ``ewds``, ``effis`` o ``entrambe`` (default).
 """
 
 from __future__ import annotations
@@ -43,9 +43,9 @@ from limen.integrations.effis.fwi_wms import COMPONENTI, fwi_ufficiale
 
 log = get_logger(__name__)
 
-_INIZIO_ENV = "LIMEN_FWI_CONFRONTO_INIZIO"
-_FINE_ENV = "LIMEN_FWI_CONFRONTO_FINE"
-_FONTE_ENV = "LIMEN_FWI_CONFRONTO_FONTE"
+_INIZIO_ENV = "LIMEN_FWI_COMPARE_START"
+_FINE_ENV = "LIMEN_FWI_COMPARE_END"
+_FONTE_ENV = "LIMEN_FWI_COMPARE_SOURCE"
 #: Il ritardo dello storico EWDS per questo dataset: il 19 ottobre 2026 il
 #: file di ottobre arrivava al 14. Più di `LATENZA_STORICO_GIORNI` del GloFAS.
 _RITARDO_EWDS_GIORNI = 5

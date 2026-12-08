@@ -1,13 +1,13 @@
-"""``limen ems-confronto-pai`` — l'acqua osservata da Copernicus EMS cade nel PAI? (#713)
+"""``limen ems-pai-compare`` — l'acqua osservata da Copernicus EMS cade nel PAI? (#713)
 
-    limen ems-confronto-pai --attivazioni EMSR659,EMSR664,EMSR705
+    limen ems-pai-compare --activations EMSR659,EMSR664,EMSR705
 
 Per ogni attivazione in ``flood_events``: l'acqua osservata (unione dei
 prodotti che non sono di monitoraggio) divisa fra le classi P3/P2/P1 del
-mosaico idraulico ISPRA caricato in ``sorgenti`` da ``limen carica-vettori``,
+mosaico idraulico ISPRA caricato in ``sorgenti`` da ``limen load-vectors``,
 vince la classe più alta, e la parte fuori da ogni zona — grezza e filtrata
-(oltre ``--tolleranza-m`` dalle zone, in macchie di almeno
-``--patch-minima-ha``). Aree in EPSG:3035.
+(oltre ``--tolerance-m`` dalle zone, in macchie di almeno
+``--min-patch-ha``). Aree in EPSG:3035.
 
 Solo l'acqua che si è vista: fuori dalla maschera di osservazione nessuno
 ha guardato, e quella zona non è asciutta. Le quote quindi dicono quanta
@@ -15,7 +15,7 @@ dell'acqua vista stava in una zona PAI, non quanta zona PAI si è allagata.
 
 Misura e basta: non tocca il punteggio, gli YAML né il database (solo
 ``SELECT``). Il report va in ``LIMEN_REPORTS_DIR`` (default ``reports/``).
-Attivazioni anche da ``LIMEN_EMS_PAI_ATTIVAZIONI``; nessuna ⇒ tutte.
+Attivazioni anche da ``LIMEN_EMS_PAI_ACTIVATIONS``; nessuna ⇒ tutte.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ from limen.integrations.geoserver_source.loader import zone_idrauliche
 
 log = get_logger(__name__)
 
-_ATTIVAZIONI_ENV = "LIMEN_EMS_PAI_ATTIVAZIONI"
+_ATTIVAZIONI_ENV = "LIMEN_EMS_PAI_ACTIVATIONS"
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,16 +61,19 @@ class Misura:
 
 def build_subparser(top: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p = top.add_parser(
-        "ems-confronto-pai",
+        "ems-pai-compare",
         help="acqua osservata Copernicus EMS per classe idraulica ISPRA (sola lettura, #713)",
     )
     p.add_argument(
-        "--attivazioni",
+        "--activations",
+        dest="attivazioni",
         default=None,
         help=f"codici separati da virgola (default: {_ATTIVAZIONI_ENV}, o tutte)",
     )
-    p.add_argument("--tolleranza-m", type=float, default=TOLLERANZA_M)
-    p.add_argument("--patch-minima-ha", type=float, default=PATCH_MINIMA_M2 / 10_000)
+    p.add_argument("--tolerance-m", dest="tolleranza_m", type=float, default=TOLLERANZA_M)
+    p.add_argument(
+        "--min-patch-ha", dest="patch_minima_ha", type=float, default=PATCH_MINIMA_M2 / 10_000
+    )
 
 
 def _km2(m2: float) -> str:
@@ -138,7 +141,7 @@ async def misura(
         return None
     zone = await zone_idrauliche(riquadro)
     if zone is None:
-        raise RuntimeError("mosaico idraulico ISPRA assente: limen carica-vettori")
+        raise RuntimeError("mosaico idraulico ISPRA assente: limen load-vectors")
     tenute = [r for r in righe if not di_monitoraggio(prodotto(r.id))]
     ripartizione = await asyncio.to_thread(
         ripartisci,

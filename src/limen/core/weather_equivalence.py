@@ -628,7 +628,7 @@ def _fmt(value: float | None, digits: int = 3) -> str:
 
 
 def report_markdown(doc: Mapping[str, Any]) -> str:
-    """Il riassunto breve, adatto a ``limen archivia-report``."""
+    """Il riassunto breve, adatto a ``limen archive-report``."""
     v = doc["verdict"]
     lines = [
         f"# Equivalenza meteo: {doc['label_a']} contro {doc['label_b']}",

@@ -1157,7 +1157,7 @@ class LabSettings(BaseSettings):
     # deterministica. Acceso aggiunge prosa, mai un cambio di voce o verdetto;
     # passa dal gateway e dal tetto mensile, e gira solo dove gira il planner.
     review_llm: bool = False
-    # `limen lab libro` (#881): una sintesi in prosa per pagina d'issue, dal
+    # `limen lab book` (#881): una sintesi in prosa per pagina d'issue, dal
     # ruolo Summarizer, dentro il tetto mensile. Spenta, il registro è solo
     # deterministico; accesa, quel paragrafo cambia a ogni rigenerazione.
     book_summary: bool = False
@@ -1209,7 +1209,7 @@ class BackupSettings(BaseSettings):
     )
     #: Tabelle escluse del tutto (pattern di ``pg_dump``), schema compreso.
     #: ``sorgenti.*`` (#426) del tutto, non solo i dati: è il mosaico PAI
-    #: e gli IFFI, gigabyte che `carica-vettori` ricostruisce dai file, e con
+    #: e gli IFFI, gigabyte che `load-vectors` ricostruisce dai file, e con
     #: il commento-impronta ripristinato su tabelle vuote li salterebbe.
     escluse: tuple[str, ...] = ("public.tmp_*", "sorgenti.*")
     #: Cartelle salvate come tar.gz accanto al dump (per esempio ``mlruns``),
@@ -1389,11 +1389,11 @@ class MonitoringSettings(BaseSettings):
 class GeoServerSourceSettings(BaseSettings):
     """Where the ISPRA and ISTAT vector tables are read from.
 
-    ``limen geoserver-sync``, ``seed-comuni`` and the comune lookup read the
+    ``limen geoserver-sync``, ``seed-municipalities`` and the comune lookup read the
     IFFI inventory, the PAI and hydraulic mosaics and the ISTAT boundaries
     from PostGIS tables named after their shapefiles. Since #426 they live by
     default in Limen's **own** database, schema ``sorgenti``, loaded by
-    ``limen carica-vettori``: GeoServer is no longer needed for the numbers,
+    ``limen load-vectors``: GeoServer is no longer needed for the numbers,
     only for the WMS overlays. Setting ``db_dsn`` points them back at an
     external PostGIS — the mcp-geo-server one, whose tables sit in ``public``.
     """

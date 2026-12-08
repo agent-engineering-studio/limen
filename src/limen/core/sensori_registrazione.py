@@ -4,7 +4,7 @@ Chi ha costruito un sensore compila il modulo di ``#/sensori``: tipo,
 posizione, la **CSR** del dispositivo, la mail, la licenza dei dati e le
 regole di sicurezza. Il modulo non crea un dispositivo: scrive una richiesta e
 manda una mail a chi cura il progetto, che la approva dalla CLI
-(``limen sensore approva``). Il registro resta una whitelist.
+(``limen sensor approve``). Il registro resta una whitelist.
 
 La CSR e non la chiave: il dispositivo genera la sua chiave privata e la
 tiene (#252), Limen firma il certificato e lo manda per mail. Un certificato è
@@ -288,8 +288,8 @@ def componi_mail(
         dati.note or "nessuna",
         "",
         "— Per decidere",
-        f"  uv run limen sensore approva {richiesta_id}",
-        f"  uv run limen sensore respingi {richiesta_id}",
+        f"  uv run limen sensor approve {richiesta_id}",
+        f"  uv run limen sensor reject {richiesta_id}",
         "",
         approvare,
         manda,

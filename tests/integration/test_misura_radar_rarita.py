@@ -1,4 +1,4 @@
-"""La parte «rarita» di ``limen misura-radar`` legge lo sweep orario dal database vero (#643)."""
+"""La parte «rarita» di ``limen measure-radar`` legge lo sweep orario dal database vero (#643)."""
 
 from __future__ import annotations
 

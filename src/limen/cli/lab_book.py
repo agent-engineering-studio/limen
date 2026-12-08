@@ -1,7 +1,7 @@
-"""``limen lab libro`` — il registro della ricerca nel libro (#881).
+"""``limen lab book`` — il registro della ricerca nel libro (#881).
 
-    limen lab libro                     # docs/book/registro/ e il nav di zensical.toml
-    limen lab libro --controlla         # esce con 1 se le pagine non sono aggiornate
+    limen lab book                     # docs/book/registro/ e il nav di zensical.toml
+    limen lab book --check         # esce con 1 se le pagine non sono aggiornate
 
 Legge il registro ``esperimenti`` (sola lettura), il programma del
 laboratorio e le provenienze di ``docs/misure``, e scrive l'appendice
@@ -150,18 +150,20 @@ async def run(args: Any) -> int:
 
 def add_parser(lab_actions: Any) -> None:
     lb = lab_actions.add_parser(
-        "libro",
+        "book",
         help="il registro della ricerca nel libro: indice delle misure e una pagina per issue",
     )
     lb.add_argument(
-        "--cartella",
+        "--dir",
+        dest="cartella",
         default=f"docs/book/{lab_book.CARTELLA}",
         help="dove scrivere le pagine",
     )
     lb.add_argument("--config", default="zensical.toml", help="il nav da aggiornare")
-    lb.add_argument("--misure", default="docs/misure", help="i report archiviati")
+    lb.add_argument("--measures", dest="misure", default="docs/misure", help="i report archiviati")
     lb.add_argument(
-        "--controlla",
+        "--check",
+        dest="controlla",
         action="store_true",
         help="non scrive: esce con 1 se le pagine non corrispondono al registro",
     )

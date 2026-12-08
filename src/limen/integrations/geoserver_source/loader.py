@@ -18,7 +18,7 @@ ricalcola niente.
 Una tabella attesa che non c'è (#665) non ferma il caricamento, ma non passa
 più in silenzio: finisce nell'esito (``mancanti``), in ``dataset_versions``
 (``geoserver`` / ``tabelle_mancanti:<aoi>``, letto dal riepilogo
-``qualita-dati``) e in un log ``error``. Così una regione la cui tabella non è
+``data-quality``) e in un log ``error``. Così una regione la cui tabella non è
 arrivata si distingue da una regione senza frane censite: per un layer che
 IdroGEO non ha, ``ispra-idrogeo`` scarica un file vuoto, che diventa una
 tabella vuota, non una tabella assente.
@@ -127,7 +127,7 @@ def _citazione(voce: str, mosaico_pai: str | None = None) -> str:
 
 
 # National PAI landslide-hazard mosaic (single table, ~900k polygons), per
-# valore di ``GEODATI__MOSAICO_PAI`` (#670): la tabella che ``carica-vettori``
+# valore di ``GEODATI__MOSAICO_PAI`` (#670): la tabella che ``load-vectors``
 # crea e il prefisso degli id in ``pai_hazard``. Il prefisso è diverso perché
 # l'id è il ``fid``, e lo stesso numero nei due mosaici è un altro poligono in
 # un'altra regione: con un prefisso solo, il sync di una regione
@@ -148,7 +148,7 @@ _PAI_TOKEN_RE = re.compile(r"\b(AA|P[1-4])\b", re.IGNORECASE)
 
 def _manca(schema: str, table: str, mancanti: list[str] | None = None) -> None:
     # Con le tabelle nel database di Limen (#426) una tabella assente è il
-    # guasto normale — `carica-vettori` mai eseguito, o uno shapefile non
+    # guasto normale — `load-vectors` mai eseguito, o uno shapefile non
     # entrato — e lascerebbe la regione senza PAI o mosaico senza un errore.
     if mancanti is not None:
         mancanti.append(table)
@@ -157,7 +157,7 @@ def _manca(schema: str, table: str, mancanti: list[str] | None = None) -> None:
         source="geoserver_source",
         op="missing_table",
         table=f"{schema}.{table}",
-        hint="limen carica-vettori",
+        hint="limen load-vectors",
     )
 
 
@@ -526,7 +526,7 @@ async def _registra_mancanti(aoi_id: str, mancanti: list[str]) -> None:
     """Lo stato delle tabelle mancanti dell'AOI in ``dataset_versions`` (#665).
 
     Una riga per ogni stato nuovo, anche quello vuoto: così il riepilogo
-    ``qualita-dati`` legge l'ultimo e una tabella tornata smette di comparire.
+    ``data-quality`` legge l'ultimo e una tabella tornata smette di comparire.
     """
     tabelle = sorted(set(mancanti))
     versione = content_hash(tabelle) if tabelle else "nessuna"
@@ -577,7 +577,7 @@ async def sync_geoserver_source_for_aoi(aoi_id: str) -> dict[str, int]:
             "geoserver_source.tabelle_mancanti",
             aoi_id=aoi_id,
             tabelle=mancanti,
-            hint="limen geodati-sync, poi limen carica-vettori",
+            hint="limen geodata-sync, poi limen load-vectors",
         )
     await _registra_mancanti(aoi_id, mancanti)
 

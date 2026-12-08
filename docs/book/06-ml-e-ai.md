@@ -450,7 +450,7 @@ addestrato (vedi «Gap e come chiuderli»).
     - Le due metà sono `gate_validazione` e `gate_backtest` in
       `src/limen/ml/promozione.py`; le soglie restano `SCORING__PROMOTION_*`.
       `limen train` scrive il tag `gate_validazione` e `promoted=False`.
-    - `LIMEN_BACKTEST_SFIDANTE=<versione>` su `limen backtest` carica quella
+    - `LIMEN_BACKTEST_CHALLENGER=<versione>` su `limen backtest` carica quella
       versione del modello frane (`MLScoringEngine.da_versione`, in qualunque
       stage), la mette in allerta alla quota di celle-ora della V1 e scrive
       `backtest_*` e `promoted` sul run MLflow. Il report è
@@ -626,7 +626,7 @@ stesso. Il consumo (non i dollari) è pubblico: in alto sulla mappa compare
     - Tetto: `LLM__ANTHROPIC_BUDGET_MENSILE_USD` (10),
       `src/limen/agents/llm_factory/budget.py`, `BudgetSuperatoError`;
       registro `spesa_llm` (migrazione 083). I dollari si leggono solo con
-      `limen llm-spesa`; i token sono in `/api/status/llm`.
+      `limen llm-spend`; i token sono in `/api/status/llm`.
 
 ### Dove gira il modello: in casa o in cloud
 

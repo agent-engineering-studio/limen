@@ -492,7 +492,7 @@ backup:                      # backup dello stato sullo store BACKUP__* (#304), 
 	docker exec limen-core limen backup
 
 backup-elenco:
-	docker exec limen-core limen backup elenco
+	docker exec limen-core limen backup list
 
 backup-up:                   # MinIO locale per il backup (opt-in, infra/docker/docker-compose.backup.yml)
 	docker compose $(COMPOSE_BK) --profile backup up -d --wait minio
@@ -504,7 +504,7 @@ backup-down:
 restore:                     # usage: make restore CONFERMA=1 [CHIAVE=backup/<istante>/] — ferma API e core, sovrascrive il DB
 	@test "$(CONFERMA)" = "1" || { echo "sovrascrive il database: make restore CONFERMA=1, con API e core fermi"; exit 1; }
 	docker compose $(COMPOSE_ALL) stop api core mcp pg_tileserv
-	docker compose $(COMPOSE_ALL) run --rm --no-deps core limen restore --conferma $(if $(CHIAVE),--chiave $(CHIAVE))
+	docker compose $(COMPOSE_ALL) run --rm --no-deps core limen restore --confirm $(if $(CHIAVE),--key $(CHIAVE))
 	@echo "[restore] fatto: riavvia con make up"
 
 restore-training:            # usage: make restore-training DUMP=data/backups/training_samples_YYYY-MM-DD.dump [MLTGZ=data/backups/mlflow_YYYY-MM-DD.tgz]

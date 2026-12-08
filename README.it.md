@@ -240,7 +240,7 @@ flowchart LR
 Il passo dei dati statici (`scripts/load_static_data.sh`, lo stesso percorso
 per `make up`, `make init` e `make static-data`) **scarica da solo** tutto
 quello che non richiede un account: l'inventario frane IFFI e i mosaici di
-pericolosità PAI da IdroGEO (`limen geodati-sync`, tramite
+pericolosità PAI da IdroGEO (`limen geodata-sync`, tramite
 [ispra-idrogeo](#ispra-idrogeo)), i confini ISTAT, CORINE 2018, la carta
 geolitologica 1:500k e il DTM a 5 m (HR-DTM IRPI-CNR, Zenodo). Li carica nel
 PostGIS di [mcp-geo-server](#mcp-geo-server), aggiunge le aree bruciate EFFIS
@@ -255,7 +255,7 @@ e idraulica P2 (censimento ISTAT 2021), più edifici e imprese, dall'API di
 IdroGEO. Le risposte stanno in `LIMEN_DATA_DIR/idrogeo` e si richiedono solo
 dopo 30 giorni: quasi tutte le notti si leggono dal disco in ~2 s.
 `/api/comuni` le restituisce come `esposizione_ispra`; non entrano in nessun
-punteggio. `limen esposizione-sync` riempie la tabella subito.
+punteggio. `limen exposure-sync` riempie la tabella subito.
 
 Poi lancia un calcolo e guarda la mappa:
 
@@ -571,7 +571,7 @@ Dalla 0.5 è anche:
 In questo repository `.mcp.json` lo collega già a Claude Code, tramite `uvx`
 in un ambiente suo, separato da Limen.
 
-**Come la usa Limen.** `limen geodati-sync`, passo 3 dei dati statici di
+**Come la usa Limen.** `limen geodata-sync`, passo 3 dei dati statici di
 `make init`, scarica con lei l'inventario IFFI di ogni regione (più Bolzano e
 Trento) e i mosaici nazionali PAI di frana e alluvione in
 `GEOSERVER_SHAPEFILE_DIR`, da caricare nel PostGIS di mcp-geo-server. Limen
@@ -598,13 +598,13 @@ e la geologia. `make init` lo avvia e carica tutto da sé; a mano:
 
 ```bash
 make geoserver-up       # GeoServer :8081, web UI :8000, agente MCP :9000, PostGIS :55433
-uv run limen geodati-sync   # scarica i dati di base in $DATA_ROOT/geoserver
+uv run limen geodata-sync   # scarica i dati di base in $DATA_ROOT/geoserver
 make geoserver-init     # carica gli shapefile in PostGIS (GEO_INIT_FORCE=true per ricaricare)
 make geoserver-sync     # copia IFFI + PAI nel database di Limen
 ```
 
 Con `GEOSERVER_SOURCE__DB_DSN` impostata, `limen bootstrap-static` legge
-questi strati e calcola i fattori per cella, e `limen seed-comuni` importa i
+questi strati e calcola i fattori per cella, e `limen seed-municipalities` importa i
 confini comunali. La mappa mostra gli strati PAI/IFFI in sovrapposizione
 tramite il WMS di GeoServer (`/geoserver/ispra/wms`). Nulla nel calcolo orario
 aspetta GeoServer. File compose:
@@ -615,9 +615,9 @@ aspetta GeoServer. File compose:
 | Libreria | Cosa fa | In Limen serve per |
 |---|---|---|
 | [`fwi-chain`](https://pypi.org/project/fwi-chain/) · [documentazione](https://agentengineering.it/fwi-chain/) | Il Fire Weather Index canadese (Van Wagner 1987), puro e verificato sul giorno di riferimento pubblicato fino a 1e-9 | il motore degli incendi, una catena per punto meteo |
-| [`effis-client`](https://pypi.org/project/effis-client/) · [documentazione](https://agentengineering.it/effis-client/) | I perimetri delle aree bruciate EFFIS e le carte ufficiali del FWI (un MapServer pieno di sorprese) | la verità a terra degli incendi; `limen fwi-confronto` |
+| [`effis-client`](https://pypi.org/project/effis-client/) · [documentazione](https://agentengineering.it/effis-client/) | I perimetri delle aree bruciate EFFIS e le carte ufficiali del FWI (un MapServer pieno di sorprese) | la verità a terra degli incendi; `limen fwi-compare` |
 | [`rainfall-thresholds`](https://pypi.org/project/rainfall-thresholds/) · [documentazione](https://agentengineering.it/rainfall-thresholds/) | Eventi di pioggia e soglie intensità–durata (Caine) | il termine pioggia delle frane |
-| [`glofas-ewds`](https://pypi.org/project/glofas-ewds/) ([sito](https://agentengineering.it/glofas-ewds/)) | La portata GloFAS 4 e l'FWI Copernicus dall'EWDS, letti sulla cella che serve Open-Meteo (quella dichiarata, un passo a est): richieste, download mensili rilanciabili, lettura per nodo, il riferimento proprio di ogni fiume | `limen glofas-ewds` (i riferimenti dei nodi), la corsa giornaliera della previsione GloFAS, `limen fwi-confronto` |
+| [`glofas-ewds`](https://pypi.org/project/glofas-ewds/) ([sito](https://agentengineering.it/glofas-ewds/)) | La portata GloFAS 4 e l'FWI Copernicus dall'EWDS, letti sulla cella che serve Open-Meteo (quella dichiarata, un passo a est): richieste, download mensili rilanciabili, lettura per nodo, il riferimento proprio di ogni fiume | `limen glofas-ewds` (i riferimenti dei nodi), la corsa giornaliera della previsione GloFAS, `limen fwi-compare` |
 | [`imageserver-export`](https://pypi.org/project/imageserver-export/) ([sito](https://agentengineering.it/imageserver-export/)) | Un'area di qualunque ImageServer ArcGIS come un solo GeoTIFF: pixel allineati, valori «nessun dato» intatti, errori mandati con «200 OK» intercettati, file scritto solo quando è completo, con la provenienza nei tag del GeoTIFF; un download interrotto riparte dalle tessere già arrivate. Con `[mcp]` anche un server MCP, `imageserver-mcp` (valore in un punto, sintesi di un riquadro, export), in cui ogni numero lo calcola la libreria e non il modello. Prima applicazione: gli strati aperti di Copernicus Land che l'EEA pubblica senza account | il raster del suolo sigillato (`limen imperviousness-fetch`), che amplifica l'innesco pluviale delle alluvioni; `.mcp.json` collega `imageserver-mcp` a Claude Code tramite `uvx`, come `idrogeo-mcp` |
 
 ---
@@ -667,7 +667,7 @@ statica. L'AI sta di lato, a scrivere le sintesi.
 | Componente | Cosa fa | Cadenza | Implementazione |
 |---|---|---|---|
 | **Open-Meteo** | precipitazione oraria, umidità del suolo 0–7 / 7–28 cm, neve (previsione); precipitazione cumulata (archivio). Servito da **un'istanza nostra** (profilo compose `meteo`): le 10.000 chiamate al giorno dell'API pubblica si esaurivano e lasciavano allagamenti e incendi a zero su tutta l'Italia (#142) | in diretta, cache 30 min | `integrations/openmeteo/` + `CachedOpenMeteoClient` |
-| **ISPRA (PostGIS di GeoServer)** | inventario IFFI, mosaico PAI frane; il mosaico idraulico alimenta la suscettibilità agli allagamenti e il componente `H` delle frane | all'init | `limen geodati-sync` (scarico IdroGEO) + `integrations/geoserver_source/` |
+| **ISPRA (PostGIS di GeoServer)** | inventario IFFI, mosaico PAI frane; il mosaico idraulico alimenta la suscettibilità agli allagamenti e il componente `H` delle frane | all'init | `limen geodata-sync` (scarico IdroGEO) + `integrations/geoserver_source/` |
 | **Copernicus EWDS — GloFAS** | previsione di portata per nodo (`cems-glofas-forecast`, corsa di controllo) e **piena ordinaria** di ogni nodo (`glofas_riferimento`), il denominatore del rapporto fluviale | previsione 4 volte al giorno, riferimenti di notte | `integrations/copernicus/` |
 | **Copernicus Land — EGMS** | moto del suolo Ortho L3: velocità p90 per cella e pixel validi | sincronizzazione annuale + controllo notturno della release | `integrations/egms/` + `limen sync-egms` |
 | **Radar DPC** | SRI (1 km / 5 min) come innesco nowcast; cumulata «Merging» su ogni cella per gli allagamenti (#199) | ogni `NOWCAST__INTERVAL_MINUTES` / a ogni giro | `integrations/dpc/` |
@@ -751,7 +751,7 @@ resta l'unico autorevole finché un modello non lo batte in validazione
 incrociata spaziale e nel backtest, e la promozione è una decisione manuale.
 
 Rifai le verifiche da te: `limen backtest`, `limen backtest-flood`,
-`limen backtest-wildfire`, `limen verifiche-report`.
+`limen backtest-wildfire`, `limen verifications-report`.
 
 ---
 
@@ -895,7 +895,7 @@ make backup                      # un backup adesso, dal worker
 make backup-elenco               # i backup completi sul bucket
 make restore CONFERMA=1          # ripristina l'ultimo (API e worker fermi)
 make restore CONFERMA=1 CHIAVE=backup/2026-10-24T02-05-00Z/
-uv run limen sensore ripristina-ca --dove "$LIMEN_SENSORI_DIR"   # CA dei sensori, sull'host
+uv run limen sensor restore-ca --dir "$LIMEN_SENSORI_DIR"   # CA dei sensori, sull'host
 ```
 
 <details>
@@ -924,12 +924,12 @@ server**: senza, il backup della CA non si apre.
 
 **Cosa rifiuta il ripristino:** un ripristino che non trova tutte le righe
 promesse dal manifest; un database con altri client collegati; un database a
-una migrazione diversa da quella del backup (`--forza` scavalca gli ultimi
+una migrazione diversa da quella del backup (`--force` scavalca gli ultimi
 due).
 
 **A mano, in ordine:** (1) Docker, repo e `.env` con le `BACKUP__*`;
 (2) `make db-up`; (3) `make restore CONFERMA=1`; (4) se gestisci la rete dei
-sensori, `limen sensore ripristina-ca`, `make sensori-ca-init`,
+sensori, `limen sensor restore-ca`, `make sensori-ca-init`,
 `make sensori-up`; (5) `make up`; (6) aspetta il giro orario e ricarica gli
 strati ISPRA con `make static-data`; (7) controlla con `limen data-status`,
 `limen jobs` e la mappa. `./scripts/nuovo_host.sh --ripristina` fa i passi

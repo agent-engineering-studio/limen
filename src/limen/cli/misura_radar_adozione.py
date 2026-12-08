@@ -1,4 +1,4 @@
-"""``limen misura-radar``, parte «adozione» (#643): che cosa farebbero gli usi del radar spenti.
+"""``limen measure-radar``, parte «adozione» (#643): che cosa farebbero gli usi del radar spenti.
 
 Gli usi di dpc-radar che toccherebbero i punteggi sono nel codice ma spenti
 (``pluvial.observed.blind|rarity|nowcast`` in ``flood.yaml``,

@@ -17,7 +17,7 @@ from __future__ import annotations
 import glob
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from functools import cache
@@ -27,6 +27,7 @@ from typing import Literal, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from limen.core.command_names import COMMANDS, OPTIONS, canonical_arguments, canonical_command
 from limen.core.models.hazard import HazardType
 
 
@@ -55,13 +56,13 @@ class Comando:
     default_years: str | None = None
 
 
-COMANDI: dict[str, Comando] = {
-    # LIMEN_BACKTEST_SFIDANTE scrive il tag `promoted` di MLflow: la promozione
+_COMANDI: dict[str, Comando] = {
+    # LIMEN_BACKTEST_CHALLENGER scrive il tag `promoted` di MLflow: la promozione
     # è una decisione umana, mai una corsa del laboratorio.
     "backtest": Comando(
         ("LIMEN_BACKTEST_",),
         aoi="LIMEN_BACKTEST_AOI",
-        vietate=frozenset({"LIMEN_BACKTEST_SFIDANTE"}),
+        vietate=frozenset({"LIMEN_BACKTEST_CHALLENGER", "LIMEN_BACKTEST_SFIDANTE"}),
         window=("LIMEN_BACKTEST_START", "LIMEN_BACKTEST_END"),
         hazard="landslide",
     ),
@@ -88,24 +89,22 @@ COMANDI: dict[str, Comando] = {
         window=("LIMEN_BACKTEST_WILDFIRE_START", "LIMEN_BACKTEST_WILDFIRE_END"),
         hazard="wildfire",
     ),
-    "verifiche-report": Comando(("LIMEN_VERIFICHE_",)),
+    "verifications-report": Comando(("LIMEN_VERIFICHE_",)),
     "shadow-report": Comando(("LIMEN_SHADOW_",)),
-    "misura": Comando(
-        (), argomenti=True, hazard_argument="--pericolo", years_argument="--verifica"
-    ),
-    "misura-coltivi": Comando(
+    "measure": Comando((), argomenti=True, hazard_argument="--hazard", years_argument="--verify"),
+    "measure-crop-burning": Comando(
         (),
         argomenti=True,
         hazard="wildfire",
-        years_argument="--verifica",
+        years_argument="--verify",
         default_years="2024-2026",
     ),
     # LIMEN_TRUTH_*: la verità senza le fonti tarate o sopra una qualità (#874).
-    "catalogo-verita": Comando(("LIMEN_TRUTH_",)),
+    "truth-catalog": Comando(("LIMEN_TRUTH_",)),
     "truth-audit": Comando(("LIMEN_TRUTH_",)),
     # La diagnosi degli errori (#832, #875): legge il registro delle verifiche
     # e le allerte fino a oggi, non sceglie niente; le metriche portano i
-    # gruppi da cui `lab proponi-da-errori` ricava le ipotesi.
+    # gruppi da cui `lab propose-from-failures` ricava le ipotesi.
     "failure-report": Comando(("LIMEN_FAILURE_",)),
     "benchmark": Comando(("LIMEN_BENCHMARK_", "LIMEN_TRUTH_")),
     # La qualità delle evidenze satellitari (#830): legge il catalogo e, se le
@@ -146,6 +145,31 @@ COMANDI: dict[str, Comando] = {
         vietate=frozenset({"LIMEN_WEATHER_SKILL_CONFIG"}),
     ),
 }
+
+
+class _Comandi(Mapping[str, Comando]):
+    """I comandi per nome inglese; un vecchio nome italiano trova lo stesso comando.
+
+    Le righe salvate prima della migrazione 132, e quelle scritte da un
+    container non ancora aggiornato, nominano ancora ``misura`` o
+    ``verifiche-report``: la lettura le riconosce, l'elenco mostra solo i nomi
+    inglesi.
+    """
+
+    def __init__(self, comandi: dict[str, Comando]) -> None:
+        self._comandi = comandi
+
+    def __getitem__(self, nome: str) -> Comando:
+        return self._comandi[canonical_command(nome)]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._comandi)
+
+    def __len__(self) -> int:
+        return len(self._comandi)
+
+
+COMANDI: Mapping[str, Comando] = _Comandi(_COMANDI)
 
 #: Le variabili che nessun figlio eredita dalla shell del runner: le sole sono
 #: quelle della riga, perché si vedono fra i parametri mostrati.
@@ -230,7 +254,12 @@ def identita(
     la stessa misura. Il commit non conta neppure, perché lo dice il tentativo:
     rifare la stessa misura su un codice nuovo è un tentativo nuovo, non un
     esperimento nuovo.
+
+    I comandi e le opzioni rinominati in inglese entrano con il nome che
+    avevano quando le identità già salvate sono state scritte: un tentativo
+    resta lo stesso tentativo dopo il cambio di nome.
     """
+    comando, argomenti = _forma_storica(comando, argomenti)
     canonico = json.dumps(
         {
             "argomenti": list(argomenti),
@@ -243,6 +272,18 @@ def identita(
         sort_keys=True,
     )
     return hashlib.sha256(canonico.encode("utf-8")).hexdigest()
+
+
+def _forma_storica(comando: str, argomenti: Sequence[str]) -> tuple[str, list[str]]:
+    """Pure: comando e opzioni con i nomi italiani di prima, per l'identità."""
+    nuovo = canonical_command(comando)
+    vecchio = next((v for v, n in COMMANDS.items() if n == nuovo), nuovo)
+    indietro = {n: v for v, n in OPTIONS.get(nuovo, {}).items()}
+    fuori: list[str] = []
+    for a in canonical_arguments(nuovo, argomenti):
+        nome, uguale, valore = a.partition("=")
+        fuori.append(indietro.get(nome, nome) + uguale + valore if a.startswith("--") else a)
+    return vecchio, fuori
 
 
 def prerequisite_inputs(parametri: Mapping[str, str]) -> dict[str, str]:
@@ -351,7 +392,7 @@ def series_missing(comando: str, parametri: Mapping[str, str]) -> str | None:
     """
     from limen.core.lab_spazio import PREREQUISITE_INPUT
 
-    if comando != "benchmark":
+    if canonical_command(comando) != "benchmark":
         return None
     spec = parametri.get("LIMEN_BENCHMARK_SERIE", "").strip()
     if not spec or spec.startswith(PREREQUISITE_INPUT):
@@ -409,6 +450,7 @@ def command_hazard(comando: str, hazard: str | None, arguments: Sequence[str]) -
     rule = COMANDI[comando]
     if rule.hazard:
         return rule.hazard
+    arguments = canonical_arguments(comando, arguments)
     if rule.hazard_argument and (value := _argument(arguments, rule.hazard_argument)):
         return value
     return hazard
@@ -427,7 +469,11 @@ def exposure_window(
         start, end = (_parse_date(parametri.get(v)) for v in rule.window)
         return ExposureWindow(start, min(end or today, today), tuning=True)
     if rule.years_argument is not None:
-        years = _argument(arguments, rule.years_argument) or rule.default_years or ""
+        years = (
+            _argument(canonical_arguments(comando, arguments), rule.years_argument)
+            or rule.default_years
+            or ""
+        )
         first, _, last = years.partition("-")
         try:
             start_y, end_y = int(first), int(last or first)

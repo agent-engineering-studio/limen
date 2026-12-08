@@ -164,7 +164,7 @@ async def riaccoda_interrotte() -> list[str]:
 async def blocco_download() -> AsyncIterator[bool]:
     """``True`` se nessun altro sta scaricando: il lock resta finché si è dentro.
 
-    Lo prendono il worker per ogni voce e ``limen geodati-sync`` /
+    Lo prendono il worker per ogni voce e ``limen geodata-sync`` /
     ``limen fetch-static`` per tutto il loro giro. Chi lo trova occupato non
     aspetta: rinuncia e lo dice.
     """

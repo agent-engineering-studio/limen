@@ -92,7 +92,7 @@ const T = testi(
     nessunDato: "Nessuna misura per questo pericolo.",
     live: "Verifiche dal vivo",
     liveFonte:
-      "Fonte: registro delle verifiche (limen verifiche-report); unità: evento.",
+      "Fonte: registro delle verifiche (limen verifications-report); unità: evento.",
     benchmark: "Benchmark champion–challenger",
     benchmarkFonte: (id: number, nome: string) =>
       `Fonte: esperimento #${id} «${nome}» (limen benchmark); unità: comune-giorno.`,
@@ -125,7 +125,7 @@ const T = testi(
     farAssente: "non misurato da questa fonte",
     carico: "Carico (quota in allerta)",
     caricoAssente:
-      "non calcolato qui: legge tutto lo storico (limen verifiche-report)",
+      "non calcolato qui: legge tutto lo storico (limen verifications-report)",
     precisione: "Precisione",
     prAuc: "PR-AUC",
     anticipoMediano: (n: number) => `Anticipo mediano (su ${n} anticipate)`,
@@ -149,7 +149,7 @@ const T = testi(
     nessunaDecisione: "non ancora decisa",
     registro: "Registro degli esperimenti",
     registroLede:
-      "Le corse del laboratorio: stato, la metrica principale, la decisione GO/NO-GO con la sua nota (scritta solo da limen lab decidi) e il report archiviato.",
+      "Le corse del laboratorio: stato, la metrica principale, la decisione GO/NO-GO con la sua nota (scritta solo da limen lab decide) e il report archiviato.",
     nessunEsperimento: "Nessun esperimento registrato.",
     colId: "N.",
     colNome: "Esperimento",
@@ -188,7 +188,7 @@ const T = testi(
     nessunDato: "No measurement for this hazard.",
     live: "Live checks",
     liveFonte:
-      "Source: the checks register (limen verifiche-report); unit: event.",
+      "Source: the checks register (limen verifications-report); unit: event.",
     benchmark: "Champion–challenger benchmark",
     benchmarkFonte: (id: number, nome: string) =>
       `Source: experiment #${id} "${nome}" (limen benchmark); unit: municipality-day.`,
@@ -222,7 +222,7 @@ const T = testi(
     farAssente: "not measured by this source",
     carico: "Load (share on alert)",
     caricoAssente:
-      "not computed here: it reads the whole history (limen verifiche-report)",
+      "not computed here: it reads the whole history (limen verifications-report)",
     precisione: "Precision",
     prAuc: "PR-AUC",
     anticipoMediano: (n: number) => `Median lead (over ${n} anticipated)`,
@@ -246,7 +246,7 @@ const T = testi(
     nessunaDecisione: "not decided yet",
     registro: "Experiment register",
     registroLede:
-      "The laboratory runs: status, the headline metric, the GO/NO-GO decision with its note (written only by limen lab decidi) and the archived report.",
+      "The laboratory runs: status, the headline metric, the GO/NO-GO decision with its note (written only by limen lab decide) and the archived report.",
     nessunEsperimento: "No experiment recorded.",
     colId: "No.",
     colNome: "Experiment",

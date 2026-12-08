@@ -246,7 +246,7 @@ flowchart LR
 The static-data step (`scripts/load_static_data.sh`, the same path for
 `make up`, `make init` and `make static-data`) **downloads on its own**
 everything that needs no account: the IFFI landslide inventory and the PAI
-hazard mosaics from IdroGEO (`limen geodati-sync`, via
+hazard mosaics from IdroGEO (`limen geodata-sync`, via
 [ispra-idrogeo](#ispra-idrogeo)), the ISTAT borders, CORINE 2018, the
 1:500k geology and the 5 m DTM (IRPI-CNR HR-DTM, Zenodo). It loads them into
 the [mcp-geo-server](#mcp-geo-server) PostGIS, adds EFFIS burnt areas and,
@@ -261,7 +261,7 @@ landslide hazard P3+P4 and flood hazard P2 areas (ISTAT 2021 census), plus
 buildings and businesses, from the IdroGEO API. The answers are kept under
 `LIMEN_DATA_DIR/idrogeo` and asked for again only after 30 days, so most
 nights read them from disk in ~2 s. `/api/comuni` returns them as
-`esposizione_ispra`; they enter no score. `limen esposizione-sync` fills the
+`esposizione_ispra`; they enter no score. `limen exposure-sync` fills the
 table at once.
 
 Then run one scoring pass and look at the map:
@@ -316,7 +316,7 @@ All of these are **free**. None is needed to start.
 
 | Variable | What it switches on | Where to get it | Without it |
 |---|---|---|---|
-| `LIMEN_GEOSERVER=1` | the [mcp-geo-server](#mcp-geo-server) stack: GeoServer, its PostGIS, web UI and geo MCP servers, for the PAI/IFFI WMS overlays (~2 GB of RAM). The numbers do not need it: the ISPRA and ISTAT vectors are loaded into Limen's own database by `limen carica-vettori` | nothing to get | no WMS overlays (PMTiles ones still work) |
+| `LIMEN_GEOSERVER=1` | the [mcp-geo-server](#mcp-geo-server) stack: GeoServer, its PostGIS, web UI and geo MCP servers, for the PAI/IFFI WMS overlays (~2 GB of RAM). The numbers do not need it: the ISPRA and ISTAT vectors are loaded into Limen's own database by `limen load-vectors` | nothing to get | no WMS overlays (PMTiles ones still work) |
 | `LIMEN_AGENTI=1` | the `limen-ops` MCP server for AI agents (OpenClaw & co.) | nothing to get | no MCP for agents |
 | `LIMEN_DEM_RASTER` | use your own terrain model (e.g. TINITALY 10 m) instead of the HR-DTM 5 m downloaded at init | a GeoTIFF on disk ([`data/README.md`](./data/README.md)) | the downloaded HR-DTM is used |
 | `FIRMS_MAP_KEY` | live NASA satellite fire detections every 45 min; a fire can start a run within hours | [firms.modaps.eosdis.nasa.gov/api/map_key](https://firms.modaps.eosdis.nasa.gov/api/map_key/): *Get MAP_KEY*, type your e-mail, the key (32 lowercase letters and digits) arrives by e-mail; check it with `uv run firms status Italy` (that command reads `FIRMS_MAP_KEY`, one underscore) | only the yearly archive (no key needed) |
@@ -587,7 +587,7 @@ Since 0.5 it is also:
 In this repository `.mcp.json` already wires it for Claude Code, through
 `uvx` in an environment of its own, apart from Limen.
 
-**How Limen uses it.** `limen geodati-sync`, step 3 of the static data at
+**How Limen uses it.** `limen geodata-sync`, step 3 of the static data at
 `make init`, downloads with it the IFFI inventory of every region (plus
 Bolzano and Trento) and the national PAI landslide and flood mosaics into
 `GEOSERVER_SHAPEFILE_DIR`, to be loaded into the mcp-geo-server PostGIS. Limen
@@ -647,14 +647,14 @@ Marche?"), with a chat-and-map web UI.
 **How Limen uses it.** It is **optional** (`LIMEN_GEOSERVER=1`, #426): it
 publishes the ISPRA layers as WMS overlays for the map (`/geoserver/ispra/wms`)
 and gives AI agents a GeoServer to talk to. The numbers do not depend on it:
-`limen carica-vettori` loads the IFFI inventory, the PAI and hydraulic mosaics
+`limen load-vectors` loads the IFFI inventory, the PAI and hydraulic mosaics
 and the ISTAT borders into Limen's own database (schema `sorgenti`), with the
 same table names GeoServer used, and `geoserver-sync`, `bootstrap-static` and
-`seed-comuni` read them from there. `make static-data` does both; by hand:
+`seed-municipalities` read them from there. `make static-data` does both; by hand:
 
 ```bash
-uv run limen geodati-sync     # download the base data into $DATA_ROOT/geoserver
-uv run limen carica-vettori   # load the vectors into Limen's database (skips unchanged ones)
+uv run limen geodata-sync     # download the base data into $DATA_ROOT/geoserver
+uv run limen load-vectors   # load the vectors into Limen's database (skips unchanged ones)
 make geoserver-sync           # copy IFFI, PAI and hydraulic hazard into the operational tables
 make geoserver-up             # optional: GeoServer :8081, web UI :8000, MCP :9000
 make geoserver-init           # optional: publish the shapefiles as WMS layers
@@ -668,9 +668,9 @@ Nothing in the hourly scoring path waits on GeoServer. Compose file:
 | Library | What it does | Used in Limen for |
 |---|---|---|
 | [`fwi-chain`](https://pypi.org/project/fwi-chain/) · [docs](https://agentengineering.it/fwi-chain/) | The Canadian Fire Weather Index (Van Wagner 1987), pure and verified against the published reference day to 1e-9 | the wildfire engine, one chain per weather node |
-| [`effis-client`](https://pypi.org/project/effis-client/) · [docs](https://agentengineering.it/effis-client/) | EFFIS burnt-area perimeters and the official FWI maps (a MapServer with many surprises) | wildfire truth set; `limen fwi-confronto` |
+| [`effis-client`](https://pypi.org/project/effis-client/) · [docs](https://agentengineering.it/effis-client/) | EFFIS burnt-area perimeters and the official FWI maps (a MapServer with many surprises) | wildfire truth set; `limen fwi-compare` |
 | [`rainfall-thresholds`](https://pypi.org/project/rainfall-thresholds/) · [docs](https://agentengineering.it/rainfall-thresholds/) | Rainfall events and intensity–duration thresholds (Caine) | the landslide rain term |
-| [`glofas-ewds`](https://pypi.org/project/glofas-ewds/) ([site](https://agentengineering.it/glofas-ewds/)) | GloFAS 4 discharge and the Copernicus FWI from the EWDS, read on the cell Open-Meteo serves (the declared one, one step east): requests, monthly re-runnable downloads, readers per node, a river's own reference | `limen glofas-ewds` (node references), the daily GloFAS forecast run, `limen fwi-confronto` |
+| [`glofas-ewds`](https://pypi.org/project/glofas-ewds/) ([site](https://agentengineering.it/glofas-ewds/)) | GloFAS 4 discharge and the Copernicus FWI from the EWDS, read on the cell Open-Meteo serves (the declared one, one step east): requests, monthly re-runnable downloads, readers per node, a river's own reference | `limen glofas-ewds` (node references), the daily GloFAS forecast run, `limen fwi-compare` |
 
 ---
 
@@ -723,7 +723,7 @@ fails the build when one role imports another's code.
 | Service | Container | Command | Role |
 |---|---|---|---|
 | `core` | `limen-core` | `limen worker` | data, engines, forecasts, `comune_alerts`, alerts, ML, migrations; one replica, no LLM |
-| `lab` | `limen-lab` | `limen lab esegui` | the measurement queue, one run at a time, including the periodic ones (`every:` in `config/lab_programma.yaml`) |
+| `lab` | `limen-lab` | `limen lab run` | the measurement queue, one run at a time, including the periodic ones (`every:` in `config/lab_programma.yaml`) |
 | `lab-agents` | `limen-lab-agents` | `limen lab agents` | the jobs with a model (summaries, news, faithfulness, data quality, planner); the only service with LLM keys |
 | `lab-api` | `limen-lab-api` | `limen lab serve` | `/api/lab/*` and the `limen-lab` MCP server on `127.0.0.1:8770`; write tools behind `LAB__ADMIN_TOKEN` |
 | `api` | `limen-api` | `limen serve` | the public read-only REST + A2A API |
@@ -761,7 +761,7 @@ read-only comparison of the alert load. The decision record is in
 | Component | What it does | Cadence | Implementation |
 |---|---|---|---|
 | **Open-Meteo** | hourly precipitation, soil moisture 0–7 / 7–28 cm, snow (forecast); accumulated precipitation (archive). Served by **our own instance** (compose profile `meteo`): the public API's 10,000 calls/day were exhausted by the sweep and left flood and wildfire at zero across Italy (#142) | live, 30 min cache | `integrations/openmeteo/` + `CachedOpenMeteoClient` |
-| **ISPRA (GeoServer PostGIS)** | IFFI inventory, PAI landslide mosaic; the hydraulic mosaic feeds the flood susceptibility and the landslide `H` component | at init | `limen geodati-sync` (IdroGEO download) + `integrations/geoserver_source/` |
+| **ISPRA (GeoServer PostGIS)** | IFFI inventory, PAI landslide mosaic; the hydraulic mosaic feeds the flood susceptibility and the landslide `H` component | at init | `limen geodata-sync` (IdroGEO download) + `integrations/geoserver_source/` |
 | **Copernicus EWDS — GloFAS** | per-node river discharge forecast (`cems-glofas-forecast`, control run) and each node's **ordinary high flow** (`glofas_riferimento`), the denominator of the fluvial ratio | forecast 4×/day, references nightly | `integrations/copernicus/` |
 | **Copernicus Land — EGMS** | Ortho L3 ground motion: per-cell p90 velocity and valid pixels | yearly sync + nightly release check | `integrations/egms/` + `limen sync-egms` |
 | **DPC radar** | SRI (1 km / 5 min) as a nowcast trigger; «Merging» accumulation at each cell for floods (#199) | every `NOWCAST__INTERVAL_MINUTES` / per sweep | `integrations/dpc/` |
@@ -846,7 +846,7 @@ the authoritative one until a model beats it on spatial cross-validation and
 the backtest, and promotion is a manual decision.
 
 Run the checks yourself: `limen backtest`, `limen backtest-flood`,
-`limen backtest-wildfire`, `limen verifiche-report`.
+`limen backtest-wildfire`, `limen verifications-report`.
 
 ---
 
@@ -905,7 +905,7 @@ Desktop, and the fix for each:
 | `uv sync --all-groups` fails: *torch … doesn't have a wheel for the current platform* (then the same for `onnxruntime`) | PyTorch stopped publishing macOS x86_64 wheels after 2.2, onnxruntime soon after; the `dl` and `ml` groups need newer ones | on an Intel Mac `uv sync --all-groups --no-group dl --no-group ml`. Only the V2 ML shadow stack needs them; the V1 engine, API and worker do not. Apple Silicon and Linux install everything |
 | `make` stops at once: *unterminated call to function 'shell'* | macOS ships GNU make 3.81 (2006); the Makefile needs ≥ 4.3 | `brew install make`, then `export PATH="/usr/local/opt/make/libexec/gnubin:$PATH"` (`/opt/homebrew/...` on Apple Silicon) in `~/.zshrc`. `nuovo_host.sh` calls `make`, so run it with that `PATH` |
 | `--da-zero` dies mid-seed with `Error 255`, Docker socket gone | Docker Desktop auto-updated and restarted itself | Docker Desktop settings: turn off *Automatically download updates* and *Resource Saver*, turn on *Start Docker Desktop when you sign in*; on the host `sudo pmset -a sleep 0 disksleep 0`. The script is re-runnable: launch it again |
-| `geoserver-init` "stops immediately" and the map has no IFFI/PAI | it is a one-shot job (exits 0); `make static-data` used to skip the download when `GEOSERVER_SOURCE__DB_DSN` was unset | fixed by #426: the download always runs and `limen carica-vettori` loads the vectors into Limen's database, no variable needed. GeoServer is opt-in (`LIMEN_GEOSERVER=1`) |
+| `geoserver-init` "stops immediately" and the map has no IFFI/PAI | it is a one-shot job (exits 0); `make static-data` used to skip the download when `GEOSERVER_SOURCE__DB_DSN` was unset | fixed by #426: the download always runs and `limen load-vectors` loads the vectors into Limen's database, no variable needed. GeoServer is opt-in (`LIMEN_GEOSERVER=1`) |
 | the Mac (i9, 16 GB) swaps, the API takes minutes to start, healthchecks time out | the full stack is 17 containers; GeoServer alone is 1.4 GB of Java at 300 % CPU even when idle | since #426 `make up` starts the essential profile (7 containers); `LIMEN_GEOSERVER=1` and `LIMEN_AGENTI=1` add the rest |
 | `data-status` reports the sealed-soil layer missing for flood | the raster is not part of `static-data` | `make imperviousness-data`, set `LIMEN_IMPERVIOUSNESS_RASTER` to the printed path, `make bootstrap-static` (only the new step runs) |
 
@@ -1025,7 +1025,7 @@ make backup                      # a backup now, from limen-core
 make backup-elenco               # list complete backups on the bucket
 make restore CONFERMA=1          # restore the latest (API and limen-core stopped)
 make restore CONFERMA=1 CHIAVE=backup/2026-10-24T02-05-00Z/
-uv run limen sensore ripristina-ca --dove "$LIMEN_SENSORI_DIR"   # sensors CA, on the host
+uv run limen sensor restore-ca --dir "$LIMEN_SENSORI_DIR"   # sensors CA, on the host
 ```
 
 <details>
@@ -1053,11 +1053,11 @@ without it the CA backup cannot be opened.
 
 **What restore refuses:** a restore that does not find every row the
 manifest promises; a database with other clients connected; a database at a
-different migration than the backup (`--forza` overrides the last two).
+different migration than the backup (`--force` overrides the last two).
 
 **By hand, in order:** (1) Docker, repo and `.env` with `BACKUP__*`;
 (2) `make db-up`; (3) `make restore CONFERMA=1`; (4) if you run the sensors
-network, `limen sensore ripristina-ca`, `make sensori-ca-init`,
+network, `limen sensor restore-ca`, `make sensori-ca-init`,
 `make sensori-up`; (5) `make up`; (6) wait for the hourly sweep and reload
 ISPRA layers with `make static-data`; (7) check with `limen data-status`,
 `limen jobs` and the map. `./scripts/nuovo_host.sh --ripristina` does steps

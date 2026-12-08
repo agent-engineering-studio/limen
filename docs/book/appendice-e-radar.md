@@ -297,7 +297,7 @@ non toccano i punteggi:
   dalla sveglia ogni quarto d'ora;
 - ogni notte, **il catalogo delle piogge rare** del giorno prima: la raccolta
   degli eventi cerca nella stampa locale i comuni dove sono cadute;
-- per ogni evento verificato, **un resoconto radar** (`limen resoconto-radar`)
+- per ogni evento verificato, **un resoconto radar** (`limen radar-event-report`)
   con mappa, ore e numeri, ognuno con l'immagine da cui viene;
 - per un assistente, gli stessi fatti come strumenti del server MCP.
 
@@ -382,7 +382,7 @@ I primi quattro gap li può chiudere solo la Protezione civile: la richiesta
 è partita il 19 novembre 2026, con una
 [lettera](https://github.com/agent-engineering-studio/limen/blob/main/docs/lettere/2026-11-richiesta-radar-dpc.md)
 pubblica. Nel frattempo Limen misura quello che può. Un solo comando,
-`limen misura-radar`, legge l'archivio e scrive un rapporto con sei
+`limen measure-radar`, legge l'archivio e scrive un rapporto con sei
 parti: quante immagini ci sono mese per mese e quante erano già perse;
 quante richieste Limen fa al servizio; la pioggia caduta in ogni zona di
 allerta accanto al colore annunciato, per tutti i giorni dell'archivio;

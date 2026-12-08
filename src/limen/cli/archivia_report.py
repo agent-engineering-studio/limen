@@ -1,8 +1,8 @@
-"""``limen archivia-report`` — un report di misura entra nel repository (#481).
+"""``limen archive-report`` — un report di misura entra nel repository (#481).
 
-    limen archivia-report reports/backtest_wildfire_it-sicilia_2024-06-01_2024-09-30.md
+    limen archive-report reports/backtest_wildfire_it-sicilia_2024-06-01_2024-09-30.md
 
-Copia il report e il suo ``.provenienza.json`` in ``docs/misure`` (``--cartella``)
+Copia il report e il suo ``.provenienza.json`` in ``docs/misure`` (``--dir``)
 e riscrive l'indice ``README.md`` da tutti i ``.provenienza.json`` presenti:
 data, report, versioni dei motori, commit e comando, il più recente in cima.
 Un report senza ``.provenienza.json`` viene da prima della #481 e non si
@@ -28,7 +28,7 @@ _TESTA = [
     "# Misure di riferimento",
     "",
     "I report di misura che giustificano un cambio di `model_version` o che il libro cita,",
-    "con la loro provenienza. Si aggiungono con `limen archivia-report REPORT.md`, che",
+    "con la loro provenienza. Si aggiungono con `limen archive-report REPORT.md`, che",
     "riscrive questo indice: non modificarlo a mano.",
     "",
     "| generato | report | versioni | commit | comando |",
@@ -38,10 +38,10 @@ _TESTA = [
 
 def build_subparser(top: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p = top.add_parser(
-        "archivia-report", help="copia report di misura e provenienza in docs/misure (#481)"
+        "archive-report", help="copia report di misura e provenienza in docs/misure (#481)"
     )
     p.add_argument("report", nargs="+", help="report .md scritti da un comando di misura")
-    p.add_argument("--cartella", default="docs/misure", help="dove archiviarli")
+    p.add_argument("--dir", dest="cartella", default="docs/misure", help="dove archiviarli")
 
 
 def indice(cartella: Path) -> str:

@@ -1,22 +1,22 @@
 """``limen lab`` — il laboratorio degli esperimenti (#834).
 
-    limen lab aggiungi "C9 Liguria +24 h" --aoi it-liguria \\
+    limen lab add "C9 Liguria +24 h" --aoi it-liguria \\
         -p LIMEN_BACKTEST_START=2024-02-03T00:00Z -p LIMEN_BACKTEST_END=2024-12-31T23:00Z \\
         -p LIMEN_BACKTEST_PIOGGIA=emessa -p LIMEN_BACKTEST_ANTICIPO=24
-    limen lab lista
-    limen lab annulla 12
-    limen lab decidi 12 NO-GO --nota "carico 31 %, sopra il 10 %"
-    limen lab esegui          # il container limen-lab: la coda, una corsa alla volta
+    limen lab list
+    limen lab cancel 12
+    limen lab decide 12 NO-GO --note "carico 31 %, sopra il 10 %"
+    limen lab run          # il container limen-lab: la coda, una corsa alla volta
     limen lab agents          # il container limen-lab-agents: i job con un modello
 
-    limen lab programma       # mette in coda le corse nuove del programma
-    limen lab proponi-da-errori [--accoda]   # dagli errori di failure-report alle misure (#875)
-    limen lab storia 871      # corse, metriche e decisioni di un'issue o di un'impronta (JSON)
-    limen lab rivedi 12       # la revisione scientifica di una misura finita (#877)
-    limen lab libro           # il registro della ricerca nel libro (docs/book/registro, #881)
+    limen lab program       # mette in coda le corse nuove del programma
+    limen lab propose-from-failures [--enqueue]  # dagli errori di failure-report (#875)
+    limen lab history 871      # corse, metriche e decisioni di un'issue o di un'impronta (JSON)
+    limen lab review 12       # la revisione scientifica di una misura finita (#877)
+    limen lab book           # il registro della ricerca nel libro (docs/book/registro, #881)
 
 Ogni esperimento è un comando di misura di ``limen`` (``backtest``,
-``backtest-flood``, ``backtest-wildfire``, ``verifiche-report``, …: l'elenco
+``backtest-flood``, ``backtest-wildfire``, ``verifications-report``, …: l'elenco
 e le sue regole sono in ``limen.core.lab``) in un processo figlio, con le sue
 variabili ``LIMEN_*`` e una cartella propria per report, metriche e log. Il
 figlio scrive i log in JSON; il runner ne legge le righe di avanzamento e le
@@ -24,7 +24,7 @@ porta nel database, dove la pagina ``#/laboratorio`` le mostra mentre la corsa
 avanza. All'avvio il container mette in coda le corse nuove del programma
 (``config/lab_programma.yaml``), una per issue di misura.
 
-Il laboratorio misura e basta. ``LIMEN_BACKTEST_SFIDANTE`` non è ammesso,
+Il laboratorio misura e basta. ``LIMEN_BACKTEST_CHALLENGER`` non è ammesso,
 perché quel backtest scrive il tag ``promoted`` di MLflow, e la promozione è
 una decisione umana. Anche ``decidi`` è un comando, e nessuna metrica la scrive
 da sola.
@@ -116,9 +116,9 @@ def avanzamento_da_riga(riga: str) -> dict[str, Any] | None:
 
 def uscita(codice: int | None) -> str:
     """Il codice d'uscita del figlio in parole: -9 è quasi sempre il limite di
-    memoria del container (``LIMEN_LAB_MEMORIA``), che uccide senza log."""
+    memoria del container (``LIMEN_LAB_MEMORY``), che uccide senza log."""
     if codice == -9:
-        return "uscito con -9: ucciso, di solito per la memoria del container (LIMEN_LAB_MEMORIA)"
+        return "uscito con -9: ucciso, di solito per la memoria del container (LIMEN_LAB_MEMORY)"
     return f"uscito con {codice}"
 
 
@@ -158,7 +158,7 @@ def risorse_da_proc(status: str, stat: str, tick: int) -> dict[str, float]:
     """Pure: picco di memoria (GB) e CPU (s) da ``/proc/<pid>/status`` e ``stat``.
 
     ``VmHWM`` è il picco del processo, non l'uso del momento: il valore che
-    dice se una corsa sta in ``LIMEN_LAB_MEMORIA`` (#871). Un campo che manca
+    dice se una corsa sta in ``LIMEN_LAB_MEMORY`` (#871). Un campo che manca
     resta fuori, non vale zero.
     """
     out: dict[str, float] = {}
@@ -193,7 +193,7 @@ def ambiente(
     """Pure: l'ambiente del figlio. I log in JSON, perché il runner li legge.
 
     Le variabili di misura del processo (``PREFISSI_DI_MISURA``) non passano:
-    le sole sono quelle della riga. Una ``LIMEN_BACKTEST_SFIDANTE`` rimasta
+    le sole sono quelle della riga. Una ``LIMEN_BACKTEST_CHALLENGER`` rimasta
     nella shell trasformerebbe ogni corsa in un backtest che promuove, e una ``_START`` ereditata
     cambierebbe la misura senza comparire fra i parametri mostrati.
 
@@ -723,7 +723,7 @@ def _scrivi(esito: Esito) -> int:
 
 async def run(args: Any) -> int:
     """Le azioni di ``limen lab``."""
-    if args.azione == "esegui":
+    if args.azione == "run":
         return await esegui(get_settings().lab)
     if args.azione == "agents":
         from limen.cli import lab_agents
@@ -733,7 +733,7 @@ async def run(args: Any) -> int:
         from limen.lab_api.app import serve
 
         return await serve(args.host, args.porta)
-    if args.azione == "aggiungi":
+    if args.azione == "add":
         from limen.cli import lab_azioni
 
         esito = await _con_pool(
@@ -753,7 +753,7 @@ async def run(args: Any) -> int:
             )
         )
         return _scrivi(esito)
-    if args.azione == "storia":
+    if args.azione == "history":
         try:
             chiave = storia_chiave(args.chiave)
         except ValueError as exc:
@@ -762,21 +762,21 @@ async def run(args: Any) -> int:
         righe = await _con_pool(repo.history(**chiave))
         sys.stdout.write(json.dumps(righe, ensure_ascii=False, indent=2) + "\n")
         return 0 if righe else 1
-    if args.azione == "programma":
+    if args.azione == "program":
         nuove = await _con_pool(accoda_programma())
         sys.stdout.write(f"Programma: {nuove} corse nuove in coda.\n")
         return 0
-    if args.azione == "lista":
+    if args.azione == "list":
         esperimenti = await _con_pool(repo.lista())
         sys.stdout.write("".join(_riga(e) for e in esperimenti) or "Nessun esperimento.\n")
         return 0
-    if args.azione in ("annulla", "riprova", "pause", "resume"):
+    if args.azione in ("cancel", "retry", "pause", "resume"):
         from limen.cli import lab_azioni
 
         actor = lab_azioni.cli_actor()
-        if args.azione == "annulla":
+        if args.azione == "cancel":
             fatto = lab_azioni.annulla(args.id, actor)
-        elif args.azione == "riprova":
+        elif args.azione == "retry":
             fatto = lab_azioni.riprova(args.id, actor)
         elif args.azione == "pause":
             fatto = lab_azioni.pausa(actor, args.nota or "")
@@ -810,11 +810,11 @@ async def run(args: Any) -> int:
         from limen.cli import lab_proposte
 
         return await lab_proposte.run(args)
-    if args.azione == "proponi-da-errori":
+    if args.azione == "propose-from-failures":
         from limen.cli import lab_errori
 
         return await lab_errori.run(args)
-    if args.azione == "libro":
+    if args.azione == "book":
         from limen.cli import lab_book
 
         return await lab_book.run(args)
@@ -822,11 +822,11 @@ async def run(args: Any) -> int:
         from limen.cli import lab_params
 
         return await lab_params.run(args)
-    if args.azione == "rivedi":
+    if args.azione == "review":
         from limen.cli import lab_review
 
         return await lab_review.run(args)
-    if args.azione == "decidi":
+    if args.azione == "decide":
         from limen.cli import lab_azioni
 
         return _scrivi(
@@ -848,23 +848,29 @@ def aggiungi_parser(sub: Any) -> None:
         "lab", help="il laboratorio degli esperimenti: coda, corse, decisioni (#834)"
     )
     azioni = lab.add_subparsers(dest="azione", required=True)
-    agg = azioni.add_parser("aggiungi", help="mette una misura in coda")
+    agg = azioni.add_parser("add", help="mette una misura in coda")
     agg.add_argument("nome")
-    agg.add_argument("--comando", default="backtest", choices=list(COMANDI))
+    agg.add_argument("--command", dest="comando", default="backtest", choices=list(COMANDI))
     agg.add_argument("--aoi", help="la regione, nella variabile del comando")
-    agg.add_argument("--pericolo", choices=[h.value for h in HazardType])
+    agg.add_argument("--hazard", dest="pericolo", choices=[h.value for h in HazardType])
     agg.add_argument("--issue", type=int, help="l'issue GitHub che la misura serve")
-    agg.add_argument("-p", "--parametro", action="append", help="LIMEN_X=valore, ripetibile")
+    agg.add_argument(
+        "-p", "--param", dest="parametro", action="append", help="LIMEN_X=valore, ripetibile"
+    )
     agg.add_argument(
         "-a",
-        "--argomento",
+        "--arg",
+        dest="argomento",
         action="append",
-        help="opzione del comando, es. --argomento=--stima (misura, misura-coltivi)",
+        help="opzione del comando, es. --arg=--estimate (measure, measure-crop-burning)",
     )
-    agg.add_argument("--descrizione")
-    agg.add_argument("--priorita", type=int, default=0)
+    agg.add_argument("--description", dest="descrizione")
+    agg.add_argument("--priority", dest="priorita", type=int, default=0)
     agg.add_argument(
-        "--dopo", action="append", help="nome di una corsa che deve finire prima, ripetibile"
+        "--after",
+        dest="dopo",
+        action="append",
+        help="nome di una corsa che deve finire prima, ripetibile",
     )
     agg.add_argument(
         "--force",
@@ -872,38 +878,40 @@ def aggiungi_parser(sub: Any) -> None:
         help="in coda anche se la stessa impronta (misura, codice, dati) è già nel registro",
     )
     sto = azioni.add_parser(
-        "storia",
+        "history",
         help="corse, metriche e decisioni di un'issue o di un'impronta, in JSON",
     )
-    sto.add_argument("chiave", help="numero dell'issue, o prefisso dell'impronta o dell'identità")
+    sto.add_argument(
+        "chiave", metavar="key", help="numero dell'issue, o prefisso dell'impronta o dell'identità"
+    )
     srv = azioni.add_parser(
         "serve", help="REST e MCP (limen-lab) in sola lettura, per il container lab-api"
     )
     srv.add_argument("--host", default="0.0.0.0")
-    srv.add_argument("--porta", type=int, default=8770)
-    azioni.add_parser("programma", help="mette in coda le corse nuove del programma")
-    azioni.add_parser("lista", help="in corso, coda e risultati")
-    ann = azioni.add_parser("annulla", help="toglie un esperimento dalla coda")
+    srv.add_argument("--port", dest="porta", type=int, default=8770)
+    azioni.add_parser("program", help="mette in coda le corse nuove del programma")
+    azioni.add_parser("list", help="in corso, coda e risultati")
+    ann = azioni.add_parser("cancel", help="toglie un esperimento dalla coda")
     ann.add_argument("id", type=int)
-    rip = azioni.add_parser("riprova", help="rimette in coda una corsa fallita o annullata")
+    rip = azioni.add_parser("retry", help="rimette in coda una corsa fallita o annullata")
     rip.add_argument("id", type=int)
-    dec = azioni.add_parser("decidi", help="la decisione umana su un esperimento finito")
+    dec = azioni.add_parser("decide", help="la decisione umana su un esperimento finito")
     dec.add_argument("id", type=int)
     dec.add_argument("decisione", choices=list(repo.DECISIONI))
-    dec.add_argument("--nota")
+    dec.add_argument("--note", dest="nota")
     dec.add_argument(
         "--force",
         action="store_true",
         help="registra anche con voci bloccanti fallite nella revisione (#877)",
     )
-    azioni.add_parser("esegui", help="il ciclo del container limen-lab")
+    azioni.add_parser("run", help="il ciclo del container limen-lab")
     pau = azioni.add_parser(
         "pause",
         help="ferma le corse nuove della coda e il planner; quella in corso finisce (#884)",
     )
-    pau.add_argument("--nota", help="il perché, nel registro delle azioni")
+    pau.add_argument("--note", dest="nota", help="il perché, nel registro delle azioni")
     res = azioni.add_parser("resume", help="toglie la pausa del laboratorio (#884)")
-    res.add_argument("--nota", help="il perché, nel registro delle azioni")
+    res.add_argument("--note", dest="nota", help="il perché, nel registro delle azioni")
     cor = azioni.add_parser(
         "correct-event",
         help="corregge un fatto del catalogo della verità, con registro (#884)",

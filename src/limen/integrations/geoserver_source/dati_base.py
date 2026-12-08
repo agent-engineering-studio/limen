@@ -5,7 +5,7 @@ Con l'inventario IFFI e i mosaici di ``idrogeo.geodati`` sono tutto quello che
 da fonti pubbliche, senza account:
 
 * **confini amministrativi ISTAT 2023** (comuni, province, regioni,
-  ripartizioni), lo ZIP ufficiale. ``seed-comuni`` e il nome del comune nelle
+  ripartizioni), lo ZIP ufficiale. ``seed-municipalities`` e il nome del comune nelle
   allerte leggono ``com01012023_g``;
 * **CORINE Land Cover 2018** (``CLC18_IT``), lo shapefile che SINAnet ISPRA
   pubblica un file alla volta. Alla HEAD risponde 404, al GET no;
