@@ -1416,6 +1416,27 @@ export interface AtlasEvent {
   forecast_max: string | null;
   lead: AtlasLead | null;
   diagnosis: AtlasDiagnosis;
+  /** Qualità delle evidenze satellitari (#830): solo con una fonte satellitare. */
+  eo_evidence?: AtlasEoEvidence | null;
+}
+
+/** Metadato del metro, mai del punteggio: `config/eo_quality.yaml`. */
+export interface AtlasEoEvidence {
+  sources: string[];
+  source: string;
+  sensor: string | null;
+  sensor_type: string | null;
+  same_image_s1: boolean | null;
+  lag_hours: number | null;
+  cloud_cover: number | null;
+  coverage: number | null;
+  resolution_m: number | null;
+  resolution_ratio: number | null;
+  confidence: string | null;
+  flags: string[];
+  score: number;
+  max_score: number;
+  quality_class: "high" | "medium" | "low";
 }
 
 export interface AtlasAlert {

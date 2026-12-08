@@ -786,6 +786,28 @@ class AtlasDiagnosis(BaseModel):
     flags: list[str]
 
 
+class AtlasEoEvidence(BaseModel):
+    """La qualità delle evidenze satellitari di un evento (``config/eo_quality.yaml``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sources: list[str]
+    source: str
+    sensor: str | None = None
+    sensor_type: str | None = None
+    same_image_s1: bool | None = None
+    lag_hours: float | None = None
+    cloud_cover: float | None = None
+    coverage: float | None = None
+    resolution_m: float | None = None
+    resolution_ratio: float | None = None
+    confidence: str | None = None
+    flags: list[str]
+    score: int
+    max_score: int
+    quality_class: Literal["high", "medium", "low"]
+
+
 class AtlasEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -807,6 +829,8 @@ class AtlasEvent(BaseModel):
     forecast_max: str | None = None
     lead: AtlasLead | None = None
     diagnosis: AtlasDiagnosis
+    #: Solo per gli eventi con una fonte satellitare (#830); metadato, mai punteggio.
+    eo_evidence: AtlasEoEvidence | None = None
 
 
 class AtlasAlert(BaseModel):

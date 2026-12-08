@@ -208,6 +208,13 @@ async def test_observed_floods_come_from_the_geojson_layer(tmp_path: Path) -> No
     assert all(f.area_km2 > 0 for f in out)
     assert out[0].attributes is not None
     assert out[0].attributes["product"] == "EMSR762_AOI01_DEL_PRODUCT_observedEventA_v1.json"
+    # #830: le immagini del prodotto, per la qualità delle evidenze.
+    made_from = out[0].attributes["made_from"]
+    assert sorted(m["acquisition_time"] for m in made_from) == [
+        "2024-09-18T06:00:00+00:00",
+        "2024-09-18T10:00:00+00:00",
+    ]
+    assert set(made_from[0]) == {"sensor", "sensor_type", "resolution_class", "acquisition_time"}
 
     # Il secondo giro legge la cache: il layer non si richiede.
     again = await ems.fetch_activation_truth(_ACTIVATION, cache_dir=tmp_path)

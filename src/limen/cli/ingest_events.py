@@ -203,8 +203,8 @@ EMS_DATASET = "flood_events"
 
 #: Da aumentare quando cambia come si leggono i layer (notazioni, attributi,
 #: area, poligoni superati): il contenuto in ingresso sarebbe lo stesso, le
-#: righe scritte no.
-VERSIONE_CALCOLO = 2
+#: righe scritte no. 3: le immagini di ogni prodotto in ``attributes.made_from`` (#830).
+VERSIONE_CALCOLO = 3
 
 
 def _riga(**campi: object) -> str:

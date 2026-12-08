@@ -1,0 +1,161 @@
+# Qualità delle evidenze satellitari (#830).
+#
+# Ogni evento o osservazione che viene da un satellite — le aree allagate di
+# Copernicus EMS, i perimetri EFFIS, gli hotspot FIRMS, le deformazioni EGMS —
+# riceve un record di qualità: sensore, ritardo fra acquisizione ed evento,
+# nubi e copertura dove si sanno, risoluzione rispetto alla cella di 1 km, e i
+# limiti noti del sensore per quel pericolo. Lo calcola `core/eo_quality`, in
+# modo deterministico, con le sole regole e i soli pesi di questo file.
+#
+# È il metro, non il motore: nessun numero qui entra nel punteggio, in una
+# soglia o in un'allerta. Il catalogo degli eventi veri non cambia (né righe
+# né impronta): la qualità esce in un file accanto, e solo con
+# `LIMEN_TRUTH_EO_QUALITY=1`. `limen eo-quality-report` la usa per dividere le
+# misure (recall, AUC) per qualità e per sensore.
+
+version: 1
+
+# La cella di Limen: la risoluzione si legge come frazione di questo lato.
+cell_size_m: 1000
+
+# Il sensore dal nome: la prima voce il cui `match` (minuscolo) sta nel nome
+# vince. `resolution_m` è la risoluzione nominale del prodotto più comune di
+# quel sensore, usata solo se la fonte non ne dichiara una sua.
+sensors:
+  - {match: sentinel-1, type: sar, resolution_m: 20}
+  - {match: cosmo, type: sar, resolution_m: 3}
+  - {match: radarsat, type: sar, resolution_m: 5}
+  - {match: terrasar, type: sar, resolution_m: 3}
+  - {match: tandem, type: sar, resolution_m: 3}
+  - {match: paz, type: sar, resolution_m: 3}
+  - {match: iceye, type: sar, resolution_m: 1}
+  - {match: capella, type: sar, resolution_m: 1}
+  - {match: saocom, type: sar, resolution_m: 10}
+  - {match: sentinel-2, type: optical, resolution_m: 10}
+  - {match: landsat, type: optical, resolution_m: 30}
+  - {match: pleiades, type: optical, resolution_m: 0.5}
+  - {match: pléiades, type: optical, resolution_m: 0.5}
+  - {match: spot, type: optical, resolution_m: 1.5}
+  - {match: worldview, type: optical, resolution_m: 0.5}
+  - {match: geoeye, type: optical, resolution_m: 0.5}
+  - {match: planet, type: optical, resolution_m: 3}
+  - {match: viirs, type: thermal, resolution_m: 375}
+  - {match: modis, type: thermal, resolution_m: 1000}
+
+# Il tipo di sensore come lo scrive Rapid Mapping (`sensorType`), in minuscolo.
+sensor_types:
+  sar: sar
+  radar: sar
+  optical: optical
+  optic: optical
+  thermal: thermal
+
+# Le classi di risoluzione di Copernicus EMS, col limite alto in metri:
+# VHR1 ≤ 1 m, VHR2 1-4 m, HR 4-10 m, MR 10-30 m, LR 30-300 m.
+resolution_classes:
+  VHR1: 1
+  VHR2: 4
+  HR: 10
+  MR: 30
+  LR: 300
+
+# Ciò che una fonte non dice riga per riga.
+sources:
+  ems:
+    description: aree allagate delle attivazioni Copernicus EMS Rapid Mapping
+  effis:
+    description: perimetri EFFIS (nrt.ba.poly), fusi da più sensori
+    # EFFIS non dice il sensore del singolo perimetro: MODIS a 250 m è il più
+    # grossolano dei sensori della mappatura rapida, il limite prudente.
+    sensor: "MODIS / VIIRS / Sentinel-2"
+    sensor_type: optical
+    resolution_m: 250
+    # Sotto quest'area lo strato quasi-reale perde incendi (`catalogo_verita.yaml`):
+    # quelli che ci sono hanno perimetro e data meno sicuri.
+    min_area_ha: 30
+  firms:
+    description: hotspot attivi NASA FIRMS (VIIRS 375 m, MODIS 1 km)
+    sensor_type: thermal
+  egms:
+    description: deformazioni EGMS (Sentinel-1, griglia L3 a 100 m)
+    sensor: Sentinel-1
+    sensor_type: sar
+    resolution_m: 100
+
+# Le classi di confidenza FIRMS: VIIRS scrive l/n/h, MODIS un numero 0-100
+# (FIRMS: 0-29 bassa, 30-79 nominale, 80-100 alta).
+firms_modis_confidence:
+  nominal_from: 30
+  high_from: 80
+
+# Il punteggio: somma dei termini meno le penalità dei limiti noti, mai sotto
+# zero. Le soglie si leggono «≤ limite → punti» in ordine; oltre l'ultima, 0.
+points:
+  # Ore fra l'evento e l'acquisizione (positive: l'immagine è dopo l'evento).
+  # Un'immagine di molto prima dell'evento non lo osserva: 0 punti e il flag
+  # `acquired_before_event`.
+  lag_hours: [[24, 3], [72, 2], [168, 1]]
+  lag_unknown: 0
+  pre_event_tolerance_hours: 12
+  # Risoluzione / lato della cella.
+  resolution_ratio: [[0.05, 3], [0.25, 2], [1.0, 1]]
+  resolution_unknown: 0
+  # Copertura nuvolosa (0-1), solo per l'ottico: radar e termico vedono
+  # attraverso le nubi (il termico di notte), e prendono `cloud_not_applicable`.
+  cloud_cover: [[0.1, 2], [0.3, 1]]
+  cloud_unknown: 1
+  cloud_not_applicable: 2
+  # Quota dell'area osservata con dati validi (0-1): ≥ soglia → punti.
+  coverage: [[0.9, 2], [0.5, 1]]
+  coverage_unknown: 1
+  # Conferme indipendenti dello stesso evento da un altro sensore (gli
+  # hotspot FIRMS dentro un perimetro EFFIS): punti per conferma, fino al tetto.
+  per_corroboration: 1
+  max_corroboration: 1
+
+# Le classi del punteggio: ≥ soglia, nell'ordine; sotto l'ultima, `low`.
+classes:
+  high: 8
+  medium: 5
+
+# I limiti noti. Un limite vale quando **tutte** le sue condizioni `when`
+# valgono; toglie `penalty` punti e aggiunge il suo nome ai flag. Penalità 0
+# = da stratificare, non da punire. Condizioni: hazard, source, sensor_type,
+# same_image_s1, confidence (low/nominal/high), verdict, small_area.
+biases:
+  - name: optical_flood_cloud_gaps
+    when: {hazard: flood, sensor_type: optical}
+    penalty: 1
+    note: "l'ottico non vede l'acqua sotto le nubi, e l'acqua può ritirarsi prima del passaggio sereno"
+  - name: sar_flood_shallow_urban_vegetation
+    when: {hazard: flood, sensor_type: sar}
+    penalty: 1
+    note: "il radar perde l'acqua bassa, quella in città (doppio rimbalzo) e sotto la vegetazione"
+  - name: same_image_sentinel1
+    when: {same_image_s1: true}
+    penalty: 0
+    note: "mappa disegnata sul Sentinel-1: contro un rivelatore Sentinel-1 l'accordo è circolare; si stratifica, non si punisce"
+  - name: ems_verdict_to_check
+    when: {source: ems, verdict: "to check"}
+    penalty: 1
+    note: "il vaglio radar di copernicus-ems chiede di riguardare la mappa (screening, non giudizio)"
+  - name: firms_low_confidence
+    when: {source: firms, confidence: low}
+    penalty: 2
+    note: "hotspot a bassa confidenza: riflessi, superfici calde, falsi positivi"
+  - name: effis_below_min_area
+    when: {source: effis, small_area: true}
+    penalty: 1
+    note: "sotto ~30 ha lo strato quasi-reale EFFIS è incompleto e il perimetro meno sicuro"
+  - name: egms_line_of_sight
+    when: {source: egms}
+    penalty: 0
+    note: "EGMS vede solo la componente lungo la linea di vista; i movimenti rapidi decorrelano e mancano"
+
+# Come si riconosce una fonte satellitare fra le fonti di una verifica
+# dell'atlante (`ente` o `testata`, in minuscolo): una sottostringa basta.
+atlas_sources:
+  ems: ["copernicus ems", "emsr", "rapid mapping"]
+  effis: ["effis"]
+  firms: ["firms"]
+  egms: ["egms", "ground motion service"]

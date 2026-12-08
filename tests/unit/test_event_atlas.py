@@ -285,3 +285,50 @@ def test_the_endpoint_is_public_read_only_and_bounded(monkeypatch: pytest.Monkey
     assert body["alerts_without_event"][0]["municipality"] == "Abbadia Cerreto"
     assert c.get(f"/api/events-atlas?days={atlas.MAX_DAYS + 1}").status_code == 422
     assert c.post("/api/events-atlas").status_code == 405
+
+
+def _effis_event() -> repo.EventRow:
+    return _evento(
+        "e4",
+        "mancata",
+        _misura("None", []),
+        hazard=HazardType.WILDFIRE,
+        fonti=({"ente": "EFFIS", "licenza": "Copernicus"},),
+    )
+
+
+def test_eo_evidence_only_for_events_with_a_satellite_source() -> None:
+    """#830: la qualità EO si aggiunge ai soli eventi con una fonte satellitare;
+    gli altri campi restano quelli di prima."""
+    [senza] = _costruisci([_evento("e3", "mancata", _misura("None", []))], [])["events"]
+    assert "eo_evidence" not in senza
+    [con] = _costruisci([_effis_event()], [])["events"]
+    eo = con.pop("eo_evidence")
+    assert eo["sources"] == ["effis"] and eo["resolution_m"] == 250
+    assert eo["quality_class"] in ("high", "medium", "low")
+    assert set(con) == set(senza)
+
+
+def test_the_endpoint_adds_eo_evidence_without_nulls_elsewhere(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chiamate: dict[str, Any] = {}
+    _finte_letture(monkeypatch, chiamate)
+    app = FastAPI()
+    app.include_router(ep.router)
+    app.dependency_overrides[dependencies._get_cache] = _Cache
+    app.dependency_overrides[dependencies._get_settings] = lambda: Settings()
+    c = TestClient(app)
+    body = c.get("/api/events-atlas?days=365").json()
+    # Nessuna fonte satellitare: la risposta non ha la chiave, nemmeno a null.
+    assert all("eo_evidence" not in e for e in body["events"])
+    assert set(body["events"][0]) == set(
+        _costruisci([_evento("x", "mancata", {})], [])["events"][0]
+    )
+
+    async def _eventi(*, dal: datetime | None, al: datetime | None) -> list[repo.EventRow]:
+        return [_effis_event()]
+
+    monkeypatch.setattr(repo, "verified_events", _eventi)
+    body = c.get("/api/events-atlas?days=30").json()
+    assert body["events"][0]["eo_evidence"]["sources"] == ["effis"]

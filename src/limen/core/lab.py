@@ -107,6 +107,10 @@ COMANDI: dict[str, Comando] = {
     # gruppi da cui `lab proponi-da-errori` ricava le ipotesi.
     "failure-report": Comando(("LIMEN_FAILURE_",)),
     "benchmark": Comando(("LIMEN_BENCHMARK_", "LIMEN_TRUTH_")),
+    # La qualità delle evidenze satellitari (#830): legge il catalogo e, se le
+    # ha, le serie di un backtest con la soglia del benchmark; divide la misura
+    # per strato, non sceglie niente.
+    "eo-quality-report": Comando(("LIMEN_EO_QUALITY_", "LIMEN_TRUTH_")),
     # Cerca solo sulla calibrazione, legge la prova solo per il gate della
     # regola migliore, taglia i giorni del periodo sigillato: non spende
     # tentativi finali (#872, #873, #880).

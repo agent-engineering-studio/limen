@@ -25,6 +25,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from limen.core.eo_quality import atlas_evidence, eo_quality_config
 from limen.core.failure_intelligence import (
     CLASS_ORDER,
     Diagnosis,
@@ -178,6 +179,16 @@ def _diagnosis(d: Diagnosis) -> dict[str, Any]:
 
 
 def event_entry(e: EventRow, d: Diagnosis) -> dict[str, Any]:
+    entry = _event_entry(e, d)
+    # La qualità delle evidenze satellitari (#830): solo per gli eventi con una
+    # fonte satellitare, così l'atlante degli altri resta quello di prima.
+    eo = atlas_evidence(e.hazard, e.fonti, eo_quality_config())
+    if eo is not None:
+        entry["eo_evidence"] = eo
+    return entry
+
+
+def _event_entry(e: EventRow, d: Diagnosis) -> dict[str, Any]:
     return {
         "id": e.slug,
         "hazard": e.hazard.value,
