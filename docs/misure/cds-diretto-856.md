@@ -44,8 +44,10 @@ Regole:
   3 h coprono le 24 ore, e l'ora è la differenza fra anticipi consecutivi
   (un accumulo che cala vale 0, mai una pioggia negativa). La griglia è una
   Lambert di 5,5 km con latitudine/longitudine 2-D e il CDS **non la
-  ritaglia**: il file copre l'intero dominio europeo. L'ora che chiude alle
-  00 sta nella corsa delle 21 del giorno prima, che quindi si scarica anch'essa.
+  ritaglia**: il file copre l'intero dominio europeo. Nel NetCDF del CDS
+  corsa e anticipo sono fusi in `valid_time` (01 … 00 del giorno dopo), e
+  l'anticipo si ricava dall'ora (verificato sul file vero, sotto). L'ora che
+  chiude alle 00 sta nel file del giorno prima, che quindi si scarica anch'esso.
 - **ERA5 per punto** (quella che usa `cds-era5`): la stessa ERA5 come serie
   oraria, CSV in uno zip, chiesta per (punto di griglia 0,25°, anno). I nodi
   a 0,1° si agganciano alla cella ERA5 più vicina, quindi quelli della stessa
@@ -104,7 +106,34 @@ scaricheranno in una cartella di prova).
 (5 h 35 min) di coda**, download 0,5 s, **93 KB** (24 ore d'Italia a 0,25°).
 `read_era5` sul file vero: lettura in 0,22 s; Genova 68,87 mm, prima ora
 2,62 mm, **identica alla serie per punto**; Palermo 6,82 mm (Open-Meteo 6,8 e
-6,7). Il lettore dei campi ERA5 è quindi verificato; CERRA no, ancora in coda.
+6,7). Il lettore dei campi ERA5 è quindi verificato.
+
+**Aggiornamento (8/12, 09:28 UTC):** il job CERRA è arrivato dopo **41.170 s
+(11 h 26 min) di coda**, download 3,9 s, **38,3 MB** per un giorno di una sola
+variabile (24 campi 1069 × 1069, dominio intero). Il file vero **non** ha la
+forma attesa: corsa e anticipo sono fusi in un'unica dimensione `valid_time`
+(24 istanti dalle 01 del 23 alle 00 del 24), e i valori restano
+**accumulati dall'inizio della corsa** (media sul dominio 0,09 → 0,18 → 0,28 mm
+ai tre anticipi di ogni corsa, in tutte le otto corse); le longitudini vanno
+da 0 a 360. Il lettore è stato corretto (l'anticipo si ricava dall'ora:
+01→1, 02→2, 03→3, …, 00→3), con un test sulla stessa forma. Senza la
+correzione ogni nodo sarebbe tornato vuoto: non misurato, non a zero.
+
+Lettura del file vero: **1,5 s**, picco di memoria del processo **623 MB**
+(il campo intero in `float64`). Pioggia del 23/11/2019, ore 01-23 UTC, CERRA
+accanto a ERA5 (stessa finestra):
+
+| Nodo | CERRA (mm) | ERA5 (mm) | Massimo orario CERRA / ERA5 (mm/h) |
+|---|---|---|---|
+| Genova città (44,41 N 8,93 E) | 93,1 | 66,2 | 6,59 / 4,55 |
+| Genova, punto ERA5 (44,5 N 9,0 E) | 74,4 | 66,2 | 5,48 / 4,55 |
+| Palermo (38,12 N 13,36 E) | 2,2 | 6,8 | 3,23 (alle 00 del 24) / 2,88 |
+| Bari (41,12 N 16,87 E) | 0,0 | 0,0 | 0 / 0 |
+| Bologna (44,49 N 11,35 E) | 4,6 | 5,5 | 0,88 / 1,26 |
+
+A 5,5 km CERRA separa la costa genovese (93 mm) dal punto ERA5 a 10 km
+(74 mm), che ERA5 a 0,25° vede uguali (66 mm). È un giorno solo: non è una
+misura di cattura, che resta da fare contro i pluviometri.
 
 ### ERA5 per punto (ARCO): la strada che funziona oggi
 
@@ -157,16 +186,19 @@ prima di confrontare le due fonti (non qui).
   sequenziali, tutte le celle dei campioni su 2000-2021 sono **ore**, non
   giorni, e la cartella rende il lavoro riprendibile.
 - **`cds-cerra`** (campi giornalieri): una finestra di 30 giorni sono 32
-  richieste del dominio intero, e oggi una richiesta non parte prima di
-  un'ora e mezza. I 37.476 campioni cadono su ~7.000 giorni distinti:
-  è un lavoro di **settimane** con la coda di stasera, e va fatto sull'host
-  in background. Prima, il lettore CERRA va provato su un file vero.
+  richieste del dominio intero, da 38 MB e 11 ore di coda l'una (misurate).
+  I 37.476 campioni cadono su ~7.000 giorni distinti: **~270 GB** e una coda
+  che, anche con richieste in parallelo, si misura in settimane. Così com'è
+  non è praticabile per tutto lo storico: va bene per un sottoinsieme
+  (pochi episodi, un confronto con i pluviometri), oppure servono richieste
+  più grandi (più giorni per richiesta: meno code, stessi byte) e una
+  riduzione all'Italia subito dopo il download.
 
 ## Che cosa resta sulla #856
 
-- CERRA: dimensione del file giornaliero, tempo di lettura sul dominio
-  intero, verifica del lettore sul file vero, confronto con le stazioni (la
-  ragione per cui si preferiva CERRA: cattura 0,84 contro 0,71 di ERA5).
+- CERRA: confronto con le stazioni (la ragione per cui si preferiva CERRA:
+  cattura 0,84 contro 0,71 di ERA5); richieste di più giorni e ritaglio
+  all'Italia dopo il download, per rendere praticabile lo storico.
 - Richieste ERA5 mensili sui campi (per la climatologia d'area).
 - Le altre variabili dei consumatori d'archivio (T, UR, vento, umidità del
   suolo): la serie per punto ha T e vento, non l'umidità del suolo;

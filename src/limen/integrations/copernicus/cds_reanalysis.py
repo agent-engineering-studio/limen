@@ -17,7 +17,8 @@ Due prodotti, due forme:
   partono ogni tre ore; con gli anticipi 1, 2 e 3 h ogni ora del giorno è
   coperta, e la pioggia dell'ora è la differenza fra due anticipi. Griglia
   Lambert di 5,5 km con latitudine e longitudine 2-D, e il CDS **non** la
-  ritaglia: il file copre l'Europa intera.
+  ritaglia: il file copre l'Europa intera (38 MB al giorno per la sola
+  pioggia, misurato l'8/12/2026).
 * **ERA5 per punto** (``reanalysis-era5-single-levels-timeseries``, in fondo
   al modulo): la stessa ERA5 come serie oraria per punto, fuori dalla coda
   dei campi. È quella che usa ``limen train`` con ``cds-era5``.
@@ -222,11 +223,24 @@ def read_era5(path: Path, nodes: Sequence[Node]) -> _Field:
 def _cerra_steps(ds: Any, tp: Any, nc: Any) -> list[tuple[datetime, int, Any]]:
     """``(corsa, anticipo h, campo piatto)`` per ogni campo del file.
 
-    La conversione in NetCDF del CDS dà ``time`` (o ``forecast_reference_time``)
-    per la corsa e ``step`` (o ``forecast_period``) per l'anticipo; l'ordine
-    delle dimensioni si legge dal file, non si suppone.
+    Il NetCDF del CDS (file vero dell'8/12/2026) ha una sola dimensione
+    ``valid_time``: corsa + anticipo fusi, 24 istanti dalle 01 del giorno alle
+    00 del successivo, ancora **accumulati dall'inizio della corsa** (media
+    0,09 → 0,18 → 0,28 mm sui tre anticipi). Con le corse ogni 3 h l'anticipo
+    si ricava dall'ora: 01→1, 02→2, 03→3, 04→1, …, 00→3. Un file con corsa e
+    anticipo separati (``time``/``step``, come lo dà cfgrib) si legge per
+    dimensione.
     """
     dims = list(_precipitation(ds).dimensions)
+    if "valid_time" in dims:
+        axis = dims.index("valid_time")
+        valid = _times(ds.variables["valid_time"], nc)
+        flat = np.moveaxis(tp, axis, 0).reshape(len(valid), -1)
+        steps: list[tuple[datetime, int, Any]] = []
+        for k, t in enumerate(valid):
+            lead = (t.hour - 1) % 3 + 1
+            steps.append((t - timedelta(hours=lead), lead, flat[k]))
+        return steps
     run_dim = next(d for d in dims if d in ("time", "forecast_reference_time"))
     lead_dim = next(d for d in dims if d in ("step", "forecast_period", "leadtime"))
     runs = _times(ds.variables[run_dim], nc)
