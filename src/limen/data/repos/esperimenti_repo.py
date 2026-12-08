@@ -744,6 +744,36 @@ async def history(*, issue: int | None = None, key: str | None = None) -> list[d
     return [_esperimento_storia(r, per_esperimento.get(r["id"], [])) for r in esperimenti]
 
 
+async def book_history() -> list[dict[str, Any]]:
+    """Tutto il registro per il libro della ricerca (#881), dal più vecchio.
+
+    La forma di :func:`history`, più il documento improntato (l'istantanea dei
+    dati) e la provenienza del report, che il libro confronta con
+    ``docs/misure``."""
+    async with acquire() as conn:
+        esperimenti = await conn.fetch(
+            f"SELECT {_COLONNE}, fingerprint, fingerprint_inputs FROM esperimenti ORDER BY id"
+        )
+        tentativi = await conn.fetch(
+            """
+            SELECT esperimento_id, numero, stato, runner, iniziato_at, finito_at, commit_sha,
+                   codice_uscita, errore, metriche, risorse, fingerprint
+            FROM esperimenti_tentativi ORDER BY esperimento_id, numero DESC
+            """
+        )
+    per_esperimento: dict[int, list[dict[str, Any]]] = {}
+    for t in tentativi:
+        per_esperimento.setdefault(t["esperimento_id"], []).append(_tentativo_storia(t))
+    return [
+        {
+            **_esperimento_storia(r, per_esperimento.get(r["id"], [])),
+            "fingerprint_inputs": _json(r["fingerprint_inputs"]),
+            "provenance": _json(r["provenienza"]),
+        }
+        for r in esperimenti
+    ]
+
+
 async def completa_identita() -> int:
     """Scrive l'identità delle righe nate prima della migrazione 108. Idempotente."""
     async with acquire() as conn, conn.transaction():
@@ -820,6 +850,7 @@ __all__ = [
     "annulla",
     "avanza",
     "battito",
+    "book_history",
     "chiudi",
     "coda",
     "completa_identita",

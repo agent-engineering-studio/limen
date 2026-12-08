@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi.responses import PlainTextResponse
 
 from limen.lab_api import letture
 
@@ -36,6 +37,22 @@ async def esperimento(esperimento_id: int, response: Response) -> dict[str, Any]
     if e is None:
         raise HTTPException(status_code=404, detail="esperimento non trovato")
     return e
+
+
+@router.get("/api/lab/esperimenti/{esperimento_id}/report", response_class=PlainTextResponse)
+async def report(esperimento_id: int) -> PlainTextResponse:
+    """Il report di un esperimento finito, in Markdown da scaricare (#834)."""
+    e = await letture.esperimento(esperimento_id)
+    if e is None or not e.get("report"):
+        raise HTTPException(status_code=404, detail="report non disponibile")
+    return PlainTextResponse(
+        e["report"],
+        media_type="text/markdown; charset=utf-8",
+        headers={
+            "Content-Disposition": f'inline; filename="esperimento-{esperimento_id}.md"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/api/lab/esperimenti/{esperimento_id}/tentativi")

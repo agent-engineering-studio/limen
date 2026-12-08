@@ -50,6 +50,7 @@ import type {
   ApplicazioniLab,
   BenchmarkLab,
   CalibrazionePericolo,
+  Osservatorio,
 } from "../types";
 
 export class ApiClientError extends Error {
@@ -335,6 +336,11 @@ export class ApiClient {
 
   getProgrammaLab(signal?: AbortSignal): Promise<ProgrammaLab> {
     return this.request<ProgrammaLab>("/api/lab/programma", {}, signal);
+  }
+
+  /** Il tabellone dell'Osservatorio scientifico (#834). */
+  getOsservatorio(signal?: AbortSignal): Promise<Osservatorio> {
+    return this.request<Osservatorio>("/api/observatory", {}, signal);
   }
 
   getBenchmarkLab(signal?: AbortSignal): Promise<{ benchmark: BenchmarkLab[] }> {

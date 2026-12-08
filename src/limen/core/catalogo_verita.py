@@ -95,6 +95,11 @@ class Segnalazione:
     regione: str
     precisione_ora: str | None
     precisione_luogo: str | None
+    #: Testate distinte che riportano la segnalazione (la cronaca ne ha più
+    #: d'una), e se fra le sue fonti c'è un ente: servono solo alla qualità
+    #: (#874, ``core/truth_quality``), non entrano nel catalogo né nell'impronta.
+    outlets: int = 1
+    authority: bool = False
 
 
 @dataclass(frozen=True, slots=True)
