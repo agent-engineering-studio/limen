@@ -122,6 +122,44 @@ async def comuni_alerted_within(
     return {str(r["istat_code"]) for r in rows}
 
 
+async def comuni_max_score_within(
+    istat_codes: Iterable[str],
+    *,
+    window: timedelta,
+    hazard: HazardType = DEFAULT_HAZARD,
+    now: datetime | None = None,
+    comune_rule_only: bool = False,
+) -> dict[str, float]:
+    """Come :func:`comuni_alerted_within`, ma col punteggio più alto già spedito.
+
+    Serve alla dedup per classe dei comuni usciti col digest: senza il valore
+    un comune digerito oggi resterebbe muto fino a mezzanotte anche se la sua
+    classe sale.
+    """
+    codes = [c for c in istat_codes if c]
+    if not codes or window.total_seconds() <= 0:
+        return {}
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT istat_code, max(max_score) AS s
+            FROM alert_aggregates
+            WHERE istat_code = ANY($1::text[])
+              AND hazard_type = $4
+              AND state = 'sent'
+              AND created_at >= COALESCE($2, now()) - $3::interval
+              AND (NOT $5::boolean OR comune_rule)
+            GROUP BY istat_code
+            """,
+            codes,
+            now,
+            window,
+            hazard.value,
+            comune_rule_only,
+        )
+    return {str(r["istat_code"]): float(r["s"]) for r in rows}
+
+
 async def comuni_queued(
     istat_codes: Iterable[str],
     *,
@@ -337,6 +375,7 @@ async def sample_recent(
 
 __all__ = [
     "comuni_alerted_within",
+    "comuni_max_score_within",
     "comuni_queued",
     "expire_stale",
     "fetch_queued",

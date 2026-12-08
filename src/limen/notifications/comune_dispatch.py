@@ -11,7 +11,10 @@ quello dopo. Con ``ALERT__LEVEL=cell`` non si chiama.
 * Dedup per (comune, pericolo, giorno italiano): un comune-giorno in allerta
   parte una volta, e di nuovo solo se la sua **classe** (``level_of`` sui
   tagli del pericolo) sale oltre quella già spedita. Un valore che sale dentro
-  la stessa classe non riparte: ogni sweep ne darebbe uno.
+  la stessa classe non riparte: ogni sweep ne darebbe uno. Un comune uscito
+  col digest conta col punteggio spedito, come una spedizione diretta.
+* Gli iscritti Telegram ricevono solo i comuni che passano questa dedup, non
+  ogni comune in allerta a ogni sweep.
 * Governo del volume come per le celle: sopra il tetto orario del canale più
   carico il giro va in coda (``alert_aggregates`` ``queued``, nessuna riga in
   ``alert_dispatches``); altrimenti esce e si scrive ``sent``.
@@ -40,7 +43,7 @@ from limen.core.models.hazard import HazardType
 from limen.core.models.risk import RiskLevel
 from limen.data.repos import comune_alerts_repo
 from limen.data.repos.alert_aggregates_repo import (
-    comuni_alerted_within,
+    comuni_max_score_within,
     comuni_queued,
     insert_aggregates,
     record_sends,
@@ -161,33 +164,34 @@ async def dispatch_comune_alerts(
 
     sent_total = 0
     for aoi_id, aoi_rows in sorted(by_aoi.items()):
-        await _enqueue_subscribers(aoi_rows, hazard, aoi_id, settings)
-        already = await comune_day_max_sent(
-            [r.istat_code for r in aoi_rows], day=today, hazard=hazard
-        )
+        codes = [r.istat_code for r in aoi_rows]
+        sent = dict(await comune_day_max_sent(codes, day=today, hazard=hazard))
         # Un comune accodato e poi spedito dal digest (`alert_aggregates` «sent»
-        # senza riga in `alert_dispatches`) oggi è già uscito: non si rimanda.
+        # senza riga in `alert_dispatches`) oggi è già uscito: conta il suo
+        # punteggio come quello di una spedizione diretta, così riparte solo se
+        # la classe sale.
         day_start = comune_alerts_repo.day_bounds(today)[0]
-        digested = (
-            await comuni_alerted_within(
-                [r.istat_code for r in aoi_rows],
-                window=now - day_start,
-                hazard=hazard,
-                now=now,
-                comune_rule_only=True,
-            )
-            - already.keys()
+        digested = await comuni_max_score_within(
+            codes,
+            window=now - day_start,
+            hazard=hazard,
+            now=now,
+            comune_rule_only=True,
         )
+        for code, score in digested.items():
+            sent[code] = max(score, sent.get(code, score))
         fresh = [
             r
             for r in aoi_rows
-            if r.value is not None
-            and r.istat_code not in digested
-            and class_rises(r.value, already.get(r.istat_code), hazard)
+            if r.value is not None and class_rises(r.value, sent.get(r.istat_code), hazard)
         ]
         if not fresh:
             log.info("alert_dispatch.comune.dedup_all", aoi_id=aoi_id, hazard=hazard.value)
             continue
+        # Gli iscritti Telegram seguono la stessa dedup per classe di email e
+        # webhook: solo i comuni che ripartono, non ogni comune in allerta a
+        # ogni sweep. Prima del governo del volume, che vale per i canali.
+        await _enqueue_subscribers(fresh, hazard, aoi_id, settings)
         aggregates = [_aggregate(r, hazard) for r in fresh]
         worst = max((a.max_level for a in aggregates), key=_RANK.index)
         channels = dispatcher.channel_names if dispatcher is not None else []
@@ -326,24 +330,6 @@ async def dispatch_comune_forecast(
         by_aoi[r.aoi_id].append(r)
     sent_total = 0
     for aoi_id, aoi_rows in sorted(by_aoi.items()):
-        if telegram_subscribers.active(settings.notifications.telegram):
-            try:
-                alerts = _telegram_alerts(aoi_rows, hazard)
-                await telegram_subscribers.enqueue_comuni(
-                    alerts,
-                    hazard=hazard,
-                    aoi_id=aoi_id,
-                    map_base_url=settings.alert.map_base_url,
-                    window=timedelta(hours=settings.forecast.dedup_window_hours),
-                    forecast=telegram_subscribers.Forecast(horizon_h, valid_at),
-                )
-            except Exception as exc:
-                log.warning(
-                    "job.forecast.subscribers.degraded",
-                    aoi_id=aoi_id,
-                    error=str(exc)[:300],
-                    error_type=type(exc).__name__,
-                )
         already = await comune_max_sent(
             [(r.istat_code, r.day) for r in aoi_rows],
             horizon_h=horizon_h,
@@ -359,6 +345,25 @@ async def dispatch_comune_forecast(
         if not fresh:
             log.info("job.forecast.comune.deduped", aoi_id=aoi_id, hazard=hazard.value)
             continue
+        # Agli iscritti solo i comuni che ripartono, come per email e webhook.
+        if telegram_subscribers.active(settings.notifications.telegram):
+            try:
+                alerts = _telegram_alerts(fresh, hazard)
+                await telegram_subscribers.enqueue_comuni(
+                    alerts,
+                    hazard=hazard,
+                    aoi_id=aoi_id,
+                    map_base_url=settings.alert.map_base_url,
+                    window=timedelta(hours=settings.forecast.dedup_window_hours),
+                    forecast=telegram_subscribers.Forecast(horizon_h, valid_at),
+                )
+            except Exception as exc:
+                log.warning(
+                    "job.forecast.subscribers.degraded",
+                    aoi_id=aoi_id,
+                    error=str(exc)[:300],
+                    error_type=type(exc).__name__,
+                )
         payload = build_comune_payload(
             hazard=hazard,
             aoi_id=aoi_id,
@@ -372,6 +377,19 @@ async def dispatch_comune_forecast(
         outcomes: dict[str, bool] = {}
         if dispatcher is not None:
             outcomes = await dispatcher.dispatch(payload)
+        if outcomes and not any(outcomes.values()):
+            # Come per l'allerta (R32): fallito su tutti i canali non si
+            # registra, così la corsa dopo riprova invece di tacere per tutta
+            # la finestra. Senza canali (``{}``, stub) conta come spedito.
+            log.warning(
+                "job.forecast.comune.all_channels_failed",
+                aoi_id=aoi_id,
+                hazard=hazard.value,
+                horizon_h=horizon_h,
+                comuni=len(fresh),
+                outcomes=outcomes,
+            )
+            continue
         await record_comune_dispatches(
             [
                 (r.istat_code, aoi_id, r.day, level_of(r.value, hazard).value, r.value)

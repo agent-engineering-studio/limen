@@ -207,7 +207,7 @@ def ledger(monkeypatch: pytest.MonkeyPatch) -> _Ledger:
     monkeypatch.setattr(cd, "record_sends", noop)
     monkeypatch.setattr(cd, "sends_last_hour", led.load)
     monkeypatch.setattr(cd, "comuni_queued", no_set)
-    monkeypatch.setattr(cd, "comuni_alerted_within", no_set)
+    monkeypatch.setattr(cd, "comuni_max_score_within", no_exposure)
     from limen.notifications import telegram_subscribers
 
     monkeypatch.setattr(telegram_subscribers, "active", lambda _cfg: False)
@@ -573,11 +573,11 @@ async def test_comune_sent_by_digest_today_is_not_sent_again(
 
     async def digested(
         codes: Any, *, window: timedelta, hazard: Any, now: Any, **_: Any
-    ) -> set[str]:
+    ) -> dict[str, float]:
         asked.append(window)
-        return {"072006"}
+        return {"072006": 0.60}
 
-    monkeypatch.setattr(cd, "comuni_alerted_within", digested)
+    monkeypatch.setattr(cd, "comuni_max_score_within", digested)
     capture = _Capture()
     assert await _send(capture, _settings()) == 1
     assert [r.istat_code for r in ledger.rows] == ["072007"]
@@ -708,11 +708,11 @@ async def test_digest_check_reads_only_comune_rule_aggregates(
     """N1: la dedup del comune chiede solo gli aggregati della regola del comune."""
     asked: list[bool] = []
 
-    async def digested(codes: Any, **kw: Any) -> set[str]:
+    async def digested(codes: Any, **kw: Any) -> dict[str, float]:
         asked.append(kw.get("comune_rule_only", False))
-        return set()
+        return {}
 
-    monkeypatch.setattr(cd, "comuni_alerted_within", digested)
+    monkeypatch.setattr(cd, "comuni_max_score_within", digested)
     _fetch([_row("072006", 0.60, True)], monkeypatch)
     assert await _send(_Capture(), _settings()) == 1
     assert asked == [True]
@@ -830,3 +830,78 @@ def test_staleness_below_one_hour_is_rejected() -> None:
 
     with pytest.raises(ValidationError):
         _Staleness(landslide=0.5, flood=2, wildfire=2)
+
+
+async def test_comune_sent_by_digest_rises_class_and_is_sent_again(
+    ledger: _Ledger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """I4: uscito col digest ad Alto, a Molto alto riparte lo stesso giorno."""
+
+    async def digested(codes: Any, **_: Any) -> dict[str, float]:
+        return {"072006": 0.60}
+
+    monkeypatch.setattr(cd, "comuni_max_score_within", digested)
+    _fetch([_row("072006", 0.70, True)], monkeypatch)
+    capture = _Capture()
+    assert await _send(capture, _settings()) == 0
+    _fetch([_row("072006", 0.80, True)], monkeypatch)
+    assert await _send(capture, _settings(), NOW + timedelta(hours=1)) == 1
+    assert [r.istat_code for r in ledger.rows] == ["072006"]
+
+
+async def test_telegram_subscribers_follow_the_class_dedup(
+    ledger: _Ledger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """I5: agli iscritti va solo ciò che riparte, non ogni comune a ogni sweep."""
+    from limen.notifications import telegram_subscribers
+
+    enqueued: list[list[str]] = []
+
+    async def enqueue(alerts: Any, **_: Any) -> int:
+        enqueued.append([a.istat_code for a in alerts])
+        return len(alerts)
+
+    monkeypatch.setattr(telegram_subscribers, "active", lambda _cfg: True)
+    monkeypatch.setattr(telegram_subscribers, "enqueue_comuni", enqueue)
+    _fetch([_row("072006", 0.60, True)], monkeypatch)
+    capture = _Capture()
+    assert await _send(capture, _settings()) == 1
+    # Tre ore dopo, stessa classe: niente email, e niente Telegram.
+    assert await _send(capture, _settings(), NOW + timedelta(hours=3)) == 0
+    _fetch([_row("072006", 0.60, True), _row("072007", 0.60, True)], monkeypatch)
+    assert await _send(capture, _settings(), NOW + timedelta(hours=4)) == 1
+    assert enqueued == [["072006"], ["072007"]]
+
+
+async def test_forecast_all_channels_failed_is_not_recorded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Come R32 per la previsione: tutti i canali giù non registra; ``{}`` sì."""
+
+    class _Down(_Capture):
+        async def send(self, payload: AlertPayload) -> bool:
+            return False
+
+    async def fetch_run(*_: Any) -> list[ComuneAlertRow]:
+        return [_row("072006", 0.8, True)]
+
+    async def max_sent(pairs: Any, **_: Any) -> dict[Any, float]:
+        return {}
+
+    recorded: list[Any] = []
+
+    async def record(rows: Any, **kw: Any) -> None:
+        recorded.append(kw["channels"])
+
+    monkeypatch.setattr(cd.comune_alerts_repo, "fetch_run_alerts", fetch_run)
+    monkeypatch.setattr(cd, "comune_max_sent", max_sent)
+    monkeypatch.setattr(cd, "record_comune_dispatches", record)
+    from limen.notifications import telegram_subscribers
+
+    monkeypatch.setattr(telegram_subscribers, "active", lambda _cfg: False)
+    run = datetime(2026, 12, 8, 14, 20, tzinfo=UTC)
+    down = NotificationDispatcher([_Down()])
+    assert await cd.dispatch_comune_forecast(down, _settings(), HazardType.LANDSLIDE, 48, run) == 0
+    assert recorded == []
+    assert await cd.dispatch_comune_forecast(None, _settings(), HazardType.LANDSLIDE, 48, run) == 1
+    assert recorded == [{}]
