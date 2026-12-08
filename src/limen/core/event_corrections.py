@@ -30,6 +30,7 @@ import hashlib
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from dataclasses import field as dc_field
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, get_args
 
@@ -92,21 +93,49 @@ class Correction:
 
 @dataclass(frozen=True, slots=True)
 class CorrectionReport:
-    """Che fine hanno fatto le correzioni in vigore, per id del registro."""
+    """Che fine hanno fatto le correzioni in vigore, per id del registro.
+
+    Ogni correzione in vigore (l'ultima per pericolo, segnalazione e campo)
+    sta in uno e un solo gruppo: la somma è il registro in vigore."""
 
     applied: tuple[int, ...] = ()
-    #: L'evento c'è nelle fonti, ma il filtro di indipendenza lo ha tolto.
+    #: L'evento c'è nelle fonti, ma un filtro (indipendenza o qualità) lo ha tolto.
     filtered: tuple[int, ...] = ()
     #: L'evento (o la destinazione del doppione, o il comune) non c'è più.
     orphaned: tuple[int, ...] = ()
+    #: Un'altra segnalazione dello stesso evento ha una correzione più recente
+    #: sullo stesso campo: vince quella.
+    superseded: tuple[int, ...] = ()
+    #: Valida, ma non cambia niente: ``independent`` col filtro spento, un
+    #: doppione di un evento del suo stesso gruppo, data o comune di un evento
+    #: fuso in un altro.
+    no_effect: tuple[int, ...] = ()
+    #: Per evento del catalogo, le correzioni applicate che lo toccano: servono
+    #: a spostarle in ``filtered`` se il filtro di qualità lo toglie.
+    by_event: dict[EventKey, tuple[int, ...]] = dc_field(
+        default_factory=dict, compare=False, repr=False
+    )
 
     def as_dict(self, invalid: Iterable[int] = ()) -> dict[str, list[int]]:
         return {
             "corrections_applied": list(self.applied),
             "corrections_filtered": list(self.filtered),
             "corrections_orphaned": list(self.orphaned),
+            "corrections_superseded": list(self.superseded),
+            "corrections_no_effect": list(self.no_effect),
             "corrections_invalid": list(invalid),
         }
+
+    def dropped(self, events: Iterable[EventKey]) -> CorrectionReport:
+        """Le correzioni applicate a eventi tolti dopo (filtro di qualità) diventano filtrate."""
+        moved = {i for k in events for i in self.by_event.get(k, ())}
+        if not moved:
+            return self
+        return replace(
+            self,
+            applied=tuple(i for i in self.applied if i not in moved),
+            filtered=tuple(sorted({*self.filtered, *moved})),
+        )
 
 
 def event_id(e: Evento) -> str:
@@ -206,6 +235,8 @@ def corrected_events(
     everything: Sequence[Segnalazione],
     cfg: Configurazione,
     corrections: Sequence[Correction],
+    *,
+    independence_filter: bool = False,
 ) -> tuple[list[Evento], CorrectionReport]:
     """Gli eventi dalle segnalazioni ``kept``, con le correzioni, e che fine hanno fatto.
 
@@ -218,24 +249,40 @@ def corrected_events(
     sommate, si tiene l'evento di destinazione). Un doppione la cui
     destinazione manca, o che gira in tondo, **resta** com'è: un evento vero
     non si perde per una correzione rimasta senza appoggio. ``independent``
-    agisce prima, sulle segnalazioni (``truth_quality.truth_reports``)."""
+    agisce prima, sulle segnalazioni (``truth_quality.independent_reports``):
+    qui si conta soltanto, applicata se ``independence_filter`` è acceso."""
     if not corrections:
         return deduplica(kept, cfg), CorrectionReport()
     groups = _groups(kept, cfg)
     known = {(r.hazard, report_id(r)) for r in everything}
+    in_force = effective(corrections)
+    full = _groups(everything, cfg) if any(c.field == "independent" for c in in_force) else None
     applied: list[int] = []
     filtered: list[int] = []
     orphaned: list[int] = []
+    superseded: list[int] = []
+    no_effect: list[int] = []
 
     def _miss(c: Correction, ident: str) -> None:
         if c.id is not None:
             (filtered if (c.hazard, ident) in known else orphaned).append(c.id)
 
+    def _put(table: dict[tuple[EventKey, str], Correction], k: EventKey, c: Correction) -> None:
+        previous = table.get((k, c.field))
+        if previous is not None and previous.id is not None:
+            superseded.append(previous.id)
+        table[(k, c.field)] = c
+
     resolved: dict[tuple[EventKey, str], Correction] = {}
-    for c in effective(corrections):
+    independent: dict[tuple[EventKey, str], Correction] = {}
+    for c in in_force:
         if c.field == "independent":
-            if c.id is not None:
-                (applied if (c.hazard, c.event_id) in known else orphaned).append(c.id)
+            full_key = full.members.get((c.hazard, c.event_id)) if full is not None else None
+            if full_key is None:
+                if c.id is not None:
+                    orphaned.append(c.id)
+            else:
+                _put(independent, full_key, c)
             continue
         key = groups.members.get((c.hazard, c.event_id))
         if key is None:
@@ -252,13 +299,17 @@ def corrected_events(
         ):
             _miss(c, c.value)
             continue
-        resolved[(key, c.field)] = c
+        _put(resolved, key, c)
 
     dup: dict[EventKey, EventKey] = {}
-    for (key, f), c in resolved.items():
+    for (key, f), c in list(resolved.items()):
         if f == "duplicate_of" and isinstance(c.value, str):
             target = groups.members[(c.hazard, c.value)]
-            if target != key:
+            if target == key:
+                resolved.pop((key, f))
+                if c.id is not None:
+                    no_effect.append(c.id)
+            else:
                 dup[key] = target
     roots = {key: _root(key, dup) for key in dup}
     for key, root in roots.items():
@@ -266,7 +317,38 @@ def corrected_events(
             c = resolved.pop((key, "duplicate_of"))
             if c.id is not None:
                 orphaned.append(c.id)
-    applied.extend(c.id for c in resolved.values() if c.id is not None)
+
+    def _final(key: EventKey) -> EventKey:
+        root = roots.get(key)
+        return key if root is None else root
+
+    by_event: dict[EventKey, list[int]] = {}
+    for (key, f), c in resolved.items():
+        if c.id is None:
+            continue
+        if f in ("occurred_at", "istat_code") and roots.get(key) is not None:
+            no_effect.append(c.id)
+            continue
+        applied.append(c.id)
+        by_event.setdefault(_final(key), []).append(c.id)
+    for (full_key, _f), c in independent.items():
+        if c.id is None:
+            continue
+        if not independence_filter:
+            no_effect.append(c.id)
+            continue
+        applied.append(c.id)
+        members = full.reports[full_key] if full is not None else []
+        here = next(
+            (
+                groups.members[(r.hazard, report_id(r))]
+                for r in members
+                if (r.hazard, report_id(r)) in groups.members
+            ),
+            None,
+        )
+        if here is not None:
+            by_event.setdefault(_final(here), []).append(c.id)
 
     by_key: dict[EventKey, Evento] = {}
     for key, e in groups.events.items():
@@ -300,6 +382,9 @@ def corrected_events(
         applied=tuple(sorted(applied)),
         filtered=tuple(sorted(filtered)),
         orphaned=tuple(sorted(orphaned)),
+        superseded=tuple(sorted(superseded)),
+        no_effect=tuple(sorted(no_effect)),
+        by_event={k: tuple(v) for k, v in by_event.items()},
     )
 
 

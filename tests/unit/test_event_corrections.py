@@ -11,11 +11,13 @@ from limen.core import catalogo_verita as cv
 from limen.core.event_corrections import (
     Correction,
     CorrectionRejectedError,
+    CorrectionReport,
     CorrectionValue,
     PlannedCorrection,
     as_field,
     corrected_events,
     corrections_digest,
+    effective,
     event_id,
     parse_value,
     plan_correction,
@@ -360,3 +362,68 @@ def test_parse_value_types() -> None:
         parse_value("istat_code", 10025, now=NOW)
     with pytest.raises(CorrectionRejectedError):
         parse_value("occurred_at", 12, now=NOW)
+
+
+# --- che fine hanno fatto: ogni correzione in vigore in un solo gruppo -------
+
+
+def _buckets(report: CorrectionReport) -> list[int]:
+    return [
+        *report.applied,
+        *report.filtered,
+        *report.orphaned,
+        *report.superseded,
+        *report.no_effect,
+    ]
+
+
+def test_a_correction_overwritten_through_another_member_is_superseded() -> None:
+    first, second = _c(A, "occurred_at", _d(2021, 10, 2)), _c(A2, "occurred_at", _d(2021, 10, 3))
+    corrected = build_catalogue_report(REPORTS, CFG, corrections=[first, second])
+    assert _by_id(corrected.events)[A].quando == _d(2021, 10, 3)
+    assert corrected.corrections.superseded == (first.id,)
+    assert corrected.corrections.applied == (second.id,)
+    summary = corrected.summary()
+    assert summary is not None and summary["corrections_superseded"] == [first.id]
+
+
+def test_corrections_with_no_effect_have_their_own_bucket() -> None:
+    off = _c(C, "independent", True)
+    same_group = _c(A2, "duplicate_of", A)
+    merged_away = _c(C, "occurred_at", _d(2021, 11, 21))
+    into_b = _c(C, "duplicate_of", B)
+    corr = [off, same_group, merged_away, into_b]
+    report = build_catalogue_report(REPORTS, CFG, corrections=corr).corrections
+    assert set(report.no_effect) == {off.id, same_group.id, merged_away.id}
+    assert report.applied == (into_b.id,)
+    # Col filtro acceso la stessa `independent` è applicata.
+    report = build_catalogue_report(REPORTS, CFG, ONLY, TQ, corrections=[off]).corrections
+    assert report.applied == (off.id,) and report.no_effect == ()
+
+
+def test_an_event_dropped_by_quality_moves_its_corrections_to_filtered() -> None:
+    corr = [_c(B, "occurred_at", _d(2021, 10, 6)), _c(C, "duplicate_of", A)]
+    strict = TruthFilters(min_quality=TQ.max_score() + 1)
+    corrected = build_catalogue_report(REPORTS, CFG, strict, TQ, corrections=corr)
+    assert corrected.events == []
+    assert corrected.corrections.applied == ()
+    assert set(corrected.corrections.filtered) == {c.id for c in corr}
+
+
+def test_the_buckets_add_up_to_the_corrections_in_force() -> None:
+    corr = [
+        _c(A, "occurred_at", _d(2021, 10, 2)),
+        _c(A2, "occurred_at", _d(2021, 10, 3)),  # sostituisce la prima
+        _c(A2, "occurred_at", _d(2021, 10, 3, 6)),  # stessa chiave: la prima non è in vigore
+        _c(B, "independent", False),
+        _c(C, "duplicate_of", "NR:non-ce"),
+        _c("NR:zzz", "istat_code", "010099", region="it-liguria"),
+        _c(B, "duplicate_of", A),
+        _c(B, "istat_code", "010025", region="it-liguria"),  # fuso via: nessun effetto
+    ]
+    in_force = {c.id for c in effective(corr)}
+    for filters in (TruthFilters(), ONLY, TruthFilters(min_quality=TQ.max_score() + 1)):
+        report = build_catalogue_report(REPORTS, CFG, filters, TQ, corrections=corr).corrections
+        ids = _buckets(report)
+        assert len(ids) == len(set(ids)) == len(in_force)
+        assert set(ids) == in_force

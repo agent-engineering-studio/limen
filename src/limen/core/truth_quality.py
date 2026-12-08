@@ -256,7 +256,7 @@ class CorrectedCatalogue:
         """Le correzioni per i manifest; ``None`` senza registro, perché il
         manifest resti quello di prima."""
         r = self.corrections
-        if not (r.applied or r.filtered or r.orphaned or invalid):
+        if not (r.applied or r.filtered or r.orphaned or r.superseded or r.no_effect or invalid):
             return None
         return r.as_dict(invalid)
 
@@ -282,11 +282,19 @@ def build_catalogue_report(
     if filters.independent_only:
         tq = tq or truth_quality()
         kept = independent_reports(reports, cfg, tq, corrections)
-    events, report = corrected_events(kept, reports, cfg, corrections)
+    events, report = corrected_events(
+        kept, reports, cfg, corrections, independence_filter=filters.independent_only
+    )
     if filters.min_quality is not None:
         tq = tq or truth_quality()
         by_key = origins(kept)
-        events = [e for e in events if event_quality(e, by_key, tq) >= filters.min_quality]
+        passing = [e for e in events if event_quality(e, by_key, tq) >= filters.min_quality]
+        if corrections:
+            gone = {(e.hazard, event_id(e)) for e in events} - {
+                (e.hazard, event_id(e)) for e in passing
+            }
+            report = report.dropped(gone)
+        events = passing
     if report.orphaned:
         log.warning("event_corrections.orphaned", ids=list(report.orphaned))
     if report.filtered:

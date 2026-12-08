@@ -138,7 +138,7 @@ async def params_rollback(hazard: str, reason: str, actor: str) -> Esito:
 #: Le misure che leggono il catalogo della verità, e quindi le correzioni.
 CATALOGUE_MEASURES = (
     "catalogo-verita, benchmark, tune-alert-rule, prospective-shadow, active-health, "
-    "eo-quality-report, truth-audit"
+    "eo-quality-report, truth-audit, analogs"
 )
 
 
