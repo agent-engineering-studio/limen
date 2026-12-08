@@ -7,6 +7,7 @@ import { locale, testi, useLingua, useTesti, type Lingua } from "../lib/i18n";
 import ComeNasce from "./ComeNasce";
 import ContributoEsperto from "./ContributoEsperto";
 import DatiDiBase from "./DatiDiBase";
+import SuscettibilitaSperimentale from "./SuscettibilitaSperimentale";
 import {
   COMPONENTI,
   PercheQuestoNumero,
@@ -994,6 +995,9 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
       ) : null}
       <Provenienza data={data} hazard={rowHazard} place={props.place} />
       <DatiDiBase dati={data.dati_di_base} completezza={data.completezza} />
+      {rowHazard === "landslide" ? (
+        <SuscettibilitaSperimentale cellId={data.cell_id} />
+      ) : null}
       <ComeNasce cellId={data.cell_id} hazard={rowHazard} />
       <ContributoEsperto
         key={`${data.cell_id}|${rowHazard}`}
