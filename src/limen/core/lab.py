@@ -123,6 +123,14 @@ COMANDI: dict[str, Comando] = {
     # La skill della pioggia (#827): nessun pericolo né periodo sigillato,
     # non legge gli eventi veri. Il protocollo resta quello del pacchetto:
     # uno YAML diverso è una scelta dell'operatore, non di una corsa.
+    # La suscettibilità senza IFFI contro S (#815): legge le celle e scrive un
+    # report. Il salvataggio del modello per l'anteprima resta dell'operatore.
+    "susceptibility-validate": Comando(
+        ("LIMEN_SUSCEPTIBILITY_",),
+        aoi="LIMEN_SUSCEPTIBILITY_AOI",
+        vietate=frozenset({"LIMEN_SUSCEPTIBILITY_SAVE"}),
+        hazard="landslide",
+    ),
     "weather-skill": Comando(
         ("LIMEN_WEATHER_SKILL_",),
         vietate=frozenset({"LIMEN_WEATHER_SKILL_CONFIG"}),

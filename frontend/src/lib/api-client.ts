@@ -42,6 +42,7 @@ import type {
   RegistrazioneSensoreRisposta,
   RegistrazioneSensoriStato,
   SpiegazioneResponse,
+  SusceptibilityExperimentalResponse,
   ReliabilityResponse,
   ShadowSummaryResponse,
   Esperimento,
@@ -182,6 +183,18 @@ export class ApiClient {
   getCellRainModels(cellId: string, signal?: AbortSignal): Promise<RainModelsResponse> {
     return this.request<RainModelsResponse>(
       `/api/cell/${encodeURIComponent(cellId)}/rain-models`,
+      {},
+      signal,
+    );
+  }
+
+  /** La suscettibilità senza IFFI della cella: sperimentale, non usata nel punteggio (#815). */
+  getCellSusceptibilityExperimental(
+    cellId: string,
+    signal?: AbortSignal,
+  ): Promise<SusceptibilityExperimentalResponse> {
+    return this.request<SusceptibilityExperimentalResponse>(
+      `/api/cell/${encodeURIComponent(cellId)}/susceptibility-experimental`,
       {},
       signal,
     );

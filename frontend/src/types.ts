@@ -779,6 +779,30 @@ export interface RainModelsResponse {
   requested?: RainModelRequested[];
 }
 
+/** `GET /api/cell/{id}/susceptibility-experimental` (#815): la suscettibilità
+ *  senza IFFI accanto alla S di produzione. Sperimentale, non usata nel
+ *  punteggio; `model` è `null` finché la regione non ha un modello salvato. */
+export interface SusceptibilityExperimentalModel {
+  truth: string;
+  fitted_at: string;
+  score: number | null;
+  percentile: number | null;
+  s_percentile: number | null;
+  contributions: Record<string, number | null>;
+  classes: Record<string, string | null>;
+  unknown: string[];
+  auc: Record<string, number | null>;
+}
+
+export interface SusceptibilityExperimentalResponse {
+  cell_id: string;
+  aoi_id: string;
+  experimental: true;
+  used_in_score: false;
+  s_static: number | null;
+  model: SusceptibilityExperimentalModel | null;
+}
+
 /** `GET /api/aoi/{id}/spiegazione`: il testo che l'AI ha scritto per la
  *  regione. `null` finché non l'ha scritto, o se il modello non ha risposto. */
 export interface SpiegazioneResponse {
