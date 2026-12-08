@@ -266,10 +266,13 @@ approve|rollback`, `storia`, `rivedi`). Si aggiungono:
   riavvii.
 - **Strumenti MCP di scrittura in `lab-api`** (nomi in inglese): `lab_add`,
   `lab_cancel`, `lab_retry`, `lab_decide`, `lab_params_approve`,
-  `lab_params_rollback`, `lab_pause`, `lab_resume`.
-  - Sono attivi solo con `MCP_ADMIN_TOKEN` impostato: senza token restano spenti.
+  `lab_params_rollback`, `lab_pause`, `lab_resume` (e, con la correzione dei
+  fatti, `lab_correct_event`).
+  - Sono attivi solo con `LAB__ADMIN_TOKEN` impostato: senza token restano spenti.
   - Ogni azione scrive chi (quale strumento), cosa e quando nel registro del lab.
-  - *(Scelta mia: stesso token di `limen-ops`, un segreto in meno da gestire.)*
+  - *(Aggiornamento in costruzione, R24: un token proprio, letto da `Settings`,
+    che non ricade mai su `MCP_ADMIN_TOKEN`. Accendere gli strumenti di
+    `limen-ops` non deve accendere le scritture sui parametri d'allerta.)*
 
 La pagina `#/laboratorio` resta in sola lettura e mostra lo stato di pausa, le
 attivazioni e i rollback.
@@ -373,7 +376,8 @@ con gli stessi nomi ovunque: `limen-core` raccoglie, `limen-lab` misura e decide
 - Il sottoprocesso di ogni misura resta senza LLM, perché il numero sia ripetibile.
   L'AI del lab sceglie e giudica, ma non entra nel numero.
 - Le misure periodiche passano dalla coda del lab, non da uno scheduler parallelo.
-- Gli strumenti MCP di scrittura del lab usano `MCP_ADMIN_TOKEN`.
+- Gli strumenti MCP di scrittura del lab usano `LAB__ADMIN_TOKEN` (in costruzione,
+  al posto di `MCP_ADMIN_TOKEN`).
 - Migrazioni e password dei ruoli passano a `limen-core`.
 - Le allerte per cella restano come dato e livello della mappa; l'allerta pubblica è
   quella per comune.
