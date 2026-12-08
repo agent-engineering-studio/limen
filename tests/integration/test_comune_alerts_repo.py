@@ -199,6 +199,83 @@ async def test_forecast_row_on_the_neighbouring_day_is_never_zero_for_this_one(
     assert (await _row(VUOTO, vicino, 24))["value"] == 0.0
 
 
+_ALTRA = "test-mezzanotte"
+_ALTRI = ("999103", "999104")
+
+
+async def _altra_regione() -> tuple[str, str]:
+    """Una seconda regione di due celle, lontana dalla prima, coi suoi due comuni."""
+    async with acquire() as conn:
+        await _via_altra_regione(conn)
+        await conn.execute(
+            "INSERT INTO aoi (id, name, geom) VALUES ($1, $1,"
+            " ST_Multi(ST_MakeEnvelope(0, 0, 0.1, 0.1, 4326)))",
+            _ALTRA,
+        )
+        celle = []
+        for col, istat in enumerate(_ALTRI):
+            cell = f"{_ALTRA}|0|{col}"
+            await conn.execute(
+                "INSERT INTO grid_cells (id, aoi_id, row_idx, col_idx, geom, area_km2)"
+                " VALUES ($1, $2, 0, $3, ST_MakeEnvelope($4, 0, $4 + 0.01, 0.01, 4326), 1)",
+                cell,
+                _ALTRA,
+                col,
+                col * 0.02,
+            )
+            await conn.execute(
+                "INSERT INTO comuni (istat_code, name, aoi_id, geom) VALUES ($1, $1, $2,"
+                " ST_Multi(ST_MakeEnvelope($3, 0, $3 + 0.01, 0.01, 4326)))",
+                istat,
+                _ALTRA,
+                col * 0.02,
+            )
+            await conn.execute(
+                "INSERT INTO cell_comune (cell_id, istat_code) VALUES ($1, $2)", cell, istat
+            )
+            celle.append(cell)
+    return celle[0], celle[1]
+
+
+async def _via_altra_regione(conn: Any) -> None:
+    await conn.execute("DELETE FROM comune_alerts WHERE istat_code = ANY($1::text[])", _ALTRI)
+    await conn.execute("DELETE FROM cell_comune WHERE istat_code = ANY($1::text[])", _ALTRI)
+    await conn.execute("DELETE FROM comuni WHERE istat_code = ANY($1::text[])", _ALTRI)
+    await conn.execute("DELETE FROM latest_forecast WHERE cell_id LIKE $1", f"{_ALTRA}|%")
+    await conn.execute("DELETE FROM aoi WHERE id = $1", _ALTRA)
+
+
+async def test_forecast_run_across_rome_midnight_zeroes_each_region_on_its_own_day(
+    pg_pool: Any,
+) -> None:
+    """Una corsa a cavallo della mezzanotte romana: la prima regione prevede il
+    giorno D, la seconda il D+1. Una cella assente vale 0 solo nel giorno che
+    le righe della **sua** regione prevedono, mai in quello dell'altra."""
+    a, _, _ = await _seed()
+    x, _ = await _altra_regione()
+    try:
+        prima = datetime(2026, 12, 2, 23, 30, tzinfo=repo.ROME)
+        dopo = datetime(2026, 12, 3, 0, 30, tzinfo=repo.ROME)
+        giorno_d, giorno_d1 = prima.date(), dopo.date()
+        await _forecast_row(a, 0.9, prima)
+        await _forecast_row(x, 0.8, dopo)
+
+        await repo.compute_and_store(H, giorno_d, 24, NOW, completed_aois=[SEED_SMALL_AOI, _ALTRA])
+
+        # Prima regione: il suo comune vuoto vale 0 nel giorno D e non esiste nel D+1.
+        assert (await _row(VUOTO, giorno_d, 24))["value"] == 0.0
+        assert await _row(VUOTO, giorno_d1, 24) is None
+        assert (await _row(COMUNE, giorno_d, 24))["value"] == pytest.approx(0.9)
+        # Seconda regione: il contrario.
+        assert (await _row(_ALTRI[0], giorno_d1, 24))["value"] == pytest.approx(0.8)
+        assert (await _row(_ALTRI[1], giorno_d1, 24))["value"] == 0.0
+        assert await _row(_ALTRI[1], giorno_d, 24) is None
+        assert await _row(_ALTRI[0], giorno_d, 24) is None
+    finally:
+        async with acquire() as conn:
+            await _via_altra_regione(conn)
+
+
 async def _latest(cell: str, hour: int, score: float | None, measured: bool | None) -> None:
     async with acquire() as conn:
         await conn.execute(
