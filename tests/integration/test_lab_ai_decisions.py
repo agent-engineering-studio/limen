@@ -123,6 +123,7 @@ async def test_an_accepted_proposal_carries_its_experiment_decision(
     assert await repo.accepted_today() == 1
     [p] = await repo.pending_outcomes()
     assert (p.item.experiment_id, p.item.experiment_decision) == (eid, "NO-GO")
+    assert (p.item.experiment_state, p.item.experiment_has_gate) == ("finito", False)
 
 
 async def test_pending_experiments_are_finished_recent_and_undecided(
@@ -142,7 +143,8 @@ async def test_pending_experiments_are_finished_recent_and_undecided(
         await conn.execute(
             "UPDATE esperimenti SET decisione = 'GO', decisione_at = now() WHERE id = $1", ids[1]
         )
-    assert await repo.pending_experiments(["benchmark"], 60) == [ids[0]]
+    # Tutti i comandi: se una misura chiede un GO/NO-GO lo dice il decisore dal gate.
+    assert await repo.pending_experiments(60) == [ids[0], ids[2]]
 
 
 async def test_lab_agents_records_and_closes_but_does_not_rewrite(
@@ -174,3 +176,19 @@ async def test_lab_agents_executes_the_activation_function(reset_db: None, pg_po
             "SELECT has_table_privilege('limen_lab', 'public.lab_ai_decisions', 'SELECT')"
         )
     assert can and reads
+
+
+async def test_the_lab_runner_records_its_decisions_but_closes_no_outcome(
+    reset_db: None, pg_pool: object
+) -> None:
+    async with acquire() as conn, conn.transaction():
+        await conn.execute("SET LOCAL ROLE limen_lab")
+        did = await conn.fetchval(
+            "INSERT INTO lab_ai_decisions (subject_kind, subject_id, decision, rationale_it,"
+            " gate_passed, actor) VALUES ('parameter_version', 1, 'hold', 'In attesa.', false,"
+            " 'lab-runner:gate') RETURNING id"
+        )
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await conn.execute(
+                "UPDATE lab_ai_decisions SET outcome = 'confirmed' WHERE id = $1", did
+            )

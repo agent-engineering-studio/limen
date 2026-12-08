@@ -116,3 +116,75 @@ async def test_attivazione_rifiutata_dal_database_lascia_una_riga_di_audit(
     decision, actor = recorded[0]
     assert decision.action == "hold" and not decision.dry_run and actor == "op"
     assert "rifiutata dal database" in decision.reasons[0]
+
+
+@pytest.mark.parametrize(
+    ("action", "apply_switch", "expected"),
+    [
+        ("activate", True, ("activate", True)),
+        ("activate", False, ("hold", True)),
+        ("reject", True, ("reject", False)),
+        ("hold", True, ("hold", False)),
+    ],
+)
+async def test_the_runner_decisions_reach_the_ai_decision_log(
+    monkeypatch: pytest.MonkeyPatch,
+    action: str,
+    apply_switch: bool,
+    expected: tuple[str, bool],
+) -> None:
+    """Il runner deterministico scrive anche in `lab_ai_decisions` (131), senza modello."""
+    from limen.core import parameter_promotion as pp
+    from limen.core.lab_decider import RUNNER_ACTOR
+    from limen.data.repos import lab_ai_decisions_repo as ai_repo
+    from limen.data.repos import lab_parameters_repo as params_repo
+
+    version = params_repo.ParameterVersion(
+        id=6,
+        hazard="flood",
+        kind="alert_rule",
+        params={"aggregation": "day", "window_days": 1, "decay": 0.5, "cutoff": 0.4},
+        params_sha256="x",
+        status="proposed",
+        source_experiment_id=1,
+        gate={"outcome": "GO"},
+        previous_id=None,
+        created_at=datetime.now(UTC),
+        activated_at=None,
+        ended_at=None,
+    )
+    rows: list[ai_repo.NewDecision] = []
+
+    async def _none(*_: Any, **__: Any) -> None:
+        return None
+
+    async def _row(d: ai_repo.NewDecision) -> int:
+        rows.append(d)
+        return 1
+
+    reasons = ("gate",) if action != "activate" else ()
+    monkeypatch.setattr(params_repo, "active", _none)
+    monkeypatch.setattr(params_repo, "last_change_at", _none)
+    monkeypatch.setattr(params_repo, "activate", _none)
+    monkeypatch.setattr(params_repo, "record", _none)
+    monkeypatch.setattr(ai_repo, "record", _row)
+    monkeypatch.setattr(
+        pp,
+        "decide",
+        lambda *_a, **_k: pp.Decision(action, reasons, dry_run=not apply_switch),
+    )
+
+    await lab_params._decide_and_apply(
+        version, apply_switch=apply_switch, actor=lab_params.RUNNER, evidence=None
+    )
+    [row] = rows
+    assert (row.decision, row.gate_passed) == expected
+    assert (row.actor, row.model, row.subject_label) == (RUNNER_ACTOR, None, "flood alert_rule #6")
+    assert row.rationale_it
+
+    # L'operatore e il decisore AI scrivono le loro righe da sé: il runner no.
+    rows.clear()
+    await lab_params._decide_and_apply(
+        version, apply_switch=apply_switch, actor="op", evidence=None
+    )
+    assert rows == []

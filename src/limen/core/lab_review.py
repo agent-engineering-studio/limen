@@ -383,12 +383,25 @@ def _normalise_outcome(value: Any) -> GateReading:
 
 def declared_gates(m: Material, r: RuleConfig) -> list[tuple[str, GateReading]]:
     """I gate che la misura dichiara, con il loro esito."""
+    return gates_in(m.metrics, r)
+
+
+def declares_gate(metrics: Mapping[str, Any] | None) -> bool:
+    """Se le metriche dichiarano un gate (regola ``decision_consistency``).
+
+    Una misura senza gate (un backtest d'osservazione, un report) non chiede
+    un GO/NO-GO: il decisore AI la lascia stare."""
+    return bool(gates_in(metrics, checklist().rules["decision_consistency"]))
+
+
+def gates_in(metrics: Mapping[str, Any] | None, r: RuleConfig) -> list[tuple[str, GateReading]]:
+    """I gate dichiarati in ``metrics``, con il loro esito."""
     out: list[tuple[str, GateReading]] = []
-    for path, key, value in walk(m.metrics or {}):
+    for path, key, value in walk(metrics or {}):
         segments = set(path.replace("[", ".").split("."))
         if key == "outcome" and segments & set(r.gate_keys):
             out.append((f"{path}={_show(value)}", _normalise_outcome(value)))
-    pc = (m.metrics or {}).get("per_comune")
+    pc = (metrics or {}).get("per_comune")
     if r.per_comune and isinstance(pc, Mapping):
         needed = ("eventi", "colti_carico", "carico_effettivo", "obiettivo", "carico_massimo")
         if all(_reported(pc.get(k)) for k in needed) and pc["eventi"] > 0:
@@ -566,7 +579,9 @@ __all__ = [
     "checklist_sha256",
     "critique_payload",
     "declared_gates",
+    "declares_gate",
     "find",
+    "gates_in",
     "read_checklist",
     "review",
     "to_markdown",

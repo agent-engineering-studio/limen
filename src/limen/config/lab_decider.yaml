@@ -7,8 +7,8 @@
 # - proposta del planner: il ricontrollo di `lab proposals accept` (parametri
 #   validi, finestra fuori dal periodo sigillato) e il tetto giornaliero di
 #   `config/lab_planner.yaml` (`max_enqueued_per_day`);
-# - esperimento: la revisione di `config/lab_review.yaml` con la decisione GO;
-#   una voce bloccante fallita è un NO-GO automatico;
+# - esperimento con un gate dichiarato: la revisione di `config/lab_review.yaml`
+#   con la decisione GO; una voce bloccante fallita è un NO-GO automatico;
 # - versione di parametri: `core/parameter_promotion.decide` e l'interruttore
 #   LAB__APPLY; `reject` della policy è un rifiuto automatico, `hold` aspetta.
 #
@@ -26,10 +26,9 @@ max_llm_calls_per_run: 5
 min_confidence: 0.6
 
 experiments:
-  # I comandi su cui il decisore dà GO/NO-GO, oltre alle corse nate da una
-  # proposta accettata. Le misure periodiche (active-health,
-  # prospective-shadow, verifiche-report) non chiedono una decisione.
-  commands: [benchmark, tune-alert-rule, backtest, backtest-flood, backtest-wildfire]
+  # Il decisore dà GO/NO-GO solo alle misure che dichiarano un gate nelle
+  # metriche (`decision_consistency` di config/lab_review.yaml): una misura
+  # d'osservazione (backtest senza obiettivo, report) non chiede una decisione.
   # Un esperimento finito da più di tanto non si decide più da solo.
   max_age_days: 60
   # Quante metriche (foglie numeriche o testuali) vedono il modello.

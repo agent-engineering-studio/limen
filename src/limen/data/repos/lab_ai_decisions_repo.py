@@ -9,12 +9,13 @@ superata). :func:`recent` è la lettura pubblica: niente dollari, niente prove.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
 from limen.core.lab_decider import OutcomeInput, PastDecision
+from limen.core.lab_review import declares_gate
 from limen.data.db import acquire
 
 #: I campi pubblici, nell'ordine della risposta dell'API.
@@ -32,6 +33,10 @@ PUBLIC_FIELDS = (
     "outcome_at",
     "outcome_note",
 )
+
+
+def _json(v: Any) -> Any:
+    return json.loads(v) if isinstance(v, str) else v
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,19 +138,18 @@ async def accepted_today() -> int:
     return n
 
 
-async def pending_experiments(commands: Sequence[str], max_age_days: int) -> list[int]:
-    """Gli esperimenti finiti senza decisione, recenti, dei comandi dati o nati da una proposta."""
+async def pending_experiments(max_age_days: int) -> list[int]:
+    """Gli esperimenti finiti senza decisione, finiti da al più ``max_age_days`` giorni.
+
+    Se chiedono davvero un GO/NO-GO (un gate dichiarato) lo dice il decisore."""
     async with acquire() as conn:
         rows = await conn.fetch(
             """
-            SELECT e.id FROM esperimenti e
-            WHERE e.stato = 'finito' AND e.decisione IS NULL
-              AND e.finito_at >= now() - make_interval(days => $2)
-              AND (e.comando = ANY($1::text[])
-                   OR EXISTS (SELECT 1 FROM lab_proposte p WHERE p.esperimento_id = e.id))
-            ORDER BY e.id
+            SELECT id FROM esperimenti
+            WHERE stato = 'finito' AND decisione IS NULL
+              AND finito_at >= now() - make_interval(days => $1)
+            ORDER BY id
             """,
-            list(commands),
             max_age_days,
         )
     return [r["id"] for r in rows]
@@ -167,7 +171,8 @@ async def pending_outcomes() -> list[PendingOutcome]:
                    (SELECT a.reasons FROM lab_parameter_audit a
                      WHERE a.version_id = v.id AND a.action = 'rollback' AND NOT a.dry_run
                      ORDER BY a.at DESC LIMIT 1) AS rollback_reasons,
-                   e.id AS experiment_id, e.decisione AS experiment_decision
+                   e.id AS experiment_id, e.decisione AS experiment_decision,
+                   e.stato AS experiment_state, e.metriche AS experiment_metrics
             FROM lab_ai_decisions d
             LEFT JOIN lab_parameter_versions v
                    ON d.subject_kind = 'parameter_version' AND v.id = d.subject_id
@@ -182,9 +187,7 @@ async def pending_outcomes() -> list[PendingOutcome]:
         )
     out: list[PendingOutcome] = []
     for r in rows:
-        reasons = r["rollback_reasons"]
-        if isinstance(reasons, str):
-            reasons = json.loads(reasons)
+        reasons = _json(r["rollback_reasons"])
         out.append(
             PendingOutcome(
                 r["id"],
@@ -197,6 +200,8 @@ async def pending_outcomes() -> list[PendingOutcome]:
                     rollback_reasons=[str(x) for x in reasons or []],
                     experiment_decision=r["experiment_decision"],
                     experiment_id=r["experiment_id"],
+                    experiment_state=r["experiment_state"],
+                    experiment_has_gate=declares_gate(_json(r["experiment_metrics"])),
                 ),
             )
         )

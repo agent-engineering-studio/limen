@@ -134,7 +134,34 @@ def test_outcome_transitions() -> None:
         "reverted",
         "esperimento 9: NO-GO",
     )
+    # Una corsa con un gate ancora senza GO/NO-GO aspetta.
+    gated = {**proposal, "experiment_state": "finito", "experiment_has_gate": True}
+    assert ld.outcome_of(_item(**gated), now=_NOW, cfg=_CFG) is None
     assert ld.outcome_of(_item(**proposal), now=_NOW, cfg=_CFG) is None
+
+
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        ("finito", "confirmed"),
+        ("fallito", "reverted"),
+        ("annullato", "reverted"),
+        ("in_corso", None),
+    ],
+)
+def test_an_accepted_proposal_on_a_gateless_measure_follows_its_run(
+    state: str, expected: str | None
+) -> None:
+    """Una misura senza gate non chiede GO/NO-GO: mai «reverted» per non averne uno."""
+    item = _item(
+        kind="planner_proposal",
+        decision="accept",
+        experiment_id=5,
+        experiment_state=state,
+        experiment_has_gate=False,
+    )
+    found = ld.outcome_of(item, now=_NOW, cfg=_CFG)
+    assert (found[0] if found else None) == expected
 
 
 # --- il job -----------------------------------------------------------------
@@ -269,6 +296,23 @@ async def test_a_failed_gate_is_a_no_go_without_calling_the_model(
     assert client.calls == []
     assert experiment["decided"] == [(7, "NO-GO", True, ld.GATE_ACTOR)]
     assert [(r.decision, r.gate_passed, r.model) for r in recorded] == [("no_go", False, None)]
+
+
+async def test_a_measure_without_a_declared_gate_is_left_alone(
+    monkeypatch: pytest.MonkeyPatch,
+    recorded: list[ai_repo.NewDecision],
+    experiment: dict[str, Any],
+) -> None:
+    gateless = replace(_EXP, comando="backtest-flood", metriche={"hit_rate": 0.7})
+
+    async def _dettaglio(_id: int) -> Any:
+        return gateless
+
+    monkeypatch.setattr(esperimenti_repo, "dettaglio", _dettaglio)
+    experiment["blocking"] = ["decision_consistency"]
+    client = _Client(_answer("go"))
+    await decider.Decider(_deps(client), _CFG).experiments()
+    assert client.calls == [] and experiment["decided"] == [] and recorded == []
 
 
 async def test_a_passed_gate_asks_the_model_and_acts_as_ai_decider(

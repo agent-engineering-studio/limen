@@ -10,6 +10,11 @@
 --
 -- Una decisione per (soggetto, decisione): il job rieseguito non ne scrive due.
 --
+-- Anche le decisioni deterministiche del runner del laboratorio sui parametri
+-- (attiva, rifiuta, aspetta: `lab_params.consider_experiment`) finiscono qui,
+-- con attore `lab-runner:gate` e senza modello: la memoria e la cronologia
+-- vedono ogni decisione. Per questo `limen_lab` inserisce, e non cambia esiti.
+--
 -- Il confine di `limen_lab_agents` (125) si allarga a quello che una decisione
 -- esegue, attraverso le stesse funzioni dell'operatore:
 --   `esperimenti` (decisione, nota, data e revisione): GO/NO-GO di `lab decidi`;
@@ -32,7 +37,8 @@ CREATE TABLE IF NOT EXISTS lab_ai_decisions (
     hazard_type    hazard_type,
     region         text,
     decision       text        NOT NULL
-                   CHECK (decision IN ('accept', 'reject', 'go', 'no_go', 'activate', 'rollback')),
+                   CHECK (decision IN ('accept', 'reject', 'go', 'no_go', 'activate', 'hold',
+                                       'rollback')),
     rationale_it   text        NOT NULL,
     evidence       jsonb       NOT NULL DEFAULT '{}'::jsonb,
     -- NULL: il soggetto non ha un gate numerico (le proposte del planner).
@@ -55,6 +61,10 @@ CREATE INDEX IF NOT EXISTS lab_ai_decisions_pending_idx
     ON lab_ai_decisions (subject_kind) WHERE outcome = 'pending';
 
 GRANT SELECT ON lab_ai_decisions TO limen_lab, limen_lab_agents;
+GRANT INSERT (subject_kind, subject_id, subject_label, hazard_type, region, decision,
+              rationale_it, evidence, gate_passed, confidence, model, llm_spend_id, actor)
+    ON lab_ai_decisions TO limen_lab;
+GRANT USAGE ON SEQUENCE lab_ai_decisions_id_seq TO limen_lab;
 GRANT INSERT (subject_kind, subject_id, subject_label, hazard_type, region, decision,
               rationale_it, evidence, gate_passed, confidence, model, llm_spend_id, actor)
     ON lab_ai_decisions TO limen_lab_agents;

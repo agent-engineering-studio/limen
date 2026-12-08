@@ -34,6 +34,9 @@ from limen.data.repos import lab_prospective_repo as evidence_repo
 log = get_logger(__name__)
 
 KIND = "alert_rule"
+#: L'attore del runner nel registro dei parametri. Le sue decisioni finiscono
+#: anche in `lab_ai_decisions` (131), come `lab-runner:gate`.
+RUNNER = "lab"
 PROSPECTIVE_COMMAND = "prospective-shadow"
 
 
@@ -85,7 +88,7 @@ async def _consider_prospective(experiment: repo.Esperimento, *, apply_switch: b
             await _decide_and_apply(
                 version,
                 apply_switch=apply_switch,
-                actor="lab",
+                actor=RUNNER,
                 evidence=await latest_evidence(version),
             )
         except Exception:
@@ -150,6 +153,14 @@ async def _decide_and_apply(
                 actor=actor,
             )
             log.warning("lab.params.activation_refused", version=version.id, error=str(exc))
+            if actor == RUNNER:
+                await _remember(
+                    version,
+                    "hold",
+                    f"Attivazione rifiutata dal database: {exc}.",
+                    gate_passed=False,
+                    decision=decision,
+                )
             raise
         log.warning(
             "lab.params.activated",
@@ -158,6 +169,14 @@ async def _decide_and_apply(
             params=version.params,
             actor=actor,
         )
+        if actor == RUNNER:
+            await _remember(
+                version,
+                "activate",
+                "La policy la attiva: limiti, gate GO, cadenza e prova prospettica superati.",
+                gate_passed=True,
+                decision=decision,
+            )
     else:
         await params_repo.record(version, decision, actor=actor)
         log.info(
@@ -167,7 +186,62 @@ async def _decide_and_apply(
             dry_run=decision.dry_run,
             reasons=list(decision.reasons),
         )
+        if actor == RUNNER:
+            await _remember(version, *_runner_rationale(decision), decision=decision)
     return decision
+
+
+def version_label(v: params_repo.ParameterVersion) -> str:
+    """L'etichetta di una versione in `lab_ai_decisions`."""
+    return f"{v.hazard} {v.kind} #{v.id}"
+
+
+def _runner_rationale(decision: pp.Decision) -> tuple[str, str, bool]:
+    """(decisione, perché, gate superato) di una decisione del runner non eseguita."""
+    reasons = ", ".join(decision.reasons)
+    if decision.action == "reject":
+        return "reject", f"La policy la rifiuta: {reasons}.", False
+    if decision.action == "activate":
+        return "hold", "Supera la policy, ma LAB__APPLY è spento: resta in prova.", True
+    return "hold", f"In attesa: controlli non ancora superati ({reasons}).", False
+
+
+async def _remember(
+    version: params_repo.ParameterVersion,
+    choice: str,
+    rationale: str,
+    gate_passed: bool,
+    *,
+    decision: pp.Decision,
+) -> None:
+    """La decisione del runner in `lab_ai_decisions`: memoria e cronologia la vedono.
+
+    Un errore qui non ferma il runner: la decisione è già nell'audit dei parametri."""
+    from limen.core.lab_decider import RUNNER_ACTOR
+    from limen.data.repos import lab_ai_decisions_repo as ai_repo
+
+    try:
+        await ai_repo.record(
+            ai_repo.NewDecision(
+                subject_kind="parameter_version",
+                subject_id=version.id,
+                subject_label=version_label(version),
+                decision=choice,
+                rationale_it=rationale,
+                actor=RUNNER_ACTOR,
+                hazard=version.hazard,
+                evidence={
+                    "params": version.params,
+                    "benchmark_gate": version.gate,
+                    "policy_checks": dict(decision.checks),
+                    "reasons": list(decision.reasons),
+                    "dry_run": decision.dry_run,
+                },
+                gate_passed=gate_passed,
+            )
+        )
+    except Exception:
+        log.exception("lab.params.remember_failed", version=version.id, decision=choice)
 
 
 async def consider_experiment(experiment_id: int, *, apply_switch: bool) -> None:
@@ -197,7 +271,7 @@ async def consider_experiment(experiment_id: int, *, apply_switch: bool) -> None
             params,
             source_experiment_id=experiment.id,
             gate=gate,
-            actor="lab",
+            actor=RUNNER,
         )
         if version.status != "proposed":
             return
@@ -206,7 +280,7 @@ async def consider_experiment(experiment_id: int, *, apply_switch: bool) -> None
         await _decide_and_apply(
             version,
             apply_switch=apply_switch,
-            actor="lab",
+            actor=RUNNER,
             evidence=await latest_evidence(version),
         )
     except Exception:
@@ -289,10 +363,12 @@ def add_parser(lab_actions: Any) -> None:
 __all__ = [
     "KIND",
     "PROSPECTIVE_COMMAND",
+    "RUNNER",
     "add_parser",
     "consider_experiment",
     "evaluate",
     "latest_evidence",
     "proposal_from_metrics",
     "run",
+    "version_label",
 ]

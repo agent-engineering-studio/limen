@@ -285,10 +285,13 @@ class Decider:
         from limen.data.repos import lab_ai_decisions_repo as repo
 
         ecfg = self.cfg.experiments
-        for eid in await repo.pending_experiments(ecfg.commands, ecfg.max_age_days):
+        for eid in await repo.pending_experiments(ecfg.max_age_days):
             e = await esperimenti_repo.dettaglio(eid)
+            # Una misura senza gate dichiarato non chiede un GO/NO-GO.
+            if e is None or not lab_review.declares_gate(e.metriche):
+                continue
             material = await esperimenti_repo.review_material(eid)
-            if e is None or material is None:
+            if material is None:
                 continue
             try:
                 doc = lab_review.review(material, decision="GO", now=datetime.now(UTC))
@@ -365,7 +368,7 @@ class Decider:
                 subject = ld.Subject(
                     kind="parameter_version",
                     id=v.id,
-                    label=f"{v.hazard} {v.kind} #{v.id}",
+                    label=lab_params.version_label(v),
                     hazard=v.hazard,
                     facts={
                         "params": v.params,

@@ -41,6 +41,8 @@ CHOICES: dict[str, tuple[str, str]] = {
 
 #: L'attore di una decisione presa dal gate, senza modello.
 GATE_ACTOR = "ai-decider:gate"
+#: L'attore delle decisioni deterministiche del runner del laboratorio sui parametri.
+RUNNER_ACTOR = "lab-runner:gate"
 
 
 def actor(model: str | None) -> str:
@@ -57,7 +59,6 @@ class _Strict(BaseModel):
 
 
 class _Experiments(_Strict):
-    commands: list[str]
     max_age_days: int = Field(ge=1)
     max_metric_values: int = Field(ge=1)
 
@@ -248,9 +249,12 @@ class OutcomeInput:
     version_status: str | None = None
     version_ended_at: datetime | None = None
     rollback_reasons: Sequence[str] = ()
-    #: Proposta accettata: la decisione GO/NO-GO della sua corsa.
+    #: Proposta accettata: la sua corsa, il suo stato, la decisione GO/NO-GO e
+    #: se le metriche dichiarano un gate.
     experiment_decision: str | None = None
     experiment_id: int | None = None
+    experiment_state: str | None = None
+    experiment_has_gate: bool = False
 
 
 def outcome_of(
@@ -261,7 +265,10 @@ def outcome_of(
     - versione attivata: rollback ⇒ ``reverted``; ``parameter_window_days``
       senza rollback (ancora attiva, o sostituita da un'altra attivazione) ⇒
       ``confirmed``;
-    - proposta accettata: la sua corsa GO ⇒ ``confirmed``, NO-GO ⇒ ``reverted``.
+    - proposta accettata: la sua corsa GO ⇒ ``confirmed``, NO-GO ⇒ ``reverted``;
+      una corsa fallita o annullata ⇒ ``reverted``; una misura senza gate (che
+      non chiede GO/NO-GO) finita ⇒ ``confirmed``. Mai ``reverted`` per non
+      avere un gate.
     """
     if item.kind == "parameter_version" and item.decision == "activate":
         if item.version_status == "rolled_back":
@@ -281,12 +288,17 @@ def outcome_of(
             return "confirmed", f"esperimento {item.experiment_id}: GO"
         if item.experiment_decision == "NO-GO":
             return "reverted", f"esperimento {item.experiment_id}: NO-GO"
+        if item.experiment_state in ("fallito", "annullato"):
+            return "reverted", f"esperimento {item.experiment_id}: {item.experiment_state}"
+        if item.experiment_state == "finito" and not item.experiment_has_gate:
+            return "confirmed", f"esperimento {item.experiment_id}: misura finita, senza gate"
     return None
 
 
 __all__ = [
     "CHOICES",
     "GATE_ACTOR",
+    "RUNNER_ACTOR",
     "DeciderConfig",
     "InvalidVerdictError",
     "Outcome",
