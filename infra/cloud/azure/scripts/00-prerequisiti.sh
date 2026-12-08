@@ -36,8 +36,8 @@ if ! az postgres flexible-server list-skus --location "$AZ_LOCATION" \
   muori "${LIMEN_AZ_PG_SKU:-Standard_D4ds_v5} non è disponibile in ${AZ_LOCATION}"
 fi
 msg "ok  ${LIMEN_AZ_PG_SKU:-Standard_D4ds_v5} in ${AZ_LOCATION}"
-docker inspect "$WORKER" >/dev/null 2>&1 \
-  || muori "manca il container ${WORKER}: questi script vanno lanciati sul server di origine"
-msg "ok  ${WORKER}, DATA_ROOT ${LIMEN_AZ_DATA_ROOT}"
+docker inspect "$CORE" >/dev/null 2>&1 \
+  || muori "manca il container ${CORE}: questi script vanno lanciati sul server di origine"
+msg "ok  ${CORE}, DATA_ROOT ${LIMEN_AZ_DATA_ROOT}"
 msg "immagini: ${LIMEN_AZ_IMAGE_PREFIX:-ghcr.io/agent-engineering-studio/limen-}{api,web}:${LIMEN_AZ_IMAGE_TAG}"
 msg "prerequisiti a posto"

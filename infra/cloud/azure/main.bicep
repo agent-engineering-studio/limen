@@ -4,13 +4,13 @@
 //
 // Due fasi, lo stesso template (idempotente):
 //   deployApps=false  rete, database, storage, ambiente, job `limen-cli`
-//                     → qui si ripristina il backup, con API e worker assenti
-//   deployApps=true   in più proxy, web, api, tile, worker (e MCP)
+//                     → qui si ripristina il backup, con API e core assenti
+//   deployApps=true   in più proxy, web, api, tile, core, lab-agents (e MCP)
 //
 // Open-Meteo non c'è: Limen la sta togliendo dalle dipendenze. Fino ad allora
 // valgono le OPENMETEO__* che app.env passa (vuote = API pubblica).
 //
-// Gli invarianti del compose valgono anche qui: il worker gira a UNA replica
+// Gli invarianti del compose valgono anche qui: il core gira a UNA replica
 // (`_sweep_lock` è in-process), lo scheduler è spento nell'API, il database
 // non è raggiungibile da Internet (subnet delegata + DNS privato).
 
@@ -46,6 +46,9 @@ param pgAdminLogin string = 'limen'
 param pgAdminPassword string
 @secure()
 param tilesPassword string
+@description('Password del ruolo limen_lab_agents (migrazione 125): lo imposta limen-core al boot, lo usa limen-lab-agents.')
+@secure()
+param labAgentsPassword string
 
 @description('Il server MCP limen-ops (ingress pubblico, admin dietro token).')
 param deployMcp bool = false
@@ -54,13 +57,16 @@ param mcpAdminToken string = ''
 @secure()
 param installazioneToken string = ''
 
-@description('Variabili in più per api, worker, mcp e job, da app.env: JSON [{"name":..,"value":..}]. Vanno tutte come secret.')
+@description('Variabili in più per api, core, mcp e job, da app.env: JSON [{"name":..,"value":..}]. Vanno tutte come secret.')
 @secure()
 param extraEnvJson string = ''
 
 @description('Dimensioni (vCPU / GiB) — nel profilo Consumption il rapporto è 1:2.')
-param workerCpu string = '4.0'
-param workerMemory string = '8Gi'
+param coreCpu string = '4.0'
+param coreMemory string = '8Gi'
+@description('limen-lab-agents: tutta l\'AI, 1 GiB come LIMEN_LAB_AGENTS_MEMORIA nel compose.')
+param labAgentsCpu string = '0.5'
+param labAgentsMemory string = '1Gi'
 param apiCpu string = '1.0'
 param apiMemory string = '2Gi'
 param apiMaxReplicas int = 3
@@ -85,6 +91,7 @@ var extraEnv = json(empty(extraEnvJson) ? '[]' : extraEnvJson)
 var pgHost = '${pgName}.postgres.database.azure.com'
 var dbUrl = 'postgresql://${pgAdminLogin}:${uriComponent(pgAdminPassword)}@${pgHost}:5432/limen?sslmode=require'
 var mlflowUrl = 'postgresql://${pgAdminLogin}:${uriComponent(pgAdminPassword)}@${pgHost}:5432/mlflow?sslmode=require'
+var labAgentsUrl = 'postgresql://limen_lab_agents:${uriComponent(labAgentsPassword)}@${pgHost}:5432/limen?sslmode=require'
 var tilesUrl = 'postgres://limen_tiles:${uriComponent(tilesPassword)}@${pgHost}:5432/limen?sslmode=require'
 
 // ── Log ──────────────────────────────────────────────────────────────────
@@ -95,7 +102,7 @@ resource log 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   properties: {
     sku: { name: 'PerGB2018' }
     retentionInDays: 30
-    // Un tetto giornaliero: il worker logga in JSON ogni job, e senza tetto
+    // Un tetto giornaliero: il core logga in JSON ogni job, e senza tetto
     // la voce che cresce da sola sulla bolletta è questa.
     workspaceCapping: { dailyQuotaGb: json(logDailyCapGb) }
   }
@@ -335,7 +342,7 @@ var mounts = [
   { volumeName: 'backup', mountPath: '/mnt/backup' }
 ]
 
-// ── Secret ed env comuni ad api, worker, mcp e job ───────────────────────
+// ── Secret ed env comuni ad api, core, mcp e job ───────────────────────
 var baseSecrets = [
   { name: 'db-url', value: dbUrl }
   { name: 'mlflow-url', value: mlflowUrl }
@@ -369,11 +376,30 @@ var baseEnv = [
 var appSecrets = concat(baseSecrets, extraSecrets)
 var appEnv = concat(baseEnv, extraRefs)
 
+// limen-core non ha chiavi di modelli né prosa (LLM__PROVIDER=none), come nel
+// compose: le chiavi di app.env gli sono tolte, non azzerate, perché Container
+// Apps rifiuta una variabile che compare due volte.
+var coreBlocked = [
+  'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'LLM__FEDELTA_ANTHROPIC_API_KEY'
+  'LLM__LLAMACPP_API_KEY', 'LLM__OLLAMA_API_KEY'
+]
+var coreEnv = concat(
+  filter(baseEnv, x => x.name != 'SCHEDULER__ENABLED'),
+  [for e in filter(extraEnv, x => !contains(coreBlocked, x.name)): { name: e.name, secretRef: 'x-${toLower(replace(e.name, '_', '-'))}' }],
+  [
+    { name: 'DB__LAB_AGENTS_PASSWORD', secretRef: 'lab-agents-password' }
+    { name: 'SCHEDULER__ENABLED', value: 'true' }
+    { name: 'LLM__PROVIDER', value: 'none' }
+    { name: 'LAB__PLANNER_ALLOWED', value: 'false' }
+    { name: 'DB__COMMAND_TIMEOUT_SECONDS', value: '120' }
+  ]
+)
+
 // ── Job `limen-cli`: ripristino, data-status, ogni comando a mano ───────
 // Avviato a mano: scripts/_comune.sh (`esegui_job`) gli cambia la riga di
 // comando con `job update --args`, che tiene env e volumi, poi lo avvia. Le
 // override di `job start` no: sostituiscono il container, volumi compresi.
-// Niente schedule qui, le cadenze restano nel worker.
+// Niente schedule qui, le cadenze restano nel core.
 resource cli 'Microsoft.App/jobs@2024-03-01' = {
   name: '${nome}-cli'
   location: location
@@ -396,7 +422,7 @@ resource cli 'Microsoft.App/jobs@2024-03-01' = {
           command: ['/bin/sh', '-c']
           args: ['limen data-status']
           env: concat(appEnv, [{ name: 'DB__COMMAND_TIMEOUT_SECONDS', value: '3600' }])
-          resources: { cpu: json(workerCpu), memory: workerMemory }
+          resources: { cpu: json(coreCpu), memory: coreMemory }
           volumeMounts: mounts
         }
       ]
@@ -429,8 +455,9 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
           volumeMounts: mounts
           probes: [
             { type: 'Liveness', httpGet: { path: '/health', port: 8080 }, periodSeconds: 30 }
-            // Le migrazioni le applica l'API al boot: /ready tarda finché non
-            // hanno finito, e la prima volta su un dump ripristinato sono minuti.
+            // Le migrazioni le applica limen-core al boot, l'API aspetta lo schema:
+            // /ready tarda finché non hanno finito, e la prima volta su un dump
+            // ripristinato sono minuti.
             {
               type: 'Readiness'
               httpGet: { path: '/ready', port: 8080 }
@@ -456,8 +483,8 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
   }
 }
 
-resource worker 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
-  name: '${nome}-worker'
+resource core 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
+  name: '${nome}-core'
   location: location
   tags: tag
   properties: {
@@ -465,19 +492,16 @@ resource worker 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
     workloadProfileName: 'Consumption'
     configuration: {
       activeRevisionsMode: 'Single'
-      secrets: appSecrets
+      secrets: concat(appSecrets, [{ name: 'lab-agents-password', value: labAgentsPassword }])
     }
     template: {
       containers: [
         {
-          name: 'worker'
+          name: 'core'
           image: '${imagePrefix}api:${imageTag}'
           command: ['limen', 'worker']
-          env: concat(appEnv, [
-            { name: 'SCHEDULER__ENABLED', value: 'true' }
-            { name: 'DB__COMMAND_TIMEOUT_SECONDS', value: '120' }
-          ])
-          resources: { cpu: json(workerCpu), memory: workerMemory }
+          env: coreEnv
+          resources: { cpu: json(coreCpu), memory: coreMemory }
           volumeMounts: mounts
         }
       ]
@@ -487,6 +511,61 @@ resource worker 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
     }
   }
   dependsOn: [api]
+}
+
+// Tutta l'AI (narrativa, revisore di fedeltà, raccolta eventi, planner): senza
+// ingress e senza le credenziali di tile, installazione e posta. Si collega
+// come `limen_lab_agents`, di cui limen-core imposta la password al boot:
+// finché non l'ha fatto, il container riparte da sé. Una replica, esplicita.
+var labBlocked = ['INSTALLAZIONE__TOKEN', 'DB__TILES_PASSWORD', 'DB__LAB_PASSWORD', 'DB__LAB_AGENTS_PASSWORD', 'IOT__CITTADINI__DB_PASSWORD', 'NOTIFICATIONS__EMAIL__PASSWORD']
+var labAgentsSecrets = concat(
+  [{ name: 'db-url', value: labAgentsUrl }],
+  [for e in filter(extraEnv, x => !contains(labBlocked, x.name)): { name: 'x-${toLower(replace(e.name, '_', '-'))}', value: e.value }]
+)
+var labAgentsEnv = concat(
+  [
+    { name: 'DB__CONNECTION_STRING', secretRef: 'db-url' }
+    { name: 'SCHEDULER__ENABLED', value: 'false' }
+    { name: 'LAB__PLANNER_ALLOWED', value: 'true' }
+    { name: 'DB__COMMAND_TIMEOUT_SECONDS', value: '120' }
+    { name: 'REPORT__HTML_OUTPUT_DIR', value: '/var/lib/limen/reports/site' }
+    { name: 'LOG_JSON', value: 'true' }
+  ],
+  [for e in filter(extraEnv, x => !contains(labBlocked, x.name)): { name: e.name, secretRef: 'x-${toLower(replace(e.name, '_', '-'))}' }]
+)
+
+resource labAgents 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
+  name: '${nome}-lab-agents'
+  location: location
+  tags: tag
+  properties: {
+    environmentId: env.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      secrets: labAgentsSecrets
+    }
+    template: {
+      containers: [
+        {
+          name: 'lab-agents'
+          // Stessa immagine e stesso tag di limen-core: scrive testo di servizio
+          // pubblico contro lo schema che core ha appena migrato.
+          image: '${imagePrefix}api:${imageTag}'
+          command: ['limen', 'lab', 'agents']
+          env: labAgentsEnv
+          resources: { cpu: json(labAgentsCpu), memory: labAgentsMemory }
+          volumeMounts: [
+            { volumeName: 'dati', mountPath: '/var/lib/limen/datasets', subPath: 'datasets' }
+            { volumeName: 'dati', mountPath: '/var/lib/limen/reports', subPath: 'reports' }
+          ]
+        }
+      ]
+      scale: { minReplicas: 1, maxReplicas: 1 }
+      volumes: volumes
+    }
+  }
+  dependsOn: [core]
 }
 
 resource tiles 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {

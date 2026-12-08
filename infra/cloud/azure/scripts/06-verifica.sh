@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cosa risponde davvero: endpoint pubblici, tile, job del worker, layer
+# Cosa risponde davvero: endpoint pubblici, tile, job del core, layer
 # statici. Solo letture.
 #
 #   ./scripts/06-verifica.sh            controlli HTTP
@@ -20,16 +20,21 @@ prova() {
 prova "API viva"          /health
 prova "API pronta"        /ready
 prova "SPA"               /
-prova "job del worker"    /api/status/jobs
+prova "job del core"      /api/status/jobs
 prova "tile server"       /tiles/index.json
 
-# Il worker non ha ingresso: si guarda che la sua replica giri.
-stato="$(az containerapp replica list --name "${LIMEN_AZ_NOME}-worker" --resource-group "$AZ_RESOURCE_GROUP" \
-  --query '[0].properties.runningState' --output tsv 2>/dev/null || true)"
-repliche="$(az containerapp replica list --name "${LIMEN_AZ_NOME}-worker" --resource-group "$AZ_RESOURCE_GROUP" \
-  --query 'length(@)' --output tsv 2>/dev/null || echo 0)"
-if [ "$repliche" = 1 ] && [ "$stato" = Running ]; then msg "ok    worker: una replica, in esecuzione"
-else msg "KO    worker: ${repliche} repliche, stato ${stato:-?} (deve essere 1, Running)"; esito=1; fi
+# Core e lab-agents non hanno ingresso: si guarda che la loro replica giri.
+replica_sola() {
+  local app="$1" stato repliche
+  stato="$(az containerapp replica list --name "${LIMEN_AZ_NOME}-${app}" --resource-group "$AZ_RESOURCE_GROUP" \
+    --query '[0].properties.runningState' --output tsv 2>/dev/null || true)"
+  repliche="$(az containerapp replica list --name "${LIMEN_AZ_NOME}-${app}" --resource-group "$AZ_RESOURCE_GROUP" \
+    --query 'length(@)' --output tsv 2>/dev/null || echo 0)"
+  if [ "$repliche" = 1 ] && [ "$stato" = Running ]; then msg "ok    ${app}: una replica, in esecuzione"
+  else msg "KO    ${app}: ${repliche} repliche, stato ${stato:-?} (deve essere 1, Running)"; esito=1; fi
+}
+replica_sola core
+replica_sola lab-agents
 
 if [ "${1:-}" = --dati ]; then
   esegui_job "limen data-status && limen jobs" || esito=1

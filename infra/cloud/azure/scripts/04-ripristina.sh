@@ -12,14 +12,14 @@
 
 carica_config
 
-for app in api worker mcp tiles; do
+for app in api core lab-agents mcp tiles; do
   if az containerapp show --name "${LIMEN_AZ_NOME}-${app}" --resource-group "$AZ_RESOURCE_GROUP" \
        --output none 2>/dev/null; then
     muori "${LIMEN_AZ_NOME}-${app} esiste già: il ripristino sovrascrive il database. Vedi README, «Rifare il ripristino»"
   fi
 done
 
-chiave="${1:-$(docker run --rm --volumes-from "${WORKER}:ro" alpine:3.20 \
+chiave="${1:-$(docker run --rm --volumes-from "${CORE}:ro" alpine:3.20 \
   cat "${LIMEN_AZ_DATA_ROOT}/.limen-azure/ULTIMO" 2>/dev/null || true)}"
 [ -n "$chiave" ] || muori "quale dump? Passa backup/<istante>/ (lo stampa 01-esporta.sh)"
 

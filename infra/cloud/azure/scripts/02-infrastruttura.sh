@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rete, PostgreSQL, Azure Files, log, ambiente Container Apps e il job
-# `limen-cli`. Nessuna app: il ripristino vuole API e worker assenti.
+# `limen-cli`. Nessuna app: il ripristino vuole API e core assenti.
 # Rieseguibile: il template è dichiarativo.
 #
 #   ./scripts/02-infrastruttura.sh
