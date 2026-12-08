@@ -79,8 +79,8 @@ def setup_tracing(
     AsyncPGInstrumentor().instrument()  # type: ignore[no-untyped-call]
 
     with contextlib.suppress(Exception):
-        HTTPXClientInstrumentor().uninstrument()
-    HTTPXClientInstrumentor().instrument()
+        HTTPXClientInstrumentor().uninstrument()  # type: ignore[no-untyped-call]
+    HTTPXClientInstrumentor().instrument()  # type: ignore[no-untyped-call]
 
     if app is not None:
         FastAPIInstrumentor.instrument_app(app, tracer_provider=provider)
