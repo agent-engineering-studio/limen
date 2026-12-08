@@ -11,6 +11,8 @@
     limen lab programma       # mette in coda le corse nuove del programma
     limen lab proponi-da-errori [--accoda]   # dagli errori di failure-report alle misure (#875)
     limen lab storia 871      # corse, metriche e decisioni di un'issue o di un'impronta (JSON)
+    limen lab rivedi 12       # la revisione scientifica di una misura finita (#877)
+    limen lab libro           # il registro della ricerca nel libro (docs/book/registro, #881)
 
 Ogni esperimento è un comando di misura di ``limen`` (``backtest``,
 ``backtest-flood``, ``backtest-wildfire``, ``verifiche-report``, …: l'elenco
@@ -758,14 +760,25 @@ async def run(args: Any) -> int:
         from limen.cli import lab_errori
 
         return await lab_errori.run(args)
+    if args.azione == "libro":
+        from limen.cli import lab_book
+
+        return await lab_book.run(args)
     if args.azione == "params":
         from limen.cli import lab_params
 
         return await lab_params.run(args)
+    if args.azione == "rivedi":
+        from limen.cli import lab_review
+
+        return await lab_review.run(args)
     if args.azione == "decidi":
-        fatto = await _con_pool(repo.decidi(args.id, args.decisione, args.nota or ""))
-        sys.stdout.write("Decisione registrata.\n" if fatto else "Non è un esperimento finito.\n")
-        return 0 if fatto else 1
+        from limen.cli import lab_review
+
+        esito: int = await _con_pool(
+            lab_review.decide(args.id, args.decisione, args.nota or "", force=args.force)
+        )
+        return esito
     return 2
 
 
@@ -817,6 +830,11 @@ def aggiungi_parser(sub: Any) -> None:
     dec.add_argument("id", type=int)
     dec.add_argument("decisione", choices=list(repo.DECISIONI))
     dec.add_argument("--nota")
+    dec.add_argument(
+        "--force",
+        action="store_true",
+        help="registra anche con voci bloccanti fallite nella revisione (#877)",
+    )
     azioni.add_parser("esegui", help="il ciclo del container limen-lab")
     from limen.cli import lab_params
 
@@ -833,6 +851,13 @@ def aggiungi_parser(sub: Any) -> None:
     from limen.cli import lab_errori
 
     lab_errori.add_parser(azioni)
+    from limen.cli import lab_review
+
+    lab_review.add_parser(azioni)
+
+    from limen.cli import lab_book
+
+    lab_book.add_parser(azioni)
 
 
 __all__ = [

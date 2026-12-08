@@ -111,6 +111,11 @@ COMANDI: dict[str, Comando] = {
     # ha, le serie di un backtest con la soglia del benchmark; divide la misura
     # per strato, non sceglie niente.
     "eo-quality-report": Comando(("LIMEN_EO_QUALITY_", "LIMEN_TRUTH_")),
+    # S contro frequency ratio (#824): fattori statici e inventario IFFI, nessun
+    # periodo; misura e basta, niente entra nel motore.
+    "susceptibility-lab": Comando(
+        ("LIMEN_SUSCEPTIBILITY_LAB_",), aoi="LIMEN_SUSCEPTIBILITY_LAB_AOI", hazard="landslide"
+    ),
     # Cerca solo sulla calibrazione, legge la prova solo per il gate della
     # regola migliore, taglia i giorni del periodo sigillato: non spende
     # tentativi finali (#872, #873, #880).

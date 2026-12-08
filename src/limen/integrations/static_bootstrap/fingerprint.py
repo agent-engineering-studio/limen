@@ -72,6 +72,8 @@ STEP_VERSION: dict[str, int] = {
     "wui": 1,
     "vicinanza": 1,
     "quota_sul_fondo": 1,
+    # Insieme a `limen.core.geo_graph.GRAPH_VERSION`: la formula del grafo.
+    "flow_graph": 1,
     "imperviousness": 1,
     "water_wetness": 1,
     # 2: la litologia si legge da `legenda_li` e non più dalla prima colonna

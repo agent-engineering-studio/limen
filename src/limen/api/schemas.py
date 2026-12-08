@@ -104,6 +104,21 @@ class PienaOut(BaseModel):
     lettura: str
 
 
+class AffidabilitaOut(BaseModel):
+    """Quanto fidarsi del punteggio della cella (#828): qualità del dato, non pericolo.
+
+    Metadato: non entra nel punteggio. ``measured`` falso = l'innesco non è
+    arrivato, e allora ``score`` è ``None``, non zero.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    measured: bool
+    score: float | None
+    level: str
+    reasons: list[str]
+
+
 class RadarOut(BaseModel):
     """Il radar DPC visto dalla cella (#643): affidabilità e rarità della pioggia caduta.
 
@@ -181,6 +196,9 @@ class CellBreakdownResponse(BaseModel):
     dati_di_base: list[DatoDiBase] = Field(default_factory=list)
     #: Su quanti ingredienti poggia il punteggio, a parole (#484).
     completezza: Completezza | None = None
+    #: Segnali del giorno, sorgenti caricate e copertura radar, uniti con
+    #: «il più debole decide» (#828). None = la riga non dice niente.
+    affidabilita: AffidabilitaOut | None = None
     #: Alluvione: la piena prevista in periodi di ritorno GloFAS (#522).
     #: Un'etichetta, non entra nel punteggio. None = non si può dire.
     piena: PienaOut | None = None
