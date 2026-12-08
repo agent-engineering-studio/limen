@@ -26,7 +26,13 @@ async def _clean(conn: Any) -> None:
     # reset_db non svuota le tabelle nuove né i comuni finti.
     await conn.execute("DELETE FROM comune_alerts WHERE istat_code IN ($1, $2)", COMUNE, VUOTO)
     await conn.execute("DELETE FROM comuni WHERE istat_code IN ($1, $2)", COMUNE, VUOTO)
-    # Il rifiuto (130) scrive anche lui l'audit, che tiene la versione.
+    # Evidenza e audit (anche del rifiuto, 130) tengono la versione.
+    await conn.execute(
+        "DELETE FROM lab_prospective_evidence WHERE version_id IN (SELECT id FROM "
+        "lab_parameter_versions WHERE hazard_type = 'landslide' AND kind = 'alert_rule') "
+        "OR reference_version_id IN (SELECT id FROM lab_parameter_versions "
+        "WHERE hazard_type = 'landslide' AND kind = 'alert_rule')"
+    )
     await conn.execute(
         "DELETE FROM lab_parameter_audit WHERE hazard_type = 'landslide' AND kind = 'alert_rule'"
     )
