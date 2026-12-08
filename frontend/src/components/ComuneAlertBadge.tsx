@@ -75,7 +75,7 @@ export function ComuneAlertBadge({
   // La classe la calcola il server coi tagli del pericolo: qui solo l'aspetto.
   // Senza classe il comune non ha una misura leggibile: resta «non misurato».
   const classe = RISK_CLASSES.find((c) => c.level === item?.level);
-  if (item === undefined || item.alert === null || valore === null || classe === undefined) {
+  if (item === undefined || item.alert === null || valore === null || item.cutoff === null || classe === undefined) {
     return (
       <Tooltip label={t.nonMisuratoTitolo} withArrow multiline w={240}>
         <Badge

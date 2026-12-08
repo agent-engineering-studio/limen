@@ -2,6 +2,7 @@ import type { JSX } from "react";
 
 import { testi, useLingua, useTesti } from "../lib/i18n";
 import { NOME_GRUPPO, OVERLAYS, overlayDisponibile, testoOverlay } from "../lib/overlays";
+import { useComuneAllerteDisponibili } from "../lib/comune-alerts-layer";
 import type { GruppoOverlay } from "../lib/overlays";
 
 export interface OverlayControlProps {
@@ -18,6 +19,7 @@ const T = testi(
     fonte: (f: string) => `Fonte: ${f}`,
     daZoom: (z: number) => ` · da zoom ${z}`,
     catalogo: "Catalogo dei livelli: fonti, copertura, freschezza",
+    comuniNonDisponibili: "Allerte per comune non disponibili",
   },
   {
     gruppo: "Context layers",
@@ -25,6 +27,7 @@ const T = testi(
     fonte: (f: string) => `Source: ${f}`,
     daZoom: (z: number) => ` · from zoom ${z}`,
     catalogo: "Layer catalogue: sources, coverage, freshness",
+    comuniNonDisponibili: "Municipality alerts unavailable",
   },
 );
 
@@ -36,6 +39,7 @@ const T = testi(
 export function OverlayControl(props: OverlayControlProps): JSX.Element {
   const { lingua } = useLingua();
   const t = useTesti(T);
+  const comuniDisponibili = useComuneAllerteDisponibili();
   return (
     <div className="overlay-control" role="group" aria-label={t.gruppo}>
       <span className="eyebrow" style={{ marginBottom: 4 }}>
@@ -57,7 +61,12 @@ export function OverlayControl(props: OverlayControlProps): JSX.Element {
                 {o.minzoom !== undefined && o.minzoom > 6 ? (
                   <small className="overlay-zoom">{t.daZoom(o.minzoom)}</small>
                 ) : null}
-                {testo.classi.length > 0 && props.attivi.has(o.id) ? (
+                {o.id === "comuni-allerta" && props.attivi.has(o.id) && !comuniDisponibili ? (
+                  <span className="overlay-classi" role="alert" data-testid="comuni-allerta-errore">
+                    {t.comuniNonDisponibili}
+                  </span>
+                ) : null}
+                {testo.classi.length > 0 && props.attivi.has(o.id) && comuniDisponibili ? (
                   <span className="overlay-classi">
                     {testo.classi.map((c) => (
                       <span key={c.colore}>

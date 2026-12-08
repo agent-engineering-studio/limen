@@ -105,7 +105,8 @@ export interface ComuneAlertItem {
   lon: number | null;
   lat: number | null;
   value: number | null;
-  cutoff: number;
+  /** `null` se per il comune non c'è riga (non misurato). */
+  cutoff: number | null;
   alert: boolean | null;
   /** La classe del valore, coi tagli del pericolo, calcolata dal server; `null` se non misurato. */
   level: RiskLevel | null;

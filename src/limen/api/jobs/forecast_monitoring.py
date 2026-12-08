@@ -8,6 +8,11 @@ dispatched through the same notification channels as operational alerts
 deduplicated per (AOI, horizon) in ``forecast_dispatches``, a ledger kept
 separate from the operational per-cell dedup so the two paths can never
 mask each other. Deterministic summary only: no LLM in the alert path.
+
+With ``ALERT__LEVEL=comune`` this job dispatches nothing: the per-comune
+forecast leaves from ``forecast_history`` right after it writes
+``comune_alerts`` (#884), keyed on that run's own rows. Reading them from
+here, at a different time and with a recomputed day, missed silently.
 """
 
 from __future__ import annotations
@@ -21,7 +26,6 @@ from limen.core.models.context import AggregateAssessment, CellRiskRecord
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.core.models.risk import RiskLevel
 from limen.core.scoring.resolver import HazardNotScorableError, check_scorable
-from limen.data.repos import comune_alerts_repo
 from limen.data.repos.aoi_repo import list_aoi_ids
 from limen.data.repos.forecast_dispatches_repo import dispatched_within, record_dispatch
 from limen.notifications.base import (
@@ -30,7 +34,6 @@ from limen.notifications.base import (
     build_alert_payload,
     level_at_least,
 )
-from limen.notifications.comune_payload import build_comune_payload, forecast_summary_it, level_of
 
 log = get_logger(__name__)
 
@@ -116,98 +119,11 @@ async def _enqueue_subscribers(
         )
 
 
-async def _comune_forecast(deps: AppDependencies, fc: ForecastRun, hazard: HazardType) -> int:
-    """La previsione pubblica per comune (#884): legge `comune_alerts`, non le celle.
-
-    Solo i comuni con `alert` vero a quell'orizzonte; «non misurato» non parte.
-    La dedup è quella delle previsioni, per AOI e orizzonte, come per cella.
-
-    Ordine: `forecast_history` (alle :20) scrive `comune_alerts` per +24/+48/+72;
-    questo job (alle :50) la legge. Si legge solo il giorno di destinazione di
-    **questa** corsa, `valuation_time` (già ora + H) in ora italiana, e solo righe
-    scritte da meno di un ciclo (`forecast.interval_hours`): una corsa saltata
-    non si ripresenta come l'ultima, e mancando le righe non si spedisce.
-    """
-    from limen.notifications import telegram_subscribers
-
-    cfg = deps.settings.forecast
-    target_day = fc.valuation_time.astimezone(comune_alerts_repo.ROME).date()
-    _, rows = await comune_alerts_repo.fetch_alerts(
-        hazard,
-        fc.horizon_h,
-        aoi_id=fc.aoi_id,
-        only_alerting=True,
-        day=target_day,
-        computed_after=datetime.now(UTC) - timedelta(hours=cfg.interval_hours),
-    )
-    rows = [r for r in rows if r.alert is True and r.value is not None]
-    if not rows:
-        return 0
-    if telegram_subscribers.active(deps.settings.notifications.telegram):
-        try:
-            await telegram_subscribers.enqueue_comuni(
-                [
-                    telegram_subscribers.ComuneAlert(
-                        r.istat_code,
-                        r.name,
-                        (lv := level_of(r.value or 0.0, hazard).value),
-                        {lv: 1},
-                    )
-                    for r in rows
-                ],
-                hazard=hazard,
-                aoi_id=fc.aoi_id,
-                map_base_url=deps.settings.alert.map_base_url,
-                window=timedelta(hours=cfg.dedup_window_hours),
-                forecast=telegram_subscribers.Forecast(fc.horizon_h, fc.valuation_time),
-            )
-        except Exception as exc:
-            log.warning(
-                "job.forecast.subscribers.degraded",
-                aoi_id=fc.aoi_id,
-                error=str(exc)[:300],
-                error_type=type(exc).__name__,
-            )
-    if await dispatched_within(
-        fc.aoi_id,
-        horizon_h=fc.horizon_h,
-        window=timedelta(hours=cfg.dedup_window_hours),
-        hazard=hazard,
-    ):
-        log.info("job.forecast.deduped", aoi_id=fc.aoi_id, hazard=hazard.value)
-        return len(rows)
-    pipeline_version = f"v1-forecast+{fc.horizon_h}h"
-    payload = build_comune_payload(
-        hazard=hazard,
-        aoi_id=fc.aoi_id,
-        rows=rows,
-        settings=deps.settings.alert,
-        dispatched_at=datetime.now(UTC),
-        pipeline_version=pipeline_version,
-    ).model_copy(
-        update={
-            "summary_it": forecast_summary_it(
-                hazard, fc.aoi_id, fc.horizon_h, fc.valuation_time, rows
-            )
-        }
-    )
-    outcomes = await deps.notification_dispatcher.dispatch(payload)
-    top = payload.aggregates[0]
-    await record_dispatch(
-        aoi_id=fc.aoi_id,
-        horizon_h=fc.horizon_h,
-        max_level=top.max_level.value,
-        max_score=top.max_score,
-        cells_alerted=0,
-        channels=outcomes,
-        summary=payload.summary_it,
-        hazard=hazard,
-    )
-    return len(rows)
-
-
 async def run_forecast_monitoring(deps: AppDependencies) -> dict[str, int]:
     """Predictive sweep over every AOI; returns cells-triggered per AOI."""
+    if deps.settings.alert.level == "comune":
+        log.info("job.forecast.skip", reason="level=comune: parte da forecast_history")
+        return {}
     cfg = deps.settings.forecast
     min_level = _LEVEL_FROM_STRING.get(cfg.min_level, RiskLevel.High)
     out: dict[str, int] = {}
@@ -234,9 +150,6 @@ async def run_forecast_monitoring(deps: AppDependencies) -> dict[str, int]:
                 settings=deps.settings,
                 hazard=hazard,
             )
-            if deps.settings.alert.level == "comune":
-                out[aoi_id] = out.get(aoi_id, 0) + await _comune_forecast(deps, fc, hazard)
-                continue
             triggered = sorted(
                 (c for c in fc.cell_results if level_at_least(c.level, min_level)),
                 key=lambda c: c.score,

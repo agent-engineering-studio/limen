@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from limen.config.settings import Settings
 from limen.core.logging import get_logger
@@ -27,6 +27,7 @@ from limen.core.models.hazard import HazardType
 from limen.core.models.risk import RiskLevel
 from limen.data.repos import comune_alerts_repo
 from limen.data.repos.alert_aggregates_repo import (
+    comuni_alerted_within,
     comuni_queued,
     insert_aggregates,
     record_sends,
@@ -37,7 +38,12 @@ from limen.data.repos.alert_dispatches_repo import (
     comune_day_max_sent,
     insert_many,
 )
-from limen.notifications.comune_payload import build_comune_payload, level_of
+from limen.data.repos.forecast_dispatches_repo import comune_max_sent, record_comune_dispatches
+from limen.notifications.comune_payload import (
+    build_comune_payload,
+    forecast_summary_it,
+    level_of,
+)
 from limen.notifications.governance import ComuneAggregate, rate_limit_verdict
 
 if TYPE_CHECKING:
@@ -63,6 +69,19 @@ def _aggregate(r: comune_alerts_repo.ComuneAlertRow, hazard: HazardType) -> Comu
     )
 
 
+def _telegram_alerts(
+    rows: list[comune_alerts_repo.ComuneAlertRow], hazard: HazardType
+) -> list[Any]:
+    from limen.notifications.telegram_subscribers import ComuneAlert
+
+    out = []
+    for r in rows:
+        assert r.value is not None
+        lv = level_of(r.value, hazard).value
+        out.append(ComuneAlert(r.istat_code, r.name, lv, {lv: 1}))
+    return out
+
+
 async def _enqueue_subscribers(
     rows: list[comune_alerts_repo.ComuneAlertRow],
     hazard: HazardType,
@@ -74,11 +93,7 @@ async def _enqueue_subscribers(
     if not telegram_subscribers.active(settings.notifications.telegram):
         return
     try:
-        alerts = []
-        for r in rows:
-            assert r.value is not None
-            lv = level_of(r.value, hazard).value
-            alerts.append(telegram_subscribers.ComuneAlert(r.istat_code, r.name, lv, {lv: 1}))
+        alerts = _telegram_alerts(rows, hazard)
         await telegram_subscribers.enqueue_comuni(
             alerts,
             hazard=hazard,
@@ -122,10 +137,24 @@ async def dispatch_comune_alerts(
         already = await comune_day_max_sent(
             [r.istat_code for r in aoi_rows], day=today, hazard=hazard
         )
+        # Un comune accodato e poi spedito dal digest (`alert_aggregates` «sent»
+        # senza riga in `alert_dispatches`) oggi è già uscito: non si rimanda.
+        day_start = comune_alerts_repo.day_bounds(today)[0]
+        digested = (
+            await comuni_alerted_within(
+                [r.istat_code for r in aoi_rows],
+                window=now - day_start,
+                hazard=hazard,
+                now=now,
+            )
+            - already.keys()
+        )
         fresh = [
             r
             for r in aoi_rows
-            if r.value is not None and r.value > already.get(r.istat_code, float("-inf"))
+            if r.value is not None
+            and r.istat_code not in digested
+            and r.value > already.get(r.istat_code, float("-inf"))
         ]
         if not fresh:
             log.info("alert_dispatch.comune.dedup_all", aoi_id=aoi_id, hazard=hazard.value)
@@ -200,4 +229,99 @@ async def dispatch_comune_alerts(
     return sent_total
 
 
-__all__ = ["dispatch_comune_alerts"]
+async def dispatch_comune_forecast(
+    dispatcher: NotificationDispatcher | None,
+    settings: Settings,
+    hazard: HazardType,
+    horizon_h: int,
+    computed_at: datetime,
+) -> int:
+    """La previsione per comune di una corsa di `forecast_history` (#884).
+
+    Chiamata da `forecast_history` subito dopo `compute_and_store_safe`, con lo
+    stesso `computed_at` che quella ha scritto: si leggono le righe di **questa**
+    corsa su tutti i giorni (ogni regione ha il suo `target_at`, quindi i giorni
+    li dicono le righe e non un calcolo qui). Un comune con più giorni conta
+    una volta, col valore più alto e il suo giorno. Dedup per (comune, giorno
+    della riga, orizzonte) in `forecast_dispatches`: stesso valore non si
+    ripete, un valore più alto sì. Nessun LLM, nessun governo del volume (una
+    previsione per ciclo di sei ore, come per cella).
+    """
+    rows = await comune_alerts_repo.fetch_run_alerts(hazard, horizon_h, computed_at)
+    rows = [r for r in rows if r.alert is True and r.value is not None]
+    if not rows:
+        return 0
+    from limen.notifications import telegram_subscribers
+
+    valid_at = computed_at + timedelta(hours=horizon_h)
+    by_aoi: dict[str, list[comune_alerts_repo.ComuneAlertRow]] = defaultdict(list)
+    for r in rows:
+        by_aoi[r.aoi_id].append(r)
+    sent_total = 0
+    for aoi_id, aoi_rows in sorted(by_aoi.items()):
+        if telegram_subscribers.active(settings.notifications.telegram):
+            try:
+                alerts = _telegram_alerts(aoi_rows, hazard)
+                await telegram_subscribers.enqueue_comuni(
+                    alerts,
+                    hazard=hazard,
+                    aoi_id=aoi_id,
+                    map_base_url=settings.alert.map_base_url,
+                    window=timedelta(hours=settings.forecast.dedup_window_hours),
+                    forecast=telegram_subscribers.Forecast(horizon_h, valid_at),
+                )
+            except Exception as exc:
+                log.warning(
+                    "job.forecast.subscribers.degraded",
+                    aoi_id=aoi_id,
+                    error=str(exc)[:300],
+                    error_type=type(exc).__name__,
+                )
+        already = await comune_max_sent(
+            [(r.istat_code, r.day) for r in aoi_rows], horizon_h=horizon_h, hazard=hazard
+        )
+        fresh = [
+            r
+            for r in aoi_rows
+            if r.value is not None and r.value > already.get((r.istat_code, r.day), float("-inf"))
+        ]
+        if not fresh:
+            log.info("job.forecast.comune.deduped", aoi_id=aoi_id, hazard=hazard.value)
+            continue
+        payload = build_comune_payload(
+            hazard=hazard,
+            aoi_id=aoi_id,
+            rows=fresh,
+            settings=settings.alert,
+            dispatched_at=computed_at,
+            pipeline_version=f"v1-forecast+{horizon_h}h",
+        ).model_copy(
+            update={"summary_it": forecast_summary_it(hazard, aoi_id, horizon_h, valid_at, fresh)}
+        )
+        outcomes: dict[str, bool] = {}
+        if dispatcher is not None:
+            outcomes = await dispatcher.dispatch(payload)
+        await record_comune_dispatches(
+            [
+                (r.istat_code, aoi_id, r.day, level_of(r.value, hazard).value, r.value)
+                for r in fresh
+                if r.value is not None
+            ],
+            horizon_h=horizon_h,
+            channels=outcomes,
+            summary=payload.summary_it,
+            hazard=hazard,
+        )
+        sent_total += len(fresh)
+        log.info(
+            "job.forecast.comune.dispatched",
+            aoi_id=aoi_id,
+            hazard=hazard.value,
+            horizon_h=horizon_h,
+            comuni=len(fresh),
+            channels=outcomes,
+        )
+    return sent_total
+
+
+__all__ = ["dispatch_comune_alerts", "dispatch_comune_forecast"]

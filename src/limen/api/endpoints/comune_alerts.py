@@ -29,7 +29,7 @@ class ComuneAlertItem(BaseModel):
     lon: float | None
     lat: float | None
     value: float | None
-    cutoff: float
+    cutoff: float | None
     #: `None` = non misurato (mai «nessuna allerta»).
     alert: bool | None
     #: La classe del valore coi tagli del pericolo (YAML); `None` se non misurato.

@@ -126,19 +126,40 @@ ON CONFLICT (istat_code, hazard_type, day, horizon_h) DO UPDATE SET
 """
 
 
+# LEFT JOIN dai comuni: un comune senza riga per il giorno torna con `alert`
+# nullo, «non misurato», e non sparisce dalla risposta (sparire si legge calmo).
+# `computed_after` sta nel JOIN: una riga troppo vecchia vale nessuna riga.
 _READ_SQL = """
-SELECT ca.istat_code, c.name, c.aoi_id,
+SELECT c.istat_code, c.name, c.aoi_id,
+       ST_X(c.centroid) AS lon, ST_Y(c.centroid) AS lat,
+       $3::date AS day, ca.value, ca.cutoff, ca.alert
+FROM comuni c
+LEFT JOIN comune_alerts ca
+       ON ca.istat_code = c.istat_code
+      AND ca.hazard_type = $1::hazard_type
+      AND ca.horizon_h = $2
+      AND ca.day = $3
+      AND ($6::timestamptz IS NULL OR ca.computed_at >= $6)
+WHERE ($4::text IS NULL OR c.aoi_id = $4)
+  AND (NOT $5::boolean OR ca.alert IS TRUE)
+ORDER BY ca.value DESC NULLS LAST, c.name
+"""
+
+# Le righe che una corsa di previsione ha scritto (`computed_at` identico per
+# tutti i suoi giorni), per ogni giorno, con allerta vera: per comune la riga
+# col valore più alto. Il giorno è quello della riga, non uno calcolato qui.
+_RUN_SQL = """
+SELECT DISTINCT ON (c.istat_code)
+       c.istat_code, c.name, c.aoi_id,
        ST_X(c.centroid) AS lon, ST_Y(c.centroid) AS lat,
        ca.day, ca.value, ca.cutoff, ca.alert
 FROM comune_alerts ca
 JOIN comuni c ON c.istat_code = ca.istat_code
 WHERE ca.hazard_type = $1::hazard_type
   AND ca.horizon_h = $2
-  AND ca.day = $3
-  AND ($4::text IS NULL OR c.aoi_id = $4)
-  AND (NOT $5::boolean OR ca.alert IS TRUE)
-  AND ($6::timestamptz IS NULL OR ca.computed_at >= $6)
-ORDER BY ca.value DESC NULLS LAST, c.name
+  AND ca.computed_at = $3
+  AND ca.alert IS TRUE AND ca.value IS NOT NULL
+ORDER BY c.istat_code, ca.value DESC, ca.day
 """
 
 # L'ultima corsa di previsione per (pericolo, orizzonte), eventualmente di una
@@ -170,8 +191,36 @@ class ComuneAlertRow:
     lat: float | None
     day: date
     value: float | None
-    cutoff: float
+    #: `None` se il comune non ha riga per il giorno.
+    cutoff: float | None
     alert: bool | None
+
+
+def _row(r: Any) -> ComuneAlertRow:
+    return ComuneAlertRow(
+        istat_code=r["istat_code"],
+        name=r["name"],
+        aoi_id=r["aoi_id"],
+        lon=r["lon"],
+        lat=r["lat"],
+        day=r["day"],
+        value=r["value"],
+        cutoff=r["cutoff"],
+        alert=r["alert"],
+    )
+
+
+async def fetch_run_alerts(
+    hazard: HazardType, horizon_h: int, computed_at: datetime
+) -> list[ComuneAlertRow]:
+    """I comuni in allerta scritti dalla corsa con questo `computed_at`.
+
+    Su tutti i giorni della corsa, uno per comune (il valore più alto, col suo
+    giorno). Solo allerta vera e valore presente: «non misurato» non parte.
+    """
+    async with acquire() as conn:
+        rows = await conn.fetch(_RUN_SQL, hazard.value, horizon_h, computed_at)
+    return [_row(r) for r in rows]
 
 
 def rome_today(now: datetime | None = None) -> date:
@@ -210,20 +259,7 @@ async def fetch_alerts(
         rows = await conn.fetch(
             _READ_SQL, hazard.value, horizon_h, day, aoi_id, only_alerting, computed_after
         )
-    return day, [
-        ComuneAlertRow(
-            istat_code=r["istat_code"],
-            name=r["name"],
-            aoi_id=r["aoi_id"],
-            lon=r["lon"],
-            lat=r["lat"],
-            day=r["day"],
-            value=r["value"],
-            cutoff=r["cutoff"],
-            alert=r["alert"],
-        )
-        for r in rows
-    ]
+    return day, [_row(r) for r in rows]
 
 
 def day_bounds(day: date) -> tuple[datetime, datetime]:

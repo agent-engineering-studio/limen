@@ -157,3 +157,34 @@ async def test_check_rejects_row_without_cell_or_comune(reset_db: None) -> None:
                 "INSERT INTO alert_dispatches (aoi_id, level, score, priority, hazard_type)"
                 " VALUES ('cmn-test', 'High', 0.7, 0.7, 'landslide')"
             )
+
+
+async def test_comune_without_row_comes_back_unmeasured_and_run_rows_span_days(
+    reset_db: None,
+) -> None:
+    from limen.data.repos.comune_alerts_repo import fetch_run_alerts
+
+    await _seed()
+    today = rome_today()
+    run = datetime.now(UTC).replace(microsecond=0)
+    async with acquire() as conn:
+        await conn.execute("SELECT ensure_partitions('comune_alerts', 7)")
+        await conn.execute(
+            "INSERT INTO comune_alerts (istat_code, hazard_type, day, horizon_h, value, cutoff,"
+            " alert, computed_at) VALUES"
+            " ('900001','landslide',$1,48,0.7,0.55,true,$3),"
+            " ('900001','landslide',$2,48,0.9,0.55,true,$3),"
+            " ('900002','landslide',$2,48,0.2,0.55,false,$3)",
+            today + timedelta(days=1),
+            today + timedelta(days=2),
+            run,
+        )
+    # Orizzonte 0, nessuna riga: entrambi i comuni tornano «non misurato», non spariscono.
+    _, rows = await fetch_alerts(HazardType.LANDSLIDE, 0)
+    assert sorted((r.istat_code, r.alert) for r in rows) == [("900001", None), ("900002", None)]
+    # La corsa: un comune una volta, col valore più alto e il suo giorno; il calmo no.
+    found = await fetch_run_alerts(HazardType.LANDSLIDE, 48, run)
+    assert [(r.istat_code, r.value, r.day) for r in found] == [
+        ("900001", 0.9, today + timedelta(days=2))
+    ]
+    assert await fetch_run_alerts(HazardType.LANDSLIDE, 48, run - timedelta(minutes=1)) == []

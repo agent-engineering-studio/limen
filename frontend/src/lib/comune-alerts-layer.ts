@@ -5,7 +5,10 @@
 // Il comune calmo non si disegna (sarebbero ottomila punti per dire «niente»);
 // il non misurato sì, perché è l'unico che non va lasciato passare per calmo.
 
-import type { ComuneAlertItem, RiskLevel } from "../types";
+import { useSyncExternalStore } from "react";
+import type * as maplibregl from "maplibre-gl";
+
+import type { ComuneAlertItem, ComuneAlertsResponse, HazardType, RiskLevel } from "../types";
 import { COLORE_IGNOTO, RISK_COLOR_BY_LEVEL } from "./risk-colors";
 
 export const COMUNE_ALERT_SOURCE_ID = "ovl-comuni-allerta";
@@ -22,7 +25,7 @@ export interface ComuneAlertFeature {
     stato: StatoComuneAllerta;
     level: RiskLevel | null;
     value: number | null;
-    cutoff: number;
+    cutoff: number | null;
   };
 }
 
@@ -58,4 +61,48 @@ export function comuneAlertsGeoJson(items: readonly ComuneAlertItem[]): ComuneAl
 export function comuneAlertColorExpr(): unknown {
   const perClasse = Object.entries(RISK_COLOR_BY_LEVEL).flatMap(([lv, c]) => [lv, c]);
   return ["match", ["get", "level"], ...perClasse, COLORE_IGNOTO];
+}
+
+/** Ogni quanto il livello si rilegge mentre è acceso: lo sweep è orario. */
+export const INTERVALLO_COMUNE_ALLERTE_MS = 15 * 60_000;
+
+// Se l'API non risponde il livello non può restare acceso e vuoto: una mappa
+// senza punti si legge «nessuna allerta». Lo stato dice «non disponibile» e la
+// legenda lo scrive.
+let disponibile = true;
+const ascoltatori = new Set<() => void>();
+
+function imposta(v: boolean): void {
+  if (disponibile === v) return;
+  disponibile = v;
+  ascoltatori.forEach((f) => f());
+}
+
+/** `false` finché l'ultima lettura delle allerte per comune è fallita. */
+export function useComuneAllerteDisponibili(): boolean {
+  return useSyncExternalStore(
+    (f) => {
+      ascoltatori.add(f);
+      return () => ascoltatori.delete(f);
+    },
+    () => disponibile,
+    () => true,
+  );
+}
+
+/** Rilegge l'API e riempie la sorgente; sul fallimento la svuota e lo dichiara. */
+export async function aggiornaComuneAllerte(
+  map: maplibregl.Map,
+  pericolo: HazardType,
+  client: { getComuneAlerts(h: HazardType, horizon?: number): Promise<ComuneAlertsResponse> },
+): Promise<void> {
+  const sorgente = map.getSource(COMUNE_ALERT_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+  try {
+    const r = await client.getComuneAlerts(pericolo, 0);
+    sorgente?.setData(comuneAlertsGeoJson(r.items) as unknown as GeoJSON.FeatureCollection);
+    imposta(true);
+  } catch {
+    sorgente?.setData({ type: "FeatureCollection", features: [] });
+    imposta(false);
+  }
 }

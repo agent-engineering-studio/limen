@@ -38,9 +38,15 @@ def level_of(value: float, hazard: HazardType) -> RiskLevel:
     return RiskLevel.VeryHigh
 
 
+def _cut(r: ComuneAlertRow) -> float:
+    if r.cutoff is None:
+        raise ValueError(f"comune {r.istat_code} in allerta senza soglia")
+    return r.cutoff
+
+
 def _where(ordered: list[ComuneAlertRow]) -> str:
     dove = "; ".join(
-        f"{r.name}: valore {r.value:.2f} (soglia {r.cutoff:.2f})" for r in ordered[:_TOP_COMUNI]
+        f"{r.name}: valore {r.value:.2f} (soglia {_cut(r):.2f})" for r in ordered[:_TOP_COMUNI]
     )
     resto = len(ordered) - _TOP_COMUNI
     return f"{dove}; e altri {resto} comuni" if resto > 0 else dove

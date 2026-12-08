@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any, Literal
@@ -178,6 +179,7 @@ def ledger(monkeypatch: pytest.MonkeyPatch) -> _Ledger:
     monkeypatch.setattr(cd, "record_sends", noop)
     monkeypatch.setattr(cd, "sends_last_hour", led.load)
     monkeypatch.setattr(cd, "comuni_queued", no_set)
+    monkeypatch.setattr(cd, "comuni_alerted_within", no_set)
     from limen.notifications import telegram_subscribers
 
     monkeypatch.setattr(telegram_subscribers, "active", lambda _cfg: False)
@@ -374,52 +376,136 @@ def test_summary_it_is_deterministic(monkeypatch: pytest.MonkeyPatch) -> None:
     assert payload.max_level is RiskLevel.VeryHigh
 
 
-def _fc(valuation: datetime) -> Any:
-    return SimpleNamespace(
-        aoi_id="aoi-x", horizon_h=48, valuation_time=valuation, cell_results=[], by_level={}
-    )
-
-
-async def test_forecast_reads_this_runs_target_day_and_only_fresh_rows(
+async def test_forecast_dispatch_sends_rows_on_any_day_of_this_run(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    calls: list[dict[str, Any]] = []
-    new_row = _row("072006", 0.8, True)
+    run = datetime(2026, 12, 8, 14, 20, tzinfo=UTC)
+    # Giorni lontani da now + 48 h (10/12): il giorno lo dice la riga.
+    far = _row("072006", 0.8, True)
+    other = replace(far, istat_code="072007", day=date(2026, 12, 11))
+    asked: list[Any] = []
 
-    async def fetch(*a: Any, **kw: Any) -> tuple[date, list[ComuneAlertRow]]:
-        calls.append(kw)
-        return kw["day"], [new_row]
+    async def fetch_run(hazard: HazardType, h: int, at: datetime) -> list[ComuneAlertRow]:
+        asked.append((hazard, h, at))
+        return [far, other]
 
-    sent: list[AlertPayload] = []
+    recorded: list[Any] = []
 
-    class _Disp:
-        async def dispatch(self, payload: AlertPayload) -> dict[str, bool]:
-            sent.append(payload)
-            return {"capture": True}
+    async def max_sent(pairs: Any, **_: Any) -> dict[Any, float]:
+        return {}
 
-    async def not_deduped(*_: Any, **__: Any) -> bool:
-        return False
+    async def record(rows: Any, **kw: Any) -> None:
+        recorded.extend(rows)
 
-    async def record(**_: Any) -> None:
-        return None
+    monkeypatch.setattr(cd.comune_alerts_repo, "fetch_run_alerts", fetch_run)
+    monkeypatch.setattr(cd, "comune_max_sent", max_sent)
+    monkeypatch.setattr(cd, "record_comune_dispatches", record)
+    from limen.notifications import telegram_subscribers
 
-    monkeypatch.setattr(fm.comune_alerts_repo, "fetch_alerts", fetch)
-    monkeypatch.setattr(fm, "dispatched_within", not_deduped)
-    monkeypatch.setattr(fm, "record_dispatch", record)
-    s = _settings()
-    deps = SimpleNamespace(settings=s, notification_dispatcher=_Disp())
-    # 22:30 UTC del 9/12 = 23:30 a Roma; +48 h: la corsa porta valuation_time già sommato.
-    valuation = datetime(2026, 12, 10, 22, 30, tzinfo=UTC)
-    n = await fm._comune_forecast(deps, _fc(valuation), HazardType.LANDSLIDE)
+    monkeypatch.setattr(telegram_subscribers, "active", lambda _cfg: False)
+    capture = _Capture()
+    n = await cd.dispatch_comune_forecast(
+        NotificationDispatcher([capture]), _settings(), HazardType.LANDSLIDE, 48, run
+    )
+    assert n == 2
+    assert asked == [(HazardType.LANDSLIDE, 48, run)]
+    assert {(r[0], r[2]) for r in recorded} == {
+        ("072006", date(2026, 12, 8)),
+        ("072007", date(2026, 12, 11)),
+    }
+    assert capture.received[0].summary_it.startswith("PREVISIONE Limen")
+
+    # Stesso valore sullo stesso comune-giorno: non si ripete.
+    async def already(pairs: Any, **_: Any) -> dict[Any, float]:
+        return {("072006", date(2026, 12, 8)): 0.8}
+
+    monkeypatch.setattr(cd, "comune_max_sent", already)
+    n = await cd.dispatch_comune_forecast(
+        NotificationDispatcher([capture]), _settings(), HazardType.LANDSLIDE, 48, run
+    )
     assert n == 1
-    assert calls[0]["day"] == date(2026, 12, 10)
-    valuation = datetime(2026, 12, 10, 23, 30, tzinfo=UTC)  # 00:30 dell'11 a Roma
-    await fm._comune_forecast(deps, _fc(valuation), HazardType.LANDSLIDE)
-    assert calls[1]["day"] == date(2026, 12, 11)
-    assert calls[1]["computed_after"] is not None
-    assert calls[1]["aoi_id"] == "aoi-x"
-    assert len(sent) == 2
-    assert sent[0].summary_it.startswith("PREVISIONE Limen")
+
+
+def _history_deps(level: Literal["cell", "comune"]) -> Any:
+    s = _settings()
+    s.alert.level = level
+    return SimpleNamespace(settings=s, notification_dispatcher=object())
+
+
+async def test_forecast_history_dispatches_comune_only_at_level_comune(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from limen.api.jobs import forecast_history as fh
+
+    stored: list[int] = []
+    sent: list[tuple[int, datetime]] = []
+
+    async def compute(hazard: HazardType, day: date, h: int, now: datetime, **_: Any) -> int:
+        stored.append(h)
+        return 1
+
+    async def dispatch(dispatcher: Any, settings: Any, hazard: Any, h: int, at: datetime) -> int:
+        sent.append((h, at))
+        return 1
+
+    monkeypatch.setattr(fh.comune_alerts_repo, "compute_and_store_safe", compute)
+    monkeypatch.setattr(fh, "dispatch_comune_forecast", dispatch)
+    await fh._comune_alerts(_history_deps("cell"), HazardType.LANDSLIDE, {})
+    assert stored == [24, 48, 72] and sent == []
+    stored.clear()
+    await fh._comune_alerts(_history_deps("comune"), HazardType.LANDSLIDE, {})
+    assert [h for h, _ in sent] == [24, 48, 72]
+    # Lo stesso `computed_at` per tutti: è quello che `compute` ha scritto.
+    assert len({at for _, at in sent}) == 1
+
+
+async def test_forecast_history_dispatch_failure_does_not_stop_the_job(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from limen.api.jobs import forecast_history as fh
+
+    stored: list[int] = []
+
+    async def compute(hazard: HazardType, day: date, h: int, now: datetime, **_: Any) -> int:
+        stored.append(h)
+        return 1
+
+    async def boom(*_: Any, **__: Any) -> int:
+        raise RuntimeError("canale rotto")
+
+    monkeypatch.setattr(fh.comune_alerts_repo, "compute_and_store_safe", compute)
+    monkeypatch.setattr(fh, "dispatch_comune_forecast", boom)
+    await fh._comune_alerts(_history_deps("comune"), HazardType.LANDSLIDE, {})
+    assert stored == [24, 48, 72]
+
+
+async def test_forecast_monitoring_dispatches_nothing_at_level_comune(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def no_run(**_: Any) -> Any:
+        raise AssertionError("niente previsione per cella con level=comune")
+
+    monkeypatch.setattr(fm, "run_forecast", no_run)
+    deps = SimpleNamespace(settings=_settings(), notification_dispatcher=object())
+    assert await fm.run_forecast_monitoring(deps) == {}  # type: ignore[arg-type]
+
+
+async def test_comune_sent_by_digest_today_is_not_sent_again(
+    ledger: _Ledger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fetch([_row("072006", 0.60, True), _row("072007", 0.60, True)], monkeypatch)
+    asked: list[Any] = []
+
+    async def digested(codes: Any, *, window: timedelta, hazard: Any, now: Any) -> set[str]:
+        asked.append(window)
+        return {"072006"}
+
+    monkeypatch.setattr(cd, "comuni_alerted_within", digested)
+    capture = _Capture()
+    assert await _send(capture, _settings()) == 1
+    assert [r.istat_code for r in ledger.rows] == ["072007"]
+    # La finestra è «da mezzanotte di Roma»: le 10:00 UTC sono le 11:00.
+    assert asked == [timedelta(hours=11)]
 
 
 def test_endpoint_returns_rows_with_level_and_keeps_none(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -8,8 +8,9 @@ import { defaultApiClient } from "../lib/api-client";
 import {
   COMUNE_ALERT_LAYER_ID,
   COMUNE_ALERT_SOURCE_ID,
+  aggiornaComuneAllerte,
   comuneAlertColorExpr,
-  comuneAlertsGeoJson,
+  INTERVALLO_COMUNE_ALLERTE_MS,
 } from "../lib/comune-alerts-layer";
 import { copernicusModificato, meteoEcmwf } from "../lib/attribuzioni";
 import { BASEMAP_LAYER, BASEMAP_SOURCE } from "../lib/basemap";
@@ -306,16 +307,7 @@ function caricaStazioni(
   pericolo?: HazardType,
 ): void {
   if (attivi.has("comuni-allerta") && pericolo) {
-    // Un fallimento lascia la sorgente com'è: niente punti non è «niente allerte»,
-    // ma nemmeno un finto grigio; l'errore lo racconta il resto della pagina.
-    void Promise.resolve()
-      .then(() => defaultApiClient.getComuneAlerts(pericolo, 0))
-      .then((r) =>
-        (
-          map.getSource(COMUNE_ALERT_SOURCE_ID) as maplibregl.GeoJSONSource | undefined
-        )?.setData(comuneAlertsGeoJson(r.items) as unknown as GeoJSON.FeatureCollection),
-      )
-      .catch(() => undefined);
+    void aggiornaComuneAllerte(map, pericolo, defaultApiClient);
   }
   if (attivi.has("stazioni")) {
     (
@@ -614,11 +606,12 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
       },
-      // I temporali del radar (#643): centri e linea fino a dove saranno fra un'ora.
+      // I comuni in allerta (#884): punti dal centroide, dall'API.
       [COMUNE_ALERT_SOURCE_ID]: {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
       },
+      // I temporali del radar (#643): centri e linea fino a dove saranno fra un'ora.
       "ovl-temporali": {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
@@ -1398,6 +1391,17 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
     };
     if (map.isStyleLoaded()) apply();
     else map.once("idle", apply);
+  }, [overlayAttivi, props.mapRef]);
+
+  // I comuni in allerta cambiano a ogni giro orario: finché il livello è
+  // acceso si rilegge ogni quarto d'ora, senza aspettare che si ricostruisca la mappa.
+  useEffect(() => {
+    if (!overlayAttivi.has("comuni-allerta")) return;
+    const id = window.setInterval(() => {
+      const map = props.mapRef?.current;
+      if (map) void aggiornaComuneAllerte(map, hazardRef.current, defaultApiClient);
+    }, INTERVALLO_COMUNE_ALLERTE_MS);
+    return () => window.clearInterval(id);
   }, [overlayAttivi, props.mapRef]);
 
   // «Solo sopra soglia», senza ricostruire la mappa.

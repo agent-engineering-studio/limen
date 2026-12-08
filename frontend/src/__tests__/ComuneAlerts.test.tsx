@@ -1,9 +1,13 @@
+import { act } from "@testing-library/react";
 import { render, screen, waitFor } from "../test-utils";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ComuneAlertBadge } from "../components/ComuneAlertBadge";
+import { OverlayControl } from "../components/OverlayControl";
 import {
+  aggiornaComuneAllerte,
   COMUNE_ALERT_LAYER_ID,
+  COMUNE_ALERT_SOURCE_ID,
   comuneAlertColorExpr,
   comuneAlertsGeoJson,
 } from "../lib/comune-alerts-layer";
@@ -82,5 +86,50 @@ describe("il livello dei comuni in allerta", () => {
     expect(classi).toHaveLength(6);
     expect(classi[2]?.label).toBe("Moderato (0,35–0,55)");
     expect(classi[5]).toEqual({ colore: COLORE_IGNOTO, label: "non misurato" });
+  });
+});
+
+describe("quando l'API delle allerte per comune non risponde", () => {
+  function mappaFinta(): { setData: ReturnType<typeof vi.fn>; map: never } {
+    const setData = vi.fn();
+    const map = {
+      getSource: (id: string) => (id === COMUNE_ALERT_SOURCE_ID ? { setData } : undefined),
+    } as never;
+    return { setData, map };
+  }
+
+  it("svuota la sorgente e la legenda dice «Allerte per comune non disponibili»", async () => {
+    const { setData, map } = mappaFinta();
+    render(<OverlayControl attivi={new Set(["comuni-allerta"])} onToggle={() => undefined} />);
+    expect(screen.queryByTestId("comuni-allerta-errore")).not.toBeInTheDocument();
+    await act(async () => {
+      await aggiornaComuneAllerte(map, "landslide", {
+        getComuneAlerts: () => Promise.reject(new Error("503")),
+      });
+    });
+    expect(setData).toHaveBeenCalledWith({ type: "FeatureCollection", features: [] });
+    expect(screen.getByTestId("comuni-allerta-errore")).toHaveTextContent(
+      "Allerte per comune non disponibili",
+    );
+    // La legenda delle classi non si mostra: il livello non finge di avere dati.
+    expect(screen.queryByText("non misurato")).not.toBeInTheDocument();
+  });
+
+  it("alla lettura successiva riuscita l'errore sparisce", async () => {
+    const { setData, map } = mappaFinta();
+    render(<OverlayControl attivi={new Set(["comuni-allerta"])} onToggle={() => undefined} />);
+    await act(async () => {
+      await aggiornaComuneAllerte(map, "landslide", {
+        getComuneAlerts: () => Promise.reject(new Error("503")),
+      });
+    });
+    await act(async () => {
+      await aggiornaComuneAllerte(map, "landslide", {
+        getComuneAlerts: () =>
+          Promise.resolve({ hazard: "landslide", horizon_h: 0, day: "2026-12-08", items: [base] }),
+      });
+    });
+    expect(screen.queryByTestId("comuni-allerta-errore")).not.toBeInTheDocument();
+    expect(setData).toHaveBeenLastCalledWith(comuneAlertsGeoJson([base]));
   });
 });
