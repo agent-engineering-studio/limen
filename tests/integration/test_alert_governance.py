@@ -32,6 +32,8 @@ from limen.notifications.governance import ComuneAggregate, summarise_digest_it
 pytestmark = pytest.mark.integration
 
 _AOI_ID = "gov-test-aoi"
+#: `digest_max_age_minutes` di default.
+_CODA = timedelta(minutes=360)
 
 
 def _agg(
@@ -151,19 +153,28 @@ async def test_comune_dedup_is_per_hazard_and_only_counts_what_was_sent() -> Non
     await insert_aggregates([alluvione], state="queued")
 
     soppressi_frana = await comuni_alerted_within(
-        [frana.istat_code or ""], window=timedelta(hours=3), hazard=HazardType.LANDSLIDE
+        [frana.istat_code or ""],
+        window=timedelta(hours=3),
+        queue_max_age=_CODA,
+        hazard=HazardType.LANDSLIDE,
     )
     assert soppressi_frana == {frana.istat_code}
 
     # Altro pericolo sullo stesso comune: non soppresso.
     soppressi_incendio = await comuni_alerted_within(
-        [frana.istat_code or ""], window=timedelta(hours=3), hazard=HazardType.WILDFIRE
+        [frana.istat_code or ""],
+        window=timedelta(hours=3),
+        queue_max_age=_CODA,
+        hazard=HazardType.WILDFIRE,
     )
     assert soppressi_incendio == set()
 
     # Lo stesso comune con una voce solo accodata non conta come allertato.
     soppressi_alluvione = await comuni_alerted_within(
-        [alluvione.istat_code or ""], window=timedelta(hours=3), hazard=HazardType.FLOOD
+        [alluvione.istat_code or ""],
+        window=timedelta(hours=3),
+        queue_max_age=_CODA,
+        hazard=HazardType.FLOOD,
     )
     assert soppressi_alluvione == set()
 
@@ -177,11 +188,15 @@ async def test_digested_comune_reports_its_highest_sent_score() -> None:
     await insert_aggregates([_agg("Ferrandina", HazardType.LANDSLIDE, score=0.95)], state="queued")
     code = basso.istat_code or ""
     tutti = await comuni_max_score_within(
-        [code], window=timedelta(hours=3), hazard=HazardType.LANDSLIDE
+        [code], window=timedelta(hours=3), queue_max_age=_CODA, hazard=HazardType.LANDSLIDE
     )
     assert tutti == {code: pytest.approx(0.8)}
     solo_comune = await comuni_max_score_within(
-        [code], window=timedelta(hours=3), hazard=HazardType.LANDSLIDE, comune_rule_only=True
+        [code],
+        window=timedelta(hours=3),
+        queue_max_age=_CODA,
+        hazard=HazardType.LANDSLIDE,
+        comune_rule_only=True,
     )
     assert solo_comune == {code: pytest.approx(0.6)}
 
@@ -210,13 +225,18 @@ async def test_a_comune_queued_before_midnight_and_digested_after_counts_today()
     digeriti = await comuni_max_score_within(
         [code],
         window=adesso - mezzanotte,
+        queue_max_age=_CODA,
         hazard=HazardType.LANDSLIDE,
         now=adesso,
         comune_rule_only=True,
     )
     assert digeriti == {code: pytest.approx(0.7)}
     assert await comuni_alerted_within(
-        [code], window=adesso - mezzanotte, hazard=HazardType.LANDSLIDE, now=adesso
+        [code],
+        window=adesso - mezzanotte,
+        queue_max_age=_CODA,
+        hazard=HazardType.LANDSLIDE,
+        now=adesso,
     ) == {code}
 
 
@@ -229,10 +249,16 @@ async def test_comune_dedup_window_expires() -> None:
             " sent_at = now() - interval '5 hours'"
         )
     dentro = await comuni_alerted_within(
-        [agg.istat_code or ""], window=timedelta(hours=6), hazard=HazardType.FLOOD
+        [agg.istat_code or ""],
+        window=timedelta(hours=6),
+        queue_max_age=_CODA,
+        hazard=HazardType.FLOOD,
     )
     fuori = await comuni_alerted_within(
-        [agg.istat_code or ""], window=timedelta(hours=1), hazard=HazardType.FLOOD
+        [agg.istat_code or ""],
+        window=timedelta(hours=1),
+        queue_max_age=_CODA,
+        hazard=HazardType.FLOOD,
     )
     assert dentro == {agg.istat_code}
     assert fuori == set()
