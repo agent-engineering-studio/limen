@@ -21,6 +21,9 @@ const T = testi(
     nonMisurato: "Non misurato",
     nonMisuratoTitolo:
       "Oggi di questo comune non c'è una misura: non vuol dire che non ci sia pericolo.",
+    nonMisuratoAdesso: "Non misurato adesso",
+    nonMisuratoAdessoTitolo:
+      "L'ultimo aggiornamento non ha misurato questo comune: il valore calmo di prima non dice com'è adesso.",
     dettaglio: (valore: string, soglia: string) => `valore ${valore}, soglia ${soglia}`,
     classe: (nome: string, da: string, a: string) => `${nome} (${da}–${a})`,
   },
@@ -29,6 +32,9 @@ const T = testi(
     nessuna: "No alert",
     nonMisurato: "Not measured",
     nonMisuratoTitolo: "There is no measurement for this municipality today: it does not mean there is no danger.",
+    nonMisuratoAdesso: "Not measured now",
+    nonMisuratoAdessoTitolo:
+      "The latest update did not measure this municipality: the earlier calm value does not say how it is now.",
     dettaglio: (valore: string, soglia: string) => `value ${valore}, threshold ${soglia}`,
     classe: (nome: string, da: string, a: string) => `${nome} (${da}–${a})`,
   },
@@ -75,6 +81,26 @@ export function ComuneAlertBadge({
   // La classe la calcola il server coi tagli del pericolo: qui solo l'aspetto.
   // Senza classe il comune non ha una misura leggibile: resta «non misurato».
   const classe = RISK_CLASSES.find((c) => c.level === item?.level);
+  // Calmo nelle ore misurate ma non all'ultimo sweep: il server manda già
+  // `alert` nullo, e qui si tiene grigio anche un `false` di un server vecchio.
+  if (item?.measured_now === false && item.alert !== true) {
+    return (
+      <Tooltip label={t.nonMisuratoAdessoTitolo} withArrow multiline w={240}>
+        <Badge
+          variant="outline"
+          radius="sm"
+          size="sm"
+          data-testid="comune-alert-badge"
+          data-stato="non-misurato-adesso"
+          style={{ color: "var(--mantine-color-dimmed)", borderColor: COLORE_IGNOTO }}
+        >
+          <Text span size="xs" fs="italic">
+            {t.nonMisuratoAdesso}
+          </Text>
+        </Badge>
+      </Tooltip>
+    );
+  }
   if (item === undefined || item.alert === null || valore === null || item.cutoff === null || classe === undefined) {
     return (
       <Tooltip label={t.nonMisuratoTitolo} withArrow multiline w={240}>

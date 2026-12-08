@@ -39,7 +39,9 @@ export function comuneAlertsGeoJson(items: readonly ComuneAlertItem[]): ComuneAl
   const features: ComuneAlertFeature[] = [];
   for (const i of items) {
     if (i.lon === null || i.lat === null) continue;
-    const misurato = i.alert !== null && i.value !== null && i.level !== null;
+    // Calmo ma non misurato all'ultimo sweep: grigio come il non misurato.
+    const nonAdesso = i.measured_now === false && i.alert !== true;
+    const misurato = i.alert !== null && i.value !== null && i.level !== null && !nonAdesso;
     if (misurato && i.alert !== true) continue;
     features.push({
       type: "Feature",

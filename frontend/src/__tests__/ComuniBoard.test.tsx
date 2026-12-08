@@ -381,6 +381,29 @@ describe("ComuniBoard", () => {
     expect(container.textContent).toContain("ogni 6 ore");
     expect(container.textContent).toContain("Disponibile per: frane");
   });
+
+  it("un avviso previsionale per comune non lascia dire «nessun avviso»", async () => {
+    getForecastAlerts.mockResolvedValue({
+      items: [
+        {
+          aoi_id: "it-puglia",
+          hazard_type: "landslide",
+          horizon_h: 48,
+          max_level: "High",
+          max_score: 0.6,
+          cells_alerted: 0,
+          summary: null,
+          dispatched_at: new Date(ORA - 3600_000).toISOString(),
+          istat_code: "072006",
+          comune: "Bari",
+        },
+      ],
+    });
+    const { container } = render(<PrevisioneTesta />);
+    await waitFor(() => expect(container.textContent).toContain("Bari"));
+    expect(container.textContent).toContain("oltre la soglia d'allerta a +48 h");
+    expect(container.textContent).not.toContain("Nessun avviso previsionale");
+  });
 });
 
 describe("ComuniBoard in inglese", () => {

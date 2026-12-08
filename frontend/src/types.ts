@@ -108,6 +108,8 @@ export interface ComuneAlertItem {
   /** `null` se per il comune non c'è riga (non misurato). */
   cutoff: number | null;
   alert: boolean | null;
+  /** Se l'ultimo sweep del giorno l'ha misurato; `false` con `alert` nullo = «non misurato adesso». */
+  measured_now: boolean | null;
   /** La classe del valore, coi tagli del pericolo, calcolata dal server; `null` se non misurato. */
   level: RiskLevel | null;
 }
@@ -654,6 +656,9 @@ export interface ForecastAlertItem {
   cells_alerted: number;
   summary: string | null;
   dispatched_at: string;
+  /** Avviso per comune (`ALERT__LEVEL=comune`): codice e nome; `null` per regione. */
+  istat_code?: string | null;
+  comune?: string | null;
 }
 
 export interface ForecastAlertsResponse {

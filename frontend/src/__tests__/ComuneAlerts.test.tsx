@@ -24,6 +24,7 @@ const base: ComuneAlertItem = {
   value: 0.62,
   cutoff: 0.55,
   alert: true,
+  measured_now: true,
   level: "High",
 };
 
@@ -49,6 +50,30 @@ describe("ComuneAlertBadge", () => {
     expect(screen.getByText(/valore 0,62, soglia 0,55/)).toBeInTheDocument();
   });
 
+  it("calmo prima ma non misurato all'ultimo sweep: grigio «non misurato adesso», mai calmo", () => {
+    render(
+      <ComuneAlertBadge item={{ ...base, value: 0.1, alert: null, measured_now: false, level: null }} />,
+    );
+    const badge = screen.getByTestId("comune-alert-badge");
+    expect(badge).toHaveAttribute("data-stato", "non-misurato-adesso");
+    expect(screen.getByText("Non misurato adesso")).toBeInTheDocument();
+    expect(screen.queryByText("Nessuna allerta")).not.toBeInTheDocument();
+  });
+
+  it("un `false` non misurato adesso (server vecchio) resta grigio", () => {
+    render(
+      <ComuneAlertBadge item={{ ...base, value: 0.1, alert: false, measured_now: false, level: "None" }} />,
+    );
+    expect(screen.getByTestId("comune-alert-badge")).toHaveAttribute("data-stato", "non-misurato-adesso");
+    expect(screen.queryByText("Nessuna allerta")).not.toBeInTheDocument();
+  });
+
+  it("allerta vera resta allerta anche se l'ultimo sweep non l'ha misurata", async () => {
+    render(<ComuneAlertBadge item={{ ...base, measured_now: false }} />);
+    await waitFor(() => expect(screen.getByText("In allerta")).toBeInTheDocument());
+    expect(screen.getByTestId("comune-alert-badge")).toHaveAttribute("data-stato", "allerta");
+  });
+
   it("alert false: «nessuna allerta», diverso dal grigio", () => {
     render(<ComuneAlertBadge item={{ ...base, value: 0.2, alert: false, level: "None" }} />);
     expect(screen.getByText("Nessuna allerta")).toBeInTheDocument();
@@ -63,10 +88,12 @@ describe("il livello dei comuni in allerta", () => {
       { ...base, istat_code: "072007", value: 0.2, alert: false, level: "None" },
       { ...base, istat_code: "072008", value: null, alert: null, level: null },
       { ...base, istat_code: "072009", lon: null, lat: null },
+      { ...base, istat_code: "072010", value: 0.1, alert: false, measured_now: false, level: "None" },
     ]);
     expect(fc.features.map((f) => [f.properties.istat_code, f.properties.stato])).toEqual([
       ["072006", "allerta"],
       ["072008", "non-misurato"],
+      ["072010", "non-misurato"],
     ]);
     expect(fc.features[0]?.geometry.coordinates).toEqual([16.8, 41.1]);
     expect(fc.features[1]?.properties.level).toBeNull();
