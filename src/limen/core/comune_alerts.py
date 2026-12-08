@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from datetime import date, datetime
 from functools import cache
 from importlib import resources
-from typing import Literal
+from typing import Literal, cast
 from zoneinfo import ZoneInfo
 
 import yaml
@@ -45,15 +45,18 @@ class _BaseRules(BaseModel):
     wildfire: AlertRuleParams
 
 
+def _text() -> str:
+    return resources.files("limen.config").joinpath("alert_rule.yaml").read_text("utf-8")
+
+
 @cache
 def _base_rules() -> _BaseRules:
-    text = resources.files("limen.config").joinpath("alert_rule.yaml").read_text("utf-8")
-    return _BaseRules.model_validate(yaml.safe_load(text))
+    return _BaseRules.model_validate(yaml.safe_load(_text()))
 
 
 def base_rule(hazard: HazardType) -> AlertRuleParams:
     """La regola di base del pericolo, letta dallo YAML."""
-    return getattr(_base_rules(), hazard.value)  # type: ignore[no-any-return]
+    return cast(AlertRuleParams, getattr(_base_rules(), hazard.value))
 
 
 def comune_day_values(hourly: Mapping[str, Mapping[datetime, float | None]], tz: ZoneInfo) -> Serie:
@@ -63,6 +66,12 @@ def comune_day_values(hourly: Mapping[str, Mapping[datetime, float | None]], tz:
     lista di ore, qui invece una mappa ora -> valore): massimo sulle ore
     misurate, ``None`` se il giorno non ne ha. Un valore ``None`` o NaN è
     un'ora non misurata e non entra nel massimo.
+
+    Differenza voluta con ``serie_da_orario``: quella scarta i giorni a cui
+    manca l'ora 00 o la 23 (serve un carico di backtest su giorni interi),
+    qui un giorno parziale vale il massimo delle ore presenti, perché
+    l'allerta in produzione deve scattare sul giorno in corso mentre si
+    compone.
     """
     out: dict[str, dict[date, float | None]] = {}
     for comune, per_hour in hourly.items():

@@ -67,16 +67,54 @@ def test_base_rule_from_yaml_override(monkeypatch: pytest.MonkeyPatch, tmp_path:
         .read_text("utf-8")
         .replace("cutoff: 0.35", "cutoff: 0.5")
     )
-    f = tmp_path / "alert_rule.yaml"
-    f.write_text(testo, "utf-8")
     ca._base_rules.cache_clear()
-    monkeypatch.setattr(
-        ca.resources,
-        "files",
-        lambda _p: tmp_path,  # type: ignore[arg-type]
-    )
+    monkeypatch.setattr(ca, "_text", lambda: testo)
     try:
         assert ca.base_rule(HazardType.LANDSLIDE).cutoff == 0.5
     finally:
         monkeypatch.undo()
         ca._base_rules.cache_clear()
+
+
+def test_partial_day_is_max_of_present_hours() -> None:
+    # Il giorno in corso: solo le prime tre ore, nessuna 23. Resta nel risultato.
+    serie = ca.comune_day_values({"A": _hours(D, [0.1, 0.5, 0.2])}, ROMA)
+    assert serie["A"] == {D: 0.5}
+
+
+def test_ewma_restarts_after_gap() -> None:
+    p = _params(aggregation="ewma", decay=0.5, cutoff=0.5)
+    d = [D - timedelta(days=k) for k in (3, 2, 1, 0)]
+    # d[2] non misurato: lo stato riparte, il giorno dopo vale il suo valore grezzo.
+    serie = {"A": {d[0]: 0.9, d[1]: 0.3, d[2]: None, d[3]: 0.4}}
+    # Con il passato (0,9 -> 0,3 -> ...) l'ewma sarebbe 0,5*0,4+0,5*0,6 = 0,5: allerta.
+    # Dopo il buco vale 0,4 < 0,5: nessuna allerta.
+    assert ca.comune_alert_states(serie, p, d[3]) == {"A": False}
+    assert ca.comune_alert_states(serie, p, d[2]) == {"A": None}
+    assert ca.comune_alert_states(serie, p, d[1]) == {"A": True}  # 0,5*0,3+0,5*0,9 = 0,6
+
+
+def test_ewma_restarts_after_missing_day() -> None:
+    p = _params(aggregation="ewma", decay=0.5, cutoff=0.45)
+    serie = {"A": {D - timedelta(days=2): 0.9, D: 0.5}}
+    # Manca ieri: lo stato riparte, il valore è 0,5 (non 0,7).
+    assert ca.comune_alert_states(serie, p, D) == {"A": True}
+    p2 = _params(aggregation="ewma", decay=0.5, cutoff=0.6)
+    assert ca.comune_alert_states(serie, p2, D) == {"A": False}
+
+
+@pytest.mark.parametrize("giorno", [date(2026, 3, 29), date(2026, 10, 25)])
+def test_dst_days_group_by_italian_day(giorno: date) -> None:
+    # Ore UTC da mezzanotte locale a mezzanotte locale seguente (23 o 25 ore).
+    inizio = datetime(giorno.year, giorno.month, giorno.day, tzinfo=ROMA).astimezone(UTC)
+    fine = datetime(giorno.year, giorno.month, giorno.day, tzinfo=ROMA) + timedelta(days=1)
+    fine_utc = fine.astimezone(UTC)
+    n = int((fine_utc - inizio).total_seconds() // 3600)
+    assert n in (23, 25)
+    ore = {inizio + timedelta(hours=i): 0.1 for i in range(n)}
+    ore[inizio + timedelta(hours=n // 2)] = 0.7
+    ore[fine_utc] = 0.95  # prima ora del giorno dopo, locale
+    serie = ca.comune_day_values({"A": ore}, ROMA)["A"]
+    assert serie[giorno] == 0.7
+    assert serie[giorno + timedelta(days=1)] == 0.95
+    assert set(serie) == {giorno, giorno + timedelta(days=1)}
