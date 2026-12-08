@@ -341,8 +341,10 @@ async def fetch_alerts(
     giorno di destinazione della corsa che sta riportando), altrimenti il
     giorno dell'ultima corsa scritta (per `computed_at`, della regione se
     `aoi_id` c'è). `computed_after` scarta le righe scritte prima: chi
-    spedisce non rilegge una corsa vecchia. Un comune senza riga è «non
-    misurato»: non compare, e chi legge non lo deve prendere per calmo.
+    spedisce non rilegge una corsa vecchia. Ogni comune compare (salvo
+    ``only_alerting``): uno senza riga in `comune_alerts` è «non misurato» ed
+    esce con ``value`` e ``alert`` nulli, e chi legge non lo deve prendere per
+    calmo. Così anche una riga calma non misurata adesso (``alert`` nullo).
     ``max_staleness`` (default: quella del pericolo in ``alert_rule.yaml``):
     una riga di oggi la cui ultima misura è più vecchia non è misurata adesso.
     """

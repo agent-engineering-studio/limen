@@ -430,6 +430,13 @@ questo ADR.
   `FORECAST__DEDUP_WINDOW_HOURS`) un comune riparte solo se la sua **classe**
   (`level_of` sui tagli del pericolo) sale oltre quella già spedita. Un
   valore che sale dentro la stessa classe non riparte.
+  Un comune uscito col digest conta col punteggio spedito; gli iscritti
+  Telegram ricevono solo i comuni che passano questa dedup.
+- **Aggregazione.** Una versione attiva porta solo `aggregation: day`
+  (`PUBLIC_AGGREGATIONS` in `parameter_promotion`, R35): testo e numeri
+  dell'allerta mostrano il valore del giorno, e con `max`/`mean`/`ewma`
+  l'allerta scatterebbe su un numero che non dice. Vale finché il valore
+  aggregato dalla regola non è salvato e servito.
 
 **Cosa non cambia.** I punteggi per cella, il V1 come champion e la purezza
 del motore: la regola si applica dopo, sui punteggi salvati. Gli alert non

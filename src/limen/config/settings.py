@@ -100,7 +100,7 @@ class DBSettings(BaseSettings):
         default=None,
         description=(
             "Password del ruolo `limen_tiles` (migrazione 078) con cui si collega "
-            "pg_tileserv: l'API la imposta all'avvio. Solo esadecimale "
+            "pg_tileserv: la imposta `limen-core` all'avvio. Solo esadecimale "
             "(`openssl rand -hex 24`), perché finisce dentro un URL."
         ),
     )
@@ -109,7 +109,7 @@ class DBSettings(BaseSettings):
         description=(
             "Password del ruolo `limen_lab` (migrazione 110) con cui si collegano "
             "i container `lab` e `lab-api` (la compose passa a quel ruolo quando "
-            "è impostata): l'API la imposta all'avvio. Solo esadecimale "
+            "è impostata): la imposta `limen-core` all'avvio. Solo esadecimale "
             "(`openssl rand -hex 24`)."
         ),
     )
@@ -119,7 +119,7 @@ class DBSettings(BaseSettings):
         description=(
             "Password del ruolo `limen_lab_agents` (migrazione 125) con cui si "
             "collega `lab-agents`, il solo servizio che scrive la verità e la "
-            "spesa dei modelli: l'API la imposta all'avvio. Solo esadecimale "
+            "spesa dei modelli: la imposta `limen-core` all'avvio. Solo esadecimale "
             "(`openssl rand -hex 24`)."
         ),
     )

@@ -71,6 +71,11 @@ da `BotApi.redact`.
   (`level_of` sui tagli del pericolo) sale oltre quella già spedita. Un
   valore più alto nella stessa classe non riparte: a ogni sweep ne
   partirebbe uno.
+  Un comune uscito col digest conta col punteggio spedito
+  (`comuni_max_score_within`), come una spedizione diretta: riparte se la
+  classe sale. Gli iscritti Telegram ricevono solo i comuni che passano questa
+  dedup, mai ogni comune in allerta a ogni sweep. Una previsione fallita su
+  tutti i canali non si registra in `forecast_dispatches`.
 - **Previsione.** `dispatch_comune_forecast` rispetta `FORECAST__ENABLED`.
 - **Chi spedisce.** Lo sweep orario e le corse fuori orario (radar,
   FIRMS: `comune_alerts_after_trigger`) ricalcolano `comune_alerts` e poi
