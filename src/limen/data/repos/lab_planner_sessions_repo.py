@@ -82,8 +82,10 @@ async def compare(since: datetime | None = None) -> dict[str, Any]:
     """Per proponente e pericolo: sessioni, richieste, proposte e cosa ne è stato;
     a parte, la spesa del ruolo ``Planner``.
 
-    «Utile» (``useful``) è una corsa finita che una persona ha deciso GO:
-    Limen non decide da solo che una misura è servita. La spesa è una sola,
+    «Utile» (``useful``) è una corsa finita decisa GO, da una persona o dal
+    decisore AI dentro il gate. I rifiuti del decisore AI (``rejected_by_ai``)
+    si contano a parte da quelli di una persona: il decisore non vede chi ha
+    proposto, così il confronto fra modello e baseline resta cieco. La spesa è una sola,
     per tutti i pericoli, e comprende le prove di `limen llm-check`."""
     async with acquire() as conn:
         rows = await conn.fetch(
@@ -110,6 +112,9 @@ async def compare(since: datetime | None = None) -> dict[str, Any]:
                        count(*) FILTER (WHERE pr.stato = 'rifiutata'
                                         AND pr.deciso_da LIKE 'operatore%')
                            AS rejected_by_operator,
+                       count(*) FILTER (WHERE pr.stato = 'rifiutata'
+                                        AND pr.deciso_da LIKE 'ai-decider:%')
+                           AS rejected_by_ai,
                        count(e.id) FILTER (WHERE e.stato = 'finito') AS finished,
                        count(e.id) FILTER (WHERE e.stato = 'finito' AND e.decisione = 'GO')
                            AS useful
@@ -130,6 +135,7 @@ async def compare(since: datetime | None = None) -> dict[str, Any]:
                    coalesce(p.valid, 0) AS valid,
                    coalesce(p.accepted, 0) AS accepted,
                    coalesce(p.rejected_by_operator, 0) AS rejected_by_operator,
+                   coalesce(p.rejected_by_ai, 0) AS rejected_by_ai,
                    coalesce(p.finished, 0) AS finished,
                    coalesce(p.useful, 0) AS useful
             FROM s FULL JOIN p ON s.proposer = p.proposer AND s.hazard = p.hazard

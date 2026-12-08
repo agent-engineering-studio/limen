@@ -135,7 +135,6 @@ async def test_the_runner_decisions_reach_the_ai_decision_log(
 ) -> None:
     """Il runner deterministico scrive anche in `lab_ai_decisions` (131), senza modello."""
     from limen.core import parameter_promotion as pp
-    from limen.core.lab_decider import RUNNER_ACTOR
     from limen.data.repos import lab_ai_decisions_repo as ai_repo
     from limen.data.repos import lab_parameters_repo as params_repo
 
@@ -153,13 +152,13 @@ async def test_the_runner_decisions_reach_the_ai_decision_log(
         activated_at=None,
         ended_at=None,
     )
-    rows: list[ai_repo.NewDecision] = []
+    rows: list[tuple[int, str, str, bool]] = []
 
     async def _none(*_: Any, **__: Any) -> None:
         return None
 
-    async def _row(d: ai_repo.NewDecision) -> int:
-        rows.append(d)
+    async def _row(vid: int, decision: str, rationale: str, _ev: Any, gate: bool) -> int:
+        rows.append((vid, decision, rationale, gate))
         return 1
 
     reasons = ("gate",) if action != "activate" else ()
@@ -167,7 +166,7 @@ async def test_the_runner_decisions_reach_the_ai_decision_log(
     monkeypatch.setattr(params_repo, "last_change_at", _none)
     monkeypatch.setattr(params_repo, "activate", _none)
     monkeypatch.setattr(params_repo, "record", _none)
-    monkeypatch.setattr(ai_repo, "record", _row)
+    monkeypatch.setattr(ai_repo, "record_runner", _row)
     monkeypatch.setattr(
         pp,
         "decide",
@@ -177,10 +176,10 @@ async def test_the_runner_decisions_reach_the_ai_decision_log(
     await lab_params._decide_and_apply(
         version, apply_switch=apply_switch, actor=lab_params.RUNNER, evidence=None
     )
-    [row] = rows
-    assert (row.decision, row.gate_passed) == expected
-    assert (row.actor, row.model, row.subject_label) == (RUNNER_ACTOR, None, "flood alert_rule #6")
-    assert row.rationale_it
+    # Attore ed etichetta li fissa `lab_ai_decisions_runner` nel database.
+    [(vid, decision, rationale, gate)] = rows
+    assert (vid, decision, gate) == (6, *expected)
+    assert rationale
 
     # L'operatore e il decisore AI scrivono le loro righe da sé: il runner no.
     rows.clear()

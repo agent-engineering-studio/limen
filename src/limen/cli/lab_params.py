@@ -216,29 +216,24 @@ async def _remember(
 ) -> None:
     """La decisione del runner in `lab_ai_decisions`: memoria e cronologia la vedono.
 
-    Un errore qui non ferma il runner: la decisione è già nell'audit dei parametri."""
-    from limen.core.lab_decider import RUNNER_ACTOR
+    Passa da ``lab_ai_decisions_runner`` (131), che fissa l'attore
+    ``lab-runner:gate``. Un errore qui non ferma il runner: la decisione è già
+    nell'audit dei parametri."""
     from limen.data.repos import lab_ai_decisions_repo as ai_repo
 
     try:
-        await ai_repo.record(
-            ai_repo.NewDecision(
-                subject_kind="parameter_version",
-                subject_id=version.id,
-                subject_label=version_label(version),
-                decision=choice,
-                rationale_it=rationale,
-                actor=RUNNER_ACTOR,
-                hazard=version.hazard,
-                evidence={
-                    "params": version.params,
-                    "benchmark_gate": version.gate,
-                    "policy_checks": dict(decision.checks),
-                    "reasons": list(decision.reasons),
-                    "dry_run": decision.dry_run,
-                },
-                gate_passed=gate_passed,
-            )
+        await ai_repo.record_runner(
+            version.id,
+            choice,
+            rationale,
+            {
+                "params": version.params,
+                "benchmark_gate": version.gate,
+                "policy_checks": dict(decision.checks),
+                "reasons": list(decision.reasons),
+                "dry_run": decision.dry_run,
+            },
+            gate_passed,
         )
     except Exception:
         log.exception("lab.params.remember_failed", version=version.id, decision=choice)

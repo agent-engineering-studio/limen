@@ -93,9 +93,11 @@ async def test_agents_write_only_the_columns_the_repos_write(pg_pool: object) ->
     }
     assert await _colonne("lab_actions", "INSERT") == {"actor", "action", "target", "detail"}
     assert await _colonne("lab_ai_decisions", "UPDATE") == {
+        "executed",
         "outcome",
         "outcome_at",
         "outcome_note",
+        "outcome_self_assessed",
     }
     assert "outcome" not in await _colonne("lab_ai_decisions", "INSERT")
 

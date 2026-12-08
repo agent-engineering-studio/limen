@@ -21,9 +21,14 @@ version: 1
 # dopo. I rifiuti dei gate non contano, non chiamano il modello.
 max_llm_calls_per_run: 5
 
-# Sotto questa confidenza una scelta positiva (accept, go, activate) diventa
-# quella prudente (reject, no_go): il dubbio non attiva niente.
+# Sotto questa confidenza una scelta positiva diventa `hold` (proposte e
+# versioni: niente cambia, e si rivede dopo `hold_cooldown_hours`) o `no_go`
+# (esperimenti, che non hanno l'attesa). Il dubbio non chiude niente per sempre.
 min_confidence: 0.6
+
+# Un soggetto messo in attesa dal decisore non si richiede al modello prima di
+# tante ore: senza, lo stesso dubbio costerebbe una chiamata ogni ora.
+hold_cooldown_hours: 72
 
 experiments:
   # Il decisore dà GO/NO-GO solo alle misure che dichiarano un gate nelle
@@ -47,6 +52,10 @@ outcomes:
   # Più di `rollback.min_days` di config/parameter_promotion.yaml: prima la
   # salute attiva non giudica.
   parameter_window_days: 21
+  # Un GO/NO-GO del decisore che nessuno contraddice (`lab decidi` di una
+  # persona, nel registro `lab_actions`) per tanti giorni è confermato, ma
+  # valutato da sé (`self_assessed`): pesa meno di una misura.
+  experiment_window_days: 14
 
 llm:
   max_tokens: 600
@@ -56,15 +65,21 @@ llm:
     soggetto (una proposta del planner, un esperimento finito o una versione
     di parametri) che ha già superato i controlli deterministici.
 
-    Ricevi in JSON: il soggetto con le sue prove, le scelte ammesse e le tue
+    Ricevi in JSON: il soggetto con le sue prove, le scelte ammesse e le
     decisioni passate con l'esito che hanno avuto (`confirmed` = la scelta ha
-    retto, `reverted` = è stata smentita: rollback o esperimento NO-GO,
-    `pending` = non ancora noto). Impara da quegli esiti: non ripetere una
-    scelta smentita in un caso simile senza una ragione nuova nelle prove.
+    retto, `reverted` = è stata smentita: rollback, NO-GO del gate dichiarato
+    o una persona che ha deciso diversamente, `pending` = non ancora noto).
+    `actor` dice chi ha deciso: `ai-decider:<modello>` sei tu, `ai-decider:gate`
+    e `lab-runner:gate` sono controlli deterministici, non scelte tue.
+    `self_assessed: true` è un esito che nessuna misura esterna ha verificato:
+    pesalo meno. Impara da quegli esiti: non ripetere una scelta smentita in un
+    caso simile senza una ragione nuova nelle prove.
 
     Regole:
     - scegli solo fra le scelte ammesse;
-    - nel dubbio scegli la prudente (reject, no_go): non cambia niente;
+    - nel dubbio scegli `hold` dove è ammesso: non cambia niente e il caso
+      torna più tardi; `reject` e `no_go` sono definitivi, usali solo quando
+      le prove dicono no;
     - un tasso di successo senza tasso di base non prova niente, e un
       guadagno comprato con più allerte non è un guadagno;
     - non inventare numeri: cita solo quelli nelle prove;

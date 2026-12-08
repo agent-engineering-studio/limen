@@ -170,6 +170,7 @@ def _conti(registrate: int, accettate: int, p: PlannerPolicy) -> dict[str, int]:
         "proposals_left": max(p.max_proposals_per_day - registrate, 0),
         "enqueued": accettate,
         "enqueued_cap": p.max_enqueued_per_day,
+        # Un tetto solo per le messe in coda automatiche: planner e decisore AI.
         "enqueue_left": max(p.max_enqueued_per_day - accettate, 0),
     }
 

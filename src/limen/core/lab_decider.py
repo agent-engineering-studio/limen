@@ -7,8 +7,10 @@ bisogno né del database né del modello:
 - quali decisioni passate entrano nel prompt (:func:`select_memory`): le più
   pertinenti per tipo, pericolo e regione, e le ultime con un esito noto;
 - il prompt (:func:`build_messages`) e la lettura della risposta
-  (:func:`parse_verdict`), con la scelta prudente sotto la confidenza minima;
-- l'esito di una decisione passata (:func:`outcome_of`).
+  (:func:`parse_verdict`): una scelta positiva poco sicura diventa ``hold``
+  (si rivede dopo il raffreddamento), mai un rifiuto definitivo;
+- l'esito di una decisione passata (:func:`outcome_of`), con il segno di quelli
+  che il decisore valuta da sé (``self_assessed``).
 
 I gate deterministici non stanno qui: sono quelli che esistono già (la revisione
 di ``lab_review``, ``parameter_promotion.decide``, il ricontrollo delle
@@ -32,11 +34,12 @@ from pydantic import BaseModel, ConfigDict, Field
 SubjectKind = Literal["planner_proposal", "experiment", "parameter_version"]
 Outcome = Literal["pending", "confirmed", "reverted"]
 
-#: Le scelte ammesse per tipo di soggetto: la prima è quella positiva.
-CHOICES: dict[str, tuple[str, str]] = {
-    "planner_proposal": ("accept", "reject"),
+#: Le scelte ammesse per tipo di soggetto: la prima è quella positiva, la
+#: seconda il rifiuto, la terza (dove c'è) l'attesa.
+CHOICES: dict[str, tuple[str, ...]] = {
+    "planner_proposal": ("accept", "reject", "hold"),
     "experiment": ("go", "no_go"),
-    "parameter_version": ("activate", "reject"),
+    "parameter_version": ("activate", "reject", "hold"),
 }
 
 #: L'attore di una decisione presa dal gate, senza modello.
@@ -50,8 +53,12 @@ def actor(model: str | None) -> str:
     return f"ai-decider:{model}" if model else GATE_ACTOR
 
 
-def prudent(kind: str) -> str:
-    return CHOICES[kind][1]
+def doubtful(kind: str) -> str:
+    """La scelta al posto di una positiva poco sicura: ``hold`` dove c'è, se no il rifiuto.
+
+    Un esperimento non ha l'attesa: il suo NO-GO non cambia niente in servizio."""
+    choices = CHOICES[kind]
+    return "hold" if "hold" in choices else choices[1]
 
 
 class _Strict(BaseModel):
@@ -71,6 +78,7 @@ class _Memory(_Strict):
 
 class _Outcomes(_Strict):
     parameter_window_days: int = Field(ge=1)
+    experiment_window_days: int = Field(ge=1)
 
 
 class _Llm(_Strict):
@@ -84,6 +92,7 @@ class DeciderConfig(_Strict):
     version: int
     max_llm_calls_per_run: int = Field(ge=0)
     min_confidence: float = Field(ge=0.0, le=1.0)
+    hold_cooldown_hours: int = Field(ge=1)
     experiments: _Experiments
     memory: _Memory
     outcomes: _Outcomes
@@ -123,6 +132,13 @@ class PastDecision:
     outcome: str
     outcome_note: str | None
     decided_at: datetime
+    #: ``ai-decider:<modello>``, ``ai-decider:gate`` o ``lab-runner:gate``: il
+    #: modello distingue le proprie scelte da quelle dei gate.
+    actor: str = ""
+    gate_passed: bool | None = None
+    #: Esito valutato dal decisore stesso (nessuna smentita entro la finestra,
+    #: o un GO suo), non da una misura esterna: pesa meno.
+    self_assessed: bool | None = None
 
     def as_prompt(self) -> dict[str, Any]:
         return {
@@ -131,9 +147,12 @@ class PastDecision:
             "hazard": self.hazard,
             "region": self.region,
             "decision": self.decision,
+            "actor": self.actor,
+            "gate_passed": self.gate_passed,
             "rationale_it": self.rationale_it,
             "outcome": self.outcome,
             "outcome_note": self.outcome_note,
+            "self_assessed": self.self_assessed,
             "decided_at": self.decided_at.date().isoformat(),
         }
 
@@ -207,7 +226,7 @@ _OBJECT = re.compile(r"\{.*\}", re.DOTALL)
 
 
 def parse_verdict(text: str, kind: str, cfg: DeciderConfig) -> Verdict:
-    """La decisione del modello; sotto ``min_confidence`` una positiva diventa prudente."""
+    """La decisione del modello; sotto ``min_confidence`` una positiva diventa :func:`doubtful`."""
     found = _OBJECT.search(text or "")
     if found is None:
         raise InvalidVerdictError("nessun oggetto JSON nella risposta")
@@ -229,9 +248,9 @@ def parse_verdict(text: str, kind: str, cfg: DeciderConfig) -> Verdict:
     confidence = float(raw)
     if decision == CHOICES[kind][0] and confidence < cfg.min_confidence:
         return Verdict(
-            prudent(kind),
+            doubtful(kind),
             f"{rationale} [Confidenza {confidence:.2f} sotto {cfg.min_confidence:.2f}: "
-            "scelta prudente.]",
+            "non si decide adesso.]",
             confidence,
             downgraded=True,
         )
@@ -249,49 +268,77 @@ class OutcomeInput:
     version_status: str | None = None
     version_ended_at: datetime | None = None
     rollback_reasons: Sequence[str] = ()
-    #: Proposta accettata: la sua corsa, il suo stato, la decisione GO/NO-GO e
-    #: se le metriche dichiarano un gate.
+    #: Proposta accettata: la sua corsa, lo stato, la decisione GO/NO-GO, se le
+    #: metriche dichiarano un gate e se quel gate dice no, e se GO/NO-GO l'ha
+    #: scelto il modello (non un gate né una persona).
     experiment_decision: str | None = None
     experiment_id: int | None = None
     experiment_state: str | None = None
     experiment_has_gate: bool = False
+    experiment_gate_failed: bool = False
+    experiment_decided_by_model: bool = False
+    #: GO/NO-GO del decisore: la decisione di una persona venuta dopo e diversa.
+    human_decision: str | None = None
 
 
-def outcome_of(
-    item: OutcomeInput, *, now: datetime, cfg: DeciderConfig
-) -> tuple[Outcome, str] | None:
+@dataclass(frozen=True, slots=True)
+class OutcomeResult:
+    outcome: Outcome
+    note: str
+    self_assessed: bool
+
+
+def outcome_of(item: OutcomeInput, *, now: datetime, cfg: DeciderConfig) -> OutcomeResult | None:
     """L'esito di una decisione; ``None`` finché non si sa.
 
     - versione attivata: rollback ⇒ ``reverted``; ``parameter_window_days``
-      senza rollback (ancora attiva, o sostituita da un'altra attivazione) ⇒
+      senza rollback (ancora attiva) o sostituita da un'altra attivazione ⇒
+      ``confirmed``. La salute attiva è una misura esterna;
+    - proposta accettata: la corsa GO ⇒ ``confirmed``; NO-GO ⇒ ``reverted``
+      solo se il gate dichiarato nelle metriche dice no (una ragione
+      scientifica). Corsa fallita o annullata, o NO-GO per una voce
+      d'infrastruttura (provenienza, tasso di base) ⇒ resta in attesa: un
+      ``lab riprova`` può ancora chiuderla. Una misura senza gate finita ⇒
       ``confirmed``;
-    - proposta accettata: la sua corsa GO ⇒ ``confirmed``, NO-GO ⇒ ``reverted``;
-      una corsa fallita o annullata ⇒ ``reverted``; una misura senza gate (che
-      non chiede GO/NO-GO) finita ⇒ ``confirmed``. Mai ``reverted`` per non
-      avere un gate.
+    - GO/NO-GO del decisore: una persona che poi decide diversamente ⇒
+      ``reverted``; nessuna smentita per ``experiment_window_days`` ⇒
+      ``confirmed``, valutato da sé.
     """
     if item.kind == "parameter_version" and item.decision == "activate":
         if item.version_status == "rolled_back":
             why = "; ".join(item.rollback_reasons) or "senza motivi registrati"
-            return "reverted", f"rollback: {why}"
+            return OutcomeResult("reverted", f"rollback: {why}", False)
         window = timedelta(days=cfg.outcomes.parameter_window_days)
         if item.version_status == "retired":
-            return "confirmed", "sostituita da un'attivazione successiva, senza rollback"
+            return OutcomeResult(
+                "confirmed", "sostituita da un'attivazione successiva, senza rollback", False
+            )
         if item.version_status == "active" and now - item.decided_at >= window:
-            return (
+            return OutcomeResult(
                 "confirmed",
                 f"attiva da {cfg.outcomes.parameter_window_days} giorni senza rollback",
+                False,
             )
         return None
     if item.kind == "planner_proposal" and item.decision == "accept":
+        run = f"esperimento {item.experiment_id}"
         if item.experiment_decision == "GO":
-            return "confirmed", f"esperimento {item.experiment_id}: GO"
+            return OutcomeResult("confirmed", f"{run}: GO", item.experiment_decided_by_model)
         if item.experiment_decision == "NO-GO":
-            return "reverted", f"esperimento {item.experiment_id}: NO-GO"
-        if item.experiment_state in ("fallito", "annullato"):
-            return "reverted", f"esperimento {item.experiment_id}: {item.experiment_state}"
+            if item.experiment_gate_failed:
+                return OutcomeResult("reverted", f"{run}: NO-GO, il gate dichiarato dice no", False)
+            return None
         if item.experiment_state == "finito" and not item.experiment_has_gate:
-            return "confirmed", f"esperimento {item.experiment_id}: misura finita, senza gate"
+            return OutcomeResult("confirmed", f"{run}: misura finita, senza gate", False)
+        return None
+    if item.kind == "experiment" and item.decision in ("go", "no_go"):
+        if item.human_decision is not None:
+            return OutcomeResult(
+                "reverted", f"una persona ha deciso {item.human_decision} dopo", False
+            )
+        days = cfg.outcomes.experiment_window_days
+        if now - item.decided_at >= timedelta(days=days):
+            return OutcomeResult("confirmed", f"nessuna decisione diversa in {days} giorni", True)
     return None
 
 
@@ -303,6 +350,7 @@ __all__ = [
     "InvalidVerdictError",
     "Outcome",
     "OutcomeInput",
+    "OutcomeResult",
     "PastDecision",
     "Subject",
     "SubjectKind",
@@ -310,9 +358,9 @@ __all__ = [
     "actor",
     "build_messages",
     "config",
+    "doubtful",
     "outcome_of",
     "parse_verdict",
-    "prudent",
     "read_config",
     "select_memory",
 ]

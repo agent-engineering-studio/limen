@@ -386,12 +386,17 @@ def declared_gates(m: Material, r: RuleConfig) -> list[tuple[str, GateReading]]:
     return gates_in(m.metrics, r)
 
 
+def gate_readings(metrics: Mapping[str, Any] | None) -> set[GateReading]:
+    """Gli esiti dei gate che le metriche dichiarano (regola ``decision_consistency``)."""
+    return {g for _, g in gates_in(metrics, checklist().rules["decision_consistency"])}
+
+
 def declares_gate(metrics: Mapping[str, Any] | None) -> bool:
-    """Se le metriche dichiarano un gate (regola ``decision_consistency``).
+    """Se le metriche dichiarano un gate.
 
     Una misura senza gate (un backtest d'osservazione, un report) non chiede
     un GO/NO-GO: il decisore AI la lascia stare."""
-    return bool(gates_in(metrics, checklist().rules["decision_consistency"]))
+    return bool(gate_readings(metrics))
 
 
 def gates_in(metrics: Mapping[str, Any] | None, r: RuleConfig) -> list[tuple[str, GateReading]]:
