@@ -1104,6 +1104,10 @@ class LabSettings(BaseSettings):
     # hanno chiavi, il loro ruolo DB non scrive `spesa_llm`, e una chiamata
     # al gateway da lì sfuggirebbe al tetto mensile (#870).
     planner_allowed: bool = True
+    # `limen lab libro` (#881): una sintesi in prosa per pagina d'issue, dal
+    # ruolo Summarizer, dentro il tetto mensile. Spenta, il registro è solo
+    # deterministico; accesa, quel paragrafo cambia a ogni rigenerazione.
+    book_summary: bool = False
 
 
 class BackupSettings(BaseSettings):
