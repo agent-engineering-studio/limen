@@ -97,7 +97,8 @@ gap si chiude dentro Limen.
 |---|---|---|---|
 | 7 | La copia di sicurezza resta sullo stesso computer. | — | [#490](https://github.com/agent-engineering-studio/limen/issues/490) |
 | 7 | Il ripristino non è mai stato provato su una macchina pulita. | — | [#307](https://github.com/agent-engineering-studio/limen/issues/307) |
-| 7 | Un solo ufficio calcoli: ogni riavvio interrompe il lavoro. | — | [#308](https://github.com/agent-engineering-studio/limen/issues/308) |
+| 7 | Gli avvisi sono ancora per cella: lo stato per comune si calcola e si vede, ma diventa l'allerta pubblica solo dopo un confronto di tre giorni sul carico. | — | [#884](https://github.com/agent-engineering-studio/limen/issues/884) |
+| 7 | Un solo ufficio calcoli (`limen-core`): ogni riavvio interrompe il lavoro. | — | [#308](https://github.com/agent-engineering-studio/limen/issues/308) |
 | 7 | Gli avvisi di previsione slittano a ogni riavvio. *Corretto: ora partono a orari fissi.* | — | [#489](https://github.com/agent-engineering-studio/limen/issues/489) |
 | 7 | Il pacchetto rapido non è pubblicato né proposto dalla pagina di installazione. | pubblicarlo su [Zenodo](https://zenodo.org) con un identificativo permanente | [#406](https://github.com/agent-engineering-studio/limen/issues/406) |
 | 7 | La macchina di oggi non è un server. | — | [#308](https://github.com/agent-engineering-studio/limen/issues/308) |
@@ -166,6 +167,7 @@ gap si chiude dentro Limen.
 | 11 | Skill delle fonti e diagnosi da completare | Archivi di forecast emessi e osservazioni pluviometriche/idrometriche | [#827](https://github.com/agent-engineering-studio/limen/issues/827), [#832](https://github.com/agent-engineering-studio/limen/issues/832) |
 | 11 | Valore incrementale dei modelli sperimentali non dimostrato | Dati territoriali e osservazioni indipendenti | [#345](https://github.com/agent-engineering-studio/limen/issues/345) |
 | 11 | Evidenze scientifiche consultabili nella UI | — | [#834](https://github.com/agent-engineering-studio/limen/issues/834) |
+| 11 | ~~Il laboratorio misura, ma quello che decide non arriva a nessuno; misure sparse fra ufficio calcoli, comandi a mano e laboratorio.~~ In parte chiuso: tre ruoli (`limen-core`, `limen-lab`, `limen`) con confini provati da un test; misure periodiche nella coda del laboratorio; la regola per comune collegata al calcolo. Manca il passaggio degli avvisi al comune. | — | [#884](https://github.com/agent-engineering-studio/limen/issues/884), [#866](https://github.com/agent-engineering-studio/limen/issues/866) |
 
 ## Appendice E. [Il radar, da vicino](appendice-e-radar.md)
 
@@ -213,3 +215,6 @@ e le misure si fanno con un solo comando, `limen misura-radar`: i numeri su
 | Ottimizzazione e validazione rigorose | [limen-ml#11](https://github.com/agent-engineering-studio/limen-ml/issues/11) |
 | Capacità e valutazione dei modelli già disponibili | [limen-agents#13](https://github.com/agent-engineering-studio/limen-agents/issues/13) |
 | Integrazione, isolamento e risorse | [#866](https://github.com/agent-engineering-studio/limen/issues/866) |
+| La regola del laboratorio arriva alle notifiche solo quando gli avvisi passano al comune, dopo il confronto di tre giorni | [#884](https://github.com/agent-engineering-studio/limen/issues/884) |
+| I backtest e l'esame del modello ML leggono ancora il catalogo degli eventi senza le correzioni del laboratorio | [#884](https://github.com/agent-engineering-studio/limen/issues/884) |
+| Le azioni di supervisione dalla pagina Laboratorio non ci sono: si guida dal terminale o dall'MCP | [#848](https://github.com/agent-engineering-studio/limen/issues/848) |

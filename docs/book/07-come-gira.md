@@ -1,4 +1,4 @@
-# 7. Come gira: worker, cadenze, database, mappa
+# 7. Come gira: limen-core, limen-lab, limen, cadenze, database, mappa
 
 !!! abstract "In breve"
     - Limen ha **tre ritmi**: ogni ora ricalcola le tre mappe di tutta
@@ -10,6 +10,10 @@
     - Tutto gira su **un solo computer**, diviso in una decina di
       «scatole» (container): il database, chi risponde alla mappa, chi fa i
       calcoli in sottofondo, il meteo in casa, l'archivio delle copie.
+    - Le scatole hanno **tre ruoli**: `limen-core` raccoglie i dati e
+      calcola, senza intelligenza artificiale; `limen-lab` tiene tutta l'AI,
+      misura e decide le correzioni; `limen` mostra la mappa e risponde in
+      sola lettura.
     - La mappa è **pubblica e senza registrazione**. Le uniche azioni
       riservate, come scaricare nuovi dati, chiedono una parola d'ordine.
     - Il database pesa 25 GB, ma quasi tutto si ricalcola. Ciò che non si
@@ -37,9 +41,12 @@ lettura, misura dell'8 novembre 2026. La barra lunga delle mappe verso le
 **Mezzanotte.** Le tre mappe vengono ricalcolate, come a ogni ora. Il
 programma chiede il meteo per tutta Italia al proprio servizio meteo
 «in casa», legge com'è fatto ogni chilometro quadrato, applica le tre
-formule del [capitolo 4](04-i-motori.md) e salva il risultato. Se una cella
-supera la soglia, parte un avviso sui canali configurati, ma non più di una
-volta ogni tre ore per la stessa cella.
+formule del [capitolo 4](04-i-motori.md) e salva il risultato. Poi fa il
+punto **comune per comune**: per ogni comune e pericolo scrive il valore del
+giorno, la soglia e se il comune è in allerta (lo spiega la sezione
+[«L'allerta per comune»](#allerta-per-comune)). Se una cella supera la
+soglia, parte un avviso sui canali configurati, ma non più di una volta ogni
+tre ore per la stessa cella.
 
 **Ogni quarto d'ora**, nel frattempo, un controllo guarda l'ultima immagine
 del radar della Protezione civile. Se vede pioggia forte su una regione, la
@@ -75,16 +82,21 @@ portavano pioggia: la stessa formula, con il meteo aggiornato, dava zero. Da
 allora la previsione si rinnova ogni sei ore. Ogni corsa dura fra i 12 e i 22
 minuti.
 
-**Ogni dieci minuti** un altro addetto guarda se in qualche regione la
-situazione si è alzata, e in quel caso chiede al modello linguistico un
-testo che la spieghi (il [capitolo 6](06-ml-e-ai.md) racconta come, e perché
-oggi quel testo è quello di riserva).
+**Ogni dieci minuti**, in un'altra stanza, il laboratorio guarda se in
+qualche regione la situazione si è alzata, e in quel caso chiede al modello
+linguistico un testo che la spieghi (il [capitolo 6](06-ml-e-ai.md) racconta
+come). L'ufficio calcoli non aspetta quel testo e non sa nemmeno scriverlo:
+dall'8 dicembre 2026 non ha più nessun modello linguistico.
 
-**La mattina** si prepara un rapporto riassuntivo e si leggono i giornali
-online in cerca di notizie di frane, alluvioni e incendi, per confrontarle
-con quello che Limen aveva previsto. **Ogni ora** si scaricano i bollettini
-di allerta della Protezione civile e si aggiorna una pagina di riepilogo.
-**La sera alle 21** un revisore rilegge un campione dei testi del giorno.
+**La mattina** si prepara un rapporto riassuntivo e, nel laboratorio, si
+leggono i giornali online in cerca di notizie di frane, alluvioni e incendi,
+per confrontarle con quello che Limen aveva previsto. **Ogni ora** si
+scaricano i bollettini di allerta della Protezione civile e si aggiorna una
+pagina di riepilogo. **La sera alle 21** un revisore del laboratorio rilegge
+un campione dei testi del giorno. **Ogni giorno e ogni settimana**, infine, il
+laboratorio rifà da solo le sue misure: le verifiche sugli eventi veri, il
+confronto con il modello in prova, la prova in ombra delle regole nuove
+([capitolo 23](23-laboratorio-ricerca-ai.md)).
 
 E il calcolo dell'ora, quanto dura? Questo è il grafico di tutte le corse
 nazionali di due giorni.
@@ -113,10 +125,18 @@ coprire tutta Italia.
       PREVISIONE a 48 h, a `FORECAST__HOURS_UTC`, 02/08/14/20, minuto
       `FORECAST__MINUTE`, 50),
       `limen-dpc-bollettini`, `limen-html-report`, `limen-daily-report`
-      (`REPORT__HOUR_UTC`, 6), `limen-raccolta-eventi`,
-      `limen-fedelta-racconti` (21 UTC), `limen-alert-digest`,
+      (`REPORT__HOUR_UTC`, 6), `limen-alert-digest`,
       `limen-partitions`, `limen-worker-heartbeat`. Elenco e ultimo esito:
       `uv run limen jobs`.
+    - Dal #884 i lavori con un modello non stanno più in `limen-core`:
+      `briefing_enrichment`, `limen-raccolta-eventi`, `limen-fedelta-racconti`
+      (21 UTC), `limen-qualita-dati` (ora della notte + 3 h) e il planner li
+      registra `limen.lab_agents.jobs.register_ai_jobs` nel container
+      `limen-lab-agents` (`limen lab agents`), con gli stessi id, così lo
+      storico di `job_runs` continua. Le misure (`verifiche-report`,
+      `shadow-report`, benchmark, `prospective-shadow`, `active-health`) sono
+      voci periodiche (`every:`) di `config/lab_programma.yaml`, accodate dal
+      container `limen-lab` come esperimenti normali.
     - Numeri del 6-8 novembre 2026 (`job_runs`, ultimi 7 giorni): sweep
       orario nazionale 48 corse ok, media 353 s, massimo 779 s; notte media
       6.973 s, di cui `glofas_riferimenti` 6.769 s; previsione per cella
@@ -140,15 +160,31 @@ toccare le altre.
 flowchart LR
   U(["Chi guarda la mappa<br/>(browser, telefono)"]) -->|"https"| P["Portineria<br/>Caddy"]
   subgraph Server["Un solo computer"]
-    P --> W["Pagine della mappa<br/>(sito statico)"]
-    P -->|"/api"| A["Sportello dati<br/>API"]
-    P -->|"/tiles"| T["Tessere della mappa<br/>pg_tileserv"]
+    subgraph Mostra["limen: mostra"]
+      W["Pagine della mappa<br/>(sito statico)"]
+      A["Sportello dati<br/>API, sola lettura"]
+      T["Tessere della mappa<br/>pg_tileserv"]
+    end
+    subgraph Core["limen-core: raccoglie e calcola, senza AI"]
+      K["Ufficio calcoli<br/>(uno solo)"]
+    end
+    subgraph Lab["limen-lab: misura, decide, corregge"]
+      LB["Coda delle misure"]
+      LA["Addetti con l'AI"]
+      LS["Sportello del laboratorio<br/>REST e MCP"]
+    end
+    P --> W
+    P -->|"/api"| A
+    P -->|"/tiles"| T
     A --> DB[("Archivio<br/>PostgreSQL + PostGIS")]
     T --> DB
-    K["Ufficio calcoli<br/>worker (uno solo)"] --> DB
+    K --> DB
+    LB --> DB
+    LA --> DB
+    LS --> DB
     K --> M["Meteo in casa<br/>Open-Meteo"]
     K --> O["Copie e file grandi<br/>MinIO"]
-    K -.->|"facoltativo"| L["Sportello AI<br/>LiteLLM → llama.cpp / Claude"]
+    LA -->|"solo da qui"| L["Sportello AI<br/>LiteLLM → llama.cpp / Claude"]
     K -.-> Q["Sensori<br/>MQTT"]
     G["Mappe ISPRA<br/>GeoServer (facoltativo)"]
   end
@@ -157,20 +193,35 @@ flowchart LR
   style DB fill:#e8f1fb,stroke:#0072B2
 ```
 
-*I container di Limen e chi parla con chi. Le linee tratteggiate sono pezzi
-facoltativi.*
+*I container di Limen, raggruppati per ruolo, e chi parla con chi. Le linee
+tratteggiate sono pezzi facoltativi. Solo il laboratorio parla con lo
+sportello dell'AI.*
 
 Le stanze, una per una:
 
 - **L'archivio** è il database PostgreSQL con l'estensione PostGIS, che
   sa trattare le forme geografiche: celle, confini, aree allagabili. Tutto
   quello che Limen sa sta qui.
-- **L'ufficio calcoli** (in gergo *worker*) è il programma che fa tutti i
-  lavori a orario della giornata vista sopra. Non risponde a nessuno da
-  fuori: lavora e scrive nell'archivio.
-- **Lo sportello dati** (in gergo *API*) risponde alle domande della mappa:
-  «com'è questa cella?», «quali comuni sono più a rischio?». Non calcola
-  niente di nuovo: legge dall'archivio.
+- **L'ufficio calcoli** si chiama `limen-core` (una volta *worker*). Fa
+  i lavori a orario della giornata vista sopra: raccoglie i dati, applica le
+  formule, prepara le previsioni, manda gli avvisi, fa girare il modello in
+  prova. Prepara anche l'archivio quando si aggiorna il programma. Non
+  risponde a nessuno da fuori e **non usa nessun modello linguistico**: se
+  l'AI è giù, la mappa e gli avvisi non se ne accorgono.
+- **Il laboratorio** (`limen-lab`) tiene tutta l'intelligenza artificiale.
+  Ha tre stanze: una esegue la coda delle misure, una alla volta; una tiene
+  gli addetti che usano i modelli linguistici (le spiegazioni delle regioni,
+  la lettura dei giornali, il revisore serale, il riepilogo della qualità dei
+  dati, il pianificatore delle prove); la terza è il suo sportello, da cui
+  una persona lo guarda e lo guida. Il laboratorio **non scrive mai un
+  punteggio e non manda mai un avviso**: misura, propone e corregge, e ogni
+  correzione lascia una traccia (lo racconta il [capitolo 23](23-laboratorio-ricerca-ai.md)).
+- **Lo sportello dati** (in gergo *API*) è la parte `limen` insieme alle
+  pagine: risponde alle domande della mappa, «com'è questa cella?», «quali
+  comuni sono più a rischio?». Non calcola niente di nuovo e non raccoglie
+  niente: legge dall'archivio. Scrive solo quello che arriva da fuori per
+  sua natura: un contributo, la registrazione di un sensore, le azioni della
+  pagina Installazione.
 - **Le tessere della mappa**: una mappa web non arriva tutta insieme, ma a
   quadratini (in inglese *tiles*, tessere) che il browser chiede man mano che
   si sposta lo sguardo. Un piccolo programma, pg_tileserv, le ritaglia
@@ -188,13 +239,20 @@ Le stanze, una per una:
 - **L'archivio delle copie** (MinIO) è un magazzino di file compatibile con
   lo standard S3 usato da molti servizi: ci finiscono le copie di sicurezza.
 - Facoltativi: lo **sportello dell'AI**, che smista le richieste di testo fra
-  un modello locale e uno in cloud; il **ricevitore dei sensori** (MQTT) per
+  un modello locale e uno in cloud, e che solo il laboratorio interroga; il
+  **ricevitore dei sensori** (MQTT) per
   le stazioni dei cittadini; **GeoServer**, che pubblica le mappe ISPRA come
   strati da sovrapporre. Nessun punteggio dipende da loro.
 
 ??? note "Per chi sviluppa"
-    - Compose: `infra/docker/docker-compose.demo.yml` (postgres, api,
-      worker, mcp, mosquitto, pg_tileserv, frontend-static, proxy Caddy),
+    - Compose: `infra/docker/docker-compose.demo.yml` è il punto d'ingresso
+      (`make up-stack`) e include due file. `docker-compose.backend.yml`:
+      `postgres`, `core` (container `limen-core`, comando `limen worker`),
+      `lab` (`limen-lab`, `limen lab esegui`), `lab-agents`
+      (`limen-lab-agents`, `limen lab agents`), `lab-api` (`limen-lab-api`,
+      `limen lab serve`, porta 8770), `lab-updater`, `mcp`, `mosquitto`.
+      `docker-compose.frontend.yml`: `api` (`limen-api`), `pg_tileserv`,
+      `frontend` / `frontend-static`, `proxy` Caddy. Poi
       `docker-compose.meteo.yml` (Open-Meteo 1.6.0 più due sincronizzatori,
       IFS ed ICON), `docker-compose.backup.yml` (MinIO),
       `docker-compose.inference.yml` (LiteLLM, llama-swap, embedding),
@@ -205,9 +263,15 @@ Le stanze, una per una:
       `limen-frontend-static`, `limen-proxy`, `limen-minio`,
       `limen-openmeteo` con `-sync-ifs` e `-sync-icon`, `limen-mosquitto`.
       Non girano MCP, LiteLLM, GeoServer, osservabilità.
-    - API e worker sono la **stessa immagine** con comandi diversi
-      (`limen serve`, `limen worker`). Le migrazioni le applica l'API
-      all'avvio; il worker le aspetta.
+    - Tutti i servizi Python sono la **stessa immagine** con comandi
+      diversi. Dal #884 le migrazioni, le password dei ruoli del database e
+      il database di MLflow li prepara `core` all'avvio; `api`, `lab`,
+      `lab-api` e `mcp` aspettano che sia sano (`depends_on`).
+    - Solo `lab-agents` ha le chiavi dei modelli: `core`, `api` e `mcp`
+      girano con `LLM__PROVIDER=none` e servono il testo deterministico. Il
+      test `tests/unit/test_service_boundaries.py` fallisce se il codice di
+      un ruolo importa quello di un altro (per esempio l'AI in `core` o
+      nell'API, o la spedizione degli avvisi nel laboratorio).
     - Dai container l'host è `host.docker.internal`, mai `127.0.0.1`.
 
 ### Perché un solo ufficio calcoli
@@ -228,12 +292,22 @@ aggiornamento, per esempio), il lavoro in corso si interrompe e riparte al
 turno successivo. Nel registro del 6 e 7 novembre si vedono tre interruzioni
 di questo tipo.
 
+La stessa regola vale per il laboratorio: anche le sue stanze sono a una sola
+copia. E la separazione fra le due ha un motivo simile a quella fra sportello
+e ufficio calcoli: una misura del laboratorio può occupare gigabyte di
+memoria, e se la memoria finisce deve fermarsi lei, non le previsioni e gli
+avvisi.
+
 ??? note "Per chi sviluppa"
     - `_sweep_lock` in `src/limen/api/jobs/hourly_monitoring.py` è un
       `asyncio.Lock` di processo; per questo `deploy.replicas: 1` nel
       compose (#77). `SCHEDULER__ENABLED=false` nel container `api`.
     - Concorrenza fra regioni dentro lo sweep:
       `SCHEDULER__SWEEP_CONCURRENCY` (default 4).
+    - Anche `lab-agents` è a una replica: `briefing_enrichment` tiene un
+      lock di processo. Il calcolo dei comuni e la loro spedizione dopo lo
+      sweep e dopo le corse del radar e di FIRMS sono in fila dietro un altro
+      lock di processo di `limen-core` (`comune_lock`).
 
 ## L'archivio: dove stanno i dati
 
@@ -279,6 +353,9 @@ qui sotto.*
 - **La previsione a 72 ore**: per ogni cella e pericolo, ora per ora.
 - **Il riassunto per comune**: quanto è esposto ogni comune, che è
   l'unità con cui pensa chi riceve un'allerta.
+- **Lo stato d'allerta del comune**: per ogni comune, pericolo e giorno, e
+  per oggi e i tre giorni dopo, il valore del giorno, la soglia e se il
+  comune è in allerta. Lo racconta la sezione qui sotto.
 - **Gli avvisi mandati**: un registro, consultato prima di ogni nuovo
   avviso per non ripetere lo stesso avviso ogni ora.
 - **Gli eventi veri**: frane, alluvioni e incendi accaduti, che servono a
@@ -296,14 +373,15 @@ qui sotto.*
     | Storico | `risk_assessments` (partizionata per giorno UTC) |
     | Previsione 72 h | `latest_forecast` |
     | Comuni, riassunto | `comuni`, `cell_comune`, `mv_comune_risk` |
-    | Avvisi | `alert_dispatches`, `forecast_dispatches` |
+    | Stato d'allerta del comune | `comune_alerts` (migrazione 122, partizionata per giorno italiano) |
+    | Avvisi | `alert_dispatches`, `forecast_dispatches` (anche per `istat_code`, migrazioni 123/124) |
     | Testi spiegati | `spiegazioni_regione` |
     | Eventi veri | `landslide_events`, `flood_events`, `fire_events`, `verifiche_eventi` |
     | Registro | `job_runs` |
 
     Lo schema completo è in `docs/data-model.md` e nelle migrazioni
-    `src/limen/data/migrations/NNN_*.sql` (088 all'8/11/2026), che non si
-    modificano mai una volta applicate. La soglia dello storico è
+    `src/limen/data/migrations/NNN_*.sql` (088 all'8/11/2026, 129 con il
+    #884), che non si modificano mai una volta applicate. La soglia dello storico è
     `SCORING__HISTORY_MIN_DELTA` (0,02) con un battito di
     `SCORING__HISTORY_HEARTBEAT_HOURS` (24) (#135).
 
@@ -382,6 +460,68 @@ eventi, la guida, le fonti dei dati, la diagnostica del modello.
       `#/integrazioni`, `#/fonti`, `#/modello`, `#/diagnostica-ml`,
       `#/sensori`, `#/documentazione`, `#/installazione`.
 
+## L'allerta per comune {#allerta-per-comune}
+
+Chi riceve un'allerta pensa per comuni, non per quadrati da un chilometro.
+Anche il laboratorio misura così: un evento è anticipato se il **suo comune**
+era in allerta nei giorni prima ([capitolo 11](11-architettura-evolutiva.md)).
+Fino a dicembre 2026, però, gli avvisi partivano cella per cella, ogni ora,
+e la regola che il laboratorio migliorava non arrivava a nessuno.
+
+Ora, dopo ogni calcolo dell'ora e dopo ogni previsione, l'ufficio calcoli
+scrive per ogni comune e pericolo **una riga al giorno**, per oggi e per i
+tre giorni dopo:
+
+- il **valore del giorno**: il più alto fra le celle del comune che sono state
+  davvero misurate, nelle ore del giorno;
+- la **soglia** usata e se il comune è **in allerta**;
+- **quale regola** l'ha prodotta: quella di base, scritta in un file di
+  configurazione e vicina alle soglie di prima, o una versione nuova
+  approvata dal laboratorio. Se la versione nuova non si legge o esce dai
+  limiti, vale quella di base: il calcolo dell'ora non si ferma mai per il
+  laboratorio.
+
+Il comune **senza celle misurate** non è «nessuna allerta»: resta grigio,
+come le celle, e non fa partire niente. C'è anche un caso più sottile. Il
+valore del giorno è il massimo delle ore misurate: se al mattino il comune
+era calmo e da mezzogiorno il meteo non arriva più, il massimo resterebbe
+quello calmo del mattino. Per questo ogni riga dice anche se il comune è
+stato misurato **all'ultimo aggiornamento**. Se no, la mappa lo mostra grigio
+con la scritta **«non misurato adesso»**, e il valore calmo di prima non vale
+come calma. Lo stesso succede se l'ufficio calcoli è fermo: una riga più
+vecchia di due ore è «non misurata adesso» per chi la legge.
+
+Lo stato di ogni comune si vede già nella lista dei comuni della mappa.
+**Gli avvisi, per ora, restano per cella.** Il passaggio al comune è il
+prossimo passo: prima si confronta per tre giorni, in sola lettura, quanti
+avvisi per comune sarebbero partiti con quanti ne sono partiti per cella. Se
+il carico resta sotto il tetto del 10 %, gli avvisi diventano per comune:
+notifiche, Telegram, riepilogo e previsioni a 72 ore. Allora un comune
+riparte nello stesso giorno solo se **sale di classe**, e restano per cella
+solo i segnali di un versante che accelera, che non possono aspettare il
+valore del giorno.
+
+??? note "Per chi sviluppa"
+    - Tabella `comune_alerts` (migrazione 122): una riga per (comune,
+      pericolo, giorno italiano, orizzonte 0/24/48/72), con `value`,
+      `cutoff`, `alert`, `measured_now`, `last_measured_at` e
+      `params_version_id` (NULL = regola di base). La scrive `limen-core`:
+      lo sweep orario per l'orizzonte 0, `forecast_history` per +24/+48/+72.
+      La regola è `core/alert_rule_search.apply_rule`, la stessa del
+      laboratorio; la base è `config/alert_rule.yaml`, la versione in vigore
+      la legge `core/active_rule.py` (ripiego: `lab_params.fallback`).
+    - `ALERT__LEVEL` decide quale livello è pubblico: default **`cell`**.
+      Con `comune` non parte nessun avviso per cella per soglia, né
+      osservato né previsto; restano per cella le celle in
+      `hard_escalation`. La deduplica per comune è per classe
+      (`alert_dispatches` e `forecast_dispatches` per `istat_code`).
+    - L'API pubblica: `GET /api/comuni/alerts?hazard=&horizon=0|24|48|72`;
+      una riga calma con `measured_now = false` esce come `alert: null`.
+      Vecchiaia massima: `max_staleness_hours` per pericolo in
+      `config/alert_rule.yaml` (2 h).
+    - Il passaggio a `comune` segue il confronto di tre giorni del #884; la
+      decisione e il perché sono nell'ADR in `docs/architecture.md`.
+
 ## Porte chiuse e una parola d'ordine
 
 ### Una sola porta verso l'esterno
@@ -404,6 +544,12 @@ download chiede una parola d'ordine unica, scritta nella configurazione del
 server. Non è un login: non ci sono account, ruoli o sessioni. Se la parola
 d'ordine non è impostata, quelle azioni sono semplicemente spente.
 
+Il laboratorio ha la **sua** parola d'ordine, separata: serve a chi lo guida
+da un programma esterno (mettere in pausa, decidere una misura, tornare alla
+regola di prima, correggere un evento). Dal terminale del server si fa lo
+stesso con i comandi `limen lab`. La pagina Laboratorio della mappa resta in
+sola lettura.
+
 ### L'indirizzo dell'installazione
 
 Ogni installazione di Limen ha il suo indirizzo, quello con cui la si
@@ -425,7 +571,10 @@ questa installazione.
     - Token: `INSTALLAZIONE__TOKEN`, intestazione `X-Limen-Token`, confronto
       a tempo costante, mai nei log (`TokenInstallazioneDep` in
       `src/limen/api/dependencies.py`, #403). Generato da
-      `scripts/nuovo_host.sh`. Lo stesso schema vale per `MCP_ADMIN_TOKEN`.
+      `scripts/nuovo_host.sh`. Lo stesso schema vale per `MCP_ADMIN_TOKEN`
+      e per `LAB__ADMIN_TOKEN`, che abilita gli strumenti di scrittura
+      `lab_*` del server MCP `limen-lab` e non ricade mai su
+      `MCP_ADMIN_TOKEN`.
     - Indirizzo: `PUBBLICO__URL` (`PubblicoSettings` in
       `src/limen/config/settings.py`, #517), chiesto da `nuovo_host.sh`. Ne
       derivano `IOT__CITTADINI__REGISTRAZIONE__BROKER_PUBBLICO`
@@ -489,7 +638,7 @@ pagina Installazione non lo propone (issue #406).
 ??? note "Per chi sviluppa"
     - Installazione: `scripts/installa.sh`, `scripts/nuovo_host.sh`
       (`LIMEN_PACCHETTO_URL` per il pacchetto rapido, PR #464); dati:
-      `limen dati scarica --tutte` nel worker, poi
+      `limen dati scarica --tutte` in `limen-core`, poi
       `scripts/load_static_data.sh` (l'unico percorso per i dati statici).
     - Il documento di passaggio è `docs/HANDOFF.md`; i runbook in
       `docs/runbook.md` e `docs/deployment.md`.
@@ -504,6 +653,11 @@ Che cosa manca, in breve. Il dettaglio tecnico sta nella issue indicata.
 - **Il ripristino non è mai stato provato su una macchina pulita.** Finché
   non si rimette in piedi Limen da zero con la sola copia, «si può
   ripristinare» è un'ipotesi. (issue: #307)
+- **Gli avvisi sono ancora per cella.** Lo stato per comune si calcola e si
+  vede, ma diventa l'allerta pubblica solo dopo un confronto di tre giorni
+  sul numero di avvisi: finché non è fatto, il laboratorio migliora una
+  regola che non arriva ancora alle notifiche.
+  ([#884](https://github.com/agent-engineering-studio/limen/issues/884))
 - **Un solo ufficio calcoli, e i riavvii interrompono il lavoro.** È una
   scelta voluta, ma ogni aggiornamento interrompe il calcolo in corso; nel
   registro del 6 e 7 novembre ci sono tre interruzioni. (issue: #308)
@@ -544,7 +698,8 @@ Che cosa manca, in breve. Il dettaglio tecnico sta nella issue indicata.
   [modelli linguistici](https://github.com/agent-engineering-studio/limen/blob/main/docs/inference.md).
 - Le issue citate: [#78](https://github.com/agent-engineering-studio/limen/issues/78)
   (le tre cadenze), [#77](https://github.com/agent-engineering-studio/limen/issues/77)
-  (il worker separato), [#135](https://github.com/agent-engineering-studio/limen/issues/135)
+  (il worker separato), [#884](https://github.com/agent-engineering-studio/limen/issues/884)
+  (i tre ruoli e l'allerta per comune), [#135](https://github.com/agent-engineering-studio/limen/issues/135)
   (lo storico che riempiva il disco), [#142](https://github.com/agent-engineering-studio/limen/issues/142)
   (il meteo in casa), [#304](https://github.com/agent-engineering-studio/limen/issues/304)
   (le copie), [#307](https://github.com/agent-engineering-studio/limen/issues/307),

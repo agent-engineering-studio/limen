@@ -3,6 +3,11 @@
 !!! abstract "In breve"
     Cinque piccoli esperimenti per capire le formule senza modificare il motore. Tutti i valori sono ipotetici, non dati di Limen, non previsioni e non indicazioni operative.
 
+Questo laboratorio è un'aula: non ha niente a che fare con `limen-lab`, il
+servizio di Limen che misura sui dati veri, propone correzioni e le applica
+sotto supervisione ([capitolo 23](23-laboratorio-ricerca-ai.md)). Qui non
+si tocca né la mappa né il servizio.
+
 Apri il [simulatore interattivo](assets/laboratorio-limen.html) nel browser.
 Funziona senza connessione dopo il caricamento, non invia dati e non usa
 servizi esterni. Le formule sono intenzionalmente semplici e non

@@ -2,7 +2,7 @@
 
 **Scienza, architettura e intelligenza artificiale per la protezione del territorio**
 
-Manuale scientifico e tecnologico aperto. Ampliamento editoriale: 5 dicembre 2026.
+Manuale scientifico e tecnologico aperto. Ampliamento editoriale: 5 dicembre 2026; architettura in tre ruoli: 8 dicembre 2026.
 
 **Limen** (in latino «soglia») è un sistema aperto che, ogni ora, stima
 quanto ogni chilometro quadrato d'Italia è esposto a **frane, alluvioni e
@@ -13,6 +13,13 @@ con il tempo che fa e che farà. Il risultato è una mappa a cinque colori, con
 uno sguardo ai tre giorni successivi. Ogni numero ha una regola scritta e una
 fonte dichiarata. Il programma è libero e gira su un solo computer del
 progetto, senza affittare servizi dai grandi fornitori di cloud.
+
+Il programma ha **tre ruoli**. **`limen-core`** raccoglie i dati, calcola i
+punteggi e le previsioni, manda gli avvisi e fa girare il machine learning:
+senza intelligenza artificiale. **`limen-lab`** è il laboratorio: tiene tutta
+l'AI, misura di continuo quanto Limen ci azzecca e propone correzioni, che
+entrano in servizio solo dopo un esame e con una persona che supervisiona.
+**`limen`** è la mappa: mostra e non calcola.
 
 ## Che cosa vuole diventare
 
@@ -87,11 +94,11 @@ La navigazione tematica propone percorsi alternativi alla lettura numerica.
 | 4 | [Dal dato al punteggio: frana, alluvione, incendio](04-i-motori.md) | come un dato diventa un colore; perché il meteo «comanda» e il territorio «modula» |
 | 5 | [Misurare prima di cambiare](05-misurare.md) | come si controlla una previsione sugli eventi veri, con tre esempi di questo autunno |
 | 6 | [Machine learning e intelligenza artificiale](06-ml-e-ai.md) | il modello che impara e resta in prova; l'intelligenza artificiale che scrive e non calcola |
-| 7 | [Come gira](07-come-gira.md) | il ritmo orario, notturno e dei tre giorni; l'archivio, la mappa, gli avvisi |
+| 7 | [Come gira](07-come-gira.md) | i tre ruoli `limen-core`, `limen-lab` e `limen`; il ritmo orario, notturno e dei tre giorni; l'archivio, la mappa, gli avvisi e l'allerta per comune |
 | 8 | [Trasparenza, licenze, riproducibilità, costi](08-trasparenza.md) | come rifare tutto da zero, come controllare un punteggio, quanto costa tenerlo acceso |
 | 9 | [Cosa manca: dati da aggiungere, standard e formati da diffondere](09-cosa-manca.md) | i dati che renderebbero Limen più affidabile, chi li ha, e i formati comuni per scambiarli |
 | 10 | [Partecipare](10-partecipare.md) | collaboratori, enti, cittadini, finanziatori; la strada davanti |
-| 11 | [Limen 90: architettura evolutiva e metodologia scientifica](11-architettura-evolutiva.md) | le cinque fasi della ricerca, dai dati indipendenti alla calibrazione e alla decisione umana |
+| 11 | [Limen 90: architettura evolutiva e metodologia scientifica](11-architettura-evolutiva.md) | i tre ruoli del servizio; le cinque fasi della ricerca, dai dati indipendenti alla calibrazione e alla decisione umana |
 | 12 | [La scienza dei fenomeni naturali](12-scienza-fenomeni.md) | fisica di frane, piene e incendi |
 | 13 | [La matematica di Limen](13-matematica.md) | probabilità, percentili, ottimizzazione e statistica |
 | 14 | [Meteorologia e previsione probabilistica](14-meteorologia.md) | ensemble, EFI/SOT, skill e nowcasting |
@@ -103,7 +110,7 @@ La navigazione tematica propone percorsi alternativi alla lettura numerica.
 | 20 | [Limen per i Comuni e la Protezione civile](20-comuni.md) | uso responsabile, piloti e confronto dei servizi |
 | 21 | [Laboratorio didattico](21-laboratorio-didattico.md) | cinque simulatori locali e esercizi |
 | 22 | [Il meteo in casa: un'infrastruttura meteorologica autonoma](22-meteo-autonomo.md) | perché Limen tiene una copia propria del servizio meteo, l'archivio delle corse, il CDS, le ore mancanti, il profilo meteo e i modelli fermi; corsa, anticipo, ora valida, rianalisi |
-| 23 | [Limen Autonomous Research Lab](23-laboratorio-ricerca-ai.md) | ricerca assistita, librerie ML e agenti, LLM già disponibili |
+| 23 | [Limen Autonomous Research Lab](23-laboratorio-ricerca-ai.md) | ricerca assistita, librerie ML e agenti, LLM già disponibili; il laboratorio che decide, applica e torna indietro, sotto la supervisione di una persona |
 | A | [Glossario](appendice-a-glossario.md) | ogni parola non ovvia |
 | B | [Bibliografia](appendice-b-bibliografia.md) | articoli, rapporti, dati |
 | C | [Indice delle librerie](appendice-c-librerie.md) | una riga per ogni libreria, con licenza e link |

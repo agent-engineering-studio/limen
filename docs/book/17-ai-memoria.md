@@ -43,3 +43,5 @@ flowchart LR
 ## Dalle ipotesi alla coda degli esperimenti
 
 Il [capitolo 23](23-laboratorio-ricerca-ai.md) specifica come gli agenti basati su modelli esistenti producono proposte validate e come limen-ml esegue ricerca numerica a budget limitato, senza duplicare il laboratorio o accedere al test sigillato.
+
+Gli agenti girano tutti in `limen-lab`, il servizio del laboratorio: il servizio che calcola e manda gli avvisi, `limen-core`, non ha modelli linguistici. Quando un agente trova un errore nella memoria degli eventi (un doppione, un comune sbagliato) non lo cancella: aggiunge una correzione a un registro, con il motivo, e gli originali restano come erano.

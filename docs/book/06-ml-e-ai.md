@@ -20,6 +20,10 @@
       è stata rifiutata.
     - Tutta la spesa per l'AI in cloud ha un **tetto di 10 dollari al mese**,
       controllato prima di ogni richiesta.
+    - Dall'8 dicembre 2026 il machine learning sta in `limen-core`, accanto
+      alla formula, e **tutta l'AI sta nel laboratorio**, `limen-lab`: la
+      parte che calcola e manda gli avvisi non ha più nessun modello
+      linguistico.
 
 Nei capitoli precedenti abbiamo visto da dove vengono i dati
 ([capitolo 3](03-i-dati.md)), come diventano un punteggio
@@ -509,7 +513,11 @@ richiede meno di un secondo, mentre i due passaggi di scrittura ne
 richiedevano 140.
 
 Così i testi si scrivono **dopo**, con calma, e solo per le regioni dove
-qualcosa si è alzato. Due «addetti» lavorano uno dopo l'altro:
+qualcosa si è alzato. E si scrivono **altrove**: nel laboratorio, l'unica
+parte di Limen che ha accesso ai modelli linguistici. L'ufficio calcoli e lo
+sportello della mappa non ne hanno nessuno, e se il laboratorio è fermo la
+mappa mostra il testo scritto a regole. Due «addetti» lavorano uno dopo
+l'altro:
 
 - il primo, l'**analista**, legge i numeri e compila una scheda con campi
   fissi: la causa principale (scelta da un elenco chiuso), il livello di
@@ -547,7 +555,8 @@ riserva.*
 
 ??? note "Per chi sviluppa"
     - Il lavoro asincrono è `briefing_enrichment`
-      (`src/limen/api/jobs/briefing_enrichment.py`), ogni
+      (`src/limen/api/jobs/briefing_enrichment.py`), registrato dal #884 nel
+      container `limen-lab-agents` (`limen lab agents`), ogni
       `LLM__BRIEFING_INTERVAL_MINUTES`; una regione si riscrive solo se
       cambia la classe dominante o dopo `LLM__BRIEFING_MIN_HOURS` (24). I
       testi stanno in `spiegazioni_regione` (migrazione 064), una riga per
@@ -560,6 +569,11 @@ riserva.*
     - Il calcolo orario (`profile="hourly"`) non contiene nodi LLM: misura
       del progetto, 140,3 s su 156 s di sweep spesi nei due nodi narrativi
       contro 0,88 s di calcolo vero.
+    - `core`, `api` e `mcp` girano con `LLM__PROVIDER=none`:
+      `AppDependencies` non ha `llm_factory` né `grounding_service`, e i
+      workflow costruiti senza modello non hanno i nodi narrativi. Solo
+      `LabAgentsDependencies` (`limen.lab_agents.dependencies`) risolve un
+      modello.
 
 ### La prova che i numeri non cambiano
 
@@ -600,7 +614,8 @@ stesso. Il consumo (non i dollari) è pubblico: in alto sulla mappa compare
 «AI in pausa» quando il tetto è raggiunto.
 
 ??? note "Per chi sviluppa"
-    - Revisore: `src/limen/api/jobs/fedelta_racconti.py`, Message Batches
+    - Revisore: `src/limen/api/jobs/fedelta_racconti.py` (in
+      `limen-lab-agents` dal #884), Message Batches
       API tramite l'SDK `anthropic`, modello `LLM__MODELS__FEDELTA` (Sonnet
       5.5, diverso dall'autore Haiku 5.5), campione `LLM__FEDELTA_CAMPIONE`
       (4) alle `LLM__FEDELTA_ORA_UTC` (21), attesa massima
@@ -692,7 +707,11 @@ gli assistenti AI di chi lo usa, attraverso due linguaggi comuni:
 
 Le domande sono pubbliche come la mappa. Le poche azioni che **cambiano**
 qualcosa, come lanciare un ricalcolo, chiedono una parola d'ordine; se la
-parola d'ordine non è impostata, quelle azioni restano spente.
+parola d'ordine non è impostata, quelle azioni restano spente. Il
+laboratorio ha un suo server MCP, con una parola d'ordine diversa, da cui
+una persona lo guida ([capitolo 23](23-laboratorio-ricerca-ai.md)). Un
+ricalcolo lanciato dall'MCP calcola e salva i numeri, ma senza testo: le
+parole le scrive il laboratorio.
 
 ??? note "Per chi sviluppa"
     - MCP: `src/limen/mcp/tools.py`, dodici strumenti; tre amministrativi
@@ -728,6 +747,39 @@ installazione attuale l'8 novembre 2026, in sola lettura.
     `landslide_events` 6.312 righe (6.293 dal 2000); `cell_insar_features`
     0 righe. Nel container del worker LightGBM, SHAP, Optuna e MLflow
     sono installati, PyTorch no.
+
+## Dove stanno: l'ML in limen-core, l'AI in limen-lab
+
+Dall'8 dicembre 2026 Limen è diviso in tre ruoli
+([capitolo 11](11-architettura-evolutiva.md)), e questo capitolo si legge
+meglio sapendo dove sta ciascuna parte.
+
+- **Il machine learning sta in `limen-core`**, accanto alla formula: il
+  modello in prova che gira in ombra ogni notte, il controllo della deriva
+  che decide se riaddestrarlo, il riaddestramento. Sono calcoli ripetibili,
+  senza modelli linguistici, e non cambiano la mappa. La promozione di un
+  modello resta un comando che una persona digita.
+- **Tutta l'intelligenza artificiale sta in `limen-lab`**: le spiegazioni
+  delle regioni, la lettura dei giornali, il revisore serale, il riepilogo
+  della qualità dei dati, il pianificatore delle prove e, in futuro, i
+  modelli preaddestrati come IRENE per la pioggia dell'ora dopo. Il
+  laboratorio legge i dati e le previsioni, li **verifica** sui fatti e
+  sulle misure, e li **corregge** solo per strade registrate: una versione
+  della regola d'allerta per comune, una correzione al catalogo degli
+  eventi, il giudizio su un testo. Mai un punteggio, una classe o un avviso.
+- **Il numero di una misura non contiene AI.** Il pianificatore sceglie che
+  cosa misurare e il revisore giudica, ma il calcolo di ogni misura
+  (backtest, benchmark, ricerca della regola) gira senza modelli
+  linguistici, così dà lo stesso numero a ogni ripetizione.
+
+??? note "Per chi sviluppa"
+    - `shadow_ml`, `drift_monitor` e `retrain` sono passi della notte di
+      `limen-core` (`src/limen/api/jobs/nightly.py`); il confronto fra
+      campione e sfidante (`shadow-report`) è una misura periodica del
+      laboratorio.
+    - I lavori con un modello: `limen.lab_agents.jobs.register_ai_jobs`.
+      Il test `tests/unit/test_service_boundaries.py` fallisce se `core` o
+      l'API importano `chat_agents`, `llm_factory` o `grounding`.
 
 ## Gli sfidanti nel programma Limen 90
 

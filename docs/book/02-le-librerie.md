@@ -438,6 +438,24 @@ che cambiano ancora spesso, e quelle che hanno senso solo dentro Limen, come
 il collegamento al servizio meteo e il caricamento dei dati del territorio
 nelle celle.
 
+### Due cose con lo stesso nome: la libreria limen-core e il servizio limen-core
+
+Accanto alle librerie che parlano con le fonti ce ne sono tre che servono al
+cuore di Limen: **limen-core** (i motori puri e le misure scientifiche),
+**limen-ml** (l'apprendimento automatico) e **limen-agents** (i modelli
+linguistici e i loro strumenti). Sono pacchetti a sé, pubblicati su PyPI, e
+non sanno niente del database né degli orari.
+
+Dall'8 dicembre 2026 Limen chiama `limen-core` anche uno dei suoi tre
+**servizi**: il programma che raccoglie i dati, calcola, prepara le
+previsioni e manda gli avvisi, senza AI. Gli altri due sono `limen-lab`, il
+laboratorio con l'AI, e `limen`, la mappa. Il servizio usa la libreria, ma
+non sono la stessa cosa: la **libreria** si installa ovunque e fa i conti; il
+**servizio** è un container che gira sul server di Limen
+([capitolo 7](07-come-gira.md)). Quando il libro scrive «la libreria
+limen-core» parla del pacchetto; quando scrive «`limen-core`» da solo, del
+servizio.
+
 ## Gli strumenti degli altri
 
 Sotto le librerie di Limen ci sono progetti liberi molto più grandi,
@@ -463,10 +481,12 @@ distanze e aree si calcolano in un sistema di coordinate europeo dove un
 metro vale un metro ovunque, dalla Valle d'Aosta a Lampedusa.
 
 **Il servizio.** Un programma risponde alle domande della mappa; un altro,
-separato, fa i calcoli di ogni ora, di ogni notte e dei tre giorni a venire.
-Sono due perché uno solo non riuscirebbe a servire una mappa pubblica e a
-ricalcolare 312.000 celle nello stesso momento. Gli avvisi partono su canali
-diversi e indipendenti: se uno non funziona, gli altri partono comunque.
+separato, fa i calcoli di ogni ora, di ogni notte e dei tre giorni a venire;
+un terzo, il laboratorio, misura e usa l'AI. Sono separati perché uno solo
+non riuscirebbe a servire una mappa pubblica e a ricalcolare 312.000 celle
+nello stesso momento, e perché un modello linguistico lento o spento non deve
+mai fermare un avviso. Gli avvisi partono su canali diversi e indipendenti:
+se uno non funziona, gli altri partono comunque.
 
 **Il modello che impara.** Si installa solo dove serve. Usa strumenti che
 costruiscono «alberi di decisione» (una catena di domande sì/no imparate
@@ -477,7 +497,7 @@ racconta come lavorano insieme e perché la prova si fa su zone che il
 modello non ha mai visto: le celle vicine si somigliano, e mescolarle fra
 studio ed esame darebbe un voto troppo bello per essere vero.
 
-**L'intelligenza artificiale che scrive.** Un unico punto d'ingresso sceglie
+**L'intelligenza artificiale che scrive.** Sta solo nel laboratorio. Un unico punto d'ingresso sceglie
 quale modello di linguaggio usare, tiene il conto della spesa e passa a un
 modello che gira in casa se quello esterno non risponde. Il tetto di spesa
 per i modelli esterni è di 10 dollari al mese, controllato a ogni richiesta:
@@ -500,9 +520,9 @@ facoltativamente i cruscotti per controllare che tutto funzioni.
     |---|---|---|
     | Database | PostgreSQL 16, PostGIS, pg_tileserv, asyncpg; pgvector e pg_cron facoltativi | niente ORM; migrazioni SQL numerate e immutabili (SHA-256); `pg_cron` facoltativo, lo stesso lavoro gira con APScheduler |
     | Calcolo | rasterio (GDAL), shapely, geopandas, numpy, pandas, pydantic, pydantic-settings, PyYAML | EPSG:4326 in archivio, EPSG:3035 per distanze e aree |
-    | Servizio | FastAPI, uvicorn, httpx, tenacity, APScheduler, structlog, OpenTelemetry, aiomqtt, aiosmtplib, cryptography, pmtiles | API e `worker` in processi separati, il worker a una replica |
+    | Servizio | FastAPI, uvicorn, httpx, tenacity, APScheduler, structlog, OpenTelemetry, aiomqtt, aiosmtplib, cryptography, pmtiles | tre ruoli in processi separati: `limen-core` (`limen worker`, una replica), `limen-lab` (coda, agenti, sportello), `limen` (API in sola lettura) |
     | ML (gruppo `ml`, `dl`) | LightGBM, scikit-learn, Optuna, SHAP, MLflow, ONNX Runtime; PyTorch, ONNX | validazione a blocchi spaziali; promozione manuale |
-    | LLM | LiteLLM (gateway), llama.cpp e llama-swap, SDK Anthropic (gruppo `agents`) | tetto mensile in `agents/llm_factory/budget.py` |
+    | LLM | LiteLLM (gateway), llama.cpp e llama-swap, SDK Anthropic (gruppo `agents`) | solo nel container `limen-lab-agents`; tetto mensile in `agents/llm_factory/budget.py` |
     | Mappa | React, Vite, Mantine, MapLibre GL, PMTiles | niente Next.js; test di contrasto in `frontend/src/__tests__/risk-colors.test.ts` |
     | Contorno | Docker Compose, Open-Meteo (istanza propria), MinIO, Caddy, GeoServer e `mcp-geo-server` facoltativi, Grafana LGTM facoltativo | porte sul loopback |
 
@@ -555,8 +575,8 @@ queste librerie, cosa misurano e con quale licenza si possono usare.
     2. `src/limen/integrations/` (`_http`, degrado neutro) →
     3. `src/limen/core/scoring/` (registro a due dimensioni pericolo ×
        implementazione; YAML in `config/hazards/`), `core/scoring/ml_engine.py` →
-    4. `src/limen/agents/` (workflow) e `src/limen/api/jobs/` (cadenze del
-       `worker`) →
+    4. `src/limen/agents/` (workflow) e `src/limen/api/jobs/` (cadenze di
+       `limen-core`; quelle con un modello in `src/limen/lab_agents/`) →
     5. `src/limen/api/`, `frontend/`, `src/limen/notifications/`,
        `src/limen/mcp/`, `src/limen/a2a/`.
 

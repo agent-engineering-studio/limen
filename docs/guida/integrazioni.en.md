@@ -5,8 +5,8 @@ vector tiles, an MCP server for agent gateways, the A2A protocol for
 agent-to-agent interoperability, and push notifications to external
 channels.** All of them are read-only with respect to the score: no
 integration can alter a risk value, and the few actions that write
-(launching a monitoring run, rebuilding a report) sit behind an admin token
-that switches them off when it is not set.
+(launching a monitoring run, rebuilding a report, steering the laboratory)
+sit behind an admin token that switches them off when it is not set.
 
 ## Overview: five ways to read Limen
 
@@ -15,6 +15,7 @@ that switches them off when it is not set.
 | REST API | applications, scripts, dashboards | `/api/...` on port 8080 (default) | none |
 | Vector tiles | web maps (MapLibre, OpenLayers, QGIS) | pg_tileserv, or the `/api/tiles/...` proxy | none |
 | MCP `limen-ops` | agent gateways (OpenClaw, Claude Desktop, …) | `:8766/mcp` | open reads; writes with `MCP_ADMIN_TOKEN` |
+| MCP `limen-lab` | whoever supervises the laboratory | `:8770/mcp` | open reads; writes with `LAB__ADMIN_TOKEN` |
 | A2A | third-party agents | `/.well-known/agent-card.json` + `POST /a2a` | none (read-only) |
 | Push notifications | Telegram, MQTT, email, webhook | configured on the server | the channel's own |
 
@@ -99,6 +100,7 @@ measured, `attention` is `null`, not zero.
 | `GET /api/alerts?hazard=&threshold=High&since_hours=72&limit=200` | Cells at that class or above, ordered by priority (score weighted by exposure: homes, roads, services), with the municipality name. An unrecognised threshold is read as `High`. |
 | `GET /api/alerts/forecast?hazard=&since_hours=72&limit=50` | The forecast notices that were sent: region, hazard, horizon, maximum class, cells involved and text. Without `hazard`, all hazards. |
 | `GET /api/alerts/forecast/schedule` | When the next per-cell forecast runs and when the last one ran for each hazard. |
+| `GET /api/comuni/alerts?hazard=&horizon=0&aoi=&only_alerting=false` | The alert state per municipality: for each one the day value over measured cells, the threshold, `alert`, `measured_now` and the class. `horizon` is 0 (today) or 24, 48 or 72 hours. `alert: null` means «not measured» (also «not measured now», with `measured_now: false`), never «no alert»; a missing municipality must be read the same way. |
 
 ### Measured rain for a landslide zone
 
@@ -156,6 +158,7 @@ attribution.
 | `GET /api/shadow/reliability?aoi=&since=` | The challenger's reliability curve. `sufficient: false` when there are too few real events to draw it. |
 | `GET /health` | Always `200`; `status: degraded` if the database or the cache do not answer. |
 | `GET /ready` | `503` until the API is ready: meant for the container orchestrator. |
+| `GET /api/lab/stato`, `/api/lab/esperimenti`, `/api/lab/storia?issue=` | The laboratory, read-only: queue, pause, health, measurements with their numbers, decisions. `lab-api` serves the same routes, and the rest of `/api/lab/*`. |
 
 ### Sending a contribution
 
@@ -270,6 +273,33 @@ openclaw mcp set limen-ops \
   '{"url":"http://127.0.0.1:8766/mcp","transport":"streamable-http"}'
 ```
 
+### `limen-lab` · `http://127.0.0.1:8770/mcp`
+
+The laboratory's server (`limen-lab`), served by the `lab-api` container
+(`limen lab serve`). It is how a person, or their assistant, steers the
+laboratory without opening a terminal on the server: the map's
+**Laboratorio** (laboratory) page stays read-only.
+
+Read tools (open): `lab_stato`, `lab_esperimenti`, `lab_esperimento`,
+`lab_tentativi`, `lab_programma`, `lab_benchmark`, `lab_calibrazioni`,
+`lab_applicazioni` and `lab_storia`.
+
+Write tools (enabled only by `LAB__ADMIN_TOKEN`, which never falls back to
+`MCP_ADMIN_TOKEN`: switching on the `limen-ops` tools does not switch on the
+laboratory's):
+
+| Tool | What it does |
+|---|---|
+| `lab_add`, `lab_cancel`, `lab_retry` | Queues, cancels or re-runs a measurement (like `limen lab aggiungi`, `annulla`, `riprova`). |
+| `lab_decide` | Records the GO or NO-GO decision on a measurement, with a note. |
+| `lab_params_approve` | Approves a version of the alert rule: it becomes active only if it passes the checks in the database. |
+| `lab_params_rollback` | Goes back to the previous version of the rule: the emergency switch. |
+| `lab_pause`, `lab_resume` | Pauses and resumes the laboratory: no new measurement, no planner proposal; the explanations and the news collection go on. |
+| `lab_correct_event` | Corrects a fact in the event catalogue (date, municipality, duplicate, independent source) by adding a row to the corrections register, with a reason. The original event does not change. |
+
+Every action, refused ones included, stays in the laboratory's register.
+None of these tools touches a score or sends an alert.
+
 ## A2A — interoperability between agents
 
 The [Agent2Agent](https://a2a-protocol.org) protocol lets third-party
@@ -352,6 +382,14 @@ What decides whether a notice goes out:
   folded into a digest. A `VeryHigh` always goes through, immediately;
 - **per municipality**: cells are grouped by municipality, so the message
   says *where* instead of listing cell codes.
+
+**Per cell today, per municipality next.** Notices go out per cell today
+(`ALERT__LEVEL=cell`, the default). With `ALERT__LEVEL=comune` the public
+notice becomes the municipality's (the state of `GET /api/comuni/alerts`):
+no per-cell threshold notice, neither observed nor forecast; a municipality
+is notified again on the same day only if it moves up a class, and only the
+cells in kinematic escalation stay per cell. The switch happens after a
+three-day read-only comparison of the number of notices.
 
 The notice text is **deterministic**: built from the engine's numbers, with
 no language model in the path. A notice does not invent figures and does
@@ -449,8 +487,12 @@ troubleshooting:
 
 - **No integration changes a score.** API, tiles, read tools and A2A skills
   read what the engine has already written.
-- **Write actions are fail-closed.** They require `MCP_ADMIN_TOKEN`; if the
-  variable is not set, they are off.
+- **Write actions are fail-closed.** They require `MCP_ADMIN_TOKEN` (for
+  `limen-ops`) or `LAB__ADMIN_TOKEN` (for `limen-lab`); if the variable is
+  not set, they are off.
+- **The AI lives only in the laboratory.** API, tiles and `limen-ops` run
+  without a language model; a monitoring run launched by `tool_run_monitor`
+  computes and saves, but writes no narrative.
 - **No language model in the notices.** Notification texts are
   deterministic; the AI only writes the narratives, which are marked as
   such.

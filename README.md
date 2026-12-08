@@ -177,6 +177,12 @@ Two design choices protect against false calm:
 webhook), to regional summaries written by an AI that **never changes a
 number**, and to open APIs (REST, MCP for AI agents, A2A).
 
+**5 · Check and correct.** A separate laboratory, `limen-lab`, keeps measuring
+what Limen got right against real events, and proposes corrections. A
+correction never touches a score: it is a new version of the per-comune
+alert rule, which goes live only after a sealed test, a shadow run on new
+days and an authorisation, and rolls back by itself if it does worse.
+
 <details>
 <summary><b>The workflow step by step</b> (for developers)</summary>
 
@@ -328,7 +334,7 @@ All of these are **free**. None is needed to start.
 | `DATA_ROOT` | the repo's `data/` | **One folder for all the data** of a deployment: datasets, reports, models, GeoServer data, OSM, radar. Moving Limen = copying this folder and changing this line. Must be absolute when set. |
 | `DB__CONNECTION_STRING` | `postgresql://limen:limen@localhost:5432/limen` | PostgreSQL 16 + PostGIS. Add `?sslmode=require` for Neon. |
 | `OBJECT_STORE__BACKEND` | `filesystem` | `filesystem` or `s3` (any S3-compatible store: MinIO, R2, B2, via `OBJECT_STORE__ENDPOINT_URL`). |
-| `SCHEDULER__ENABLED` | `true` | Periodic jobs run in the `limen worker` process; set `false` in the API container. |
+| `SCHEDULER__ENABLED` | `true` | Periodic jobs run in `limen-core` (`limen worker`); set `false` in the API container. |
 | `SCHEDULER__FORECAST_CELLS_HOURS_UTC` | `[2, 8, 14, 20]` | When the 72-hour per-cell forecast is recomputed. |
 | `LLM__PROVIDER` | _empty_ | Force `anthropic` / `openai` / `foundry` / `ollama` / `llamacpp`. Empty: a cloud key wins, otherwise llama.cpp. |
 | `LLM__LLAMACPP_BASE_URL` | `http://127.0.0.1:8091` | The LiteLLM inference gateway (not `:8081`, which is GeoServer). From a container: `host.docker.internal`. |
@@ -672,38 +678,80 @@ Nothing in the hourly scoring path waits on GeoServer. Compose file:
 
 ```mermaid
 flowchart LR
-    SRC["Open data sources<br/>(see above)"] -->|httpx + retries| WK
+    SRC["Open data sources<br/>(see above)"] -->|httpx + retries| CORE
     GS["mcp-geo-server<br/>GeoServer + PostGIS<br/>ISPRA layers"] -->|bootstrap| DB
-    subgraph WK["limen worker · APScheduler"]
-        H["hourly sweep<br/>score · persist · alert"]
+    subgraph CORE["limen-core · APScheduler · no AI"]
+        H["hourly sweep<br/>score · persist · comune state · alert"]
         FC["72 h forecast<br/>4× a day"]
-        NT["nightly<br/>ML shadow · drift · backup"]
-        BR["regional<br/>summaries"]
+        NT["nightly<br/>ML shadow · drift · retrain · backup"]
     end
-    WK --> DB[("PostgreSQL 16<br/>+ PostGIS")]
-    BR <--> LLM["LiteLLM gateway<br/>llama.cpp · Claude"]
-    WK --> N["Telegram · e-mail<br/>MQTT · webhook"]
-    DB --> API["FastAPI<br/>REST + A2A"]
-    DB --> T["pg_tileserv<br/>vector tiles"]
+    subgraph LAB["limen-lab · all the AI"]
+        LQ["lab<br/>measurement queue"]
+        LA["lab-agents<br/>summaries · news · reviewer · planner"]
+        LP["lab-api<br/>REST + MCP limen-lab"]
+    end
+    CORE --> DB[("PostgreSQL 16<br/>+ PostGIS")]
+    LAB --> DB
+    LA <--> LLM["LiteLLM gateway<br/>llama.cpp · Claude"]
+    CORE --> N["Telegram · e-mail<br/>MQTT · webhook"]
+    OP(["operator<br/>CLI or MCP"]) --> LP
+    subgraph SHOW["limen · read-only"]
+        API["FastAPI<br/>REST + A2A"]
+        T["pg_tileserv<br/>vector tiles"]
+        SPA["React + MapLibre<br/>public map"]
+    end
+    DB --> API
+    DB --> T
     DB --> MCP["MCP limen-ops<br/>for AI agents"]
-    API --> SPA["React + MapLibre<br/>public map"]
+    API --> SPA
     T --> SPA
     GS -->|WMS overlays| SPA
 ```
 
-**In short:** a **worker** process fetches data and computes scores on a
-schedule; everything lands in **PostgreSQL + PostGIS**; the **API**, the
-**tile server** and the **MCP server** read from it; the **map** is a static
-React app. The AI sits on the side, writing summaries.
+**In short:** Limen has three roles that share one **PostgreSQL + PostGIS**
+database. **`limen-core`** fetches data, runs the deterministic engines and
+the forecasts, writes the per-comune alert state, sends the alerts, runs the
+ML and owns the schema (it applies the migrations); it has **no AI**.
+**`limen-lab`** holds all the AI (regional summaries, news collection, the
+faithfulness reviewer, the experiment planner), runs the periodic
+measurements and proposes corrections; it never writes a score nor sends an
+alert, and a person supervises it from the CLI (`limen lab …`) or its MCP
+server. **`limen`** is the **API**, the **tile server** and the static React
+**map**: read-only. A unit test (`tests/unit/test_service_boundaries.py`)
+fails the build when one role imports another's code.
+
+| Service | Container | Command | Role |
+|---|---|---|---|
+| `core` | `limen-core` | `limen worker` | data, engines, forecasts, `comune_alerts`, alerts, ML, migrations; one replica, no LLM |
+| `lab` | `limen-lab` | `limen lab esegui` | the measurement queue, one run at a time, including the periodic ones (`every:` in `config/lab_programma.yaml`) |
+| `lab-agents` | `limen-lab-agents` | `limen lab agents` | the jobs with a model (summaries, news, faithfulness, data quality, planner); the only service with LLM keys |
+| `lab-api` | `limen-lab-api` | `limen lab serve` | `/api/lab/*` and the `limen-lab` MCP server on `127.0.0.1:8770`; write tools behind `LAB__ADMIN_TOKEN` |
+| `api` | `limen-api` | `limen serve` | the public read-only REST + A2A API |
+| `mcp` | `limen-mcp` | `limen mcp-serve` | `limen-ops` for AI agents; admin tools behind `MCP_ADMIN_TOKEN` |
+| `pg_tileserv`, `frontend-static`, `proxy` | `limen-pg-tileserv`, … | — | tiles, the SPA, Caddy |
+
+The compose entry point is `infra/docker/docker-compose.demo.yml`, which
+includes `docker-compose.backend.yml` (postgres, core, the lab services, mcp,
+mosquitto) and `docker-compose.frontend.yml` (api, tiles, SPA, proxy).
+
+**The per-comune alert.** After every sweep and every forecast run
+`limen-core` writes `comune_alerts`: one row per comune, hazard, Italian day
+and horizon (0/24/48/72 h), with the day value over **measured** cells only,
+the cutoff, the state and the rule version that produced it. A comune with
+no measured cell, or not measured at the latest sweep, is grey («non
+misurato adesso»), never calm. `ALERT__LEVEL` decides which layer is public;
+it defaults to `cell`, and it moves to `comune` only after a three-day
+read-only comparison of the alert load. The decision record is in
+[`docs/architecture.md`](./docs/architecture.md).
 
 | Layer | Technology | Why |
 |---|---|---|
 | Language | Python 3.12, [`uv`](https://github.com/astral-sh/uv), `mypy --strict` | typed end to end, one lockfile |
 | Database | PostgreSQL 16 + PostGIS, `asyncpg`, plain-SQL migrations, **no ORM** | same code on Docker, Neon or any Postgres |
-| Scheduling | APScheduler in `limen worker` (`pg_cron` optional) | works where `pg_cron` doesn't (Neon) |
+| Scheduling | APScheduler in `limen-core` (`limen worker`); the AI jobs in `limen-lab-agents` (`pg_cron` optional) | works where `pg_cron` doesn't (Neon) |
 | API | FastAPI: `/api/...`, `/docs`, `/redoc`, `/health`, A2A at `/a2a` | OpenAPI for free |
 | Map | Vite + React + Mantine + MapLibre GL, pg_tileserv vector tiles | no Node server, fast tiles |
-| AI | LiteLLM gateway → llama.cpp (local) or Claude; MCP + A2A for agents | local first, cloud opt-in, capped spend |
+| AI | only in `limen-lab-agents`: LiteLLM gateway → llama.cpp (local) or Claude; MCP + A2A for agents | local first, cloud opt-in, capped spend; core and API run with `LLM__PROVIDER=none` |
 | Storage | `filesystem` or any S3-compatible store (MinIO, R2, B2) | no cloud SDK lock-in |
 | Deploy | Docker Compose on one self-hosted server | no AWS, no Azure, no GCP |
 
@@ -726,7 +774,9 @@ React app. The AI sits on the side, writing summaries.
 | **Hazard registry** | engines registered per *(hazard, implementation)*; one YAML per hazard | cross-cutting | `core/scoring/registry.py`, `config/hazards/` |
 | **ML challenger** | LightGBM on spatial-block CV; runs in shadow every night; promotion only by hand | nightly | `ml/` + `limen train` |
 | **Predictive forecast** | scoring at `now+H` with forecast rain; "FORECAST" alerts with their own dedup | 4×/day | `agents/workflows/forecast.py` |
-| **Regional summaries** | Italian and English narratives per region and hazard, stored in `spiegazioni_regione`; a fallback text is marked as such | asynchronous | `api/jobs/briefing_enrichment.py` |
+| **Regional summaries** | Italian and English narratives per region and hazard, stored in `spiegazioni_regione`; a fallback text is marked as such | asynchronous, in `limen-lab-agents` | `api/jobs/briefing_enrichment.py`, `lab_agents/jobs.py` |
+| **Per-comune alert** | the lab's alert rule (base in `config/alert_rule.yaml`, or the active lab version) applied after every sweep and forecast run; `GET /api/comuni/alerts` | per cycle | `core/comune_alerts.py`, migration `122` |
+| **Lab** | measurement queue, prospective shadow, active-health rollback, event corrections overlay, pause; CLI `limen lab …` and MCP `limen-lab` | continuous | `cli/lab*.py`, `core/lab*`, `lab_api/`, `lab_agents/`; migrations `110`, `111`, `125`–`129` |
 | **MCP `limen-ops`** | `tool_risk_summary`, `tool_top_risk_cells`, `tool_cell_breakdown`, `tool_recent_alerts`, `tool_national_report`, `tool_comune_risk`, `tool_top_comuni` + admin tools behind `MCP_ADMIN_TOKEN` | HTTP `127.0.0.1:8766/mcp` | `mcp/` + `limen mcp-serve` |
 | **A2A** | JSON-RPC 2.0 Agent Card at `/.well-known/agent-card.json`, `/a2a` with `message/send`, `message/stream`, tasks | read-only | `a2a/` |
 | **Vector tiles** | `mv_latest_risk`, `risk_at(z,x,y,hours_ago,hazard)`, `forecast_at(z,x,y,horizon,hazard)` via pg_tileserv | per cycle | migrations `007`, `060` |
@@ -737,7 +787,7 @@ React app. The AI sits on the side, writing summaries.
 Database highlights: `aoi`, `grid_cells`, `cell_static_factors`,
 `risk_assessments` and `model_runs` (partitioned by UTC day), `latest_risk`,
 `training_samples`, `fwi_state`, `glofas_riferimento`, `glofas_previsione`,
-`cell_insar_features`, `spiegazioni_regione`, `alert_dispatches`,
+`cell_insar_features`, `spiegazioni_regione`, `comune_alerts`, `alert_dispatches`,
 `fire_perimeters`, `landslide_events`, `schema_migrations`. Geometries in
 EPSG:4326; distances and areas in EPSG:3035. More in
 [`docs/architecture.md`](./docs/architecture.md) and
@@ -757,7 +807,7 @@ EPSG:4326; distances and areas in EPSG:3035. More in
 | **Plain SQL migrations** | A runner with checksums; identical behaviour on every Postgres. |
 | **GeoServer as a generic data source** | mcp-geo-server publishes the ISPRA data; ISPRA semantics live only in Limen's loader. |
 | **Copernicus data at the source** | GloFAS from the EWDS and EGMS from the CLMS archive: Open-Meteo cannot host GloFAS, and its cell is one step east of the one it declares — on the Toce, a factor of ten. |
-| **One worker, three cadences** | Hourly scoring without AI fits in the tick; summaries are asynchronous; ML and maintenance run at night. |
+| **Three roles, three cadences** | `limen-core` scores every hour without AI, inside the tick; the lab writes the summaries asynchronously and runs the measurements; ML and maintenance run at night in core. A model that is slow or down never delays an alert. |
 
 </details>
 
@@ -803,8 +853,8 @@ Run the checks yourself: `limen backtest`, `limen backtest-flood`,
 ## Installing on a server
 
 Limen needs **only Docker** on the host, plus the repository and a `.env`.
-The `limen` commands run inside the worker container; the periodic jobs live
-in the worker, not in the host's crontab.
+The `limen` commands run inside the `limen-core` container; the periodic jobs
+live there (and the AI ones in `limen-lab-agents`), not in the host's crontab.
 
 The short way, one command from the clone to a link in the browser (#405):
 
@@ -816,7 +866,7 @@ git clone https://github.com/agent-engineering-studio/limen.git && cd limen
 It checks the prerequisites (Docker, GNU make ≥ 4.3), creates the `.env` with
 working defaults, starts the stack and the local Open-Meteo, prepares the
 twenty regions (~312,000 cells, about twenty minutes) and prints the link to
-`#/installazione`. From that page you choose what to download; the worker
+`#/installazione`. From that page you choose what to download; `limen-core`
 downloads it and then loads it into the cells by itself. Before starting or
 downloading anything it stops if a variable in `.env` is empty, naming it. Re-running never
 overwrites a value already in `.env`, except `LIMEN_IMAGE_TAG`, which follows
@@ -876,10 +926,10 @@ make deploy DEPLOY_REF=3eadcda    # a given commit, also to go back
 ```
 
 It refuses to start if that commit's tests are not green on CI or the
-worktree has local changes; otherwise it rebuilds `api`, `worker`, `mcp`
+worktree has local changes; otherwise it rebuilds `core`, `api`, `mcp`
 (and the SPA when `frontend/` changed), waits for `/ready` and records the
-commit in `refs/deploy/ultimo`. Migrations are applied by the API at
-start-up. Never run `make up` in the development checkout on the production
+commit in `refs/deploy/ultimo`. Migrations are applied by `limen-core` at
+start-up; `api`, the lab and `mcp` wait for it to be healthy. Never run `make up` in the development checkout on the production
 host: it shares the compose project and would deploy whatever is checked out.
 
 <details>
@@ -915,7 +965,7 @@ only). Images are `linux/amd64`. Third-party images are pinned (pg_tileserv
   sizes and sha256. DTM, CORINE, geology and the ISPRA layers are downloaded
   by the static-data step of `make init` (see the Quick start).
 - **`make static-data`** runs the same commands on the host when `uv` is
-  there, otherwise in a throwaway worker container.
+  there, otherwise in a throwaway `limen-core` container.
 
 ### LLM gateway without a GPU
 
@@ -971,9 +1021,9 @@ in **41 s**, restored and verified in **62 s**.
 
 ```sh
 make backup-up                   # local MinIO for the bucket (installa.sh sets it up when BACKUP__BUCKET is empty)
-make backup                      # a backup now, from the worker
+make backup                      # a backup now, from limen-core
 make backup-elenco               # list complete backups on the bucket
-make restore CONFERMA=1          # restore the latest (API and worker stopped)
+make restore CONFERMA=1          # restore the latest (API and limen-core stopped)
 make restore CONFERMA=1 CHIAVE=backup/2026-10-24T02-05-00Z/
 uv run limen sensore ripristina-ca --dove "$LIMEN_SENSORI_DIR"   # sensors CA, on the host
 ```
@@ -1029,7 +1079,7 @@ by what needs them:
 
 | Group | For | Main packages |
 |---|---|---|
-| _(runtime)_ | API, worker, CLI | asyncpg, shapely, geopandas, rasterio, pydantic, httpx + tenacity, APScheduler, FastAPI, structlog, OpenTelemetry, the extracted libraries |
+| _(runtime)_ | API, limen-core, lab, CLI | asyncpg, shapely, geopandas, rasterio, pydantic, httpx + tenacity, APScheduler, FastAPI, structlog, OpenTelemetry, the extracted libraries |
 | `ml` | V2 ML engine, training, drift | LightGBM, scikit-learn, MLflow, Optuna, SHAP, ONNX Runtime |
 | `dl` | deep-learning experiments | PyTorch, ONNX |
 | `agents` | the Message Batch faithfulness reviewer | anthropic |

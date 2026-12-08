@@ -48,7 +48,7 @@ protocollo di misura, non prove di un errore in ogni previsione di Limen.
 La semantica storica resta distinta dalla futura modalità rigorosa.
 
 ## Prova tu
-Il [laboratorio didattico](21-laboratorio-didattico.md) permette di variare recall, carico, soglie e membri ensemble senza modificare Limen.
+Il [laboratorio didattico](21-laboratorio-didattico.md) permette di variare recall, carico, soglie e membri ensemble senza modificare Limen. È un simulatore nel browser, da non confondere con `limen-lab`, il servizio che misura e corregge Limen sui dati veri ([capitolo 23](23-laboratorio-ricerca-ai.md)).
 
 ## Gap e come chiuderli
 - Verificare che ogni trasformazione e ogni metrica abbia unità, dominio e test dichiarati: #826, #833.
