@@ -57,8 +57,8 @@ La separazione delle responsabilità è importante quanto gli algoritmi.
 | limen-core (la libreria) | Scoring, evidenze, metriche e verifica scientifica | Dipendere da agenti o applicazione |
 | Limen Lab | Coda, broker, manifest, risorse, isolamento, memoria e UI | Confondere ricerca e produzione |
 
-Al momento della revisione i manifest dichiarano limen-ml 0.1.10 e
-limen-agents 0.6.5; Limen le referenzia già. La prima contiene
+Al momento della revisione `pyproject.toml` fissa limen-ml `~=0.4.0` e
+limen-agents `~=0.7.1`; Limen le referenzia già. La prima contiene
 Optuna, LightGBM, regressione logistica, validazione spaziale, SHAP e
 strumenti di calibrazione e drift. La seconda contiene provider, budget,
 grounding, controlli numerici e un ciclo di strumenti in sola lettura

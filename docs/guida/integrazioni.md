@@ -80,6 +80,8 @@ curl -s 'http://127.0.0.1:8080/api/aoi/it-puglia/risk/latest?hazard=flood'
 | `GET /api/cell/{cell_id}/rain-outlook` | Pioggia prevista nelle prossime 48 ore: totale in mm e picco orario. `outlook: null` se la fonte meteo non risponde. |
 | `GET /api/cell/{cell_id}/rain-models` | La pioggia delle prossime 72 ore secondo cinque modelli meteo diversi (ICON, Météo-France, ECMWF IFS, GFS, ECMWF AIFS), dal più asciutto al più bagnato: quanto i modelli sono d'accordo. |
 | `GET /api/cell/{cell_id}/fwi-normale?fwi=&month=` | Quanto è insolito un valore dell'indice di pericolo incendi (FWI) per quel mese in quel punto: percentile, mediana e 90° percentile della climatologia locale. `normale: null` dove la climatologia non c'è. |
+| `GET /api/cell/{cell_id}/forecast-runs?hazard=` | Le ultime corse previsionali archiviate per la cella: per ogni corsa la fascia, quando ha scritto e, per ogni scadenza, il momento di validità e la classe. Lo storico tiene solo le celle da Moderato in su: `stored: false` vuol dire «sotto Moderato o non archiviata», non «Basso». |
+| `GET /api/cell/{cell_id}/susceptibility-experimental` | La suscettibilità alle frane calcolata senza l'inventario IFFI, accanto alla S di produzione. È sperimentale e non entra nel punteggio. |
 
 ### Comuni e regioni
 
@@ -89,6 +91,8 @@ curl -s 'http://127.0.0.1:8080/api/aoi/it-puglia/risk/latest?hazard=flood'
 | `GET /api/comune/{istat_code}` | Un comune con le sue celle. `404` se il codice ISTAT non esiste. |
 | `GET /api/comune/{istat_code}/geometry` | Il confine del comune in GeoJSON. |
 | `GET /api/comune/{istat_code}/history?hours=168` | Serie osservate e previste per pericolo, per i grafici di tendenza. |
+| `GET /api/comune/{istat_code}/forecast-runs?hazard=` | Le ultime corse previsionali archiviate per il comune, con la cella peggiore a ogni scadenza; stessa forma e stessa avvertenza della rotta per cella. |
+| `GET /api/situation/{istat_code}` | La situazione di un comune nel contratto `limen.situation` (lo usa OpenDecision): classi per pericolo, picco previsto a 72 ore, fonti con data e un'avvertenza. `GET /api/situation/schema` ne dà lo schema JSON. |
 | `GET /api/regioni` | Il quadro per regione, dalla più da guardare: pericoli, previsione, comuni, allerta ufficiale di oggi e domani, e il racconto per pericolo con le traduzioni. |
 | `GET /api/regioni/rapporto.pdf?aoi=` | Il rapporto PDF di una regione, o di tutte senza `aoi`. Ogni pagina porta l'attribuzione Copernicus. |
 
@@ -105,6 +109,10 @@ pericolo è misurato, `attention` è `null`, non zero.
 | `GET /api/alerts/forecast?hazard=&since_hours=72&limit=50` | Gli avvisi di previsione inviati: regione, pericolo, orizzonte, classe massima, celle coinvolte e testo. Senza `hazard`, tutti i pericoli. |
 | `GET /api/alerts/forecast/schedule` | Quando gira la prossima previsione per cella e quando è girata l'ultima per ogni pericolo. |
 | `GET /api/comuni/alerts?hazard=&horizon=0&aoi=&only_alerting=false` | Lo stato d'allerta per comune: per ogni comune il valore del giorno sulle celle misurate, la soglia, `alert`, `measured_now` e la classe. `horizon` è 0 (oggi) oppure 24, 48 o 72 ore. `alert: null` vuol dire «non misurato» (anche «non misurato adesso», con `measured_now: false`), mai «nessuna allerta»; un comune assente va letto allo stesso modo. |
+| `GET /api/radar/temporali` | I temporali dell'ultimo fotogramma radar DPC (SRI) e dove vanno. Lista vuota se non piove forte, o se il radar non viene letto da più di due giri: vuoto non vuol dire sereno. `GET /api/radar/temporali.geojson` dà gli stessi temporali per la mappa, con la linea fino a dove saranno fra un'ora. |
+| `GET /api/ems/attivazioni` | Le attivazioni alluvionali Copernicus EMS in catalogo: acqua osservata dai satelliti, non allerte. |
+| `GET /api/ems/attivazioni/{codice}/comuni?formato=json` | I comuni toccati dall'acqua osservata di un'attivazione, con i km² per comune; `formato=csv` per un foglio di calcolo. |
+| `GET /api/events-atlas?days=365` | L'atlante degli eventi verificati e delle allerte rimaste senza evento, per la pagina delle verifiche (al massimo 3.650 giorni; in cache per un'ora). |
 
 ### Pioggia misurata per zona franosa
 
@@ -162,7 +170,11 @@ Copernicus.
 | `GET /api/shadow/reliability?aoi=&since=` | La curva di affidabilità dello sfidante. `sufficient: false` quando gli eventi reali sono troppo pochi per tracciarla. |
 | `GET /health` | Sempre `200`; `status: degraded` se il database o la cache non rispondono. |
 | `GET /ready` | `503` finché l'API non è pronta: è pensata per l'orchestratore dei container. |
-| `GET /api/lab/stato`, `/api/lab/esperimenti`, `/api/lab/storia?issue=` | Il laboratorio in sola lettura: coda, pausa, salute, misure con i loro numeri, decisioni. Le stesse rotte, più le altre di `/api/lab/*`, le serve anche `lab-api`. |
+| `GET /api/sources/health` | La salute delle fonti esterne: ogni fonte, cosa alimenta, e quante celle e quanti comuni sono oggi «non misurati» per pericolo. |
+| `GET /api/layers/coverage` | Il catalogo dei livelli della mappa: copertura e freschezza di ognuno (in cache per un quarto d'ora). |
+| `GET /api/observatory` | L'Osservatorio scientifico: il tabellone delle misure per pericolo, con il motore in uso (in cache per dieci minuti). |
+| `GET /api/installazione/stato`, `/api/installazione/salute` | Cosa serve a Limen, a cosa, quanto c'è e cosa manca a ogni pericolo; a installazione finita fonti, quote, celle non misurate, disco e backup. Niente chiavi né importi. |
+| `GET /api/lab/stato`, `/api/lab/esperimenti`, `/api/lab/esperimenti/{id}` (con `/report` in Markdown e `/tentativi`), `/api/lab/programma`, `/api/lab/benchmark?limite=`, `/api/lab/calibrazioni`, `/api/lab/applicazioni`, `/api/lab/storia?issue=` | Il laboratorio in sola lettura: coda, pausa, salute, misure con i loro numeri e le loro corse, il programma delle issue di misura, i benchmark campione-sfidante, i numeri regolabili in vigore, il registro dei parametri applicati, le decisioni. Le stesse rotte le serve anche `lab-api`. |
 
 ### Inviare un contributo
 
@@ -176,6 +188,19 @@ progetto, con lo stato attuale della cella, e la risposta `201` arriva solo
 dopo l'invio. Gli invii sono limitati per indirizzo e in totale ogni ora
 (oltre il limite, `429`); senza un server di posta configurato la rotta
 risponde `503`. Un contributo non cambia mai un punteggio.
+
+### Installazione guidata
+
+Le tre azioni della pagina di installazione chiedono il token di
+installazione nell'intestazione `X-Limen-Token` (`INSTALLAZIONE__TOKEN`;
+non impostato ⇒ disabilitate). Non è un accesso utente: è un segreto solo,
+e la lettura dello stato resta pubblica.
+
+| Rotta | Cosa fa |
+|---|---|
+| `POST /api/installazione/download` | Mette in coda i download scelti; li esegue il worker, uno alla volta. |
+| `POST /api/installazione/elabora` | Rimette in coda il caricamento nelle celle dei file già scaricati, senza scaricare niente. |
+| `POST /api/installazione/regioni` | Mette in coda la semina di regioni nuove; poi il worker porta i dati nelle loro celle. |
 
 ### Sensori dei cittadini
 
@@ -249,6 +274,16 @@ Strumenti di lettura (aperti):
 | `tool_national_report()` | Quadro nazionale aggregato + testo pronto in `report_it` e `report_en`; accetta `hazard` per scegliere il pericolo che guida i totali. |
 | `tool_landslide_zone_rain(cell_id?, istat_code?, hours?, until?)` | La pioggia dei pluviometri regionali vicini a una zona franosa (una cella, o le celle PAI/IFFI di un comune): cumulate a 1, 3, 6, 24 e 72 ore e l'evento di pioggia contro la soglia d'innesco della macroregione. Mai per una coordinata qualunque. Fuori dalle reti archiviate (oggi Lombardia e Trentino) risponde «non coperto», mai zero. |
 | `tool_rain_before_landslides(cell_id?, istat_code?, since?, until?, hours_before?)` | Le frane datate della zona (e-ITALICA, FraneItalia, fact check) e la pioggia misurata nelle ore prima di ognuna, contro la stessa soglia. |
+| `tool_radar_rain_at(lon, lat, hours?)` | Radar DPC: la pioggia delle ultime 1/3/6/12/24 ore in un punto (mm), con il fotogramma e quanto lì ci si può fidare del radar. `{}` vuol dire non misurato, non asciutto. |
+| `tool_radar_area_summary(west, south, east, north, hours?)` | Radar DPC: la pioggia su un riquadro lon/lat — massimo, media, km² sopra le soglie. |
+| `tool_radar_storm_now(west?, south?, east?, north?)` | Radar DPC: i temporali (≥ 10 mm/h) dell'ultimo fotogramma e dove vanno. |
+| `tool_radar_rain_ahead(lon, lat, minutes?, mm?)` | Nowcast radar DPC (una previsione, da 5 a 120 minuti): la pioggia in arrivo in un punto e la probabilità di almeno `mm`. Buono su dove va la pioggia, debole sui picchi. |
+| `tool_radar_official_alert(lon?, lat?, place?)` | Il livello del bollettino ufficiale di criticità DPC, oggi e domani. |
+| `tool_radar_rarity(lon, lat, hours, mm)` | Quanto è rara una pioggia di `mm` in 1/3/6/24 ore in un posto (tempo di ritorno, anni). |
+| `tool_radar_status(lon?, lat?)` | Quali radar DPC risultano accesi o spenti (un indizio, non una prova). |
+| `tool_ems_attivazioni()` | Le attivazioni alluvionali Copernicus EMS in catalogo (acqua osservata, non allerte). |
+| `tool_ems_registro_comuni(codice)` | I comuni toccati dall'acqua osservata di un'attivazione EMS, km² per comune. |
+| `tool_situation(istat_code)` | La situazione di un comune nel contratto `limen.situation`: classi, picco a 72 ore, fonti. |
 
 Strumenti di scrittura (abilitati solo da `MCP_ADMIN_TOKEN`: variabile non
 impostata ⇒ disabilitati, e lo strumento risponde con un errore invece di
@@ -271,6 +306,12 @@ server aggiungono le regole di ogni fonte (null vuol dire non misurato,
 nessuna lettura è un'allerta, si cita l'attribuzione). Le chiavi sono quelle
 dell'ambiente (`FIRMS_MAP_KEY`, `EGMS_SERVICE_KEY`): senza, quella fonte
 risponde con un errore. `MCP__DATI_APERTI=false` lascia solo i `tool_*`.
+
+Strumenti OpenDecision (con `OPENDECISION__MCP_TOOLS`): `describe_application`,
+`gather_evidence`, `on_decision` e `report_outcome`, con i nomi che
+OpenDecision chiama. Sono tutti in sola lettura: Limen porta lo stato del
+comune con fonti e date, non valuta né ordina le opzioni, e `on_decision`
+restituisce solo un collegamento.
 
 Registrazione in un gateway:
 
@@ -300,7 +341,7 @@ quelli del laboratorio):
 | `lab_decide` | Registra la decisione GO o NO-GO su una misura, con una nota. |
 | `lab_params_approve` | Approva una versione della regola d'allerta: diventa attiva solo se passa i controlli nel database. |
 | `lab_params_rollback` | Torna alla versione precedente della regola: l'interruttore d'emergenza. |
-| `lab_pause`, `lab_resume` | Mette in pausa e riprende il laboratorio: nessuna misura nuova, nessuna proposta del pianificatore; le spiegazioni e la cronaca continuano. |
+| `lab_pause`, `lab_resume` | Mette in pausa e riprende il laboratorio: nessuna misura nuova, nessuna proposta del pianificatore; le spiegazioni e la cronaca continuano. Accettano una `nota`, il perché, che resta nel registro con lo stato di prima. |
 | `lab_correct_event` | Corregge un fatto del catalogo degli eventi (data, comune, doppione, fonte indipendente) aggiungendo una riga al registro delle correzioni, con un motivo. L'evento originale non cambia. |
 
 Ogni azione, anche rifiutata, resta nel registro del laboratorio. Nessuno
