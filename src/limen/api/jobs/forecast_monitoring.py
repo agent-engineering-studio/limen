@@ -121,13 +121,26 @@ async def _comune_forecast(deps: AppDependencies, fc: ForecastRun, hazard: Hazar
 
     Solo i comuni con `alert` vero a quell'orizzonte; «non misurato» non parte.
     La dedup è quella delle previsioni, per AOI e orizzonte, come per cella.
+
+    Ordine: `forecast_history` (alle :20) scrive `comune_alerts` per +24/+48/+72;
+    questo job (alle :50) la legge. Si legge solo il giorno di destinazione di
+    **questa** corsa, `valuation_time` (già ora + H) in ora italiana, e solo righe
+    scritte da meno di un ciclo (`forecast.interval_hours`): una corsa saltata
+    non si ripresenta come l'ultima, e mancando le righe non si spedisce.
     """
     from limen.notifications import telegram_subscribers
 
     cfg = deps.settings.forecast
+    target_day = fc.valuation_time.astimezone(comune_alerts_repo.ROME).date()
     _, rows = await comune_alerts_repo.fetch_alerts(
-        hazard, fc.horizon_h, aoi_id=fc.aoi_id, only_alerting=True
+        hazard,
+        fc.horizon_h,
+        aoi_id=fc.aoi_id,
+        only_alerting=True,
+        day=target_day,
+        computed_after=datetime.now(UTC) - timedelta(hours=cfg.interval_hours),
     )
+    rows = [r for r in rows if r.alert is True and r.value is not None]
     if not rows:
         return 0
     if telegram_subscribers.active(deps.settings.notifications.telegram):

@@ -76,3 +76,84 @@ async def test_fetch_reads_only_today_and_keeps_none(reset_db: None) -> None:
     _, only = await fetch_alerts(HazardType.LANDSLIDE, 0, only_alerting=True)
     assert [r.istat_code for r in only] == ["900001"]
     assert (await fetch_alerts(HazardType.LANDSLIDE, 48))[0] is None
+
+
+async def test_forecast_read_takes_latest_run_not_oldest_future_day(reset_db: None) -> None:
+    await _seed()
+    today = rome_today()
+    old_run = datetime.now(UTC) - timedelta(days=2)
+    new_run = datetime.now(UTC) - timedelta(minutes=20)
+    async with acquire() as conn:
+        await conn.execute("SELECT ensure_partitions('comune_alerts', 7)")
+        # Una corsa vecchia (calma) su un giorno ancora futuro; la nuova allerta su un altro.
+        await conn.execute(
+            "INSERT INTO comune_alerts (istat_code, hazard_type, day, horizon_h, value, cutoff,"
+            " alert, computed_at) VALUES"
+            " ('900001','landslide',$1,48,0.1,0.55,false,$3),"
+            " ('900001','landslide',$2,48,0.9,0.55,true,$4)",
+            today + timedelta(days=1),
+            today + timedelta(days=2),
+            old_run,
+            new_run,
+        )
+    day, rows = await fetch_alerts(HazardType.LANDSLIDE, 48, aoi_id="cmn-test")
+    assert day == today + timedelta(days=2)
+    assert [(r.istat_code, r.alert) for r in rows] == [("900001", True)]
+    # La corsa che sta spedendo sceglie il suo giorno, e scarta le righe più vecchie di un ciclo.
+    d2, fresh = await fetch_alerts(
+        HazardType.LANDSLIDE,
+        48,
+        day=today + timedelta(days=1),
+        computed_after=datetime.now(UTC) - timedelta(hours=6),
+    )
+    assert d2 == today + timedelta(days=1) and fresh == []
+
+
+async def test_comune_dispatch_counts_as_alert_sent_in_readers(reset_db: None) -> None:
+    from limen.data.repos import anticipo_repo
+    from limen.data.repos import failure_intelligence_repo as fi
+
+    await _seed()
+    adesso = datetime.now(UTC).replace(microsecond=0)
+    async with acquire() as conn:
+        await conn.execute("SELECT ensure_partitions('risk_assessments', 3)")
+    await insert_many(
+        [
+            AlertDispatchRow(
+                cell_id=None,
+                istat_code="900001",
+                aoi_id="cmn-test",
+                level="High",
+                score=0.7,
+                priority=0.7,
+                channels={"capture": True},
+                summary=None,
+                hazard_type=HazardType.LANDSLIDE,
+                dispatched_at=adesso,
+            )
+        ]
+    )
+    allerte = await fi.alerts_without_event(
+        dal=adesso - timedelta(days=1), al=adesso + timedelta(hours=1)
+    )
+    assert [(a.istat, a.cell) for a in allerte] == [("900001", None)]
+    misura = await anticipo_repo.misura(
+        comuni=["900001"],
+        hazard=HazardType.LANDSLIDE,
+        evento_at=adesso + timedelta(hours=1),
+        tolleranza_ore=12,
+    )
+    assert misura["allerte"] is not None
+    assert misura["allerte"]["celle"] == 1
+
+
+async def test_check_rejects_row_without_cell_or_comune(reset_db: None) -> None:
+    import asyncpg
+
+    await _seed()
+    async with acquire() as conn:
+        with pytest.raises(asyncpg.CheckViolationError):
+            await conn.execute(
+                "INSERT INTO alert_dispatches (aoi_id, level, score, priority, hazard_type)"
+                " VALUES ('cmn-test', 'High', 0.7, 0.7, 'landslide')"
+            )

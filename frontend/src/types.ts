@@ -107,6 +107,8 @@ export interface ComuneAlertItem {
   value: number | null;
   cutoff: number;
   alert: boolean | null;
+  /** La classe del valore, coi tagli del pericolo, calcolata dal server; `null` se non misurato. */
+  level: RiskLevel | null;
 }
 
 export interface ComuneAlertsResponse {

@@ -137,13 +137,22 @@ WHERE ca.hazard_type = $1::hazard_type
   AND ca.day = $3
   AND ($4::text IS NULL OR c.aoi_id = $4)
   AND (NOT $5::boolean OR ca.alert IS TRUE)
+  AND ($6::timestamptz IS NULL OR ca.computed_at >= $6)
 ORDER BY ca.value DESC NULLS LAST, c.name
 """
 
-# Per le previsioni il giorno è quello di `target_at`: il primo non passato.
-_FIRST_DAY_SQL = """
-SELECT min(day) AS day FROM comune_alerts
-WHERE hazard_type = $1::hazard_type AND horizon_h = $2 AND day >= $3
+# L'ultima corsa di previsione per (pericolo, orizzonte), eventualmente di una
+# sola regione: la riga scritta per ultima, e fra i giorni della stessa corsa
+# il primo. Mai `min(day)` su tutte le righe: una corsa di due giorni fa ha
+# ancora giorni futuri, e leggerli darebbe un quadro vecchio per l'ultimo.
+_LATEST_RUN_SQL = """
+SELECT ca.day
+FROM comune_alerts ca
+JOIN comuni c ON c.istat_code = ca.istat_code
+WHERE ca.hazard_type = $1::hazard_type AND ca.horizon_h = $2
+  AND ($3::text IS NULL OR c.aoi_id = $3)
+ORDER BY ca.computed_at DESC, ca.day
+LIMIT 1
 """
 
 
@@ -177,23 +186,30 @@ async def fetch_alerts(
     now: datetime | None = None,
     aoi_id: str | None = None,
     only_alerting: bool = False,
+    day: date | None = None,
+    computed_after: datetime | None = None,
 ) -> tuple[date | None, list[ComuneAlertRow]]:
-    """Le righe del giorno corrente e dell'orizzonte chiesti.
+    """Le righe dell'orizzonte chiesto, per un giorno solo.
 
     Orizzonte 0: esattamente oggi (Europe/Rome), mai un giorno più vecchio
-    scambiato per oggi. Orizzonte > 0: il primo giorno di previsione da oggi
-    in poi. Un comune senza riga è «non misurato»: non compare, e chi legge
-    non lo deve prendere per calmo.
+    scambiato per oggi. Orizzonte > 0: `day` se dato (chi spedisce conosce il
+    giorno di destinazione della corsa che sta riportando), altrimenti il
+    giorno dell'ultima corsa scritta (per `computed_at`, della regione se
+    `aoi_id` c'è). `computed_after` scarta le righe scritte prima: chi
+    spedisce non rilegge una corsa vecchia. Un comune senza riga è «non
+    misurato»: non compare, e chi legge non lo deve prendere per calmo.
     """
-    today = rome_today(now)
     async with acquire() as conn:
-        day: date | None = today
-        if horizon_h > 0:
-            row = await conn.fetchrow(_FIRST_DAY_SQL, hazard.value, horizon_h, today)
+        if horizon_h == 0:
+            day = rome_today(now)
+        elif day is None:
+            row = await conn.fetchrow(_LATEST_RUN_SQL, hazard.value, horizon_h, aoi_id)
             day = row["day"] if row else None
         if day is None:
             return None, []
-        rows = await conn.fetch(_READ_SQL, hazard.value, horizon_h, day, aoi_id, only_alerting)
+        rows = await conn.fetch(
+            _READ_SQL, hazard.value, horizon_h, day, aoi_id, only_alerting, computed_after
+        )
     return day, [
         ComuneAlertRow(
             istat_code=r["istat_code"],

@@ -2,6 +2,13 @@ import { render, screen, waitFor } from "../test-utils";
 import { describe, expect, it } from "vitest";
 
 import { ComuneAlertBadge } from "../components/ComuneAlertBadge";
+import {
+  COMUNE_ALERT_LAYER_ID,
+  comuneAlertColorExpr,
+  comuneAlertsGeoJson,
+} from "../lib/comune-alerts-layer";
+import { OVERLAYS } from "../lib/overlays";
+import { COLORE_IGNOTO } from "../lib/risk-colors";
 import type { ComuneAlertItem } from "../types";
 
 const base: ComuneAlertItem = {
@@ -13,11 +20,12 @@ const base: ComuneAlertItem = {
   value: 0.62,
   cutoff: 0.55,
   alert: true,
+  level: "High",
 };
 
 describe("ComuneAlertBadge", () => {
   it("alert null: grigio con l'etichetta «non misurato», mai «nessuna allerta»", () => {
-    render(<ComuneAlertBadge item={{ ...base, value: null, alert: null }} />);
+    render(<ComuneAlertBadge item={{ ...base, value: null, alert: null, level: null }} />);
     const badge = screen.getByTestId("comune-alert-badge");
     expect(badge).toHaveAttribute("data-stato", "non-misurato");
     expect(screen.getByText("Non misurato")).toBeInTheDocument();
@@ -38,8 +46,41 @@ describe("ComuneAlertBadge", () => {
   });
 
   it("alert false: «nessuna allerta», diverso dal grigio", () => {
-    render(<ComuneAlertBadge item={{ ...base, value: 0.2, alert: false }} />);
+    render(<ComuneAlertBadge item={{ ...base, value: 0.2, alert: false, level: "None" }} />);
     expect(screen.getByText("Nessuna allerta")).toBeInTheDocument();
     expect(screen.getByTestId("comune-alert-badge")).toHaveAttribute("data-stato", "calmo");
+  });
+});
+
+describe("il livello dei comuni in allerta", () => {
+  it("disegna le allerte e i non misurati, mai i calmi", () => {
+    const fc = comuneAlertsGeoJson([
+      base,
+      { ...base, istat_code: "072007", value: 0.2, alert: false, level: "None" },
+      { ...base, istat_code: "072008", value: null, alert: null, level: null },
+      { ...base, istat_code: "072009", lon: null, lat: null },
+    ]);
+    expect(fc.features.map((f) => [f.properties.istat_code, f.properties.stato])).toEqual([
+      ["072006", "allerta"],
+      ["072008", "non-misurato"],
+    ]);
+    expect(fc.features[0]?.geometry.coordinates).toEqual([16.8, 41.1]);
+    expect(fc.features[1]?.properties.level).toBeNull();
+  });
+
+  it("colora con la rampa e usa il grigio per il resto", () => {
+    const expr = comuneAlertColorExpr() as unknown[];
+    expect(expr.slice(0, 2)).toEqual(["match", ["get", "level"]]);
+    expect(expr).toContain("#f58a30");
+    expect(expr[expr.length - 1]).toBe(COLORE_IGNOTO);
+  });
+
+  it("ha un interruttore e una legenda con etichette e il grigio «non misurato»", () => {
+    const o = OVERLAYS.find((x) => x.id === "comuni-allerta");
+    expect(o?.layerIds).toEqual([COMUNE_ALERT_LAYER_ID]);
+    const classi = o?.classi ?? [];
+    expect(classi).toHaveLength(6);
+    expect(classi[2]?.label).toBe("Moderato (0,35–0,55)");
+    expect(classi[5]).toEqual({ colore: COLORE_IGNOTO, label: "non misurato" });
   });
 });

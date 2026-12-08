@@ -17,6 +17,7 @@ from limen.core.models.context import MonitoringContext
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.data.db import acquire
 from limen.data.repos import comune_alerts_repo
+from limen.notifications.comune_dispatch import dispatch_comune_alerts
 
 log = get_logger(__name__)
 
@@ -350,6 +351,18 @@ async def _run_sweep(deps: AppDependencies) -> dict[str, int]:
             aoi_id, cells = item
             out[aoi_id] = out.get(aoi_id, 0) + cells
         await _comune_alerts(hazard, inizio, datetime.now(UTC))
+        if deps.settings.alert.level == "comune":
+            # Dopo `comune_alerts` di questo sweep: il comune che lo supera
+            # adesso parte adesso. Non ferma lo sweep.
+            try:
+                await dispatch_comune_alerts(deps.notification_dispatcher, deps.settings, hazard)
+            except Exception as exc:
+                log.error(
+                    "job.hourly_monitoring.comune_dispatch_failed",
+                    hazard=hazard.value,
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                )
     log.info(
         "job.hourly_monitoring.done",
         hazards=[h.value for h in hazards],

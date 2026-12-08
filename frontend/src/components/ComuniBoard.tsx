@@ -1234,8 +1234,8 @@ export function ComuniBoard({
     : "";
   const riprova = useCallback(() => setTentativo((n) => n + 1), []);
   // L'allerta pubblica per comune (#884), per il pericolo scelto o, con un
-  // pericolo solo, per le frane. Con la vista d'insieme non c'è un pericolo.
-  const allerte = useComuneAlerts(pericolo ?? (available.length < 2 ? "landslide" : undefined));
+  // pericolo solo, per quello. Con la vista d'insieme non c'è un pericolo.
+  const allerte = useComuneAlerts(pericolo ?? (available.length < 2 ? available[0]?.hazard : undefined));
 
   // La ricerca aspetta che chi scrive si fermi: una richiesta per tasto
   // premuto sono otto richieste per «Avezzano».

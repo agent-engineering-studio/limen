@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.data.repos import comune_alerts_repo
+from limen.notifications.comune_payload import level_of
 
 router = APIRouter(tags=["comuni"])
 
@@ -31,6 +32,8 @@ class ComuneAlertItem(BaseModel):
     cutoff: float
     #: `None` = non misurato (mai «nessuna allerta»).
     alert: bool | None
+    #: La classe del valore coi tagli del pericolo (YAML); `None` se non misurato.
+    level: str | None
 
 
 class ComuneAlertsResponse(BaseModel):
@@ -69,6 +72,7 @@ async def comune_alerts(
                 value=r.value,
                 cutoff=r.cutoff,
                 alert=r.alert,
+                level=None if r.value is None else level_of(r.value, hazard).value,
             )
             for r in rows
         ],

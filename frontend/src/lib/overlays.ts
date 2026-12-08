@@ -12,9 +12,11 @@
 
 import { config } from "./env";
 import type { Lingua } from "./i18n";
+import { COLORE_IGNOTO, RISK_CLASSES, RISK_LABEL_BY_LEVEL } from "./risk-colors";
 import { COLORE_LIVELLO } from "./stazioni";
 
 export type GruppoOverlay =
+  | "limen"
   | "ufficiale"
   | "landslide"
   | "flood"
@@ -90,7 +92,44 @@ export const COLORE_ALLERTA: Record<number, string> = {
 /** I temporali del radar: fuori dalla scala del rischio e dalle allerte. */
 export const COLORE_TEMPORALE = "#7fd6ff";
 
+const fmt = (n: number, lingua: Lingua): string =>
+  n.toLocaleString(lingua === "it" ? "it-IT" : "en-GB", { minimumFractionDigits: 2 });
+
+/** Le cinque classi con il loro intervallo, più il grigio «non misurato». */
+const CLASSI_COMUNI_ALLERTA = [
+  ...RISK_CLASSES.map((c) => ({
+    colore: c.color,
+    label: `${c.label} (${fmt(c.range[0], "it")}–${fmt(c.range[1], "it")})`,
+  })),
+  { colore: COLORE_IGNOTO, label: "non misurato" },
+];
+
 export const OVERLAYS: readonly Overlay[] = [
+  {
+    // L'allerta pubblica per comune (#884): la calcola limen-core e la legge
+    // l'API. Non è un'allerta ufficiale: sta in un gruppo suo.
+    id: "comuni-allerta",
+    gruppo: "limen",
+    label: "Comuni in allerta (Limen, oggi)",
+    fonte: "Limen, regola d'allerta per comune; non sostituisce gli avvisi ufficiali",
+    layerIds: ["ovl-comuni-allerta"],
+    classi: CLASSI_COMUNI_ALLERTA,
+    en: {
+      label: "Municipalities in alert (Limen, today)",
+      fonte: "Limen, per-municipality alert rule; does not replace official warnings",
+      classi: [
+        ...RISK_CLASSES.map(
+          (c) =>
+            `${RISK_LABEL_BY_LEVEL.en[c.level]} (${fmt(c.range[0], "en")}–${fmt(c.range[1], "en")})`,
+        ),
+        "not measured",
+      ],
+    },
+    cadenza: {
+      it: "a ogni giro orario di monitoraggio",
+      en: "on every hourly monitoring sweep",
+    },
+  },
   {
     id: "dpc",
     gruppo: "ufficiale",
@@ -255,6 +294,7 @@ export const OVERLAYS: readonly Overlay[] = [
 
 export const NOME_GRUPPO: Record<Lingua, Record<GruppoOverlay, string>> = {
   it: {
+    limen: "Allerta di Limen",
     ufficiale: "Allertamento ufficiale",
     landslide: "Frane",
     flood: "Allagamenti",
@@ -262,6 +302,7 @@ export const NOME_GRUPPO: Record<Lingua, Record<GruppoOverlay, string>> = {
     cittadini: "Rete dei sensori",
   },
   en: {
+    limen: "Limen alert",
     ufficiale: "Official warnings",
     landslide: "Landslides",
     flood: "Floods",

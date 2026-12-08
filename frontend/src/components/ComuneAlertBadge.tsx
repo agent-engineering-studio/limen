@@ -72,7 +72,10 @@ export function ComuneAlertBadge({
   const n = (x: number): string => x.toLocaleString(locale(lingua), { maximumFractionDigits: 2 });
 
   const valore = item?.value ?? null;
-  if (item === undefined || item.alert === null || valore === null) {
+  // La classe la calcola il server coi tagli del pericolo: qui solo l'aspetto.
+  // Senza classe il comune non ha una misura leggibile: resta «non misurato».
+  const classe = RISK_CLASSES.find((c) => c.level === item?.level);
+  if (item === undefined || item.alert === null || valore === null || classe === undefined) {
     return (
       <Tooltip label={t.nonMisuratoTitolo} withArrow multiline w={240}>
         <Badge
@@ -91,10 +94,6 @@ export function ComuneAlertBadge({
     );
   }
 
-  const classe =
-    RISK_CLASSES.find((c) => valore >= c.range[0] && valore < c.range[1]) ??
-    RISK_CLASSES[RISK_CLASSES.length - 1];
-  if (classe === undefined) throw new Error("RISK_CLASSES vuota");
   return (
     <Group gap={6} wrap="nowrap" data-testid="comune-alert-badge" data-stato={item.alert ? "allerta" : "calmo"}>
       <span

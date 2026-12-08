@@ -3,21 +3,60 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any, Literal
 
 import pytest
 
 from limen.agents.executors import alert_dispatch as ad
-from limen.config.settings import AlertSettings
+from limen.api.jobs import forecast_monitoring as fm
+from limen.api.jobs import hourly_monitoring as hm
+from limen.config.settings import AlertSettings, Settings, get_settings
 from limen.core.models.context import AggregateAssessment, MonitoringContext
 from limen.core.models.hazard import HazardType
 from limen.core.models.risk import RiskLevel
 from limen.data.repos.alert_dispatches_repo import AlertDispatchRow
 from limen.data.repos.comune_alerts_repo import ComuneAlertRow
+from limen.notifications import comune_dispatch as cd
 from limen.notifications.base import AlertPayload, NotificationChannel
 from limen.notifications.comune_payload import build_comune_payload, summary_it
 from limen.notifications.dispatcher import NotificationDispatcher
 from tests.factories import landslide_record
+
+# Il payload per cella com'era prima di #884, congelato: `level=cell` non lo cambia.
+GOLDEN_CELL_PAYLOAD: dict[str, Any] = {
+    "aoi_id": "aoi-x",
+    "hazard_type": "landslide",
+    "max_level": "High",
+    "max_score": 0.8,
+    "cells": [
+        {
+            "cell_id": "c1",
+            "score": 0.8,
+            "level": "High",
+            "priority": 0.8,
+            "map_url": "http://localhost:5173/?aoi=aoi-x&cell=c1",
+            "comune": "Bari",
+        }
+    ],
+    "aggregates": [
+        {
+            "istat_code": "072006",
+            "comune": "Bari",
+            "hazard_type": "landslide",
+            "max_level": "High",
+            "max_score": 0.8,
+            "cells_count": 1,
+            "top_cell_ids": ["c1"],
+        }
+    ],
+    "summary_it": (
+        "Rischio frana, livello alto: 1 area da 1 km² in 1 comune. Bari: 1 area (max 0.80)."
+    ),
+    "cascade": [],
+    "map_url": "http://localhost:5173/?aoi=aoi-x",
+    "pipeline_version": "v1-deterministic",
+}
 
 
 class _Capture(NotificationChannel):
@@ -32,11 +71,11 @@ class _Capture(NotificationChannel):
         return True
 
 
-def _row(code: str, value: float | None, alert: bool | None) -> ComuneAlertRow:
+def _row(code: str, value: float | None, alert: bool | None, aoi: str = "aoi-x") -> ComuneAlertRow:
     return ComuneAlertRow(
         istat_code=code,
         name=f"Comune {code}",
-        aoi_id="aoi-x",
+        aoi_id=aoi,
         lon=16.8,
         lat=41.1,
         day=date(2026, 12, 8),
@@ -66,23 +105,39 @@ def _ctx() -> MonitoringContext:
 
 
 class _Ledger:
-    """Il registro di `alert_dispatches`, in memoria."""
+    """`alert_dispatches` e `alert_aggregates`, in memoria."""
 
     def __init__(self) -> None:
         self.rows: list[AlertDispatchRow] = []
+        self.sent_aggs: list[str] = []
+        self.queued_aggs: list[str] = []
+        self.sends_last_hour = 0
 
     async def insert(self, rows: Any) -> int:
         batch = list(rows)
         self.rows.extend(batch)
         return len(batch)
 
-    async def comuni(self, codes: Any, *, window: timedelta, **_: Any) -> set[str]:
-        asked = set(codes)
-        return {r.istat_code for r in self.rows if r.istat_code in asked}
-
     async def cells(self, codes: Any, *, window: timedelta, **_: Any) -> set[str]:
         asked = set(codes)
         return {r.cell_id for r in self.rows if r.cell_id in asked}
+
+    async def max_sent(self, codes: Any, *, day: date, **_: Any) -> dict[str, float]:
+        out: dict[str, float] = {}
+        for r in self.rows:
+            if r.istat_code in set(codes):
+                out[r.istat_code] = max(out.get(r.istat_code, 0.0), r.score)
+        return out
+
+    async def aggregates(
+        self, aggs: Any, *, state: str, channels: Any = None, digest_id: Any = None
+    ) -> list[int]:
+        items = [a.istat_code for a in aggs]
+        (self.sent_aggs if state == "sent" else self.queued_aggs).extend(items)
+        return []
+
+    async def load(self, *_: Any, **__: Any) -> int:
+        return self.sends_last_hour
 
 
 @pytest.fixture
@@ -92,23 +147,22 @@ def ledger(monkeypatch: pytest.MonkeyPatch) -> _Ledger:
     async def noop(*_: Any, **__: Any) -> None:
         return None
 
-    async def zero(*_: Any, **__: Any) -> int:
-        return 0
-
     async def no_set(*_: Any, **__: Any) -> set[str]:
         return set()
 
     async def no_exposure(*_: Any, **__: Any) -> dict[str, float]:
         return {}
 
-    async def no_tags(*_: Any, **__: Any) -> tuple[dict[str, str], dict[str, str]]:
+    async def tags(*_: Any, **__: Any) -> tuple[dict[str, str], dict[str, str]]:
         return {"c1": "072006"}, {"072006": "Bari"}
 
-    async def no_names(*_: Any, **__: Any) -> dict[str, str]:
+    async def names(*_: Any, **__: Any) -> dict[str, str]:
         return {"c1": "Bari"}
 
+    async def zero(*_: Any, **__: Any) -> int:
+        return 0
+
     monkeypatch.setattr(ad, "insert_dispatches", led.insert)
-    monkeypatch.setattr(ad, "comuni_dispatched_within", led.comuni)
     monkeypatch.setattr(ad, "cells_dispatched_within", led.cells)
     monkeypatch.setattr(ad, "record_sends", noop)
     monkeypatch.setattr(ad, "insert_aggregates", noop)
@@ -116,57 +170,73 @@ def ledger(monkeypatch: pytest.MonkeyPatch) -> _Ledger:
     monkeypatch.setattr(ad, "comuni_alerted_within", no_set)
     monkeypatch.setattr(ad, "comuni_queued", no_set)
     monkeypatch.setattr(ad, "_load_exposure_factors", no_exposure)
-    monkeypatch.setattr(ad, "_comune_tags", no_tags)
-    monkeypatch.setattr(ad, "_comuni_for_cells", no_names)
+    monkeypatch.setattr(ad, "_comune_tags", tags)
+    monkeypatch.setattr(ad, "_comuni_for_cells", names)
+    monkeypatch.setattr(cd, "insert_many", led.insert)
+    monkeypatch.setattr(cd, "comune_day_max_sent", led.max_sent)
+    monkeypatch.setattr(cd, "insert_aggregates", led.aggregates)
+    monkeypatch.setattr(cd, "record_sends", noop)
+    monkeypatch.setattr(cd, "sends_last_hour", led.load)
+    monkeypatch.setattr(cd, "comuni_queued", no_set)
     from limen.notifications import telegram_subscribers
 
     monkeypatch.setattr(telegram_subscribers, "active", lambda _cfg: False)
     return led
 
 
-def _fetch(rows: list[ComuneAlertRow], monkeypatch: pytest.MonkeyPatch) -> None:
-    async def fetch(*_: Any, **__: Any) -> tuple[date, list[ComuneAlertRow]]:
+def _fetch(rows: list[ComuneAlertRow], monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    calls: list[dict[str, Any]] = []
+
+    async def fetch(*a: Any, **kw: Any) -> tuple[date, list[ComuneAlertRow]]:
+        calls.append({"args": a, **kw})
         return date(2026, 12, 8), rows
 
-    monkeypatch.setattr(ad.comune_alerts_repo, "fetch_alerts", fetch)
+    monkeypatch.setattr(cd.comune_alerts_repo, "fetch_alerts", fetch)
+    return calls
 
 
-def _executor(capture: _Capture, level: Literal["cell", "comune"]) -> ad.AlertDispatchExecutor:
-    return ad.AlertDispatchExecutor(
-        dispatcher=NotificationDispatcher([capture]),
-        alert_settings=AlertSettings(
-            min_level="High",
-            dedup_window_minutes=60,
-            level=level,
-        ),
+def _settings(max_per_hour: int = 6) -> Settings:
+    s = get_settings().model_copy(deep=True)
+    s.alert.level = "comune"
+    s.notifications.rate_limit.max_per_hour = max_per_hour
+    s.notifications.rate_limit.enabled = True
+    s.notifications.rate_limit.bypass_level = "VeryHigh"
+    return s
+
+
+NOW = datetime(2026, 12, 8, 10, 0, tzinfo=UTC)
+
+
+async def _send(capture: _Capture, settings: Settings, now: datetime = NOW) -> int:
+    return await cd.dispatch_comune_alerts(
+        NotificationDispatcher([capture]), settings, HazardType.LANDSLIDE, now=now
     )
 
 
-async def test_comune_level_dispatches_per_comune_once_in_window(
+async def test_comune_dispatches_once_per_day_until_value_rises(
     ledger: _Ledger, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _fetch([_row("072006", 0.8, True), _row("072007", 0.6, True)], monkeypatch)
     capture = _Capture()
-    ex = _executor(capture, "comune")
-    first = await ex.run(_ctx())
+    s = _settings()
+    _fetch([_row("072006", 0.60, True)], monkeypatch)
+    assert await _send(capture, s) == 1
     assert len(capture.received) == 1
-    assert {a.istat_code for a in capture.received[0].aggregates} == {"072006", "072007"}
     assert capture.received[0].cells == []
-    assert {r.istat_code for r in ledger.rows} == {"072006", "072007"}
-    assert all(r.cell_id is None for r in ledger.rows)
-    assert len(first.dispatched_alerts) == 2
+    assert [r.istat_code for r in ledger.rows] == ["072006"]
+    assert ledger.rows[0].cell_id is None
+    assert ledger.sent_aggs == ["072006"]
 
-    second = await ex.run(_ctx())
+    # Stesso valore, 180 minuti dopo, stesso giorno italiano: niente.
+    assert await _send(capture, s, NOW + timedelta(minutes=180)) == 0
+    assert await _send(capture, s, NOW + timedelta(hours=8)) == 0
     assert len(capture.received) == 1
-    assert all(line.startswith("dedup-suppressed comune=") for line in second.dispatched_alerts)
 
-    _fetch(
-        [_row("072006", 0.8, True), _row("072008", 0.7, True)],
-        monkeypatch,
-    )
-    await ex.run(_ctx())
+    # Il valore scende: niente. Sale oltre quello già spedito: riparte.
+    _fetch([_row("072006", 0.58, True)], monkeypatch)
+    assert await _send(capture, s, NOW + timedelta(hours=9)) == 0
+    _fetch([_row("072006", 0.70, True), _row("072007", 0.6, True)], monkeypatch)
+    assert await _send(capture, s, NOW + timedelta(hours=10)) == 2
     assert len(capture.received) == 2
-    assert [a.istat_code for a in capture.received[1].aggregates] == ["072008"]
 
 
 async def test_none_state_never_dispatched(
@@ -177,43 +247,100 @@ async def test_none_state_never_dispatched(
         monkeypatch,
     )
     capture = _Capture()
-    result = await _executor(capture, "comune").run(_ctx())
+    assert await _send(capture, _settings()) == 0
+    assert capture.received == []
+    assert ledger.rows == [] and ledger.sent_aggs == [] and ledger.queued_aggs == []
+
+
+async def test_rate_limit_queues_without_dispatch_row(
+    ledger: _Ledger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fetch([_row("072006", 0.60, True)], monkeypatch)
+    ledger.sends_last_hour = 6
+    capture = _Capture()
+    assert await _send(capture, _settings(max_per_hour=6)) == 0
     assert capture.received == []
     assert ledger.rows == []
-    assert result.dispatched_alerts == []
+    assert ledger.queued_aggs == ["072006"] and ledger.sent_aggs == []
+
+    # Il livello oltre il bypass passa comunque.
+    _fetch([_row("072009", 0.90, True)], monkeypatch)
+    assert await _send(capture, _settings(max_per_hour=6)) == 1
+    assert ledger.sent_aggs == ["072009"]
 
 
-async def test_cell_level_unchanged(ledger: _Ledger, monkeypatch: pytest.MonkeyPatch) -> None:
-    async def boom(*_: Any, **__: Any) -> Any:
-        raise AssertionError("il livello cell non legge comune_alerts")
+async def test_comune_crossing_in_this_sweep_is_dispatched_in_this_sweep(
+    ledger: _Ledger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    events: list[str] = []
+    stored: list[str] = []
 
-    monkeypatch.setattr(ad.comune_alerts_repo, "fetch_alerts", boom)
+    async def compute(
+        hazard: HazardType, day: date, horizon_h: int, now: datetime, **_: Any
+    ) -> int:
+        events.append("compute")
+        stored.append("072006")
+        return 1
+
+    async def fake_dispatch(dispatcher: Any, settings: Any, hazard: HazardType) -> int:
+        # il comune scritto da `compute` in questo giro è già leggibile
+        assert stored == ["072006"]
+        events.append("dispatch")
+        return 1
+
+    async def aois(_h: HazardType) -> list[str]:
+        return ["aoi-x"]
+
+    async def hazards(enabled: Any) -> list[HazardType]:
+        return [HazardType.LANDSLIDE]
+
+    async def one(**kw: Any) -> tuple[str, int]:
+        events.append("score")
+        return kw["aoi_id"], 1
+
+    monkeypatch.setattr(hm.comune_alerts_repo, "compute_and_store_safe", compute)
+    monkeypatch.setattr(hm, "dispatch_comune_alerts", fake_dispatch)
+    monkeypatch.setattr(hm, "_aois_stale_first", aois)
+    monkeypatch.setattr(hm, "_hazards_stale_first", hazards)
+    monkeypatch.setattr(hm, "_score_one_aoi", one)
+    s = _settings()
+    deps = SimpleNamespace(
+        settings=s,
+        build_workflow=lambda **_: object(),
+        notification_dispatcher=object(),
+    )
+    await hm._run_sweep(deps)
+    assert events == ["score", "compute", "dispatch"]
+
+    # Con level=cell il job non spedisce per comune.
+    events.clear()
+    s.alert.level = "cell"
+    await hm._run_sweep(deps)
+    assert events == ["score", "compute"]
+
+
+async def test_cell_level_executor_skips_comune_level(
+    ledger: _Ledger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    capture = _Capture()
+    ex = _executor(capture, "comune")
+    result = await ex.run(_ctx())
+    assert capture.received == [] and result.dispatched_alerts == []
+
+
+def _executor(capture: _Capture, level: Literal["cell", "comune"]) -> ad.AlertDispatchExecutor:
+    return ad.AlertDispatchExecutor(
+        dispatcher=NotificationDispatcher([capture]),
+        alert_settings=AlertSettings(min_level="High", dedup_window_minutes=60, level=level),
+    )
+
+
+async def test_cell_level_unchanged(ledger: _Ledger) -> None:
     capture = _Capture()
     result = await _executor(capture, "cell").run(_ctx())
     assert len(capture.received) == 1
-    p = capture.received[0].model_dump(mode="json", exclude={"dispatched_at"})
-    assert p["aoi_id"] == "aoi-x"
-    assert p["hazard_type"] == "landslide"
-    assert p["max_level"] == "High"
-    assert p["max_score"] == 0.8
-    assert [c["cell_id"] for c in p["cells"]] == ["c1"]
-    assert p["cells"][0]["comune"] == "Bari"
-    assert p["cells"][0]["priority"] == 0.8
-    assert p["aggregates"] == [
-        {
-            "istat_code": "072006",
-            "comune": "Bari",
-            "hazard_type": "landslide",
-            "max_level": "High",
-            "max_score": 0.8,
-            "cells_count": 1,
-            "top_cell_ids": ["c1"],
-        }
-    ]
-    assert p["summary_it"] == (
-        "Rischio frana, livello alto: 1 area da 1 km² in 1 comune. Bari: 1 area (max 0.80)."
-    )
-    assert p["pipeline_version"] == "v1-deterministic"
+    dump = capture.received[0].model_dump(mode="json", exclude={"dispatched_at"})
+    assert dump == GOLDEN_CELL_PAYLOAD
     assert [r.cell_id for r in ledger.rows] == ["c1"]
     assert ledger.rows[0].istat_code is None
     assert len(result.dispatched_alerts) == 1
@@ -247,7 +374,55 @@ def test_summary_it_is_deterministic(monkeypatch: pytest.MonkeyPatch) -> None:
     assert payload.max_level is RiskLevel.VeryHigh
 
 
-def test_endpoint_returns_rows_and_keeps_none(monkeypatch: pytest.MonkeyPatch) -> None:
+def _fc(valuation: datetime) -> Any:
+    return SimpleNamespace(
+        aoi_id="aoi-x", horizon_h=48, valuation_time=valuation, cell_results=[], by_level={}
+    )
+
+
+async def test_forecast_reads_this_runs_target_day_and_only_fresh_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[dict[str, Any]] = []
+    new_row = _row("072006", 0.8, True)
+
+    async def fetch(*a: Any, **kw: Any) -> tuple[date, list[ComuneAlertRow]]:
+        calls.append(kw)
+        return kw["day"], [new_row]
+
+    sent: list[AlertPayload] = []
+
+    class _Disp:
+        async def dispatch(self, payload: AlertPayload) -> dict[str, bool]:
+            sent.append(payload)
+            return {"capture": True}
+
+    async def not_deduped(*_: Any, **__: Any) -> bool:
+        return False
+
+    async def record(**_: Any) -> None:
+        return None
+
+    monkeypatch.setattr(fm.comune_alerts_repo, "fetch_alerts", fetch)
+    monkeypatch.setattr(fm, "dispatched_within", not_deduped)
+    monkeypatch.setattr(fm, "record_dispatch", record)
+    s = _settings()
+    deps = SimpleNamespace(settings=s, notification_dispatcher=_Disp())
+    # 22:30 UTC del 9/12 = 23:30 a Roma; +48 h: la corsa porta valuation_time già sommato.
+    valuation = datetime(2026, 12, 10, 22, 30, tzinfo=UTC)
+    n = await fm._comune_forecast(deps, _fc(valuation), HazardType.LANDSLIDE)
+    assert n == 1
+    assert calls[0]["day"] == date(2026, 12, 10)
+    valuation = datetime(2026, 12, 10, 23, 30, tzinfo=UTC)  # 00:30 dell'11 a Roma
+    await fm._comune_forecast(deps, _fc(valuation), HazardType.LANDSLIDE)
+    assert calls[1]["day"] == date(2026, 12, 11)
+    assert calls[1]["computed_after"] is not None
+    assert calls[1]["aoi_id"] == "aoi-x"
+    assert len(sent) == 2
+    assert sent[0].summary_it.startswith("PREVISIONE Limen")
+
+
+def test_endpoint_returns_rows_with_level_and_keeps_none(monkeypatch: pytest.MonkeyPatch) -> None:
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
@@ -264,10 +439,32 @@ def test_endpoint_returns_rows_and_keeps_none(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(ep.comune_alerts_repo, "fetch_alerts", fetch)
     app = FastAPI()
     app.include_router(ep.router)
-    r = TestClient(app).get("/api/comuni/alerts?hazard=flood&horizon=48")
+    r = TestClient(app).get("/api/comuni/alerts?hazard=landslide&horizon=48")
     assert r.status_code == 200, r.text
     body = r.json()
-    assert seen["hazard"] is HazardType.FLOOD and seen["horizon_h"] == 48
+    assert seen["hazard"] is HazardType.LANDSLIDE and seen["horizon_h"] == 48
+    assert "day" not in seen
     assert body["day"] == "2026-12-08"
     assert [i["alert"] for i in body["items"]] == [True, None]
+    assert [i["level"] for i in body["items"]] == ["VeryHigh", None]
     assert body["items"][1]["value"] is None
+    assert TestClient(app).get("/api/comuni/alerts?horizon=7").status_code == 422
+
+
+def test_event_payload_carries_comune_and_nullable_cell() -> None:
+    from limen.core import eventi
+
+    riga = {
+        "cell_id": None,
+        "istat_code": "072006",
+        "aoi_id": "aoi-x",
+        "hazard": "landslide",
+        "level": "High",
+        "score": 0.7,
+        "summary": "x",
+    }
+    data = eventi.payload(riga, eventi.ALLERTA, 2026)
+    assert data["cell_id"] is None and data["istat_code"] == "072006"
+    props = eventi.catalogo()[0]["payloadSchema"]["properties"]
+    assert props["cell_id"]["type"] == ["string", "null"]
+    assert "istat_code" in props

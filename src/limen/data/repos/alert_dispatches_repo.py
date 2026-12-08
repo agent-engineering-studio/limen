@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from limen.core.logging import get_logger
@@ -126,6 +126,37 @@ async def comuni_dispatched_within(
             hazard.value,
         )
     return {str(r["istat_code"]) for r in rows}
+
+
+async def comune_day_max_sent(
+    istat_codes: Iterable[str],
+    *,
+    day: date,
+    hazard: HazardType = DEFAULT_HAZARD,
+) -> dict[str, float]:
+    """Il valore più alto già spedito oggi per comune (giorno italiano), per pericolo.
+
+    È la chiave della dedup per comune-giorno: un comune in allerta si spedisce
+    una volta al giorno, e una seconda solo se il valore sale oltre questo.
+    """
+    codes = list(istat_codes)
+    if not codes:
+        return {}
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT istat_code, max(score) AS s
+            FROM alert_dispatches
+            WHERE istat_code = ANY($1::text[])
+              AND hazard_type = $2
+              AND (dispatched_at AT TIME ZONE 'Europe/Rome')::date = $3
+            GROUP BY istat_code
+            """,
+            codes,
+            hazard.value,
+            day,
+        )
+    return {str(r["istat_code"]): float(r["s"]) for r in rows}
 
 
 async def count_dispatches() -> int:
