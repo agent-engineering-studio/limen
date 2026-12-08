@@ -51,6 +51,9 @@ import type {
   ApplicazioniLab,
   BenchmarkLab,
   CalibrazionePericolo,
+  Osservatorio,
+  StatoLab,
+  StoriaLab,
 } from "../types";
 
 export class ApiClientError extends Error {
@@ -350,6 +353,11 @@ export class ApiClient {
     return this.request<ProgrammaLab>("/api/lab/programma", {}, signal);
   }
 
+  /** Il tabellone dell'Osservatorio scientifico (#834). */
+  getOsservatorio(signal?: AbortSignal): Promise<Osservatorio> {
+    return this.request<Osservatorio>("/api/observatory", {}, signal);
+  }
+
   getBenchmarkLab(signal?: AbortSignal): Promise<{ benchmark: BenchmarkLab[] }> {
     return this.request<{ benchmark: BenchmarkLab[] }>("/api/lab/benchmark", {}, signal);
   }
@@ -366,6 +374,21 @@ export class ApiClient {
 
   getApplicazioniLab(signal?: AbortSignal): Promise<ApplicazioniLab> {
     return this.request<ApplicazioniLab>("/api/lab/applicazioni", {}, signal);
+  }
+
+  getStatoLab(signal?: AbortSignal): Promise<StatoLab> {
+    return this.request<StatoLab>("/api/lab/stato", {}, signal);
+  }
+
+  getStoriaLab(
+    chiave: { issue: number } | { impronta: string },
+    signal?: AbortSignal,
+  ): Promise<StoriaLab> {
+    const q =
+      "issue" in chiave
+        ? `issue=${chiave.issue}`
+        : `impronta=${encodeURIComponent(chiave.impronta)}`;
+    return this.request<StoriaLab>(`/api/lab/storia?${q}`, {}, signal);
   }
 
   getShadowSummary(signal?: AbortSignal): Promise<ShadowSummaryResponse> {

@@ -1,0 +1,77 @@
+# Il laboratorio di suscettibilità (#824): la S di produzione contro un
+# frequency ratio (FR) stimato dai fattori statici per cella, su territori
+# dove l'inventario IFFI è più o meno affidabile.
+#
+# Solo misura. Niente di questo file entra nel motore, in landslide.yaml o in
+# un punteggio pubblico: FR non si promuove senza una validazione
+# indipendente (#815). Il protocollo si fissa prima di guardare un risultato;
+# cambiarlo dopo è selezione opportunistica.
+#
+# La verità è una cella che tocca una frana IFFI (poligono, linea o PIFF).
+# Attenzione: la S di produzione contiene `iffi_density_500`, costruita dallo
+# stesso inventario, quindi la sua AUC contro IFFI non è indipendente; per
+# questo il laboratorio misura anche la S senza il termine IFFI e la sola
+# densità IFFI. Una cella senza frana censita non è una cella senza frana.
+version: 1
+
+# La validazione incrociata per blocchi (limen_core.susceptibility.spatial_cv):
+# blocchi quadrati in EPSG:3035, distribuiti a caso (seme fisso) fra i fold.
+# FR si stima solo sui blocchi di addestramento, togliendo quelli entro
+# `buffer_blocks` di un blocco di prova: le celle vicine si somigliano, e un
+# vicino in addestramento farebbe misurare la memoria della mappa.
+# 5 km sono i blocchi del benchmark di Bologna e Daunia (#815, 4/12/2026).
+cv:
+  block_m: 5000
+  folds: 5
+  buffer_blocks: 1
+  seed: 0
+
+# L'intervallo delle AUC e delle differenze: bootstrap dei blocchi di prova
+# (non delle celle, che non sono indipendenti).
+bootstrap:
+  resamples: 500
+  level: 0.95
+  seed: 0
+
+# Il modello FR: per classe di ogni fattore, la quota di celle franose sulla
+# quota nell'area di addestramento, spinta verso 1 da `prior` celle (una
+# classe di tre celle non pesa ln 0 né ln 30). Il punteggio di una cella è la
+# somma dei logaritmi dei rapporti delle sue classi; un fattore ignoto non
+# aggiunge niente e resta contato nella copertura.
+#
+# Un fattore è una colonna di cell_static_factors: con `edges` (confini
+# crescenti) è una classe numerica, senza è una categoria; `prefix` tronca il
+# codice (CORINE: 2 cifre = secondo livello).
+fr:
+  prior: 1.0
+  factors:
+    slope:
+      column: slope_deg
+      edges: [5, 10, 15, 20, 25, 30, 35, 40]
+    elevation:
+      column: elevation_m
+      edges: [100, 200, 400, 600, 800, 1000, 1500]
+    twi:
+      column: twi
+      edges: [4, 6, 8, 10, 12, 14]
+    lithology:
+      column: lithology
+    landuse:
+      column: landuse_code
+      prefix: 2
+  # Le varianti dello stesso FR senza alcuni fattori (stessi fold):
+  # Daunia ha misurato FR senza TWI quasi uguale a FR (0,677 contro 0,676).
+  variants:
+    fr_without_twi:
+      drop: [twi]
+
+# Le curve di successo e di previsione: la quota di celle franose catturata
+# segnalando la quota di celle (di area, a celle uguali) con il punteggio più
+# alto. Recall e precisione si leggono a queste quote prefissate.
+rate_curve:
+  area_shares: [0.05, 0.10, 0.20, 0.30, 0.50]
+
+# L'accordo fra S e FR: entrambi in classi di percentile (S e FR non stanno
+# sulla stessa scala, i ranghi sì), quante celle cadono nella stessa classe.
+agreement:
+  classes: 5

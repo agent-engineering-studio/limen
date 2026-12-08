@@ -88,6 +88,7 @@ def test_ogni_variabile_letta_dai_comandi_e_nello_spazio() -> None:
         "failure-report": ["failure_report.py"],
         "tune-alert-rule": ["tune_alert_rule.py"],
         "shadow-report": ["shadow_report.py"],
+        "susceptibility-lab": ["susceptibility_lab.py"],
         "verifiche-report": ["verifiche_report.py"],
         "weather-skill": ["weather_skill.py"],
         "susceptibility-validate": ["susceptibility_validate.py"],

@@ -744,6 +744,36 @@ async def history(*, issue: int | None = None, key: str | None = None) -> list[d
     return [_esperimento_storia(r, per_esperimento.get(r["id"], [])) for r in esperimenti]
 
 
+async def book_history() -> list[dict[str, Any]]:
+    """Tutto il registro per il libro della ricerca (#881), dal più vecchio.
+
+    La forma di :func:`history`, più il documento improntato (l'istantanea dei
+    dati) e la provenienza del report, che il libro confronta con
+    ``docs/misure``."""
+    async with acquire() as conn:
+        esperimenti = await conn.fetch(
+            f"SELECT {_COLONNE}, fingerprint, fingerprint_inputs FROM esperimenti ORDER BY id"
+        )
+        tentativi = await conn.fetch(
+            """
+            SELECT esperimento_id, numero, stato, runner, iniziato_at, finito_at, commit_sha,
+                   codice_uscita, errore, metriche, risorse, fingerprint
+            FROM esperimenti_tentativi ORDER BY esperimento_id, numero DESC
+            """
+        )
+    per_esperimento: dict[int, list[dict[str, Any]]] = {}
+    for t in tentativi:
+        per_esperimento.setdefault(t["esperimento_id"], []).append(_tentativo_storia(t))
+    return [
+        {
+            **_esperimento_storia(r, per_esperimento.get(r["id"], [])),
+            "fingerprint_inputs": _json(r["fingerprint_inputs"]),
+            "provenance": _json(r["provenienza"]),
+        }
+        for r in esperimenti
+    ]
+
+
 async def completa_identita() -> int:
     """Scrive l'identità delle righe nate prima della migrazione 108. Idempotente."""
     async with acquire() as conn, conn.transaction():
@@ -809,6 +839,71 @@ async def decidi(esperimento_id: int, decisione: str, nota: str) -> bool:
     return esito.endswith(" 1")
 
 
+async def osservabilita(*, falliti_ore: float, limite: int) -> list[dict[str, Any]]:
+    """Le corse in corso, in coda e fallite nelle ultime ``falliti_ore`` (#879).
+
+    Ognuna con l'ultimo tentativo (risorse, impronta, inizio): la pagina
+    ``#/laboratorio/stato`` ne fa la coda e la salute. Grezze: la forma è di
+    :mod:`limen.core.lab_osservabilita`.
+    """
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            """
+            SELECT e.id, e.nome, e.issue, e.hazard_type::text AS hazard_type, e.comando,
+                   e.stato, e.priorita, e.tentativo, e.runner, e.creato_at, e.in_coda_da,
+                   e.iniziato_at, e.finito_at, e.battito_at, e.avanzamento, e.errore,
+                   e.dipende_da, e.fingerprint, e.identita,
+                   t.numero AS t_numero, t.stato AS t_stato, t.risorse AS t_risorse,
+                   t.fingerprint AS t_fingerprint, t.iniziato_at AS t_iniziato_at,
+                   t.finito_at AS t_finito_at, t.codice_uscita AS t_codice_uscita
+            FROM esperimenti e
+            LEFT JOIN LATERAL (
+                SELECT * FROM esperimenti_tentativi t
+                WHERE t.esperimento_id = e.id ORDER BY t.numero DESC LIMIT 1
+            ) t ON true
+            WHERE e.stato IN ('in_corso', 'in_coda')
+               OR (e.stato = 'fallito'
+                   AND e.finito_at > now() - make_interval(secs => $1))
+            ORDER BY CASE e.stato WHEN 'in_corso' THEN 0 WHEN 'in_coda' THEN 1 ELSE 2 END,
+                     CASE WHEN e.stato = 'in_coda' THEN -e.priorita END,
+                     coalesce(e.in_coda_da, e.creato_at), e.finito_at DESC NULLS LAST, e.id
+            LIMIT $2
+            """,
+            falliti_ore * 3600.0,
+            limite,
+        )
+    out: list[dict[str, Any]] = []
+    for r in righe:
+        d = dict(r)
+        d["avanzamento"] = _json(d["avanzamento"])
+        d["t_risorse"] = _json(d["t_risorse"])
+        d["dipende_da"] = list(d["dipende_da"] or ())
+        out.append(d)
+    return out
+
+
+async def attivita() -> dict[str, Any]:
+    """Gli ultimi segni di vita del laboratorio e i conti della coda (#879).
+
+    Il container non ha un battito suo: vivo vuol dire che una corsa batte,
+    parte o finisce. Una coda vuota e ferma non è un guasto."""
+    async with acquire() as conn:
+        r = await conn.fetchrow(
+            """
+            SELECT
+                (SELECT max(battito_at) FROM esperimenti) AS ultimo_battito,
+                (SELECT max(iniziato_at) FROM esperimenti_tentativi) AS ultimo_inizio,
+                (SELECT max(finito_at) FROM esperimenti_tentativi) AS ultima_fine,
+                (SELECT count(*) FROM esperimenti WHERE stato = 'in_corso') AS in_corso,
+                (SELECT count(*) FROM esperimenti WHERE stato = 'in_coda') AS in_coda,
+                (SELECT count(*) FROM esperimenti_tentativi
+                 WHERE stato = 'fallito' AND finito_at > now() - interval '24 hours')
+                    AS falliti_24h
+            """
+        )
+    return dict(r)
+
+
 __all__ = [
     "DECISIONI",
     "STATI",
@@ -818,8 +913,10 @@ __all__ = [
     "accoda_se_nuove",
     "aggiungi",
     "annulla",
+    "attivita",
     "avanza",
     "battito",
+    "book_history",
     "chiudi",
     "coda",
     "completa_identita",
@@ -831,6 +928,7 @@ __all__ = [
     "inserisci",
     "interrotti",
     "lista",
+    "osservabilita",
     "picchi_gb",
     "picco_in_corso",
     "prendi",

@@ -514,6 +514,12 @@ a domanda: gli strumenti radar del server MCP (`tool_radar_*`, con i
 fotogrammi in memoria), `limen resoconto-radar` (33 richieste per evento,
 nessuna se l'archivio ha quel giorno) e la misura una tantum
 `LIMEN_RADAR_MISURE=adozione limen misura-radar` (circa 300 richieste).
+`LIMEN_RADAR_MISURE=rarita limen misura-radar` non chiede niente al DPC: legge
+dal database lo sweep orario dell'alluvione e dice quanti comuni-giorno, e
+quanti eventi verificati, stavano a ≥ Moderato solo grazie alla rarità
+(forchetta fra suolo asciutto e saturo). Il carico previsionale di
+`limen verifiche-report` la rarità non lo tocca: la previsione per cella non
+porta la pioggia osservata.
 
 ## Osservabilità
 

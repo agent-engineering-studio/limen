@@ -52,10 +52,19 @@ class ScoringEngineKind(StrEnum):
     The V1 ``deterministic`` engine remains the default and the champion
     that drives alerts. ``ml`` swaps it for the V2 :class:`MLScoringEngine`
     once a model has been promoted.
+
+    ``regional`` is the per-region landslide challenger (#828): it exists
+    only as a challenger (``SCORING__CHALLENGER``) or in a backtest, and the
+    resolver refuses it as the champion.
     """
 
     DETERMINISTIC = "deterministic"
     ML = "ml"
+    REGIONAL = "regional"
+
+
+#: Implementations that may run as shadow or benchmark only, never as champion.
+CHALLENGER_ONLY_ENGINES: frozenset[ScoringEngineKind] = frozenset({ScoringEngineKind.REGIONAL})
 
 
 class ScoringMode(StrEnum):
@@ -737,6 +746,10 @@ class ScoringSettings(BaseSettings):
 
     engine: ScoringEngineKind = ScoringEngineKind.DETERMINISTIC
     mode: ScoringMode = ScoringMode.CHAMPION_ONLY
+    # Lo sfidante dello shadow (#828). Vuoto = l'altra implementazione, come
+    # prima (champion V1 ⇒ ML). `regional` = i parametri per regione di
+    # `config/hazards/regional/landslide.yaml`.
+    challenger: ScoringEngineKind | None = None
     # MLflow tracking — sqlite for the dev default (MLflow >=3.13 rejects the
     # legacy ./mlruns file store), postgresql:// for prod
     # (the project's Postgres can host the MLflow backend, avoiding a
@@ -795,6 +808,11 @@ class ScoringSettings(BaseSettings):
     promotion_hit_rate_min: float = Field(default=0.70, ge=0.0, le=1.0)
     promotion_far_max: float = Field(default=0.30, ge=0.0, le=1.0)
     promotion_lead_time_hours_min: float = Field(default=18.0, ge=0.0)
+
+    @field_validator("challenger", mode="before")
+    @classmethod
+    def _challenger_vuoto(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
 
 class HazardsSettings(BaseSettings):
@@ -1104,6 +1122,10 @@ class LabSettings(BaseSettings):
     # hanno chiavi, il loro ruolo DB non scrive `spesa_llm`, e una chiamata
     # al gateway da lì sfuggirebbe al tetto mensile (#870).
     planner_allowed: bool = True
+    # `limen lab libro` (#881): una sintesi in prosa per pagina d'issue, dal
+    # ruolo Summarizer, dentro il tetto mensile. Spenta, il registro è solo
+    # deterministico; accesa, quel paragrafo cambia a ogni rigenerazione.
+    book_summary: bool = False
 
 
 class BackupSettings(BaseSettings):

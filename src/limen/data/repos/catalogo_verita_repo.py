@@ -26,7 +26,7 @@ _SQL = """
 WITH frane AS (
     SELECT 'landslide' AS hazard, l.source AS fonte, l.id AS chiave, l.event_time AS quando,
            c.istat_code, c.aoi_id, l.temporal_accuracy AS p_ora,
-           l.geographic_accuracy AS p_luogo
+           l.geographic_accuracy AS p_luogo, 1 AS outlets, false AS authority
     FROM landslide_events l
     JOIN LATERAL (
         SELECT istat_code, aoi_id FROM comuni c
@@ -37,7 +37,7 @@ allagamenti AS (
     SELECT 'flood' AS hazard, 'ems' AS fonte,
            coalesce(f.activation_code, f.id) || ':' || c.istat_code AS chiave,
            min(f.event_time) AS quando, c.istat_code, c.aoi_id,
-           'T3' AS p_ora, 'P1' AS p_luogo
+           'T3' AS p_ora, 'P1' AS p_luogo, 1 AS outlets, false AS authority
     FROM flood_events f
     JOIN LATERAL (
         SELECT istat_code, aoi_id FROM comuni c
@@ -48,7 +48,8 @@ allagamenti AS (
 incendi AS (
     SELECT 'wildfire' AS hazard, 'catasti' AS fonte, i.id AS chiave,
            (i.fire_date::timestamp + interval '12 hours') AT TIME ZONE 'UTC' AS quando,
-           c.istat_code, c.aoi_id, 'T3' AS p_ora, 'P1' AS p_luogo
+           c.istat_code, c.aoi_id, 'T3' AS p_ora, 'P1' AS p_luogo, 1 AS outlets,
+           false AS authority
     FROM catasti_incendi i
     JOIN LATERAL (
         SELECT istat_code, aoi_id FROM comuni c
@@ -58,7 +59,8 @@ incendi AS (
 effis AS (
     SELECT 'wildfire' AS hazard, 'effis' AS fonte, p.id AS chiave,
            (p.fire_date::timestamp + interval '12 hours') AT TIME ZONE 'UTC' AS quando,
-           c.istat_code, c.aoi_id, 'T3' AS p_ora, 'P1' AS p_luogo
+           c.istat_code, c.aoi_id, 'T3' AS p_ora, 'P1' AS p_luogo, 1 AS outlets,
+           false AS authority
     FROM fire_perimeters p
     JOIN LATERAL (
         SELECT istat_code, aoi_id FROM comuni c
@@ -70,7 +72,12 @@ cronaca AS (
     SELECT v.hazard_type::text AS hazard, 'cronaca' AS fonte,
            v.slug || ':' || c.istat_code AS chiave,
            v.evento_at AS quando, c.istat_code, c.aoi_id,
-           v.precisione_ora AS p_ora, v.precisione_luogo AS p_luogo
+           v.precisione_ora AS p_ora, v.precisione_luogo AS p_luogo,
+           greatest(1, (
+               SELECT count(DISTINCT lower(coalesce(f->>'testata', f->>'ente', f->>'url')))
+               FROM jsonb_array_elements(v.fonti) f
+           ))::int AS outlets,
+           EXISTS (SELECT 1 FROM jsonb_array_elements(v.fonti) f WHERE f ? 'ente') AS authority
     FROM verifiche_eventi v
     CROSS JOIN LATERAL unnest(v.comuni) AS u(istat)
     JOIN comuni c ON c.istat_code = u.istat
@@ -123,6 +130,8 @@ async def leggi() -> Lettura:
                 regione=r["aoi_id"],
                 precisione_ora=r["p_ora"],
                 precisione_luogo=r["p_luogo"],
+                outlets=r["outlets"],
+                authority=r["authority"],
             )
             for r in righe
         ],

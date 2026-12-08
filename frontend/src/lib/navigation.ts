@@ -25,7 +25,8 @@ export type Page =
   | "verifiche"
   | "atlante"
   | "workspace"
-  | "livelli";
+  | "livelli"
+  | "osservatorio";
 
 export function pageFromHash(hash: string = window.location.hash): Page {
   // La guida ha una sotto-rotta per sezione, quindi il confronto esatto non
@@ -42,6 +43,7 @@ export function pageFromHash(hash: string = window.location.hash): Page {
   if (rotta.startsWith("#/workspace")) return "workspace";
   if (rotta.startsWith("#/livelli")) return "livelli";
   if (rotta.startsWith("#/laboratorio")) return "laboratorio";
+  if (rotta.startsWith("#/osservatorio")) return "osservatorio";
   if (rotta.startsWith("#/integrazioni")) return "integrations";
   if (rotta.startsWith("#/sensori")) return "sensori";
   if (rotta.startsWith("#/fonti")) return "fonti";
@@ -76,6 +78,7 @@ export type NavItemId =
   | "atlas"
   | "workspace"
   | "laboratory"
+  | "observatory"
   | "guide"
   | "integrations"
   | "sensors"
@@ -115,6 +118,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     mode: "research",
     items: [
+      { id: "observatory", href: "#/osservatorio", pages: ["osservatorio"] },
       { id: "guide", href: "#/come-funziona", pages: ["guida", "science", "shadow"] },
       { id: "integrations", href: "#/integrazioni", pages: ["integrations"] },
       { id: "sensors", href: "#/sensori", pages: ["sensori"] },

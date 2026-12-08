@@ -99,16 +99,23 @@ COMANDI: dict[str, Comando] = {
         years_argument="--verifica",
         default_years="2024-2026",
     ),
-    "catalogo-verita": Comando(()),
+    # LIMEN_TRUTH_*: la verità senza le fonti tarate o sopra una qualità (#874).
+    "catalogo-verita": Comando(("LIMEN_TRUTH_",)),
+    "truth-audit": Comando(("LIMEN_TRUTH_",)),
     # La diagnosi degli errori (#832, #875): legge il registro delle verifiche
     # e le allerte fino a oggi, non sceglie niente; le metriche portano i
     # gruppi da cui `lab proponi-da-errori` ricava le ipotesi.
     "failure-report": Comando(("LIMEN_FAILURE_",)),
-    "benchmark": Comando(("LIMEN_BENCHMARK_",)),
+    "benchmark": Comando(("LIMEN_BENCHMARK_", "LIMEN_TRUTH_")),
+    # S contro frequency ratio (#824): fattori statici e inventario IFFI, nessun
+    # periodo; misura e basta, niente entra nel motore.
+    "susceptibility-lab": Comando(
+        ("LIMEN_SUSCEPTIBILITY_LAB_",), aoi="LIMEN_SUSCEPTIBILITY_LAB_AOI", hazard="landslide"
+    ),
     # Cerca solo sulla calibrazione, legge la prova solo per il gate della
     # regola migliore, taglia i giorni del periodo sigillato: non spende
     # tentativi finali (#872, #873, #880).
-    "tune-alert-rule": Comando(("LIMEN_TUNE_",)),
+    "tune-alert-rule": Comando(("LIMEN_TUNE_", "LIMEN_TRUTH_")),
     # La skill della pioggia (#827): nessun pericolo né periodo sigillato,
     # non legge gli eventi veri. Il protocollo resta quello del pacchetto:
     # uno YAML diverso è una scelta dell'operatore, non di una corsa.

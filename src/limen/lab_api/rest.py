@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi.responses import PlainTextResponse
 
 from limen.lab_api import letture
 
@@ -36,6 +37,22 @@ async def esperimento(esperimento_id: int, response: Response) -> dict[str, Any]
     if e is None:
         raise HTTPException(status_code=404, detail="esperimento non trovato")
     return e
+
+
+@router.get("/api/lab/esperimenti/{esperimento_id}/report", response_class=PlainTextResponse)
+async def report(esperimento_id: int) -> PlainTextResponse:
+    """Il report di un esperimento finito, in Markdown da scaricare (#834)."""
+    e = await letture.esperimento(esperimento_id)
+    if e is None or not e.get("report"):
+        raise HTTPException(status_code=404, detail="report non disponibile")
+    return PlainTextResponse(
+        e["report"],
+        media_type="text/markdown; charset=utf-8",
+        headers={
+            "Content-Disposition": f'inline; filename="esperimento-{esperimento_id}.md"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/api/lab/esperimenti/{esperimento_id}/tentativi")
@@ -75,3 +92,29 @@ async def calibrazioni() -> dict[str, Any]:
 async def applicazioni() -> dict[str, Any]:
     """Il registro dei parametri applicati dal laboratorio (#880)."""
     return await letture.applicazioni()
+
+
+@router.get("/api/lab/stato")
+async def stato(response: Response) -> dict[str, Any]:
+    """Coda e corse, salute del laboratorio, planner di oggi contro i tetti (#879)."""
+    response.headers["Cache-Control"] = "no-store"
+    return await letture.stato()
+
+
+@router.get("/api/lab/storia")
+async def storia(
+    response: Response,
+    issue: int | None = Query(None, ge=1),
+    impronta: str | None = Query(None, pattern="^[0-9a-fA-F]{6,64}$"),
+) -> dict[str, Any]:
+    """Gli esperimenti di un'issue o di un'impronta, con tentativi e decisioni (#871, #879).
+
+    Serve uno dei due; l'impronta è un prefisso esadecimale di almeno sei cifre."""
+    if (issue is None) == (impronta is None):
+        raise HTTPException(status_code=422, detail="serve issue oppure impronta, uno dei due")
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "issue": issue,
+        "impronta": impronta,
+        "esperimenti": await letture.storia(issue=issue, impronta=impronta),
+    }

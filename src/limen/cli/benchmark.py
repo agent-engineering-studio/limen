@@ -12,7 +12,9 @@ Variabili:
 * ``LIMEN_BENCHMARK_SERIE``    — i file delle serie, separati da virgole (glob
   ammessi, ``**`` scende in ogni cartella: le corse del laboratorio scrivono
   in ``<id>/<tentativo>`` dalla migrazione 108); obbligatoria;
-* ``LIMEN_BENCHMARK_CHAMPION`` — l'etichetta del champion (default ``V1``).
+* ``LIMEN_BENCHMARK_CHAMPION`` — l'etichetta del champion (default ``V1``);
+* ``LIMEN_TRUTH_INDEPENDENT_ONLY`` / ``LIMEN_TRUTH_MIN_QUALITY`` — la verità
+  senza le fonti tarate, o sopra una qualità (#874); spente di default.
 
 Scrive in ``LIMEN_REPORTS_DIR`` il report (con la provenienza),
 ``benchmark_<pericolo>_<impronta>.metriche.json`` e ``.manifest.json``: le
@@ -41,13 +43,12 @@ from limen.core.catalogo_verita import (
     Evento,
     Periodo,
     configurazione,
-    deduplica,
-    episodi,
     impronta,
     stagione,
 )
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
+from limen.core.truth_quality import TruthFilters, build_catalogue
 from limen.data.db import lifespan_pool
 from limen.data.repos import catalogo_verita_repo
 
@@ -286,7 +287,8 @@ async def run() -> int:
 
     async with lifespan_pool():
         lettura = await catalogo_verita_repo.leggi()
-    catalogo = episodi(deduplica(lettura.segnalazioni, cfg), cfg)
+    filtri = TruthFilters.from_env()
+    catalogo = build_catalogue(lettura.segnalazioni, cfg, filtri)
     firma_catalogo = impronta(catalogo, cfg)
     tutti = eventi_veri(catalogo, hazard)
     in_prova = eventi_veri([e for e in catalogo if e.periodo == "prova"], hazard)
@@ -324,6 +326,8 @@ async def run() -> int:
         "giorni_prova": [str(prova[0]), str(prova[-1]), len(prova)] if prova else None,
         "provenienza": provenienza.provenienza(),
     }
+    if filtri.active:
+        manifest["filtri_verita"] = filtri.as_dict()
     firma = _sha(
         json.dumps(
             {
@@ -336,6 +340,10 @@ async def run() -> int:
     metr = {
         "pericolo": hazard.value,
         "manifest": f"benchmark_{hazard.value}_{firma}.manifest.json",
+        # Gli stessi del manifest: l'Osservatorio (#834) li legge senza il file.
+        "champion": champion,
+        "giorni_calibrazione": manifest["giorni_calibrazione"],
+        "giorni_prova": manifest["giorni_prova"],
         "motori": {
             lt.motore: {
                 "soglia_calibrata": lt.soglia_calibrata,

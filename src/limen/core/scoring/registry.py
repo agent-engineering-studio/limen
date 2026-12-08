@@ -201,6 +201,18 @@ def _landslide_ml(
     )
 
 
+def _landslide_regional(
+    settings: Settings | None = None,  # noqa: ARG001 — part of the EngineFactory shape
+    thresholds: HazardThresholds | None = None,
+) -> HazardScoringEngine:
+    # Solo sfidante (#828): il resolver non lo accetta come champion.
+    from limen.core.scoring.regional import RegionalLandslideEngine, load_regional_config
+    from limen.core.scoring.regional_thresholds import load_regional_thresholds
+
+    narrowed = _narrow(thresholds, RegionalThresholds, HazardType.LANDSLIDE)
+    return RegionalLandslideEngine(narrowed or load_regional_thresholds(), load_regional_config())
+
+
 def _wildfire_deterministic(
     settings: Settings | None = None,  # noqa: ARG001 — part of the EngineFactory shape
     thresholds: HazardThresholds | None = None,
@@ -229,6 +241,12 @@ register(
     HazardType.LANDSLIDE,
     ScoringEngineKind.ML,
     _landslide_ml,
+    breakdown=ComponentBreakdown,
+)
+register(
+    HazardType.LANDSLIDE,
+    ScoringEngineKind.REGIONAL,
+    _landslide_regional,
     breakdown=ComponentBreakdown,
 )
 

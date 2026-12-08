@@ -6150,6 +6150,27 @@ html[lang="en"] .app-nav a {
   white-space: pre;
 }
 
+/* Laboratorio: stato, allarmi e storia (#879). L'allarme ha sempre la frase
+   accanto al bordo: il colore non è l'unico segno. */
+.lab-allarmi {
+  padding: 6px 10px 6px 24px;
+  border-left: 3px solid var(--warn);
+  background: var(--warn-bg);
+}
+.lab-allarmi li {
+  margin: 4px 0;
+}
+.lab-cerca input {
+  font-family: monospace;
+  min-width: 14ch;
+}
+.lab-storia {
+  padding-left: 18px;
+}
+.lab-storia > li {
+  margin: 12px 0;
+}
+
 /* ================================================================== */
 /* Shell Geo Intelligence (#840): modalità, barra della situazione,     */
 /* contenuto in <main>, foglio in basso sul telefono                   */

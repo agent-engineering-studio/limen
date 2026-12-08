@@ -448,6 +448,31 @@ async def compute_quota_sul_fondo_for_aoi(aoi_id: str) -> None:
     log.info("static_bootstrap.quota_sul_fondo.done", aoi_id=aoi_id, aggiornate=esito)
 
 
+async def compute_flow_graph_for_aoi(aoi_id: str) -> int:
+    """Build ``cell_flow_graph`` for one AOI from ``elevation_m`` (#831).
+
+    Una lettura per AOI (indici, centroide in 3035 e 4326, quota: nessuna
+    geometria oltre al punto) e una ``COPY``; il grafo si costruisce in Python
+    (`limen.core.geo_graph`). Senza DTM nessuna cella ha quota e il grafo resta
+    vuoto: «non costruito», non «nessun fiume».
+    """
+    from limen.core.geo_graph import build_flow_graph
+    from limen.data.repos import flow_graph_repo
+    from limen.integrations.openmeteo.flood import NODE_SPACING_DEG
+
+    cells = await flow_graph_repo.load_cells(aoi_id)
+    edges = build_flow_graph(cells, node_spacing=NODE_SPACING_DEG)
+    written = await flow_graph_repo.replace_for_aoi(aoi_id, edges)
+    log.info(
+        "static_bootstrap.flow_graph.done",
+        aoi_id=aoi_id,
+        cells=len(cells),
+        edges=written,
+        outlets=sum(1 for e in edges if e.downstream_cell_id is None),
+    )
+    return written
+
+
 async def compute_osm_distances_for_aoi(aoi_id: str) -> None:
     """Fill distance_to_road_m / distance_to_rail_m for one AOI.
 
@@ -617,6 +642,11 @@ async def bootstrap_static_for_aoi(aoi_id: str, *, force: bool = False) -> Boots
     if await gate.needs("quota_sul_fondo", dem_fp):
         await compute_quota_sul_fondo_for_aoi(aoi_id)
         await gate.done("quota_sul_fondo")
+    # Il grafo di drenaggio (#831): stessa impronta, legge la stessa quota.
+    # Nessun motore lo legge; serve alle misure dei segnali a monte.
+    if await gate.needs("flow_graph", dem_fp):
+        edges = await compute_flow_graph_for_aoi(aoi_id)
+        await gate.done("flow_graph", edges=edges)
     # CORINE Land Cover — runs when LIMEN_CORINE_RASTER points at a
     # categorical GeoTIFF (e.g. CLC2018 100 m mosaic).
     from limen.integrations.corine import sync_corine_for_aois
