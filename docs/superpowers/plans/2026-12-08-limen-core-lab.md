@@ -118,7 +118,7 @@
 **Files:**
 - Create: `src/limen/data/migrations/123_alert_dispatches_comune.sql` (colonna `istat_code text NULL` + indice `(istat_code, hazard_type, dispatched_at)`)
 - Modify:
-  - `src/limen/config/settings.py` (`AlertsSettings.level: Literal["cell", "comune"] = "cell"`, env `ALERTS__LEVEL`);
+  - `src/limen/config/settings.py` (`AlertsSettings.level: Literal["cell", "comune"] = "cell"`, env `ALERT__LEVEL`);
   - `src/limen/agents/executors/alert_dispatch.py`;
   - `src/limen/api/jobs/forecast_monitoring.py`;
   - `src/limen/data/repos/alert_dispatches_repo.py` (`comuni_dispatched_within`);
@@ -139,7 +139,7 @@
 - [ ] **Step 2:** Esegui i test. Atteso: FAIL.
 - [ ] **Step 3:** Implementa. Con `level="comune"` il dispatcher e le allerte di previsione leggono `comune_alerts` invece delle celle. La deduplica passa da `comuni_dispatched_within`, e Telegram riceve il comune direttamente. Il default resta `cell`: il passaggio a `comune` è un passo del rilascio (Task 12), dopo aver confrontato il carico.
 - [ ] **Step 4:** Esegui i test e i gate, più i gate della SPA (`gate-runner`, `node:22`). Atteso: verdi.
-- [ ] **Step 5:** Commit `feat(alerts): allerta pubblica per comune dietro ALERTS__LEVEL (migr. 123) (#884)`.
+- [ ] **Step 5:** Commit `feat(alerts): allerta pubblica per comune dietro ALERT__LEVEL (migr. 123) (#884)`.
 
 ### Task 5: Il lab prende l'AI
 
@@ -250,7 +250,7 @@
   - `test_write_tools_disabled_without_token` (env vuoto ⇒ gli strumenti non sono registrati);
   - `test_wrong_token_refused_same_message` (stesso testo d'errore per token assente e sbagliato, nessuna scrittura);
   - `test_every_action_recorded`.
-- [ ] **Step 2:** Esegui i test. Atteso: FAIL. Implementa. Il controllo del token è a tempo costante (`hmac.compare_digest`) su `MCP_ADMIN_TOKEN`. Esegui i test e i gate. Atteso: PASS.
+- [ ] **Step 2:** Esegui i test. Atteso: FAIL. Implementa. Il controllo del token è a tempo costante (`hmac.compare_digest`) su `LAB__ADMIN_TOKEN`. Esegui i test e i gate. Atteso: PASS.
 - [ ] **Step 3:** Commit `feat(lab): pausa della coda e strumenti MCP di supervisione (migr. 126) (#884)`.
 
 ### Task 10: Correzione dei fatti con registro
@@ -302,7 +302,7 @@
   - `docs/guida/*.md` (IT e EN, con la skill `limen-wiki`);
   - `/Users/gzileni/Git/agent-engineering-studio.github.io/src/components/ProjectsSection.astro` (PR separata in quel repository).
 
-- [ ] **Step 1:** Distribuisci i passi in ordine dal worktree `limen-stack`: Task 1, poi 2-4 con `ALERTS__LEVEL=cell`, poi 5-10, controllando dopo ogni deploy che le migrazioni siano applicate. Avvia `limen-lab-agents`.
-- [ ] **Step 2:** Confronta per 3 giorni, in sola lettura, il carico di `comune_alerts` (`horizon_h=0`, base dello YAML) con le allerte per cella dello stesso periodo. Se il carico per comune non supera il tetto del 10 %, imposta `ALERTS__LEVEL=comune` nel `.env` di `limen-stack` e ricrea `core`.
+- [ ] **Step 1:** Distribuisci i passi in ordine dal worktree `limen-stack`: Task 1, poi 2-4 con `ALERT__LEVEL=cell`, poi 5-10, controllando dopo ogni deploy che le migrazioni siano applicate. Avvia `limen-lab-agents`.
+- [ ] **Step 2:** Confronta per 3 giorni, in sola lettura, il carico di `comune_alerts` (`horizon_h=0`, base dello YAML) con le allerte per cella dello stesso periodo. Se il carico per comune non supera il tetto del 10 %, imposta `ALERT__LEVEL=comune` nel `.env` di `limen-stack` e ricrea `core`.
 - [ ] **Step 3:** Aggiorna libro, README, documenti, guida e scheda del sito con i nomi `limen-core` / `limen-lab` / `limen`. Il workflow `docs.yml` pubblica su GitHub Pages; controlla che la pagina risponda.
 - [ ] **Step 4:** Chiudi le voci sotto #884 e #866 con il commento dei residui. Nessuna issue nuova.
