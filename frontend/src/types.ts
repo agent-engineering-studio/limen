@@ -796,6 +796,8 @@ export interface SpiegazioneResponse {
 /** `GET /api/provenienza`: chi calcola i numeri e cosa fanno oggi ML e AI. */
 export interface ProvenienzaResponse {
   motore: string;
+  /** Lo sfidante dello shadow (`ml`, `regional`…); null fuori dallo shadow. */
+  sfidante: string | null;
   sfidante_ml_attivo: boolean;
   meteo_modello: string;
   correttore_pioggia: {

@@ -11,6 +11,7 @@ import type { ProvenienzaResponse, RainModelsResponse } from "../types";
 
 const PROVENIENZA: ProvenienzaResponse = {
   motore: "deterministic",
+  sfidante: null,
   sfidante_ml_attivo: false,
   meteo_modello: "best_match",
   correttore_pioggia: { stato: "raccolta_dati", nodi_raccolti: 32, nodi_obiettivo: 150 },
