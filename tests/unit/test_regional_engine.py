@@ -44,7 +44,12 @@ from limen.core.scoring.reliability import (
     reliability_from_factors,
     reliability_weight,
 )
-from limen.core.scoring.resolver import resolve_challenger, resolve_scoring_engine
+from limen.core.scoring.resolver import (
+    challenger_kind,
+    champion_kind,
+    resolve_challenger,
+    resolve_scoring_engine,
+)
 
 T0 = datetime(2026, 10, 1, 12, tzinfo=UTC)
 PROVENANCE = {
@@ -373,9 +378,20 @@ def test_a_source_not_loaded_lowers_the_reliability() -> None:
 
 def test_radar_coverage_counts_only_where_radar_rain_was_read() -> None:
     assert radar_coverage(0.4, None) is None
-    assert radar_coverage(0.4, 12.0) == 0.4
-    r = cell_reliability(None, radar=0.4)
-    assert r == Reliability.of(0.4, "il radar DPC vede la cella solo in parte")
+    parziale = Reliability.of(0.4, "il radar DPC vede la cella solo in parte")
+    assert radar_coverage(0.4, 12.0) == parziale
+    assert radar_coverage(1.0, 12.0) == Reliability.of(1.0)
+    assert cell_reliability(None, radar=radar_coverage(0.4, 12.0)) == parziale
+
+
+def test_radar_rain_outside_the_mosaic_is_unmeasured() -> None:
+    assert radar_coverage(None, 12.0) == Reliability.not_measured("cella fuori dal mosaico radar")
+
+
+@pytest.mark.parametrize("valore", [float("nan"), float("inf"), -0.1, 1.5])
+def test_an_invalid_radar_score_degrades_instead_of_raising(valore: float) -> None:
+    r = radar_coverage(valore, 12.0)
+    assert r is not None and not r.measured
 
 
 def test_nothing_to_go_on_is_none_not_trusted() -> None:
@@ -383,14 +399,72 @@ def test_nothing_to_go_on_is_none_not_trusted() -> None:
     assert reliability_weight(None) == 0.0
 
 
-def test_an_unreadable_factors_blob_keeps_the_other_parts() -> None:
+def test_an_unreadable_factors_blob_is_unknown_not_good() -> None:
+    """Senza il breakdown non si sa se l'innesco è arrivato: le sorgenti da
+    sole direbbero «buono» anche su una cella non misurata."""
     r = reliability_from_factors(
-        HazardType.LANDSLIDE, {"s": "rotto"}, dati=[_dato(StatoDato.PRESENTE)]
+        HazardType.LANDSLIDE,
+        {"s": "rotto"},
+        dati=[_dato(StatoDato.PRESENTE)],
+        radar=Reliability.of(1.0),
     )
-    assert r == Reliability.of(1.0)
+    assert r is None
+
+
+def test_an_unreadable_blob_on_an_unmeasured_row_is_unmeasured() -> None:
+    r = reliability_from_factors(
+        HazardType.LANDSLIDE, {"s": "rotto"}, dati=[_dato(StatoDato.PRESENTE)], measured=False
+    )
+    assert r is not None and not r.measured and r.score is None
+
+
+def test_the_row_measured_flag_wins_over_the_other_parts() -> None:
+    scored = MultiFactorScoringEngine(load_regional_thresholds()).score(BUNDLES[0])
+    assert scored.breakdown.measured()
+    r = cell_reliability(scored.breakdown, dati=[_dato(StatoDato.PRESENTE)], measured=False)
+    assert r is not None and not r.measured
+    assert any("innesco non arrivato" in m for m in r.reasons)
 
 
 def test_reliability_round_trips_through_factors() -> None:
     scored = MultiFactorScoringEngine(load_regional_thresholds()).score(BUNDLES[0])
     dal_blob = reliability_from_factors(HazardType.LANDSLIDE, scored.breakdown.factors_payload())
     assert dal_blob == cell_reliability(scored.breakdown)
+
+
+def test_provenance_kinds_report_what_actually_runs() -> None:
+    regionale = Settings.model_validate({"scoring": {"engine": "regional", "mode": "shadow"}})
+    assert champion_kind(regionale) is ScoringEngineKind.DETERMINISTIC
+    assert challenger_kind(regionale) is ScoringEngineKind.ML
+    sfidante = Settings.model_validate({"scoring": {"mode": "shadow", "challenger": "regional"}})
+    assert challenger_kind(sfidante) is ScoringEngineKind.REGIONAL
+    assert challenger_kind(Settings.model_validate({"scoring": {}})) is None
+
+
+def test_the_regional_backtest_report_does_not_overwrite_the_ml_one() -> None:
+    from limen.cli.backtest import suffisso_report
+
+    assert suffisso_report("V1") == ""
+    assert suffisso_report("sfidante v7") == "_sfidante"
+    assert suffisso_report("regional") == "_regional"
+
+
+def test_a_broken_regional_yaml_fails_the_backtest_without_a_traceback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    from limen.cli import backtest
+
+    letto: list[bool] = []
+
+    def rotto(path: Path | str | None = None) -> RegionalConfig:
+        letto.append(True)
+        raise ValueError("regional/landslide.yaml non valido")
+
+    monkeypatch.setattr(regional_mod, "load_regional_config", rotto)
+    monkeypatch.setenv("LIMEN_BACKTEST_ENGINE", "regional")
+    for k in ("LIMEN_BACKTEST_SFIDANTE", "LIMEN_BACKTEST_DURATE", "LIMEN_BACKTEST_CLIMA"):
+        monkeypatch.setenv(k, "")
+    assert asyncio.run(backtest.run()) == 1
+    assert letto == [True]

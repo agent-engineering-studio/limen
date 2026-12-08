@@ -137,7 +137,7 @@ Configuration knobs (env vars, kept off the dispatcher for parity with
   anche con lo sfidante dei parametri per regione (#828,
   ``config/hazards/regional/landslide.yaml``), sugli stessi eventi e la stessa
   pioggia, in allerta per classe come la V1 (le classi sono le stesse). Un
-  report ``_sfidante.md`` accanto, e con ``LIMEN_BACKTEST_SERIE`` la sua serie
+  report ``_regional.md`` accanto, e con ``LIMEN_BACKTEST_SERIE`` la sua serie
   con l'etichetta ``regional`` per ``limen benchmark``. Misura soltanto.
   Default vuoto: solo la V1.
 * ``LIMEN_BACKTEST_SERIE``       — un'etichetta (``V1``, ``cancello-0.3``…): ogni AOI
@@ -1011,6 +1011,19 @@ def scrivi_serie(
     return out
 
 
+def suffisso_report(motore: str) -> str:
+    """Il suffisso del report di un motore.
+
+    Lo sfidante ML tiene ``_sfidante``: è il nome archiviato per il gate #483.
+    Gli altri motori hanno il loro, o si sovrascriverebbero a vicenda.
+    """
+    if motore == "V1":
+        return ""
+    if motore.startswith("sfidante"):
+        return "_sfidante"
+    return f"_{motore}"
+
+
 def _write_report(
     *,
     aoi_id: str,
@@ -1037,7 +1050,7 @@ def _write_report(
     motore: str = "V1",
 ) -> Path:
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    suffisso = "" if motore == "V1" else "_sfidante"
+    suffisso = suffisso_report(motore)
     out = REPORTS_DIR / f"backtest_{aoi_id}_{start.date()}_{end.date()}{suffisso}.md"
     if thresholds_hit_min is None:
         riga_hit = f"- **Hit rate**: {hit_rate:.2%} (non è un gate, vedi #243)"
@@ -1803,13 +1816,21 @@ async def run() -> int:
         return 1
     regionale: ScoringEngine[Any] | None = None
     if motore_extra == "regional":
+        import yaml
+
         from limen.config.settings import ScoringEngineKind
         from limen.core.models.hazard import HazardType
         from limen.core.scoring.registry import resolve as resolve_engine
 
-        regionale = resolve_engine(
-            HazardType.LANDSLIDE, ScoringEngineKind.REGIONAL, thresholds=soglie
-        )
+        try:
+            regionale = resolve_engine(
+                HazardType.LANDSLIDE, ScoringEngineKind.REGIONAL, thresholds=soglie
+            )
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            # ValidationError è un ValueError: uno YAML regionale rotto si dice
+            # e si esce, senza traceback.
+            log.error("backtest.regional.non_caricato", error=str(exc))
+            return 1
     esiti_v1: list[EsitoBacktest] = []
     esiti_sfidante: list[EsitoBacktest] = []
 

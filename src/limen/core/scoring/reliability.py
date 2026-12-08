@@ -20,6 +20,7 @@ chiede, per smorzare il proprio adattamento.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -44,30 +45,30 @@ def _sorgenti(dati: Sequence[DatoDiBase]) -> Reliability | None:
     )
 
 
-def _copertura(radar: float | None) -> Reliability | None:
-    if radar is None:
-        return None
-    motivi = () if radar >= 1.0 else ("il radar DPC vede la cella solo in parte",)
-    return Reliability.of(radar, *motivi)
+_INNESCO_NON_ARRIVATO = "innesco non arrivato: il punteggio non dice «calmo»"
 
 
 def cell_reliability(
     breakdown: HazardBreakdown | None,
     *,
     dati: Sequence[DatoDiBase] = (),
-    radar: float | None = None,
+    radar: Reliability | None = None,
+    measured: bool = True,
 ) -> Reliability | None:
     """L'affidabilità della cella, o ``None`` se non c'è niente su cui dirla.
 
     ``None`` non vuol dire «affidabile»: vuol dire che la riga non registra
-    segnali (scritta prima del #19) e non c'è altro da leggere.
+    segnali (scritta prima del #19) e non c'è altro da leggere. ``measured``
+    è il flag della riga (``latest_risk.measured``): falso ⇒ «non misurato»,
+    qualunque cosa dicano le altre parti.
     """
     parti = [
         p
         for p in (
             breakdown.affidabilita() if breakdown is not None else None,
             _sorgenti(dati),
-            _copertura(radar),
+            radar,
+            None if measured else Reliability.not_measured(_INNESCO_NON_ARRIVATO),
         )
         if p is not None
     ]
@@ -79,28 +80,41 @@ def reliability_from_factors(
     factors: Mapping[str, Any],
     *,
     dati: Sequence[DatoDiBase] = (),
-    radar: float | None = None,
+    radar: Reliability | None = None,
+    measured: bool = True,
 ) -> Reliability | None:
     """Come :func:`cell_reliability`, dal blob ``factors`` di ``latest_risk``.
 
-    Una lettura: una riga che non si ricostruisce non fa fallire la risposta,
-    perde solo la parte dei segnali.
+    Un breakdown che non si ricostruisce (un blob di un'altra versione di
+    limen-core) è il pezzo che sa se l'innesco è arrivato: senza, le sorgenti
+    e il radar da soli direbbero «buono» anche su una cella non misurata. Il
+    risultato è allora ignoto (``None``), o «non misurato» se la riga lo dice.
     """
     try:
-        breakdown: HazardBreakdown | None = breakdown_from_factors(hazard, dict(factors))
+        breakdown = breakdown_from_factors(hazard, dict(factors))
     except (ValidationError, ValueError) as exc:
         log.warning("reliability.breakdown_unreadable", hazard=hazard.value, error=str(exc))
-        breakdown = None
-    return cell_reliability(breakdown, dati=dati, radar=radar)
+        return None if measured else Reliability.not_measured(_INNESCO_NON_ARRIVATO)
+    return cell_reliability(breakdown, dati=dati, radar=radar, measured=measured)
 
 
-def radar_coverage(punteggio: float | None, pioggia_letta_mm: float | None) -> float | None:
+def radar_coverage(punteggio: float | None, pioggia_letta_mm: float | None) -> Reliability | None:
     """La copertura radar che conta: solo se il punteggio ha letto pioggia dal radar.
 
     Dove la pioggia viene dal modello, quanto il radar vede la cella non dice
     niente sul punteggio, e contarla abbasserebbe l'affidabilità per niente.
+    Pioggia letta dal radar ma cella fuori dal mosaico, o un punteggio che non
+    è un numero in [0, 1]: non misurato, non un errore della risposta.
     """
-    return punteggio if pioggia_letta_mm is not None else None
+    if pioggia_letta_mm is None:
+        return None
+    if punteggio is None:
+        return Reliability.not_measured("cella fuori dal mosaico radar")
+    if not math.isfinite(punteggio) or not 0.0 <= punteggio <= 1.0:
+        log.warning("reliability.radar_score_invalid", value=punteggio)
+        return Reliability.not_measured("copertura radar non leggibile")
+    motivi = () if punteggio >= 1.0 else ("il radar DPC vede la cella solo in parte",)
+    return Reliability.of(punteggio, *motivi)
 
 
 def reliability_weight(reliability: Reliability | None) -> float:

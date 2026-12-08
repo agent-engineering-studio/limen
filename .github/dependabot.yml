@@ -44,6 +44,7 @@ updates:
           - "dpc-radar"
           - "glofas-ewds"
           - "limen-core"
+          - "limen-common"
           - "regional-raingauges"
           - "cell-terrain"
           - "limen-ml"

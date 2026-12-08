@@ -22,7 +22,7 @@ from limen.api.schemas import (
     RadarOut,
 )
 from limen.config.catalogo_dati import carica_catalogo, catalogo_per
-from limen.config.settings import ScoringMode
+from limen.config.settings import ScoringEngineKind
 from limen.core.cell_explain import contributions
 from limen.core.dati_di_base import completezza
 from limen.core.models.context import RiskAnalysisDTO
@@ -34,6 +34,7 @@ from limen.core.models.risk import (
 from limen.core.piena import lettura as lettura_piena
 from limen.core.scoring.regional_thresholds import WildfireThresholds, load_hazard_thresholds
 from limen.core.scoring.reliability import radar_coverage, reliability_from_factors
+from limen.core.scoring.resolver import challenger_kind, champion_kind
 from limen.core.scoring.wildfire.climatology import percentile
 from limen.data.db import acquire
 from limen.data.repos import (
@@ -224,6 +225,7 @@ async def cell_breakdown(
         factors,
         dati=dati,
         radar=radar_coverage(letto.punteggio, letto.pioggia_mm) if letto is not None else None,
+        measured=bool(row["measured"]),
     )
     return CellBreakdownResponse(
         cell_id=str(row["cell_id"]),
@@ -578,9 +580,11 @@ async def provenienza(response: Response, deps: DepsDep) -> dict[str, Any]:
             "SELECT count(*) FROM (SELECT DISTINCT node_lon, node_lat FROM rain_ens_forecast) n"
         )
     response.headers["Cache-Control"] = "public, max-age=300"
+    sfidante = challenger_kind(cfg)
     return {
-        "motore": cfg.scoring.engine.value,
-        "sfidante_ml_attivo": cfg.scoring.mode != ScoringMode.CHAMPION_ONLY,
+        "motore": champion_kind(cfg).value,
+        "sfidante": sfidante.value if sfidante is not None else None,
+        "sfidante_ml_attivo": sfidante is ScoringEngineKind.ML,
         "meteo_modello": operational_model(cfg.openmeteo) or "best_match",
         "correttore_pioggia": {
             "stato": "raccolta_dati",

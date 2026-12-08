@@ -54,8 +54,12 @@ termini statici, ripieghi), le sorgenti non caricate nella regione della
 cella (dati di base `non_caricato`) e la copertura radar, solo dove il
 punteggio ha letto pioggia radar. È un metadato: esce in
 `GET /api/cell/{id}/breakdown` come `affidabilita`, non entra nel punteggio
-del V1 e non viene persistito. Pioggia non arrivata ⇒ `measured: false` e
-`score: null`, mai 0.
+del V1 e non viene persistito. Pioggia non arrivata (dal breakdown o da
+`latest_risk.measured`) ⇒ `measured: false` e `score: null`, mai 0; pioggia
+radar su una cella fuori dal mosaico, idem. Un breakdown che non si
+ricostruisce dà `null` (ignoto), non un giudizio sulle sole sorgenti.
+`/api/provenienza` dice il motore che gira davvero (`regional` come
+`SCORING__ENGINE` ⇒ V1) e lo `sfidante` dello shadow.
 
 ## Training pipeline (`limen train`)
 

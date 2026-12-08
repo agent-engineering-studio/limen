@@ -178,6 +178,34 @@ def _deterministic_champion(
     return _deterministic(hazard, thresholds)
 
 
+def champion_kind(settings: Settings) -> ScoringEngineKind:
+    """The implementation that actually drives the numbers.
+
+    A challenger-only kind in ``SCORING__ENGINE`` does not become champion
+    (#828): the resolver uses V1, and so does whoever reports what runs.
+    """
+    kind = settings.scoring.engine
+    return ScoringEngineKind.DETERMINISTIC if kind in CHALLENGER_ONLY_ENGINES else kind
+
+
+def challenger_kind(settings: Settings) -> ScoringEngineKind | None:
+    """The shadow challenger's implementation; ``None`` outside shadow mode.
+
+    ``SCORING__CHALLENGER`` names it; unset, it is the OTHER implementation
+    (champion deterministic ⇒ ML, and vice-versa). One equal to the champion
+    is no challenger.
+    """
+    if settings.scoring.mode is not ScoringMode.SHADOW:
+        return None
+    champion = champion_kind(settings)
+    other = settings.scoring.challenger or (
+        ScoringEngineKind.ML
+        if champion is ScoringEngineKind.DETERMINISTIC
+        else ScoringEngineKind.DETERMINISTIC
+    )
+    return None if other is champion else other
+
+
 def resolve_scoring_engine(
     *,
     settings: Settings | None = None,
@@ -190,13 +218,13 @@ def resolve_scoring_engine(
     logs the reason.
     """
     s = settings or get_settings()
-    kind = s.scoring.engine
-
-    if kind in CHALLENGER_ONLY_ENGINES:
+    kind = champion_kind(s)
+    if kind is not s.scoring.engine:
         # Uno sfidante non diventa champion per una variabile d'ambiente: la
         # promozione passa dal gate dell'operatore (#828).
-        _log.warning("scoring.challenger_only_engine", hazard=hazard.value, engine=kind.value)
-        kind = ScoringEngineKind.DETERMINISTIC
+        _log.warning(
+            "scoring.challenger_only_engine", hazard=hazard.value, engine=s.scoring.engine.value
+        )
 
     if kind is ScoringEngineKind.DETERMINISTIC:
         engine = _deterministic_champion(hazard, thresholds, s)
@@ -230,22 +258,12 @@ def resolve_challenger(
     compatibility requirement.
     """
     s = settings or get_settings()
-    if s.scoring.mode is not ScoringMode.SHADOW:
-        return None
-    champion = (
-        ScoringEngineKind.DETERMINISTIC
-        if s.scoring.engine in CHALLENGER_ONLY_ENGINES
-        else s.scoring.engine
-    )
-    # `SCORING__CHALLENGER` names it (#828); unset, the challenger is the
-    # OTHER implementation: champion deterministic ⇒ ML, and vice-versa.
-    other = s.scoring.challenger or (
-        ScoringEngineKind.ML
-        if champion is ScoringEngineKind.DETERMINISTIC
-        else ScoringEngineKind.DETERMINISTIC
-    )
-    if other is champion:
-        _log.warning("scoring.challenger_is_champion", hazard=hazard.value, engine=other.value)
+    other = challenger_kind(s)
+    if other is None:
+        if s.scoring.mode is ScoringMode.SHADOW:
+            _log.warning(
+                "scoring.challenger_is_champion", hazard=hazard.value, engine=champion_kind(s).value
+            )
         return None
     return _try_registry(
         hazard, other, thresholds, event="scoring.challenger_load_failed", settings=s
@@ -254,6 +272,8 @@ def resolve_challenger(
 
 __all__ = [
     "HazardNotScorableError",
+    "challenger_kind",
+    "champion_kind",
     "check_scorable",
     "resolve_challenger",
     "resolve_scoring_engine",
