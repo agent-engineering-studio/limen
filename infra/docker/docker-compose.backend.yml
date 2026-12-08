@@ -571,8 +571,10 @@ services:
   lab-api:
     logging: *log
     # Il laboratorio letto da fuori (#866): REST /api/lab/* e il server MCP
-    # `limen-lab` su /mcp, in sola lettura (esperimenti, corse, benchmark,
-    # calibrazioni in vigore, registro delle applicazioni). Stesso tag del
+    # `limen-lab` su /mcp: lettura di esperimenti, corse, benchmark,
+    # calibrazioni in vigore, registro delle applicazioni; con LAB__ADMIN_TOKEN
+    # anche gli strumenti dell'operatore (aggiungi, annulla, decidi, pausa...,
+    # #884). La REST resta in sola lettura. Stesso tag del
     # laboratorio: segue main con lui. La pagina #/laboratorio passa dall'API,
     # che monta lo stesso router; questo è per strumenti e agenti.
     image: ${LIMEN_IMAGE_PREFIX:-limen/}api:${LIMEN_LAB_IMAGE_TAG:-${LIMEN_IMAGE_TAG:-0.1}}
@@ -590,7 +592,8 @@ services:
       # Solo per mostrare l'interruttore nella pagina: lab-api non attiva niente.
       LAB__APPLY: ${LAB__APPLY:-false}
       LAB__PLANNER_ALLOWED: "false"
-      # Legge e basta: nessuna credenziale di modelli, posta o sensori (#873).
+      # Nessuna credenziale di modelli, posta o sensori (#873): scrive solo la
+      # coda e il registro dei parametri, come `limen_lab`.
       ANTHROPIC_API_KEY: ""
       OPENAI_API_KEY: ""
       LLM__FEDELTA_ANTHROPIC_API_KEY: ""
@@ -605,9 +608,9 @@ services:
       # Con DB__LAB_PASSWORD nel .env il laboratorio si collega come `limen_lab`
       # (#873): legge tutto, scrive solo la sua coda. Vuota: `limen`, come prima.
       DB__CONNECTION_STRING: postgresql://limen${DB__LAB_PASSWORD:+_lab}:${DB__LAB_PASSWORD:-limen}@postgres:5432/limen
-      # Unset ⇒ gli strumenti MCP dell'operatore (lab_add, lab_pause, ...) non
-      # esistono (fail-closed, #884).
-      MCP_ADMIN_TOKEN: ${MCP_ADMIN_TOKEN:-}
+      # Un token suo, senza ripiego su MCP_ADMIN_TOKEN: vuoto ⇒ gli strumenti
+      # MCP dell'operatore (lab_add, lab_pause, ...) non esistono (#884).
+      LAB__ADMIN_TOKEN: ${LAB__ADMIN_TOKEN:-}
     ports:
       - "${LIMEN_LAB_API_BIND:-127.0.0.1}:8770:8770"
     healthcheck:

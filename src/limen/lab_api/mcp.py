@@ -3,7 +3,7 @@
 Gli stessi dati della REST: esperimenti, corse, programma, benchmark,
 calibrazioni in vigore e registro delle applicazioni. Gli strumenti di lettura
 non scrivono. Quelli dell'operatore (`lab_add`, `lab_pause`, ...) esistono solo
-con `MCP_ADMIN_TOKEN` impostato (fail-closed), prendono `admin_token` e fanno
+con `LAB__ADMIN_TOKEN` impostato (fail-closed), prendono `admin_token` e fanno
 quello che fa `limen lab`, con ogni azione in `lab_actions` (#884).
 """
 
@@ -15,8 +15,6 @@ from typing import Any
 
 from limen.cli import lab_azioni
 from limen.core import lab_control
-from limen.core.models.hazard import HazardType
-from limen.data.repos import esperimenti_repo
 from limen.lab_api import letture
 
 SERVER_NAME = "limen-lab"
@@ -38,15 +36,18 @@ alluvioni e incendi, e i parametri che ne vengono.
   smette di battere) e il planner di oggi contro i tetti giornalieri;
   `lab_storia` le corse di un'issue o di un'impronta, con le decisioni GO/NO-GO.
 
-Con `MCP_ADMIN_TOKEN` impostato sul server il laboratorio ha anche gli strumenti
+Sono stime di un sistema di ricerca, non allerte ufficiali: quelle sono del
+Dipartimento della Protezione Civile e delle Regioni.
+"""
+
+
+ISTRUZIONI_SCRITTURA = """\
+Con `LAB__ADMIN_TOKEN` impostato sul server il laboratorio ha anche gli strumenti
 dell'operatore, ciascuno col parametro `admin_token`: `lab_add`, `lab_cancel`,
 `lab_retry`, `lab_decide`, `lab_params_approve`, `lab_params_rollback`,
 `lab_pause`, `lab_resume`. Fanno quello che fa `limen lab ...` e ogni azione
 resta in `lab_actions`. Senza il token non esistono. `lab_pause` ferma le corse
 nuove e il planner; quella in corso finisce.
-
-Sono stime di un sistema di ricerca, non allerte ufficiali: quelle sono del
-Dipartimento della Protezione Civile e delle Regioni.
 """
 
 
@@ -171,9 +172,6 @@ async def lab_decide(
     admin_token: str, esperimento_id: int, decisione: str, nota: str = "", force: bool = False
 ) -> dict[str, Any]:
     """La decisione GO / NO-GO su un esperimento finito (`limen lab decidi`)."""
-    if decisione not in esperimenti_repo.DECISIONI:
-        lab_control.check_token(admin_token)
-        raise ValueError(f"decisione non nota: {decisione}")
     return await _azione(
         admin_token,
         lambda: lab_azioni.decidi(
@@ -191,9 +189,6 @@ async def lab_params_approve(admin_token: str, version_id: int, nota: str) -> di
 
 async def lab_params_rollback(admin_token: str, pericolo: str, motivo: str) -> dict[str, Any]:
     """Il kill switch: toglie la versione attiva di un pericolo (`limen lab params rollback`)."""
-    if pericolo not in {h.value for h in HazardType}:
-        lab_control.check_token(admin_token)
-        raise ValueError(f"pericolo non noto: {pericolo}")
     return await _azione(
         admin_token, lambda: lab_azioni.params_rollback(pericolo, motivo, lab_azioni.MCP_ACTOR)
     )
@@ -209,7 +204,7 @@ async def lab_resume(admin_token: str) -> dict[str, Any]:
     return await _azione(admin_token, lambda: lab_azioni.riprendi(lab_azioni.MCP_ACTOR))
 
 
-#: Scrivono: li registra `costruisci` solo con `MCP_ADMIN_TOKEN` impostato.
+#: Scrivono: li registra `costruisci` solo con `LAB__ADMIN_TOKEN` impostato.
 STRUMENTI_SCRITTURA: tuple[Callable[..., Awaitable[Any]], ...] = (
     lab_add,
     lab_cancel,
@@ -235,7 +230,8 @@ def costruisci() -> Any:
     return create_server(
         name=SERVER_NAME,
         title="limen-lab",
-        instructions=ISTRUZIONI,
+        instructions=ISTRUZIONI
+        + ("\n" + ISTRUZIONI_SCRITTURA if lab_control.write_tools_enabled() else ""),
         evidence_tools=False,
         extra_tools=strumenti(),
     )

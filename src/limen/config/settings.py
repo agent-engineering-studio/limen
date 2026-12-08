@@ -1131,6 +1131,11 @@ class LabSettings(BaseSettings):
     # decisione resta in prova: registrata, non eseguita. Una versione attiva
     # non cambia comunque le allerte pubbliche.
     apply: bool = False
+    # Il token degli strumenti MCP di scrittura del laboratorio (#884). Suo, non
+    # `MCP_ADMIN_TOKEN` e senza ripiego su di lui: chi può lanciare un
+    # monitor non per questo può decidere GO/NO-GO. Vuoto: gli strumenti non
+    # esistono (fail-closed).
+    admin_token: SecretStr | None = None
     # Le proposte valide del planner AI (#870) entrano in coda da sole, entro
     # i tetti di config/lab_planner.yaml. Spento (default): restano proposte,
     # e l'operatore le accetta con `limen lab proposals accept ID`.

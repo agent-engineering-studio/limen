@@ -529,6 +529,7 @@ async def _ciclo(cfg: LabSettings, runner: str, oggi: Callable[[], date] = _oggi
     # Il giorno UTC in cui il programma è stato messo in coda l'ultima volta:
     # a ogni cambio di giorno si rilegge, per le corse `every`.
     programma_del: date | None = None
+    era_in_pausa = False
     while True:
         # Il laboratorio segue main da solo, l'API no: con una migrazione che
         # l'API non ha ancora applicato non si tocca il registro, nemmeno per
@@ -560,8 +561,11 @@ async def _ciclo(cfg: LabSettings, runner: str, oggi: Callable[[], date] = _oggi
         # La pausa è dell'operatore (#884): niente corse nuove, quella in corso
         # è già finita (si esegue qui sopra, una alla volta). La coda si
         # riempie lo stesso: alla ripresa riparte da dove era.
-        if await lab_control.is_paused():
-            log.info("lab.in_pausa")
+        in_pausa = await lab_control.is_paused()
+        if in_pausa != era_in_pausa:
+            log.info("lab.in_pausa" if in_pausa else "lab.ripreso")
+            era_in_pausa = in_pausa
+        if in_pausa:
             await asyncio.sleep(cfg.intervallo_secondi)
             continue
         scelta = await repo.scegli()

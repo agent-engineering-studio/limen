@@ -132,16 +132,6 @@ async def decide_esito(experiment_id: int, decision: str, note: str, *, force: b
     return Esito(0, "Decisione registrata.", avviso)
 
 
-async def decide(experiment_id: int, decision: str, note: str, *, force: bool) -> int:
-    """``lab decidi``: come :func:`decide_esito`, scritto su stdout e stderr."""
-    esito = await decide_esito(experiment_id, decision, note, force=force)
-    if esito.error:
-        sys.stderr.write(esito.error)
-    if esito.message:
-        sys.stdout.write(esito.message + "\n")
-    return esito.code
-
-
 async def run(args: Any) -> int:
     from limen.data.db import close_pool, init_pool
     from limen.data.repos import esperimenti_repo as repo
@@ -193,4 +183,4 @@ def add_parser(lab_actions: Any) -> None:
     rv.add_argument("--out", help="cartella dove scrivere anche il .json e il .md")
 
 
-__all__ = ["add_parser", "build", "critique", "decide", "parse_key", "run"]
+__all__ = ["add_parser", "build", "critique", "decide_esito", "parse_key", "run"]

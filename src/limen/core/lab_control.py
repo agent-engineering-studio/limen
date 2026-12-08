@@ -9,17 +9,16 @@ from __future__ import annotations
 
 import hmac
 import json
-import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 from limen.data.db import acquire
 
 log = get_logger(__name__)
 
-ADMIN_TOKEN_ENV = "MCP_ADMIN_TOKEN"
 TOKEN_REFUSED = "token di amministrazione assente o non valido"
 
 
@@ -43,13 +42,18 @@ class AdminAuthError(Exception):
     """Token assente o sbagliato: lo stesso testo, per non dire quale dei due."""
 
 
+def _expected() -> str:
+    token = get_settings().lab.admin_token
+    return token.get_secret_value().strip() if token else ""
+
+
 def write_tools_enabled() -> bool:
-    return bool(os.environ.get(ADMIN_TOKEN_ENV, "").strip())
+    return bool(_expected())
 
 
 def check_token(token: str | None) -> None:
-    """A tempo costante; senza `MCP_ADMIN_TOKEN` sul server niente passa."""
-    expected = os.environ.get(ADMIN_TOKEN_ENV, "").strip()
+    """A tempo costante; senza `LAB__ADMIN_TOKEN` sul server niente passa."""
+    expected = _expected()
     given = (token or "").encode()
     # Si confronta sempre, anche col token vuoto: stessa strada per ogni rifiuto.
     if not expected or not hmac.compare_digest(given, expected.encode()):
@@ -73,30 +77,45 @@ async def is_paused() -> bool:
         return bool(await conn.fetchval("SELECT paused FROM lab_control"))
 
 
-async def set_paused(paused: bool, actor: str) -> None:
-    async with acquire() as conn:
+async def _insert_action(
+    conn: Any, actor: str, action: str, target: str, detail: Mapping[str, Any]
+) -> None:
+    await conn.execute(
+        "INSERT INTO lab_actions (actor, action, target, detail) VALUES ($1, $2, $3, $4::jsonb)",
+        actor,
+        action,
+        target,
+        json.dumps(dict(detail), ensure_ascii=False, default=str),
+    )
+
+
+async def set_paused(
+    paused: bool,
+    actor: str,
+    *,
+    action: tuple[str, str, Mapping[str, Any]] | None = None,
+) -> None:
+    """Cambia la pausa; con ``action`` (azione, bersaglio, dettaglio) la riga del registro
+    è nella stessa transazione: o ci sono entrambe o nessuna."""
+    async with acquire() as conn, conn.transaction():
         await conn.execute(
             "UPDATE lab_control SET paused = $1, changed_at = now(), changed_by = $2",
             paused,
             actor,
         )
+        if action is not None:
+            await _insert_action(conn, actor, *action)
+    if action is not None:
+        log.info("lab.action", actor=actor, action=action[0], target=action[1])
 
 
 async def record_action(actor: str, action: str, target: str, detail: Mapping[str, Any]) -> None:
     async with acquire() as conn:
-        await conn.execute(
-            "INSERT INTO lab_actions (actor, action, target, detail)"
-            " VALUES ($1, $2, $3, $4::jsonb)",
-            actor,
-            action,
-            target,
-            json.dumps(dict(detail), ensure_ascii=False, default=str),
-        )
+        await _insert_action(conn, actor, action, target, detail)
     log.info("lab.action", actor=actor, action=action, target=target)
 
 
 __all__ = [
-    "ADMIN_TOKEN_ENV",
     "TOKEN_REFUSED",
     "AdminAuthError",
     "Esito",

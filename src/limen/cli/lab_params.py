@@ -194,7 +194,7 @@ def _line(v: params_repo.ParameterVersion) -> str:
     )
 
 
-async def approve(version_id: int, note: str) -> Esito:
+async def approve(version_id: int, note: str, actor: str) -> Esito:
     """L'autorizzazione dell'operatore: attiva la proposta se la policy lo permette."""
     found = [v for v in await params_repo.versions(1000) if v.id == version_id]
     if not found or found[0].status != "proposed":
@@ -202,7 +202,7 @@ async def approve(version_id: int, note: str) -> Esito:
     decision = await _decide_and_apply(
         found[0],
         apply_switch=True,
-        actor=f"operatore: {note}",
+        actor=f"{actor}: {note}",
         evidence=await _latest_evidence(found[0]),
     )
     if decision.action == "activate":
@@ -210,9 +210,9 @@ async def approve(version_id: int, note: str) -> Esito:
     return Esito(1, f"Non attivata ({decision.action}): {', '.join(decision.reasons)}")
 
 
-async def rollback(hazard: str, reason: str) -> Esito:
+async def rollback(hazard: str, reason: str, actor: str) -> Esito:
     """Il kill switch: toglie la versione attiva."""
-    restored = await params_repo.rollback(hazard, KIND, reasons=[reason], actor="operatore")
+    restored = await params_repo.rollback(hazard, KIND, reasons=[reason], actor=actor)
     return Esito(0, f"Rollback fatto: attiva {restored or 'nessuna (valori di oggi)'}.")
 
 

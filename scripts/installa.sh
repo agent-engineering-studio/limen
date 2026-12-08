@@ -215,7 +215,7 @@ fi
 # chiavi escluse le genera nuovo_host.sh.
 say "controllo del .env"
 vuote="$(awk -F= '/^[A-Za-z_][A-Za-z0-9_]*=[[:space:]]*$/ &&
-  $1 != "DB__TILES_PASSWORD" && $1 != "DB__LAB_PASSWORD" && $1 != "DB__LAB_AGENTS_PASSWORD" && $1 != "INSTALLAZIONE__TOKEN" { print "          " $1 }' .env)"
+  $1 != "DB__TILES_PASSWORD" && $1 != "DB__LAB_PASSWORD" && $1 != "DB__LAB_AGENTS_PASSWORD" && $1 != "INSTALLAZIONE__TOKEN" && $1 != "LAB__ADMIN_TOKEN" { print "          " $1 }' .env)"
 if [ -n "$vuote" ]; then
   printf '%s\n' "$vuote" >&2
   stop "queste variabili del .env sono vuote: dai loro un valore o togli la riga, poi rilancia"

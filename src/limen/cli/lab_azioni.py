@@ -17,6 +17,7 @@ from limen.core import lab_control
 from limen.core.lab import COMANDI, ParametriNonValidiError, valida
 from limen.core.lab_control import Esito
 from limen.core.logging import get_logger
+from limen.core.models.hazard import HazardType
 from limen.data.repos import esperimenti_repo as repo
 
 log = get_logger(__name__)
@@ -108,6 +109,9 @@ async def decidi(
 ) -> Esito:
     from limen.cli import lab_review
 
+    if decisione not in repo.DECISIONI:
+        esito = Esito(2, error=f"decisione non nota: {decisione}")
+        return await _registra(actor, "lab_decide", str(esperimento_id), esito)
     esito = await lab_review.decide_esito(esperimento_id, decisione, nota, force=force)
     return await _registra(
         actor, "lab_decide", str(esperimento_id), esito, decisione=decisione, nota=nota, force=force
@@ -117,26 +121,29 @@ async def decidi(
 async def params_approve(version_id: int, note: str, actor: str) -> Esito:
     from limen.cli import lab_params
 
-    esito = await lab_params.approve(version_id, note)
+    esito = await lab_params.approve(version_id, note, actor)
     return await _registra(actor, "lab_params_approve", str(version_id), esito, nota=note)
 
 
 async def params_rollback(hazard: str, reason: str, actor: str) -> Esito:
     from limen.cli import lab_params
 
-    esito = await lab_params.rollback(hazard, reason)
+    if hazard not in {h.value for h in HazardType}:
+        esito = Esito(2, error=f"pericolo non noto: {hazard}")
+        return await _registra(actor, "lab_params_rollback", hazard, esito, motivo=reason)
+    esito = await lab_params.rollback(hazard, reason, actor)
     return await _registra(actor, "lab_params_rollback", hazard, esito, motivo=reason)
 
 
 async def pausa(actor: str) -> Esito:
-    await lab_control.set_paused(True, actor)
     esito = Esito(0, "In pausa: nessuna corsa nuova, né il planner. Quella in corso finisce.")
-    return await _registra(actor, "lab_pause", "lab", esito)
+    await lab_control.set_paused(True, actor, action=("lab_pause", "lab", {"code": 0}))
+    return esito
 
 
 async def riprendi(actor: str) -> Esito:
-    await lab_control.set_paused(False, actor)
-    return await _registra(actor, "lab_resume", "lab", Esito(0, "Ripreso."))
+    await lab_control.set_paused(False, actor, action=("lab_resume", "lab", {"code": 0}))
+    return Esito(0, "Ripreso.")
 
 
 __all__ = [

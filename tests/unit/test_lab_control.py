@@ -11,10 +11,17 @@ import pytest
 
 from limen.cli import lab as cli_lab
 from limen.cli import lab_azioni, lab_params, lab_review
+from limen.config.settings import Settings
 from limen.core import lab_control
 from limen.core.lab_control import AdminAuthError, Esito
 from limen.data.repos import esperimenti_repo as repo
 from limen.lab_api import mcp as lab_mcp
+
+
+def _token(monkeypatch: pytest.MonkeyPatch, valore: str) -> None:
+    """`LAB__ADMIN_TOKEN` passa dai Settings; `MCP_ADMIN_TOKEN` non conta."""
+    impostazioni = Settings.model_validate({"lab": {"admin_token": valore}})
+    monkeypatch.setattr(lab_control, "get_settings", lambda: impostazioni)
 
 
 class _FineError(Exception):
@@ -101,7 +108,7 @@ async def test_paused_queue_starts_nothing_but_running_finishes(
 
 
 def _nomi(monkeypatch: pytest.MonkeyPatch, token: str) -> set[str]:
-    monkeypatch.setenv("MCP_ADMIN_TOKEN", token)
+    _token(monkeypatch, token)
     return {f.__name__ for f in lab_mcp.strumenti()}
 
 
@@ -140,8 +147,10 @@ def registro(monkeypatch: pytest.MonkeyPatch) -> _Registro:
     async def _record(actor: str, action: str, target: str, detail: Any) -> None:
         righe.append((actor, action, target, dict(detail)))
 
-    async def _set(paused: bool, actor: str) -> None:
+    async def _set(paused: bool, actor: str, *, action: Any = None) -> None:
         scritture.append(f"pausa={paused}")
+        if action is not None:
+            await _record(actor, action[0], action[1], action[2])
 
     async def _annulla(_i: int) -> bool:
         scritture.append("annulla")
@@ -155,11 +164,11 @@ def registro(monkeypatch: pytest.MonkeyPatch) -> _Registro:
         scritture.append("decidi")
         return Esito(0, "Decisione registrata.")
 
-    async def _approve(_i: int, _n: str) -> Esito:
+    async def _approve(_i: int, _n: str, _a: str) -> Esito:
         scritture.append("approve")
         return Esito(1, "Non è una proposta aperta.")
 
-    async def _rollback(_h: str, _r: str) -> Esito:
+    async def _rollback(_h: str, _r: str, _a: str) -> Esito:
         scritture.append("rollback")
         return Esito(0, "Rollback fatto.")
 
@@ -185,7 +194,7 @@ def registro(monkeypatch: pytest.MonkeyPatch) -> _Registro:
 async def test_wrong_token_refused_same_message(
     monkeypatch: pytest.MonkeyPatch, registro: _Registro
 ) -> None:
-    monkeypatch.setenv("MCP_ADMIN_TOKEN", "s3gr3to")
+    _token(monkeypatch, "s3gr3to")
     chiamate: list[Any] = [
         lambda t: lab_mcp.lab_add(t, "x"),
         lambda t: lab_mcp.lab_cancel(t, 1),
@@ -203,7 +212,7 @@ async def test_wrong_token_refused_same_message(
                 await chiama(token)
             messaggi.add(str(exc.value))
     # Anche con il token del server non impostato: lo stesso testo, e il token non si cita.
-    monkeypatch.setenv("MCP_ADMIN_TOKEN", "")
+    _token(monkeypatch, "")
     with pytest.raises(AdminAuthError) as exc:
         await lab_mcp.lab_pause("qualsiasi")
     messaggi.add(str(exc.value))
@@ -214,7 +223,7 @@ async def test_wrong_token_refused_same_message(
 
 
 async def test_every_action_recorded(monkeypatch: pytest.MonkeyPatch, registro: _Registro) -> None:
-    monkeypatch.setenv("MCP_ADMIN_TOKEN", "s3gr3to")
+    _token(monkeypatch, "s3gr3to")
     t = "s3gr3to"
     await lab_mcp.lab_add(t, "misura", comando="backtest", aoi="it-liguria")
     await lab_mcp.lab_cancel(t, 5)
@@ -277,6 +286,14 @@ async def test_add_with_bad_parameters_is_refused_and_recorded(registro: _Regist
     assert registro.scritture == []
 
 
+def test_mcp_admin_token_is_no_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MCP_ADMIN_TOKEN", "quello-del-monitor")
+    _token(monkeypatch, "")
+    assert not lab_control.write_tools_enabled()
+    with pytest.raises(AdminAuthError):
+        lab_control.check_token("quello-del-monitor")
+
+
 def test_check_token_is_constant_time_call(monkeypatch: pytest.MonkeyPatch) -> None:
     import hmac
 
@@ -287,9 +304,131 @@ def test_check_token_is_constant_time_call(monkeypatch: pytest.MonkeyPatch) -> N
         visti.append((a, b))
         return vero(a, b)
 
-    monkeypatch.setenv("MCP_ADMIN_TOKEN", "abc")
+    _token(monkeypatch, "abc")
     monkeypatch.setattr(hmac, "compare_digest", _spia)
     lab_control.check_token("abc")
     with pytest.raises(AdminAuthError):
         lab_control.check_token(None)
     assert len(visti) == 2
+
+
+async def test_validation_refusals_are_recorded(registro: _Registro) -> None:
+    a = await lab_azioni.decidi(5, "forse", "", actor="mcp")
+    b = await lab_azioni.params_rollback("terremoto", "x", "mcp")
+    assert (a.code, b.code) == (2, 2)
+    assert [(r[1], r[3]["code"]) for r in registro] == [
+        ("lab_decide", 2),
+        ("lab_params_rollback", 2),
+    ]
+    assert registro.scritture == []
+
+
+def test_instructions_list_write_tools_only_when_registered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pytest.importorskip("mcp")
+    visti: list[str] = []
+
+    def _finto(**kw: Any) -> str:
+        visti.append(kw["instructions"])
+        return "server"
+
+    import limen_agents.mcp_server as ms
+
+    monkeypatch.setattr(ms, "create_server", _finto)
+    _token(monkeypatch, "")
+    lab_mcp.costruisci()
+    _token(monkeypatch, "s3gr3to")
+    lab_mcp.costruisci()
+    assert "lab_pause" not in visti[0]
+    assert "lab_pause" in visti[1]
+
+
+# --- la CLI rifattorizzata, fissata ---------------------------------------------
+
+
+async def test_decide_esito_blocking_failure_needs_force(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scritto: list[tuple[int, str, str]] = []
+
+    async def _build(_i: int, decision: str | None = None) -> Any:
+        return {"items": [{"id": "x", "status": "fail", "blocking": True, "note": "n"}]}
+
+    async def _decidi(i: int, d: str, n: str) -> bool:
+        scritto.append((i, d, n))
+        return True
+
+    monkeypatch.setattr(lab_review, "build", _build)
+    monkeypatch.setattr(repo, "decidi", _decidi)
+    senza = await lab_review.decide_esito(1, "GO", "nota", force=False)
+    assert senza.code == 4 and "voci bloccanti" in senza.error
+    assert scritto == []
+    con = await lab_review.decide_esito(1, "GO", "nota", force=True)
+    assert con.code == 0 and scritto == [(1, "GO", "nota")]
+
+
+def _args_aggiungi(**kw: Any) -> Any:
+    base = {
+        "azione": "aggiungi",
+        "nome": "dup",
+        "comando": "backtest",
+        "aoi": None,
+        "pericolo": None,
+        "issue": None,
+        "parametro": None,
+        "argomento": None,
+        "descrizione": None,
+        "priorita": 0,
+        "dopo": None,
+        "force": False,
+    }
+    return SimpleNamespace(**{**base, **kw})
+
+
+async def test_run_aggiungi_duplicate_exits_3_with_warning_on_stderr(
+    monkeypatch: pytest.MonkeyPatch, registro: _Registro, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def _dup(nuova: Any, *, force: bool) -> tuple[int | None, str | None]:
+        return None, "stessa impronta già nel registro"
+
+    async def _con_pool(azione: Any) -> Any:
+        return await azione
+
+    monkeypatch.setattr(cli_lab, "aggiungi_se_nuova", _dup)
+    monkeypatch.setattr(cli_lab, "_con_pool", _con_pool)
+    assert await cli_lab.run(_args_aggiungi(aoi="it-liguria")) == 3
+    out = capsys.readouterr()
+    assert "stessa impronta" in out.err and out.out == ""
+
+
+async def test_run_params_approve_and_rollback_exit_codes(
+    monkeypatch: pytest.MonkeyPatch, registro: _Registro, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import limen.data.db as db
+
+    async def _init(*_a: Any, **_k: Any) -> None:
+        return None
+
+    monkeypatch.setattr(db, "init_pool", _init)
+    monkeypatch.setattr(db, "close_pool", _init)
+    monkeypatch.setattr(lab_azioni, "cli_actor", lambda: "cli:gz")
+    visti: list[str] = []
+
+    async def _approve(_i: int, _n: str, actor: str) -> Esito:
+        visti.append(actor)
+        return Esito(1, "Non è una proposta aperta.")
+
+    async def _rollback(_h: str, _r: str, actor: str) -> Esito:
+        visti.append(actor)
+        return Esito(0, "Rollback fatto: attiva 3.")
+
+    monkeypatch.setattr(lab_params, "approve", _approve)
+    monkeypatch.setattr(lab_params, "rollback", _rollback)
+    ap = SimpleNamespace(azione="params", params_action="approve", id=3, note="ok")
+    rb = SimpleNamespace(azione="params", params_action="rollback", hazard="flood", reason="r")
+    assert await lab_params.run(ap) == 1
+    assert await lab_params.run(rb) == 0
+    assert visti == ["cli:gz", "cli:gz"]
+    assert [r[1] for r in registro] == ["lab_params_approve", "lab_params_rollback"]
+    assert "Rollback fatto" in capsys.readouterr().out

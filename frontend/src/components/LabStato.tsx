@@ -68,7 +68,7 @@ const T = testi(
     errore: "Impossibile leggere lo stato del laboratorio.",
     salute: "Salute",
     inPausa:
-      "Laboratorio in pausa: nessuna corsa nuova parte e il planner non propone. Quella in corso finisce. Si riprende con `limen lab resume`.",
+      "Laboratorio in pausa: nessuna corsa nuova parte e il planner non propone. Quella in corso finisce. Si riprende con «limen lab resume».",
     pausaTitolo: "in pausa",
     pausaDa: "messa da",
     stato: {
@@ -169,7 +169,7 @@ const T = testi(
     errore: "Could not read the laboratory status.",
     salute: "Health",
     inPausa:
-      "Laboratory paused: no new run starts and the planner proposes nothing. A running one finishes. Resume with `limen lab resume`.",
+      "Laboratory paused: no new run starts and the planner proposes nothing. A running one finishes. Resume with “limen lab resume”.",
     pausaTitolo: "paused",
     pausaDa: "set by",
     stato: {
