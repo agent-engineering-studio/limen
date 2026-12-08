@@ -404,8 +404,9 @@ controlli che già esistono, e sempre in quest'ordine:
 
 1. **prima il controllo deterministico**: per una proposta, che i parametri
    siano ancora validi, che non tocchi il periodo sigillato e che il tetto
-   giornaliero non sia pieno; per un esperimento, la revisione scientifica
-   con la decisione GO; per una regola, la stessa politica di prima e
+   giornaliero non sia pieno; per un esperimento che dichiara un esame, la
+   revisione scientifica con la decisione GO (una misura senza esame non
+   chiede né GO né NO-GO); per una regola, la stessa politica di prima e
    l'interruttore generale. Se il controllo dice no, il decisore rifiuta da
    solo, con il controllo come motivo, **senza chiamare il modello**;
 2. **poi il modello**, solo dove il controllo passa: sceglie fra le due
@@ -417,8 +418,10 @@ controlli che già esistono, e sempre in quest'ordine:
 Il modello non tocca mai i punteggi né gli avvisi, e la regola di base
 resta il ripiego. Ogni decisione resta in un registro con il suo perché e,
 più tardi, con il suo **esito**: confermata se la regola attivata regge tre
-settimane o se la misura accettata finisce con un GO, smentita se torna
-indietro o finisce con un NO-GO. Nel prompt della decisione successiva il
+settimane o se la misura accettata finisce con un GO (o, se non ha un
+esame, semplicemente finisce), smentita se torna indietro, finisce con un
+NO-GO o fallisce. Nello stesso registro finiscono anche le decisioni
+automatiche del laboratorio sulle regole, prese senza modello. Nel prompt della decisione successiva il
 modello rilegge le decisioni più simili (stesso tipo, pericolo, regione) e
 le ultime con un esito noto: è così che ricorda e impara, senza addestrare
 niente. Una persona può sempre intervenire dal terminale.

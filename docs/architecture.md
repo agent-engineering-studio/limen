@@ -513,7 +513,9 @@ laboratorio in pausa. Per ogni soggetto in attesa:
 1. **Prima il gate deterministico che esiste già**, senza duplicarlo:
    - proposta: `lab_proposte.recheck` (parametri validi, finestra fuori dal
      periodo sigillato) e `max_enqueued_per_day`;
-   - esperimento: `lab_review.review` con la decisione GO;
+   - esperimento, solo se le metriche dichiarano un gate: `lab_review.review`
+     con la decisione GO. Una misura senza gate non chiede GO/NO-GO e resta
+     senza decisione;
    - versione: `lab_params.evaluate` (`parameter_promotion.decide`) e
      `LAB__APPLY`.
 
@@ -534,7 +536,10 @@ laboratorio in pausa. Per ogni soggetto in attesa:
 (soggetto, decisione). Il giro chiude gli esiti: una versione tornata
 indietro è `reverted`, una che regge `outcomes.parameter_window_days` (21)
 è `confirmed`; una proposta accettata la cui corsa finisce GO è
-`confirmed`, NO-GO `reverted`. Il prompt successivo porta le decisioni più
+`confirmed`, NO-GO `reverted`; su una misura senza gate la corsa finita è
+`confirmed`, fallita o annullata `reverted`. Anche le decisioni
+deterministiche del runner sui parametri (attiva, rifiuta, aspetta) finiscono
+nel registro, con attore `lab-runner:gate` e senza modello. Il prompt successivo porta le decisioni più
 pertinenti (tipo, pericolo, regione) e le ultime con un esito noto.
 
 **Garanzie.** Il modello non scrive punteggi, allerte né
@@ -544,7 +549,7 @@ l'audit dei parametri, le due funzioni 129/130). Una persona può sempre
 intervenire da terminale. Le decisioni si leggono, senza dollari, da
 `GET /api/lab/ai-decisions`, dallo strumento MCP `lab_ai_decisions` e da
 `limen lab decisions`. I modelli ML restano fuori: la transizione di stadio
-in MLflow è ancora manuale.
+in MLflow resta manuale.
 
 **Alternative scartate.** Lasciare le decisioni a un'area operatore: non
 c'è autenticazione, e non va reintrodotta. Far decidere il modello senza
