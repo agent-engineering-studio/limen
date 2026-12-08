@@ -22,6 +22,7 @@ Un campione piccolo o una soglia non calcolabile danno ``None``
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -331,6 +332,12 @@ def gate_on_test(
         "lead_recall_today": bm.intervallo(base.recall_certa_a_carico),
         "lead_recall_rule": bm.intervallo(new.recall_certa_a_carico),
         "load_rule": new.a_carico.carico if new.a_carico else None,
+        # La soglia con cui il gate ha letto la regola (calibrata sul carico,
+        # sui soli giorni di calibrazione): è quella che la proposta porta con sé.
+        # Una soglia infinita (non accende niente) non è una soglia da proporre.
+        "cutoff_rule": None
+        if new.soglia_calibrata is None or math.isinf(new.soglia_calibrata)
+        else new.soglia_calibrata,
     }
 
 

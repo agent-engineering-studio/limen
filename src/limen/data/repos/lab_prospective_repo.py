@@ -25,8 +25,8 @@ async def insert(
             """
             INSERT INTO lab_prospective_evidence
                 (version_id, reference_version_id, hazard_type, measured_from, measured_to,
-                 events, episodes, lead_recall, reference_lead_recall, load)
-            VALUES ($1, $2, $3::hazard_type, $4, $5, $6, $7, $8, $9, $10)
+                 events, episodes, lead_recall, reference_lead_recall, load, reference_load)
+            VALUES ($1, $2, $3::hazard_type, $4, $5, $6, $7, $8, $9, $10, $11)
             RETURNING id
             """,
             version_id,
@@ -39,6 +39,7 @@ async def insert(
             evidence.lead_recall,
             evidence.reference_lead_recall,
             evidence.load,
+            evidence.reference_load,
         )
     return new_id
 
@@ -52,7 +53,7 @@ async def latest(version_id: int, reference_version_id: int | None) -> Prospecti
         r = await conn.fetchrow(
             """
             SELECT reference_version_id, measured_from, events, episodes,
-                   lead_recall, reference_lead_recall, load
+                   lead_recall, reference_lead_recall, load, reference_load
             FROM lab_prospective_evidence
             WHERE version_id = $1
             ORDER BY computed_at DESC, id DESC
@@ -68,6 +69,7 @@ async def latest(version_id: int, reference_version_id: int | None) -> Prospecti
         lead_recall=r["lead_recall"],
         reference_lead_recall=r["reference_lead_recall"],
         load=r["load"],
+        reference_load=r["reference_load"],
         measured_from=r["measured_from"],
     )
 

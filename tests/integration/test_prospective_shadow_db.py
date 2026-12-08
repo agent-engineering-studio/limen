@@ -77,7 +77,8 @@ async def _rows(s: date) -> None:
     async with acquire() as conn:
         await conn.executemany(
             "INSERT INTO comune_alerts (istat_code, hazard_type, day, horizon_h, value,"
-            " cutoff, alert) VALUES ($1, 'landslide', $2, $3, $4, 0.35, $4 >= 0.35)",
+            " cutoff, alert) VALUES ($1, 'landslide', $2, $3, $4::float8, 0.35,"
+            " $4::float8 >= 0.35::float8)",
             rows,
         )
 
@@ -130,6 +131,8 @@ async def test_command_writes_evidence_and_decide_holds(
     assert row["reference_version_id"] is None
     # 20 comuni-giorno, uno non misurato; la sola allerta è A il terzo giorno.
     assert row["load"] == pytest.approx(1 / 19)
+    # Il riferimento (base 0,35) accende lo stesso comune-giorno.
+    assert row["reference_load"] == pytest.approx(1 / 19)
 
     ev = await lab_prospective_repo.latest(v.id, None)
     assert ev is not None and ev.load == pytest.approx(1 / 19)

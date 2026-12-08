@@ -63,6 +63,7 @@ class _Prospective(BaseModel):
     model_config = ConfigDict(extra="forbid")
     min_events: int = Field(ge=1)
     min_episodes: int = Field(ge=1)
+    load_tolerance: float = Field(ge=0.0)
 
 
 class _Rollback(BaseModel):
@@ -157,6 +158,8 @@ class ProspectiveEvidence:
     lead_recall: float | None
     reference_lead_recall: float | None
     load: float | None
+    #: Il carico del riferimento sugli stessi comuni-giorno.
+    reference_load: float | None
     measured_from: datetime
 
 
@@ -210,13 +213,28 @@ def decide(
         or evidence.episodes < p.prospective.min_episodes
     ):
         checks["prospective"] = None
-    elif evidence.lead_recall is None or evidence.reference_lead_recall is None:
-        # Senza una delle due recall il confronto non si fa: non è superato.
+    elif (
+        evidence.lead_recall is None
+        or evidence.reference_lead_recall is None
+        or evidence.reference_load is None
+    ):
+        # Senza una delle due recall, o senza il carico del riferimento, il
+        # confronto non si fa: non è superato.
         checks["prospective"] = None
     else:
         max_load = protocollo().carico_massimo
         ok_load = evidence.load is not None and evidence.load <= max_load + 1e-9
-        checks["prospective"] = ok_load and (evidence.lead_recall >= evidence.reference_lead_recall)
+        if not ok_load or evidence.lead_recall < evidence.reference_lead_recall:
+            checks["prospective"] = False
+        elif (
+            evidence.load is not None
+            and evidence.load > evidence.reference_load * (1 + p.prospective.load_tolerance) + 1e-9
+        ):
+            # Più recall comprata con più allerte del riferimento: non è un
+            # peggioramento da rifiutare, ma nemmeno un guadagno provato.
+            checks["prospective"] = None
+        else:
+            checks["prospective"] = True
     if checks["gate"] is False or checks["prospective"] is False:
         failed = tuple(k for k, v in checks.items() if v is False)
         return Decision("reject", failed, not apply_switch, checks)

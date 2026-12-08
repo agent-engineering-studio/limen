@@ -8,8 +8,10 @@
 -- l'ultima riga della versione: una riga misurata contro un riferimento che
 -- non è più quello attivo non vale.
 --
--- `lead_recall` / `reference_lead_recall` / `load` NULL = non misurabili (nessun
--- evento giudicabile, nessun giorno misurato): mai zero.
+-- `lead_recall` / `reference_lead_recall` / `load` / `reference_load` NULL = non
+-- misurabili (nessun evento giudicabile, nessun giorno misurato): mai zero.
+-- `reference_load` serve a `decide`: più recall comprata con troppe allerte in
+-- più del riferimento (`prospective.load_tolerance`) non attiva.
 --
 -- La scrive il comando `prospective-shadow`, una corsa del laboratorio che si
 -- collega come `limen_lab`: il ruolo la inserisce e la legge, non la cambia.
@@ -29,6 +31,7 @@ CREATE TABLE IF NOT EXISTS lab_prospective_evidence (
     lead_recall            double precision,
     reference_lead_recall  double precision,
     load                   double precision,
+    reference_load         double precision,
     computed_at            timestamptz NOT NULL DEFAULT now(),
     CHECK (measured_to >= measured_from)
 );

@@ -12,6 +12,7 @@ from limen.cli import lab_params
 from limen.core import benchmark as bm
 from limen.core import parameter_promotion as pp
 from limen.core import prospective_shadow as ps
+from limen.core.alert_rule_search import apply_rule, normalize
 from limen.core.comune_alerts import AlertRuleParams, comune_alert_states
 from limen.data.repos import esperimenti_repo as repo
 
@@ -24,8 +25,18 @@ REFERENCE = AlertRuleParams(aggregation="day", window_days=1, decay=0.5, cutoff=
 BETTER = AlertRuleParams(aggregation="day", window_days=1, decay=0.5, cutoff=0.3)
 
 
-def _scenario(n_events: int = 40, calm: int = 400, days: int = 10) -> tuple[Any, list[Any]]:
-    """Ogni comune con un evento ha 0,4 il giorno prima: la soglia 0,3 lo vede, la 0,5 no."""
+CALM = 1000
+NOISE = 450
+N_CD = (40 + CALM) * 10
+
+
+def _scenario(
+    n_events: int = 40, calm: int = CALM, days: int = 10, noise: int = NOISE
+) -> tuple[Any, list[Any]]:
+    """Ogni comune con un evento ha 0,4 il giorno prima: la soglia 0,3 lo vede, la 0,5 no.
+
+    ``noise`` comuni calmi hanno un giorno a 0,6 senza evento: entrambe le
+    regole lo accendono, così il carico del riferimento non è zero."""
     series: dict[str, dict[date, float | None]] = {}
     events: list[bm.EventoVero] = []
     span = [DAY0 + timedelta(days=k) for k in range(-6, days)]
@@ -35,7 +46,8 @@ def _scenario(n_events: int = 40, calm: int = 400, days: int = 10) -> tuple[Any,
         series[c] = {g: (0.4 if g == d - timedelta(days=1) else 0.1) for g in span}
         events.append(bm.EventoVero(c, d, f"ep{i % 12}", "Liguria", "inverno"))
     for i in range(calm):
-        series[f"C{i:03d}"] = dict.fromkeys(span, 0.1)
+        loud = DAY0 + timedelta(days=i % days) if i < noise else None
+        series[f"C{i:03d}"] = {g: (0.6 if g == loud else 0.1) for g in span}
     return series, events
 
 
@@ -52,30 +64,63 @@ def _proposal(gate: str | None = "GO") -> pp.Proposal:
 def test_evidence_same_days_for_both_rules() -> None:
     series, events = _scenario()
     # Un comune-giorno non misurato resta fuori da entrambe, mai come zero.
-    series["C000"][DAY0 + timedelta(days=3)] = None
+    series["C999"][DAY0 + timedelta(days=3)] = None
     proposed, reference, days = ps.shadow_readings(
         series, BETTER, REFERENCE, events, SINCE, bm.protocollo()
     )
     assert days[0] == DAY0 and all(g >= DAY0 for g in days)
-    assert proposed.comuni_giorno == reference.comuni_giorno == 440 * 10 - 1
+    assert proposed.comuni_giorno == reference.comuni_giorno == N_CD - 1
     assert [e.evento for e in proposed.esiti] == [e.evento for e in reference.esiti]
     ev = ps.evidence_for(series, BETTER, REFERENCE, events, SINCE)
     assert ev.measured_from == SINCE
     assert ev.lead_recall == 1.0 and ev.reference_lead_recall == 0.0
-    assert ev.load == pytest.approx(40 / (440 * 10 - 1))
+    assert ev.load == pytest.approx((40 + NOISE) / (N_CD - 1))
+    assert ev.reference_load == pytest.approx(NOISE / (N_CD - 1))
     assert (ev.events, ev.episodes) == (40, 12)
 
 
 def test_days_before_since_are_not_measured() -> None:
     series, events = _scenario()
-    early = bm.EventoVero("E000", DAY0 - timedelta(days=1), "ep0", "Liguria", "inverno")
+    early = bm.EventoVero("E000", DAY0 - timedelta(days=1), "ep-early", "Liguria", "inverno")
     ev = ps.evidence_for(series, BETTER, REFERENCE, [*events, early], SINCE)
     assert ev.events == 40
 
 
+def test_episode_straddling_since_is_excluded_whole() -> None:
+    """Come ``escluso`` nel benchmark: metà episodio prima della proposta non conta."""
+    series, events = _scenario()
+    early = bm.EventoVero("E000", DAY0 - timedelta(days=1), "ep0", "Liguria", "inverno")
+    ev = ps.evidence_for(series, BETTER, REFERENCE, [*events, early], SINCE)
+    # ep0 ha quattro eventi dopo SINCE (i = 0, 12, 24, 36): escono tutti.
+    assert (ev.events, ev.episodes) == (36, 11)
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        AlertRuleParams(aggregation="day", window_days=3, decay=0.5, cutoff=0.3),
+        AlertRuleParams(aggregation="max", window_days=3, decay=0.5, cutoff=0.3),
+        AlertRuleParams(aggregation="mean", window_days=4, decay=0.5, cutoff=0.3),
+    ],
+)
+def test_whole_series_transform_equals_production_per_day(rule: AlertRuleParams) -> None:
+    """Fuori da ewma, la serie intera dà quello che la produzione calcola giorno per giorno."""
+    series, _ = _scenario(n_events=6, calm=4, noise=2)
+    series["C000"][DAY0 + timedelta(days=4)] = None
+    del series["C001"][DAY0 + timedelta(days=5)]
+    transformed = ps.production_transform(series, rule)
+    for c, pg in series.items():
+        for d in pg:
+            history = {
+                g: pg[g] for k in range(rule.window_days + 1) if (g := d - timedelta(days=k)) in pg
+            }
+            expected = apply_rule({c: history}, normalize(rule.model_dump(exclude={"cutoff"})))
+            assert transformed[c][d] == expected[c][d]
+
+
 def test_shadow_alerts_are_the_production_states() -> None:
     """Lo stato d'allerta in ombra è quello che limen-core scriverebbe per comune."""
-    series, _ = _scenario(n_events=5, calm=3)
+    series, _ = _scenario(n_events=5, calm=3, noise=1)
     rule = AlertRuleParams(aggregation="ewma", window_days=2, decay=0.4, cutoff=0.2)
     transformed = ps.production_transform(series, rule)
     for d in [DAY0 + timedelta(days=k) for k in range(10)]:
@@ -93,7 +138,7 @@ def test_no_events_gives_none_recall_hold() -> None:
     series, _ = _scenario()
     ev = ps.evidence_for(series, BETTER, REFERENCE, [], SINCE)
     assert ev.lead_recall is None and ev.reference_lead_recall is None
-    assert ev.events == 0 and ev.load == pytest.approx(40 / (440 * 10))
+    assert ev.events == 0 and ev.load == pytest.approx((40 + NOISE) / N_CD)
     decision = pp.decide(
         _proposal(),
         active_params=None,
@@ -125,6 +170,24 @@ def test_better_rule_activates_with_switch() -> None:
     assert pp.decide(
         _proposal("GO"), apply_switch=True, **{**kwargs, "evidence": worse}
     ).action == ("reject")
+
+
+def test_more_recall_with_too_much_load_holds() -> None:
+    """R16: 40 allerte in più su 200 del riferimento sono +20 %, oltre la tolleranza."""
+    series, events = _scenario(noise=200)
+    ev = ps.evidence_for(series, BETTER, REFERENCE, events, SINCE)
+    assert ev.lead_recall == 1.0 and ev.load is not None and ev.reference_load is not None
+    assert ev.load > ev.reference_load * (1 + pp.policy().prospective.load_tolerance)
+    d = pp.decide(
+        _proposal("GO"),
+        active_params=None,
+        last_change_at=None,
+        evidence=ev,
+        apply_switch=True,
+        now=SINCE + timedelta(days=11),
+        p=pp.policy(),
+    )
+    assert d.action == "hold" and d.checks["prospective"] is None
 
 
 def test_proposal_params_take_the_base_cutoff() -> None:
@@ -193,7 +256,7 @@ def _version(vid: int, status: str = "proposed") -> Any:
 async def test_prospective_run_decides_open_proposals_with_latest_evidence(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    ev = pp.ProspectiveEvidence(40, 12, 1.0, 0.0, 0.01, SINCE)
+    ev = pp.ProspectiveEvidence(40, 12, 1.0, 0.0, 0.01, 0.01, SINCE)
     seen: list[tuple[int, Any, bool]] = []
 
     async def dettaglio(_id: int) -> Any:
@@ -318,3 +381,30 @@ async def test_command_without_sealed_period_writes_nothing(
     assert await cmd.run() == 0
     assert written == [] and reads == []
     assert list(tmp_path.glob("*.md"))
+
+
+async def test_a_bad_proposal_is_a_note_not_a_failed_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    import json
+
+    from limen.cli import prospective_shadow as cmd
+    from limen.data.repos.lab_holdout_repo import Holdout
+
+    series, events = _scenario()
+    sealed = Holdout(1, "landslide", date(2026, 11, 1), None, 1, 0)
+    written, _ = _patch_command(
+        monkeypatch, tmp_path, holdouts=[sealed], series=series, events=events
+    )
+
+    async def proposed(_h: str, _k: str) -> list[Any]:
+        from dataclasses import replace
+
+        return [replace(_version(2), params={"aggregation": "median"}), _version(3)]
+
+    monkeypatch.setattr(cmd.params_repo, "proposed", proposed)
+    assert await cmd.run() == 0
+    assert [w[0] for w in written] == [3]
+    metrics = json.loads(next(tmp_path.glob("*.metriche.json")).read_text())
+    assert metrics["versions"] == [3]
+    assert any("Versione 2" in n for n in metrics["notes"])

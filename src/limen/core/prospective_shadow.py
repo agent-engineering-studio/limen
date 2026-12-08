@@ -50,9 +50,12 @@ def production_transform(
     """La serie trasformata giorno per giorno come in produzione.
 
     Per ``max``, ``mean`` e ``day`` coincide con ``apply_rule`` sull'intera
-    serie; per ``ewma`` no, perché la produzione rilegge solo
-    ``window_days`` giorni di storia e lo stato riparte da lì."""
+    serie (la finestra non va oltre la storia che la produzione rilegge); per
+    ``ewma`` no, perché la produzione rilegge solo ``window_days`` giorni di
+    storia e lo stato riparte da lì: giorno per giorno."""
     rule = ars.normalize(params.model_dump(exclude={"cutoff"}))
+    if params.aggregation != "ewma":
+        return ars.apply_rule(series, rule)
     out: dict[str, dict[date, float | None]] = {}
     for comune, per_day in series.items():
         dest: dict[date, float | None] = {}
@@ -67,6 +70,19 @@ def production_transform(
     return out
 
 
+def counted_events(
+    events: Sequence[bm.EventoVero], days: Sequence[date], first: date
+) -> list[bm.EventoVero]:
+    """Gli eventi dei giorni misurati, senza gli episodi iniziati prima.
+
+    Un episodio a cavallo del primo giorno esce tutto, come ``escluso`` nel
+    catalogo del benchmark: metà episodio prima della proposta non è
+    prospettico."""
+    kept = set(days)
+    before = {e.episodio for e in events if e.giorno < first}
+    return [e for e in events if e.giorno in kept and e.episodio not in before]
+
+
 def evaluation_days(series: bm.Serie, since: datetime) -> list[date]:
     first = bm.giorno_italiano(since)
     return sorted({g for pg in series.values() for g in pg if g >= first})
@@ -75,14 +91,14 @@ def evaluation_days(series: bm.Serie, since: datetime) -> list[date]:
 def _read(
     series: bm.Serie,
     params: AlertRuleParams,
+    counted: Sequence[bm.EventoVero],
     events: Sequence[bm.EventoVero],
     days: Sequence[date],
     p: bm.Protocollo,
 ) -> bm.Valutazione:
-    kept = set(days)
     return bm.valuta(
         production_transform(series, params),
-        [e for e in events if e.giorno in kept],
+        counted,
         params.cutoff,
         days,
         p.finestra_giorni,
@@ -100,7 +116,12 @@ def shadow_readings(
 ) -> tuple[bm.Valutazione, bm.Valutazione, list[date]]:
     """Le due regole lette sugli stessi giorni (da ``since``) e sugli stessi comuni."""
     days = evaluation_days(series, since)
-    return _read(series, proposed, events, days, p), _read(series, reference, events, days, p), days
+    counted = counted_events(events, days, bm.giorno_italiano(since))
+    return (
+        _read(series, proposed, counted, events, days, p),
+        _read(series, reference, counted, events, days, p),
+        days,
+    )
 
 
 def _lead_recall(v: bm.Valutazione, params: AlertRuleParams) -> float | None:
@@ -129,11 +150,13 @@ def evidence_for(
         lead_recall=_lead_recall(new, proposed),
         reference_lead_recall=_lead_recall(ref, reference),
         load=new.carico,
+        reference_load=ref.carico,
         measured_from=since,
     )
 
 
 __all__ = [
+    "counted_events",
     "evaluation_days",
     "evidence_for",
     "measurement_start",

@@ -80,18 +80,23 @@ def report_body(
     if rows:
         lines += [
             "| versione | regola | dal | al | eventi | episodi | recall con anticipo |"
-            " riferimento | carico |",
-            "|---|---|---|---|---|---|---|---|---|",
+            " riferimento | carico | carico riferimento |",
+            "|---|---|---|---|---|---|---|---|---|---|",
         ]
         for r in rows:
             lines.append(
                 f"| {r['version_id']} | {r['rule']} | {r['measured_from'][:10]} | "
                 f"{r['measured_to'][:10]} | {r['events']} | {r['episodes']} | "
                 f"{_pct(r['lead_recall'])} | {_pct(r['reference_lead_recall'])} | "
-                f"{_pct(r['load'])} |"
+                f"{_pct(r['load'])} | {_pct(r['reference_load'])} |"
             )
     lines += ["", *(f"- {n}" for n in notes)] if notes else []
     lines += [
+        "",
+        "Più proposte misurate sullo stesso periodo sigillato, e la stessa misurata ogni "
+        "settimana, sono confronti multipli sugli stessi giorni: una vittoria isolata può "
+        "essere fortuna. Per questo l'attivazione chiede anche il gate GO sul periodo di "
+        "prova, un campione minimo di eventi ed episodi, e una modifica a settimana.",
         "",
         "La misura non attiva niente: decide la policy dei parametri (`decide`), con "
         "l'interruttore `LAB__APPLY` o l'approvazione dell'operatore.",
@@ -100,9 +105,50 @@ def report_body(
     return "\n".join(lines)
 
 
+async def _measure(
+    v: params_repo.ParameterVersion,
+    hazard: HazardType,
+    reference: AlertRuleParams,
+    reference_id: int | None,
+    events: list[bm.EventoVero],
+    sealed: lab_holdout_repo.Holdout,
+    end: date,
+) -> dict[str, Any] | None:
+    """Misura una proposta e scrive la sua evidenza; ``None`` se non ha giorni conclusi."""
+    since = ps.measurement_start(v.created_at, sealed.starts_on)
+    first = since.date()
+    if first >= end:
+        return None
+    proposed = ps.rule_params(v.params, base_rule(hazard))
+    # La storia della regola più la finestra d'anticipo degli eventi.
+    warmup = bm.protocollo().finestra_giorni + max(proposed.window_days, reference.window_days)
+    series = await comune_alerts_repo.day_series(hazard, first - timedelta(days=warmup), end)
+    evidence = ps.evidence_for(series, proposed, reference, events, since)
+    measured_to = datetime.combine(end, time.min, tzinfo=ps.ROME)
+    await evidence_repo.insert(
+        v.id,
+        hazard.value,
+        evidence,
+        measured_to=measured_to,
+        reference_version_id=reference_id,
+    )
+    return {
+        "version_id": v.id,
+        "rule": _rule(proposed),
+        "params": proposed.model_dump(),
+        "measured_from": since.isoformat(),
+        "measured_to": measured_to.isoformat(),
+        "events": evidence.events,
+        "episodes": evidence.episodes,
+        "lead_recall": evidence.lead_recall,
+        "reference_lead_recall": evidence.reference_lead_recall,
+        "load": evidence.load,
+        "reference_load": evidence.reference_load,
+    }
+
+
 async def run() -> int:
     hazard = HazardType(os.getenv("LIMEN_PROSPECTIVE_HAZARD", "").strip() or "landslide")
-    p = bm.protocollo()
     truth_filters = TruthFilters.from_env()
     today = comune_alerts_repo.rome_today()
     rows: list[dict[str, Any]] = []
@@ -125,40 +171,18 @@ async def run() -> int:
             catalogue = build_catalogue(reading.segnalazioni, configurazione(), truth_filters)
             events = eventi_veri(catalogue, hazard)
             for v in proposals:
-                since = ps.measurement_start(v.created_at, sealed.starts_on)
-                first = since.date()
-                if first >= end:
-                    notes.append(f"Versione {v.id}: nessun giorno concluso dopo la proposta.")
+                # Una proposta che non si legge (fuori schema) diventa una nota:
+                # le altre si misurano lo stesso.
+                try:
+                    row = await _measure(v, hazard, reference, reference_id, events, sealed, end)
+                except Exception as exc:
+                    log.exception("prospective.version_failed", version=v.id)
+                    notes.append(f"Versione {v.id}: non misurata ({type(exc).__name__}: {exc}).")
                     continue
-                proposed = ps.rule_params(v.params, base_rule(hazard))
-                # La storia della regola più la finestra d'anticipo degli eventi.
-                warmup = p.finestra_giorni + max(proposed.window_days, reference.window_days)
-                series = await comune_alerts_repo.day_series(
-                    hazard, first - timedelta(days=warmup), end
-                )
-                evidence = ps.evidence_for(series, proposed, reference, events, since)
-                measured_to = datetime.combine(end, time.min, tzinfo=ps.ROME)
-                await evidence_repo.insert(
-                    v.id,
-                    hazard.value,
-                    evidence,
-                    measured_to=measured_to,
-                    reference_version_id=reference_id,
-                )
-                rows.append(
-                    {
-                        "version_id": v.id,
-                        "rule": _rule(proposed),
-                        "params": proposed.model_dump(),
-                        "measured_from": since.isoformat(),
-                        "measured_to": measured_to.isoformat(),
-                        "events": evidence.events,
-                        "episodes": evidence.episodes,
-                        "lead_recall": evidence.lead_recall,
-                        "reference_lead_recall": evidence.reference_lead_recall,
-                        "load": evidence.load,
-                    }
-                )
+                if row is None:
+                    notes.append(f"Versione {v.id}: nessun giorno concluso dopo la proposta.")
+                else:
+                    rows.append(row)
 
     metrics: dict[str, Any] = {
         "hazard": hazard.value,

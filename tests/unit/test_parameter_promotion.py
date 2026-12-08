@@ -31,6 +31,7 @@ def _evidence(**kw: object) -> pp.ProspectiveEvidence:
         "lead_recall": 0.30,
         "reference_lead_recall": 0.20,
         "load": 0.09,
+        "reference_load": 0.09,
         "measured_from": NOW - timedelta(days=20),
     }
     base.update(kw)
@@ -179,3 +180,14 @@ def test_cutoff_dentro_i_limiti_passa_e_opzionale() -> None:
     assert pp.check_limits("alert_rule", base, pp.policy()) == []
     assert pp.check_limits("alert_rule", {**base, "cutoff": 0.4}, pp.policy()) == []
     assert pp.check_limits("alert_rule", {**base, "cutoff": 0.95}, pp.policy())
+
+
+def test_piu_recall_con_carico_oltre_la_tolleranza_aspetta() -> None:
+    """R16: la recall in più non vale se arriva con troppe allerte in più del riferimento."""
+    tol = pp.policy().prospective.load_tolerance
+    assert tol == 0.10
+    over = _decide(evidence=_evidence(load=0.09, reference_load=0.09 / (1 + tol) - 0.005))
+    assert over.action == "hold" and over.checks["prospective"] is None
+    within = _decide(evidence=_evidence(load=0.09, reference_load=0.09 / (1 + tol) + 0.001))
+    assert within.action == "activate" and not within.dry_run
+    assert _decide(evidence=_evidence(reference_load=None)).action == "hold"

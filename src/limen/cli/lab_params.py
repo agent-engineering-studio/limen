@@ -42,12 +42,27 @@ def proposal_from_metrics(
     """Pericolo misurato, regola migliore e gate sulla prova di una ricerca; ``None`` se non c'è.
 
     Il pericolo è quello che la ricerca ha misurato (``metriche["hazard"]``),
-    non l'etichetta della riga in coda: le due possono non coincidere."""
+    non l'etichetta della riga in coda: le due possono non coincidere.
+
+    La regola porta la soglia con cui il gate l'ha letta (``cutoff_rule``,
+    arrotondata a due decimali): il GO vale per regola **e** soglia, e senza
+    la soglia la produzione userebbe quella dello YAML, che il gate non ha
+    visto. Senza soglia, o con una soglia fuori dai limiti, niente proposta."""
     m = experiment.metriche or {}
     best = m.get("best")
     if experiment.comando != "tune-alert-rule" or not best or not m.get("hazard"):
         return None
-    return str(m["hazard"]), dict(best["candidate"]), m.get("gate_on_test")
+    gate = m.get("gate_on_test")
+    cutoff = (gate or {}).get("cutoff_rule")
+    params = dict(best["candidate"])
+    if not isinstance(cutoff, int | float) or isinstance(cutoff, bool):
+        log.warning("lab.params.no_cutoff", esperimento=experiment.id)
+        return None
+    params["cutoff"] = round(float(cutoff), 2)
+    if violations := pp.check_limits(KIND, params, pp.policy()):
+        log.warning("lab.params.cutoff_out_of_limits", esperimento=experiment.id, why=violations)
+        return None
+    return str(m["hazard"]), params, gate
 
 
 async def _latest_evidence(version: params_repo.ParameterVersion) -> pp.ProspectiveEvidence | None:

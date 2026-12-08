@@ -28,6 +28,10 @@ kinds:
 prospective:
   min_events: 30
   min_episodes: 10
+  # Il carico della proposta può superare quello del riferimento, sugli stessi
+  # comuni-giorno, al più di questa frazione: oltre, la recall in più è
+  # comprata con allerte in più e la proposta resta in attesa.
+  load_tolerance: 0.10
 
 # Il rollback: `rollback_reasons` dice di tornare indietro se la misura in
 # ombra sul periodo sigillato viola il carico o perde più di
