@@ -105,6 +105,8 @@ async def test_gli_strumenti_mcp_leggono_le_stesse_letture() -> None:
         "lab_benchmark",
         "lab_calibrazioni",
         "lab_applicazioni",
+        "lab_stato",
+        "lab_storia",
     }
 
 

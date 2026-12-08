@@ -92,3 +92,29 @@ async def calibrazioni() -> dict[str, Any]:
 async def applicazioni() -> dict[str, Any]:
     """Il registro dei parametri applicati dal laboratorio (#880)."""
     return await letture.applicazioni()
+
+
+@router.get("/api/lab/stato")
+async def stato(response: Response) -> dict[str, Any]:
+    """Coda e corse, salute del laboratorio, planner di oggi contro i tetti (#879)."""
+    response.headers["Cache-Control"] = "no-store"
+    return await letture.stato()
+
+
+@router.get("/api/lab/storia")
+async def storia(
+    response: Response,
+    issue: int | None = Query(None, ge=1),
+    impronta: str | None = Query(None, pattern="^[0-9a-fA-F]{6,64}$"),
+) -> dict[str, Any]:
+    """Gli esperimenti di un'issue o di un'impronta, con tentativi e decisioni (#871, #879).
+
+    Serve uno dei due; l'impronta è un prefisso esadecimale di almeno sei cifre."""
+    if (issue is None) == (impronta is None):
+        raise HTTPException(status_code=422, detail="serve issue oppure impronta, uno dei due")
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "issue": issue,
+        "impronta": impronta,
+        "esperimenti": await letture.storia(issue=issue, impronta=impronta),
+    }

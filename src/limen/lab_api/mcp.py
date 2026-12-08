@@ -6,6 +6,7 @@ calibrazioni in vigore e registro delle applicazioni. Nessuno strumento scrive.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from limen.lab_api import letture
@@ -24,6 +25,10 @@ alluvioni e incendi, e i parametri che ne vengono.
   del loro YAML; `lab_applicazioni` i cambi fatti dal laboratorio.
 - `lab_esperimenti`, `lab_esperimento`, `lab_tentativi`, `lab_programma`: la coda,
   le corse con commit e risorse, le issue di misura.
+- `lab_stato` dà la coda con avanzamento, tentativi, durate, risorse e
+  impronte, la salute del laboratorio (allarmi se una corsa supera il tempo o
+  smette di battere) e il planner di oggi contro i tetti giornalieri;
+  `lab_storia` le corse di un'issue o di un'impronta, con le decisioni GO/NO-GO.
 
 Sono stime di un sistema di ricerca, non allerte ufficiali: quelle sono del
 Dipartimento della Protezione Civile e delle Regioni.
@@ -65,6 +70,20 @@ async def lab_applicazioni() -> dict[str, Any]:
     return await letture.applicazioni()
 
 
+async def lab_stato() -> dict[str, Any]:
+    """Coda, salute del laboratorio e planner di oggi contro i tetti (#879)."""
+    return await letture.stato()
+
+
+async def lab_storia(issue: int | None = None, impronta: str | None = None) -> list[dict[str, Any]]:
+    """Gli esperimenti di un'issue o di un prefisso d'impronta, con tentativi e decisioni."""
+    if (issue is None) == (impronta is None):
+        raise ValueError("serve issue oppure impronta, uno dei due")
+    if impronta is not None and not re.fullmatch(r"[0-9a-fA-F]{6,64}", impronta):
+        raise ValueError("l'impronta è un prefisso esadecimale di almeno sei cifre")
+    return await letture.storia(issue=issue, impronta=impronta)
+
+
 STRUMENTI = (
     lab_esperimenti,
     lab_esperimento,
@@ -73,6 +92,8 @@ STRUMENTI = (
     lab_benchmark,
     lab_calibrazioni,
     lab_applicazioni,
+    lab_stato,
+    lab_storia,
 )
 
 
