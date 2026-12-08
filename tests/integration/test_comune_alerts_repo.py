@@ -26,6 +26,10 @@ async def _clean(conn: Any) -> None:
     # reset_db non svuota le tabelle nuove né i comuni finti.
     await conn.execute("DELETE FROM comune_alerts WHERE istat_code IN ($1, $2)", COMUNE, VUOTO)
     await conn.execute("DELETE FROM comuni WHERE istat_code IN ($1, $2)", COMUNE, VUOTO)
+    # Il rifiuto (130) scrive anche lui l'audit, che tiene la versione.
+    await conn.execute(
+        "DELETE FROM lab_parameter_audit WHERE hazard_type = 'landslide' AND kind = 'alert_rule'"
+    )
     await conn.execute(
         "DELETE FROM lab_parameter_versions WHERE hazard_type = 'landslide' AND kind = 'alert_rule'"
     )
@@ -217,7 +221,8 @@ async def _altra_regione() -> tuple[str, str]:
             cell = f"{_ALTRA}|0|{col}"
             await conn.execute(
                 "INSERT INTO grid_cells (id, aoi_id, row_idx, col_idx, geom, area_km2)"
-                " VALUES ($1, $2, 0, $3, ST_MakeEnvelope($4, 0, $4 + 0.01, 0.01, 4326), 1)",
+                " VALUES ($1, $2, 0, $3,"
+                " ST_MakeEnvelope($4::float8, 0, $4::float8 + 0.01, 0.01, 4326), 1)",
                 cell,
                 _ALTRA,
                 col,
@@ -225,7 +230,7 @@ async def _altra_regione() -> tuple[str, str]:
             )
             await conn.execute(
                 "INSERT INTO comuni (istat_code, name, aoi_id, geom) VALUES ($1, $1, $2,"
-                " ST_Multi(ST_MakeEnvelope($3, 0, $3 + 0.01, 0.01, 4326)))",
+                " ST_Multi(ST_MakeEnvelope($3::float8, 0, $3::float8 + 0.01, 0.01, 4326)))",
                 istat,
                 _ALTRA,
                 col * 0.02,
