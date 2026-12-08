@@ -4,6 +4,8 @@ Usage:
     limen migrate            Apply pending SQL migrations.
     limen seed               Apply migrations and seed Puglia/Basilicata AOIs + grids.
     limen bootstrap-static   Populate cell_static_factors (one-shot) for every seeded AOI.
+    limen build-graph        Grafo di drenaggio per cella dal DTM, idempotente (#831).
+    limen measure-graph      AUC dei segnali a monte dal grafo, sola lettura (#831).
     limen calibrate          Precompute s_static + per-AOI norm stats; run S vs ISPRA gate.
     limen backtest           Replay a historical window and emit a §2.5 metrics report.
     limen backtest-flood     Replay Copernicus EMS flood perimeters (#64).
@@ -17,6 +19,7 @@ Usage:
     limen verifiche-report   Eventi verificati contro le previsioni, col tasso di base.
     limen catalogo-verita    Il catalogo degli eventi veri, versionato, con i periodi (#825).
     limen benchmark          Champion e sfidanti sullo stesso protocollo, comune-giorno (#826).
+    limen susceptibility-lab S di produzione contro frequency ratio, per affidabilità IFFI (#824).
     limen analogs            Gli analoghi storici di un comune o di una cella, JSON (#829).
     limen failure-report     Perché un evento è stato mancato, dal breakdown; sola lettura (#832).
     limen qualita-dati       Job fermi o falliti e celle non misurate, in parole (#421).
@@ -93,6 +96,8 @@ from limen.cli.backup import run as _run_backup
 from limen.cli.benchmark import run as _run_benchmark
 from limen.cli.bootstrap_static import FORCE_ENV as BOOTSTRAP_FORCE_ENV
 from limen.cli.bootstrap_static import run as _run_bootstrap_static
+from limen.cli.build_graph import build_subparser as _build_graph_subparser
+from limen.cli.build_graph import run as _run_build_graph
 from limen.cli.calibrate import run as _run_calibrate
 from limen.cli.carica_vettori import FORZA_ENV as VETTORI_FORZA_ENV
 from limen.cli.carica_vettori import run as _run_carica_vettori
@@ -136,6 +141,8 @@ from limen.cli.lab import run as _run_lab
 from limen.cli.llm_check import run as _run_llm_check
 from limen.cli.llm_spesa import run as _run_llm_spesa
 from limen.cli.mcp_serve import run as _run_mcp_serve
+from limen.cli.measure_graph import build_subparser as _build_measure_graph_subparser
+from limen.cli.measure_graph import run as _run_measure_graph
 from limen.cli.migrate import run as _run_migrate
 from limen.cli.misura import build_subparser as _build_misura_subparser
 from limen.cli.misura import run as _run_misura
@@ -164,8 +171,10 @@ from limen.cli.server import run as _run_server
 from limen.cli.shadow_report import run as _run_shadow_report
 from limen.cli.static_snapshot import build_subparser as _build_static_snapshot_subparser
 from limen.cli.static_snapshot import run as _run_static_snapshot
+from limen.cli.susceptibility_lab import run as _run_susceptibility_lab
 from limen.cli.sync_egms import run as _run_sync_egms
 from limen.cli.train import run as _run_train
+from limen.cli.truth_audit import run as _run_truth_audit
 from limen.cli.tune_alert_rule import run as _run_tune_alert_rule
 from limen.cli.verifiche_report import run as _run_verifiche_report
 from limen.cli.water_wetness_fetch import run as _run_water_wetness_fetch
@@ -520,12 +529,23 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     sub.add_parser(
         "catalogo-verita",
-        help="il catalogo degli eventi veri: fonti unite, doppioni, episodi, periodi (#825)",
+        help="il catalogo degli eventi veri: fonti unite, doppioni, episodi, periodi (#825; "
+        "env: LIMEN_TRUTH_INDEPENDENT_ONLY / _MIN_QUALITY, #874)",
+    )
+    sub.add_parser(
+        "truth-audit",
+        help="indipendenza e qualità della verità: fonti tarate, episodi indipendenti per "
+        "pericolo e periodo (env: LIMEN_TRUTH_MIN_QUALITY) (#874)",
     )
     sub.add_parser(
         "benchmark",
         help="champion e sfidanti: soglia scelta in calibrazione, misura in prova, intervalli "
         "per episodio (env: LIMEN_BENCHMARK_SERIE / _PERICOLO / _CHAMPION) (#826)",
+    )
+    sub.add_parser(
+        "susceptibility-lab",
+        help="S di produzione contro frequency ratio out-of-fold, per affidabilità IFFI; "
+        "sola lettura (env: LIMEN_SUSCEPTIBILITY_LAB_AOI / _SEED) (#824)",
     )
     sub.add_parser(
         "tune-alert-rule",
@@ -685,6 +705,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     _build_sensore_subparser(sub)
     _build_misura_subparser(sub)
+    _build_graph_subparser(sub)
+    _build_measure_graph_subparser(sub)
     _build_misura_coltivi_subparser(sub)
     _build_analogs_subparser(sub)
     _build_ems_pai_subparser(sub)
@@ -772,8 +794,10 @@ def main(argv: list[str] | None = None) -> int:
         "shadow-report": _run_shadow_report,
         "verifiche-report": _run_verifiche_report,
         "catalogo-verita": _run_catalogo_verita,
+        "truth-audit": _run_truth_audit,
         "failure-report": _run_failure_report,
         "benchmark": _run_benchmark,
+        "susceptibility-lab": _run_susceptibility_lab,
         "tune-alert-rule": _run_tune_alert_rule,
         "weather-skill": _run_weather_skill,
         "glofas-soglie": _run_glofas_soglie,
@@ -823,6 +847,10 @@ def main(argv: list[str] | None = None) -> int:
             return 130
     if args.command == "analogs":
         return asyncio.run(_run_analogs(args))
+    if args.command == "build-graph":
+        return asyncio.run(_run_build_graph(args))
+    if args.command == "measure-graph":
+        return asyncio.run(_run_measure_graph(args))
     if args.command == "misura-coltivi":
         try:
             return asyncio.run(_run_misura_coltivi(args))

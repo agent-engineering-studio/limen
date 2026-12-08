@@ -69,6 +69,19 @@ def test_il_dettaglio_ha_il_report_e_un_id_ignoto_e_404(monkeypatch: pytest.Monk
     assert c.get("/api/lab/esperimenti/2").status_code == 404
 
 
+def test_il_report_si_scarica_in_markdown(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _dettaglio(eid: int) -> repo.Esperimento | None:
+        return {1: replace(_E, report="# r"), 3: _E}.get(eid)
+
+    monkeypatch.setattr(repo, "dettaglio", _dettaglio)
+    c = _client()
+    r = c.get("/api/lab/esperimenti/1/report")
+    assert r.status_code == 200
+    assert r.text == "# r" and r.headers["content-type"].startswith("text/markdown")
+    assert c.get("/api/lab/esperimenti/3/report").status_code == 404
+    assert c.get("/api/lab/esperimenti/2/report").status_code == 404
+
+
 def test_non_si_scrive_niente_dalla_mappa() -> None:
     c = _client()
     assert c.post("/api/lab/esperimenti", json={}).status_code == 405

@@ -169,6 +169,20 @@ applicativo verifica tipo, intervallo, unità, finitezza, dipendenze,
 dataset consentito e budget. Una risposta linguistica non autorizza
 SQL, shell, URL arbitrari o accesso alle credenziali.
 
+### Il registro della ricerca
+
+Il ruolo Knowledge ha oggi una base deterministica: `limen lab libro`
+legge il registro degli esperimenti e scrive l'appendice
+[F. Registro della ricerca](registro/index.md). Per ogni esperimento
+deciso riporta l'ipotesi, il comando con i parametri, l'impronta, il
+commit, l'istantanea dei dati, le metriche con la frequenza di base e gli
+intervalli quando la misura li ha scritti, la decisione GO o NO-GO con la
+sua nota e il report archiviato in `docs/misure`. Un dato che manca è
+scritto come mancante, non omesso. Gli stessi record producono gli stessi
+byte, quindi un diff del libro mostra solo decisioni nuove. Una sintesi in
+prosa da un modello è facoltativa (`LAB__BOOK_SUMMARY`, spenta), passa dal
+tetto mensile e viene scartata se cita un numero che la pagina non contiene.
+
 ## Ottimizzazione numerica: ipotesi e ricerca
 
 Optuna è già usato da limen-ml per gli iperparametri LightGBM.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import asdict
+from datetime import UTC, datetime
 from importlib import resources
 from typing import Any
 
@@ -101,3 +102,56 @@ async def applicazioni() -> dict[str, Any]:
         "nota": "una versione attiva la legge solo l'ombra del laboratorio: "
         "le allerte pubbliche non cambiano",
     }
+
+
+#: Le corse fallite che la coda mostra ancora: un giorno, poi stanno nella storia.
+FALLITI_ORE = 24.0
+#: Al più tante righe nella vista della coda.
+CODA_MAX = 100
+
+
+async def stato(adesso: datetime | None = None) -> dict[str, Any]:
+    """La coda, la salute del laboratorio e il planner di oggi (#879)."""
+    from limen.config.settings import get_settings
+    from limen.core import lab_broker
+    from limen.core import lab_osservabilita as oss
+    from limen.data.repos import lab_planner_sessions_repo, lab_proposte_repo
+
+    ora = adesso or datetime.now(UTC)
+    cfg = get_settings().lab
+    righe = await esperimenti_repo.osservabilita(falliti_ore=FALLITI_ORE, limite=CODA_MAX)
+    corse = [
+        oss.corsa(
+            r,
+            adesso=ora,
+            durata_massima_ore=cfg.durata_massima_ore,
+            lease_secondi=cfg.lease_secondi,
+        )
+        for r in righe
+    ]
+    inizio = oss.inizio_giorno(ora)
+    return {
+        "generated_at": ora.isoformat(),
+        "health": oss.salute(
+            await esperimenti_repo.attivita(),
+            corse,
+            adesso=ora,
+            lease_secondi=cfg.lease_secondi,
+            durata_massima_ore=cfg.durata_massima_ore,
+        ),
+        "runs": corse,
+        "planner": oss.planner(
+            lab_broker.policy(),
+            oggi_model=await lab_proposte_repo.oggi(baseline=False),
+            oggi_baseline=await lab_proposte_repo.oggi(baseline=True),
+            sessioni=await lab_planner_sessions_repo.since(inizio),
+            proposte=await lab_proposte_repo.dal(inizio),
+            enqueue_auto=cfg.planner_enqueue,
+            adesso=ora,
+        ),
+    }
+
+
+async def storia(*, issue: int | None = None, impronta: str | None = None) -> list[dict[str, Any]]:
+    """La memoria del laboratorio per un'issue o un'impronta: `limen lab storia` (#871)."""
+    return await esperimenti_repo.history(issue=issue, key=impronta)

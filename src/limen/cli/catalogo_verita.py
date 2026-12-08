@@ -5,7 +5,9 @@ del 2023, la cronaca), le aree allagate di Copernicus EMS, i catasti degli
 incendi e la cronaca verificata di alluvioni e incendi; le colloca nel comune
 ISTAT dalla geometria, toglie i doppioni fra fonti, raggruppa gli episodi e
 assegna a ciascuno il periodo di calibrazione, prova o esercizio
-(``config/catalogo_verita.yaml``). Scrive in ``LIMEN_REPORTS_DIR``:
+(``config/catalogo_verita.yaml``). ``LIMEN_TRUTH_INDEPENDENT_ONLY=1`` e
+``LIMEN_TRUTH_MIN_QUALITY=N`` (#874, spenti di default) tolgono le fonti su cui
+il motore è stato tarato e gli eventi sotto la qualità N. Scrive in ``LIMEN_REPORTS_DIR``:
 
 * ``catalogo_verita_<impronta>.csv.gz`` — il catalogo, una riga per evento;
 * ``catalogo_verita_<impronta>.manifest.json`` — impronta, configurazione,
@@ -38,13 +40,12 @@ from limen.core.catalogo_verita import (
     Periodo,
     configurazione,
     conteggi,
-    deduplica,
-    episodi,
     impronta,
     riga,
 )
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
+from limen.core.truth_quality import TruthFilters, build_catalogue
 from limen.data.db import lifespan_pool
 from limen.data.repos import catalogo_verita_repo
 
@@ -227,7 +228,8 @@ async def run() -> int:
     if not lettura.segnalazioni:
         log.warning("catalogo_verita.vuoto")
         return 1
-    eventi = episodi(deduplica(lettura.segnalazioni, cfg), cfg)
+    filtri = TruthFilters.from_env()
+    eventi = build_catalogue(lettura.segnalazioni, cfg, filtri)
     firma = impronta(eventi, cfg)
     tutti = [conteggi(lettura.segnalazioni, eventi, h) for h in HazardType]
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -244,6 +246,9 @@ async def run() -> int:
         "fuori_dai_comuni": lettura.fuori_dai_comuni,
         "provenienza": provenienza.provenienza(),
     }
+    if filtri.active:
+        # Solo con un filtro acceso: spenti, il manifest resta quello di prima.
+        manifest["filtri_verita"] = filtri.as_dict()
     (REPORTS_DIR / f"{base}.manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8"
     )

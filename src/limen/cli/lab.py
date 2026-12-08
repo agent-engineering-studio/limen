@@ -12,6 +12,7 @@
     limen lab proponi-da-errori [--accoda]   # dagli errori di failure-report alle misure (#875)
     limen lab storia 871      # corse, metriche e decisioni di un'issue o di un'impronta (JSON)
     limen lab rivedi 12       # la revisione scientifica di una misura finita (#877)
+    limen lab libro           # il registro della ricerca nel libro (docs/book/registro, #881)
 
 Ogni esperimento è un comando di misura di ``limen`` (``backtest``,
 ``backtest-flood``, ``backtest-wildfire``, ``verifiche-report``, …: l'elenco
@@ -759,6 +760,10 @@ async def run(args: Any) -> int:
         from limen.cli import lab_errori
 
         return await lab_errori.run(args)
+    if args.azione == "libro":
+        from limen.cli import lab_book
+
+        return await lab_book.run(args)
     if args.azione == "params":
         from limen.cli import lab_params
 
@@ -849,6 +854,10 @@ def aggiungi_parser(sub: Any) -> None:
     from limen.cli import lab_review
 
     lab_review.add_parser(azioni)
+
+    from limen.cli import lab_book
+
+    lab_book.add_parser(azioni)
 
 
 __all__ = [

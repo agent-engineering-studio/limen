@@ -61,6 +61,11 @@ nav = [
     { "C. Indice delle librerie" = "appendice-c-librerie.md" },
     { "D. Registro dei gap" = "appendice-d-gap.md" },
     { "E. Il radar, da vicino" = "appendice-e-radar.md" },
+    # registro-della-ricerca: inizio (scritto da `limen lab libro`, non a mano)
+    { "F. Registro della ricerca" = [
+      { "Indice delle misure" = "registro/index.md" },
+    ] },
+    # registro-della-ricerca: fine
   ] },
 ]
 

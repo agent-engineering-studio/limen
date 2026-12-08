@@ -46,6 +46,7 @@ beforeEach(() => {
   });
   vi.spyOn(defaultApiClient, "getProvenienza").mockResolvedValue({
     motore: "deterministic",
+    sfidante: null,
     sfidante_ml_attivo: false,
     meteo_modello: "best_match",
     correttore_pioggia: { stato: "raccolta_dati", nodi_raccolti: 0, nodi_obiettivo: 0 },

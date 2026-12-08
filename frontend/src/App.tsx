@@ -37,6 +37,7 @@ import SituationBar from "./components/SituationBar";
 import Timeline from "./components/Timeline";
 import SciencePage from "./components/SciencePage";
 import LaboratorioPage from "./components/LaboratorioPage";
+import OsservatorioPage from "./components/OsservatorioPage";
 import ShadowDiagnosticsPage from "./components/ShadowDiagnosticsPage";
 import ShadowPanel from "./components/ShadowPanel";
 import VerifichePage from "./components/VerifichePage";
@@ -635,6 +636,10 @@ export function App(): JSX.Element {
         ) : page === "laboratorio" ? (
           <div className="explainer-area">
             <LaboratorioPage />
+          </div>
+        ) : page === "osservatorio" ? (
+          <div className="explainer-area">
+            <OsservatorioPage />
           </div>
         ) : page === "shadow" ? (
           <div className="explainer-area">
