@@ -91,6 +91,10 @@ Read tools (open):
   su tutti i pericoli (migrazione 051).
   **Landslide only**: the rollup view is pinned to it, so passing another
   hazard returns an error rather than mislabelled numbers.
+* situation(istat_code) → the comune's situation (format limen.situation 1.0):
+  per hazard the current class (null when not measured), the 72 h forecast
+  peak, the DPC alert of the zone, ISPRA exposure, verified events, sources,
+  attributions and the disclaimer. Not an official warning.
 * ems_attivazioni() e ems_registro_comuni(codice) → le attivazioni alluvionali
   Copernicus EMS e, per una, i comuni toccati con i km² d'acqua osservata.
   Acqua vista dal satellite dopo l'evento (un limite inferiore), mai
@@ -261,6 +265,56 @@ async def tool_ems_registro_comuni(codice: str) -> dict[str, Any]:
     return await ems_registro_comuni(codice)
 
 
+async def tool_situation(istat_code: str) -> dict[str, Any]:
+    """La situazione di un comune (limen.situation 1.0): classi, picco a 72 h, fonti."""
+    from limen.core.situation import load_situation
+
+    situation = await load_situation(istat_code)
+    if situation is None:
+        return {"error": f"comune {istat_code!r} not found"}
+    return situation.model_dump(mode="json")
+
+
+async def describe_application(
+    protocol_version: str = "1.1",  # noqa: ARG001 - argomento del protocollo, risposta unica
+) -> dict[str, Any]:
+    """OpenDecision: Limen come situation room, con i suoi ambiti, criteri e controlli."""
+    from limen import __version__
+    from limen.core.opendecision import describe
+
+    return describe(__version__)
+
+
+async def gather_evidence(
+    protocol_version: str,
+    object: dict[str, Any],
+    question: str = "",  # noqa: ARG001 - Limen porta lo stato del comune, non legge la domanda
+    domain: str = "",
+    options: list[dict[str, Any]] | None = None,  # noqa: ARG001 - le opzioni non si valutano
+) -> dict[str, Any]:
+    """OpenDecision: prove con fonte e data su un comune, e ciò che non si è trovato.
+
+    `question` e `options` non si leggono: Limen non valuta né ordina le opzioni.
+    """
+    from limen.core.opendecision import gather_evidence as raccogli
+
+    return await raccogli(protocol_version, object, domain)
+
+
+async def on_decision(protocol_version: str, decision: dict[str, Any]) -> dict[str, Any]:
+    """OpenDecision: un collegamento in sola lettura al comune. Limen non conserva niente."""
+    from limen.core.opendecision import on_decision as notifica
+
+    return notifica(protocol_version, decision)
+
+
+async def report_outcome(protocol_version: str, decision: dict[str, Any]) -> dict[str, Any]:
+    """OpenDecision: propone gli eventi verificati prima e dopo la firma."""
+    from limen.core.opendecision import report_outcome as esito
+
+    return await esito(protocol_version, decision)
+
+
 async def tool_run_monitor(
     aoi_id: str,
     admin_token: str,
@@ -321,6 +375,17 @@ STRUMENTI_LETTURA: tuple[Callable[..., Awaitable[Any]], ...] = (
     tool_top_comuni,
     tool_ems_attivazioni,
     tool_ems_registro_comuni,
+    tool_situation,
+)
+#: I quattro strumenti del protocollo delle applicazioni di OpenDecision
+#: (#768), con i nomi che OpenDecision chiama. Tutti in sola lettura:
+#: ``on_decision`` restituisce un link e non scrive. Accesi con
+#: ``OPENDECISION__MCP_TOOLS``.
+STRUMENTI_OPENDECISION: tuple[Callable[..., Awaitable[Any]], ...] = (
+    describe_application,
+    gather_evidence,
+    on_decision,
+    report_outcome,
 )
 #: Gli strumenti admin (``MCP_ADMIN_TOKEN``, fail-closed): scrivono.
 STRUMENTI_ADMIN: tuple[Callable[..., Awaitable[Any]], ...] = (
@@ -385,6 +450,10 @@ def _build_server(*, dati_aperti: bool | None = None) -> Any:
         evidence_tools=dati_aperti,
         extra_tools=[
             *(Tool(fn, name=fn.__name__) for fn in STRUMENTI_LETTURA),
+            *(
+                Tool(fn, name=fn.__name__)
+                for fn in (STRUMENTI_OPENDECISION if settings.opendecision.mcp_tools else ())
+            ),
             *(Tool(fn, name=fn.__name__, annotations=WRITES) for fn in STRUMENTI_ADMIN),
         ],
         extensions=estensioni,

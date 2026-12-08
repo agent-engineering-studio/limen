@@ -149,6 +149,33 @@ tramite la configurazione `apiUrl` e il redirect avviene in modo
 trasparente nel browser. Quando `API__PG_TILESERV_URL` non è impostato,
 l'endpoint restituisce **503**.
 
+## Situazione di un comune (OpenDecision, #768)
+
+```
+GET /api/situation/{istat_code}
+GET /api/situation/schema
+```
+
+Il contratto in sola lettura `limen.situation` 1.0, per comune (codice ISTAT a
+sei cifre): per ogni pericolo abilitato la classe di adesso (`null` se **non
+misurato**, mai uno zero), il picco previsto nelle 72 ore, l'allerta DPC della
+zona, l'esposizione ISPRA, gli eventi verificati, le fonti, le attribuzioni
+(Copernicus per l'alluvione) e l'avvertenza che non è un'allerta ufficiale.
+Nessun numero nuovo: tutto viene dagli stessi repo della mappa. Lo schema JSON
+è `docs/contracts/situation-1.0.schema.json`; un test lo confronta con il
+modello, quindi cambiare la forma vuol dire rigenerarlo e, se rompe i
+consumatori, cambiare versione. Con `OPENDECISION__PUBLIC_URL` il campo
+`opendecision_url` apre in OpenDecision una decisione su quel comune.
+
+Lo stesso documento esce dallo strumento MCP `tool_situation`. Con
+`OPENDECISION__MCP_TOOLS=true` `limen-ops` serve anche i quattro strumenti del
+protocollo delle applicazioni di OpenDecision (1.1): `describe_application`
+(situation room, ambiti frane/alluvioni/incendi/multirischio),
+`gather_evidence` (prove con fonte e data e «cose non note» per un oggetto
+`kind: "comune"`), `on_decision` (un solo link alla pagina del comune: Limen
+non scrive né conserva la decisione, né il nome di chi firma) e
+`report_outcome` (gli eventi verificati prima e dopo la firma, come proposta).
+
 ## OpenAPI
 
 * `GET /docs` — Swagger UI

@@ -1,7 +1,8 @@
 """Il server ``limen-ops`` attraverso il protocollo, in processo (SDK MCP ufficiale).
 
 Quello che un client vede deve restare quello che vedeva con FastMCP: gli
-stessi 23 nomi ``tool_*``, le istruzioni di ``limen-ops``, i parametri; in più
+stessi nomi ``tool_*`` (24 con ``tool_situation``), le istruzioni di
+``limen-ops``, i parametri; in più
 gli strumenti admin dicono che scrivono.
 """
 
@@ -39,6 +40,7 @@ _NOMI = [
     "tool_top_comuni",
     "tool_ems_attivazioni",
     "tool_ems_registro_comuni",
+    "tool_situation",
     "tool_run_monitor",
     "tool_build_report",
     "tool_forecast_history",
@@ -107,9 +109,9 @@ async def test_i_dati_aperti_accanto_agli_strumenti_di_limen() -> None:
     async with Client(server._build_server(dati_aperti=True)) as client:
         strumenti = (await client.list_tools()).tools
         nomi = [t.name for t in strumenti]
-        # Nessun nome in comune: i 14 di limen-agents, poi i 23 di Limen, tutti.
+        # Nessun nome in comune: i 14 di limen-agents, poi i 24 di Limen, tutti.
         assert nomi == [*_DATI_APERTI, *_NOMI]
-        assert len(set(nomi)) == len(nomi) == 37
+        assert len(set(nomi)) == len(nomi) == 38
         for t in strumenti:
             if t.name in _DATI_APERTI:
                 assert t.annotations is not None and t.annotations.read_only_hint, t.name
@@ -124,7 +126,7 @@ async def test_i_dati_aperti_accanto_agli_strumenti_di_limen() -> None:
 async def test_dati_aperti_dalle_impostazioni(monkeypatch: pytest.MonkeyPatch) -> None:
     from limen.config import settings as impostazioni
 
-    for valore, attesi in (("false", 23), ("true", 37)):
+    for valore, attesi in (("false", 24), ("true", 38)):
         monkeypatch.setenv("MCP__DATI_APERTI", valore)
         impostazioni.get_settings.cache_clear()
         try:
@@ -193,3 +195,85 @@ def test_host_e_origin_sul_trasporto_http(
     with TestClient(server._app_http(server._build_server(), bind)) as http:
         risposta = http.post("/mcp", json=_INIT, headers=intestazioni)
     assert risposta.status_code == atteso
+
+
+#: I quattro strumenti del protocollo delle applicazioni di OpenDecision (#768).
+_OPENDECISION = ["describe_application", "gather_evidence", "on_decision", "report_outcome"]
+
+
+async def test_strumenti_opendecision_solo_se_accesi(monkeypatch: pytest.MonkeyPatch) -> None:
+    from limen.config import settings as impostazioni
+
+    for valore, attesi in (("false", []), ("true", _OPENDECISION)):
+        monkeypatch.setenv("OPENDECISION__MCP_TOOLS", valore)
+        impostazioni.get_settings.cache_clear()
+        try:
+            async with Client(server._build_server(dati_aperti=False)) as client:
+                strumenti = (await client.list_tools()).tools
+                nomi = [t.name for t in strumenti]
+                assert [n for n in nomi if n in _OPENDECISION] == attesi
+                assert nomi[: len(_NOMI) - 3] == _NOMI[:-3]
+                for t in strumenti:
+                    if t.name in _OPENDECISION:
+                        assert t.annotations is not None and t.annotations.read_only_hint
+        finally:
+            impostazioni.get_settings.cache_clear()
+
+
+async def test_il_protocollo_attraverso_mcp(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Come OpenDecision chiama: argomenti del protocollo, risultato oggetto JSON."""
+    from limen.config import settings as impostazioni
+    from limen.core import opendecision
+
+    monkeypatch.setenv("OPENDECISION__MCP_TOOLS", "true")
+    monkeypatch.setenv("PUBBLICO__URL", "https://limen.example.it")
+    impostazioni.get_settings.cache_clear()
+
+    async def _niente(istat_code: str, **_: Any) -> None:
+        return None
+
+    original = opendecision.gather_evidence
+
+    async def _raccogli(protocol_version: str, obj: Any, domain: str = "") -> dict[str, Any]:
+        return await original(protocol_version, obj, domain, loader=_niente)
+
+    monkeypatch.setattr(opendecision, "gather_evidence", _raccogli)
+    oggetto = {"kind": "comune", "id": "063049", "label": "Napoli", "url": ""}
+    decisione = {
+        "id": "d1",
+        "url": "https://od.example.it/decisioni/d1",
+        "question": "?",
+        "object": oggetto,
+        "option_id": None,
+        "option_label": None,
+        "decision": "Decisione",
+        "rationale": "",
+        "signer_name": "Maria Rossi",
+        "signed_at": "2026-11-28T10:20:00+00:00",
+        "review_at": None,
+    }
+    try:
+        async with Client(server._build_server(dati_aperti=False)) as client:
+            d = _dati(await client.call_tool("describe_application", {"protocol_version": "1.1"}))
+            assert d["profile"] == "situation_room"
+            r = _dati(
+                await client.call_tool(
+                    "gather_evidence",
+                    {
+                        "protocol_version": "1.1",
+                        "object": oggetto,
+                        "question": "Chiudiamo la strada?",
+                        "domain": "frane",
+                        "options": [{"id": "A", "label": "Chiudere"}],
+                    },
+                )
+            )
+            assert r["evidence"] == [] and "063049" in r["unknowns"][0]
+            a = _dati(
+                await client.call_tool(
+                    "on_decision", {"protocol_version": "1.0", "decision": decisione}
+                )
+            )
+            assert a["actions"][0]["url"] == "https://limen.example.it/#/workspace/dossier/063049"
+    finally:
+        impostazioni.get_settings.cache_clear()

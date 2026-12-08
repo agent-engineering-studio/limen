@@ -1732,6 +1732,31 @@ class PubblicoSettings(BaseSettings):
         return host or None
 
 
+class OpenDecisionSettings(BaseSettings):
+    """Limen come situation room di OpenDecision (#768).
+
+    Solo letture: i quattro strumenti del protocollo delle applicazioni su
+    ``limen-ops`` e il collegamento «Apri in OpenDecision» nella situazione
+    del comune. Niente viene scritto né conservato di una decisione firmata.
+    """
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    # `describe_application`, `gather_evidence`, `on_decision` e
+    # `report_outcome` su limen-ops. Spenti: i client di oggi vedono gli
+    # stessi strumenti di prima finché chi amministra non registra Limen.
+    mcp_tools: bool = False
+    # L'indirizzo pubblico dell'istanza OpenDecision e l'id con cui Limen vi è
+    # registrato: insieme danno il link `/nuova?app=…`. Vuoto ⇒ nessun link.
+    public_url: str = ""
+    app_id: str = "limen"
+    # Sotto i 10 s di `OD_APP_TIMEOUT` (la chiamata a mano), e quindi anche
+    # sotto i 120 s della raccolta automatica.
+    timeout_s: float = Field(default=8.0, gt=0.0, le=110.0)
+    # Quanto indietro guardare nel registro delle verifiche del comune.
+    events_window_days: int = Field(default=365, ge=1, le=3650)
+
+
 class Settings(BaseSettings):
     """Top-level application settings."""
 
@@ -1777,6 +1802,7 @@ class Settings(BaseSettings):
     geoserver_source: GeoServerSourceSettings = Field(default_factory=GeoServerSourceSettings)
     pubblico: PubblicoSettings = Field(default_factory=PubblicoSettings)
     mcp: McpSettings = Field(default_factory=McpSettings)
+    opendecision: OpenDecisionSettings = Field(default_factory=OpenDecisionSettings)
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     log_json: bool = False
