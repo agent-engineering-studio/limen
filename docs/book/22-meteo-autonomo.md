@@ -335,9 +335,22 @@ Le regole sono quelle di ogni archivio di Limen:
 storia si tiene tutta: `OPENMETEO__RUN_ARCHIVE_RETENTION_DAYS=0` è il
 default.
 
-Il passo notturno `weather_archive` (`api/jobs/nightly.py`) archivia le
-corse mancanti e poi applica la retention. Con la previsione sull'API
-pubblica si salta da solo: l'API pubblica non è un ripiego.
+Il passo notturno `weather_batch` (`api/jobs/weather_batch.py`, #854) fa
+tre compiti in ordine: archivia le corse mancanti (`archive`), chiede a
+ogni consumatore le sue variabili come `limen weather-check` (`canary`) e
+applica la retention (`prune`). Ognuno ha il suo tetto di tempo
+(`WEATHER_BATCH__*_TIMEOUT_SECONDS`) dentro un budget del lotto
+(`WEATHER_BATCH__BUDGET_SECONDS`) e una riga in `job_runs` con scope
+`weather.<compito>`; uno che fallisce o scade non ferma gli altri né il
+notturno. Con la previsione sull'API pubblica l'archivio si salta da solo:
+l'API pubblica non è un ripiego.
+
+Ogni fornitore meteo risponde allo stesso contratto
+(`integrations/weather_contract.py`): mm/h, °C, %, km/h; ora di fine in
+UTC; un dato mancante è `None`, mai `0`; una provenienza per lettura; un
+degrado è un neutro con `integration.degraded`, mai un'eccezione. Il kit
+`tests/unit/weather_contract.py` lo prova su Open-Meteo, e un fornitore
+nuovo lo passa prima di entrare.
 
 !!! warning "Che cosa l'archivio non fa ancora"
     I consumatori non lo leggono: il correttore della pioggia e i backtest

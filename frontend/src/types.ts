@@ -759,12 +759,13 @@ export interface AllertaUfficiale {
 }
 
 /** Un modello chiesto per la forbice: c'era o no, e perché no (#859).
- *  `empty` nessun valore, `gappy` ore mancanti, `no_response` la fonte tace. */
+ *  `empty` nessun valore, `gappy` ore mancanti, `stalled` corsa ferma (fuori
+ *  dalla forbice anche con le ore piene), `no_response` la fonte tace. */
 export interface RainModelRequested {
   id: string;
   nome: string;
   available: boolean;
-  reason: "empty" | "gappy" | "no_response" | null;
+  reason: "empty" | "gappy" | "stalled" | "no_response" | null;
   valid_hours: number;
 }
 
@@ -1312,7 +1313,7 @@ export type WeatherEndpointId = "forecast" | "archive" | "flood" | "marine";
 export interface WeatherModel {
   id: string;
   name: string;
-  roles: ("operational" | "spread")[];
+  roles: ("operational" | "fallback" | "spread")[];
   /** Il dominio del bucket letto per la corsa. */
   domain: string | null;
   status: WeatherModelStatus;
@@ -1353,6 +1354,11 @@ export interface WeatherStatusResponse {
   /** `null` ⇒ nessun `OPENMETEO__MODELS`: l'API sceglie da sé. */
   operational_model: string | null;
   spread_models: string[];
+  /** I ripieghi dello sweep dopo l'operativo, in ordine (#859). Assente
+   *  nelle risposte di un'API precedente. */
+  fallback_models?: string[];
+  /** I modelli della forbice dalla corsa ferma, che la scheda non conta. */
+  spread_excluded?: string[];
   models: WeatherModel[];
   endpoints: WeatherEndpoint[];
   consumers: WeatherConsumer[];

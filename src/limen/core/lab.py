@@ -100,11 +100,22 @@ COMANDI: dict[str, Comando] = {
         default_years="2024-2026",
     ),
     "catalogo-verita": Comando(()),
+    # La diagnosi degli errori (#832, #875): legge il registro delle verifiche
+    # e le allerte fino a oggi, non sceglie niente; le metriche portano i
+    # gruppi da cui `lab proponi-da-errori` ricava le ipotesi.
+    "failure-report": Comando(("LIMEN_FAILURE_",)),
     "benchmark": Comando(("LIMEN_BENCHMARK_",)),
     # Cerca solo sulla calibrazione, legge la prova solo per il gate della
     # regola migliore, taglia i giorni del periodo sigillato: non spende
     # tentativi finali (#872, #873, #880).
     "tune-alert-rule": Comando(("LIMEN_TUNE_",)),
+    # La skill della pioggia (#827): nessun pericolo né periodo sigillato,
+    # non legge gli eventi veri. Il protocollo resta quello del pacchetto:
+    # uno YAML diverso è una scelta dell'operatore, non di una corsa.
+    "weather-skill": Comando(
+        ("LIMEN_WEATHER_SKILL_",),
+        vietate=frozenset({"LIMEN_WEATHER_SKILL_CONFIG"}),
+    ),
 }
 
 #: Le variabili che nessun figlio eredita dalla shell del runner: le sole sono

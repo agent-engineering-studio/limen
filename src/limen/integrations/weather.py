@@ -13,19 +13,35 @@ fornitore nuovo qui.
 
 Un'ora che la fonte non ha resta ``None`` in ``precipitation_mm``: non è
 un'ora asciutta (CLAUDE.md, «non misurato ≠ nessun pericolo»).
+
+**Ridondanza (#859).** :meth:`WeatherSource.forecast_window` legge la finestra
+dello sweep (centroide più griglia) con **un** modello: quello configurato o,
+se la sua corsa è ferma o la serie vuota, il primo sano di
+``OPENMETEO__SWEEP_FALLBACK_MODELS``. Mai due modelli nella stessa finestra;
+tutti falliti ⇒ niente pioggia, cioè «non misurato», mai zero.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date, datetime
-from typing import TYPE_CHECKING, Literal, Protocol
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from limen.config.settings import get_settings
+from limen.core.logging import get_logger
 from limen.integrations.openmeteo.client import weather_model
+from limen.integrations.openmeteo.redundancy import (
+    RunHealth,
+    SkippedModel,
+    SkipReason,
+    default_health,
+    window_problem,
+)
 
 if TYPE_CHECKING:
     from limen.integrations.openmeteo.dtos import MeteoSnapshot, WeatherSample
+
+log = get_logger(__name__)
 
 Endpoint = Literal["forecast", "archive"]
 
@@ -58,8 +74,23 @@ class WeatherProvenance:
         }
 
 
+@dataclass(frozen=True, slots=True)
+class ForecastWindow:
+    """La finestra meteo di un tick: centroide e griglia, dallo stesso modello.
+
+    ``provenance`` va com'è in ``ctx.notes["meteo"]``: con un ripiego porta
+    ``model`` (quello usato), ``primary`` e ``skipped`` (chi è stato saltato e
+    perché); a catena esaurita ``model`` è ``None`` e ``measured`` è falso.
+    """
+
+    snapshot: MeteoSnapshot | None
+    grid: list[list[WeatherSample]]
+    provenance: dict[str, Any]
+    skipped: tuple[SkippedModel, ...] = field(default=())
+
+
 class WeatherSource(Protocol):
-    """Le quattro letture meteo che i consumatori usano oggi."""
+    """Le letture meteo che i consumatori usano oggi."""
 
     def provenance(self, *, endpoint: Endpoint, model: str | None = None) -> WeatherProvenance:
         """Chi risponde a una lettura su ``endpoint``, con ``model`` se imposto."""
@@ -74,6 +105,18 @@ class WeatherSource(Protocol):
         window_end: datetime,
     ) -> MeteoSnapshot | None:
         """La serie oraria al centro dell'AOI; ``None`` se la fonte non risponde."""
+        ...
+
+    async def forecast_window(
+        self,
+        *,
+        aoi_id: str,
+        bbox: tuple[float, float, float, float],
+        nodes: list[tuple[float, float]],
+        window_start: datetime,
+        window_end: datetime,
+    ) -> ForecastWindow:
+        """Centroide e griglia di pioggia della finestra, da un modello solo."""
         ...
 
     async def antecedent_rain(
@@ -120,6 +163,7 @@ class _OpenMeteoReads(Protocol):
         bbox: tuple[float, float, float, float],
         window_start: datetime,
         window_end: datetime,
+        model: str | None = None,
     ) -> MeteoSnapshot | None: ...
 
     async def get_api(
@@ -138,6 +182,7 @@ class _OpenMeteoReads(Protocol):
         window_start: datetime,
         window_end: datetime,
         use_archive: bool = True,
+        model: str | None = None,
     ) -> list[list[WeatherSample]]: ...
 
     async def get_fire_weather_grid(
@@ -157,8 +202,9 @@ class OpenMeteoWeatherSource:
     restano dove sono (`_http`, il client, la cache).
     """
 
-    def __init__(self, client: _OpenMeteoReads) -> None:
+    def __init__(self, client: _OpenMeteoReads, *, health: RunHealth | None = None) -> None:
         self._client = client
+        self._health = health or default_health()
 
     def provenance(self, *, endpoint: Endpoint, model: str | None = None) -> WeatherProvenance:
         meteo = get_settings().openmeteo
@@ -181,6 +227,112 @@ class OpenMeteoWeatherSource:
         return await self._client.get_meteo_snapshot(
             aoi_id=aoi_id, bbox=bbox, window_start=window_start, window_end=window_end
         )
+
+    async def _read(
+        self,
+        *,
+        aoi_id: str,
+        bbox: tuple[float, float, float, float],
+        nodes: list[tuple[float, float]],
+        window_start: datetime,
+        window_end: datetime,
+        model: str | None,
+    ) -> tuple[MeteoSnapshot | None, list[list[WeatherSample]]]:
+        # Il modello configurato non si nomina: le stesse chiamate e la stessa
+        # chiave di cache di prima della #859, quindi lo stesso dato.
+        extra: dict[str, str] = {} if model is None else {"model": model}
+        snapshot = await self._client.get_meteo_snapshot(
+            aoi_id=aoi_id, bbox=bbox, window_start=window_start, window_end=window_end, **extra
+        )
+        grid: list[list[WeatherSample]] = []
+        if nodes:
+            grid = await self._client.get_rainfall_grid(
+                nodes=nodes,
+                window_start=window_start,
+                window_end=window_end,
+                use_archive=False,
+                **extra,
+            )
+        return snapshot, grid
+
+    async def forecast_window(
+        self,
+        *,
+        aoi_id: str,
+        bbox: tuple[float, float, float, float],
+        nodes: list[tuple[float, float]],
+        window_start: datetime,
+        window_end: datetime,
+    ) -> ForecastWindow:
+        primary = weather_model()
+        fallbacks = [m for m in get_settings().openmeteo.sweep_fallback if m != primary]
+
+        async def read(
+            model: str | None,
+        ) -> tuple[MeteoSnapshot | None, list[list[WeatherSample]]]:
+            return await self._read(
+                aoi_id=aoi_id,
+                bbox=bbox,
+                nodes=nodes,
+                window_start=window_start,
+                window_end=window_end,
+                model=model,
+            )
+
+        if not fallbacks:
+            snapshot, grid = await read(None)
+            return ForecastWindow(
+                snapshot, grid, dict(self.provenance(endpoint="forecast").as_dict())
+            )
+
+        chain: list[str | None] = [primary, *fallbacks]
+        stalled = await self._health.stalled_models(
+            [m for m in chain if m is not None], datetime.now(UTC)
+        )
+        skipped: list[SkippedModel] = []
+        primary_name = primary or BEST_MATCH
+        for i, model in enumerate(chain):
+            name = model or BEST_MATCH
+            reason: SkipReason | None = "stalled_run" if model in stalled else None
+            snapshot, grid = None, []
+            if reason is None:
+                snapshot, grid = await read(None if i == 0 else model)
+                reason = window_problem(
+                    [*grid, snapshot.samples if snapshot is not None else []], window_end
+                )
+            if reason is None:
+                prov: dict[str, Any] = dict(
+                    self.provenance(endpoint="forecast", model=model).as_dict()
+                )
+                if skipped:
+                    prov["primary"] = primary_name
+                    prov["skipped"] = [s.as_dict() for s in skipped]
+                return ForecastWindow(snapshot, grid, prov, tuple(skipped))
+            skipped.append(SkippedModel(name, reason))
+            log.warning(
+                "integration.degraded",
+                label="openmeteo.model_fallback",
+                aoi_id=aoi_id,
+                model=name,
+                reason=reason,
+                next_model=(chain[i + 1] or BEST_MATCH) if i + 1 < len(chain) else None,
+            )
+
+        log.warning(
+            "integration.degraded",
+            label="openmeteo.model_fallback",
+            aoi_id=aoi_id,
+            reason="chain_exhausted",
+            skipped=[s.as_dict() for s in skipped],
+        )
+        prov = dict(self.provenance(endpoint="forecast").as_dict())
+        prov.update(
+            model=None,
+            primary=primary_name,
+            measured=False,
+            skipped=[s.as_dict() for s in skipped],
+        )
+        return ForecastWindow(None, [[] for _ in nodes], prov, tuple(skipped))
 
     async def antecedent_rain(
         self,

@@ -34,14 +34,15 @@ from limen.integrations._http import SharedHttpClient, fetch_with_retry
 from limen.integrations.openmeteo.client import archive_url, forecast_url, weather_model
 from limen.integrations.openmeteo.flood import flood_url, marine_url
 from limen.integrations.openmeteo.previous_runs import SPREAD_MODELS
-from limen.integrations.openmeteo.profile import PUBLIC_ONLY, instance_urls
+from limen.integrations.openmeteo.profile import PUBLIC_ONLY, instance_urls, on_instance
 from limen.integrations.openmeteo.profile import current as current_profile
 
 log = get_logger(__name__)
 
 BUCKET_URL = "https://openmeteo.s3.amazonaws.com/data"
-#: v2 dalla #862: il rapporto porta il profilo.
-CACHE_KEY = "weather:status:v2"
+#: v2 dalla #862: il rapporto porta il profilo; v3 dalla #859: i ripieghi
+#: dello sweep e i modelli tolti dalla forbice.
+CACHE_KEY = "weather:status:v3"
 #: Un quarto d'ora: le corse escono ogni 3-6 ore, e anche con gli URL pubblici
 #: sono al più ~800 richieste al giorno a pagina sempre aperta.
 CACHE_TTL_SECONDS = 900
@@ -143,7 +144,8 @@ async def build_report(now: datetime | None = None) -> rules.WeatherReport:
     now = now or datetime.now(UTC)
     operational = weather_model()
     spread = list(SPREAD_MODELS)
-    models = list(dict.fromkeys([*([operational] if operational else []), *spread]))
+    fallback = [m for m in get_settings().openmeteo.sweep_fallback if m != operational]
+    models = list(dict.fromkeys([*([operational] if operational else []), *fallback, *spread]))
     domains = sorted({d for m in models if (d := rules.BUCKET_DOMAIN.get(m))})
     urls = resolve_urls(None)
     client = await SharedHttpClient.get()
@@ -154,17 +156,31 @@ async def build_report(now: datetime | None = None) -> rules.WeatherReport:
         fetch_data_until(models, urls["forecast"], client),
         asyncio.gather(*(run_probe(p, urls[p.endpoint], client) for p in probes)),
     )
+    by_domain = dict(zip(domains, metas, strict=True))
+    # La forbice della scheda toglie solo le corse ferme secondo il bucket
+    # (``redundancy.exclude_stalled``), e solo con la previsione sull'istanza:
+    # il rapporto dice la stessa cosa con la stessa regola.
+    spread_excluded = (
+        [
+            m
+            for m in spread
+            if (meta := by_domain.get(rules.BUCKET_DOMAIN.get(m, ""))) is not None
+            and rules.run_stalled(meta, now)
+        ]
+        if on_instance("forecast")
+        else []
+    )
     return rules.WeatherReport(
         checked_at=now,
         operational_model=operational,
         spread_models=spread,
-        models=rules.model_reports(
-            operational, spread, dict(zip(domains, metas, strict=True)), until, now
-        ),
+        models=rules.model_reports(operational, spread, by_domain, until, now, fallback),
         endpoints=[rules.EndpointReport(k, rules.host_kind(v)) for k, v in urls.items()],
         consumers=rules.consumer_reports(results),
         profile=current_profile().name,
         public_only=list(PUBLIC_ONLY),
+        fallback_models=fallback,
+        spread_excluded=spread_excluded,
     )
 
 

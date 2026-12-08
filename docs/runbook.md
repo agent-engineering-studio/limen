@@ -370,8 +370,9 @@ tocca.
    vuol dire risincronizzare (la previsione in minuti, un archivio era5 in
    ore e gigabyte). L'archivio delle corse (`$DATA_ROOT/archivio/meteo-corse`)
    è fuori dal volume e non si tocca.
-5. Il passo notturno `weather_archive` si salta da solo con la previsione
-   sull'API pubblica: non c'è da spegnerlo.
+5. Il compito `archive` del lotto meteo notturno (`weather_batch`) si salta da
+   solo con la previsione sull'API pubblica: non c'è da spegnerlo. Il canary
+   e la potatura continuano a girare.
 
 ### "pg_tileserv risponde 404 su una vista appena creata"
 

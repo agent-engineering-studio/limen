@@ -21,6 +21,7 @@ import asyncio
 import json
 from collections import Counter
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -84,34 +85,36 @@ def diagnose_rows(
         v = neighbours.get(e.slug)
         if v is not None and neighbour_above(target_class(e.misura.get("fondo_classe_max")), v.cls):
             extra.append("neighbour_above")
-        out_events.append(
-            diagnose_event(
-                slug=e.slug,
-                hazard=e.hazard,
-                esito=e.esito,
-                misura=e.misura,
-                thresholds=thresholds[e.hazard],
-                params=params,
-                when=e.evento_at,
-                place=e.luogo,
-                precisione_ora=e.precisione_ora,
-                precisione_luogo=e.precisione_luogo,
-                extra_flags=extra,
-            )
-        )
-    out_alerts = [
-        diagnose_alert(
-            case=f"{a.istat}:{a.day}",
-            hazard=a.hazard,
-            score=a.score,
-            level=a.level,
-            factors=a.factors,
-            factors_score=a.factors_score,
-            thresholds=thresholds[a.hazard],
+        diagnosis = diagnose_event(
+            slug=e.slug,
+            hazard=e.hazard,
+            esito=e.esito,
+            misura=e.misura,
+            thresholds=thresholds[e.hazard],
             params=params,
-            when=a.dispatched_at,
-            place=a.comune,
-            cell=a.cell,
+            when=e.evento_at,
+            place=e.luogo,
+            precisione_ora=e.precisione_ora,
+            precisione_luogo=e.precisione_luogo,
+            extra_flags=extra,
+        )
+        out_events.append(replace(diagnosis, region=e.aoi_id))
+    out_alerts = [
+        replace(
+            diagnose_alert(
+                case=f"{a.istat}:{a.day}",
+                hazard=a.hazard,
+                score=a.score,
+                level=a.level,
+                factors=a.factors,
+                factors_score=a.factors_score,
+                thresholds=thresholds[a.hazard],
+                params=params,
+                when=a.dispatched_at,
+                place=a.comune,
+                cell=a.cell,
+            ),
+            region=a.aoi_id,
         )
         for a in alerts
     ]

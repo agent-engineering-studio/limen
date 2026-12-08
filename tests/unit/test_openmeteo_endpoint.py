@@ -303,6 +303,16 @@ async def _acquire() -> AsyncIterator[_Conn]:
     yield _Conn()
 
 
+class _Health:
+    """Le corse ferme decise dal test, senza leggere il bucket."""
+
+    def __init__(self, stalled: frozenset[str] = frozenset()) -> None:
+        self.stalled = stalled
+
+    async def stalled_models(self, models: Any, now: datetime) -> frozenset[str]:
+        return self.stalled & frozenset(models)
+
+
 _TRE = [
     ModelRain(model="ecmwf_ifs025", mm=12.34, valid_hours=72),
     ModelRain(model="dwd_icon_eu", mm=None, valid_hours=0, reason="empty"),
@@ -333,7 +343,7 @@ async def test_rain_models_dice_quale_modello_manca_e_perche(
     monkeypatch.setattr(risk_endpoints, "acquire", _acquire)
     meteo = SimpleNamespace(get_rain_by_model=AsyncMock(return_value=risposta))
     response = Response()
-    deps: Any = SimpleNamespace(openmeteo=meteo)
+    deps: Any = SimpleNamespace(openmeteo=meteo, weather_health=_Health())
 
     corpo = await risk_endpoints.cell_rain_models("it-basilicata|1|1", response, deps)
 
@@ -344,3 +354,27 @@ async def test_rain_models_dice_quale_modello_manca_e_perche(
         ["gfs_seamless", "ecmwf_ifs025"] if presenti else []
     )
     assert response.headers["Cache-Control"] == ("public, max-age=1800" if presenti else "no-store")
+
+
+async def test_la_forbice_toglie_i_modelli_dalla_corsa_ferma(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Un modello fermo con tutte le ore esce dalla forbice e lo si dice (#859)."""
+    monkeypatch.setattr(risk_endpoints, "acquire", _acquire)
+    meteo = SimpleNamespace(get_rain_by_model=AsyncMock(return_value=_TRE))
+    response = Response()
+    deps: Any = SimpleNamespace(
+        openmeteo=meteo, weather_health=_Health(frozenset({"gfs_seamless"}))
+    )
+
+    corpo = await risk_endpoints.cell_rain_models("it-basilicata|1|1", response, deps)
+
+    assert [m["id"] for m in corpo["modelli"]] == ["ecmwf_ifs025"]
+    gfs = next(r for r in corpo["requested"] if r["id"] == "gfs_seamless")
+    assert gfs == {
+        "id": "gfs_seamless",
+        "nome": "GFS (NOAA, USA)",
+        "available": False,
+        "reason": "stalled",
+        "valid_hours": 72,
+    }

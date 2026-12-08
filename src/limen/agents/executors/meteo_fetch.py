@@ -37,6 +37,11 @@ class MeteoFetchExecutor(Executor):
     Reads go through a :class:`WeatherSource` (#857), not a URL; their
     provenance lands in ``ctx.notes["meteo"]``. ``client`` stays for the
     callers that pass an Open-Meteo client, which is wrapped as a source.
+
+    Centroid and grid come from :meth:`WeatherSource.forecast_window`, one
+    model for the whole window (#859): with ``OPENMETEO__SWEEP_FALLBACK_MODELS``
+    a stalled or empty primary hands the tick to the next model, and the
+    model actually used is the one in the notes.
     """
 
     def __init__(
@@ -63,12 +68,19 @@ class MeteoFetchExecutor(Executor):
             return ctx
 
         window_start = ctx.valuation_time - timedelta(hours=self._window_hours)
-        snapshot = await self._source.centroid_snapshot(
+        nodes = (
+            build_rain_nodes(ctx.bbox, spacing=self._rain_node_deg)
+            if self._rain_node_deg > 0
+            else []
+        )
+        window = await self._source.forecast_window(
             aoi_id=ctx.aoi_id,
             bbox=ctx.bbox,
+            nodes=nodes,
             window_start=window_start,
             window_end=ctx.valuation_time,
         )
+        snapshot = window.snapshot
         api_mm = await self._source.antecedent_rain(
             aoi_id=ctx.aoi_id,
             bbox=ctx.bbox,
@@ -79,12 +91,7 @@ class MeteoFetchExecutor(Executor):
         rain_nodes: tuple[tuple[float, float], ...] = ()
         rainfall_by_node: tuple[tuple[object, ...], ...] = ()
         if self._rain_node_deg > 0:
-            nodes = build_rain_nodes(ctx.bbox, spacing=self._rain_node_deg)
-            grid = await self._source.rain_grid(
-                nodes=nodes,
-                window_start=window_start,
-                window_end=ctx.valuation_time,
-            )
+            grid = window.grid
             if len(grid) == len(nodes) and any(grid):
                 if self._merging is not None:
                     grid = await self._misurata(
@@ -116,7 +123,7 @@ class MeteoFetchExecutor(Executor):
             if sm_vals:
                 soil = float(sum(sm_vals) / len(sm_vals))
 
-        provenienza = self._source.provenance(endpoint="forecast").as_dict()
+        provenienza = window.provenance
         log.info(
             "executor.meteo_fetch",
             **provenienza,

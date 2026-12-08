@@ -356,3 +356,101 @@ async def test_gli_ingressi_vengono_dall_ultimo_tentativo_riuscito(
         await risolvi_ingressi({"V": "dopo:serie_*.csv.gz"}, ["mai partita"], tmp_path)
     # Senza `dopo:` niente da risolvere.
     assert await risolvi_ingressi({"V": "/x"}, [], tmp_path) == ({"V": "/x"}, [])
+
+
+async def test_la_migrazione_119_aggiunge_l_impronta_con_gli_indici(
+    reset_db: None, pg_pool: object
+) -> None:
+    from limen.data.db import acquire
+
+    async with acquire() as conn:
+        colonne = await conn.fetch(
+            "SELECT table_name, column_name, is_nullable FROM information_schema.columns"
+            " WHERE table_name IN ('esperimenti', 'esperimenti_tentativi')"
+            " AND column_name IN ('fingerprint', 'fingerprint_inputs')"
+        )
+        indici = {
+            r["indexname"]
+            for r in await conn.fetch(
+                "SELECT indexname FROM pg_indexes WHERE tablename LIKE 'esperimenti%'"
+            )
+        }
+    assert {(r["table_name"], r["column_name"]) for r in colonne} == {
+        ("esperimenti", "fingerprint"),
+        ("esperimenti", "fingerprint_inputs"),
+        ("esperimenti_tentativi", "fingerprint"),
+        ("esperimenti_tentativi", "fingerprint_inputs"),
+    }
+    assert all(r["is_nullable"] == "YES" for r in colonne)
+    assert {
+        "esperimenti_fingerprint_idx",
+        "esperimenti_tentativi_fingerprint_idx",
+        "esperimenti_issue_idx",
+    } <= indici
+
+
+async def test_l_impronta_trova_le_corse_gia_fatte_e_la_storia_le_racconta(
+    reset_db: None, pg_pool: object
+) -> None:
+    impronta = "ab" * 32
+    eid = await repo.aggiungi(
+        repo.Nuova(
+            nome="C9 Liguria",
+            hazard="landslide",
+            comando="backtest",
+            parametri={"LIMEN_BACKTEST_AOI": "it-liguria"},
+            issue=871,
+            fingerprint=impronta,
+            fingerprint_inputs={"schema": 1},
+        )
+    )
+    # In coda: la riga conta, senza tentativo.
+    [coda] = await repo.runs_with_fingerprint(impronta)
+    assert (coda.experiment_id, coda.state, coda.attempt) == (eid, "in_coda", None)
+
+    assert await repo.prendi_prossimo(_RUNNER, "/lab") is not None
+    await repo.set_attempt_fingerprint(eid, 1, impronta, {"schema": 1, "code": {"commit": "x"}})
+    await repo.chiudi(eid, stato="finito", metriche={"carico": 0.31}, commit_sha="x")
+    assert await repo.decidi(eid, "NO-GO", "carico 31 %")
+    # Un tentativo chiuso non prende un'impronta nuova.
+    await repo.set_attempt_fingerprint(eid, 1, "cd" * 32, {})
+
+    [fatta] = await repo.runs_with_fingerprint(impronta)
+    assert (fatta.state, fatta.attempt, fatta.decision, fatta.decision_note) == (
+        "finito",
+        1,
+        "NO-GO",
+        "carico 31 %",
+    )
+    assert await repo.runs_with_fingerprint("cd" * 32) == []
+
+    riga = await repo.dettaglio(eid)
+    assert riga is not None and riga.identita is not None
+    for storia in (
+        await repo.history(issue=871),
+        await repo.history(key=impronta[:12]),
+        await repo.history(key=riga.identita[:12]),
+    ):
+        [e] = storia
+        assert e["id"] == eid and e["decision"] == "NO-GO" and e["metrics"] == {"carico": 0.31}
+        assert e["fingerprint"] == impronta
+        [t] = e["attempts"]
+        assert t["state"] == "finito" and t["fingerprint"] == impronta and t["commit"] == "x"
+    assert await repo.history(issue=1) == []
+    with pytest.raises(ValueError):
+        await repo.history()
+
+
+async def test_l_istantanea_dei_dati_e_l_ultima_versione_per_coppia(
+    reset_db: None, pg_pool: object
+) -> None:
+    from limen.data.db import acquire
+
+    async with acquire() as conn:
+        await conn.execute(
+            "INSERT INTO dataset_versions (source, dataset, version, fetched_at) VALUES"
+            " ('nasa', 'firms_hotspots', 'v1', now() - interval '1 day'),"
+            " ('nasa', 'firms_hotspots', 'v2', now()),"
+            " ('ispra', 'iffi', 'x', now())"
+        )
+    assert await repo.data_snapshot() == {"ispra/iffi": "x", "nasa/firms_hotspots": "v2"}

@@ -46,6 +46,7 @@ from limen.integrations.dpc.cella import radar_per_cella
 from limen.integrations.openmeteo.previous_runs import NODI_CORRETTORE, SPREAD_MODELS
 from limen.integrations.openmeteo.previous_runs import NOMI as NOMI_MODELLI
 from limen.integrations.openmeteo.profile import operational_model
+from limen.integrations.openmeteo.redundancy import exclude_stalled
 
 router = APIRouter(tags=["risk"])
 
@@ -478,7 +479,8 @@ async def cell_rain_models(cell_id: str, response: Response, deps: DepsDep) -> d
     nasconde. ``modelli`` tiene solo i modelli con la serie completa, dal più
     asciutto al più piovoso, ed è vuoto quando la fonte non risponde.
     ``requested`` (#859) dice di ogni modello chiesto se c'era e, se no,
-    perché: ``empty`` (nessun valore), ``gappy`` (ore mancanti) o
+    perché: ``empty`` (nessun valore), ``gappy`` (ore mancanti),
+    ``stalled`` (corsa ferma: fuori dalla forbice anche con le ore piene) o
     ``no_response`` (la fonte non ha risposto). Un modello che manca si dice,
     non si nasconde.
     """
@@ -486,8 +488,11 @@ async def cell_rain_models(cell_id: str, response: Response, deps: DepsDep) -> d
         row = await conn.fetchrow(_CELL_CENTROID_SQL, cell_id)
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"cella sconosciuta: {cell_id}")
-    per_modello = await deps.openmeteo.get_rain_by_model(
-        lon=row["lon"], lat=row["lat"], models=SPREAD_MODELS
+    per_modello = await exclude_stalled(
+        await deps.openmeteo.get_rain_by_model(
+            lon=row["lon"], lat=row["lat"], models=SPREAD_MODELS
+        ),
+        deps.weather_health,
     )
     presenti = [m for m in per_modello or [] if m.mm is not None]
     response.headers["Cache-Control"] = "public, max-age=1800" if presenti else "no-store"

@@ -24,7 +24,7 @@ from limen.integrations.openmeteo.previous_runs import NOMI as MODEL_NAMES
 
 ModelStatus = Literal["current", "stalled", "empty", "unknown"]
 HostKind = Literal["own", "public"]
-ModelRole = Literal["operational", "spread"]
+ModelRole = Literal["operational", "fallback", "spread"]
 
 #: Il dominio del bucket Open-Meteo che porta la corsa di un modello delle
 #: richieste. I ``*_seamless`` cuciono più domini: sull'Italia conta quello
@@ -36,6 +36,14 @@ BUCKET_DOMAIN: dict[str, str] = {
     "icon_seamless": "dwd_icon_eu",
     "meteofrance_seamless": "meteofrance_arpege_europe",
     "gfs_seamless": "ncep_gfs025",
+    # I nomi dei ripieghi dello sweep (#859): quelli dell'API e quelli del bucket.
+    "icon_eu": "dwd_icon_eu",
+    "icon_global": "dwd_icon",
+    "dwd_icon": "dwd_icon",
+    "gfs_global": "ncep_gfs025",
+    "gfs025": "ncep_gfs025",
+    "ncep_gfs025": "ncep_gfs025",
+    "italia_meteo_arpae_icon_2i": "italia_meteo_arpae_icon_2i",
 }
 
 #: Una corsa è ferma quando è più vecchia di quattro intervalli di
@@ -114,6 +122,11 @@ class WeatherReport:
     profile: Literal["public", "autonomous", "mixed"] = "public"
     #: Gli endpoint che restano pubblici con qualunque profilo.
     public_only: list[str] = field(default_factory=list)
+    #: I ripieghi dello sweep dopo il modello operativo, in ordine (#859).
+    fallback_models: list[str] = field(default_factory=list)
+    #: I modelli della forbice con la corsa ferma: la scheda cella li toglie
+    #: dalla forbice e lo dice (#859).
+    spread_excluded: list[str] = field(default_factory=list)
 
 
 def host_kind(configured_url: str | None) -> HostKind:
@@ -178,6 +191,11 @@ def stale_after(meta: RunMeta) -> timedelta:
     return max(_STALE_FLOOR, step * _STALE_INTERVALS) if step else _STALE_FLOOR
 
 
+def run_stalled(meta: RunMeta, now: datetime) -> bool:
+    """La corsa è più vecchia di :func:`stale_after`: il modello è fermo."""
+    return now - meta.initialised > stale_after(meta)
+
+
 def model_status(
     meta: RunMeta | None,
     answered: bool,
@@ -194,7 +212,7 @@ def model_status(
     - ``current``: corsa recente **e** dati oltre adesso — servono entrambi;
     - ``unknown``: manca l'una o l'altra notizia.
     """
-    if meta is not None and now - meta.initialised > stale_after(meta):
+    if meta is not None and run_stalled(meta, now):
         return "stalled", meta.initialised
     if answered and data_until is None:
         return "empty", None
@@ -211,8 +229,9 @@ def model_reports(
     metas: Mapping[str, RunMeta | None],
     data_until: Mapping[str, datetime | None] | None,
     now: datetime,
+    fallback: Iterable[str] = (),
 ) -> list[ModelReport]:
-    """Un rapporto per modello, operativo per primo.
+    """Un rapporto per modello: operativo, poi i ripieghi, poi la forbice.
 
     ``metas`` è per dominio del bucket; ``data_until`` per modello, ``None``
     se la richiesta all'endpoint non ha risposto.
@@ -220,6 +239,8 @@ def model_reports(
     roles: dict[str, list[ModelRole]] = {}
     if operational:
         roles[operational] = ["operational"]
+    for m in fallback:
+        roles.setdefault(m, []).append("fallback")
     for m in spread:
         roles.setdefault(m, []).append("spread")
     out: list[ModelReport] = []

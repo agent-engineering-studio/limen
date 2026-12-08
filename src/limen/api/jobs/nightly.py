@@ -54,7 +54,7 @@ STEPS = (
     "backup",
     "egms_release",
     "radar_archivio",
-    "weather_archive",
+    "weather_batch",
     "piogge_rare",
     "effis_perimetri",
     "ems_alluvioni",
@@ -227,7 +227,8 @@ async def run_nightly_pipeline(deps: AppDependencies) -> dict[str, Any]:
     out["backup"] = await _step("backup", lambda: _backup(deps))
     out["egms_release"] = await _step("egms_release", lambda: _egms_release(deps))
     out["radar_archivio"] = await _step("radar_archivio", lambda: _radar_archivio(deps))
-    out["weather_archive"] = await _step("weather_archive", lambda: _weather_archive(deps))
+    # Archivio delle corse, canary e potatura, ognuno col suo tetto (#854).
+    out["weather_batch"] = await _step("weather_batch", lambda: _weather_batch(deps))
     out["piogge_rare"] = await _step("piogge_rare", lambda: _piogge_rare(deps))
     out["effis_perimetri"] = await _step("effis_perimetri", _effis_perimetri)
     out["ems_alluvioni"] = await _step("ems_alluvioni", _ems_alluvioni)
@@ -327,21 +328,11 @@ async def _radar_archivio(deps: AppDependencies) -> dict[str, Any]:
     return dict(await archivia(Path(cfg.cartella), giorni=cfg.giorni, massimo=cfg.file_per_notte))
 
 
-async def _weather_archive(deps: AppDependencies) -> dict[str, Any]:
-    """Le corse di pioggia emesse dall'istanza meteo propria, prima che il bucket le perda (#855).
+async def _weather_batch(deps: AppDependencies) -> dict[str, Any]:
+    """Il lotto meteo: archivio delle corse, canary, potatura (`weather_batch.py`)."""
+    from limen.api.jobs.weather_batch import run_weather_batch
 
-    Il bucket tiene circa tre mesi di corse: chi non le salva non potrà più
-    rifare un backtest sulle previsioni emesse. Senza istanza propria il passo
-    si salta: l'API pubblica non è un ripiego.
-    """
-    from limen.cli.weather_archive import run
-    from limen.integrations.openmeteo.profile import on_instance
-
-    if not on_instance("forecast", deps.settings.openmeteo):
-        return {"status": "skipped", "reason": "previsione sull'API pubblica (OPENMETEO__PROFILE)"}
-    archived = await run()
-    pruned = await run(prune=True)
-    return {"exit_code": archived, "prune_exit_code": pruned}
+    return await run_weather_batch(deps.settings)
 
 
 async def _piogge_rare(deps: AppDependencies) -> dict[str, Any]:

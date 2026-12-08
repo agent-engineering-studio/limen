@@ -679,7 +679,8 @@ class WeatherModelItem(BaseModel):
 
     id: str
     name: str
-    roles: list[Literal["operational", "spread"]]
+    #: `fallback`: un ripiego dello sweep (`OPENMETEO__SWEEP_FALLBACK_MODELS`, #859).
+    roles: list[Literal["operational", "fallback", "spread"]]
     #: Il dominio del bucket letto per la corsa; `null` se non ne ha uno.
     domain: str | None = None
     #: `unknown` non è «ok»: manca la corsa o la fine dei dati.
@@ -740,6 +741,11 @@ class WeatherStatusResponse(BaseModel):
     #: Endpoint che restano sull'API pubblica con qualunque profilo
     #: (corse passate, previsioni storiche: l'istanza non le serve).
     public_only: list[Literal["previous_runs", "historical_forecast"]]
+    #: I modelli che lo sweep prova dopo l'operativo, in ordine (#859).
+    fallback_models: list[str] = []
+    #: I modelli della forbice dalla corsa ferma: la scheda cella non li
+    #: conta e lo dice (#859).
+    spread_excluded: list[str] = []
 
 
 class AtlasSource(BaseModel):
