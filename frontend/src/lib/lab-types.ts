@@ -1,0 +1,183 @@
+// I tipi della dashboard `#/lab`: le letture di `limen.lab_api.dashboard`
+// (`/api/lab/ai-jobs`, `ai-usage`, `ai-activity`, `overview`, `territory`,
+// `champion`, `timeline`, `planner-sessions`) e il contratto delle decisioni
+// dell'AI (`/api/lab/ai-decisions`). Un `null` è «non misurato», mai zero.
+// Nessun importo in dollari attraversa questi tipi: del tetto mensile esce
+// solo la quota usata, in percento.
+
+import type { HazardType } from "../types";
+
+export interface LabJobRun {
+  started_at: string;
+  finished_at: string | null;
+  status: string;
+  duration_s: number | null;
+  error: string | null;
+  /** Il modello che ha risposto nella finestra della corsa; null = nessuna chiamata. */
+  model: string | null;
+}
+
+export interface LabAiJob {
+  job_id: string;
+  description: string;
+  kind: "interval" | "daily";
+  interval_minutes: number | null;
+  hour_utc: number | null;
+  minute: number | null;
+  next_run_at: string | null;
+  overdue: boolean;
+  last_run: LabJobRun | null;
+}
+
+export interface LabAiJobs {
+  generated_at: string;
+  service_heartbeat_at: string | null;
+  jobs: LabAiJob[];
+}
+
+export interface LabTokenUsage {
+  key: string;
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+}
+
+export interface LabAiUsage {
+  month: string;
+  /** La quota del tetto mensile usata, intera; null con il tetto a zero. */
+  cap_used_percent: number | null;
+  paused: boolean;
+  resumes_on: string | null;
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  by_role: LabTokenUsage[];
+  by_model: LabTokenUsage[];
+}
+
+export interface LabAiActivity {
+  days: number;
+  rows: { day: string; role: string; tokens: number }[];
+}
+
+export interface LabOverview {
+  verified_events: number;
+  compared_events: number;
+  proposals: number;
+  experiments_total: number;
+  experiments_month: number;
+  active_parameters: number;
+}
+
+export interface LabRates {
+  events: number;
+  hit_rate: number | null;
+  base_rate: number | null;
+}
+
+export interface LabRegion extends LabRates {
+  aoi_id: string;
+  name: string;
+  /** 0-4; null = «non ancora misurato». */
+  maturity: number | null;
+}
+
+export interface LabMaturityLevel {
+  level: number;
+  min_events: number;
+  min_lift: number;
+}
+
+export interface LabTerritory {
+  hazard: HazardType;
+  hit_window_hours: number;
+  levels: LabMaturityLevel[];
+  regions: LabRegion[];
+  curve: (LabRates & { month: string })[];
+}
+
+export type LabGateId =
+  | "spatial_cv"
+  | "backtest_hit_rate"
+  | "backtest_far"
+  | "backtest_lead_hours";
+
+export interface LabGateItem {
+  id: LabGateId;
+  value: number | null;
+  threshold: number | null;
+  passed: boolean | null;
+}
+
+export interface LabChampionHazard {
+  hazard: HazardType;
+  champion: string;
+  challenger_version: string | null;
+  challenger_seen_at: string | null;
+  promoted: boolean | null;
+  gate: LabGateItem[];
+}
+
+export interface LabChampion {
+  hazards: LabChampionHazard[];
+}
+
+export interface LabTimelineRun {
+  id: number;
+  name: string;
+  issue: number | null;
+  hazard: string | null;
+  command: string;
+  state: string;
+  created_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface LabTimeline {
+  days: number;
+  runs: LabTimelineRun[];
+}
+
+export interface LabPlannerSession {
+  id: number;
+  hazard: string;
+  proposer: string;
+  model: string | null;
+  outcome: string;
+  mode: string | null;
+  requests: number;
+  registered: number;
+  enqueued: number;
+  rejected: number;
+  duplicates: number;
+  over_cap: number;
+  errors: string[];
+  recorded_at: string;
+}
+
+/** Una voce di `GET /api/lab/ai-decisions?limit=50` (lo scrive il decisore),
+ *  che risponde `{decisions: [...]}`. Le righe del cancello deterministico
+ *  hanno `actor` `lab-runner:gate` e `model` null. */
+export interface LabAiDecision {
+  id: number;
+  decided_at: string;
+  subject_kind: "planner_proposal" | "experiment" | "parameter_version";
+  subject_id: number;
+  subject_label: string;
+  decision: "accept" | "reject" | "go" | "no_go" | "activate" | "rollback";
+  rationale_it: string;
+  gate_passed: boolean | null;
+  model: string | null;
+  outcome: "pending" | "confirmed" | "reverted";
+  outcome_at: string | null;
+  outcome_note: string | null;
+  actor?: string | null;
+  hazard_type?: HazardType | null;
+  region?: string | null;
+  /** Fra 0 e 1. */
+  confidence?: number | null;
+}
+
+/** L'attore delle decisioni del cancello automatico, non di un modello. */
+export const GATE_ACTOR = "lab-runner:gate";

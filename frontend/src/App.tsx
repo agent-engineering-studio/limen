@@ -37,6 +37,7 @@ import SelettoreVista from "./components/SelettoreVista";
 import SituationBar from "./components/SituationBar";
 import Timeline from "./components/Timeline";
 import SciencePage from "./components/SciencePage";
+import { LabDashboardPage } from "./components/lab/LabDashboardPage";
 import LaboratorioPage from "./components/LaboratorioPage";
 import OsservatorioPage from "./components/OsservatorioPage";
 import ShadowDiagnosticsPage from "./components/ShadowDiagnosticsPage";
@@ -45,7 +46,7 @@ import VerifichePage from "./components/VerifichePage";
 import { useForecastSchedule } from "./lib/forecast-schedule";
 import { useBuyMeACoffee } from "./lib/buymeacoffee";
 import { useMapState, type CellaPrevista } from "./lib/map-state";
-import { pageFromHash, type Page } from "./lib/navigation";
+import { pageFromHash, redirectOf, type Page } from "./lib/navigation";
 import { useHazard, useNomePericolo } from "./lib/hazard";
 import { OVERLAYS, testoOverlay } from "./lib/overlays";
 import { useLivelloAllerta } from "./lib/comune-alerts-layer";
@@ -299,9 +300,13 @@ export function App(): JSX.Element {
 
   useEffect(() => {
     const onHash = (): void => {
+      const nuovo = redirectOf();
+      if (nuovo) window.location.replace(nuovo);
       setPage(pageFromHash());
       setFoglioAperto(false);
     };
+    const iniziale = redirectOf();
+    if (iniziale) window.location.replace(iniziale);
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -636,6 +641,8 @@ export function App(): JSX.Element {
             <SoloItaliano />
             <SciencePage />
           </div>
+        ) : page === "lab" ? (
+          <LabDashboardPage />
         ) : page === "laboratorio" ? (
           <div className="explainer-area">
             <LaboratorioPage />
