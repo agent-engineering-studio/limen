@@ -12,7 +12,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import PlainTextResponse
 
-from limen.lab_api import letture
+from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
+from limen.lab_api import dashboard, letture
 
 router = APIRouter(tags=["lab"])
 
@@ -127,3 +128,75 @@ async def ai_decisions(
     """Le decisioni del decisore AI del laboratorio, dalla più recente, con perché ed esito."""
     response.headers["Cache-Control"] = "no-store"
     return {"decisions": await letture.ai_decisions(limit)}
+
+
+# La dashboard `#/lab`: AI programmata, consumi, planner, campagne, territori,
+# campione e sfidante, corse. In sola lettura: le decisioni le prende l'AI.
+
+
+@router.get("/api/lab/ai-jobs")
+async def ai_jobs(response: Response) -> dict[str, Any]:
+    """I job con un modello: cosa fanno, orario, prossima e ultima corsa, modello."""
+    response.headers["Cache-Control"] = "no-store"
+    return await dashboard.ai_jobs()
+
+
+@router.get("/api/lab/ai-usage")
+async def ai_usage(response: Response) -> dict[str, Any]:
+    """Chiamate e token del mese per ruolo e modello, e la quota del tetto in percento.
+
+    I token sì, i dollari no: né la spesa né il tetto."""
+    response.headers["Cache-Control"] = "no-store"
+    return await dashboard.ai_usage()
+
+
+@router.get("/api/lab/planner-sessions")
+async def planner_sessions(
+    response: Response, limite: int = Query(20, ge=1, le=200)
+) -> dict[str, Any]:
+    """Le ultime sessioni del planner, con esito, modello, conti ed errori."""
+    response.headers["Cache-Control"] = "no-store"
+    return {"sessions": await dashboard.planner_sessions(limite)}
+
+
+@router.get("/api/lab/campaigns")
+async def campaigns(response: Response, limite: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
+    """Le campagne a più fedeltà, dalla più recente."""
+    response.headers["Cache-Control"] = "no-store"
+    return {"campaigns": await dashboard.campaigns(limite)}
+
+
+@router.get("/api/lab/overview")
+async def overview(response: Response) -> dict[str, Any]:
+    """I conti del ciclo: eventi verificati e confrontati, proposte, corse, parametri attivi."""
+    response.headers["Cache-Control"] = "no-store"
+    return await dashboard.overview()
+
+
+@router.get("/api/lab/territory")
+async def territory(response: Response, hazard: HazardType = DEFAULT_HAZARD) -> dict[str, Any]:
+    """Quanto Limen conosce ogni regione per un pericolo: eventi, quota presa, caso,
+    maturità 0-4 (soglie in ``config/lab_maturity.yaml``), e la curva per mese."""
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return await dashboard.territory(hazard)
+
+
+@router.get("/api/lab/champion")
+async def champion(response: Response) -> dict[str, Any]:
+    """V1 contro lo sfidante ML in ombra, per pericolo, con le voci del cancello."""
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return await dashboard.champion()
+
+
+@router.get("/api/lab/ai-activity")
+async def ai_activity(response: Response, giorni: int = Query(30, ge=1, le=90)) -> dict[str, Any]:
+    """Token per giorno e ruolo. Solo token, mai dollari."""
+    response.headers["Cache-Control"] = "no-store"
+    return await dashboard.ai_activity(giorni)
+
+
+@router.get("/api/lab/timeline")
+async def timeline(response: Response, giorni: int = Query(30, ge=1, le=90)) -> dict[str, Any]:
+    """Le corse degli ultimi giorni, per la striscia: inizio, fine, stato."""
+    response.headers["Cache-Control"] = "no-store"
+    return await dashboard.timeline(giorni)

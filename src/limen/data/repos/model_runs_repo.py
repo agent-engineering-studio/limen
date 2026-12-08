@@ -165,4 +165,19 @@ def _to_row(r: Any) -> ModelRunRow:
     )
 
 
-__all__ = ["ModelRole", "ModelRunRow", "insert_many", "recent_for_role"]
+async def latest_challenger(hazard: HazardType, *, since: datetime) -> tuple[str, datetime] | None:
+    """La versione dell'ultimo sfidante in ombra di un pericolo e quando ha girato.
+
+    Una riga sola sull'indice (hazard_type, computed_at): non conta niente."""
+    async with acquire() as conn:
+        r = await conn.fetchrow(
+            "SELECT model_version, computed_at FROM model_runs"
+            " WHERE hazard_type = $1::hazard_type AND role = 'challenger' AND computed_at >= $2"
+            " ORDER BY computed_at DESC LIMIT 1",
+            hazard.value,
+            since,
+        )
+    return None if r is None else (str(r["model_version"]), r["computed_at"])
+
+
+__all__ = ["ModelRole", "ModelRunRow", "insert_many", "latest_challenger", "recent_for_role"]

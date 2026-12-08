@@ -1016,6 +1016,41 @@ async def attivita() -> dict[str, Any]:
     return dict(r)
 
 
+async def timeline(giorni: int, limite: int = 300) -> list[dict[str, Any]]:
+    """Le corse che toccano gli ultimi ``giorni``: create, partite o finite lì dentro.
+
+    Per la striscia della dashboard ``#/lab``: senza report né metriche."""
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            """
+            SELECT id, nome, issue, hazard_type::text AS hazard_type, comando, stato,
+                   creato_at, iniziato_at, finito_at
+            FROM esperimenti
+            WHERE coalesce(finito_at, now()) >= now() - make_interval(days => $1)
+            ORDER BY coalesce(iniziato_at, creato_at) DESC, id DESC
+            LIMIT $2
+            """,
+            giorni,
+            limite,
+        )
+    return [dict(r) for r in righe]
+
+
+async def conti() -> dict[str, int]:
+    """Quante corse in tutto e quante create nel mese UTC in corso."""
+    async with acquire() as conn:
+        r = await conn.fetchrow(
+            """
+            SELECT count(*) AS totale,
+                   count(*) FILTER (
+                       WHERE creato_at >= date_trunc('month', now() AT TIME ZONE 'UTC')
+                                          AT TIME ZONE 'UTC') AS mese
+            FROM esperimenti
+            """
+        )
+    return {"total": int(r["totale"]), "month": int(r["mese"])}
+
+
 __all__ = [
     "DECISIONI",
     "STATI",
@@ -1032,6 +1067,7 @@ __all__ = [
     "chiudi",
     "coda",
     "completa_identita",
+    "conti",
     "data_snapshot",
     "decidi",
     "dettaglio",
@@ -1054,4 +1090,5 @@ __all__ = [
     "set_attempt_fingerprint",
     "stati_dei_nomi",
     "tentativi",
+    "timeline",
 ]
