@@ -230,3 +230,39 @@ async def test_point_client_an_empty_hour_leaves_the_node_unmeasured(tmp_path: P
     )
     # L'ora 30 (2/1 06:00) è vuota nel CSV: non è zero, è non misurata.
     assert series == []
+
+
+def _write_cerra_valid_time(path: Path, day: date, lead_mm: tuple[float, float, float]) -> None:
+    """La forma del file vero del CDS: solo ``valid_time`` (01 … 00 del giorno dopo)."""
+    lat2d, lon2d = np.meshgrid(np.array([40.5, 40.55]), np.array([16.0, 16.05]), indexing="ij")
+    with nc.Dataset(path, "w") as ds:
+        ds.createDimension("valid_time", 24)
+        ds.createDimension("y", 2)
+        ds.createDimension("x", 2)
+        t = ds.createVariable("valid_time", "i8", ("valid_time",))
+        t.units = "seconds since 1970-01-01"
+        start = datetime(day.year, day.month, day.day, tzinfo=UTC)
+        t[:] = [int((start + timedelta(hours=h) - _EPOCH).total_seconds()) for h in range(1, 25)]
+        ds.createVariable("latitude", "f8", ("y", "x"))[:] = lat2d
+        # Longitudini 0-360, come nel file vero.
+        ds.createVariable("longitude", "f8", ("y", "x"))[:] = lon2d
+        tp = ds.createVariable("tp", "f4", ("valid_time", "y", "x"))
+        data = np.zeros((24, 2, 2), dtype="f4")
+        for k in range(24):
+            data[k] = lead_mm[k % 3]
+        tp[:] = data
+
+
+def test_cerra_reads_the_cds_layout_with_runs_and_leads_merged(tmp_path: Path) -> None:
+    day = date(2019, 11, 23)
+    path = tmp_path / "c.nc"
+    _write_cerra_valid_time(path, day, (1.0, 3.0, 6.0))
+    start = datetime(2019, 11, 23, tzinfo=UTC)
+    (series,) = cds.hourly_series(
+        CdsProduct.CERRA, [path], [(16.01, 40.51)], start=start, end=start + timedelta(days=1)
+    )
+    assert len(series) == 24
+    assert series[0][0] == start + timedelta(hours=1)
+    assert series[-1][0] == start + timedelta(days=1)
+    assert [mm for _, mm in series[:4]] == pytest.approx([1.0, 2.0, 3.0, 1.0])
+    assert sum(mm for _, mm in series) == pytest.approx(48.0)
