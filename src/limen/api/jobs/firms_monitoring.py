@@ -23,10 +23,11 @@ from datetime import UTC, datetime
 
 from limen.api.dependencies import AppDependencies
 from limen.api.jobs._tracking import tracked
-from limen.api.jobs.hourly_monitoring import sweep_metrics
+from limen.api.jobs.hourly_monitoring import comune_alerts_after_trigger, sweep_metrics
 from limen.api.jobs.ids import JOB_FIRMS_MONITORING
 from limen.core.logging import get_logger
 from limen.core.models.context import MonitoringContext
+from limen.core.models.hazard import DEFAULT_HAZARD
 from limen.data.repos.aoi_repo import assessed_within
 from limen.data.repos.fire_repo import aoi_hotspot_counts
 from limen.integrations.firms import FirmsHttpClient, run_firms_sync
@@ -65,6 +66,7 @@ async def run_firms_monitoring(deps: AppDependencies) -> dict[str, int]:
         min_hotspots=cfg.min_hotspots,
     )
 
+    started = datetime.now(UTC)
     triggered: dict[str, int] = {}
     for aoi_id, hotspots in counts.items():
         if await assessed_within(aoi_id, minutes=cfg.cooldown_minutes):
@@ -100,5 +102,8 @@ async def run_firms_monitoring(deps: AppDependencies) -> dict[str, int]:
                 error=str(exc),
                 error_type=type(exc).__name__,
             )
+    if triggered:
+        # Il workflow gira per il pericolo di default (`build_workflow`).
+        await comune_alerts_after_trigger(deps, DEFAULT_HAZARD, started)
     log.info("job.firms.done", triggered=triggered)
     return triggered

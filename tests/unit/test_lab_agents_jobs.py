@@ -45,6 +45,7 @@ class _Scheduler:
 async def test_lab_agents_registers_ai_jobs() -> None:
     scheduler = _Scheduler()
     deps: Any = SimpleNamespace(settings=Settings())
+    # `deps` è un SimpleNamespace al posto di AppDependencies: il registro legge solo i settings.
     registered = await jobs.register_ai_jobs(scheduler, deps)  # type: ignore[arg-type]
     assert registered == scheduler.ids
     assert set(registered) == {
@@ -190,8 +191,8 @@ def _patch(monkeypatch: pytest.MonkeyPatch, esistente: Any) -> dict[str, Any]:
 
 async def _enrich(analyst: _Analyst) -> int:
     return await be._enrich_one(
-        analyst=analyst,  # type: ignore[arg-type]
-        briefer=_Briefer(),  # type: ignore[arg-type]
+        analyst=analyst,  # type: ignore[arg-type]  # finto: non è un RiskAnalystNode
+        briefer=_Briefer(),  # type: ignore[arg-type]  # finto: non è un BriefingNode
         aoi_id="it-x",
         hazard=HazardType.LANDSLIDE,
         run_id=7,
@@ -328,6 +329,7 @@ async def test_two_ticks_through_run_fallback_is_sticky_for_same_run_and_level(
             return await super().analyse(a)
 
     @asynccontextmanager
+    # Generatore asincrono finto per `tracked`: il tipo di ritorno non serve al test.
     async def _tracked(_job: str, *, scope: str | None = None):  # type: ignore[no-untyped-def]
         yield {}
 
@@ -434,7 +436,7 @@ async def test_the_weekly_comparison_finds_last_weeks_nightly_row(
             return {"non_misurate": {"flood": 0.01}}
 
     @asynccontextmanager
-    async def _acquire():  # type: ignore[no-untyped-def]
+    async def _acquire():  # type: ignore[no-untyped-def]  # finto `acquire`, come sopra
         yield _Conn()
 
     monkeypatch.setattr(qualita_dati_repo, "acquire", _acquire)

@@ -96,38 +96,6 @@ async def cells_dispatched_within(
     return {str(r["cell_id"]) for r in rows}
 
 
-async def comuni_dispatched_within(
-    istat_codes: Iterable[str],
-    *,
-    window: timedelta,
-    now: datetime | None = None,
-    hazard: HazardType = DEFAULT_HAZARD,
-) -> set[str]:
-    """I comuni già allertati dentro la finestra, per quel pericolo.
-
-    Come `cells_dispatched_within`, ma per l'allerta pubblica per comune: la
-    chiave è `istat_code`, e un'allerta di frana non zittisce una di alluvione.
-    """
-    codes = list(istat_codes)
-    if not codes or window.total_seconds() <= 0:
-        return set()
-    async with acquire() as conn:
-        rows = await conn.fetch(
-            """
-            SELECT DISTINCT istat_code
-            FROM alert_dispatches
-            WHERE istat_code = ANY($1::text[])
-              AND hazard_type = $4
-              AND dispatched_at >= COALESCE($2, now()) - $3::interval
-            """,
-            codes,
-            now,
-            window,
-            hazard.value,
-        )
-    return {str(r["istat_code"]) for r in rows}
-
-
 async def comune_day_max_sent(
     istat_codes: Iterable[str],
     *,
@@ -137,7 +105,8 @@ async def comune_day_max_sent(
     """Il valore più alto già spedito oggi per comune (giorno italiano), per pericolo.
 
     È la chiave della dedup per comune-giorno: un comune in allerta si spedisce
-    una volta al giorno, e una seconda solo se il valore sale oltre questo.
+    una volta al giorno, e di nuovo solo se la classe del valore sale oltre
+    quella di questo.
     """
     codes = list(istat_codes)
     if not codes:

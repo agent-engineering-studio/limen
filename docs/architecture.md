@@ -326,8 +326,9 @@ champion finché uno sfidante non supera il gate.
   oggi.
 - **Audit.** `lab_parameter_audit` registra ogni passo con attore e motivi,
   e il ruolo `limen_lab` può solo inserirvi.
-- **Allerte pubbliche.** Una versione attiva **non** le cambia: oggi non la
-  legge nessun percorso di produzione.
+- **Allerte pubbliche.** Una versione attiva **non** le cambiava: nessun
+  percorso di produzione la leggeva. Dall'8/12 con `ALERT__LEVEL=comune` la
+  legge l'allerta per comune (ADR qui sotto).
 
 **Cosa resta fuori.** *(Aggiornamento dell'8/12: prova prospettica, allerte pubbliche, rollback automatico e attivazione in una funzione `SECURITY DEFINER` (migrazione 129) sono arrivati con l'ADR qui sotto, #884.)*
 - **Prova prospettica:** l'ombra che misura una versione sul periodo
@@ -379,16 +380,48 @@ questo ADR.
   `config/parameter_promotion.yaml`.
 - **«Non misurato».** Un comune senza celle misurate ha `value` e `alert`
   NULL (vincolo nella tabella): grigio, mai «nessuna allerta», e non parte
-  mai una notifica.
+  mai una notifica. Il valore del giorno è il massimo delle ore misurate:
+  durante un guasto in corso resterebbe quello calmo del mattino. Per questo
+  la riga porta `measured_now` (orizzonte 0: l'ultima ora di sweep del giorno
+  aveva almeno una cella misurata nel comune; previsione: la corsa appena
+  finita ha misurato il comune, cioè `value` non nullo). Una riga con
+  `alert = false` e `measured_now = false` esce dall'API come `alert: null`
+  e la SPA la mostra grigia, «non misurato adesso»; non parte mai e non vale
+  mai calma. `alert = true` resta vero: è stato misurato.
+- **La storia è rada (approssimazione voluta).** `risk_assessments` scrive una
+  cella solo quando cambia o quando batte il cuore, non ogni ora. Il valore
+  del giorno legge le ore in cui le celle del comune hanno scritto, più lo
+  stato corrente di `latest_risk`: una cella ferma su un valore alto conta
+  nell'ora in cui l'ha scritto e in quella dello stato corrente. Per il
+  massimo del giorno basta; una regola che sommasse o mediasse le ore no, e
+  andrebbe prima ricostruita la serie oraria piena.
+- **Previsione e soglia.** `latest_forecast` tiene da Moderato in su: una
+  cella assente vale 0 solo perché la soglia non scende sotto Moderato. Il
+  limite inferiore del `cutoff` di una versione è quindi, per pericolo, il
+  limite inferiore di `classes.moderate` nel suo YAML
+  (`parameter_promotion.cutoff_floor`), e se la soglia in vigore fosse
+  comunque più bassa `_FORECAST_SQL` non conta più l'assenza come 0: il
+  comune senza righe misurate resta «non misurato». I giorni della previsione
+  sono quelli di ogni regione.
 - **Cosa è pubblico.** `ALERT__LEVEL` (default **`cell`**). Con `comune`
   l'allerta pubblica è quella del comune: notifiche, Telegram per comune,
-  riepilogo e previsioni a 72 h. Non esce nessuna allerta per cella, né
-  osservata né prevista (la previsione per comune parte da
-  `forecast_history`, subito dopo che ha scritto le sue righe). Le celle
-  restano come dato e come livello della mappa.
+  riepilogo e previsioni a 72 h. Non esce nessuna allerta per cella per
+  soglia, né osservata né prevista (la previsione per comune parte da
+  `forecast_history`, subito dopo che ha scritto le sue righe, e rispetta
+  `FORECAST__ENABLED`). Restano per cella solo le celle in escalation
+  cinematica (`hard_escalation`), un precursore che non aspetta il valore
+  del giorno. Le corse fuori orario (radar, FIRMS) ricalcolano i comuni e
+  spediscono subito, come lo sweep orario. Il pannello pubblico degli avvisi
+  previsionali mostra anche le righe per comune. Le celle restano come dato
+  e come livello della mappa. La soglia d'allerta del comune è il `cutoff`
+  della regola in vigore; `ALERT__MIN_LEVEL` e `FORECAST__MIN_LEVEL` valgono
+  solo per le celle.
 - **Deduplica.** `alert_dispatches` e `forecast_dispatches` per
-  `istat_code` (migrazioni 123/124): lo stesso giorno un comune riparte solo
-  se il suo valore sale.
+  `istat_code` (migrazioni 123/124): lo stesso giorno (per la previsione:
+  stesso giorno di destinazione e orizzonte, dentro
+  `FORECAST__DEDUP_WINDOW_HOURS`) un comune riparte solo se la sua **classe**
+  (`level_of` sui tagli del pericolo) sale oltre quella già spedita. Un
+  valore che sale dentro la stessa classe non riparte.
 
 **Cosa non cambia.** I punteggi per cella, il V1 come champion e la purezza
 del motore: la regola si applica dopo, sui punteggi salvati. Gli alert non

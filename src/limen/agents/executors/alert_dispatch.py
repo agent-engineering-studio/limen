@@ -220,12 +220,11 @@ class AlertDispatchExecutor(Executor):
             return ctx
 
         alert_settings = self._settings(None)
-        if alert_settings.level == "comune":
-            # L'allerta per comune la spedisce il job orario dopo
-            # `comune_alerts` (notifications.comune_dispatch): qui non si
-            # spedisce due volte.
-            log.info("alert_dispatch.skip", reason="level=comune", aoi_id=ctx.aoi_id)
-            return ctx
+        # Con `level=comune` l'allerta per soglia la spedisce il job dopo
+        # `comune_alerts` (notifications.comune_dispatch): qui restano solo le
+        # celle in escalation cinematica, un precursore che non aspetta il
+        # valore del giorno del comune.
+        escalation_only = alert_settings.level == "comune"
         threshold = _resolve_threshold(alert_settings.min_level)
         min_predisposition = load_hazard_thresholds(self._hazard).alerts.min_predisposition
 
@@ -237,6 +236,11 @@ class AlertDispatchExecutor(Executor):
         above_threshold: list[CellRiskRecord] = []
         for r in ctx.cell_results:
             if r.cell_id in seen:
+                continue
+            if escalation_only:
+                if r.hard_escalation:
+                    above_threshold.append(r)
+                    seen.add(r.cell_id)
                 continue
             # Below-High levels alert only on genuinely predisposed cells:
             # "moderate rain on a susceptible slope", not "moderate rain
@@ -250,6 +254,9 @@ class AlertDispatchExecutor(Executor):
             if r.hard_escalation or (level_at_least(r.level, threshold) and selective):
                 above_threshold.append(r)
                 seen.add(r.cell_id)
+        if not above_threshold and escalation_only:
+            log.info("alert_dispatch.skip", reason="level=comune", aoi_id=ctx.aoi_id)
+            return ctx
         if not above_threshold:
             log.info(
                 "alert_dispatch.below_threshold",

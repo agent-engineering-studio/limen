@@ -22,7 +22,8 @@ pytestmark = pytest.mark.integration
 H = HazardType.LANDSLIDE
 A = "999301"
 B = "999302"
-PARAMS = {"aggregation": "day", "window_days": 1, "decay": 0.5, "cutoff": 0.3}
+# 0,36: sopra il Moderato delle frane (0,35), il pavimento del cutoff (R29).
+PARAMS = {"aggregation": "day", "window_days": 1, "decay": 0.5, "cutoff": 0.36}
 
 
 async def _clean(conn: Any, start: date, end: date) -> None:

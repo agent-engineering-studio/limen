@@ -6,9 +6,12 @@ quello dopo. Con ``ALERT__LEVEL=cell`` non si chiama.
 
 * Si spediscono solo i comuni con ``alert`` vero. «Non misurato» (``None``, o
   nessuna riga) non parte mai e non conta come calmo.
+* La soglia d'allerta è il ``cutoff`` della regola in vigore (la riga lo
+  porta); ``AlertSettings.min_level`` vale solo per le celle.
 * Dedup per (comune, pericolo, giorno italiano): un comune-giorno in allerta
-  parte una volta, e una seconda solo se il valore sale oltre quello già
-  spedito (``alert_dispatches.score``).
+  parte una volta, e di nuovo solo se la sua **classe** (``level_of`` sui
+  tagli del pericolo) sale oltre quella già spedita. Un valore che sale dentro
+  la stessa classe non riparte: ogni sweep ne darebbe uno.
 * Governo del volume come per le celle: sopra il tetto orario del canale più
   carico il giro va in coda (``alert_aggregates`` ``queued``, nessuna riga in
   ``alert_dispatches``); altrimenti esce e si scrive ``sent``.
@@ -53,6 +56,13 @@ log = get_logger(__name__)
 
 _LEVEL_FROM_STRING = {lvl.value: lvl for lvl in RiskLevel}
 _RANK = [RiskLevel.None_, RiskLevel.Low, RiskLevel.Moderate, RiskLevel.High, RiskLevel.VeryHigh]
+
+
+def class_rises(value: float, sent: float | None, hazard: HazardType) -> bool:
+    """Vero se la classe di ``value`` è sopra quella del valore già spedito (o niente spedito)."""
+    if sent is None:
+        return True
+    return _RANK.index(level_of(value, hazard)) > _RANK.index(level_of(sent, hazard))
 
 
 def _aggregate(r: comune_alerts_repo.ComuneAlertRow, hazard: HazardType) -> ComuneAggregate:
@@ -154,7 +164,7 @@ async def dispatch_comune_alerts(
             for r in aoi_rows
             if r.value is not None
             and r.istat_code not in digested
-            and r.value > already.get(r.istat_code, float("-inf"))
+            and class_rises(r.value, already.get(r.istat_code), hazard)
         ]
         if not fresh:
             log.info("alert_dispatch.comune.dedup_all", aoi_id=aoi_id, hazard=hazard.value)
@@ -242,11 +252,16 @@ async def dispatch_comune_forecast(
     stesso `computed_at` che quella ha scritto: si leggono le righe di **questa**
     corsa su tutti i giorni (ogni regione ha il suo `target_at`, quindi i giorni
     li dicono le righe e non un calcolo qui). Un comune con più giorni conta
-    una volta, col valore più alto e il suo giorno. Dedup per (comune, giorno
-    della riga, orizzonte) in `forecast_dispatches`: stesso valore non si
-    ripete, un valore più alto sì. Nessun LLM, nessun governo del volume (una
-    previsione per ciclo di sei ore, come per cella).
+    una volta, col valore più alto e il suo giorno. Rispetta
+    ``FORECAST__ENABLED`` come le previsioni per cella. Dedup per (comune,
+    giorno della riga, orizzonte) in `forecast_dispatches`, dentro
+    ``FORECAST__DEDUP_WINDOW_HOURS``: riparte solo se la classe sale. Nessun
+    LLM, nessun governo del volume (una previsione per ciclo di sei ore, come
+    per cella).
     """
+    if not settings.forecast.enabled:
+        log.info("job.forecast.comune.skip", reason="forecast disabled", hazard=hazard.value)
+        return 0
     rows = await comune_alerts_repo.fetch_run_alerts(hazard, horizon_h, computed_at)
     rows = [r for r in rows if r.alert is True and r.value is not None]
     if not rows:
@@ -278,12 +293,16 @@ async def dispatch_comune_forecast(
                     error_type=type(exc).__name__,
                 )
         already = await comune_max_sent(
-            [(r.istat_code, r.day) for r in aoi_rows], horizon_h=horizon_h, hazard=hazard
+            [(r.istat_code, r.day) for r in aoi_rows],
+            horizon_h=horizon_h,
+            hazard=hazard,
+            window=timedelta(hours=settings.forecast.dedup_window_hours),
         )
         fresh = [
             r
             for r in aoi_rows
-            if r.value is not None and r.value > already.get((r.istat_code, r.day), float("-inf"))
+            if r.value is not None
+            and class_rises(r.value, already.get((r.istat_code, r.day)), hazard)
         ]
         if not fresh:
             log.info("job.forecast.comune.deduped", aoi_id=aoi_id, hazard=hazard.value)

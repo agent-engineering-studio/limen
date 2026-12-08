@@ -189,6 +189,7 @@ def _nowcast(
     sri: _Sri | None,
     fresh: frozenset[str] = frozenset(),
     fail_on: str | None = None,
+    level: str = "cell",
 ) -> tuple[Any, _Workflow, list[str], list[dict[str, Any]]]:
     async def _series(_step: Any, _count: int) -> list[_Sri]:
         return [] if sri is None else [sri]
@@ -242,8 +243,10 @@ def _nowcast(
                 bias_correction=False,
             ),
             enable_insitu=False,
+            alert=SimpleNamespace(level=level),
         ),
         build_workflow=_build,
+        notification_dispatcher=None,
     )
     return deps, workflow, profiles, tracked_rows
 
@@ -289,6 +292,39 @@ async def test_a_failing_aoi_does_not_stop_the_others(monkeypatch: pytest.Monkey
 
     assert triggered == {"it-molise": 35.0}
     assert workflow.ran == ["it-molise"]
+
+
+@pytest.mark.parametrize("level", ["cell", "comune"])
+async def test_radar_run_refreshes_and_dispatches_comuni_only_at_comune_level(
+    monkeypatch: pytest.MonkeyPatch, level: str
+) -> None:
+    """I1: a `level=comune` il workflow non spedisce per soglia: lo fa il comune, subito."""
+    from limen.api.jobs import hourly_monitoring as hm
+    from limen.core.models.hazard import DEFAULT_HAZARD
+
+    computed: list[tuple[Any, int]] = []
+    dispatched: list[Any] = []
+
+    async def _compute(hazard: Any, _day: Any, horizon_h: int, _now: Any) -> int:
+        computed.append((hazard, horizon_h))
+        return 1
+
+    async def _dispatch(_disp: Any, _settings: Any, hazard: Any) -> int:
+        dispatched.append(hazard)
+        return 1
+
+    monkeypatch.setattr(hm.comune_alerts_repo, "compute_and_store_safe", _compute)
+    monkeypatch.setattr(hm, "dispatch_comune_alerts", _dispatch)
+    sri = _Sri({_BBOXES["it-basilicata"]: (52.0, 12)})
+    deps, _, _, _ = _nowcast(monkeypatch, sri=sri, level=level)
+
+    assert await nowcast.run_nowcast_monitoring(deps) == {"it-basilicata": 52.0}
+
+    if level == "cell":
+        assert computed == [] and dispatched == []
+    else:
+        assert computed and all(c == (DEFAULT_HAZARD, 0) for c in computed)
+        assert dispatched == [DEFAULT_HAZARD]
 
 
 async def test_i_temporali_si_salvano_e_un_errore_non_ferma_la_sveglia(
@@ -351,3 +387,83 @@ def test_il_temporale_va_dove_dice_il_moto() -> None:
     assert lat == pytest.approx(42.0) and lon == pytest.approx(12.0 + 30 / (111.2 * 0.7431), 1e-3)
     fc = geojson([t, replace(t, n=1, velocita_kmh=None, direzione_gradi=None)])
     assert [f["geometry"]["type"] for f in fc["features"]] == ["Point", "LineString", "Point"]
+
+
+async def test_firms_run_refreshes_and_dispatches_comuni_at_comune_level(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """I1: come il radar, anche FIRMS a `level=comune` aggiorna e spedisce i comuni."""
+    from collections.abc import AsyncIterator
+    from contextlib import asynccontextmanager
+
+    from limen.api.jobs import firms_monitoring as fj
+    from limen.api.jobs import hourly_monitoring as hm
+    from limen.core.models.hazard import DEFAULT_HAZARD
+
+    calls: list[str] = []
+
+    async def _mask() -> None:
+        return None
+
+    async def _sync(**_: Any) -> dict[str, Any]:
+        return {}
+
+    async def _counts(**_: Any) -> dict[str, int]:
+        return {"it-calabria": 4}
+
+    async def _fresh(_aoi: str, *, minutes: int) -> bool:
+        return False
+
+    @asynccontextmanager
+    async def _tracked(_job: str, *, scope: str | None = None) -> AsyncIterator[dict[str, Any]]:
+        yield {}
+
+    async def _compute(*_: Any) -> int:
+        calls.append("compute")
+        return 1
+
+    async def _dispatch(*_: Any) -> int:
+        calls.append("dispatch")
+        return 1
+
+    monkeypatch.setattr(fj, "load_static_mask", _mask)
+    monkeypatch.setattr(fj, "FirmsHttpClient", lambda **_: object())
+    monkeypatch.setattr(fj, "run_firms_sync", _sync)
+    monkeypatch.setattr(fj, "aoi_hotspot_counts", _counts)
+    monkeypatch.setattr(fj, "assessed_within", _fresh)
+    monkeypatch.setattr(fj, "tracked", _tracked)
+    monkeypatch.setattr(hm.comune_alerts_repo, "compute_and_store_safe", _compute)
+    monkeypatch.setattr(hm, "dispatch_comune_alerts", _dispatch)
+    workflow = _Workflow(fail_on=None)
+    hazards: list[Any] = []
+
+    def _build(**kw: Any) -> _Workflow:
+        hazards.append(kw.get("hazard", DEFAULT_HAZARD))
+        return workflow
+
+    deps: Any = SimpleNamespace(
+        settings=SimpleNamespace(
+            firms=SimpleNamespace(
+                active=True,
+                map_key=None,
+                min_confidence="n",
+                min_confidence_pct=0,
+                min_frp_mw=0.0,
+                bbox=(6.0, 35.0, 19.0, 48.0),
+                sources=[],
+                day_range=1,
+                trigger_window_hours=24,
+                min_hotspots=3,
+                cooldown_minutes=60,
+            ),
+            enable_insitu=False,
+            alert=SimpleNamespace(level="comune"),
+        ),
+        build_workflow=_build,
+        notification_dispatcher=None,
+    )
+
+    assert await fj.run_firms_monitoring(deps) == {"it-calabria": 4}
+    assert workflow.ran == ["it-calabria"]
+    assert hazards == [DEFAULT_HAZARD]
+    assert calls[-1] == "dispatch" and "compute" in calls

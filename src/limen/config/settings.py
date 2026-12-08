@@ -1128,8 +1128,8 @@ class LabSettings(BaseSettings):
     lease_secondi: float = Field(default=300.0, gt=0)
     # L'autorizzazione del laboratorio ad attivare da solo i parametri che
     # passano la policy (#880, config/parameter_promotion.yaml). Spenta, ogni
-    # decisione resta in prova: registrata, non eseguita. Una versione attiva
-    # non cambia comunque le allerte pubbliche.
+    # decisione resta in prova: registrata, non eseguita. Con
+    # `ALERT__LEVEL=comune` una versione attiva decide l'allerta per comune.
     apply: bool = False
     # Il token degli strumenti MCP di scrittura del laboratorio (#884). Suo, non
     # `MCP_ADMIN_TOKEN` e senza ripiego su di lui: chi può lanciare un

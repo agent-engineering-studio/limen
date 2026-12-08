@@ -50,6 +50,7 @@ def test_periodi_sovrapposti_non_si_caricano() -> None:
 doppione_ore: 24
 episodio_ore: 48
 episodi_obiettivo: 300
+ai_max_shift_hours: 72
 precisione_ora: [T1]
 precisione_luogo: [P1]
 fonti: {}

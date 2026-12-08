@@ -102,6 +102,7 @@ async def test_paused_queue_starts_nothing_but_running_finishes(
 
     cfg = SimpleNamespace(cartella="/tmp/x", intervallo_secondi=7)
     with pytest.raises(_FineError):
+        # `cfg` è un SimpleNamespace al posto delle impostazioni del lab.
         await cli_lab._ciclo(cfg, "r", oggi=lambda: date(2026, 12, 8))  # type: ignore[arg-type]
     # La corsa partita prima della pausa è finita; poi la coda non è nemmeno guardata.
     assert eventi == ["scegli", "inizio", "fine"]

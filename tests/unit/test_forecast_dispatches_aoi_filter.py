@@ -1,4 +1,4 @@
-"""Le righe per comune di `forecast_dispatches` (124) non entrano nei lettori per AOI (#884)."""
+"""Le righe per comune di `forecast_dispatches` (124): fuori dalla dedup per AOI, nel pannello."""
 
 from __future__ import annotations
 
@@ -45,10 +45,14 @@ async def test_aoi_dedup_ignores_comune_rows(monkeypatch: pytest.MonkeyPatch) ->
     assert "istat_code IS NULL" in conn.sql[0]
 
 
-async def test_forecast_endpoint_lists_only_aoi_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_forecast_endpoint_lists_comune_rows_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    """I5: con `level=comune` gli avvisi sono per comune e il pannello li deve vedere."""
     from limen.api.endpoints import alerts
 
     conn = _use(monkeypatch, alerts)
-    body = await alerts.list_forecast_alerts(object(), since_hours=72, limit=50, hazard=None)  # type: ignore[arg-type]
+    # `object()` al posto di `DepsDep`: l'endpoint non lo usa, è lì per la DI.
+    deps: Any = object()
+    body = await alerts.list_forecast_alerts(deps, since_hours=72, limit=50, hazard=None)
     assert body == {"items": []}
-    assert "istat_code IS NULL" in conn.sql[0]
+    assert "istat_code IS NULL" not in conn.sql[0]
+    assert "LEFT JOIN comuni" in conn.sql[0]

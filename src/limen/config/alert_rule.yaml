@@ -9,7 +9,7 @@
 # (`classes.moderate` in hazards/<pericolo>.yaml), cioè la classe da cui oggi
 # parte l'allerta pubblica (`AlertSettings.min_level`): il carico iniziale
 # resta vicino a quello di oggi. Se cambiano le classi del pericolo, questo
-# valore va riallineato a mano.
+# valore va riallineato: lo controlla un test (`test_base_cutoff_is_the_moderate_lower_bound`).
 landslide:
   aggregation: day
   window_days: 1

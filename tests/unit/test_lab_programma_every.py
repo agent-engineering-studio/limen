@@ -161,6 +161,7 @@ async def test_benchmark_without_series_ends_annullato(
         dipende_da=[],
         parametri={"LIMEN_BENCHMARK_SERIE": glob_vuoto, "LIMEN_BENCHMARK_PERICOLO": "landslide"},
     )
+    # Un SimpleNamespace al posto delle impostazioni del lab: basta la cartella.
     esito = await cli_lab.esegui_uno(esp, SimpleNamespace(cartella=tmp_path), runner="r")  # type: ignore[arg-type]
     assert esito == "annullato"
     assert chiusure[0]["stato"] == "annullato"
@@ -252,6 +253,7 @@ async def test_ciclo_requeues_programme_on_utc_day_change(
 
     cfg = SimpleNamespace(cartella="/tmp/x", intervallo_secondi=0)
     with pytest.raises(_FineError):
+        # `cfg` è un SimpleNamespace al posto delle impostazioni del lab.
         await cli_lab._ciclo(cfg, "r", oggi=lambda: next(giorni))  # type: ignore[arg-type]
     assert chiamate == [date(2026, 12, 8), date(2026, 12, 9)]
 

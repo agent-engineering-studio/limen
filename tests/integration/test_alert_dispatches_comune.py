@@ -1,4 +1,4 @@
-"""`comuni_dispatched_within` e la lettura di `comune_alerts` su Postgres vero (#884)."""
+"""La dedup per comune-giorno e la lettura di `comune_alerts` su Postgres vero (#884)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
 from limen.data.repos.alert_dispatches_repo import (
     AlertDispatchRow,
-    comuni_dispatched_within,
+    comune_day_max_sent,
     insert_many,
 )
 from limen.data.repos.aoi_repo import upsert_aoi
@@ -51,11 +51,10 @@ async def test_dedup_per_comune_and_hazard(reset_db: None) -> None:
             )
         ]
     )
-    w = timedelta(hours=3)
-    assert await comuni_dispatched_within(["900001", "900002"], window=w) == {"900001"}
-    assert await comuni_dispatched_within(["900001"], window=w, hazard=HazardType.FLOOD) == set()
-    later = datetime.now(UTC) + timedelta(hours=4)
-    assert await comuni_dispatched_within(["900001"], window=w, now=later) == set()
+    today = rome_today()
+    assert await comune_day_max_sent(["900001", "900002"], day=today) == {"900001": 0.7}
+    assert await comune_day_max_sent(["900001"], day=today, hazard=HazardType.FLOOD) == {}
+    assert await comune_day_max_sent(["900001"], day=today - timedelta(days=1)) == {}
 
 
 async def test_fetch_reads_only_today_and_keeps_none(reset_db: None) -> None:
@@ -193,3 +192,67 @@ async def test_comune_without_row_comes_back_unmeasured_and_run_rows_span_days(
         ("900001", 0.9, today + timedelta(days=2))
     ]
     assert await fetch_run_alerts(HazardType.LANDSLIDE, 48, run - timedelta(minutes=1)) == []
+
+
+async def test_calm_row_unmeasured_now_is_served_as_unmeasured(reset_db: None) -> None:
+    """C1: calmo nelle ore misurate, ma l'ultimo sweep non l'ha misurato → `alert` nullo."""
+    await _seed()
+    today = rome_today()
+    async with acquire() as conn:
+        await conn.execute(
+            "INSERT INTO comune_alerts (istat_code, hazard_type, day, horizon_h, value, cutoff,"
+            " alert, measured_now) VALUES"
+            " ('900001','landslide',$1,0,0.1,0.35,false,false),"
+            " ('900002','landslide',$1,0,0.8,0.35,true,false)",
+            today,
+        )
+    _, rows = await fetch_alerts(HazardType.LANDSLIDE, 0)
+    got = {r.istat_code: (r.alert, r.measured_now) for r in rows}
+    assert got == {"900001": (None, False), "900002": (True, False)}
+
+
+async def test_forecast_panel_lists_comune_rows_with_name(reset_db: None) -> None:
+    """I5: il pannello degli avvisi previsionali vede anche gli avvisi per comune."""
+    from typing import Any
+
+    from limen.api.endpoints.alerts import list_forecast_alerts
+    from limen.data.repos.forecast_dispatches_repo import record_comune_dispatches
+
+    await _seed()
+    await record_comune_dispatches(
+        [("900001", "cmn-test", rome_today() + timedelta(days=2), "High", 0.6)],
+        horizon_h=48,
+        channels={},
+        summary="PREVISIONE",
+        hazard=HazardType.LANDSLIDE,
+    )
+    deps: Any = object()
+    body = await list_forecast_alerts(deps, since_hours=72, limit=50, hazard=None)
+    assert [(i["istat_code"], i["comune"]) for i in body["items"]] == [("900001", "Uno")]
+
+
+async def test_comune_max_sent_counts_only_inside_the_window(reset_db: None) -> None:
+    """I4: la dedup della previsione per comune guarda dentro `FORECAST__DEDUP_WINDOW_HOURS`."""
+    from limen.data.repos.forecast_dispatches_repo import (
+        comune_max_sent,
+        record_comune_dispatches,
+    )
+
+    await _seed()
+    target = rome_today() + timedelta(days=2)
+    await record_comune_dispatches(
+        [("900001", "cmn-test", target, "High", 0.6)],
+        horizon_h=48,
+        channels={},
+        summary=None,
+        hazard=HazardType.LANDSLIDE,
+    )
+    async with acquire() as conn:
+        await conn.execute(
+            "UPDATE forecast_dispatches SET dispatched_at = now() - interval '30 hours'"
+            " WHERE istat_code = '900001'"
+        )
+    pair = [("900001", target)]
+    assert await comune_max_sent(pair, horizon_h=48, window=timedelta(hours=24)) == {}
+    found = await comune_max_sent(pair, horizon_h=48, window=timedelta(hours=48))
+    assert found == {("900001", target): 0.6}

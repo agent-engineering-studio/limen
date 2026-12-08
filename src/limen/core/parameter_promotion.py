@@ -10,7 +10,8 @@ Tre ruoli distinti:
   operatore con ``limen lab params approve``). Spento, ogni decisione è in
   prova: si registra cosa sarebbe successo, non si attiva niente.
 
-Una versione attiva non cambia le allerte pubbliche (vedi lo YAML).
+Con ``ALERT__LEVEL=comune`` una versione attiva decide l'allerta pubblica
+per comune (ADR «Il livello d'allerta per comune» in docs/architecture.md).
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from limen.core.benchmark import protocollo
 from limen.core.models.hazard import HazardType
+from limen.core.scoring.regional_thresholds import load_hazard_thresholds
 
 Action = Literal["reject", "hold", "activate"]
 Status = Literal["proposed", "rejected", "active", "retired", "rolled_back"]
@@ -100,10 +102,28 @@ def params_sha256(kind: str, params: Mapping[str, Any]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-def check_limits(kind: str, params: Mapping[str, Any], p: Policy) -> list[str]:
+def cutoff_floor(hazard: HazardType, p: Policy) -> float:
+    """Il limite inferiore del cutoff per il pericolo.
+
+    Il più alto fra ``kinds.alert_rule.cutoff.low`` e il limite inferiore della
+    classe Moderato del pericolo (``classes.moderate`` nel suo YAML): sotto,
+    `latest_forecast` (che tiene da Moderato in su) non sa dire se un comune è
+    sotto soglia, e la previsione per comune inventerebbe dei calmi.
+    """
+    moderate = load_hazard_thresholds(hazard).classes.moderate.lo
+    return max(p.kinds.alert_rule.cutoff.low, moderate)
+
+
+def check_limits(
+    kind: str, params: Mapping[str, Any], p: Policy, *, hazard: HazardType | str
+) -> list[str]:
     """Le violazioni dei limiti tipizzati; vuota se la proposta è dentro."""
     if kind != "alert_rule":
         return [f"tipo di parametri sconosciuto: {kind}"]
+    try:
+        hz = HazardType(hazard)
+    except ValueError:
+        return [f"pericolo sconosciuto: {hazard}"]
     lim = p.kinds.alert_rule
     out: list[str] = []
     expected = {"aggregation", "window_days", "decay"}
@@ -127,12 +147,13 @@ def check_limits(kind: str, params: Mapping[str, Any], p: Policy) -> list[str]:
         out.append(f"decay {d!r} fuori da [{lim.decay.low}, {lim.decay.high}]")
     if "cutoff" in params:
         c = params["cutoff"]
+        low = cutoff_floor(hz, p)
         if (
             isinstance(c, bool)
             or not isinstance(c, int | float)
-            or not lim.cutoff.low <= float(c) <= lim.cutoff.high
+            or not low <= float(c) <= lim.cutoff.high
         ):
-            out.append(f"cutoff {c!r} fuori da [{lim.cutoff.low}, {lim.cutoff.high}]")
+            out.append(f"cutoff {c!r} fuori da [{low}, {lim.cutoff.high}]")
     return out
 
 
@@ -195,7 +216,7 @@ def decide(
         return Decision(
             "reject", (f"{proposal.kind} non ammesso per {proposal.hazard}",), not apply_switch
         )
-    if violations := check_limits(proposal.kind, proposal.params, p):
+    if violations := check_limits(proposal.kind, proposal.params, p, hazard=proposal.hazard):
         return Decision("reject", tuple(violations), not apply_switch)
     if active_params is not None and dict(active_params) == dict(proposal.params):
         return Decision("reject", ("uguale alla versione attiva",), not apply_switch)
@@ -304,6 +325,7 @@ __all__ = [
     "ProspectiveEvidence",
     "Status",
     "check_limits",
+    "cutoff_floor",
     "decide",
     "params_sha256",
     "policy",

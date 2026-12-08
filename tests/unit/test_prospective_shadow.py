@@ -22,7 +22,8 @@ SINCE = datetime.combine(DAY0, time.min, tzinfo=ROME)
 PROPOSED_AT = SINCE - timedelta(hours=10)
 
 REFERENCE = AlertRuleParams(aggregation="day", window_days=1, decay=0.5, cutoff=0.5)
-BETTER = AlertRuleParams(aggregation="day", window_days=1, decay=0.5, cutoff=0.3)
+# 0,4 e non più bassa: il cutoff di una frana non scende sotto Moderato (0,35).
+BETTER = AlertRuleParams(aggregation="day", window_days=1, decay=0.5, cutoff=0.4)
 
 
 CALM = 1000
@@ -33,7 +34,7 @@ N_CD = (40 + CALM) * 10
 def _scenario(
     n_events: int = 40, calm: int = CALM, days: int = 10, noise: int = NOISE
 ) -> tuple[Any, list[Any]]:
-    """Ogni comune con un evento ha 0,4 il giorno prima: la soglia 0,3 lo vede, la 0,5 no.
+    """Ogni comune con un evento ha 0,4 il giorno prima: la soglia 0,4 lo vede, la 0,5 no.
 
     ``noise`` comuni calmi hanno un giorno a 0,6 senza evento: entrambe le
     regole lo accendono, così il carico del riferimento non è zero."""

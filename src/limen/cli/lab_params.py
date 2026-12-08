@@ -60,7 +60,7 @@ def proposal_from_metrics(
         log.warning("lab.params.no_cutoff", esperimento=experiment.id)
         return None
     params["cutoff"] = round(float(cutoff), 2)
-    if violations := pp.check_limits(KIND, params, pp.policy()):
+    if violations := pp.check_limits(KIND, params, pp.policy(), hazard=str(m["hazard"])):
         log.warning("lab.params.cutoff_out_of_limits", esperimento=experiment.id, why=violations)
         return None
     return str(m["hazard"]), params, gate
@@ -118,12 +118,28 @@ async def _decide_and_apply(
         p=pp.policy(),
     )
     if decision.action == "activate" and apply_switch:
-        await params_repo.activate(
-            version,
-            expected_active_id=None if current is None else current.id,
-            actor=actor,
-            checks=decision.checks,
-        )
+        try:
+            await params_repo.activate(
+                version,
+                expected_active_id=None if current is None else current.id,
+                actor=actor,
+                checks=decision.checks,
+            )
+        except params_repo.ActivationRefusedError as exc:
+            # Il database ha detto no (gate o prova prospettica): resta in
+            # attesa, e l'audit lo dice, non solo il log.
+            await params_repo.record(
+                version,
+                pp.Decision(
+                    "hold",
+                    (f"attivazione rifiutata dal database: {exc}",),
+                    dry_run=False,
+                    checks=decision.checks,
+                ),
+                actor=actor,
+            )
+            log.warning("lab.params.activation_refused", version=version.id, error=str(exc))
+            raise
         log.warning(
             "lab.params.activated",
             version=version.id,

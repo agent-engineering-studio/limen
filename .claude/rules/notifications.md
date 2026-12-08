@@ -5,6 +5,10 @@ paths:
   - "src/limen/api/jobs/forecast_monitoring.py"
   - "src/limen/api/jobs/daily_report.py"
   - "src/limen/data/repos/telegram_subscriptions_repo.py"
+  - "src/limen/data/repos/comune_alerts_repo.py"
+  - "src/limen/api/jobs/nowcast_monitoring.py"
+  - "src/limen/api/jobs/firms_monitoring.py"
+  - "src/limen/api/jobs/forecast_history.py"
 ---
 
 # Notifiche: operatori e iscritti al bot
@@ -53,3 +57,24 @@ una posizione condivisa serve solo a `comune_at`. `/stop` cancella la chat e,
 a cascata, tutto il resto. Niente `chat_id` nei log; nessun GRANT a
 `limen_lab` o `limen_tiles`. Il token del bot sta nell'URL: ogni errore passa
 da `BotApi.redact`.
+
+## L'allerta per comune (`ALERT__LEVEL=comune`, #884)
+
+- **Soglia.** Un comune è in allerta quando il valore della regola in vigore
+  raggiunge il suo `cutoff` (`comune_alerts.alert`). `ALERT__MIN_LEVEL` e
+  `FORECAST__MIN_LEVEL` valgono solo per le celle; il `cutoff` non scende mai
+  sotto il limite inferiore di Moderato del pericolo
+  (`parameter_promotion.cutoff_floor`, letto dallo YAML del pericolo).
+- **Ripetizione per classe.** Un comune riparte nello stesso giorno italiano
+  (osservato) o per lo stesso giorno di destinazione e orizzonte, dentro
+  `FORECAST__DEDUP_WINDOW_HOURS` (previsto), solo se la sua **classe**
+  (`level_of` sui tagli del pericolo) sale oltre quella già spedita. Un
+  valore più alto nella stessa classe non riparte: a ogni sweep ne
+  partirebbe uno.
+- **Previsione.** `dispatch_comune_forecast` rispetta `FORECAST__ENABLED`.
+- **Chi spedisce.** Lo sweep orario e le corse fuori orario (radar,
+  FIRMS: `comune_alerts_after_trigger`) ricalcolano `comune_alerts` e poi
+  spediscono; la dedup assorbe le ripetizioni. L'executor per cella a
+  `level=comune` spedisce solo le celle in `hard_escalation`.
+- **«Non misurato adesso».** Una riga calma con `measured_now = false` esce
+  dall'API come `alert: null`; non parte mai e non si mostra mai calma.

@@ -23,6 +23,13 @@ from limen.notifications.base import (
 
 _TOP_COMUNI = 5
 
+# Su che cosa poggia la previsione, per pericolo: l'incendio non è la pioggia.
+_FORECAST_BASIS = {
+    HazardType.LANDSLIDE: "pioggia prevista Open-Meteo",
+    HazardType.FLOOD: "pioggia e portate previste (Open-Meteo, GloFAS)",
+    HazardType.WILDFIRE: "temperatura, umidità e vento previsti Open-Meteo",
+}
+
 
 def level_of(value: float, hazard: HazardType) -> RiskLevel:
     """La classe del valore, con i tagli del pericolo (YAML)."""
@@ -79,8 +86,8 @@ def forecast_summary_it(
         f"PREVISIONE Limen rischio {_HAZARD_LABEL_IT.get(hazard, hazard.value)} a +{horizon_h} ore "
         f"(valida al {valid_at:%d/%m %H:%M} UTC) per AOI {aoi_id}: {n} "
         f"{'comune' if n == 1 else 'comuni'} oltre la soglia d'allerta. {dove}. "
-        f"Stima basata su pioggia prevista Open-Meteo; il quadro operativo resta quello "
-        f"del monitoraggio orario."
+        f"Stima basata su {_FORECAST_BASIS.get(hazard, 'previsioni meteo')}; il quadro "
+        f"operativo resta quello del monitoraggio orario."
     )
 
 

@@ -31,9 +31,10 @@ def _deps() -> Any:
 
 async def test_core_registers_no_llm_job() -> None:
     core = _Scheduler()
+    # `_deps()` è un SimpleNamespace al posto di AppDependencies: basta ai registri.
     registered_core = await registration.register_jobs(core, _deps())  # type: ignore[arg-type]
     agents = _Scheduler()
-    registered_ai = await register_ai_jobs(agents, _deps())  # type: ignore[arg-type]
+    registered_ai = await register_ai_jobs(agents, _deps())  # type: ignore[arg-type]  # idem
     assert set(registered_core).isdisjoint(registered_ai)
     assert set(core.ids).isdisjoint(
         {JOB_BRIEFING_ENRICHMENT, JOB_FEDELTA_RACCONTI, JOB_RACCOLTA_EVENTI, JOB_QUALITA_DATI}

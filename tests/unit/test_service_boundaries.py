@@ -63,6 +63,8 @@ ALLOWED_AI_IMPORTS = {
 
 #: Il ramo narrativo del workflow: lo prende solo chi passa una fabbrica LLM,
 #: e `limen-core` non ne ha (`AppDependencies.build_workflow` passa ``None``).
+#: Vale solo per un import dentro una funzione: in cima al modulo girerebbe a
+#: ogni import, fabbrica o no.
 GUARDED_AI_IMPORTS = {
     ("limen.agents.workflows.main_workflow", "limen.agents.workflows.narrative_nodes"),
 }
@@ -118,26 +120,36 @@ def _is_type_checking(node: ast.If) -> bool:
     )
 
 
-def _runtime_nodes(tree: ast.AST) -> Iterator[ast.AST]:
-    """Tutti i nodi, salvo il corpo degli ``if TYPE_CHECKING:``."""
-    stack: list[ast.AST] = [tree]
+_FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def _runtime_nodes(tree: ast.AST) -> Iterator[tuple[ast.AST, bool]]:
+    """Tutti i nodi, salvo il corpo degli ``if TYPE_CHECKING:``, e se stanno in una funzione."""
+    stack: list[tuple[ast.AST, bool]] = [(tree, False)]
     while stack:
-        node = stack.pop()
-        yield node
+        node, nested = stack.pop()
+        yield node, nested
+        inner = nested or isinstance(node, _FUNCTIONS)
         if isinstance(node, ast.If) and _is_type_checking(node):
-            stack.extend(node.orelse)
+            stack.extend((n, inner) for n in node.orelse)
             continue
-        stack.extend(ast.iter_child_nodes(node))
+        stack.extend((n, inner) for n in ast.iter_child_nodes(node))
 
 
 def _imports(path: Path) -> Iterator[tuple[str, str | None]]:
     """``(modulo, nome)`` per ogni import a runtime; ``nome`` è ``None`` per ``import x.y``."""
+    for module, name, _ in _scoped_imports(path):
+        yield module, name
+
+
+def _scoped_imports(path: Path) -> Iterator[tuple[str, str | None, bool]]:
+    """Come `_imports`, con un terzo campo: vero se l'import sta dentro una funzione."""
     module = _module_name(path)
     package = module if path.name == "__init__.py" else module.rpartition(".")[0]
-    for node in _runtime_nodes(ast.parse(path.read_text(encoding="utf-8"))):
+    for node, nested in _runtime_nodes(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                yield alias.name, None
+                yield alias.name, None, nested
         elif isinstance(node, ast.ImportFrom):
             if node.level:
                 base = package.split(".")
@@ -146,7 +158,7 @@ def _imports(path: Path) -> Iterator[tuple[str, str | None]]:
             else:
                 target = node.module or ""
             for alias in node.names:
-                yield target, alias.name
+                yield target, alias.name, nested
 
 
 def _under(name: str, prefixes: Iterable[str]) -> bool:
@@ -199,10 +211,10 @@ def test_core_and_api_do_not_import_ai() -> None:
     offenders = [
         f"{_module_name(path)} -> {m}{'.' + n if n else ''}"
         for path in _core_and_api_files()
-        for m, n in _imports(path)
+        for m, n, nested in _scoped_imports(path)
         if _touches(m, n, AI_MODULES)
         and (m, n) not in ALLOWED_AI_IMPORTS
-        and (_module_name(path), m) not in GUARDED_AI_IMPORTS
+        and not (nested and (_module_name(path), m) in GUARDED_AI_IMPORTS)
     ]
     assert offenders == [], "core o API importano l'AI"
 
@@ -244,3 +256,24 @@ def test_api_writes_only_allowed_routes() -> None:
     assert installation, "le azioni d'installazione sono sparite: aggiorna il test"
     assert {m for m, _ in installation} == {"POST"}
     assert writes - installation == ALLOWED_WRITE_ROUTES
+
+
+def test_guarded_import_counts_only_inside_a_function(tmp_path: Path) -> None:
+    """Il permesso di GUARDED_AI_IMPORTS vale solo per l'import tardivo."""
+    top = tmp_path / "top.py"
+    top.write_text("from limen.agents.workflows import narrative_nodes\n", encoding="utf-8")
+    late = tmp_path / "late.py"
+    late.write_text(
+        "def f():\n    from limen.agents.workflows import narrative_nodes\n", encoding="utf-8"
+    )
+
+    def scan(p: Path) -> list[tuple[str, str | None, bool]]:
+        tree = ast.parse(p.read_text(encoding="utf-8"))
+        out: list[tuple[str, str | None, bool]] = []
+        for node, nested in _runtime_nodes(tree):
+            if isinstance(node, ast.ImportFrom):
+                out.extend((node.module or "", a.name, nested) for a in node.names)
+        return out
+
+    assert scan(top) == [("limen.agents.workflows", "narrative_nodes", False)]
+    assert scan(late) == [("limen.agents.workflows", "narrative_nodes", True)]

@@ -14,10 +14,21 @@ orizzonte).
   scritto per quell'orizzonte (``completed_aois``, che il job ricava da
   `run_forecast_history` e registra in `job_runs.metrics`): per le altre non
   si sa, e non si scrive niente. Il giorno è quello di ``target_at`` (ora del
-  persist di ogni regione più H), una riga per giorno trovato: una cella la
-  cui riga cade in un altro giorno non vale mai 0 per questo.
+  persist di ogni regione più H), per regione: ogni regione ha i suoi giorni,
+  e una cella la cui riga cade in un altro giorno non vale mai 0 per questo.
+  Lo 0 per l'assenza vale solo se la soglia in vigore è almeno il limite
+  inferiore di Moderato: sotto, una cella assente potrebbe essere sopra soglia,
+  e il comune senza righe misurate resta «non misurato».
 
 Un comune senza celle misurate ha valore e allerta ``None``, mai ``False``.
+``measured_now`` dice se l'ultima ora di sweep del giorno lo ha misurato: una
+riga calma ma non misurata adesso si serve come «non misurato adesso».
+
+La storia di ``risk_assessments`` è rada: una cella scrive quando cambia o
+quando batte il cuore. Il massimo del giorno legge le ore in cui qualcuno ha
+scritto, più lo stato corrente di ``latest_risk``: una cella rimasta ferma su
+un valore alto per ore conta nell'ora in cui l'ha scritto e in quella dello
+stato corrente, non in ogni ora. Per il massimo del giorno basta.
 """
 
 from __future__ import annotations
@@ -30,15 +41,18 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from limen.core.active_rule import active_rule
-from limen.core.comune_alerts import comune_alert_states, comune_day_values
+from limen.core.comune_alerts import AlertRuleParams, comune_alert_states, comune_day_values
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
+from limen.core.scoring.regional_thresholds import load_hazard_thresholds
 from limen.data.db import acquire
 
 log = get_logger(__name__)
 
 ROME = ZoneInfo("Europe/Rome")
 
+# Un'ora in cui le celle del comune ci sono ma nessuna è misurata (o ha un
+# punteggio) torna con `v` nullo e non sparisce: è ciò che `measured_now` legge.
 _OBSERVED_SQL = """
 SELECT istat_code, h, max(v) AS v
 FROM (
@@ -58,30 +72,29 @@ FROM (
     FROM latest_risk lr
     JOIN cell_comune_tutte cc ON cc.cell_id = lr.cell_id
     WHERE lr.hazard_type = $1::hazard_type
-      AND lr.score IS NOT NULL
       AND lr.computed_at >= $2 AND lr.computed_at < $3
     GROUP BY 1, 2
 ) t
 GROUP BY istat_code, h
 """
 
-# Il LEFT JOIN porta tutte le celle del comune: la cella senza riga di
-# previsione per il giorno vale 0 (misurata, sotto Moderato), quella con
-# `measured = false` non entra nel massimo.
-# I giorni sono quelli delle righe (data italiana di `target_at`); senza
-# righe, il giorno chiesto. Per ogni (comune, giorno): una cella senza riga
-# vale 0 (misurata, sotto Moderato); una con la riga in quel giorno vale il
-# suo punteggio se misurata; una con la riga in un altro giorno o non
-# misurata non entra nel massimo, né come 0 né come altro.
+# I giorni sono quelli delle righe di ogni regione (data italiana di
+# `target_at`); una regione senza righe ha il giorno chiesto. Per ogni
+# (comune, giorno della sua regione): una cella senza riga vale 0 (misurata,
+# sotto Moderato) solo se `$5` (la soglia in vigore non scende sotto
+# Moderato), altrimenti non entra; una con la riga in quel giorno vale il suo
+# punteggio se misurata; una con la riga in un altro giorno o non misurata non
+# entra nel massimo, né come 0 né come altro.
 _FORECAST_SQL = """
 WITH cells AS (
-    SELECT cc.cell_id, cc.istat_code
+    SELECT cc.cell_id, cc.istat_code, g.aoi_id
     FROM cell_comune_tutte cc
     JOIN grid_cells g ON g.id = cc.cell_id
     WHERE g.aoi_id = ANY($4::text[])
 ),
 found AS (
     SELECT lf.cell_id,
+           c.aoi_id,
            lf.score,
            lf.measured,
            (lf.target_at AT TIME ZONE 'Europe/Rome')::date AS d
@@ -90,16 +103,18 @@ found AS (
     WHERE lf.hazard_type = $1::hazard_type AND lf.horizon_h = $2
 ),
 days AS (
-    SELECT DISTINCT d FROM found
+    SELECT DISTINCT aoi_id, d FROM found
     UNION
-    SELECT $3::date WHERE NOT EXISTS (SELECT 1 FROM found)
+    SELECT a.aoi_id, $3::date
+    FROM unnest($4::text[]) AS a(aoi_id)
+    WHERE NOT EXISTS (SELECT 1 FROM found f WHERE f.aoi_id = a.aoi_id)
 )
 SELECT c.istat_code,
        days.d AS day,
-       max(CASE WHEN f.cell_id IS NULL THEN 0.0
+       max(CASE WHEN f.cell_id IS NULL THEN CASE WHEN $5::boolean THEN 0.0 END
                 WHEN f.d = days.d AND f.measured IS NOT FALSE THEN f.score END) AS v
 FROM cells c
-CROSS JOIN days
+JOIN days ON days.aoi_id = c.aoi_id
 LEFT JOIN found f ON f.cell_id = c.cell_id
 GROUP BY c.istat_code, days.d
 """
@@ -119,15 +134,17 @@ WHERE hazard_type = $1::hazard_type AND horizon_h = 0 AND day >= $2 AND day < $3
 
 _UPSERT_SQL = """
 INSERT INTO comune_alerts
-    (istat_code, hazard_type, day, horizon_h, value, cutoff, alert,
+    (istat_code, hazard_type, day, horizon_h, value, cutoff, alert, measured_now,
      params_version_id, computed_at)
 SELECT r.istat_code, $1::hazard_type, $2::date, $3::int, r.value, $4::float8, r.alert,
-       $5::bigint, $6::timestamptz
-FROM unnest($7::text[], $8::float8[], $9::boolean[]) AS r(istat_code, value, alert)
+       r.measured_now, $5::bigint, $6::timestamptz
+FROM unnest($7::text[], $8::float8[], $9::boolean[], $10::boolean[])
+     AS r(istat_code, value, alert, measured_now)
 ON CONFLICT (istat_code, hazard_type, day, horizon_h) DO UPDATE SET
     value = EXCLUDED.value,
     cutoff = EXCLUDED.cutoff,
     alert = EXCLUDED.alert,
+    measured_now = EXCLUDED.measured_now,
     params_version_id = EXCLUDED.params_version_id,
     computed_at = EXCLUDED.computed_at
 """
@@ -136,10 +153,15 @@ ON CONFLICT (istat_code, hazard_type, day, horizon_h) DO UPDATE SET
 # LEFT JOIN dai comuni: un comune senza riga per il giorno torna con `alert`
 # nullo, «non misurato», e non sparisce dalla risposta (sparire si legge calmo).
 # `computed_after` sta nel JOIN: una riga troppo vecchia vale nessuna riga.
+# Una riga calma non misurata adesso torna con `alert` nullo: il massimo delle
+# ore misurate del mattino non dice com'è il comune durante un guasto in corso.
 _READ_SQL = """
 SELECT c.istat_code, c.name, c.aoi_id,
        ST_X(c.centroid) AS lon, ST_Y(c.centroid) AS lat,
-       $3::date AS day, ca.value, ca.cutoff, ca.alert
+       $3::date AS day, ca.value, ca.cutoff,
+       CASE WHEN ca.alert IS FALSE AND NOT ca.measured_now THEN NULL
+            ELSE ca.alert END AS alert,
+       ca.measured_now
 FROM comuni c
 LEFT JOIN comune_alerts ca
        ON ca.istat_code = c.istat_code
@@ -159,7 +181,7 @@ _RUN_SQL = """
 SELECT DISTINCT ON (c.istat_code)
        c.istat_code, c.name, c.aoi_id,
        ST_X(c.centroid) AS lon, ST_Y(c.centroid) AS lat,
-       ca.day, ca.value, ca.cutoff, ca.alert
+       ca.day, ca.value, ca.cutoff, ca.alert, ca.measured_now
 FROM comune_alerts ca
 JOIN comuni c ON c.istat_code = ca.istat_code
 WHERE ca.hazard_type = $1::hazard_type
@@ -201,6 +223,9 @@ class ComuneAlertRow:
     #: `None` se il comune non ha riga per il giorno.
     cutoff: float | None
     alert: bool | None
+    #: Se l'ultima ora del giorno (o la corsa, per la previsione) l'ha misurato;
+    #: `None` se il comune non ha riga.
+    measured_now: bool | None = None
 
 
 def _row(r: Any) -> ComuneAlertRow:
@@ -214,6 +239,7 @@ def _row(r: Any) -> ComuneAlertRow:
         value=r["value"],
         cutoff=r["cutoff"],
         alert=r["alert"],
+        measured_now=r["measured_now"],
     )
 
 
@@ -317,15 +343,27 @@ async def version_states(
     return dict(states)
 
 
+def latest_hour_measured(hourly: dict[str, dict[datetime, float | None]]) -> dict[str, bool]:
+    """Per comune, se l'ultima ora con righe aveva almeno una cella misurata."""
+    return {c: per_hour[max(per_hour)] is not None for c, per_hour in hourly.items() if per_hour}
+
+
+def moderate_floor(hazard: HazardType) -> float:
+    """Il limite inferiore della classe Moderato del pericolo (YAML)."""
+    return load_hazard_thresholds(hazard).classes.moderate.lo
+
+
 async def _write(
     conn: Any,
     hazard: HazardType,
     day: date,
     horizon_h: int,
     hourly: dict[str, dict[datetime, float | None]],
+    measured_now: dict[str, bool],
     now: datetime,
+    rule: tuple[AlertRuleParams, int | None],
 ) -> int:
-    params, version_id = await active_rule(hazard)
+    params, version_id = rule
     today = comune_day_values(hourly, ROME)
     history_start = day - timedelta(days=params.window_days)
     series: dict[str, dict[date, float | None]] = defaultdict(dict)
@@ -346,6 +384,7 @@ async def _write(
         codes,
         [today[c].get(day) for c in codes],
         [states.get(c) for c in codes],
+        [measured_now.get(c, False) for c in codes],
     )
     return len(codes)
 
@@ -369,24 +408,39 @@ async def compute_and_store(
     lasciato righe.
     """
     start, end = day_bounds(day)
+    rule = await active_rule(hazard)
     async with acquire() as conn:
         if horizon_h == 0:
             hourly = await _observed(conn, hazard, start, end)
             if not hourly:
                 return 0
-            return await _write(conn, hazard, day, 0, hourly, now)
+            return await _write(
+                conn, hazard, day, 0, hourly, latest_hour_measured(hourly), now, rule
+            )
         if not completed_aois:
             log.info("comune_alerts.no_forecast_run", hazard=hazard.value, horizon_h=horizon_h)
             return 0
+        # `latest_forecast` tiene da Moderato in su: con una soglia più bassa
+        # una cella assente non è «sotto soglia», e non vale 0.
+        zero_absent = rule[0].cutoff >= moderate_floor(hazard)
+        if not zero_absent:
+            log.warning(
+                "comune_alerts.cutoff_below_moderate",
+                hazard=hazard.value,
+                horizon_h=horizon_h,
+                cutoff=rule[0].cutoff,
+            )
         per_day: dict[date, dict[str, dict[datetime, float | None]]] = defaultdict(dict)
         for r in await conn.fetch(
-            _FORECAST_SQL, hazard.value, horizon_h, day, list(completed_aois)
+            _FORECAST_SQL, hazard.value, horizon_h, day, list(completed_aois), zero_absent
         ):
             giorno = r["day"]
             per_day[giorno][r["istat_code"]] = {day_bounds(giorno)[0]: r["v"]}
         written = 0
         for giorno in sorted(per_day):
-            written += await _write(conn, hazard, giorno, horizon_h, per_day[giorno], now)
+            hourly = per_day[giorno]
+            measured = {c: v[day_bounds(giorno)[0]] is not None for c, v in hourly.items()}
+            written += await _write(conn, hazard, giorno, horizon_h, hourly, measured, now, rule)
         return written
 
 

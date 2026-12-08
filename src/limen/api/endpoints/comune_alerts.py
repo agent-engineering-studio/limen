@@ -3,7 +3,9 @@
 Il passaggio sulla tabella `comune_alerts`: la regola e i numeri li ha
 calcolati limen-core. Un comune senza riga per il giorno e l'orizzonte chiesti
 non compare, e chi legge lo deve tenere per «non misurato», mai per calmo; una
-riga con `alert` nullo è «non misurato» dichiarato.
+riga con `alert` nullo è «non misurato» dichiarato. Con `measured_now` falso e
+`alert` nullo il comune era calmo nelle ore misurate ma l'ultimo sweep non lo
+ha misurato: «non misurato adesso», mai «nessuna allerta».
 """
 
 from __future__ import annotations
@@ -32,6 +34,8 @@ class ComuneAlertItem(BaseModel):
     cutoff: float | None
     #: `None` = non misurato (mai «nessuna allerta»).
     alert: bool | None
+    #: Se l'ultimo sweep del giorno (o l'ultima corsa) l'ha misurato; `None` senza riga.
+    measured_now: bool | None
     #: La classe del valore coi tagli del pericolo (YAML); `None` se non misurato.
     level: str | None
 
@@ -72,7 +76,10 @@ async def comune_alerts(
                 value=r.value,
                 cutoff=r.cutoff,
                 alert=r.alert,
-                level=None if r.value is None else level_of(r.value, hazard).value,
+                measured_now=r.measured_now,
+                level=(
+                    None if r.value is None or r.alert is None else level_of(r.value, hazard).value
+                ),
             )
             for r in rows
         ],

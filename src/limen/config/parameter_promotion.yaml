@@ -4,9 +4,9 @@
 # LAB__APPLY=false (default) nessuna versione diventa attiva: l'audit dice
 # cosa sarebbe successo e perché (dry_run). Un rifiuto chiude comunque la
 # proposta, che è la direzione prudente. Con LAB__APPLY=true il laboratorio attiva da solo una versione che
-# passa tutti i controlli qui sotto. Una versione attiva **non** cambia le
-# allerte pubbliche: le legge solo l'ombra del laboratorio, finché un ADR
-# approvato non dice altrimenti (docs/architecture.md, «Promozione dei parametri»).
+# passa tutti i controlli qui sotto. Con ALERT__LEVEL=comune una versione
+# attiva decide l'allerta pubblica per comune (docs/architecture.md, ADR «Il
+# livello d'allerta per comune»).
 #
 # Ogni pericolo è indipendente: una versione per pericolo e tipo, e al più
 # una modifica ogni `min_days_between_changes` giorni.
@@ -20,6 +20,10 @@ kinds:
     aggregation: [day, max, mean, ewma]
     window_days: {low: 1, high: 5}
     decay: {low: 0.0, high: 0.9}
+    # Il limite inferiore vero, per pericolo, è il più alto fra `low` e il
+    # limite inferiore di `classes.moderate` in hazards/<pericolo>.yaml, letto
+    # da lì (`cutoff_floor`): sotto Moderato `latest_forecast` non dice se un
+    # comune è sotto soglia. `low` resta il pavimento comune.
     cutoff: {low: 0.2, high: 0.9}
 
 # Prima di attivare serve la prova prospettica: la versione proposta misurata

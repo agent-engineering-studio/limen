@@ -118,3 +118,12 @@ def test_dst_days_group_by_italian_day(giorno: date) -> None:
     assert serie[giorno] == 0.7
     assert serie[giorno + timedelta(days=1)] == 0.95
     assert set(serie) == {giorno, giorno + timedelta(days=1)}
+
+
+@pytest.mark.parametrize("hazard", list(HazardType))
+def test_base_cutoff_is_the_moderate_lower_bound(hazard: HazardType) -> None:
+    """M3: la soglia di base è il limite inferiore di Moderato del pericolo, letto dal suo YAML."""
+    from limen.core.scoring.regional_thresholds import load_hazard_thresholds
+
+    moderate = load_hazard_thresholds(hazard).classes.moderate.lo
+    assert ca.base_rule(hazard).cutoff == pytest.approx(moderate)

@@ -80,14 +80,17 @@ async def comune_max_sent(
     pairs: list[tuple[str, date]],
     *,
     horizon_h: int,
+    window: timedelta,
     hazard: HazardType = DEFAULT_HAZARD,
 ) -> dict[tuple[str, date], float]:
-    """Il valore più alto già spedito per (comune, giorno di destinazione, orizzonte).
+    """Il valore più alto spedito dentro ``window`` per (comune, giorno di destinazione, orizzonte).
 
     La dedup della previsione per comune (#884): un comune-giorno si spedisce
-    una volta per orizzonte, e di nuovo solo se il valore sale.
+    una volta per orizzonte, e di nuovo solo se la classe sale. Fuori dalla
+    finestra (``FORECAST__DEDUP_WINDOW_HOURS``) la spedizione non conta più;
+    una finestra nulla non sopprime niente, come per regione.
     """
-    if not pairs:
+    if not pairs or window.total_seconds() <= 0:
         return {}
     async with acquire() as conn:
         rows = await conn.fetch(
@@ -97,12 +100,14 @@ async def comune_max_sent(
             JOIN unnest($1::text[], $2::date[]) AS k(istat, d)
               ON fd.istat_code = k.istat AND fd.target_day = k.d
             WHERE fd.hazard_type = $3 AND fd.horizon_h = $4
+              AND fd.dispatched_at >= now() - $5::interval
             GROUP BY fd.istat_code, fd.target_day
             """,
             [p[0] for p in pairs],
             [p[1] for p in pairs],
             hazard.value,
             horizon_h,
+            window,
         )
     return {(str(r["istat_code"]), r["target_day"]): float(r["s"]) for r in rows}
 

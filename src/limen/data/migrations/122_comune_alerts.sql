@@ -9,6 +9,15 @@
 -- `value` NULL e `alert` NULL = comune senza celle misurate: «non misurato»
 -- non è «nessun pericolo», e non diventa mai `false`.
 --
+-- `measured_now`: per l'orizzonte 0, vero se l'ultima ora di sweep del giorno
+-- aveva almeno una cella misurata nel comune. Il valore del giorno è il
+-- massimo sulle ore misurate: durante un guasto in corso resterebbe quello
+-- calmo del mattino. Una riga con `alert` falso e `measured_now` falso si
+-- legge «non misurato adesso», mai «nessuna allerta»; `alert` vero resta vero,
+-- perché è stato misurato. Per le previsioni è vero se la corsa appena finita
+-- ha misurato il comune (`value` non nullo). Il default falso è la direzione
+-- prudente: una riga scritta senza saperlo non passa per calma.
+--
 -- Partizionata per `day` (data locale italiana). Le funzioni
 -- `ensure_partitions()` / `drop_expired_partitions()` sono generiche (028,
 -- 031) e non si toccano: la tabella entra in `partitions_repo`.
@@ -24,6 +33,7 @@ CREATE TABLE IF NOT EXISTS comune_alerts (
     value             double precision,
     cutoff            double precision NOT NULL,
     alert             boolean,
+    measured_now      boolean     NOT NULL DEFAULT false,
     params_version_id bigint      REFERENCES lab_parameter_versions (id),
     computed_at       timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (istat_code, hazard_type, day, horizon_h),

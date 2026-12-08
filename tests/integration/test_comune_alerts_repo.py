@@ -86,7 +86,7 @@ async def _assessment(cell: str, hour: int, score: float, measured: bool | None)
 async def _row(istat: str, day: date = DAY, horizon_h: int = 0) -> Any:
     async with acquire() as conn:
         return await conn.fetchrow(
-            "SELECT value, cutoff, alert, params_version_id FROM comune_alerts"
+            "SELECT value, cutoff, alert, measured_now, params_version_id FROM comune_alerts"
             " WHERE istat_code = $1 AND hazard_type = 'landslide' AND day = $2"
             " AND horizon_h = $3",
             istat,
@@ -191,3 +191,86 @@ async def test_forecast_row_on_the_neighbouring_day_is_never_zero_for_this_one(
     assert await _row(COMUNE, chiesto, 24) is None
     # La cella senza riga vale 0 nel giorno in cui la corsa ha previsto.
     assert (await _row(VUOTO, vicino, 24))["value"] == 0.0
+
+
+async def _latest(cell: str, hour: int, score: float | None, measured: bool | None) -> None:
+    async with acquire() as conn:
+        await conn.execute(
+            "INSERT INTO latest_risk (cell_id, hazard_type, score, class, horizon,"
+            " computed_at, measured) VALUES ($1, 'landslide', $2, 'None', 'now', $3, $4)",
+            cell,
+            score,
+            datetime(2026, 12, 1, hour, tzinfo=UTC),
+            measured,
+        )
+
+
+async def test_calm_morning_then_unmeasured_sweep_is_not_measured_now(pg_pool: Any) -> None:
+    """C1: misurato e calmo alle 9, l'ultimo sweep (le 15) senza celle misurate."""
+    a, b, _ = await _seed()
+    await _assessment(a, 9, 0.10, None)
+    await _latest(a, 15, 0.0, False)
+    await _latest(b, 15, 0.0, False)
+
+    await repo.compute_and_store(H, DAY, 0, NOW)
+
+    row = await _row(COMUNE)
+    assert row["value"] == pytest.approx(0.10)
+    assert row["alert"] is False
+    assert row["measured_now"] is False
+    # Servita: «non misurato adesso», mai «nessuna allerta».
+    _, rows = await repo.fetch_alerts(H, 0, now=NOW)
+    served = {r.istat_code: (r.alert, r.measured_now) for r in rows}
+    assert served[COMUNE] == (None, False)
+
+
+async def test_latest_sweep_measured_keeps_measured_now(pg_pool: Any) -> None:
+    a, b, _ = await _seed()
+    await _assessment(a, 9, 0.10, None)
+    await _latest(a, 15, 0.05, None)
+    await _latest(b, 15, 0.0, False)
+
+    await repo.compute_and_store(H, DAY, 0, NOW)
+
+    row = await _row(COMUNE)
+    assert row["alert"] is False
+    assert row["measured_now"] is True
+
+
+async def test_alert_true_stays_true_when_the_latest_sweep_is_unmeasured(pg_pool: Any) -> None:
+    a, _, _ = await _seed()
+    await _assessment(a, 9, 0.60, None)
+    await _latest(a, 15, 0.0, False)
+
+    await repo.compute_and_store(H, DAY, 0, NOW)
+
+    row = await _row(COMUNE)
+    assert row["alert"] is True
+    assert row["measured_now"] is False
+
+
+async def test_forecast_absent_cell_is_not_zero_under_a_cutoff_below_moderate(
+    pg_pool: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R29: con una soglia sotto Moderato l'assenza da `latest_forecast` non è 0."""
+    from limen.core.comune_alerts import base_rule
+
+    a, _, _ = await _seed()
+    target = NOW + timedelta(hours=24)
+    giorno = target.astimezone(repo.ROME).date()
+    await _forecast_row(a, 0.7, target)
+    low = base_rule(H).model_copy(update={"cutoff": repo.moderate_floor(H) - 0.1})
+
+    async def _rule(_h: HazardType) -> Any:
+        return low, None
+
+    monkeypatch.setattr(repo, "active_rule", _rule)
+    await repo.compute_and_store(H, giorno, 24, NOW, completed_aois=[SEED_SMALL_AOI])
+
+    # Il comune con una cella prevista misurata resta misurato.
+    assert (await _row(COMUNE, giorno, 24))["value"] == pytest.approx(0.7)
+    # Quello senza righe non è calmo: non misurato.
+    vuoto = await _row(VUOTO, giorno, 24)
+    assert vuoto["value"] is None
+    assert vuoto["alert"] is None
+    assert vuoto["measured_now"] is False

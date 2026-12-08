@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from limen.core import parameter_promotion as pp
+from limen.core.models.hazard import HazardType
 
 NOW = datetime(2026, 12, 7, 12, tzinfo=UTC)
 RULE = {"aggregation": "max", "window_days": 2, "decay": 0.5}
@@ -201,9 +202,24 @@ def test_prima_dei_giorni_minimi_non_si_controlla() -> None:
 
 def test_cutoff_dentro_i_limiti_passa_e_opzionale() -> None:
     base = {"aggregation": "max", "window_days": 2, "decay": 0.5}
-    assert pp.check_limits("alert_rule", base, pp.policy()) == []
-    assert pp.check_limits("alert_rule", {**base, "cutoff": 0.4}, pp.policy()) == []
-    assert pp.check_limits("alert_rule", {**base, "cutoff": 0.95}, pp.policy())
+    lim = pp.policy()
+    assert pp.check_limits("alert_rule", base, lim, hazard="landslide") == []
+    assert pp.check_limits("alert_rule", {**base, "cutoff": 0.4}, lim, hazard="landslide") == []
+    assert pp.check_limits("alert_rule", {**base, "cutoff": 0.95}, lim, hazard="landslide")
+
+
+@pytest.mark.parametrize("hazard", list(HazardType))
+def test_cutoff_mai_sotto_moderato_del_pericolo(hazard: HazardType) -> None:
+    """R29: il pavimento del cutoff è letto dallo YAML del pericolo, non copiato."""
+    from limen.core.scoring.regional_thresholds import load_hazard_thresholds
+
+    moderate = load_hazard_thresholds(hazard).classes.moderate.lo
+    lim = pp.policy()
+    assert pp.cutoff_floor(hazard, lim) >= moderate
+    base = {"aggregation": "day", "window_days": 1, "decay": 0.5}
+    below = {**base, "cutoff": round(moderate - 0.01, 2)}
+    assert pp.check_limits("alert_rule", below, lim, hazard=hazard)
+    assert pp.check_limits("alert_rule", {**base, "cutoff": moderate}, lim, hazard=hazard) == []
 
 
 def test_piu_recall_con_carico_oltre_la_tolleranza_aspetta() -> None:

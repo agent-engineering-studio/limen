@@ -83,7 +83,7 @@ async def llm_status(response: Response, settings: SettingsDep) -> LlmStatusResp
     oggi = datetime.now(UTC).date()
     per_giorno = await spesa_llm_repo.consumi_del_mese("giorno")
     per_modello = await spesa_llm_repo.consumi_del_mese("modello")
-    in_pausa = await spesa_llm_repo.spesa_del_mese() >= (settings.llm.anthropic_budget_mensile_usd)
+    in_pausa = await spesa_llm_repo.budget_exceeded(settings.llm.anthropic_budget_mensile_usd)
     quota = await spiegazioni_repo.quota_ripiego(24)
 
     def _pubblico(righe: list[spesa_llm_repo.Consumo]) -> list[ConsumoLlm]:

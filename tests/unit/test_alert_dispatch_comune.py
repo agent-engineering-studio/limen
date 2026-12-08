@@ -215,7 +215,7 @@ async def _send(capture: _Capture, settings: Settings, now: datetime = NOW) -> i
     )
 
 
-async def test_comune_dispatches_once_per_day_until_value_rises(
+async def test_comune_dispatches_once_per_day_until_class_rises(
     ledger: _Ledger, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     capture = _Capture()
@@ -233,10 +233,13 @@ async def test_comune_dispatches_once_per_day_until_value_rises(
     assert await _send(capture, s, NOW + timedelta(hours=8)) == 0
     assert len(capture.received) == 1
 
-    # Il valore scende: niente. Sale oltre quello già spedito: riparte.
+    # Il valore scende: niente. Sale dentro la stessa classe (Alto): niente,
+    # se no ogni sweep ne darebbe uno. Passa a Molto alto: riparte.
     _fetch([_row("072006", 0.58, True)], monkeypatch)
     assert await _send(capture, s, NOW + timedelta(hours=9)) == 0
-    _fetch([_row("072006", 0.70, True), _row("072007", 0.6, True)], monkeypatch)
+    _fetch([_row("072006", 0.70, True)], monkeypatch)
+    assert await _send(capture, s, NOW + timedelta(hours=9, minutes=30)) == 0
+    _fetch([_row("072006", 0.80, True), _row("072007", 0.6, True)], monkeypatch)
     assert await _send(capture, s, NOW + timedelta(hours=10)) == 2
     assert len(capture.received) == 2
 
@@ -330,6 +333,22 @@ async def test_cell_level_executor_skips_comune_level(
     assert capture.received == [] and result.dispatched_alerts == []
 
 
+async def test_comune_level_executor_keeps_hard_escalation_cells(
+    ledger: _Ledger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """I2: la cella in escalation cinematica parte per cella anche a `level=comune`."""
+    capture = _Capture()
+    ctx = _ctx()
+    calm = landslide_record("c2", score=0.1, level=RiskLevel.None_, s=0.1, m=0.1)
+    escalating = landslide_record(
+        "c1", score=0.2, level=RiskLevel.Low, s=0.2, m=0.2, hard_escalation=True
+    )
+    ctx = ctx.model_copy(update={"cell_results": [calm, escalating]})
+    await _executor(capture, "comune").run(ctx)
+    assert len(capture.received) == 1
+    assert [r.cell_id for r in ledger.rows] == ["c1"]
+
+
 def _executor(capture: _Capture, level: Literal["cell", "comune"]) -> ad.AlertDispatchExecutor:
     return ad.AlertDispatchExecutor(
         dispatcher=NotificationDispatcher([capture]),
@@ -415,15 +434,43 @@ async def test_forecast_dispatch_sends_rows_on_any_day_of_this_run(
     }
     assert capture.received[0].summary_it.startswith("PREVISIONE Limen")
 
-    # Stesso valore sullo stesso comune-giorno: non si ripete.
-    async def already(pairs: Any, **_: Any) -> dict[Any, float]:
-        return {("072006", date(2026, 12, 8)): 0.8}
+    # Stesso comune-giorno, valore più alto ma stessa classe: non si ripete.
+    windows: list[timedelta] = []
+
+    async def already(pairs: Any, *, window: timedelta, **_: Any) -> dict[Any, float]:
+        windows.append(window)
+        return {("072006", date(2026, 12, 8)): 0.76}
 
     monkeypatch.setattr(cd, "comune_max_sent", already)
+    s = _settings()
+    s.forecast.dedup_window_hours = 12
     n = await cd.dispatch_comune_forecast(
-        NotificationDispatcher([capture]), _settings(), HazardType.LANDSLIDE, 48, run
+        NotificationDispatcher([capture]), s, HazardType.LANDSLIDE, 48, run
     )
     assert n == 1
+    # La dedup guarda dentro `FORECAST__DEDUP_WINDOW_HOURS`.
+    assert windows == [timedelta(hours=12)]
+
+
+async def test_forecast_comune_dispatch_honours_forecast_enabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fetch_run(*_: Any) -> list[ComuneAlertRow]:
+        raise AssertionError("con FORECAST__ENABLED=false non si legge nemmeno")
+
+    monkeypatch.setattr(cd.comune_alerts_repo, "fetch_run_alerts", fetch_run)
+    s = _settings()
+    s.forecast.enabled = False
+    run = datetime(2026, 12, 8, 14, 20, tzinfo=UTC)
+    assert await cd.dispatch_comune_forecast(None, s, HazardType.LANDSLIDE, 48, run) == 0
+
+
+def test_class_rises_only_on_a_higher_class() -> None:
+    h = HazardType.LANDSLIDE
+    assert cd.class_rises(0.6, None, h)
+    assert not cd.class_rises(0.74, 0.56, h)
+    assert cd.class_rises(0.76, 0.74, h)
+    assert not cd.class_rises(0.5, 0.6, h)
 
 
 def _history_deps(level: Literal["cell", "comune"]) -> Any:
@@ -486,8 +533,8 @@ async def test_forecast_monitoring_dispatches_nothing_at_level_comune(
         raise AssertionError("niente previsione per cella con level=comune")
 
     monkeypatch.setattr(fm, "run_forecast", no_run)
-    deps = SimpleNamespace(settings=_settings(), notification_dispatcher=object())
-    assert await fm.run_forecast_monitoring(deps) == {}  # type: ignore[arg-type]
+    deps: Any = SimpleNamespace(settings=_settings(), notification_dispatcher=object())
+    assert await fm.run_forecast_monitoring(deps) == {}
 
 
 async def test_comune_sent_by_digest_today_is_not_sent_again(
@@ -533,6 +580,7 @@ def test_endpoint_returns_rows_with_level_and_keeps_none(monkeypatch: pytest.Mon
     assert body["day"] == "2026-12-08"
     assert [i["alert"] for i in body["items"]] == [True, None]
     assert [i["level"] for i in body["items"]] == ["VeryHigh", None]
+    assert "measured_now" in body["items"][0]
     assert body["items"][1]["value"] is None
     assert TestClient(app).get("/api/comuni/alerts?horizon=7").status_code == 422
 
@@ -554,3 +602,36 @@ def test_event_payload_carries_comune_and_nullable_cell() -> None:
     props = eventi.catalogo()[0]["payloadSchema"]["properties"]
     assert props["cell_id"]["type"] == ["string", "null"]
     assert "istat_code" in props
+
+
+def test_endpoint_serves_calm_unmeasured_now_as_unmeasured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """C1: il repo serve già `alert` nullo; l'API non ci rimette una classe calma."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from limen.api.endpoints import comune_alerts as ep
+
+    row = replace(_row("072006", 0.1, None), measured_now=False)
+
+    async def fetch(*_: Any, **__: Any) -> tuple[date | None, list[ComuneAlertRow]]:
+        return date(2026, 12, 8), [row]
+
+    monkeypatch.setattr(ep.comune_alerts_repo, "fetch_alerts", fetch)
+    app = FastAPI()
+    app.include_router(ep.router)
+    item = TestClient(app).get("/api/comuni/alerts").json()["items"][0]
+    assert item["alert"] is None
+    assert item["measured_now"] is False
+    assert item["level"] is None
+
+
+def test_wildfire_forecast_text_does_not_talk_about_rain() -> None:
+    from limen.notifications.comune_payload import forecast_summary_it
+
+    at = datetime(2026, 12, 9, 12, tzinfo=UTC)
+    rows = [_row("072006", 0.8, True)]
+    fire = forecast_summary_it(HazardType.WILDFIRE, "aoi-x", 24, at, rows)
+    assert "pioggia" not in fire.lower()
+    assert "pioggia" in forecast_summary_it(HazardType.LANDSLIDE, "aoi-x", 24, at, rows)
