@@ -32,9 +32,9 @@ I passi, nell'ordine:
    devono girare mentre `limen-core` applica le migrazioni nuove.
 
    ```bash
-   docker stop limen-lab limen-lab-api
+   docker stop limen-lab-updater limen-lab limen-lab-api
    make deploy            # core api mcp lab-agents
-   docker start limen-lab limen-lab-api   # a limen-core sano
+   docker start limen-lab limen-lab-api limen-lab-updater   # a limen-core sano
    ```
 
 3. Se `limen-worker` resta in `docker ps` (orfano di un `docker compose up` a

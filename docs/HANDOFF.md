@@ -303,8 +303,8 @@ fallisce anche su `main`, perché lo step `radar_archivio` scrive in
 - **Primo aggiornamento a limen-core (#884)**, prima di `make deploy`
   (che ora porta anche `lab-agents`):
   `grep -q DB__LAB_AGENTS_PASSWORD .env || echo DB__LAB_AGENTS_PASSWORD=$(openssl rand -hex 24) >> .env`;
-  poi `docker stop limen-lab limen-lab-api` per la durata del primo deploy e
-  `docker start limen-lab limen-lab-api` a `limen-core` sano. Se
+  poi `docker stop limen-lab-updater limen-lab limen-lab-api` per la durata del primo deploy e
+  `docker start limen-lab limen-lab-api limen-lab-updater` a `limen-core` sano. Se
   `limen-worker` è ancora in `docker ps`, `docker rm -f limen-worker`
   (`make up` e `make deploy` usano `--remove-orphans`). `limen serve`
   richiede lo schema completo: `limen migrate`. Prima del deploy,
