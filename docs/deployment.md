@@ -34,6 +34,7 @@ ripristino dal backup notturno o uno stack nuovo. Dettagli nel README,
 | `LLM__OLLAMA_BASE_URL` | LLM locale di fallback, default `http://localhost:11434`. |
 | `NOTIFICATIONS__ENABLED_CHANNELS` | Array JSON, es. `["mqtt","email"]`. |
 | `NOTIFICATIONS__TELEGRAM__*` / `__MQTT__*` / `__EMAIL__*` | Configurazione per canale. |
+| `NOTIFICATIONS__TELEGRAM__BOT_TOKEN` / `__BOT_USERNAME` / `__SUBSCRIPTIONS__ENABLED` | Il bot delle iscrizioni per comune (#838): un bot dedicato creato con @BotFather, separato da quelli degli operatori (long polling e webhook sullo stesso token vanno in conflitto). Gira in `core` (`limen worker`); `api` lo legge solo per la pagina `#/notifiche`. Dopo averle cambiate: `docker compose up -d --no-deps api core`. |
 | `ALERT__MIN_LEVEL` | `Low` / `Moderate` / `High` (default) / `VeryHigh`. |
 | `ALERT__DEDUP_WINDOW_MINUTES` | default 180. |
 | `ALERT__MAP_BASE_URL` | Destinazione dei deep link degli alert. |

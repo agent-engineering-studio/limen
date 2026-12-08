@@ -291,6 +291,11 @@ services:
       LLM__OLLAMA_API_KEY: ""
       LLM__PROVIDER: none
       LAB__PLANNER_ALLOWED: "false"
+      # La pagina #/notifiche dice se il bot è attivo: serve sapere che il
+      # token c'è. L'API non lo restituisce mai e non chiama Telegram.
+      NOTIFICATIONS__TELEGRAM__BOT_TOKEN: ${NOTIFICATIONS__TELEGRAM__BOT_TOKEN:-}
+      NOTIFICATIONS__TELEGRAM__BOT_USERNAME: ${NOTIFICATIONS__TELEGRAM__BOT_USERNAME:-}
+      NOTIFICATIONS__TELEGRAM__SUBSCRIPTIONS__ENABLED: ${NOTIFICATIONS__TELEGRAM__SUBSCRIPTIONS__ENABLED:-false}
     extra_hosts:
       # So host.docker.internal (the inference gateway on the host) resolves on
       # Linux too. 127.0.0.1 inside a container is the container itself.

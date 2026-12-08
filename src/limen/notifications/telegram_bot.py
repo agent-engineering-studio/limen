@@ -55,6 +55,82 @@ def copernicus_note(year: int) -> str:
 
 _MAX_CHOICES = 8
 
+
+@dataclass(frozen=True, slots=True)
+class BotCommand:
+    """Un comando che :func:`handle` capisce, con l'uso e una riga per lingua."""
+
+    command: str
+    usage: str
+    description_it: str
+    description_en: str
+
+
+#: I comandi del bot, nell'ordine dell'informativa. La pagina «Notifiche» li
+#: legge da qui: un comando nuovo va aggiunto qui e in :func:`_command`.
+COMMANDS: tuple[BotCommand, ...] = (
+    BotCommand(
+        "/start",
+        "/start",
+        "Spiega cosa fa il bot, che dati tiene e quali comandi capisce (anche /help, /aiuto).",
+        "Explains what the bot does, what data it keeps and its commands (also /help, /aiuto).",
+    ),
+    BotCommand(
+        "/comune",
+        "/comune <nome>",
+        "Iscrive al comune; in alternativa condividi la posizione.",
+        "Subscribes to a municipality; or share your location instead.",
+    ),
+    BotCommand(
+        "/miei",
+        "/miei",
+        "Elenca i comuni seguiti e le preferenze.",
+        "Lists the municipalities you follow and your preferences.",
+    ),
+    BotCommand(
+        "/rimuovi",
+        "/rimuovi [comune]",
+        "Toglie un comune dalle iscrizioni.",
+        "Removes a municipality from your subscriptions.",
+    ),
+    BotCommand(
+        "/stato",
+        "/stato",
+        "La classe di pericolo attuale nei tuoi comuni.",
+        "The current hazard class in your municipalities.",
+    ),
+    BotCommand(
+        "/pericoli",
+        "/pericoli frana allagamento incendio",
+        "Sceglie i pericoli da seguire (frana, allagamento, incendio).",
+        "Chooses the hazards to follow (landslide, flood, wildfire).",
+    ),
+    BotCommand(
+        "/soglia",
+        "/soglia alto | molto alto",
+        "Allerte da «Alto» in su (predefinito) o solo «Molto alto».",
+        "Alerts from «High» up (default) or only «Very high».",
+    ),
+    BotCommand(
+        "/previsioni",
+        "/previsioni sì | no",
+        "Attiva o disattiva le previsioni dei prossimi giorni.",
+        "Turns forecasts for the coming days on or off.",
+    ),
+    BotCommand(
+        "/riepilogo",
+        "/riepilogo sì | no",
+        "Attiva o disattiva il riepilogo giornaliero.",
+        "Turns the daily summary on or off.",
+    ),
+    BotCommand(
+        "/stop",
+        "/stop",
+        "Cancella la chat e tutte le iscrizioni.",
+        "Deletes the chat and all its subscriptions.",
+    ),
+)
+
 INFORMATIVA = (
     "<b>Limen — allerte per comune</b>\n\n"
     "Ti scrivo quando il modello di Limen porta ad «Alto» o più il pericolo di frana, "
@@ -67,8 +143,7 @@ INFORMATIVA = (
     "serve solo a trovare il comune. <code>/stop</code> cancella tutto.\n\n"
     "Limen è un sistema sperimentale: <b>non sostituisce gli avvisi ufficiali</b> "
     "della Protezione Civile.\n\n"
-    "Comandi: /comune, /miei, /rimuovi, /stato, /pericoli, /soglia, "
-    "/previsioni, /riepilogo, /stop"
+    "Comandi: " + ", ".join(c.command for c in COMMANDS if c.command != "/start")
 )
 
 
@@ -496,9 +571,11 @@ async def _sleep(stop: asyncio.Event, seconds: float) -> None:
 
 
 __all__ = [
+    "COMMANDS",
     "HAZARD_IT",
     "LEVEL_IT",
     "BotApi",
+    "BotCommand",
     "Reply",
     "TelegramApiError",
     "TelegramBot",

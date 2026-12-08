@@ -369,6 +369,12 @@ services:
       # ha un modello da raggiungere, e il testo resta deterministico.
       LLM__PROVIDER: none
       LAB__PLANNER_ALLOWED: "false"
+      # Il bot delle iscrizioni per comune (#838) gira qui, in long polling:
+      # solo `core`, non l'ancora, perché un solo processo deve leggere i
+      # comandi di un token. Senza token il bot resta spento.
+      NOTIFICATIONS__TELEGRAM__BOT_TOKEN: ${NOTIFICATIONS__TELEGRAM__BOT_TOKEN:-}
+      NOTIFICATIONS__TELEGRAM__BOT_USERNAME: ${NOTIFICATIONS__TELEGRAM__BOT_USERNAME:-}
+      NOTIFICATIONS__TELEGRAM__SUBSCRIPTIONS__ENABLED: ${NOTIFICATIONS__TELEGRAM__SUBSCRIPTIONS__ENABLED:-false}
       # Il tetto di una query del worker, sopra i 30 s dell'API: l'API serve la
       # mappa e deve fallire presto, il worker scrive regioni intere. Il 13/11/2026,
       # dopo un riavvio a cache fredda, quattro regioni da ~24.000 celle hanno

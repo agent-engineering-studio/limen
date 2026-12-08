@@ -495,6 +495,9 @@ class TelegramChannelSettings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
 
     bot_token: SecretStr | None = None
+    #: Il nome pubblico del bot (senza «@»), per il link della pagina
+    #: «Notifiche». Non si chiede a Telegram: una route non chiama ``getMe``.
+    bot_username: str | None = None
     chat_id: str | None = None
     parse_mode: Literal["HTML", "MarkdownV2"] = "HTML"
     disable_web_page_preview: bool = True

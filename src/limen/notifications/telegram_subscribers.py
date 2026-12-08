@@ -27,7 +27,13 @@ from limen.core.models.hazard import HazardType
 from limen.core.models.risk import RiskLevel
 from limen.data.repos import telegram_subscriptions_repo as subs
 from limen.data.repos.comune_risk import comune_tags_all
-from limen.notifications.telegram_bot import HAZARD_IT, LEVEL_IT, copernicus_note
+from limen.notifications.telegram_bot import (
+    COMMANDS,
+    HAZARD_IT,
+    LEVEL_IT,
+    BotCommand,
+    copernicus_note,
+)
 
 log = get_logger(__name__)
 
@@ -244,6 +250,72 @@ def active(settings: TelegramChannelSettings) -> bool:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class MessageKind:
+    """Un tipo di messaggio che il bot spedisce a un iscritto."""
+
+    kind: str
+    #: ``None``: arriva sempre a chi è iscritto, senza chiederlo.
+    command: str | None
+    description_it: str
+    description_en: str
+
+
+#: Le allerte partono da :func:`enqueue` senza preferenza; previsioni e
+#: riepilogo solo con ``forecasts`` / ``daily_summary`` della chat, spenti
+#: di default (migrazione delle iscrizioni).
+MESSAGES: tuple[MessageKind, ...] = (
+    MessageKind(
+        "alert",
+        None,
+        "Le allerte: quando un tuo comune sale ad «Alto» o più (o solo «Molto alto», con "
+        "/soglia) per i pericoli che segui.",
+        "Alerts: when one of your municipalities reaches «High» or above (or only «Very "
+        "high», with /soglia) for the hazards you follow.",
+    ),
+    MessageKind(
+        "forecast",
+        "/previsioni",
+        "Le previsioni: un comune che il modello vede salire nei prossimi giorni. Solo se le "
+        "chiedi con /previsioni sì.",
+        "Forecasts: a municipality the model expects to rise in the coming days. Only if you "
+        "ask with /previsioni sì.",
+    ),
+    MessageKind(
+        "daily_summary",
+        "/riepilogo",
+        "Il riepilogo giornaliero: la classe attuale dei tuoi comuni, una volta al giorno. "
+        "Solo se lo chiedi con /riepilogo sì.",
+        "The daily summary: the current class of your municipalities, once a day. Only if "
+        "you ask with /riepilogo sì.",
+    ),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class PublicInfo:
+    """Cosa la pagina pubblica «Notifiche» può sapere del bot. Mai il token."""
+
+    configured: bool
+    bot_username: str | None
+    bot_url: str | None
+    max_municipalities: int
+    commands: tuple[BotCommand, ...]
+    messages: tuple[MessageKind, ...]
+
+
+def public_info(settings: TelegramChannelSettings) -> PublicInfo:
+    nome = (settings.bot_username or "").strip().lstrip("@") or None
+    return PublicInfo(
+        configured=active(settings),
+        bot_username=nome,
+        bot_url=f"https://t.me/{nome}" if nome else None,
+        max_municipalities=settings.subscriptions.max_municipalities,
+        commands=COMMANDS,
+        messages=MESSAGES,
+    )
+
+
 async def enqueue_daily_summaries() -> int:
     """Il riepilogo giornaliero a chi l'ha chiesto: la classe dei suoi comuni adesso."""
     from limen.notifications.telegram_bot import status_text
@@ -264,13 +336,17 @@ async def enqueue_daily_summaries() -> int:
 
 
 __all__ = [
+    "MESSAGES",
     "ComuneAlert",
     "Forecast",
+    "MessageKind",
+    "PublicInfo",
     "active",
     "comune_alerts",
     "enqueue",
     "enqueue_comuni",
     "enqueue_daily_summaries",
     "for_chat",
+    "public_info",
     "render",
 ]
