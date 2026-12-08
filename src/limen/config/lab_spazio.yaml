@@ -159,6 +159,11 @@ commands:
       LIMEN_BENCHMARK_CHAMPION: {type: pattern, regex: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
       LIMEN_BENCHMARK_PERICOLO: {type: enum, values: [landslide, flood, wildfire]}
 
+  susceptibility-lab:
+    variables:
+      LIMEN_SUSCEPTIBILITY_LAB_AOI: {type: region}
+      LIMEN_SUSCEPTIBILITY_LAB_SEED: {type: int, low: 0, high: 1000000}
+
   tune-alert-rule:
     variables:
       LIMEN_TUNE_HAZARD: {type: enum, values: [landslide, flood, wildfire]}
