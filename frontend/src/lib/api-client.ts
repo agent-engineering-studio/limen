@@ -4,6 +4,7 @@
 
 import { sullOrigine } from "./env";
 import type {
+  ComuneAlertsResponse,
   ForecastAlertsResponse,
   InstallazioneStato,
   RispostaDownload,
@@ -428,6 +429,16 @@ export class ApiClient {
     if (order !== "now") qs.set("order", order);
     if (hazard) qs.set("hazard", hazard);
     return this.request<ComuneListResponse>(`/api/comuni?${qs.toString()}`, {}, signal);
+  }
+
+  /** L'allerta pubblica per comune (#884): oggi (0) o la previsione a 24/48/72 ore. */
+  getComuneAlerts(
+    hazard: HazardType,
+    horizon = 0,
+    signal?: AbortSignal,
+  ): Promise<ComuneAlertsResponse> {
+    const qs = new URLSearchParams({ hazard, horizon: String(horizon) });
+    return this.request<ComuneAlertsResponse>(`/api/comuni/alerts?${qs.toString()}`, {}, signal);
   }
 
   /** Quando gira il prossimo calcolo previsionale, e quanto è vecchio l'ultimo. */

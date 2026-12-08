@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -123,6 +124,90 @@ ON CONFLICT (istat_code, hazard_type, day, horizon_h) DO UPDATE SET
     params_version_id = EXCLUDED.params_version_id,
     computed_at = EXCLUDED.computed_at
 """
+
+
+_READ_SQL = """
+SELECT ca.istat_code, c.name, c.aoi_id,
+       ST_X(c.centroid) AS lon, ST_Y(c.centroid) AS lat,
+       ca.day, ca.value, ca.cutoff, ca.alert
+FROM comune_alerts ca
+JOIN comuni c ON c.istat_code = ca.istat_code
+WHERE ca.hazard_type = $1::hazard_type
+  AND ca.horizon_h = $2
+  AND ca.day = $3
+  AND ($4::text IS NULL OR c.aoi_id = $4)
+  AND (NOT $5::boolean OR ca.alert IS TRUE)
+ORDER BY ca.value DESC NULLS LAST, c.name
+"""
+
+# Per le previsioni il giorno è quello di `target_at`: il primo non passato.
+_FIRST_DAY_SQL = """
+SELECT min(day) AS day FROM comune_alerts
+WHERE hazard_type = $1::hazard_type AND horizon_h = $2 AND day >= $3
+"""
+
+
+@dataclass(frozen=True, slots=True)
+class ComuneAlertRow:
+    """Una riga di `comune_alerts` col nome e la posizione del comune.
+
+    `alert` `None` è «non misurato», mai «nessuna allerta».
+    """
+
+    istat_code: str
+    name: str
+    aoi_id: str
+    lon: float | None
+    lat: float | None
+    day: date
+    value: float | None
+    cutoff: float
+    alert: bool | None
+
+
+def rome_today(now: datetime | None = None) -> date:
+    """Il giorno italiano corrente: la riga che vale «oggi»."""
+    return (now or datetime.now(ROME)).astimezone(ROME).date()
+
+
+async def fetch_alerts(
+    hazard: HazardType,
+    horizon_h: int,
+    *,
+    now: datetime | None = None,
+    aoi_id: str | None = None,
+    only_alerting: bool = False,
+) -> tuple[date | None, list[ComuneAlertRow]]:
+    """Le righe del giorno corrente e dell'orizzonte chiesti.
+
+    Orizzonte 0: esattamente oggi (Europe/Rome), mai un giorno più vecchio
+    scambiato per oggi. Orizzonte > 0: il primo giorno di previsione da oggi
+    in poi. Un comune senza riga è «non misurato»: non compare, e chi legge
+    non lo deve prendere per calmo.
+    """
+    today = rome_today(now)
+    async with acquire() as conn:
+        day: date | None = today
+        if horizon_h > 0:
+            row = await conn.fetchrow(_FIRST_DAY_SQL, hazard.value, horizon_h, today)
+            day = row["day"] if row else None
+        if day is None:
+            return None, []
+        rows = await conn.fetch(_READ_SQL, hazard.value, horizon_h, day, aoi_id, only_alerting)
+    return day, [
+        ComuneAlertRow(
+            istat_code=r["istat_code"],
+            name=r["name"],
+            aoi_id=r["aoi_id"],
+            lon=r["lon"],
+            lat=r["lat"],
+            day=r["day"],
+            value=r["value"],
+            cutoff=r["cutoff"],
+            alert=r["alert"],
+        )
+        for r in rows
+    ]
 
 
 def day_bounds(day: date) -> tuple[datetime, datetime]:

@@ -37,6 +37,7 @@ from limen.core.models.risk import RiskLevel
 from limen.core.scoring.exposure import exposure_factor_from_row
 from limen.core.scoring.regional_thresholds import load_hazard_thresholds
 from limen.data.db import acquire
+from limen.data.repos import comune_alerts_repo
 from limen.data.repos.alert_aggregates_repo import (
     comuni_alerted_within,
     comuni_queued,
@@ -47,6 +48,7 @@ from limen.data.repos.alert_aggregates_repo import (
 from limen.data.repos.alert_dispatches_repo import (
     AlertDispatchRow,
     cells_dispatched_within,
+    comuni_dispatched_within,
 )
 from limen.data.repos.alert_dispatches_repo import (
     insert_many as insert_dispatches,
@@ -58,6 +60,7 @@ from limen.notifications.base import (
     build_alert_payload,
     level_at_least,
 )
+from limen.notifications.comune_payload import build_comune_payload, level_of
 from limen.notifications.governance import (
     ComuneAggregate,
     aggregate_by_comune,
@@ -213,6 +216,123 @@ class AlertDispatchExecutor(Executor):
                 error_type=type(exc).__name__,
             )
 
+    async def _run_comune(
+        self, ctx: MonitoringContext, alert_settings: AlertSettings
+    ) -> MonitoringContext:
+        """L'allerta pubblica per comune (#884): legge `comune_alerts`, non le celle.
+
+        Solo i comuni con `alert` vero. Un comune «non misurato» (`alert`
+        `None`, o senza riga) non parte mai e non conta come calmo. Un comune
+        per finestra e pericolo: la dedup passa da `comuni_dispatched_within`.
+        """
+        _, rows = await comune_alerts_repo.fetch_alerts(
+            self._hazard, 0, aoi_id=ctx.aoi_id, only_alerting=True
+        )
+        # Cintura e bretelle: «non misurato» (`None`) non parte mai, qualunque sia il filtro.
+        rows = [r for r in rows if r.alert is True and r.value is not None]
+        if not rows:
+            log.info("alert_dispatch.comune.none", aoi_id=ctx.aoi_id, hazard=self._hazard.value)
+            return ctx
+        await self._enqueue_comune_subscribers(ctx.aoi_id, rows, alert_settings)
+        window = timedelta(minutes=alert_settings.dedup_window_minutes)
+        suppressed = await comuni_dispatched_within(
+            [r.istat_code for r in rows], window=window, hazard=self._hazard
+        )
+        fresh = [r for r in rows if r.istat_code not in suppressed]
+        if not fresh:
+            log.info(
+                "alert_dispatch.comune.dedup_all",
+                aoi_id=ctx.aoi_id,
+                suppressed=len(suppressed),
+            )
+            return ctx.with_update(
+                dispatched_alerts=[
+                    f"dedup-suppressed comune={c} hazard={self._hazard.value}"
+                    for c in sorted(suppressed)
+                ]
+            )
+        now = datetime.now(UTC)
+        payload = build_comune_payload(
+            hazard=self._hazard,
+            aoi_id=ctx.aoi_id,
+            rows=fresh,
+            settings=alert_settings,
+            dispatched_at=now,
+            pipeline_version=ctx.assessment.pipeline_version if ctx.assessment else "comune",
+        )
+        outcomes: dict[str, bool] = {}
+        if self._dispatcher is not None:
+            outcomes = await self._dispatcher.dispatch(payload)
+        else:
+            log.info("alert_dispatch.stub", aoi_id=ctx.aoi_id, comuni=len(fresh))
+        await record_sends(outcomes, kind="alert", aggregates=len(fresh))
+        await insert_dispatches(
+            [
+                AlertDispatchRow(
+                    hazard_type=self._hazard,
+                    cell_id=None,
+                    istat_code=r.istat_code,
+                    aoi_id=ctx.aoi_id,
+                    level=level_of(r.value or 0.0, self._hazard).value,
+                    score=r.value or 0.0,
+                    priority=r.value or 0.0,
+                    channels=outcomes,
+                    summary=payload.summary_it,
+                )
+                for r in fresh
+            ]
+        )
+        log.info(
+            "alert_dispatch.comune.done",
+            aoi_id=ctx.aoi_id,
+            comuni_dispatched=len(fresh),
+            comuni_suppressed=len(suppressed),
+            outcomes=outcomes,
+        )
+        return ctx.with_update(
+            dispatched_alerts=[
+                f"aoi={ctx.aoi_id} comune={r.istat_code} value={r.value:.3f} "
+                f"cutoff={r.cutoff:.3f} channels={outcomes}"
+                for r in fresh
+                if r.value is not None
+            ]
+        )
+
+    async def _enqueue_comune_subscribers(
+        self,
+        aoi_id: str,
+        rows: list[comune_alerts_repo.ComuneAlertRow],
+        alert_settings: AlertSettings,
+    ) -> None:
+        from limen.notifications import telegram_subscribers
+
+        if not telegram_subscribers.active(get_settings().notifications.telegram):
+            return
+        try:
+            alerts = [
+                telegram_subscribers.ComuneAlert(
+                    r.istat_code,
+                    r.name,
+                    (lv := level_of(r.value or 0.0, self._hazard).value),
+                    {lv: 1},
+                )
+                for r in rows
+            ]
+            await telegram_subscribers.enqueue_comuni(
+                alerts,
+                hazard=self._hazard,
+                aoi_id=aoi_id,
+                map_base_url=alert_settings.map_base_url,
+                window=timedelta(minutes=alert_settings.dedup_window_minutes),
+            )
+        except Exception as exc:
+            log.warning(
+                "alert_dispatch.subscribers.degraded",
+                aoi_id=aoi_id,
+                error=str(exc)[:300],
+                error_type=type(exc).__name__,
+            )
+
     @handler
     async def run(self, ctx: MonitoringContext) -> MonitoringContext:
         if ctx.assessment is None:
@@ -220,6 +340,8 @@ class AlertDispatchExecutor(Executor):
             return ctx
 
         alert_settings = self._settings(None)
+        if alert_settings.level == "comune":
+            return await self._run_comune(ctx, alert_settings)
         threshold = _resolve_threshold(alert_settings.min_level)
         min_predisposition = load_hazard_thresholds(self._hazard).alerts.min_predisposition
 

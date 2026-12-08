@@ -1,0 +1,123 @@
+import { useEffect, useState } from "react";
+import type { JSX } from "react";
+import { Badge, Group, Text, Tooltip } from "@mantine/core";
+
+import { defaultApiClient } from "../lib/api-client";
+import { locale, testi, useLingua, useTesti } from "../lib/i18n";
+import {
+  COLORE_IGNOTO,
+  RISK_CLASSES,
+  useEtichetteRischio,
+} from "../lib/risk-colors";
+import type { ComuneAlertItem, HazardType } from "../types";
+
+// L'allerta pubblica per comune (#884): la calcola limen-core, qui si legge.
+// Il grigio è «non misurato» — nessuna riga, valore o stato nulli — e non è mai
+// «nessuna allerta»: il comune senza dato è l'unico errore che rassicura.
+const T = testi(
+  {
+    allerta: "In allerta",
+    nessuna: "Nessuna allerta",
+    nonMisurato: "Non misurato",
+    nonMisuratoTitolo:
+      "Oggi di questo comune non c'è una misura: non vuol dire che non ci sia pericolo.",
+    dettaglio: (valore: string, soglia: string) => `valore ${valore}, soglia ${soglia}`,
+    classe: (nome: string, da: string, a: string) => `${nome} (${da}–${a})`,
+  },
+  {
+    allerta: "Alert",
+    nessuna: "No alert",
+    nonMisurato: "Not measured",
+    nonMisuratoTitolo: "There is no measurement for this municipality today: it does not mean there is no danger.",
+    dettaglio: (valore: string, soglia: string) => `value ${valore}, threshold ${soglia}`,
+    classe: (nome: string, da: string, a: string) => `${nome} (${da}–${a})`,
+  },
+);
+
+/** Gli elementi per codice ISTAT, o `null` finché non sono arrivati (o se la richiesta è fallita). */
+export function useComuneAlerts(
+  hazard: HazardType | undefined,
+  horizon = 0,
+): Map<string, ComuneAlertItem> | null {
+  const [mappa, setMappa] = useState<Map<string, ComuneAlertItem> | null>(null);
+  useEffect(() => {
+    if (!hazard) {
+      setMappa(null);
+      return;
+    }
+    const ac = new AbortController();
+    // `Promise.resolve().then`: un client senza il metodo (un test, un
+    // backend vecchio) è un errore come un altro, non un'eccezione sincrona.
+    Promise.resolve()
+      .then(() => defaultApiClient.getComuneAlerts(hazard, horizon, ac.signal))
+      .then((r) => setMappa(new Map(r.items.map((i) => [i.istat_code, i]))))
+      .catch(() => setMappa(null));
+    return () => ac.abort();
+  }, [hazard, horizon]);
+  return mappa;
+}
+
+/**
+ * Il badge d'allerta di un comune. `item` `undefined` = il comune non ha
+ * riga per il giorno: «non misurato», come `alert: null`.
+ */
+export function ComuneAlertBadge({
+  item,
+}: {
+  item: ComuneAlertItem | undefined;
+}): JSX.Element {
+  const t = useTesti(T);
+  const { lingua } = useLingua();
+  const etichette = useEtichetteRischio();
+  const n = (x: number): string => x.toLocaleString(locale(lingua), { maximumFractionDigits: 2 });
+
+  const valore = item?.value ?? null;
+  if (item === undefined || item.alert === null || valore === null) {
+    return (
+      <Tooltip label={t.nonMisuratoTitolo} withArrow multiline w={240}>
+        <Badge
+          variant="outline"
+          radius="sm"
+          size="sm"
+          data-testid="comune-alert-badge"
+          data-stato="non-misurato"
+          style={{ color: "var(--mantine-color-dimmed)", borderColor: COLORE_IGNOTO }}
+        >
+          <Text span size="xs" fs="italic">
+            {t.nonMisurato}
+          </Text>
+        </Badge>
+      </Tooltip>
+    );
+  }
+
+  const classe =
+    RISK_CLASSES.find((c) => valore >= c.range[0] && valore < c.range[1]) ??
+    RISK_CLASSES[RISK_CLASSES.length - 1];
+  if (classe === undefined) throw new Error("RISK_CLASSES vuota");
+  return (
+    <Group gap={6} wrap="nowrap" data-testid="comune-alert-badge" data-stato={item.alert ? "allerta" : "calmo"}>
+      <span
+        aria-hidden
+        style={{
+          width: 10,
+          height: 10,
+          borderRadius: 2,
+          background: classe.color,
+          border: "1px solid rgba(255,255,255,0.35)",
+          display: "inline-block",
+        }}
+      />
+      <Text size="xs" fw={item.alert ? 700 : 400}>
+        {item.alert ? t.allerta : t.nessuna}
+      </Text>
+      <Text size="xs" c="dimmed">
+        {t.classe(etichette[classe.level], n(classe.range[0]), n(classe.range[1]))}
+        {" · "}
+        {t.dettaglio(n(valore), n(item.cutoff))}
+      </Text>
+    </Group>
+  );
+}
+
+export default ComuneAlertBadge;

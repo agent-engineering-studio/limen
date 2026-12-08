@@ -19,7 +19,7 @@ log = get_logger(__name__)
 class AlertDispatchRow:
     """One persisted dispatch outcome."""
 
-    cell_id: str
+    cell_id: str | None
     aoi_id: str
     level: str
     score: float
@@ -28,6 +28,8 @@ class AlertDispatchRow:
     summary: str | None
     dispatched_at: datetime | None = None
     hazard_type: HazardType = DEFAULT_HAZARD
+    #: Valorizzato solo dall'allerta per comune (`ALERT__LEVEL=comune`), con `cell_id` None.
+    istat_code: str | None = None
 
 
 async def insert_many(rows: Iterable[AlertDispatchRow]) -> int:
@@ -41,8 +43,8 @@ async def insert_many(rows: Iterable[AlertDispatchRow]) -> int:
                 """
                 INSERT INTO alert_dispatches (
                     cell_id, aoi_id, hazard_type, level, score, priority,
-                    channels, summary
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
+                    channels, summary, istat_code
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)
                 """,
                 r.cell_id,
                 r.aoi_id,
@@ -52,6 +54,7 @@ async def insert_many(rows: Iterable[AlertDispatchRow]) -> int:
                 r.priority,
                 json.dumps(r.channels, default=str),
                 r.summary,
+                r.istat_code,
             )
     log.info("alert_dispatches.insert_many", count=len(rows_list))
     return len(rows_list)
@@ -91,6 +94,38 @@ async def cells_dispatched_within(
             hazard.value,
         )
     return {str(r["cell_id"]) for r in rows}
+
+
+async def comuni_dispatched_within(
+    istat_codes: Iterable[str],
+    *,
+    window: timedelta,
+    now: datetime | None = None,
+    hazard: HazardType = DEFAULT_HAZARD,
+) -> set[str]:
+    """I comuni già allertati dentro la finestra, per quel pericolo.
+
+    Come `cells_dispatched_within`, ma per l'allerta pubblica per comune: la
+    chiave è `istat_code`, e un'allerta di frana non zittisce una di alluvione.
+    """
+    codes = list(istat_codes)
+    if not codes or window.total_seconds() <= 0:
+        return set()
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT DISTINCT istat_code
+            FROM alert_dispatches
+            WHERE istat_code = ANY($1::text[])
+              AND hazard_type = $4
+              AND dispatched_at >= COALESCE($2, now()) - $3::interval
+            """,
+            codes,
+            now,
+            window,
+            hazard.value,
+        )
+    return {str(r["istat_code"]) for r in rows}
 
 
 async def count_dispatches() -> int:

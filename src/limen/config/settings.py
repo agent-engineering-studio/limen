@@ -1527,6 +1527,10 @@ class AlertSettings(BaseSettings):
     top_k: int = Field(default=5, ge=1, le=50)
     # Public map base URL used to build deep links inside the payload.
     map_base_url: str = "http://localhost:5173"
+    # `cell`: l'allerta di sempre, per cella. `comune`: l'allerta pubblica per
+    # comune (#884), letta da `comune_alerts` con la regola in vigore. Il
+    # default resta `cell` finché il carico non è stato confrontato.
+    level: Literal["cell", "comune"] = "cell"
 
 
 class ForecastSettings(BaseSettings):

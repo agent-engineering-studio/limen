@@ -97,6 +97,26 @@ export interface CellSelection {
   place?: string | null;
 }
 
+/** Una riga dell'allerta pubblica per comune (#884). `alert` `null` = non misurato. */
+export interface ComuneAlertItem {
+  istat_code: string;
+  name: string;
+  aoi_id: string;
+  lon: number | null;
+  lat: number | null;
+  value: number | null;
+  cutoff: number;
+  alert: boolean | null;
+}
+
+export interface ComuneAlertsResponse {
+  hazard: HazardType;
+  horizon_h: number;
+  /** Il giorno italiano delle righe; `null` se per l'orizzonte non c'è ancora niente. */
+  day: string | null;
+  items: ComuneAlertItem[];
+}
+
 export interface ComuneListResponse {
   comuni: ComuneRisk[];
 }
