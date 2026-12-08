@@ -185,9 +185,9 @@ def interruzione(
     return precedente
 
 
-async def _ultimo_battito() -> datetime | None:
+async def _ultimo_battito(job_id: str = HEARTBEAT_JOB) -> datetime | None:
     """L'ultimo battito riuscito nel database: un buco attraversa anche un riavvio."""
-    for run in await job_runs_repo.recent(HEARTBEAT_JOB, limit=5):
+    for run in await job_runs_repo.recent(job_id, limit=5):
         if run.status == "ok":
             return run.started_at
     return None
@@ -244,8 +244,13 @@ async def _heartbeat_loop(
     scheduler: Any = None,
     sentinella: Sentinella | None = None,
     settings: Settings | None = None,
+    job_id: str = HEARTBEAT_JOB,
 ) -> None:
-    """Una riga in `job_runs` a intervalli, finché non arriva lo stop."""
+    """Una riga in `job_runs` a intervalli, finché non arriva lo stop.
+
+    ``job_id`` è il battito di un altro servizio a una replica (`lab-agents`):
+    stessa logica, riga sua, e senza ``scheduler`` non tocca i prossimi scatti
+    del worker."""
     period = _heartbeat_seconds()
     impostazioni = settings or get_settings()
     soglia = soglia_interruzione(impostazioni.worker.interruzione_minuti, _watchdog_seconds())
@@ -256,9 +261,9 @@ async def _heartbeat_loop(
         # morirebbe in silenzio e il worker, vivo, risulterebbe fermo.
         try:
             if not letto:
-                precedente = await _ultimo_battito()
+                precedente = await _ultimo_battito(job_id)
             adesso = datetime.now(UTC)
-            run_id = await job_runs_repo.start(HEARTBEAT_JOB)
+            run_id = await job_runs_repo.start(job_id)
             await job_runs_repo.finish(
                 run_id, status="ok", metrics={"period_s": period, **_disco()}
             )
@@ -291,7 +296,7 @@ async def _heartbeat_loop(
             await asyncio.wait_for(stop.wait(), timeout=period)
 
 
-async def health() -> int:
+async def health(job_id: str = HEARTBEAT_JOB) -> int:
     """``limen worker --health``: 0 se il battito è recente, 1 altrimenti.
 
     Legge il database e non un file di lock: l'healthcheck deve dire che il
@@ -301,7 +306,7 @@ async def health() -> int:
     settings = get_settings()
     await init_pool(settings.db)
     try:
-        runs = await job_runs_repo.recent(HEARTBEAT_JOB, limit=1)
+        runs = await job_runs_repo.recent(job_id, limit=1)
     finally:
         await close_pool()
     if not runs:

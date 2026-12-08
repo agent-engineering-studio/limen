@@ -29,6 +29,7 @@ def test_il_backend_ha_i_suoi_servizi() -> None:
         "postgres",
         "core",
         "lab",
+        "lab-agents",
         "lab-api",
         "lab-updater",
         "mcp",
@@ -81,3 +82,37 @@ def test_il_demo_include_i_due_file_e_tiene_i_volumi_condivisi() -> None:
     assert DEMO["include"] == ["docker-compose.backend.yml", "docker-compose.frontend.yml"]
     assert {v["name"] for v in DEMO["volumes"].values()} >= {"limen-pgdata", "limen-objects"}
     assert "cdse" in DEMO["secrets"]
+
+
+_CHIAVI_LLM = (
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "LLM__FEDELTA_ANTHROPIC_API_KEY",
+    "LLM__LLAMACPP_API_KEY",
+    "LLM__OLLAMA_API_KEY",
+)
+
+
+def test_lab_agents_e_il_solo_servizio_con_l_ai_a_una_replica() -> None:
+    agenti = BACKEND["services"]["lab-agents"]
+    assert agenti["container_name"] == "limen-lab-agents"
+    assert agenti["command"] == ["limen", "lab", "agents"]
+    assert agenti["deploy"]["replicas"] == 1
+    assert agenti["environment"]["LAB__PLANNER_ALLOWED"] == "true"
+    assert agenti["depends_on"]["core"] == {"condition": "service_healthy"}
+    # Si collega come `limen_lab` (migrazione 125), e le chiavi le eredita.
+    assert "_lab" in agenti["environment"]["DB__CONNECTION_STRING"]
+    for chiave in _CHIAVI_LLM:
+        assert chiave not in agenti["environment"] or agenti["environment"][chiave] != ""
+
+
+def test_core_api_lab_e_lab_api_non_hanno_chiavi_llm() -> None:
+    senza_chiavi = {
+        "core": BACKEND["services"]["core"],
+        "lab": BACKEND["services"]["lab"],
+        "lab-api": BACKEND["services"]["lab-api"],
+        "api": FRONTEND["services"]["api"],
+    }
+    for nome, servizio in senza_chiavi.items():
+        for chiave in _CHIAVI_LLM:
+            assert servizio["environment"].get(chiave) == "", f"{nome}: {chiave}"

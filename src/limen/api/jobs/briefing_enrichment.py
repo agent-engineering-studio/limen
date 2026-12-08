@@ -106,6 +106,16 @@ def _candidates(
     return out
 
 
+#: Marca in `analisi` del racconto scritto la seconda volta, dopo un verdetto
+#: «non fedele» del revisore: senza, la rifacitura non avrebbe un limite.
+_RIFATTA = "rifatta_per_infedelta"
+
+
+def _infedele(s: spiegazioni_repo.Spiegazione) -> bool:
+    """Il verdetto del revisore è «non fedele». Un verdetto assente non lo è."""
+    return s.fedelta is not None and s.fedelta.get("fedele") is False
+
+
 async def _enrich_one(
     *,
     analyst: RiskAnalystAgent,
@@ -122,15 +132,45 @@ async def _enrich_one(
         log.info("job.briefing_enrichment.skip", reason="no state", run_id=run_id, aoi_id=aoi_id)
         return 0
     esistente = await spiegazioni_repo.leggi(aoi_id, hazard)
-    if esistente is not None and esistente.run_id == run_id and not esistente.ripiego:
+    infedele = esistente is not None and not esistente.ripiego and _infedele(esistente)
+    if (
+        esistente is not None
+        and esistente.run_id == run_id
+        and not esistente.ripiego
+        and not infedele
+    ):
         # Già raccontato da un tick precedente: la metrica in `job_runs` dice
         # com'era finito lo sweep, non se la spiegazione c'è.
         log.info("job.briefing_enrichment.skip", reason="already", run_id=run_id, aoi_id=aoi_id)
         return 0
 
+    if infedele and esistente is not None and (esistente.analisi or {}).get(_RIFATTA):
+        # Il racconto rifatto è ancora infedele: un solo secondo tentativo, poi
+        # il testo deterministico, marcato come ripiego (la SPA non lo attribuisce all'AI).
+        await spiegazioni_repo.scrivi(
+            aoi_id=aoi_id,
+            hazard=hazard,
+            run_id=run_id,
+            livello=livello,
+            modello=modello,
+            ripiego=True,
+            testo=briefing_di_ripiego(assessment),
+            analisi=None,
+        )
+        log.warning(
+            "job.briefing_enrichment.infedele_ripiego",
+            aoi_id=aoi_id,
+            hazard=hazard.value,
+            run_id=run_id,
+        )
+        return 0
+
     analysis = await analyst.analyse(assessment)
     briefing = await briefer.brief(assessment, analysis=analysis)
     ripiego = briefing == briefing_di_ripiego(assessment)
+    analisi = analysis.model_dump()
+    if infedele:
+        analisi = {**analisi, _RIFATTA: True}
     await spiegazioni_repo.scrivi(
         aoi_id=aoi_id,
         hazard=hazard,
@@ -139,7 +179,7 @@ async def _enrich_one(
         modello=modello,
         ripiego=ripiego,
         testo=briefing,
-        analisi=analysis.model_dump(),
+        analisi=analisi,
         # Quello che il modello ha letto: il controllo di fedeltà confronta il
         # racconto con questo, non con lo stato di quando lo rilegge.
         ingresso=briefer.user_message(assessment, analysis),
@@ -190,10 +230,12 @@ async def _run(deps: AppDependencies) -> dict[str, int]:
     # qualcosa da filtrare: un tick senza candidati non tocca il database.
     if pending:
         spiegate = await spiegazioni_repo.recenti(llm.briefing_min_hours)
+        da_rifare = await spiegazioni_repo.non_fedeli()
         pending = [
             (aoi, hazard, run_id)
             for aoi, hazard, run_id in pending
             if spiegate.get((aoi, hazard.value)) != livelli.get(run_id)
+            or (aoi, hazard.value) in da_rifare
         ]
     if not pending:
         log.info("job.briefing_enrichment.nothing", considered=len(runs))

@@ -279,7 +279,14 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
-    environment: *api-env
+    environment:
+      <<: *api-env
+      # L'API è una lettura (Task 5): nessuna chiave di modelli.
+      ANTHROPIC_API_KEY: ""
+      OPENAI_API_KEY: ""
+      LLM__FEDELTA_ANTHROPIC_API_KEY: ""
+      LLM__LLAMACPP_API_KEY: ""
+      LLM__OLLAMA_API_KEY: ""
     extra_hosts:
       # So host.docker.internal (the inference gateway on the host) resolves on
       # Linux too. 127.0.0.1 inside a container is the container itself.

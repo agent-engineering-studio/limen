@@ -7,6 +7,7 @@
     limen lab annulla 12
     limen lab decidi 12 NO-GO --nota "carico 31 %, sopra il 10 %"
     limen lab esegui          # il container limen-lab: la coda, una corsa alla volta
+    limen lab agents          # il container limen-lab-agents: i job con un modello
 
     limen lab programma       # mette in coda le corse nuove del programma
     limen lab proponi-da-errori [--accoda]   # dagli errori di failure-report alle misure (#875)
@@ -679,6 +680,10 @@ async def run(args: Any) -> int:
     """Le azioni di ``limen lab``."""
     if args.azione == "esegui":
         return await esegui(get_settings().lab)
+    if args.azione == "agents":
+        from limen.cli import lab_agents
+
+        return await lab_agents.run(args)
     if args.azione == "serve":
         from limen.lab_api.app import serve
 
@@ -858,6 +863,10 @@ def aggiungi_parser(sub: Any) -> None:
     from limen.cli import lab_book
 
     lab_book.add_parser(azioni)
+
+    from limen.cli import lab_agents
+
+    lab_agents.add_parser(azioni)
 
 
 __all__ = [

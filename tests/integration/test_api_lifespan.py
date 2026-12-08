@@ -45,7 +45,6 @@ async def test_register_jobs_schedules_enabled_jobs(reset_db: None, pg_pool: obj
         JOB_HOURLY_MONITORING,
         JOB_HTML_REPORT,
         JOB_PARTITIONS,
-        JOB_BRIEFING_ENRICHMENT,
         JOB_NIGHTLY,
         # La previsione per cella ha di nuovo uno schedule suo, ogni 6 ore
         # (#181): calcolata solo di notte restava in mappa 24 ore. Non gira
@@ -57,6 +56,8 @@ async def test_register_jobs_schedules_enabled_jobs(reset_db: None, pg_pool: obj
     # ed è quello che questa asserzione protegge: reintrodurne uno li farebbe
     # girare due volte, e il retrain due volte è due volte Optuna.
     assert registered_set.isdisjoint({JOB_CACHE_CLEANUP, JOB_DRIFT_MONITOR})
+    # La narrativa sta in `lab-agents`, non nel core.
+    assert JOB_BRIEFING_ENRICHMENT not in registered_set
     assert len(registered) == len(registered_set)  # no duplicate ids
     assert registered == registered_again  # idempotent re-registration
 

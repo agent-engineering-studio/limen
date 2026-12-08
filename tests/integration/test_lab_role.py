@@ -15,6 +15,19 @@ _SCRIVE = {
     ("esperimenti_tentativi", "UPDATE"),
     ("lab_exposures", "INSERT"),
     ("lab_parameter_audit", "INSERT"),
+    # I job AI di `lab-agents` (migrazione 125).
+    ("job_runs", "INSERT"),
+    ("job_runs", "UPDATE"),
+    ("spesa_llm", "INSERT"),
+    ("spiegazioni_regione", "INSERT"),
+    ("spiegazioni_regione", "UPDATE"),
+    ("verifiche_eventi", "INSERT"),
+    ("verifiche_eventi", "UPDATE"),
+    ("landslide_events", "INSERT"),
+    ("landslide_events", "UPDATE"),
+    ("candidati_eventi", "INSERT"),
+    ("candidati_eventi", "UPDATE"),
+    ("lab_planner_sessions", "INSERT"),
 }
 
 _SCRITTURE = """

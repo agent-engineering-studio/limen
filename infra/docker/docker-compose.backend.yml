@@ -357,6 +357,12 @@ services:
       # Il worker ignora il flag — è la sua ragione di esistere — ma tenerlo
       # esplicito evita che qualcuno legga l'ancora e pensi il contrario.
       SCHEDULER__ENABLED: "true"
+      # Il core non parla con nessun modello (Task 5): l'AI sta in `lab-agents`.
+      ANTHROPIC_API_KEY: ""
+      OPENAI_API_KEY: ""
+      LLM__FEDELTA_ANTHROPIC_API_KEY: ""
+      LLM__LLAMACPP_API_KEY: ""
+      LLM__OLLAMA_API_KEY: ""
       # Il tetto di una query del worker, sopra i 30 s dell'API: l'API serve la
       # mappa e deve fallire presto, il worker scrive regioni intere. Il 13/11/2026,
       # dopo un riavvio a cache fredda, quattro regioni da ~24.000 celle hanno
@@ -498,6 +504,59 @@ services:
     # ascolta: lo stato vero di ogni corsa è nella tabella `esperimenti`.
     healthcheck:
       disable: true
+
+  lab-agents:
+    logging: *log
+    # Tutta l'AI di Limen (Task 5): narrativa delle regioni, revisore di
+    # fedeltà, raccolta degli eventi, qualità dei dati e la sessione giornaliera
+    # del planner. `limen-core` non ha chiavi e non scrive prosa: se questo
+    # servizio è giù la mappa e le allerte vanno avanti con il testo
+    # deterministico.
+    #
+    # Si collega come `limen_lab` (migrazione 125): scrive solo le tabelle dei
+    # suoi job. È il solo servizio con le chiavi LLM del gateway; il tetto
+    # mensile su Claude passa comunque da `llm_factory/budget.py`.
+    #
+    # Una replica, esplicita: `briefing_enrichment` ha un lock di processo.
+    image: ${LIMEN_IMAGE_PREFIX:-limen/}api:${LIMEN_LAB_IMAGE_TAG:-${LIMEN_IMAGE_TAG:-0.1}}
+    container_name: limen-lab-agents
+    restart: unless-stopped
+    command: ["limen", "lab", "agents"]
+    depends_on:
+      core:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *api-env
+      SCHEDULER__ENABLED: "false"
+      DB__COMMAND_TIMEOUT_SECONDS: ${LIMEN_WORKER_DB_TIMEOUT_SECONDS:-120}
+      LAB__PLANNER_ALLOWED: "true"
+      LAB__PLANNER_ENQUEUE: ${LAB__PLANNER_ENQUEUE:-false}
+      # Niente posta, installazione, tile né sensori dei cittadini.
+      INSTALLAZIONE__TOKEN: ""
+      NOTIFICATIONS__EMAIL__PASSWORD: ""
+      IOT__CITTADINI__DB_PASSWORD: ""
+      DB__TILES_PASSWORD: ""
+      DB__LAB_PASSWORD: ""
+      DB__CONNECTION_STRING: postgresql://limen${DB__LAB_PASSWORD:+_lab}:${DB__LAB_PASSWORD:-limen}@postgres:5432/limen
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ${LIMEN_DATASETS_DIR:-${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/datasets}:/var/lib/limen/datasets
+      - ${LIMEN_REPORTS_HOST_DIR:-${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/reports}:/var/lib/limen/reports
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: ${LIMEN_LAB_AGENTS_MEMORIA:-1g}
+    healthcheck:
+      # Come il worker: il battito in `job_runs`, non il PID.
+      test: ["CMD", "limen", "lab", "agents", "--health"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 120s
 
   lab-api:
     logging: *log

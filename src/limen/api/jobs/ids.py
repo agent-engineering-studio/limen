@@ -28,6 +28,12 @@ JOB_INGV_SYNC = "limen-ingv-sync"
 JOB_FEDELTA_RACCONTI = "limen-fedelta-racconti"
 JOB_RACCOLTA_EVENTI = "limen-raccolta-eventi"
 JOB_VERIFICA_EEA = "limen-verifica-eea"
+#: La qualità dei dati, già un passo della notte: ora un job del servizio `lab-agents`.
+JOB_QUALITA_DATI = "limen-qualita-dati"
+#: Una sessione al giorno del planner del laboratorio, dentro i tetti di `lab_planner.yaml`.
+JOB_LAB_PLANNER = "limen-lab-planner"
+#: Il battito del servizio `lab-agents` (`limen lab agents`), separato da quello del worker.
+JOB_LAB_AGENTS_HEARTBEAT = "limen-lab-agents-heartbeat"
 #: Il battito del worker (`limen worker`): porta anche lo spazio su disco (#408).
 JOB_WORKER_HEARTBEAT = "limen-worker-heartbeat"
 #: Un buco fra due battiti, scritto al risveglio (#655).
@@ -50,9 +56,12 @@ __all__ = [
     "JOB_INGV_SYNC",
     "JOB_IOT_PARTITION_ROLLOVER",
     "JOB_IOT_ROLLUP",
+    "JOB_LAB_AGENTS_HEARTBEAT",
+    "JOB_LAB_PLANNER",
     "JOB_NIGHTLY",
     "JOB_NOWCAST_MONITORING",
     "JOB_PARTITIONS",
+    "JOB_QUALITA_DATI",
     "JOB_RACCOLTA_EVENTI",
     "JOB_VERIFICA_EEA",
     "JOB_WORKER_HEARTBEAT",

@@ -253,6 +253,11 @@ def _patch_tracking(monkeypatch: Any) -> list[dict[str, Any]]:
 
     monkeypatch.setattr(be.spiegazioni_repo, "recenti", _nessuna)
 
+    async def _nessuna_infedele() -> set[tuple[str, str]]:
+        return set()
+
+    monkeypatch.setattr(be.spiegazioni_repo, "non_fedeli", _nessuna_infedele)
+
     async def _niente_da_tradurre(_lingua: str, *, limite: int) -> list[Any]:
         return []
 

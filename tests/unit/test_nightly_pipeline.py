@@ -88,9 +88,6 @@ def stubbed(monkeypatch: pytest.MonkeyPatch) -> None:
     async def esposizione() -> dict[str, object]:
         return {"esito": "invariata", "comuni": 0}
 
-    async def qualita(_deps: object) -> dict[str, object]:
-        return {"problemi": 0}
-
     async def backup(_deps: object) -> dict[str, object]:
         # Un .env con BACKUP__BUCKET (installa.sh lo imposta) farebbe partire
         # pg_dump dal test.
@@ -103,7 +100,6 @@ def stubbed(monkeypatch: pytest.MonkeyPatch) -> None:
         return {"status": "skipped"}
 
     monkeypatch.setattr(nightly, "_egms_release", egms)
-    monkeypatch.setattr(nightly, "_qualita_dati", qualita)
     monkeypatch.setattr(nightly, "_glofas", glofas)
 
     async def soglie() -> dict[str, object]:

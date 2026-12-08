@@ -12,8 +12,9 @@ nel fallback e nessuna misura nuova entra: il laboratorio segue il programma
 statico. Dopo ``breaker.failures`` sessioni così il modello non viene più
 chiamato per ``breaker.cooldown_hours``.
 
-Gira dove c'è il gateway LLM (``docker exec limen-core limen lab plan``):
-il container del laboratorio non ha chiavi.
+Gira dove c'è il gateway LLM (``docker exec limen-lab-agents limen lab plan``,
+e ogni giorno il job ``limen-lab-planner``): il container del laboratorio non
+ha chiavi.
 """
 
 from __future__ import annotations
@@ -193,14 +194,11 @@ async def session(hazard: str, *, baseline: bool, now: datetime | None = None) -
 async def refusal() -> str | None:
     """Perché il planner non può girare qui; ``None`` se può."""
     from limen.config.settings import get_settings
-    from limen.data.db import acquire
 
     if not get_settings().lab.planner_allowed:
-        return "il planner non gira in questo container (LAB__PLANNER_ALLOWED=false): usa il worker"
-    async with acquire() as conn:
-        utente = await conn.fetchval("SELECT current_user")
-    if utente == "limen_lab":
-        return "il ruolo limen_lab non scrive spesa_llm: il planner gira dal worker"
+        return (
+            "il planner non gira in questo container (LAB__PLANNER_ALLOWED=false): usa lab-agents"
+        )
     return None
 
 

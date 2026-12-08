@@ -16,10 +16,8 @@ from apscheduler.triggers.interval import IntervalTrigger
 from limen.api.dependencies import AppDependencies
 from limen.api.jobs._tracking import track_job
 from limen.api.jobs.alert_digest import run_alert_digest
-from limen.api.jobs.briefing_enrichment import run_briefing_enrichment
 from limen.api.jobs.daily_report import run_daily_report
 from limen.api.jobs.dpc_bollettini import run_dpc_bollettini
-from limen.api.jobs.fedelta_racconti import run_fedelta_racconti
 from limen.api.jobs.firms_monitoring import run_firms_monitoring
 from limen.api.jobs.forecast_history import run_forecast_history_job
 from limen.api.jobs.forecast_monitoring import run_forecast_monitoring
@@ -31,7 +29,6 @@ from limen.api.jobs.iot_rollup import run_iot_rollup_job
 from limen.api.jobs.nightly import run_nightly_pipeline
 from limen.api.jobs.nowcast_monitoring import run_nowcast_monitoring
 from limen.api.jobs.partitions import run_partitions_job
-from limen.api.jobs.raccolta_eventi import run_raccolta_eventi
 from limen.api.jobs.verifica_eea import run_verifica_eea
 from limen.config.settings import ForecastSettings
 from limen.core.logging import get_logger
@@ -42,10 +39,8 @@ log = get_logger(__name__)
 # vive là per rompere il ciclo con i moduli dei job (#75).
 from limen.api.jobs.ids import (  # noqa: E402
     JOB_ALERT_DIGEST,
-    JOB_BRIEFING_ENRICHMENT,
     JOB_DAILY_REPORT,
     JOB_DPC_BOLLETTINI,
-    JOB_FEDELTA_RACCONTI,
     JOB_FIRMS_MONITORING,
     JOB_FORECAST_HISTORY,
     JOB_FORECAST_MONITORING,
@@ -57,7 +52,6 @@ from limen.api.jobs.ids import (  # noqa: E402
     JOB_NIGHTLY,
     JOB_NOWCAST_MONITORING,
     JOB_PARTITIONS,
-    JOB_RACCOLTA_EVENTI,
     JOB_VERIFICA_EEA,
 )
 
@@ -316,48 +310,9 @@ async def register_jobs(scheduler: AsyncScheduler, deps: AppDependencies) -> lis
             cron="day 02 02:00",
         )
 
-    # Il briefing narrativo, dopo lo sweep (#78). Registrato sempre: la
-    # condizione vera — "questo sweep è uscito senza narrativa" — la conosce
-    # solo il job, e un tick che non trova candidati costa una query.
-    await scheduler.add_schedule(
-        track_job(JOB_BRIEFING_ENRICHMENT)(run_briefing_enrichment),
-        args=(deps,),
-        trigger=_deferred_interval(minutes=deps.settings.llm.briefing_interval_minutes),
-        id=JOB_BRIEFING_ENRICHMENT,
-        conflict_policy=ConflictPolicy.replace,
-    )
-    registered.append(JOB_BRIEFING_ENRICHMENT)
-    log.info(
-        "scheduler.registered",
-        job=JOB_BRIEFING_ENRICHMENT,
-        interval_minutes=deps.settings.llm.briefing_interval_minutes,
-    )
-
-    # Il revisore di fedeltà, una volta per sera. Registrato sempre, come il
-    # briefing: se LLM__MODELS__FEDELTA non è dichiarato il job lo dice e finisce.
-    ora_revisore = deps.settings.llm.fedelta_ora_utc
-    await scheduler.add_schedule(
-        track_job(JOB_FEDELTA_RACCONTI)(run_fedelta_racconti),
-        args=(deps,),
-        trigger=CronTrigger(hour=ora_revisore, minute=0),
-        id=JOB_FEDELTA_RACCONTI,
-        conflict_policy=ConflictPolicy.replace,
-    )
-    registered.append(JOB_FEDELTA_RACCONTI)
-    log.info("scheduler.registered", job=JOB_FEDELTA_RACCONTI, hour_utc=ora_revisore)
-
-    # La raccolta degli eventi dalla stampa (#347), una volta al giorno.
-    # Registrata sempre: senza LLM__MODELS__EVENTI il job lo dice e finisce.
-    ora_raccolta = deps.settings.llm.eventi_ora_utc
-    await scheduler.add_schedule(
-        track_job(JOB_RACCOLTA_EVENTI)(run_raccolta_eventi),
-        args=(deps,),
-        trigger=CronTrigger(hour=ora_raccolta, minute=10),
-        id=JOB_RACCOLTA_EVENTI,
-        conflict_policy=ConflictPolicy.replace,
-    )
-    registered.append(JOB_RACCOLTA_EVENTI)
-    log.info("scheduler.registered", job=JOB_RACCOLTA_EVENTI, hour_utc=ora_raccolta)
+    # I job con un modello (briefing, revisore di fedeltà, raccolta eventi,
+    # qualità dei dati, planner) non sono qui: li registra `lab-agents`
+    # (`limen.lab_agents.jobs.register_ai_jobs`). Il core non ha chiavi LLM.
 
     # Se l'EEA risponde, una volta al giorno (la pagina «Salute»): le sue
     # chiamate partono solo con l'ingest, e senza la sonda un servizio sospeso

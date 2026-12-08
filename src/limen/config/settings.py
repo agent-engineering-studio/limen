@@ -1126,6 +1126,8 @@ class LabSettings(BaseSettings):
     # hanno chiavi, il loro ruolo DB non scrive `spesa_llm`, e una chiamata
     # al gateway da lì sfuggirebbe al tetto mensile (#870).
     planner_allowed: bool = True
+    # L'ora (UTC) della sessione giornaliera del planner nel servizio `lab-agents`.
+    planner_hour_utc: int = Field(default=7, ge=0, le=23)
     # Il commento dell'LLM sulla revisione scientifica (#877, `limen lab
     # rivedi`). Spento (default): la revisione è solo la checklist
     # deterministica. Acceso aggiunge prosa, mai un cambio di voce o verdetto;
