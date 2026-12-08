@@ -168,7 +168,12 @@ async def run() -> int:
             sealed = holdouts[0]
             end = today if sealed.ends_on is None else min(today, sealed.ends_on + timedelta(1))
             reading = await catalogo_verita_repo.leggi()
-            catalogue = build_catalogue(reading.segnalazioni, configurazione(), truth_filters)
+            catalogue = build_catalogue(
+                reading.segnalazioni,
+                configurazione(),
+                truth_filters,
+                corrections=reading.corrections,
+            )
             events = eventi_veri(catalogue, hazard)
             for v in proposals:
                 # Una proposta che non si legge (fuori schema) diventa una nota:

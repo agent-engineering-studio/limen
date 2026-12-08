@@ -288,7 +288,7 @@ async def run() -> int:
     async with lifespan_pool():
         lettura = await catalogo_verita_repo.leggi()
     filtri = TruthFilters.from_env()
-    catalogo = build_catalogue(lettura.segnalazioni, cfg, filtri)
+    catalogo = build_catalogue(lettura.segnalazioni, cfg, filtri, corrections=lettura.corrections)
     firma_catalogo = impronta(catalogo, cfg)
     tutti = eventi_veri(catalogo, hazard)
     in_prova = eventi_veri([e for e in catalogo if e.periodo == "prova"], hazard)

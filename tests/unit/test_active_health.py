@@ -104,7 +104,7 @@ def _patch(
         return series
 
     async def leggi() -> Any:
-        return type("L", (), {"segnalazioni": []})()
+        return type("L", (), {"segnalazioni": [], "corrections": ()})()
 
     monkeypatch.setattr(cmd.params_repo, "active", get_active)
     monkeypatch.setattr(cmd.params_repo, "by_id", by_id)
@@ -113,7 +113,7 @@ def _patch(
     monkeypatch.setattr(cmd.comune_alerts_repo, "day_series", day_series)
     monkeypatch.setattr(cmd.comune_alerts_repo, "rome_today", lambda: TODAY)
     monkeypatch.setattr(cmd.catalogo_verita_repo, "leggi", leggi)
-    monkeypatch.setattr(cmd, "build_catalogue", lambda *_a: [])
+    monkeypatch.setattr(cmd, "build_catalogue", lambda *_a, **_k: [])
     monkeypatch.setattr(cmd, "eventi_veri", lambda *_a: events)
     return calls
 

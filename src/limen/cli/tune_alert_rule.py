@@ -182,7 +182,9 @@ async def run() -> int:
         reading = await catalogo_verita_repo.leggi()
         sealed = {h.hazard_type: h.starts_on for h in await lab_holdout_repo.open_holdouts()}
     truth_filters = TruthFilters.from_env()
-    catalogue = build_catalogue(reading.segnalazioni, cfg, truth_filters)
+    catalogue = build_catalogue(
+        reading.segnalazioni, cfg, truth_filters, corrections=reading.corrections
+    )
     catalogue_sig = impronta(catalogue, cfg)
     calibration_all, test_all = giorni_dei_periodi(series, hazard, cfg)
     days, cut = calibration_days(calibration_all, sealed.get(hazard.value))

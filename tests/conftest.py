@@ -219,6 +219,9 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
         # Registro delle verifiche (074): la chiave è lo slug, e i test
         # contano le righe per esito.
         "verifiche_eventi",
+        # Correzioni del catalogo (128): uno strato sopra le fonti che ogni
+        # test che costruisce il catalogo leggerebbe.
+        "event_corrections",
         # Candidati della raccolta dalla stampa (084): un test che unisce le
         # fonti troverebbe il candidato di quello prima.
         "candidati_eventi",

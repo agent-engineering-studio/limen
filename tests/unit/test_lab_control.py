@@ -125,6 +125,7 @@ def test_write_tools_disabled_without_token(monkeypatch: pytest.MonkeyPatch) -> 
         "lab_params_rollback",
         "lab_pause",
         "lab_resume",
+        "lab_correct_event",
     } == SCRITTURA
     for vuoto in ("", "   "):
         assert not SCRITTURA & _nomi(monkeypatch, vuoto)
@@ -179,6 +180,16 @@ def registro(monkeypatch: pytest.MonkeyPatch) -> _Registro:
         scritture.append("aggiungi")
         return 41, None
 
+    async def _correct(event_id: str, field: str, _v: Any, _r: str, _a: str) -> None:
+        from limen.core.event_corrections import CorrectionRejectedError
+
+        if event_id == "fonte:non-ce":
+            raise CorrectionRejectedError(f"evento non nel catalogo: {event_id}")
+        scritture.append(f"correct={field}")
+
+    from limen.data.repos import event_corrections_repo
+
+    monkeypatch.setattr(event_corrections_repo, "correct_event", _correct)
     monkeypatch.setattr(lab_control, "record_action", _record)
     monkeypatch.setattr(lab_control, "set_paused", _set)
     monkeypatch.setattr(repo, "annulla", _annulla)
@@ -204,6 +215,7 @@ async def test_wrong_token_refused_same_message(
         lambda t: lab_mcp.lab_params_rollback(t, "landslide", "ok"),
         lambda t: lab_mcp.lab_pause(t),
         lambda t: lab_mcp.lab_resume(t),
+        lambda t: lab_mcp.lab_correct_event(t, "fonte:x", "independent", True, "ok"),
     ]
     messaggi: set[str] = set()
     for chiama in chiamate:
@@ -235,6 +247,9 @@ async def test_every_action_recorded(monkeypatch: pytest.MonkeyPatch, registro: 
     await lab_mcp.lab_params_rollback(t, "flood", "kill")
     await lab_mcp.lab_pause(t)
     await lab_mcp.lab_resume(t)
+    await lab_mcp.lab_correct_event(t, "fonte:x", "independent", True, "episodio a sé")
+    rifiutata = await lab_mcp.lab_correct_event(t, "fonte:non-ce", "independent", True, "x")
+    assert rifiutata["code"] == 2 and "non nel catalogo" in rifiutata["error"]
 
     azioni = [r[1] for r in registro]
     assert azioni == [
@@ -246,10 +261,13 @@ async def test_every_action_recorded(monkeypatch: pytest.MonkeyPatch, registro: 
         "lab_params_rollback",
         "lab_pause",
         "lab_resume",
+        "lab_correct_event",
+        "lab_correct_event",
     ]
     assert {r[0] for r in registro} == {"mcp"}
     # Anche l'azione rifiutata e quella che non ha fatto niente lasciano la riga, col suo esito.
-    assert [r[3]["code"] for r in registro] == [0, 0, 1, 0, 1, 0, 0, 0]
+    assert [r[3]["code"] for r in registro] == [0, 0, 1, 0, 1, 0, 0, 0, 0, 2]
+    assert registro.scritture.count("correct=independent") == 1
     assert t not in repr(registro)
 
 
@@ -277,6 +295,15 @@ def test_cli_actor_falls_back_to_operator(monkeypatch: pytest.MonkeyPatch) -> No
 
     monkeypatch.setattr(getpass, "getuser", _manca)
     assert lab_azioni.cli_actor() == "cli:operator"
+
+
+async def test_correct_event_with_an_unknown_field_is_refused_and_recorded(
+    registro: _Registro,
+) -> None:
+    esito = await lab_azioni.correct_event("fonte:x", "comune", "1", "x", "cli:gz")
+    assert esito.code == 2 and "campo non correggibile" in esito.error
+    assert [(r[0], r[1], r[2]) for r in registro] == [("cli:gz", "lab_correct_event", "fonte:x")]
+    assert registro.scritture == []
 
 
 async def test_add_with_bad_parameters_is_refused_and_recorded(registro: _Registro) -> None:

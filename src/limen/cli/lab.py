@@ -781,6 +781,16 @@ async def run(args: Any) -> int:
         else:
             fatto = lab_azioni.riprendi(actor)
         return _scrivi(await _con_pool(fatto))
+    if args.azione == "correct-event":
+        from limen.cli import lab_azioni
+
+        return _scrivi(
+            await _con_pool(
+                lab_azioni.correct_event(
+                    args.id, args.field, args.value, args.reason, lab_azioni.cli_actor()
+                )
+            )
+        )
     if args.azione == "campaign":
         from limen.cli import lab_campaign
 
@@ -885,6 +895,22 @@ def aggiungi_parser(sub: Any) -> None:
         help="ferma le corse nuove della coda e il planner; quella in corso finisce (#884)",
     )
     azioni.add_parser("resume", help="toglie la pausa del laboratorio (#884)")
+    cor = azioni.add_parser(
+        "correct-event",
+        help="corregge un fatto del catalogo della verità, con registro (#884)",
+    )
+    cor.add_argument("id", help="l'evento del catalogo, <fonte>:<chiave>")
+    cor.add_argument(
+        "--field",
+        required=True,
+        choices=["occurred_at", "istat_code", "duplicate_of", "independent"],
+    )
+    cor.add_argument(
+        "--value",
+        required=True,
+        help="ISO con fuso, codice ISTAT, <fonte>:<chiave> o '' per nessuno, true/false",
+    )
+    cor.add_argument("--reason", required=True)
     from limen.cli import lab_params
 
     lab_params.add_parser(azioni)

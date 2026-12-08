@@ -94,7 +94,10 @@ async def check_active(
     series = await comune_alerts_repo.day_series(hazard, first - timedelta(days=warmup), end)
     reading = await catalogo_verita_repo.leggi()
     catalogue = build_catalogue(
-        reading.segnalazioni, configurazione(), truth_filters or TruthFilters.from_env()
+        reading.segnalazioni,
+        configurazione(),
+        truth_filters or TruthFilters.from_env(),
+        corrections=reading.corrections,
     )
     events = eventi_veri(catalogue, hazard)
     health = ps.active_health(states, series, previous, events, first)

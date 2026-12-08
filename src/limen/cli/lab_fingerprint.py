@@ -49,14 +49,19 @@ def engine_versions() -> dict[str, EngineVersion]:
 
 
 async def catalogue_fingerprint() -> str | None:
-    """L'impronta del catalogo della verità, come la calcola ``limen catalogo-verita``."""
-    from limen.core.catalogo_verita import configurazione, deduplica, episodi, impronta
+    """L'impronta del catalogo della verità, come la calcola ``limen catalogo-verita``.
+
+    Con le correzioni del registro (#884): una correzione cambia l'impronta."""
+    from limen.core.catalogo_verita import configurazione, impronta
+    from limen.core.truth_quality import build_catalogue
     from limen.data.repos import catalogo_verita_repo
 
     try:
         cfg = configurazione()
         lettura = await catalogo_verita_repo.leggi()
-        return impronta(episodi(deduplica(lettura.segnalazioni, cfg), cfg), cfg)
+        return impronta(
+            build_catalogue(lettura.segnalazioni, cfg, corrections=lettura.corrections), cfg
+        )
     except Exception as exc:
         log.warning("lab.fingerprint.degraded", parte="catalogue", errore=repr(exc))
         return None

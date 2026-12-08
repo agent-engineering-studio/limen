@@ -182,7 +182,7 @@ async def run() -> int:
         log.warning("eo_quality.catalogo_vuoto")
         return 1
     filtri = TruthFilters.from_env()
-    catalogo = build_catalogue(lettura.segnalazioni, cfg, filtri)
+    catalogo = build_catalogue(lettura.segnalazioni, cfg, filtri, corrections=lettura.corrections)
     firma_catalogo = impronta(catalogo, cfg)
     usate = (
         independent_reports(lettura.segnalazioni, cfg, truth_quality())

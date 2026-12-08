@@ -275,7 +275,7 @@ async def run() -> int:
         log.warning("catalogo_verita.vuoto")
         return 1
     filtri = TruthFilters.from_env()
-    eventi = build_catalogue(lettura.segnalazioni, cfg, filtri)
+    eventi = build_catalogue(lettura.segnalazioni, cfg, filtri, corrections=lettura.corrections)
     firma = impronta(eventi, cfg)
     tutti = [conteggi(lettura.segnalazioni, eventi, h) for h in HazardType]
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)

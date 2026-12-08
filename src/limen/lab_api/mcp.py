@@ -45,9 +45,11 @@ ISTRUZIONI_SCRITTURA = """\
 Con `LAB__ADMIN_TOKEN` impostato sul server il laboratorio ha anche gli strumenti
 dell'operatore, ciascuno col parametro `admin_token`: `lab_add`, `lab_cancel`,
 `lab_retry`, `lab_decide`, `lab_params_approve`, `lab_params_rollback`,
-`lab_pause`, `lab_resume`. Fanno quello che fa `limen lab ...` e ogni azione
-resta in `lab_actions`. Senza il token non esistono. `lab_pause` ferma le corse
-nuove e il planner; quella in corso finisce.
+`lab_pause`, `lab_resume`, `lab_correct_event`. Fanno quello che fa
+`limen lab ...` e ogni azione resta in `lab_actions`. Senza il token non
+esistono. `lab_pause` ferma le corse nuove e il planner; quella in corso finisce.
+`lab_correct_event` corregge un fatto del catalogo della verità senza toccare le
+fonti, con una riga in `event_corrections`.
 """
 
 
@@ -204,6 +206,20 @@ async def lab_resume(admin_token: str) -> dict[str, Any]:
     return await _azione(admin_token, lambda: lab_azioni.riprendi(lab_azioni.MCP_ACTOR))
 
 
+async def lab_correct_event(
+    admin_token: str, event_id: str, field: str, value: Any, reason: str
+) -> dict[str, Any]:
+    """Corregge un fatto del catalogo della verità (`limen lab correct-event`).
+
+    `event_id` è `<fonte>:<chiave>` dell'evento; `field` uno di `occurred_at` (ISO
+    con fuso), `istat_code`, `duplicate_of` (`<fonte>:<chiave>`, o null per
+    separarlo), `independent` (vero: episodio da solo). Le fonti restano intatte."""
+    return await _azione(
+        admin_token,
+        lambda: lab_azioni.correct_event(event_id, field, value, reason, lab_azioni.MCP_ACTOR),
+    )
+
+
 #: Scrivono: li registra `costruisci` solo con `LAB__ADMIN_TOKEN` impostato.
 STRUMENTI_SCRITTURA: tuple[Callable[..., Awaitable[Any]], ...] = (
     lab_add,
@@ -214,6 +230,7 @@ STRUMENTI_SCRITTURA: tuple[Callable[..., Awaitable[Any]], ...] = (
     lab_params_rollback,
     lab_pause,
     lab_resume,
+    lab_correct_event,
 )
 
 

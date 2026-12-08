@@ -1,7 +1,7 @@
 """Le azioni dell'operatore sul laboratorio, le stesse da terminale e da MCP (#884).
 
 ``limen lab aggiungi|annulla|riprova|decidi|params approve|params rollback|
-pause|resume`` e gli strumenti ``lab_*`` di ``limen-lab`` chiamano queste
+pause|resume|correct-event`` e gli strumenti ``lab_*`` di ``limen-lab`` chiamano queste
 funzioni: la logica è una, e ogni azione, riuscita o no, lascia una riga in
 ``lab_actions`` con chi l'ha fatta (``cli:<utente>`` o ``mcp``). Il pool del
 database è già aperto da chi chiama.
@@ -135,6 +135,25 @@ async def params_rollback(hazard: str, reason: str, actor: str) -> Esito:
     return await _registra(actor, "lab_params_rollback", hazard, esito, motivo=reason)
 
 
+async def correct_event(event_id: str, field: str, value: Any, reason: str, actor: str) -> Esito:
+    """Corregge un fatto del catalogo della verità (#884): registro in ``event_corrections``.
+
+    Le fonti restano intatte; ogni misura successiva vede la verità corretta.
+    Un rifiuto della validazione (campo, valore, evento) è ``Esito(2)``."""
+    from limen.core.event_corrections import CorrectionRejectedError, as_field
+    from limen.data.repos import event_corrections_repo
+
+    detail = {"field": field, "value": value, "reason": reason}
+    try:
+        await event_corrections_repo.correct_event(event_id, as_field(field), value, reason, actor)
+    except CorrectionRejectedError as exc:
+        return await _registra(
+            actor, "lab_correct_event", event_id, Esito(2, error=f"{exc}"), **detail
+        )
+    esito = Esito(0, f"Corretto {field} di {event_id}: le misure successive lo vedono.")
+    return await _registra(actor, "lab_correct_event", event_id, esito, **detail)
+
+
 async def pausa(actor: str) -> Esito:
     esito = Esito(0, "In pausa: nessuna corsa nuova, né il planner. Quella in corso finisce.")
     await lab_control.set_paused(True, actor, action=("lab_pause", "lab", {"code": 0}))
@@ -151,6 +170,7 @@ __all__ = [
     "aggiungi",
     "annulla",
     "cli_actor",
+    "correct_event",
     "decidi",
     "params_approve",
     "params_rollback",

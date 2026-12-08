@@ -12,8 +12,8 @@ Due domande sul catalogo degli eventi veri (#825), con le risposte in
   dell'ora e del luogo, fonti che confermano, ente o stampa;
   ``LIMEN_TRUTH_MIN_QUALITY=N`` tiene solo gli eventi da N in su.
 
-Con i due filtri spenti :func:`build_catalogue` è esattamente
-``episodi(deduplica(...))``: stesso catalogo, stessa impronta.
+Con i due filtri spenti e senza correzioni :func:`build_catalogue` è
+esattamente ``episodi(deduplica(...))``: stesso catalogo, stessa impronta.
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ from limen.core.catalogo_verita import (
     deduplica,
     episodi,
 )
+from limen.core.event_corrections import Correction, apply_corrections, catalogue_episodes
 from limen.core.models.hazard import HazardType
 
 SourceKind = Literal["authority", "curated", "press"]
@@ -223,20 +224,26 @@ def build_catalogue(
     cfg: Configurazione,
     filters: TruthFilters = TruthFilters(),
     tq: TruthQuality | None = None,
+    *,
+    corrections: Sequence[Correction] = (),
 ) -> list[Evento]:
-    """Il catalogo con i filtri: fonti indipendenti, poi doppioni, poi qualità, poi episodi.
+    """Il catalogo con i filtri: fonti indipendenti, poi doppioni, poi correzioni,
+    poi qualità, poi episodi.
 
     La qualità si filtra prima degli episodi: un evento scartato non tiene
-    insieme due perturbazioni."""
+    insieme due perturbazioni. Le correzioni (``event_corrections``, #884) sono
+    l'ultimo valore per evento e campo; senza correzioni il catalogo è quello di
+    prima, con la stessa impronta."""
     if not filters.active:
-        return episodi(deduplica(reports, cfg), cfg)
+        events, alone = apply_corrections(deduplica(reports, cfg), corrections)
+        return catalogue_episodes(events, alone, cfg)
     tq = tq or truth_quality()
     kept = independent_reports(reports, cfg, tq) if filters.independent_only else list(reports)
-    events = deduplica(kept, cfg)
+    events, alone = apply_corrections(deduplica(kept, cfg), corrections)
     if filters.min_quality is not None:
         by_key = origins(kept)
         events = [e for e in events if event_quality(e, by_key, tq) >= filters.min_quality]
-    return episodi(events, cfg)
+    return catalogue_episodes(events, alone, cfg)
 
 
 # --- audit -----------------------------------------------------------------
