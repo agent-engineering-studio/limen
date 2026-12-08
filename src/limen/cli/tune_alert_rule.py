@@ -77,7 +77,7 @@ def _rule(r: Mapping[str, op.Value]) -> str:
 def _complete_trial(t: op.Trial) -> dict[str, Any]:
     """La prova con la regola intera: la proposta (``limen lab-params``) legge
     ``candidate`` e ha bisogno anche dell'aggregazione non cercata."""
-    return {**t.to_dict(), "candidate": ars.complete(t.candidate)}
+    return {**t.to_dict(), "candidate": ars.canonical(t.candidate)}
 
 
 def calibration_days(
@@ -124,14 +124,14 @@ def report_body(
         lines += ["", "Nessuna regola ammissibile: niente da proporre.", ""]
     else:
         lines.append(
-            f"| migliore: {_rule(ars.complete(best.candidate))} | "
+            f"| migliore: {_rule(ars.canonical(best.candidate))} | "
             f"{_pct(best.objectives['lead_recall'])} | "
             f"{_pct(best.objectives['load'])} | — |"
         )
         lines += ["", "## Fronte di Pareto (recall con anticipo contro carico)", ""]
         for t in study.pareto():
             lines.append(
-                f"- prova {t.number}: {_rule(ars.complete(t.candidate))}, recall "
+                f"- prova {t.number}: {_rule(ars.canonical(t.candidate))}, recall "
                 f"{_pct(t.objectives['lead_recall'])}, carico {_pct(t.objectives['load'])}"
             )
     if folds:
@@ -211,7 +211,7 @@ async def run() -> int:
     space = search.search_space()
     study = op.run(op.Study(space, ars.OBJECTIVES, sampler, seed), evaluator, budget)
     best = study.best()
-    best_rule = None if best is None else ars.complete(best.candidate)
+    best_rule = None if best is None else ars.canonical(best.candidate)
     ep_folds = ars.episode_folds(cal_events, search.episode_folds)
     folds: dict[str, list[float | None]] = {
         "oggi": ars.fold_recalls(

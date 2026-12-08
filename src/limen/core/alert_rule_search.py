@@ -100,16 +100,33 @@ def complete(candidate: Mapping[str, op.Value]) -> dict[str, op.Value]:
     return {**BASELINE, **candidate}
 
 
+def _used(agg: str) -> tuple[str, ...]:
+    """I parametri che l'aggregazione legge davvero."""
+    if agg in ("max", "mean"):
+        return ("aggregation", "window_days")
+    if agg == "ewma":
+        return ("aggregation", "decay")
+    return ("aggregation",)
+
+
 def normalize(rule: Mapping[str, op.Value]) -> dict[str, op.Value]:
     """La regola senza i parametri che non usa: due candidati uguali in sostanza
     hanno la stessa chiave, e la ricerca non li paga due volte."""
     agg = str(rule["aggregation"])
     out: dict[str, op.Value] = {"aggregation": agg, "window_days": 1, "decay": 0.0}
-    if agg in ("max", "mean"):
+    if "window_days" in _used(agg):
         out["window_days"] = int(rule["window_days"])
-    elif agg == "ewma":
+    if "decay" in _used(agg):
         out["decay"] = float(rule["decay"])
     return out
+
+
+def canonical(candidate: Mapping[str, op.Value]) -> dict[str, op.Value]:
+    """La regola intera da proporre: i parametri che l'aggregazione non legge
+    tornano quelli di oggi (``BASELINE``), così una proposta `day` non porta
+    finestra e peso estratti a caso dalla ricerca."""
+    rule = complete(candidate)
+    return complete({k: rule[k] for k in _used(str(rule["aggregation"]))})
 
 
 def apply_rule(

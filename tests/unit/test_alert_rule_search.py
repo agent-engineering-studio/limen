@@ -203,3 +203,12 @@ def test_il_gate_sulla_prova_e_appaiato_e_usa_il_protocollo() -> None:
     same = ars.gate_on_test(serie, ars.BASELINE, eventi, cal, test, 0.5, P)
     assert same["difference"]["stima"] == 0.0
     assert same["checks"]["improvement"] is False
+
+
+def test_la_proposta_canonica_non_porta_parametri_inerti() -> None:
+    # Una `day` estratta con finestra e peso a caso si propone come la regola di oggi.
+    assert ars.canonical({"window_days": 4, "decay": 0.3}) == ars.BASELINE
+    assert ars.canonical(_rule("day", 4, 0.3)) == ars.BASELINE
+    # I parametri letti restano; gli altri tornano quelli di oggi.
+    assert ars.canonical(_rule("max", 3, 0.9)) == {**ars.BASELINE, **_rule("max", 3, 0.5)}
+    assert ars.canonical(_rule("ewma", 4, 0.3)) == {**ars.BASELINE, **_rule("ewma", 1, 0.3)}
