@@ -19,7 +19,10 @@ async def test_verita_iffi_ed_eventi_e_strati_per_cella(pg_pool: object) -> None
         await conn.execute("DELETE FROM iffi_landslides WHERE id LIKE 'test-815-%'")
         await conn.execute("DELETE FROM landslide_events WHERE id LIKE 'test-815-%'")
         celle = await conn.fetch(
-            "SELECT id FROM grid_cells WHERE aoi_id = $1 ORDER BY id LIMIT 2", SEED_SMALL_AOI
+            # Celle interne: quelle di bordo hanno il centroide fuori dal poligono.
+            "SELECT g.id FROM grid_cells g JOIN aoi a ON a.id = g.aoi_id "
+            "WHERE g.aoi_id = $1 AND ST_Within(g.centroid, a.geom) ORDER BY g.id LIMIT 2",
+            SEED_SMALL_AOI,
         )
         franosa, datata = str(celle[0]["id"]), str(celle[1]["id"])
         await conn.execute(
