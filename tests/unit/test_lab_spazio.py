@@ -90,6 +90,7 @@ def test_ogni_variabile_letta_dai_comandi_e_nello_spazio() -> None:
         "shadow-report": ["shadow_report.py"],
         "verifiche-report": ["verifiche_report.py"],
         "weather-skill": ["weather_skill.py"],
+        "susceptibility-validate": ["susceptibility_validate.py"],
     }
     from limen.core.lab import COMANDI
 

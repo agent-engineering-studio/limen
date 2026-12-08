@@ -238,6 +238,10 @@ uv run limen raccolta-eventi    # news → Claude extractor → two outlets → 
 uv run limen misura --pericolo wildfire --feature slope_deg --stima 2021-2023 --verifica 2024-2026
                                 # read-only stratified AUC + observed/expected of a per-cell feature (#480)
 uv run limen misura-coltivi      # crop_burning_share recomputed up to the estimation end vs EFFIS after (#714)
+uv run limen susceptibility-validate  # IFFI-free susceptibility (limen-core FR) vs production S on one AOI:
+                                # spatial-block AUC + ROC, Spearman, class agreement; measure only
+                                # (env: LIMEN_SUSCEPTIBILITY_AOI / _TRUTH=iffi|events / _BLOCK_M / _FOLDS;
+                                #  _SAVE=1 stores the model for the cell card's experimental preview) (#815)
 uv run limen importa-eventi F --ente N --licenza L  # an authority's dated events (CSV/GeoJSON) → verifiche_eventi (#509)
 uv run limen catalogo-verita    # the truth catalogue: sources merged, duplicates, episodes, frozen periods (#825)
 uv run limen benchmark          # champion vs challengers on comune-day series (LIMEN_BACKTEST_SERIE):

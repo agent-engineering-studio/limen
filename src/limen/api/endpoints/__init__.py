@@ -28,6 +28,7 @@ from limen.api.endpoints import (
     sources,
     standard,
     status,
+    susceptibility,
     tiles,
     weather,
 )
@@ -56,6 +57,7 @@ def all_routers() -> Iterable[APIRouter]:
         weather.router,
         events_atlas.router,
         layers.router,
+        susceptibility.router,
     )
 
 

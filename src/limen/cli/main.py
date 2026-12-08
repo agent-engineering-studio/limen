@@ -17,6 +17,7 @@ Usage:
     limen verifiche-report   Eventi verificati contro le previsioni, col tasso di base.
     limen catalogo-verita    Il catalogo degli eventi veri, versionato, con i periodi (#825).
     limen benchmark          Champion e sfidanti sullo stesso protocollo, comune-giorno (#826).
+    limen susceptibility-validate  Suscettibilità senza IFFI contro S, a blocchi spaziali (#815).
     limen analogs            Gli analoghi storici di un comune o di una cella, JSON (#829).
     limen failure-report     Perché un evento è stato mancato, dal breakdown; sola lettura (#832).
     limen qualita-dati       Job fermi o falliti e celle non misurate, in parole (#421).
@@ -164,6 +165,7 @@ from limen.cli.server import run as _run_server
 from limen.cli.shadow_report import run as _run_shadow_report
 from limen.cli.static_snapshot import build_subparser as _build_static_snapshot_subparser
 from limen.cli.static_snapshot import run as _run_static_snapshot
+from limen.cli.susceptibility_validate import run as _run_susceptibility_validate
 from limen.cli.sync_egms import run as _run_sync_egms
 from limen.cli.train import run as _run_train
 from limen.cli.tune_alert_rule import run as _run_tune_alert_rule
@@ -438,6 +440,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     weather_archive.add_argument(
         "--dry-run", action="store_true", help="con --prune, elenca senza togliere"
+    )
+    sub.add_parser(
+        "susceptibility-validate",
+        help="la suscettibilità senza IFFI di limen-core contro la S di produzione: AUC a "
+        "blocchi spaziali, ROC, rango, classi; misura soltanto (env: LIMEN_SUSCEPTIBILITY_AOI / "
+        "_TRUTH / _BLOCK_M / _FOLDS / _BUFFER_BLOCKS / _SAVE) (#815)",
     )
     sub.add_parser(
         "weather-skill",
@@ -776,6 +784,7 @@ def main(argv: list[str] | None = None) -> int:
         "benchmark": _run_benchmark,
         "tune-alert-rule": _run_tune_alert_rule,
         "weather-skill": _run_weather_skill,
+        "susceptibility-validate": _run_susceptibility_validate,
         "glofas-soglie": _run_glofas_soglie,
         "qualita-dati": _run_qualita_dati,
         "radar-archivio": _run_radar_archivio,
