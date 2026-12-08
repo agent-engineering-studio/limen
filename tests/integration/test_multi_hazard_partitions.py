@@ -112,7 +112,9 @@ async def test_hot_tables_are_partitioned_by_day(hazard_fixture: None) -> None:
     async with acquire() as conn:
         for table in partitions_repo.PARTITIONED_TABLES:
             key = await conn.fetchval("SELECT pg_get_partkeydef($1::regclass)", f"public.{table}")
-            assert key == "RANGE (computed_at)"
+            # comune_alerts è per giorno di Roma (122): la chiave è la data.
+            expected = "RANGE (day)" if table == "comune_alerts" else "RANGE (computed_at)"
+            assert key == expected
         # Today's partition has to exist before a sweep writes into it.
         today = datetime.now(UTC).strftime("%Y%m%d")
         exists = await conn.fetchval(
