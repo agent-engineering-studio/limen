@@ -26,7 +26,7 @@ from importlib import resources
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from limen.core.benchmark import protocollo
 from limen.core.models.hazard import HazardType
@@ -48,12 +48,29 @@ class _FloatRange(BaseModel):
     high: float
 
 
+#: Le aggregazioni che una versione attiva può portare all'allerta pubblica.
+#: Solo ``day`` finché il valore aggregato dalla regola non è salvato e servito
+#: (R35): oggi testo e numeri dell'allerta mostrano il valore del giorno, e con
+#: ``max``/``mean``/``ewma`` l'allerta scatterebbe su un numero che non dice.
+PUBLIC_AGGREGATIONS: frozenset[str] = frozenset({"day"})
+
+
 class AlertRuleLimits(BaseModel):
     model_config = ConfigDict(extra="forbid")
     aggregation: list[str] = Field(min_length=1)
     window_days: _IntRange
     decay: _FloatRange
     cutoff: _FloatRange
+
+    @field_validator("aggregation")
+    @classmethod
+    def _only_public(cls, v: list[str]) -> list[str]:
+        if extra := set(v) - PUBLIC_AGGREGATIONS:
+            raise ValueError(
+                f"aggregation {sorted(extra)} non ammessa: solo {sorted(PUBLIC_AGGREGATIONS)} "
+                "finché il valore aggregato non è salvato e servito (R35)"
+            )
+        return v
 
 
 class _Kinds(BaseModel):
@@ -129,7 +146,9 @@ def check_limits(
     expected = {"aggregation", "window_days", "decay"}
     if not expected <= set(params) or not set(params) <= expected | {"cutoff"}:
         return [f"parametri attesi {sorted(expected)} (+ cutoff), ricevuti {sorted(params)}"]
-    if params["aggregation"] not in lim.aggregation:
+    if params["aggregation"] not in lim.aggregation or (
+        params["aggregation"] not in PUBLIC_AGGREGATIONS
+    ):
         out.append(f"aggregation {params['aggregation']!r} non ammessa")
     w = params["window_days"]
     if (
@@ -317,6 +336,7 @@ def rollback_reasons(h: Health, p: Policy) -> list[str]:
 
 
 __all__ = [
+    "PUBLIC_AGGREGATIONS",
     "Action",
     "Decision",
     "Health",

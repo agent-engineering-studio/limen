@@ -9,7 +9,7 @@ from limen.data.db import acquire
 
 pytestmark = pytest.mark.integration
 
-_RULE = '{"aggregation": "max", "window_days": 2, "decay": 0.5, "cutoff": 0.4}'
+_RULE = '{"aggregation": "day", "window_days": 2, "decay": 0.5, "cutoff": 0.4}'
 
 
 async def _proposta(conn: asyncpg.Connection, sha: str, gate: str | None) -> int:

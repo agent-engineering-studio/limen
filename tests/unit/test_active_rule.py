@@ -55,18 +55,18 @@ async def test_no_active_version_is_base(monkeypatch: pytest.MonkeyPatch) -> Non
 async def test_overlay_active_version(monkeypatch: pytest.MonkeyPatch) -> None:
     async def active(hazard: str, kind: str) -> ParameterVersion:
         assert (hazard, kind) == ("landslide", "alert_rule")
-        return _version({"aggregation": "ewma", "window_days": 3, "decay": 0.7})
+        return _version({"aggregation": "day", "window_days": 3, "decay": 0.7})
 
     monkeypatch.setattr(mod.lab_parameters_repo, "active", active)
     rule, version_id = await mod.active_rule(H)
     assert version_id == 7
-    assert (rule.aggregation, rule.window_days, rule.decay) == ("ewma", 3, 0.7)
+    assert (rule.aggregation, rule.window_days, rule.decay) == ("day", 3, 0.7)
     assert rule.cutoff == base_rule(H).cutoff
 
 
 async def test_version_cutoff_wins(monkeypatch: pytest.MonkeyPatch) -> None:
     async def active(hazard: str, kind: str) -> ParameterVersion:
-        return _version({"aggregation": "max", "window_days": 2, "decay": 0.5, "cutoff": 0.5})
+        return _version({"aggregation": "day", "window_days": 2, "decay": 0.5, "cutoff": 0.5})
 
     monkeypatch.setattr(mod.lab_parameters_repo, "active", active)
     rule, _ = await mod.active_rule(H)
@@ -89,6 +89,23 @@ async def test_version_outside_promotion_limits_falls_back(monkeypatch: pytest.M
 
     async def active(hazard: str, kind: str) -> ParameterVersion:
         return _version({"aggregation": "max", "window_days": 30, "decay": 0.5, "cutoff": 0.05})
+
+    monkeypatch.setattr(mod.lab_parameters_repo, "active", active)
+    with structlog.testing.capture_logs() as logs:
+        rule, version_id = await mod.active_rule(H)
+    assert (rule, version_id) == (base_rule(H), None)
+    assert any(r["event"] == "lab_params.fallback" for r in logs)
+
+
+@pytest.mark.parametrize("aggregation", ["max", "mean", "ewma"])
+async def test_aggregation_other_than_day_falls_back(
+    monkeypatch: pytest.MonkeyPatch, aggregation: str
+) -> None:
+    """R35: finché il valore aggregato non è salvato e servito, testo e numeri
+    dell'allerta sono del giorno; una regola su altro li contraddirebbe."""
+
+    async def active(hazard: str, kind: str) -> ParameterVersion:
+        return _version({"aggregation": aggregation, "window_days": 2, "decay": 0.5})
 
     monkeypatch.setattr(mod.lab_parameters_repo, "active", active)
     with structlog.testing.capture_logs() as logs:

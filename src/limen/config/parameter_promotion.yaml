@@ -17,7 +17,11 @@ min_days_between_changes: 7
 # cosa, qualunque cosa dica il gate.
 kinds:
   alert_rule:
-    aggregation: [day, max, mean, ewma]
+    # Solo `day` finché il valore aggregato dalla regola non è salvato e
+    # servito (R35): il testo dell'allerta mostra il valore del giorno, e con
+    # max/mean/ewma contraddirebbe i suoi stessi numeri. Il codice
+    # (`PUBLIC_AGGREGATIONS`) rifiuta ogni altra voce qui.
+    aggregation: [day]
     window_days: {low: 1, high: 5}
     decay: {low: 0.0, high: 0.9}
     # Il limite inferiore vero, per pericolo, è il più alto fra `low` e il

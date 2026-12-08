@@ -31,7 +31,9 @@ async def active_rule(hazard: HazardType) -> tuple[AlertRuleParams, int | None]:
             return base, None
         # I limiti tipizzati di `parameter_promotion.yaml` valgono anche qui:
         # una versione attiva fuori limite (scritta a mano, o con limiti
-        # stretti dopo) non arriva all'allerta pubblica.
+        # stretti dopo) non arriva all'allerta pubblica. Fra questi, solo
+        # `aggregation: day` finché il valore aggregato non è salvato e
+        # servito (R35): con un'altra il testo contraddirebbe i suoi numeri.
         if violations := pp.check_limits(KIND, version.params, pp.policy(), hazard=hazard):
             raise ValueError("; ".join(violations))
         # Il cutoff può mancare nella versione: allora vale quello di base.

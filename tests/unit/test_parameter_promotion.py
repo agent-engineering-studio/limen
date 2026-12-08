@@ -10,7 +10,7 @@ from limen.core import parameter_promotion as pp
 from limen.core.models.hazard import HazardType
 
 NOW = datetime(2026, 12, 7, 12, tzinfo=UTC)
-RULE = {"aggregation": "max", "window_days": 2, "decay": 0.5}
+RULE = {"aggregation": "day", "window_days": 2, "decay": 0.5}
 
 
 def _proposal(**kw: object) -> pp.Proposal:
@@ -73,13 +73,17 @@ def test_interruttore_spento_e_in_prova() -> None:
     "params",
     [
         {"aggregation": "sum", "window_days": 2, "decay": 0.5},
-        {"aggregation": "max", "window_days": 9, "decay": 0.5},
-        {"aggregation": "max", "window_days": True, "decay": 0.5},
-        {"aggregation": "max", "window_days": 2, "decay": 1.5},
-        {"aggregation": "max", "window_days": 2},
-        {"aggregation": "max", "window_days": 2, "decay": 0.5, "cutoff": 0.95},
-        {"aggregation": "max", "window_days": 2, "decay": 0.5, "cutoff": 0.1},
-        {"aggregation": "max", "window_days": 2, "decay": 0.5, "soglia": 0.1},
+        # R35: solo `day` finché il valore aggregato non è salvato e servito.
+        {"aggregation": "max", "window_days": 2, "decay": 0.5},
+        {"aggregation": "mean", "window_days": 2, "decay": 0.5},
+        {"aggregation": "ewma", "window_days": 2, "decay": 0.5},
+        {"aggregation": "day", "window_days": 9, "decay": 0.5},
+        {"aggregation": "day", "window_days": True, "decay": 0.5},
+        {"aggregation": "day", "window_days": 2, "decay": 1.5},
+        {"aggregation": "day", "window_days": 2},
+        {"aggregation": "day", "window_days": 2, "decay": 0.5, "cutoff": 0.95},
+        {"aggregation": "day", "window_days": 2, "decay": 0.5, "cutoff": 0.1},
+        {"aggregation": "day", "window_days": 2, "decay": 0.5, "soglia": 0.1},
     ],
 )
 def test_fuori_dai_limiti_tipizzati_e_rifiutata(params: dict[str, object]) -> None:
@@ -150,7 +154,7 @@ def test_una_chiave_di_pericolo_sbagliata_nello_yaml_non_passa() -> None:
 
 
 def test_impronta_canonica() -> None:
-    a = pp.params_sha256("alert_rule", {"window_days": 2, "aggregation": "max", "decay": 0.5})
+    a = pp.params_sha256("alert_rule", {"window_days": 2, "aggregation": "day", "decay": 0.5})
     assert a == pp.params_sha256("alert_rule", RULE)
     assert a != pp.params_sha256("alert_rule", {**RULE, "window_days": 3})
 
@@ -201,7 +205,7 @@ def test_prima_dei_giorni_minimi_non_si_controlla() -> None:
 
 
 def test_cutoff_dentro_i_limiti_passa_e_opzionale() -> None:
-    base = {"aggregation": "max", "window_days": 2, "decay": 0.5}
+    base = {"aggregation": "day", "window_days": 2, "decay": 0.5}
     lim = pp.policy()
     assert pp.check_limits("alert_rule", base, lim, hazard="landslide") == []
     assert pp.check_limits("alert_rule", {**base, "cutoff": 0.4}, lim, hazard="landslide") == []
@@ -277,3 +281,13 @@ def test_serve_un_guadagno_non_un_pareggio(kw: dict[str, float], action: str) ->
         assert not d.dry_run
     else:
         assert d.checks["prospective"] is None
+
+
+def test_la_policy_non_ammette_aggregazioni_oltre_il_giorno() -> None:
+    """R35: allargare lo YAML a max/mean/ewma è un errore di caricamento, non un'opzione."""
+    from pydantic import ValidationError
+
+    limits = pp.policy().kinds.alert_rule.model_dump()
+    assert limits["aggregation"] == ["day"]
+    with pytest.raises(ValidationError):
+        pp.AlertRuleLimits.model_validate({**limits, "aggregation": ["day", "ewma"]})

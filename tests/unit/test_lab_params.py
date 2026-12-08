@@ -36,7 +36,7 @@ def _esperimento(comando: str, metriche: dict[str, Any] | None, hazard: str | No
     )
 
 
-RULE = {"aggregation": "max", "window_days": 2, "decay": 0.5}
+RULE = {"aggregation": "day", "window_days": 2, "decay": 0.5}
 
 
 def test_il_pericolo_viene_dalle_metriche() -> None:

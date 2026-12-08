@@ -14,7 +14,7 @@ from limen.data.repos import lab_parameters_repo as reg
 
 pytestmark = pytest.mark.integration
 
-RULE = {"aggregation": "max", "window_days": 2, "decay": 0.5}
+RULE = {"aggregation": "day", "window_days": 2, "decay": 0.5}
 
 
 async def _esperimento(nome: str) -> int:
