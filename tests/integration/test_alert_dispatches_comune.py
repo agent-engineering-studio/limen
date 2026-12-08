@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from shapely.geometry import Polygon
 
 from limen.core.models.hazard import HazardType
+from limen.core.models.risk import RiskLevel
 from limen.data.db import acquire
 from limen.data.repos.alert_dispatches_repo import (
     AlertDispatchRow,
@@ -213,8 +215,6 @@ async def test_calm_row_unmeasured_now_is_served_as_unmeasured(reset_db: None) -
 
 async def test_forecast_panel_lists_comune_rows_with_name(reset_db: None) -> None:
     """I5: il pannello degli avvisi previsionali vede anche gli avvisi per comune."""
-    from typing import Any
-
     from limen.api.endpoints.alerts import list_forecast_alerts
     from limen.data.repos.forecast_dispatches_repo import record_comune_dispatches
 
@@ -256,3 +256,73 @@ async def test_comune_max_sent_counts_only_inside_the_window(reset_db: None) -> 
     assert await comune_max_sent(pair, horizon_h=48, window=timedelta(hours=24)) == {}
     found = await comune_max_sent(pair, horizon_h=48, window=timedelta(hours=48))
     assert found == {("900001", target): 0.6}
+
+
+async def _comune_alert(conn: Any, istat: str, value: float) -> None:
+    await conn.execute(
+        "INSERT INTO comune_alerts (istat_code, hazard_type, day, horizon_h, value, cutoff,"
+        " alert, measured_now, cells_measured) VALUES ($1, 'landslide', $2, 0, $3, 0.35,"
+        " true, true, 2) ON CONFLICT (istat_code, hazard_type, day, horizon_h)"
+        " DO UPDATE SET value = EXCLUDED.value",
+        istat,
+        rome_today(),
+        value,
+    )
+
+
+async def test_comune_dispatch_against_the_db(reset_db: None) -> None:
+    """N0/N1 su Postgres: primo invio, nessuna ripetizione, salita di classe, escalation."""
+    from limen.config.settings import get_settings
+    from limen.data.repos.alert_aggregates_repo import insert_aggregates
+    from limen.notifications.comune_dispatch import dispatch_comune_alerts
+    from limen.notifications.governance import ComuneAggregate
+
+    await _seed()
+    settings = get_settings().model_copy(deep=True)
+    settings.alert.level = "comune"
+    settings.notifications.telegram.subscriptions.enabled = False
+    async with acquire() as conn:
+        await conn.execute("SELECT ensure_partitions('comune_alerts', 3)")
+        await _comune_alert(conn, "900001", 0.60)
+
+    async def send() -> int:
+        return await dispatch_comune_alerts(None, settings, HazardType.LANDSLIDE)
+
+    # Primo invio: l'aggregato con `cells_count` > 0 passa il vincolo della 039.
+    assert await send() == 1
+    async with acquire() as conn:
+        agg = await conn.fetchrow(
+            "SELECT cells_count, comune_rule FROM alert_aggregates WHERE istat_code = '900001'"
+        )
+    assert agg["cells_count"] == 2 and agg["comune_rule"] is True
+    # Il giro dopo, stessa classe: niente.
+    assert await send() == 0
+    # Sale di classe (Alto → Molto alto): riparte.
+    async with acquire() as conn:
+        await _comune_alert(conn, "900001", 0.80)
+    assert await send() == 1
+
+    # Una cella in escalation spedita per cella nel comune 900002 non lo zittisce.
+    await insert_aggregates(
+        [
+            ComuneAggregate(
+                istat_code="900002",
+                comune="Due",
+                aoi_id="cmn-test",
+                hazard=HazardType.LANDSLIDE,
+                max_level=RiskLevel.Low,
+                max_score=0.2,
+                cells_count=1,
+                top_cells=(("c-x", 0.2, RiskLevel.Low),),
+            )
+        ],
+        state="sent",
+    )
+    async with acquire() as conn:
+        await _comune_alert(conn, "900002", 0.60)
+    assert await send() == 1
+    async with acquire() as conn:
+        n = await conn.fetchval(
+            "SELECT count(*) FROM alert_dispatches WHERE istat_code IS NOT NULL"
+        )
+    assert n == 3

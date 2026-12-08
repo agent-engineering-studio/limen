@@ -34,6 +34,9 @@ CREATE TABLE IF NOT EXISTS comune_alerts (
     cutoff            double precision NOT NULL,
     alert             boolean,
     measured_now      boolean     NOT NULL DEFAULT false,
+    -- Le celle misurate entrate nel valore: il `cells_count` dell'aggregato
+    -- che la spedizione scrive in `alert_aggregates` (vincolo > 0, 039).
+    cells_measured    integer     NOT NULL DEFAULT 0 CHECK (cells_measured >= 0),
     params_version_id bigint      REFERENCES lab_parameter_versions (id),
     computed_at       timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (istat_code, hazard_type, day, horizon_h),

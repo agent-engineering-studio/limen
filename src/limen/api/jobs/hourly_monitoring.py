@@ -26,6 +26,11 @@ log = get_logger(__name__)
 # Il tick che trova il lock occupato salta (il prossimo riparte comunque
 # stale-first, quindi nessuna regione resta indietro).
 _sweep_lock = asyncio.Lock()
+#: Il calcolo di `comune_alerts` (orizzonte 0) e la spedizione per comune, in
+#: fila fra lo sweep orario e le corse del radar e di FIRMS: la dedup legge,
+#: spedisce e scrive, e l'upsert vince l'ultimo. In-process perché il worker
+#: gira a una replica (niente lock distribuito).
+comune_lock = asyncio.Lock()
 
 #: Le 48 ore che lo step meteo delle frane legge, più il blocco CUM3 a cavallo.
 _GIORNI_MERGING_ORARIO = 3
@@ -307,8 +312,9 @@ async def comune_alerts_after_trigger(
     """
     if deps.settings.alert.level != "comune":
         return
-    await _comune_alerts(hazard, start, datetime.now(UTC))
-    await dispatch_comune_safe(deps, hazard)
+    async with comune_lock:
+        await _comune_alerts(hazard, start, datetime.now(UTC))
+        await dispatch_comune_safe(deps, hazard)
 
 
 async def _run_sweep(deps: AppDependencies) -> dict[str, int]:
@@ -383,8 +389,9 @@ async def _run_sweep(deps: AppDependencies) -> dict[str, int]:
                 continue
             aoi_id, cells = item
             out[aoi_id] = out.get(aoi_id, 0) + cells
-        await _comune_alerts(hazard, inizio, datetime.now(UTC))
-        await dispatch_comune_safe(deps, hazard)
+        async with comune_lock:
+            await _comune_alerts(hazard, inizio, datetime.now(UTC))
+            await dispatch_comune_safe(deps, hazard)
     log.info(
         "job.hourly_monitoring.done",
         hazards=[h.value for h in hazards],

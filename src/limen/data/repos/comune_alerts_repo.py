@@ -22,7 +22,12 @@ orizzonte).
 
 Un comune senza celle misurate ha valore e allerta ``None``, mai ``False``.
 ``measured_now`` dice se l'ultima ora di sweep del giorno lo ha misurato: una
-riga calma ma non misurata adesso si serve come «non misurato adesso».
+riga calma ma non misurata adesso si serve come «non misurato adesso». Vale
+anche per una regione il cui sweep è fallito del tutto: le sue celle restano
+all'ora vecchia, misurate, e l'ora più recente del pericolo (di chi ha
+scritto) le scavalca. Uno sweep che attraversa il cambio d'ora scrive in due
+ore vicine: si tollera un'ora di scarto (``_SWEEP_SLACK``), quindi una regione
+ferma si vede al secondo sweep mancato, non al primo.
 
 La storia di ``risk_assessments`` è rada: una cella scrive quando cambia o
 quando batte il cuore. Il massimo del giorno legge le ore in cui qualcuno ha
@@ -53,6 +58,33 @@ ROME = ZoneInfo("Europe/Rome")
 
 # Un'ora in cui le celle del comune ci sono ma nessuna è misurata (o ha un
 # punteggio) torna con `v` nullo e non sparisce: è ciò che `measured_now` legge.
+# Le celle misurate del comune nel giorno: quelle entrate nel massimo. Diventa
+# `cells_measured`, il `cells_count` dell'aggregato spedito (vincolo > 0).
+_CELLS_SQL = """
+SELECT istat_code, count(DISTINCT cell_id)::int AS n
+FROM (
+    SELECT cc.istat_code, ra.cell_id
+    FROM risk_assessments ra
+    JOIN cell_comune_tutte cc ON cc.cell_id = ra.cell_id
+    WHERE ra.hazard_type = $1::hazard_type
+      AND ra.horizon NOT LIKE '+%'
+      AND ra.computed_at >= $2 AND ra.computed_at < $3
+      AND ra.measured IS NOT FALSE AND ra.score IS NOT NULL
+    UNION ALL
+    SELECT cc.istat_code, lr.cell_id
+    FROM latest_risk lr
+    JOIN cell_comune_tutte cc ON cc.cell_id = lr.cell_id
+    WHERE lr.hazard_type = $1::hazard_type
+      AND lr.computed_at >= $2 AND lr.computed_at < $3
+      AND lr.measured IS NOT FALSE AND lr.score IS NOT NULL
+) t
+GROUP BY istat_code
+"""
+
+#: Lo scarto tollerato fra l'ultima ora misurata di un comune e l'ultima ora
+#: di sweep del pericolo: uno sweep a cavallo dell'ora scrive in due ore.
+_SWEEP_SLACK = timedelta(hours=1)
+
 _OBSERVED_SQL = """
 SELECT istat_code, h, max(v) AS v
 FROM (
@@ -112,7 +144,9 @@ days AS (
 SELECT c.istat_code,
        days.d AS day,
        max(CASE WHEN f.cell_id IS NULL THEN CASE WHEN $5::boolean THEN 0.0 END
-                WHEN f.d = days.d AND f.measured IS NOT FALSE THEN f.score END) AS v
+                WHEN f.d = days.d AND f.measured IS NOT FALSE THEN f.score END) AS v,
+       count(CASE WHEN f.cell_id IS NULL THEN CASE WHEN $5::boolean THEN 0.0 END
+                  WHEN f.d = days.d AND f.measured IS NOT FALSE THEN f.score END)::int AS n
 FROM cells c
 JOIN days ON days.aoi_id = c.aoi_id
 LEFT JOIN found f ON f.cell_id = c.cell_id
@@ -135,16 +169,17 @@ WHERE hazard_type = $1::hazard_type AND horizon_h = 0 AND day >= $2 AND day < $3
 _UPSERT_SQL = """
 INSERT INTO comune_alerts
     (istat_code, hazard_type, day, horizon_h, value, cutoff, alert, measured_now,
-     params_version_id, computed_at)
+     cells_measured, params_version_id, computed_at)
 SELECT r.istat_code, $1::hazard_type, $2::date, $3::int, r.value, $4::float8, r.alert,
-       r.measured_now, $5::bigint, $6::timestamptz
-FROM unnest($7::text[], $8::float8[], $9::boolean[], $10::boolean[])
-     AS r(istat_code, value, alert, measured_now)
+       r.measured_now, r.cells_measured, $5::bigint, $6::timestamptz
+FROM unnest($7::text[], $8::float8[], $9::boolean[], $10::boolean[], $11::int[])
+     AS r(istat_code, value, alert, measured_now, cells_measured)
 ON CONFLICT (istat_code, hazard_type, day, horizon_h) DO UPDATE SET
     value = EXCLUDED.value,
     cutoff = EXCLUDED.cutoff,
     alert = EXCLUDED.alert,
     measured_now = EXCLUDED.measured_now,
+    cells_measured = EXCLUDED.cells_measured,
     params_version_id = EXCLUDED.params_version_id,
     computed_at = EXCLUDED.computed_at
 """
@@ -161,7 +196,7 @@ SELECT c.istat_code, c.name, c.aoi_id,
        $3::date AS day, ca.value, ca.cutoff,
        CASE WHEN ca.alert IS FALSE AND NOT ca.measured_now THEN NULL
             ELSE ca.alert END AS alert,
-       ca.measured_now
+       ca.measured_now, ca.cells_measured
 FROM comuni c
 LEFT JOIN comune_alerts ca
        ON ca.istat_code = c.istat_code
@@ -181,7 +216,7 @@ _RUN_SQL = """
 SELECT DISTINCT ON (c.istat_code)
        c.istat_code, c.name, c.aoi_id,
        ST_X(c.centroid) AS lon, ST_Y(c.centroid) AS lat,
-       ca.day, ca.value, ca.cutoff, ca.alert, ca.measured_now
+       ca.day, ca.value, ca.cutoff, ca.alert, ca.measured_now, ca.cells_measured
 FROM comune_alerts ca
 JOIN comuni c ON c.istat_code = ca.istat_code
 WHERE ca.hazard_type = $1::hazard_type
@@ -226,6 +261,8 @@ class ComuneAlertRow:
     #: Se l'ultima ora del giorno (o la corsa, per la previsione) l'ha misurato;
     #: `None` se il comune non ha riga.
     measured_now: bool | None = None
+    #: Le celle misurate entrate nel valore; 0 senza riga.
+    cells_measured: int = 0
 
 
 def _row(r: Any) -> ComuneAlertRow:
@@ -240,6 +277,7 @@ def _row(r: Any) -> ComuneAlertRow:
         cutoff=r["cutoff"],
         alert=r["alert"],
         measured_now=r["measured_now"],
+        cells_measured=r["cells_measured"] or 0,
     )
 
 
@@ -344,8 +382,25 @@ async def version_states(
 
 
 def latest_hour_measured(hourly: dict[str, dict[datetime, float | None]]) -> dict[str, bool]:
-    """Per comune, se l'ultima ora con righe aveva almeno una cella misurata."""
-    return {c: per_hour[max(per_hour)] is not None for c, per_hour in hourly.items() if per_hour}
+    """Per comune, se è misurato all'ultimo sweep del pericolo nel giorno.
+
+    Vero se l'ultima ora con righe del comune aveva almeno una cella misurata
+    **e** la sua ultima ora misurata non è più vecchia, oltre ``_SWEEP_SLACK``,
+    dell'ultima ora scritta da qualunque comune (lo sweep più recente).
+    """
+    hours = [h for per_hour in hourly.values() for h in per_hour]
+    if not hours:
+        return {}
+    latest_sweep = max(hours)
+    out: dict[str, bool] = {}
+    for c, per_hour in hourly.items():
+        measured = [h for h, v in per_hour.items() if v is not None]
+        out[c] = (
+            bool(per_hour)
+            and per_hour[max(per_hour)] is not None
+            and max(measured) >= latest_sweep - _SWEEP_SLACK
+        )
+    return out
 
 
 def moderate_floor(hazard: HazardType) -> float:
@@ -360,6 +415,7 @@ async def _write(
     horizon_h: int,
     hourly: dict[str, dict[datetime, float | None]],
     measured_now: dict[str, bool],
+    cells: dict[str, int],
     now: datetime,
     rule: tuple[AlertRuleParams, int | None],
 ) -> int:
@@ -385,6 +441,7 @@ async def _write(
         [today[c].get(day) for c in codes],
         [states.get(c) for c in codes],
         [measured_now.get(c, False) for c in codes],
+        [cells.get(c, 0) for c in codes],
     )
     return len(codes)
 
@@ -414,8 +471,12 @@ async def compute_and_store(
             hourly = await _observed(conn, hazard, start, end)
             if not hourly:
                 return 0
+            cells = {
+                r["istat_code"]: r["n"]
+                for r in await conn.fetch(_CELLS_SQL, hazard.value, start, end)
+            }
             return await _write(
-                conn, hazard, day, 0, hourly, latest_hour_measured(hourly), now, rule
+                conn, hazard, day, 0, hourly, latest_hour_measured(hourly), cells, now, rule
             )
         if not completed_aois:
             log.info("comune_alerts.no_forecast_run", hazard=hazard.value, horizon_h=horizon_h)
@@ -431,16 +492,20 @@ async def compute_and_store(
                 cutoff=rule[0].cutoff,
             )
         per_day: dict[date, dict[str, dict[datetime, float | None]]] = defaultdict(dict)
+        counts: dict[date, dict[str, int]] = defaultdict(dict)
         for r in await conn.fetch(
             _FORECAST_SQL, hazard.value, horizon_h, day, list(completed_aois), zero_absent
         ):
             giorno = r["day"]
             per_day[giorno][r["istat_code"]] = {day_bounds(giorno)[0]: r["v"]}
+            counts[giorno][r["istat_code"]] = r["n"]
         written = 0
         for giorno in sorted(per_day):
             hourly = per_day[giorno]
             measured = {c: v[day_bounds(giorno)[0]] is not None for c, v in hourly.items()}
-            written += await _write(conn, hazard, giorno, horizon_h, hourly, measured, now, rule)
+            written += await _write(
+                conn, hazard, giorno, horizon_h, hourly, measured, counts[giorno], now, rule
+            )
         return written
 
 

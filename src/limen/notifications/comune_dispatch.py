@@ -15,6 +15,13 @@ quello dopo. Con ``ALERT__LEVEL=cell`` non si chiama.
 * Governo del volume come per le celle: sopra il tetto orario del canale più
   carico il giro va in coda (``alert_aggregates`` ``queued``, nessuna riga in
   ``alert_dispatches``); altrimenti esce e si scrive ``sent``.
+* Ordine: le righe di ``alert_dispatches`` si scrivono **prima** dell'invio
+  (``reserve_comune_dispatches``), i canali e l'aggregato dopo. Un errore del
+  database dopo l'invio non fa ripartire il comune a ogni sweep; un invio
+  fallito resta segnato (al più una volta, mai all'infinito).
+* Gli aggregati della regola del comune portano ``comune_rule``: la dedup
+  legge solo quelli, così una cella in escalation spedita per cella non
+  zittisce l'allerta del comune.
 * Testo deterministico, nessun LLM.
 """
 
@@ -39,7 +46,8 @@ from limen.data.repos.alert_aggregates_repo import (
 from limen.data.repos.alert_dispatches_repo import (
     AlertDispatchRow,
     comune_day_max_sent,
-    insert_many,
+    reserve_comune_dispatches,
+    set_channels,
 )
 from limen.data.repos.forecast_dispatches_repo import comune_max_sent, record_comune_dispatches
 from limen.notifications.comune_payload import (
@@ -74,7 +82,9 @@ def _aggregate(r: comune_alerts_repo.ComuneAlertRow, hazard: HazardType) -> Comu
         hazard=hazard,
         max_level=level_of(r.value, hazard),
         max_score=min(max(r.value, 0.0), 1.0),
-        cells_count=0,
+        # Vincolo `cells_count > 0` (039): un comune in allerta ha almeno una
+        # cella misurata nel suo valore.
+        cells_count=max(r.cells_measured, 1),
         top_cells=(),
     )
 
@@ -156,6 +166,7 @@ async def dispatch_comune_alerts(
                 window=now - day_start,
                 hazard=hazard,
                 now=now,
+                comune_rule_only=True,
             )
             - already.keys()
         )
@@ -182,10 +193,12 @@ async def dispatch_comune_alerts(
         )
         if verdict == "queue":
             queued = await comuni_queued(
-                {a.istat_code for a in aggregates if a.istat_code}, hazard=hazard
+                {a.istat_code for a in aggregates if a.istat_code},
+                hazard=hazard,
+                comune_rule_only=True,
             )
             new = [a for a in aggregates if a.istat_code not in queued]
-            await insert_aggregates(new, state="queued")
+            await insert_aggregates(new, state="queued", comune_rule=True)
             log.info(
                 "alert_dispatch.comune.queued",
                 aoi_id=aoi_id,
@@ -204,14 +217,7 @@ async def dispatch_comune_alerts(
             dispatched_at=now,
             pipeline_version="v1-comune",
         )
-        outcomes: dict[str, bool] = {}
-        if dispatcher is not None:
-            outcomes = await dispatcher.dispatch(payload)
-        else:
-            log.info("alert_dispatch.stub", aoi_id=aoi_id, comuni=len(fresh))
-        await insert_aggregates(aggregates, state="sent", channels=outcomes)
-        await record_sends(outcomes, kind="alert", aggregates=len(aggregates))
-        await insert_many(
+        reserved = await reserve_comune_dispatches(
             [
                 AlertDispatchRow(
                     hazard_type=hazard,
@@ -221,13 +227,32 @@ async def dispatch_comune_alerts(
                     level=level_of(r.value, hazard).value,
                     score=r.value,
                     priority=r.value,
-                    channels=outcomes,
+                    channels={},
                     summary=payload.summary_it,
                 )
                 for r in fresh
                 if r.value is not None
             ]
         )
+        outcomes: dict[str, bool] = {}
+        if dispatcher is not None:
+            outcomes = await dispatcher.dispatch(payload)
+        else:
+            log.info("alert_dispatch.stub", aoi_id=aoi_id, comuni=len(fresh))
+        try:
+            await set_channels(reserved, outcomes)
+            await insert_aggregates(aggregates, state="sent", channels=outcomes, comune_rule=True)
+            await record_sends(outcomes, kind="alert", aggregates=len(aggregates))
+        except Exception as exc:
+            # Il messaggio è uscito e la dedup lo sa già (righe riservate):
+            # qui si perde solo il conto per canale, non si rimanda.
+            log.error(
+                "alert_dispatch.comune.record_failed",
+                aoi_id=aoi_id,
+                hazard=hazard.value,
+                error=str(exc),
+                error_type=type(exc).__name__,
+            )
         sent_total += len(fresh)
         log.info(
             "alert_dispatch.comune.done",

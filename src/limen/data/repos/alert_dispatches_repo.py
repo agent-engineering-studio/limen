@@ -60,6 +60,56 @@ async def insert_many(rows: Iterable[AlertDispatchRow]) -> int:
     return len(rows_list)
 
 
+async def reserve_comune_dispatches(rows: Iterable[AlertDispatchRow]) -> list[int]:
+    """Le righe dei comuni, scritte **prima** di spedire; ritorna gli id.
+
+    La dedup per comune-giorno legge queste righe: scritte prima, un errore
+    del database dopo l'invio non fa ripartire lo stesso comune a ogni sweep.
+    Il prezzo è l'opposto: un invio fallito resta segnato, al più una volta.
+    I canali si completano dopo con :func:`set_channels`.
+    """
+    rows_list = list(rows)
+    ids: list[int] = []
+    if not rows_list:
+        return ids
+    async with acquire() as conn, conn.transaction():
+        for r in rows_list:
+            ids.append(
+                await conn.fetchval(
+                    """
+                    INSERT INTO alert_dispatches (
+                        cell_id, aoi_id, hazard_type, level, score, priority,
+                        channels, summary, istat_code
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)
+                    RETURNING id
+                    """,
+                    r.cell_id,
+                    r.aoi_id,
+                    r.hazard_type.value,
+                    r.level,
+                    r.score,
+                    r.priority,
+                    json.dumps(r.channels, default=str),
+                    r.summary,
+                    r.istat_code,
+                )
+            )
+    return ids
+
+
+async def set_channels(ids: Iterable[int], channels: dict[str, bool]) -> None:
+    """Gli esiti per canale sulle righe riservate da :func:`reserve_comune_dispatches`."""
+    id_list = list(ids)
+    if not id_list:
+        return
+    async with acquire() as conn:
+        await conn.execute(
+            "UPDATE alert_dispatches SET channels = $2::jsonb WHERE id = ANY($1::bigint[])",
+            id_list,
+            json.dumps(channels, default=str),
+        )
+
+
 async def cells_dispatched_within(
     cell_ids: Iterable[str],
     *,

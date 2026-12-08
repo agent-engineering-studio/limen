@@ -387,7 +387,12 @@ questo ADR.
   finita ha misurato il comune, cioè `value` non nullo). Una riga con
   `alert = false` e `measured_now = false` esce dall'API come `alert: null`
   e la SPA la mostra grigia, «non misurato adesso»; non parte mai e non vale
-  mai calma. `alert = true` resta vero: è stato misurato.
+  mai calma. `alert = true` resta vero: è stato misurato. `measured_now` è
+  falso anche se l'ultima ora misurata del comune resta indietro, oltre
+  un'ora, rispetto all'ultima ora di sweep del pericolo nel giorno: così una
+  regione il cui sweep fallisce del tutto non resta calma (l'ora di scarto
+  copre lo sweep a cavallo dell'ora; la regione ferma si vede al secondo
+  sweep mancato).
 - **La storia è rada (approssimazione voluta).** `risk_assessments` scrive una
   cella solo quando cambia o quando batte il cuore, non ogni ora. Il valore
   del giorno legge le ore in cui le celle del comune hanno scritto, più lo

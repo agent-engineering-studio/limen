@@ -113,6 +113,8 @@ class _Ledger:
         self.sent_aggs: list[str] = []
         self.queued_aggs: list[str] = []
         self.sends_last_hour = 0
+        self.cells_counts: list[int] = []
+        self.comune_rule_flags: list[bool] = []
 
     async def insert(self, rows: Any) -> int:
         batch = list(rows)
@@ -130,9 +132,29 @@ class _Ledger:
                 out[r.istat_code] = max(out.get(r.istat_code, 0.0), r.score)
         return out
 
+    async def reserve(self, rows: Any) -> list[int]:
+        batch = list(rows)
+        start = len(self.rows)
+        self.rows.extend(batch)
+        return list(range(start, start + len(batch)))
+
+    async def set_channels(self, ids: Any, channels: dict[str, bool]) -> None:
+        from dataclasses import replace as _replace
+
+        for i in ids:
+            self.rows[i] = _replace(self.rows[i], channels=channels)
+
     async def aggregates(
-        self, aggs: Any, *, state: str, channels: Any = None, digest_id: Any = None
+        self,
+        aggs: Any,
+        *,
+        state: str,
+        channels: Any = None,
+        digest_id: Any = None,
+        comune_rule: bool = False,
     ) -> list[int]:
+        self.cells_counts.extend(a.cells_count for a in aggs)
+        self.comune_rule_flags.append(comune_rule)
         items = [a.istat_code for a in aggs]
         (self.sent_aggs if state == "sent" else self.queued_aggs).extend(items)
         return []
@@ -173,7 +195,8 @@ def ledger(monkeypatch: pytest.MonkeyPatch) -> _Ledger:
     monkeypatch.setattr(ad, "_load_exposure_factors", no_exposure)
     monkeypatch.setattr(ad, "_comune_tags", tags)
     monkeypatch.setattr(ad, "_comuni_for_cells", names)
-    monkeypatch.setattr(cd, "insert_many", led.insert)
+    monkeypatch.setattr(cd, "reserve_comune_dispatches", led.reserve)
+    monkeypatch.setattr(cd, "set_channels", led.set_channels)
     monkeypatch.setattr(cd, "comune_day_max_sent", led.max_sent)
     monkeypatch.setattr(cd, "insert_aggregates", led.aggregates)
     monkeypatch.setattr(cd, "record_sends", noop)
@@ -543,7 +566,9 @@ async def test_comune_sent_by_digest_today_is_not_sent_again(
     _fetch([_row("072006", 0.60, True), _row("072007", 0.60, True)], monkeypatch)
     asked: list[Any] = []
 
-    async def digested(codes: Any, *, window: timedelta, hazard: Any, now: Any) -> set[str]:
+    async def digested(
+        codes: Any, *, window: timedelta, hazard: Any, now: Any, **_: Any
+    ) -> set[str]:
         asked.append(window)
         return {"072006"}
 
@@ -635,3 +660,98 @@ def test_wildfire_forecast_text_does_not_talk_about_rain() -> None:
     fire = forecast_summary_it(HazardType.WILDFIRE, "aoi-x", 24, at, rows)
     assert "pioggia" not in fire.lower()
     assert "pioggia" in forecast_summary_it(HazardType.LANDSLIDE, "aoi-x", 24, at, rows)
+
+
+async def test_comune_aggregate_has_cells_and_is_marked_and_reserved_before_send(
+    ledger: _Ledger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """N0: `cells_count` > 0 (vincolo 039), e la riga di dedup c'è prima dell'invio."""
+    _fetch([replace(_row("072006", 0.60, True), cells_measured=4)], monkeypatch)
+    seen_at_send: list[int] = []
+
+    class _Watch(_Capture):
+        async def send(self, payload: AlertPayload) -> bool:
+            seen_at_send.append(len(ledger.rows))
+            return await super().send(payload)
+
+    assert await _send(_Watch(), _settings()) == 1
+    assert seen_at_send == [1]
+    assert ledger.cells_counts == [4]
+    assert ledger.comune_rule_flags == [True]
+    assert ledger.rows[0].channels == {"capture": True}
+
+
+async def test_record_failure_after_send_does_not_resend(
+    ledger: _Ledger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """N0: l'aggregato che fallisce dopo l'invio non fa ripartire il comune."""
+
+    async def boom(*_: Any, **__: Any) -> list[int]:
+        raise RuntimeError("vincolo")
+
+    monkeypatch.setattr(cd, "insert_aggregates", boom)
+    _fetch([_row("072006", 0.60, True)], monkeypatch)
+    capture = _Capture()
+    assert await _send(capture, _settings()) == 1
+    assert await _send(capture, _settings(), NOW + timedelta(hours=1)) == 0
+    assert len(capture.received) == 1
+
+
+async def test_digest_check_reads_only_comune_rule_aggregates(
+    ledger: _Ledger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """N1: la dedup del comune chiede solo gli aggregati della regola del comune."""
+    asked: list[bool] = []
+
+    async def digested(codes: Any, **kw: Any) -> set[str]:
+        asked.append(kw.get("comune_rule_only", False))
+        return set()
+
+    monkeypatch.setattr(cd, "comuni_alerted_within", digested)
+    _fetch([_row("072006", 0.60, True)], monkeypatch)
+    assert await _send(_Capture(), _settings()) == 1
+    assert asked == [True]
+
+
+def test_measured_now_false_when_the_comune_lags_the_latest_sweep() -> None:
+    """N4: sweep fallito per una regione: le sue celle restano alle 9, misurate."""
+    from limen.data.repos.comune_alerts_repo import latest_hour_measured
+
+    h = datetime(2026, 12, 8, 9, tzinfo=UTC)
+    hourly = {
+        "stale": {h: 0.1},
+        "fresh": {h: 0.1, h + timedelta(hours=6): 0.2},
+        # A cavallo dell'ora: scritto alle 14:59 mentre lo sweep finisce alle 15:02.
+        "straddle": {h + timedelta(hours=5): 0.1},
+        "unmeasured": {h + timedelta(hours=6): None},
+    }
+    assert latest_hour_measured(hourly) == {
+        "stale": False,
+        "fresh": True,
+        "straddle": True,
+        "unmeasured": False,
+    }
+
+
+async def test_trigger_waits_for_the_comune_lock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """N2: sweep e trigger non calcolano né spediscono i comuni insieme."""
+    import asyncio
+
+    computed: list[str] = []
+
+    async def compute(*_: Any, **__: Any) -> int:
+        computed.append("compute")
+        return 1
+
+    async def dispatch(*_: Any, **__: Any) -> int:
+        return 0
+
+    monkeypatch.setattr(hm.comune_alerts_repo, "compute_and_store_safe", compute)
+    monkeypatch.setattr(hm, "dispatch_comune_alerts", dispatch)
+    deps: Any = SimpleNamespace(settings=_settings(), notification_dispatcher=None)
+    async with hm.comune_lock:
+        task = asyncio.create_task(hm.comune_alerts_after_trigger(deps, HazardType.LANDSLIDE, NOW))
+        await asyncio.sleep(0.01)
+        assert computed == []
+    await task
+    assert computed

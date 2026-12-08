@@ -78,3 +78,16 @@ da `BotApi.redact`.
   `level=comune` spedisce solo le celle in `hard_escalation`.
 - **«Non misurato adesso».** Una riga calma con `measured_now = false` esce
   dall'API come `alert: null`; non parte mai e non si mostra mai calma.
+- **Ordine e conteggio.** Le righe di `alert_dispatches` del comune si
+  riservano **prima** dell'invio (`reserve_comune_dispatches`), canali e
+  aggregato dopo: un errore del database dopo l'invio non fa ripartire il
+  comune a ogni sweep. L'aggregato porta `cells_count = cells_measured` (≥ 1,
+  vincolo della 039) e `comune_rule = true`; la dedup del comune legge solo
+  quelli, così una cella in escalation spedita per cella non lo zittisce.
+- **Un solo calcolo alla volta.** `comune_lock` (in-process, il worker è a
+  una replica) mette in fila calcolo e spedizione dello sweep orario e delle
+  corse del radar e di FIRMS.
+- **Regione ferma.** `measured_now` è falso anche quando l'ultima ora misurata
+  del comune è più vecchia, oltre un'ora di scarto, dell'ultima ora di sweep
+  del pericolo nel giorno: la regione il cui sweep è fallito non resta calma.
+  L'ora di scarto copre lo sweep a cavallo dell'ora.

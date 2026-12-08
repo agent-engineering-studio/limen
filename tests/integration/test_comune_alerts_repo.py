@@ -86,7 +86,8 @@ async def _assessment(cell: str, hour: int, score: float, measured: bool | None)
 async def _row(istat: str, day: date = DAY, horizon_h: int = 0) -> Any:
     async with acquire() as conn:
         return await conn.fetchrow(
-            "SELECT value, cutoff, alert, measured_now, params_version_id FROM comune_alerts"
+            "SELECT value, cutoff, alert, measured_now, cells_measured, params_version_id"
+            " FROM comune_alerts"
             " WHERE istat_code = $1 AND hazard_type = 'landslide' AND day = $2"
             " AND horizon_h = $3",
             istat,
@@ -108,6 +109,8 @@ async def test_value_is_the_max_of_the_measured_cell_only(pg_pool: Any) -> None:
     assert row["value"] == pytest.approx(0.50)
     assert row["alert"] is True
     assert row["params_version_id"] is None
+    # Solo la cella misurata entra nel valore (e nel `cells_count` spedito).
+    assert row["cells_measured"] == 1
     # Un comune con le sole celle non misurate non è «nessun pericolo».
     vuoto = await _row(VUOTO)
     assert vuoto["value"] is None
@@ -274,3 +277,17 @@ async def test_forecast_absent_cell_is_not_zero_under_a_cutoff_below_moderate(
     assert vuoto["value"] is None
     assert vuoto["alert"] is None
     assert vuoto["measured_now"] is False
+
+
+async def test_region_whose_sweep_failed_is_not_measured_now(pg_pool: Any) -> None:
+    """N4: le celle del comune ferme alle 9 (misurate), il pericolo ha uno sweep alle 15."""
+    a, _, c = await _seed()
+    await _latest(a, 9, 0.10, None)
+    await _latest(c, 15, 0.10, None)
+
+    await repo.compute_and_store(H, DAY, 0, NOW)
+
+    row = await _row(COMUNE)
+    assert row["alert"] is False
+    assert row["measured_now"] is False
+    assert (await _row(VUOTO))["measured_now"] is True
