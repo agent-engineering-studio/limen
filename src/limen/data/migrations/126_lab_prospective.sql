@@ -33,7 +33,12 @@ CREATE TABLE IF NOT EXISTS lab_prospective_evidence (
     load                   double precision,
     reference_load         double precision,
     computed_at            timestamptz NOT NULL DEFAULT now(),
-    CHECK (measured_to >= measured_from)
+    CHECK (measured_to >= measured_from),
+    CHECK (episodes <= events),
+    CHECK (lead_recall BETWEEN 0 AND 1),
+    CHECK (reference_lead_recall BETWEEN 0 AND 1),
+    CHECK (load >= 0),
+    CHECK (reference_load >= 0)
 );
 
 -- L'ultima evidenza di una versione.

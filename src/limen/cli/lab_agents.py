@@ -26,15 +26,16 @@ log = get_logger(__name__)
 def owner_refusal(current_user: str, *, allow_owner: bool) -> str | None:
     """Perché `lab-agents` non parte con questo ruolo; ``None`` se può.
 
-    Chiuso per difetto: con `DB__LAB_PASSWORD` vuoto la compose lo collega come
-    `limen`, il proprietario di ogni tabella, e un servizio con le chiavi dei
-    modelli non deve girare con quel potere per una dimenticanza.
+    Chiuso per difetto: con `DB__LAB_AGENTS_PASSWORD` vuoto la compose lo collega
+    come `limen`, il proprietario di ogni tabella, e un servizio con le chiavi
+    dei modelli non deve girare con quel potere per una dimenticanza. Nemmeno
+    `limen_lab` va bene: quel ruolo non scrive la verità (125).
     """
-    if current_user == "limen_lab" or allow_owner:
+    if current_user == "limen_lab_agents" or allow_owner:
         return None
     return (
-        f"lab-agents si collega come {current_user!r}, non come limen_lab: imposta "
-        "DB__LAB_PASSWORD (oppure LAB__AGENTS_ALLOW_OWNER=true solo in sviluppo)"
+        f"lab-agents si collega come {current_user!r}, non come limen_lab_agents: imposta "
+        "DB__LAB_AGENTS_PASSWORD (oppure LAB__AGENTS_ALLOW_OWNER=true solo in sviluppo)"
     )
 
 

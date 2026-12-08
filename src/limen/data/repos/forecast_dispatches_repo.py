@@ -28,6 +28,7 @@ async def dispatched_within(
             """
             SELECT 1 FROM forecast_dispatches
             WHERE aoi_id = $1 AND horizon_h = $2 AND hazard_type = $4
+              AND istat_code IS NULL
               AND dispatched_at >= now() - $3::interval
             LIMIT 1
             """,

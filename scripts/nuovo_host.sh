@@ -101,6 +101,7 @@ segreto() {  # segreto NOME "commento per la riga aggiunta"
 }
 segreto DB__TILES_PASSWORD "Generata da nuovo_host.sh (#269): la password del ruolo di pg_tileserv."
 segreto DB__LAB_PASSWORD "Generata da nuovo_host.sh (#873): la password del ruolo del laboratorio."
+segreto DB__LAB_AGENTS_PASSWORD "Generata da nuovo_host.sh (125): la password del ruolo di lab-agents."
 segreto INSTALLAZIONE__TOKEN \
   "Generato da nuovo_host.sh (#403): il token delle azioni della pagina di installazione."
 

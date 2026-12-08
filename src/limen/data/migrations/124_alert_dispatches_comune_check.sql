@@ -24,3 +24,11 @@ ALTER TABLE forecast_dispatches ADD COLUMN IF NOT EXISTS target_day date;
 CREATE INDEX IF NOT EXISTS forecast_dispatches_comune_idx
     ON forecast_dispatches (istat_code, hazard_type, horizon_h, target_day)
     WHERE istat_code IS NOT NULL;
+
+-- Le due colonne vanno insieme: una riga per comune ha il giorno di
+-- destinazione, una per AOI non ha né l'uno né l'altro.
+ALTER TABLE forecast_dispatches
+    ADD CONSTRAINT forecast_dispatches_comune_day_chk
+    CHECK ((istat_code IS NULL) = (target_day IS NULL)) NOT VALID;
+
+ALTER TABLE forecast_dispatches VALIDATE CONSTRAINT forecast_dispatches_comune_day_chk;

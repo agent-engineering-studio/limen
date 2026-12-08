@@ -53,7 +53,7 @@ async def test_lab_agents_registers_ai_jobs() -> None:
 
 
 async def test_planner_allowed_for_lab_role(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Con `limen_lab` che scrive `spesa_llm` (125) il ruolo non è più un motivo di rifiuto."""
+    """Con `limen_lab_agents` che scrive `spesa_llm` (125) il ruolo non è un motivo di rifiuto."""
     import limen.config.settings as cfg
     from limen.cli import lab_plan
 
@@ -387,14 +387,15 @@ async def test_two_ticks_through_run_fallback_is_sticky_for_same_run_and_level(
 # ---------------------------------------------------------------------------
 
 
-def test_lab_agents_fails_closed_unless_it_is_limen_lab() -> None:
+def test_lab_agents_fails_closed_unless_it_is_limen_lab_agents() -> None:
     from limen.cli.lab_agents import owner_refusal
 
-    assert owner_refusal("limen_lab", allow_owner=False) is None
+    assert owner_refusal("limen_lab_agents", allow_owner=False) is None
     assert owner_refusal("limen", allow_owner=True) is None
-    motivo = owner_refusal("limen", allow_owner=False)
-    assert motivo is not None
-    assert "DB__LAB_PASSWORD" in motivo
+    for ruolo in ("limen", "limen_lab"):
+        motivo = owner_refusal(ruolo, allow_owner=False)
+        assert motivo is not None
+        assert "DB__LAB_AGENTS_PASSWORD" in motivo
 
 
 async def test_the_no_model_provider_never_answers_and_agents_fall_back() -> None:

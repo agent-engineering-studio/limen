@@ -114,6 +114,16 @@ class DBSettings(BaseSettings):
         ),
     )
 
+    lab_agents_password: SecretStr | None = Field(
+        default=None,
+        description=(
+            "Password del ruolo `limen_lab_agents` (migrazione 125) con cui si "
+            "collega `lab-agents`, il solo servizio che scrive la verità e la "
+            "spesa dei modelli: l'API la imposta all'avvio. Solo esadecimale "
+            "(`openssl rand -hex 24`)."
+        ),
+    )
+
     @model_validator(mode="after")
     def _validate_pool(self) -> DBSettings:
         if self.pool_max_size < self.pool_min_size:

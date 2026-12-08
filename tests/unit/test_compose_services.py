@@ -100,8 +100,10 @@ def test_lab_agents_e_il_solo_servizio_con_l_ai_a_una_replica() -> None:
     assert agenti["deploy"]["replicas"] == 1
     assert agenti["environment"]["LAB__PLANNER_ALLOWED"] == "true"
     assert agenti["depends_on"]["core"] == {"condition": "service_healthy"}
-    # Si collega come `limen_lab` (migrazione 125), e le chiavi le eredita.
-    assert "_lab" in agenti["environment"]["DB__CONNECTION_STRING"]
+    # Si collega come `limen_lab_agents` (migrazione 125), e le chiavi le eredita.
+    stringa = agenti["environment"]["DB__CONNECTION_STRING"]
+    assert "_lab_agents" in stringa and "DB__LAB_AGENTS_PASSWORD" in stringa
+    assert agenti["environment"]["DB__LAB_AGENTS_PASSWORD"] == ""
     # L'AI sta qui: le chiavi non sono svuotate e il provider non è `none`.
     for chiave in _CHIAVI_LLM:
         assert agenti["environment"].get(chiave) != ""

@@ -401,7 +401,7 @@ async def national_report(hazard: str | None = None) -> dict[str, Any]:
         forecast_24h = await conn.fetchval(
             """SELECT COUNT(*) FROM forecast_dispatches
                WHERE dispatched_at >= now() - interval '24 hours'
-                 AND hazard_type = $1""",
+                 AND hazard_type = $1 AND istat_code IS NULL""",
             hz.value,
         )
     from limen.integrations.geoserver_source.comuni import comuni_for_points

@@ -35,6 +35,8 @@ x-api-env: &api-env
   DB__TILES_PASSWORD: ${DB__TILES_PASSWORD:-}
   # La password del ruolo del laboratorio (#873, migrazione 110): la imposta `core`.
   DB__LAB_PASSWORD: ${DB__LAB_PASSWORD:-}
+  # La password del ruolo di `lab-agents` (migrazione 125): la imposta `core`.
+  DB__LAB_AGENTS_PASSWORD: ${DB__LAB_AGENTS_PASSWORD:-}
   # Il token della pagina di installazione (#403): vuoto ⇒ azioni disabilitate.
   INSTALLAZIONE__TOKEN: ${INSTALLAZIONE__TOKEN:-}
   # Le regioni monitorate (#407): `limen seed` semina solo queste.
@@ -485,6 +487,7 @@ services:
       IOT__CITTADINI__DB_PASSWORD: ""
       DB__TILES_PASSWORD: ""
       DB__LAB_PASSWORD: ""
+      DB__LAB_AGENTS_PASSWORD: ""
       # Con DB__LAB_PASSWORD nel .env il laboratorio si collega come `limen_lab`
       # (#873): legge tutto, scrive solo la sua coda. Vuota: `limen`, come prima.
       DB__CONNECTION_STRING: postgresql://limen${DB__LAB_PASSWORD:+_lab}:${DB__LAB_PASSWORD:-limen}@postgres:5432/limen
@@ -517,7 +520,7 @@ services:
     # servizio è giù la mappa e le allerte vanno avanti con il testo
     # deterministico.
     #
-    # Si collega come `limen_lab` (migrazione 125): scrive solo le tabelle dei
+    # Si collega come `limen_lab_agents` (migrazione 125): scrive solo le tabelle dei
     # suoi job. È il solo servizio con le chiavi LLM del gateway; il tetto
     # mensile su Claude passa comunque da `llm_factory/budget.py`.
     #
@@ -543,7 +546,10 @@ services:
       IOT__CITTADINI__DB_PASSWORD: ""
       DB__TILES_PASSWORD: ""
       DB__LAB_PASSWORD: ""
-      DB__CONNECTION_STRING: postgresql://limen${DB__LAB_PASSWORD:+_lab}:${DB__LAB_PASSWORD:-limen}@postgres:5432/limen
+      DB__LAB_AGENTS_PASSWORD: ""
+      # Un ruolo suo (125): scrive la verità e la spesa dei modelli, che
+      # `limen_lab` non scrive. Vuota: `limen`, e `owner_refusal` lo ferma.
+      DB__CONNECTION_STRING: postgresql://limen${DB__LAB_AGENTS_PASSWORD:+_lab_agents}:${DB__LAB_AGENTS_PASSWORD:-limen}@postgres:5432/limen
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -595,6 +601,7 @@ services:
       IOT__CITTADINI__DB_PASSWORD: ""
       DB__TILES_PASSWORD: ""
       DB__LAB_PASSWORD: ""
+      DB__LAB_AGENTS_PASSWORD: ""
       # Con DB__LAB_PASSWORD nel .env il laboratorio si collega come `limen_lab`
       # (#873): legge tutto, scrive solo la sua coda. Vuota: `limen`, come prima.
       DB__CONNECTION_STRING: postgresql://limen${DB__LAB_PASSWORD:+_lab}:${DB__LAB_PASSWORD:-limen}@postgres:5432/limen

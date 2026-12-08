@@ -19,20 +19,32 @@ CREATE TABLE IF NOT EXISTS comune_alerts (
     istat_code        text        NOT NULL,
     hazard_type       hazard_type NOT NULL,
     day               date        NOT NULL,
-    horizon_h         integer     NOT NULL,
+    horizon_h         integer     NOT NULL CHECK (horizon_h IN (0, 24, 48, 72)),
     value             double precision,
     cutoff            double precision NOT NULL,
     alert             boolean,
     params_version_id bigint      REFERENCES lab_parameter_versions (id),
     computed_at       timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (istat_code, hazard_type, day, horizon_h)
+    PRIMARY KEY (istat_code, hazard_type, day, horizon_h),
+    CHECK (value IS NOT NULL OR alert IS NULL)
 ) PARTITION BY RANGE (day);
 
 CREATE TABLE IF NOT EXISTS comune_alerts_default PARTITION OF comune_alerts DEFAULT;
 
+-- Serve a `_HISTORY_SQL` (pericolo, orizzonte 0, intervallo di giorni), a
+-- `_RUN_SQL` e a `_LATEST_RUN_SQL` (pericolo, orizzonte): la chiave primaria
+-- comincia dal comune e non li copre.
 CREATE INDEX IF NOT EXISTS comune_alerts_hazard_day_idx
     ON comune_alerts (hazard_type, horizon_h, day DESC);
 
-SELECT ensure_partitions('comune_alerts', 7);
+-- Anche due giorni nel passato: il calcolo scrive il giorno appena finito, e
+-- una riga in `_default` è un bug.
+SELECT ensure_partitions(
+    'comune_alerts',
+    (now() AT TIME ZONE 'UTC')::date - 2,
+    (now() AT TIME ZONE 'UTC')::date + 7
+);
 
-GRANT SELECT ON comune_alerts TO limen_lab, limen_tiles;
+-- Solo il laboratorio la legge (`prospective-shadow`, i confronti): le tile
+-- non la usano. `limen_lab_agents` (125) la legge con il suo SELECT su tutto.
+GRANT SELECT ON comune_alerts TO limen_lab;

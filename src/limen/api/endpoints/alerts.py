@@ -171,6 +171,7 @@ async def list_forecast_alerts(
                    cells_alerted, summary, dispatched_at
             FROM forecast_dispatches
             WHERE dispatched_at >= now() - make_interval(hours => $1)
+              AND istat_code IS NULL
               AND ($3::hazard_type IS NULL OR hazard_type = $3::hazard_type)
             ORDER BY dispatched_at DESC
             LIMIT $2
