@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from datetime import date, datetime, time, timedelta
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -98,6 +97,19 @@ async def _rows(version_id: int, other_id: int) -> None:
         )
 
 
+async def _loud_rows(version_id: int, days: int) -> None:
+    """Valori grezzi 0,4 su due comuni: la LOUD (soglia 0,05) li accende, la CALM (0,9) no."""
+    rows = [
+        (c, START + timedelta(days=k), 0.4, True, version_id) for k in range(days) for c in (A, B)
+    ]
+    async with acquire() as conn:
+        await conn.executemany(
+            "INSERT INTO comune_alerts (istat_code, hazard_type, day, horizon_h, value, cutoff,"
+            " alert, params_version_id) VALUES ($1, 'landslide', $2, 0, $3, 0.05, $4, $5)",
+            rows,
+        )
+
+
 async def test_version_states_ignores_other_versions_and_keeps_unmeasured(clean: None) -> None:
     previous_id, current_id = await _activate_two()
     await _rows(current_id, previous_id)
@@ -109,15 +121,16 @@ async def test_version_states_ignores_other_versions_and_keeps_unmeasured(clean:
 
 
 async def test_load_over_cap_rolls_back_with_audit(
-    clean: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    clean: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     previous_id, current_id = await _activate_two()
-    await _rows(current_id, previous_id)
+    # Dieci giorni misurati dopo l'attivazione: carico 100 % contro 0 % della precedente.
+    await _loud_rows(current_id, 10)
     monkeypatch.setattr(comune_alerts_repo, "rome_today", lambda: START + timedelta(days=10))
 
     reasons, info = await cmd.check_active(H, truth_filters=TruthFilters())
 
-    # Un solo comune misurato, sempre in allerta: carico 100 %.
+    assert info["health"]["days"] == 10 and info["health"]["previous_load"] == 0.0
     assert len(reasons) == 1 and "carico" in reasons[0]
     assert info["restored"] == previous_id
     active = await params_repo.active("landslide", "alert_rule")
@@ -133,9 +146,27 @@ async def test_load_over_cap_rolls_back_with_audit(
     assert entry["actor"] == "lab:active-health" and not entry["dry_run"]
     assert "carico" in entry["reasons"][0]
 
-    # La seconda corsa non trova più niente da togliere a questa versione.
+    # La seconda corsa non ha giorni conclusi della ripristinata: niente da togliere.
     reasons, _ = await cmd.check_active(H, truth_filters=TruthFilters())
     assert reasons == []
+    again = await params_repo.active("landslide", "alert_rule")
+    assert again is not None and again.id == previous_id
+
+
+async def test_under_min_days_is_under_observation(
+    clean: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, current_id = await _activate_two()
+    await _loud_rows(current_id, 3)
+    monkeypatch.setattr(comune_alerts_repo, "rome_today", lambda: START + timedelta(days=10))
+
+    reasons, info = await cmd.check_active(H, truth_filters=TruthFilters())
+
+    assert reasons == [] and info["health"]["days"] == 3
+    assert info["health"]["load"] == 1.0
+    assert "In osservazione" in cmd.report_body(H, info)
+    active = await params_repo.active("landslide", "alert_rule")
+    assert active is not None and active.id == current_id
 
 
 async def test_without_active_version_nothing_happens(clean: None) -> None:
