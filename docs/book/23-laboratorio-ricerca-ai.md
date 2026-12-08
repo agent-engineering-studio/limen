@@ -449,8 +449,10 @@ caso del comune «non misurato adesso».
       `lab_parameter_audit`. Interruttore: `LAB__APPLY` (default `false`) o
       `limen lab params approve`.
     - Attivazione: funzioni `SECURITY DEFINER` `lab_params_activate`,
-      `lab_params_rollback`, `lab_params_reject` (migrazione 129, di
-      `limen`); `limen_lab` non ha `UPDATE` sulle versioni.
+      `lab_params_rollback`, `lab_params_reject` (migrazioni 129 e 130, di
+      `limen`); `limen_lab` non ha `UPDATE` sulle versioni. Dalla 130
+      l'attivazione rifiuta una `alert_rule` che non aggrega con `day`, e il
+      rifiuto scrive da sé la sua riga di audit.
     - Prova in ombra: comando `prospective-shadow` (settimanale) con
       `lab_prospective_evidence` (migrazione 126); conferma: `active-health`
       (giornaliero), attore `lab:active-health`. Tutte e due sono voci

@@ -41,6 +41,11 @@ I passi, nell'ordine:
    mano): `docker rm -f limen-worker`. Con due scheduler ogni job gira due
    volte.
 
+Dopo un deploy che cambia `infra/docker/lab-updater.sh`, riavviare
+l'aggiornatore perché rilegga lo script: `docker restart limen-lab-updater`.
+Senza, continua a girare con la versione letta all'avvio (prima di R39
+ricreava anche `lab-agents` con il tag del laboratorio).
+
 `lab-agents` gira con il tag di core (`LIMEN_IMAGE_TAG`) e si aggiorna solo con
 `make deploy`; `lab-updater` porta all'ultimo main soltanto `lab` e `lab-api`
 (R39). Se `limen-lab-agents` riparte ogni cinque minuti con

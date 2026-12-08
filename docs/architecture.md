@@ -486,8 +486,11 @@ database ciò su cui si appoggia `decide`: proposta ancora aperta, gate `GO`,
 una prova prospettica misurata contro la versione attiva di adesso, e il
 compare-and-swap sull'attiva attesa, con lo stesso lock consultivo.
 `lab_params_rollback` rimette la precedente con `activated_at = now()`, e
-`lab_params_reject` chiude una proposta. Attivazione e rollback scrivono la
-loro riga di audit nella stessa transazione. Inoltre `core/active_rule.py`
+`lab_params_reject` chiude una proposta. Dalla migrazione 130 l'attivazione
+ricontrolla anche che una `alert_rule` aggreghi con `day` (l'unica servita,
+`LP002` altrimenti), e il rifiuto prende attore, motivi e controlli:
+attivazione, rollback e rifiuto scrivono ognuno la propria riga di audit
+nella stessa transazione. Inoltre `core/active_rule.py`
 applica anche i limiti tipizzati di `parameter_promotion.yaml`: una versione
 attiva fuori limite non arriva all'allerta e si torna alla base
 (`lab_params.fallback`).
