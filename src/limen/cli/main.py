@@ -4,6 +4,8 @@ Usage:
     limen migrate            Apply pending SQL migrations.
     limen seed               Apply migrations and seed Puglia/Basilicata AOIs + grids.
     limen bootstrap-static   Populate cell_static_factors (one-shot) for every seeded AOI.
+    limen build-graph        Grafo di drenaggio per cella dal DTM, idempotente (#831).
+    limen measure-graph      AUC dei segnali a monte dal grafo, sola lettura (#831).
     limen calibrate          Precompute s_static + per-AOI norm stats; run S vs ISPRA gate.
     limen backtest           Replay a historical window and emit a §2.5 metrics report.
     limen backtest-flood     Replay Copernicus EMS flood perimeters (#64).
@@ -94,6 +96,8 @@ from limen.cli.backup import run as _run_backup
 from limen.cli.benchmark import run as _run_benchmark
 from limen.cli.bootstrap_static import FORCE_ENV as BOOTSTRAP_FORCE_ENV
 from limen.cli.bootstrap_static import run as _run_bootstrap_static
+from limen.cli.build_graph import build_subparser as _build_graph_subparser
+from limen.cli.build_graph import run as _run_build_graph
 from limen.cli.calibrate import run as _run_calibrate
 from limen.cli.carica_vettori import FORZA_ENV as VETTORI_FORZA_ENV
 from limen.cli.carica_vettori import run as _run_carica_vettori
@@ -137,6 +141,8 @@ from limen.cli.lab import run as _run_lab
 from limen.cli.llm_check import run as _run_llm_check
 from limen.cli.llm_spesa import run as _run_llm_spesa
 from limen.cli.mcp_serve import run as _run_mcp_serve
+from limen.cli.measure_graph import build_subparser as _build_measure_graph_subparser
+from limen.cli.measure_graph import run as _run_measure_graph
 from limen.cli.migrate import run as _run_migrate
 from limen.cli.misura import build_subparser as _build_misura_subparser
 from limen.cli.misura import run as _run_misura
@@ -699,6 +705,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     _build_sensore_subparser(sub)
     _build_misura_subparser(sub)
+    _build_graph_subparser(sub)
+    _build_measure_graph_subparser(sub)
     _build_misura_coltivi_subparser(sub)
     _build_analogs_subparser(sub)
     _build_ems_pai_subparser(sub)
@@ -839,6 +847,10 @@ def main(argv: list[str] | None = None) -> int:
             return 130
     if args.command == "analogs":
         return asyncio.run(_run_analogs(args))
+    if args.command == "build-graph":
+        return asyncio.run(_run_build_graph(args))
+    if args.command == "measure-graph":
+        return asyncio.run(_run_measure_graph(args))
     if args.command == "misura-coltivi":
         try:
             return asyncio.run(_run_misura_coltivi(args))
