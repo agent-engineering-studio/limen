@@ -16,7 +16,8 @@ async def test_verita_iffi_ed_eventi_e_strati_per_cella(pg_pool: object) -> None
     await run_seed(only=[SEED_SMALL_AOI])
     async with acquire() as conn:
         await conn.execute("TRUNCATE cell_static_factors CASCADE")
-        await conn.execute("DELETE FROM iffi_landslides WHERE id LIKE 'test-815-%'")
+        # Il DB dei test è condiviso: le frane IFFI di altri test etichetterebbero le celle.
+        await conn.execute("DELETE FROM iffi_landslides")
         await conn.execute("DELETE FROM landslide_events WHERE id LIKE 'test-815-%'")
         celle = await conn.fetch(
             # Celle interne: quelle di bordo hanno il centroide fuori dal poligono.
