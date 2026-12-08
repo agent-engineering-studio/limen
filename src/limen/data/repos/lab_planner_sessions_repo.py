@@ -154,4 +154,26 @@ async def compare(since: datetime | None = None) -> dict[str, Any]:
     }
 
 
-__all__ = ["compare", "public_error", "recent_model_sessions", "record"]
+async def since(start: datetime) -> list[dict[str, Any]]:
+    """Le sessioni registrate da ``start``, dalla più recente: esito e conti (#879).
+
+    Gli errori sono già pubblici (:func:`public_error`): il tetto in dollari
+    non c'è."""
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT id, hazard_type::text AS hazard, proposer, model, outcome, mode, errors,"
+            " requests, cardinality(registered) AS registered,"
+            " cardinality(enqueued) AS enqueued, rejected, duplicates, over_cap, recorded_at"
+            " FROM lab_planner_sessions WHERE recorded_at >= $1 ORDER BY recorded_at DESC",
+            start,
+        )
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        d = dict(r)
+        e = d["errors"]
+        d["errors"] = json.loads(e) if isinstance(e, str) else list(e or [])
+        out.append(d)
+    return out
+
+
+__all__ = ["compare", "public_error", "recent_model_sessions", "record", "since"]

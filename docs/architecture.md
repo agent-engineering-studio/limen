@@ -272,8 +272,8 @@ Vincolo di progetto: nessun addestramento, fine-tuning, LoRA/QLoRA o distillazio
 **Decisione.** Due servizi nel compose, con la stessa immagine dell'API:
 
 - **`lab-api`** (`limen lab serve`, `127.0.0.1:8770`, 384 MB). Serve in sola lettura:
-  - la REST `/api/lab/*`: esperimenti, tentativi, programma, benchmark, calibrazioni in vigore, registro delle applicazioni;
-  - il server MCP `limen-lab` su `/mcp`, con sette strumenti `lab_*`.
+  - la REST `/api/lab/*`: esperimenti, tentativi, programma, benchmark, calibrazioni in vigore, registro delle applicazioni; dal #879 anche `stato` (coda, salute con allarmi, planner di oggi contro i tetti) e `storia` (per issue o impronta);
+  - il server MCP `limen-lab` su `/mcp`, con nove strumenti `lab_*`.
 
   Le letture stanno in un modulo solo (`limen.lab_api.letture`). L'API principale monta lo stesso router per la pagina della mappa, così non c'è un secondo codice.
 - **`lab-updater`** (`docker:27-cli`, 64 MB, profilo `lab-follows-main`). Porta `lab` e `lab-api` all'ultimo main verde (`LIMEN_LAB_IMAGE_TAG=latest`) quando il laboratorio non ha una corsa in corso. Un codice che chiede migrazioni non ancora applicate aspetta il deploy (`lab.attende_migrazioni`).

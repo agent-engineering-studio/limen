@@ -105,3 +105,29 @@ async def test_ogni_fonte_diventa_una_riga_per_comune(reset_db: None, pg_pool: o
     effis = next(s for s in mie if s.fonte == "effis")
     assert effis.quando == datetime(2024, 8, 2, 12, tzinfo=UTC)
     assert lettura.fuori_dai_comuni.get("landslide:franeitalia", 0) >= 1
+
+
+async def test_la_cronaca_porta_testate_distinte_ed_ente(reset_db: None, pg_pool: object) -> None:
+    """#874: le testate distinte di una verifica e la presenza di un ente, per la qualità."""
+    await _seed()
+    try:
+        async with acquire() as conn:
+            await conn.execute(
+                "INSERT INTO verifiche_eventi (slug, hazard_type, esito, evento_at,"
+                " precisione_ora, luogo, comuni, fonti, misura) VALUES"
+                " ('cv-incendio','wildfire','mancata',$1,'T1','CV','{998001}',"
+                "  $2::jsonb,'{}')",
+                datetime(2024, 8, 10, 15, tzinfo=UTC),
+                '[{"testata": "La Nuova"}, {"testata": "la nuova"},'
+                ' {"testata": "ANSA"}, {"ente": "Regione", "licenza": "CC BY 4.0"}]',
+            )
+        lettura = await catalogo_verita_repo.leggi()
+    finally:
+        await _pulisci()
+    mie = {(s.hazard.value, s.fonte, s.istat): s for s in lettura.segnalazioni if s.regione == AOI}
+    incendio = mie[("wildfire", "cronaca", "998001")]
+    assert (incendio.outlets, incendio.authority) == (3, True)
+    alluvione = mie[("flood", "cronaca", "998001")]
+    assert (alluvione.outlets, alluvione.authority) == (1, False)
+    frana = mie[("landslide", "franeitalia", "998001")]
+    assert (frana.outlets, frana.authority) == (1, False)

@@ -259,9 +259,21 @@ async def lista(limite: int = 100) -> list[Proposta]:
     return [_riga(r) for r in righe]
 
 
+async def dal(start: datetime) -> list[Proposta]:
+    """Le proposte create o decise da ``start``, dalla più recente (#879)."""
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            f"SELECT {_COLONNE} FROM lab_proposte"
+            " WHERE creata_at >= $1 OR deciso_at >= $1 ORDER BY id DESC",
+            start,
+        )
+    return [_riga(r) for r in righe]
+
+
 __all__ = [
     "Proposta",
     "accetta",
+    "dal",
     "gia_nota",
     "lista",
     "oggi",

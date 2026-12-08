@@ -796,6 +796,8 @@ export interface SpiegazioneResponse {
 /** `GET /api/provenienza`: chi calcola i numeri e cosa fanno oggi ML e AI. */
 export interface ProvenienzaResponse {
   motore: string;
+  /** Lo sfidante dello shadow (`ml`, `regional`…); null fuori dallo shadow. */
+  sfidante: string | null;
   sfidante_ml_attivo: boolean;
   meteo_modello: string;
   correttore_pioggia: {
@@ -1305,6 +1307,164 @@ export interface ApplicazioniLab {
   nota?: string;
 }
 
+// --- Laboratorio, stato e storia (#879): `GET /api/lab/stato`, `/api/lab/storia` ---
+export interface CorsaLab {
+  id: number;
+  name: string;
+  issue: number | null;
+  hazard: string | null;
+  command: string;
+  state: StatoEsperimento;
+  priority: number;
+  /** Il numero dell'ultimo tentativo; 0 = mai partita. */
+  attempt: number;
+  runner: string | null;
+  queued_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  heartbeat_at: string | null;
+  waiting_s: number | null;
+  duration_s: number | null;
+  heartbeat_age_s: number | null;
+  /** Fra 0 e 1; null = l'avanzamento non è noto, non «zero». */
+  progress: number | null;
+  stage: string | null;
+  requires: string[];
+  fingerprint: string | null;
+  identity: string | null;
+  /** Le risorse registrate dell'ultimo tentativo (`picco_gb`, …); null = non registrate. */
+  resources: Record<string, number | string | null> | null;
+  exit_code: number | null;
+  error: string | null;
+  over_timeout: boolean;
+  stale_heartbeat: boolean;
+}
+
+export type CodiceAllarmeLab = "over_timeout" | "stale_heartbeat" | "queue_idle";
+
+export interface AllarmeLab {
+  code: CodiceAllarmeLab;
+  run?: number;
+  name?: string;
+  queued?: number;
+  seconds: number | null;
+  limit_s: number;
+}
+
+export interface SaluteLab {
+  /** `unknown`: il laboratorio non ha mai corso — non vuol dire «ok». */
+  state: "ok" | "alert" | "unknown";
+  last_heartbeat_at: string | null;
+  last_started_at: string | null;
+  last_finished_at: string | null;
+  last_activity_at: string | null;
+  idle_s: number | null;
+  running: number;
+  queued: number;
+  failed_24h: number;
+  lease_s: number;
+  timeout_s: number;
+  alerts: AllarmeLab[];
+}
+
+export interface BudgetProponenteLab {
+  proposed: number;
+  proposed_cap: number;
+  proposals_left: number;
+  enqueued: number;
+  enqueued_cap: number;
+  enqueue_left: number;
+}
+
+export interface SessionePlannerLab {
+  id: number;
+  hazard: string;
+  proposer: "model" | "baseline";
+  model: string | null;
+  outcome: "ok" | "fallback" | "call_error" | "skipped";
+  requests: number;
+  registered: number;
+  enqueued: number;
+  /** Errori pubblici e conti del broker: `over_cap:N`, `duplicates:N`, `rejected:N`. */
+  reasons: string[];
+  recorded_at: string;
+}
+
+export interface PropostaLab {
+  id: number;
+  hazard: string;
+  name: string;
+  command: string;
+  state: "proposta" | "rifiutata" | "accettata";
+  source: string | null;
+  proposer: "model" | "baseline";
+  hypothesis: string | null;
+  evidence: string[];
+  reasons: string[];
+  experiment_id: number | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  created_at: string;
+}
+
+export interface PlannerLab {
+  day: string;
+  mode: "propose_only" | "enqueue";
+  caps: { max_proposals_per_day: number; max_enqueued_per_day: number };
+  budget: { model: BudgetProponenteLab; baseline: BudgetProponenteLab };
+  sessions: SessionePlannerLab[];
+  proposals: PropostaLab[];
+}
+
+export interface StatoLab {
+  generated_at: string;
+  health: SaluteLab;
+  runs: CorsaLab[];
+  planner: PlannerLab;
+}
+
+export interface TentativoStoriaLab {
+  attempt: number;
+  state: string;
+  runner: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  commit: string | null;
+  exit_code: number | null;
+  error: string | null;
+  metrics: Record<string, unknown> | null;
+  resources: Record<string, number | string | null> | null;
+  fingerprint: string | null;
+}
+
+export interface EsperimentoStoriaLab {
+  id: number;
+  name: string;
+  description: string;
+  issue: number | null;
+  command: string;
+  hazard: string | null;
+  parameters: Record<string, string>;
+  arguments: string[];
+  identity: string | null;
+  fingerprint: string | null;
+  state: StatoEsperimento;
+  created_at: string;
+  finished_at: string | null;
+  metrics: Record<string, unknown> | null;
+  error: string | null;
+  decision: "GO" | "NO-GO" | null;
+  decision_note: string | null;
+  decided_at: string | null;
+  attempts: TentativoStoriaLab[];
+}
+
+export interface StoriaLab {
+  issue: number | null;
+  impronta: string | null;
+  esperimenti: EsperimentoStoriaLab[];
+}
+
 // --- Meteo (#861): `GET /api/weather/status` ---
 /** `unknown` non è «ok»: manca la corsa o la fine dei dati. */
 export type WeatherModelStatus = "current" | "stalled" | "empty" | "unknown";
@@ -1450,4 +1610,145 @@ export interface EventsAtlasResponse {
   counts: AtlasCounts[];
   events: AtlasEvent[];
   alerts_without_event: AtlasAlert[];
+}
+
+// --- Osservatorio scientifico (#834) -------------------------------------
+
+/** Una quota con il suo denominatore; `value` null = non misurato, mai zero. */
+export interface QuotaOss {
+  value: number | null;
+  numerator: number | null;
+  denominator: number | null;
+}
+
+/** Il tasso di base, con la sua definizione: un hit rate senza è illeggibile. */
+export interface TassoBaseOss extends QuotaOss {
+  definition: "background_moderate" | "alert_load" | "season_base_rate";
+}
+
+export interface IntervalloOss {
+  estimate: number | null;
+  low: number;
+  high: number;
+}
+
+export interface PeriodoOss {
+  from: string | null;
+  to: string | null;
+  days?: number | null;
+}
+
+export interface LiveOss {
+  source: "verifiche";
+  unit: "event";
+  period: PeriodoOss;
+  events: number;
+  unverifiable: number;
+  hit_rate: QuotaOss;
+  base_rate: TassoBaseOss;
+  lift: number | null;
+  anticipated: QuotaOss;
+  missed: number;
+  far: null;
+  alert_load: null;
+  lead_time: { kind: "median_hours"; value: number | null; n: number };
+  interval: null;
+}
+
+export interface LetturaOss {
+  threshold: number | null;
+  events: number | null;
+  hit_rate: QuotaOss;
+  hit_rate_lead: QuotaOss;
+  base_rate: TassoBaseOss;
+  lift: number | null;
+  alert_load: QuotaOss;
+  far: QuotaOss;
+  precision: number | null;
+  pr_auc: number | null;
+  lead_time: {
+    kind: "caught_by_days";
+    denominator: number | null;
+    days: Record<string, number | null>;
+  };
+}
+
+export interface MotoreOss {
+  engine: string;
+  role: "champion" | "challenger";
+  at_fixed_load: LetturaOss | null;
+  at_public_thresholds: LetturaOss | null;
+  interval_hit_rate: IntervalloOss | null;
+  interval_hit_rate_lead: IntervalloOss | null;
+  interval_public_hit_rate: IntervalloOss | null;
+  gate: { outcome: string | null; reasons: string[] } | null;
+  difference: IntervalloOss | null;
+  non_regression: boolean | null;
+}
+
+export interface BenchmarkOss {
+  source: "benchmark";
+  unit: "comune_day";
+  experiment_id: number;
+  name: string;
+  finished_at: string | null;
+  test_period: PeriodoOss | null;
+  calibration_period: PeriodoOss | null;
+  manifest: string | null;
+  champion: string | null;
+  engines: MotoreOss[];
+  decision: string | null;
+  decision_note: string | null;
+}
+
+export interface BacktestOss {
+  source: "backtest";
+  unit: "cell";
+  experiment_id: number;
+  name: string;
+  command: string;
+  aoi: string | null;
+  finished_at: string | null;
+  period: PeriodoOss;
+  events: number | null;
+  hit_rate: QuotaOss;
+  base_rate: TassoBaseOss;
+  lift: number | null;
+  far: QuotaOss;
+  alert_load: QuotaOss | null;
+  lead_time: { kind: "mean_hours"; value: number | null };
+  interval: null;
+  decision: string | null;
+  decision_note: string | null;
+}
+
+export interface PericoloOss {
+  hazard: string;
+  live: LiveOss | null;
+  benchmark: BenchmarkOss | null;
+  backtest: BacktestOss | null;
+}
+
+export interface EsperimentoOss {
+  id: number;
+  name: string;
+  hazard: string | null;
+  command: string;
+  issue: number | null;
+  status: string;
+  finished_at: string | null;
+  metric: { key: string; value: number } | null;
+  decision: string | null;
+  decision_note: string | null;
+  decision_at: string | null;
+  commit: string | null;
+  report_url: string | null;
+}
+
+export interface Osservatorio {
+  generated_at: string;
+  degraded: string[];
+  champion: { engine: string; mode: string; promotion: "operator" };
+  hazards: PericoloOss[];
+  experiments: EsperimentoOss[];
 }

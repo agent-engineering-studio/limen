@@ -1,0 +1,99 @@
+# Indipendenza e qualità della verità usata dal laboratorio (#874).
+#
+# Il catalogo degli eventi veri (#825, `catalogo_verita.yaml`) dice quali
+# fonti ci sono; questo file dice due cose che il catalogo non sa:
+#
+# 1. **su quali fonti è stato tarato il motore** (`calibration_use`): quali
+#    chiavi di quale YAML, su quali anni e regioni. Su quelle date e regioni
+#    la fonte non è fuori campione, e una misura che la usa come verità
+#    giudica il motore sui dati da cui è stato stimato;
+# 2. **quanto vale una riga del catalogo** (`points`): precisione dell'ora e
+#    del luogo, quante fonti indipendenti la confermano, se viene da un ente o
+#    dalla stampa. Un punteggio intero, deterministico.
+#
+# Sta in un file a parte perché il catalogo non cambi impronta: i benchmark già
+# fatti citano quella, e devono poterla ritrovare. Con i due filtri spenti
+# (`LIMEN_TRUTH_INDEPENDENT_ONLY`, `LIMEN_TRUTH_MIN_QUALITY`) niente di qui
+# tocca il catalogo. Nessun numero qui entra nel punteggio: è il metro.
+
+version: 1
+
+# Una fonte per riga, con ciò che il motore ha stimato su di essa. `period`
+# mancante = il periodo del fit non è scritto da nessuna parte: la fonte è
+# contaminata su ogni data, finché qualcuno non lo scrive. `regions` vuoto =
+# tutta Italia. Ogni fonte con `usata_per_tarare` nel catalogo deve avere qui
+# la sua riga (un test lo controlla); il contrario è ciò che l'audit segnala
+# come «non dichiarato nel catalogo».
+calibration_use:
+  effis:
+    - hazard: wildfire
+      yaml: hazards/wildfire.yaml
+      keys: [fuel]
+      period: ["2021-01-01", "2023-12-31"]
+      reference: "wildfire-v1.1.0 (#295): pesi del combustibile dai perimetri EFFIS 2021-23"
+    - hazard: wildfire
+      yaml: hazards/wildfire.yaml
+      keys: [alerts.min_predisposition]
+      reference: "#477, misura del 2026-11-09 sulle celle bruciate EFFIS; anni non scritti"
+  ems:
+    - hazard: flood
+      yaml: hazards/flood.yaml
+      keys: [pluvial.threshold_mm, pluvial.saturation_mm]
+      period: ["2023-01-01", "2025-12-31"]
+      regions: [it-emilia-romagna, it-toscana]
+      reference: "#64: percentili delle celle allagate EMS 2023-2025"
+    - hazard: flood
+      yaml: hazards/flood.yaml
+      keys:
+        - pluvial_susceptibility.max
+        - pluvial_susceptibility.impervious_full
+        - pluvial_susceptibility.flat_slope_deg
+      regions: [it-lombardia]
+      reference: "#108: scelta sul truth set EMS della Lombardia; anni non scritti"
+    - hazard: flood
+      yaml: hazards/flood.yaml
+      keys: [alerts.min_predisposition]
+      reference: "#477, misura del 2026-11-09 sulle celle allagate EMS; anni non scritti"
+  IR:
+    - hazard: landslide
+      yaml: hazards/landslide.yaml
+      keys: [caine.macroregions, static.iffi_density_saturation]
+      reference: "soglie T5 fittate su e-ITALICA (#678); anni del fit non scritti"
+  NR:
+    - hazard: landslide
+      yaml: hazards/landslide.yaml
+      keys: [caine.macroregions, static.iffi_density_saturation]
+      reference: "soglie T5 fittate su e-ITALICA (#678); anni del fit non scritti"
+
+# Chi ha prodotto la fonte. `authority` = un ente o un servizio ufficiale
+# (catasti, Copernicus); `curated` = un inventario scientifico ricostruito da
+# cronaca e rapporti (FraneItalia, e-ITALICA) o da un rilievo di ricerca;
+# `press` = la cronaca verificata da Limen. Una riga della cronaca con un
+# `ente` fra le sue fonti (`limen importa-eventi`) conta come `authority`.
+# Una fonte non elencata conta come `press`.
+source_kind:
+  franeitalia: curated
+  NR: curated
+  IR: curated
+  rer2023: curated
+  marche_umbria_2022: curated
+  stampa: press
+  ems: authority
+  catasti: authority
+  effis: authority
+  cronaca: press
+
+# Il punteggio di qualità di un evento: la somma di quattro termini. Un codice
+# non elencato (o assente) vale 0. Massimo con questi numeri: 3 + 3 + 2 + 2 = 10.
+points:
+  # Precisione dell'ora, scala di ITALICA: T1 l'ora, T2 mezza giornata, T3 il giorno.
+  time: {T1: 3, T2: 2, T3: 1}
+  # Precisione del luogo in tre classi: entro ~1 km (P0, P1), il comune (P10),
+  # un'area più larga (P100).
+  place: {P0: 3, P1: 3, P10: 2, P100: 1}
+  kind: {authority: 2, curated: 1, press: 0}
+  # Le fonti indipendenti che confermano l'evento: le fonti del catalogo fuse
+  # nell'evento, più le testate distinte della riga di cronaca tenuta. La prima
+  # non dà punti; ogni altra ne dà `extra_outlet`, fino a `max_outlet_points`.
+  extra_outlet: 1
+  max_outlet_points: 2

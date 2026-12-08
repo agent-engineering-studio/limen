@@ -14,7 +14,9 @@ pytestmark = pytest.mark.integration
 
 
 async def test_corse_per_comune_e_cella(reset_db: None, pg_pool: object) -> None:
-    adesso = datetime.now(UTC).replace(second=0, microsecond=0)
+    # A metà dell'ora precedente: `fine` (un minuto dopo) resta nella stessa
+    # fascia anche se il test parte alle 23:59 (fallito così il 7/12/2026).
+    adesso = datetime.now(UTC).replace(minute=30, second=0, microsecond=0) - timedelta(hours=1)
     oggi = adesso.replace(hour=0, minute=0)
     # Le corse a ogni ora piena: due fasce da un'ora, la corrente e la precedente.
     ore = list(range(24))

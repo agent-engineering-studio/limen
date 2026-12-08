@@ -27,15 +27,20 @@ libro:
   (radar cieco, rarità, nowcast, bias della sveglia) sugli eventi verificati e
   su un campione di giorni: vedi ``misura_radar_adozione``. Legge il database e
   l'API del DPC, non l'archivio.
+* **rarita** (#643, #345): quanti comuni-giorno ≥ Moderato dello sweep orario
+  dell'alluvione, e quanti eventi verificati, devono il Moderato alla sola
+  rarità accesa il 19/11/2026: vedi ``misura_radar_rarita``. Legge solo il
+  database.
 * **ore** (#626): le ore ricostruite (CUM3 ripartito con lo SRT1) e quelle del
   solo radar contro i pluviometri a 10 minuti di ARPA Lombardia. Una parte di
   quei pluviometri è già dentro il «Merging»: il confronto non è indipendente.
 
 Env: ``LIMEN_RADAR_DAL`` / ``LIMEN_RADAR_AL`` (giorni, default tutto
 l'archivio; per ``limen`` senza archivio, gli ultimi ``_GIORNI_LIMEN`` giorni),
-``LIMEN_RADAR_MISURE`` (default tutte tranne ``adozione``, che va chiesta:
-``copertura,richieste,bollettini,qualita,limen,ore``; ``richieste``, ``limen``
-e ``adozione`` girano anche senza l'archivio),
+``LIMEN_RADAR_MISURE`` (default tutte tranne ``adozione`` e ``rarita``, che
+vanno chieste: ``copertura,richieste,bollettini,qualita,limen,ore``;
+``richieste``, ``limen``, ``adozione`` e ``rarita`` girano anche senza
+l'archivio),
 ``LIMEN_RADAR_AREE`` (aree monitorate per il conto delle richieste, 20).
 Report in ``LIMEN_REPORTS_DIR``.
 """
@@ -55,11 +60,16 @@ from dpc_radar.bulletins import COLOURS, Zone, issued
 from numpy.typing import NDArray
 
 from limen.cli import misura_radar_adozione as adozione
+from limen.cli import misura_radar_rarita as rarita
 from limen.cli import provenienza
 from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
-from limen.core.scoring.regional_thresholds import PcAlertMapping, load_hazard_thresholds
+from limen.core.scoring.regional_thresholds import (
+    FloodThresholds,
+    PcAlertMapping,
+    load_hazard_thresholds,
+)
 from limen.data.db import lifespan_pool
 from limen.data.repos import carico_repo
 from limen.integrations._http import SharedHttpClient
@@ -69,8 +79,20 @@ from limen.integrations.dpc.merging_archive import PASSI, MergingArchive, istant
 
 log = get_logger(__name__)
 
-MISURE = ("copertura", "richieste", "bollettini", "qualita", "limen", "ore", "adozione")
-_SENZA_ARCHIVIO = {"richieste", "limen", "adozione"}
+MISURE = (
+    "copertura",
+    "richieste",
+    "bollettini",
+    "qualita",
+    "limen",
+    "ore",
+    "adozione",
+    "rarita",
+)
+_SENZA_ARCHIVIO = {"richieste", "limen", "adozione", "rarita"}
+#: Costano: ``adozione`` circa 300 richieste al DPC, ``rarita`` settimane di
+#: partizioni di ``risk_assessments``. Solo quando si chiedono.
+_SU_RICHIESTA = {"adozione", "rarita"}
 _COLORI = {0: "nessuna", 1: "gialla", 2: "arancione", 3: "rossa"}
 assert _COLORI.keys() == COLOURS.keys()
 _FILE_ASSENTI = ("absent.txt", "assenti.txt")
@@ -834,8 +856,7 @@ def _qualita(
 async def run() -> int:
     settings = get_settings()
     cfg = settings.radar_archive
-    # «adozione» costa circa 300 richieste al DPC: solo quando la si chiede.
-    predefinite = ",".join(m for m in MISURE if m != "adozione")
+    predefinite = ",".join(m for m in MISURE if m not in _SU_RICHIESTA)
     misure = [m.strip() for m in os.getenv("LIMEN_RADAR_MISURE", predefinite).split(",")]
     if sconosciute := sorted(set(misure) - set(MISURE)):
         log.error("misura_radar.misura_sconosciuta", misure=sconosciute, note=list(MISURE))
@@ -858,7 +879,7 @@ async def run() -> int:
         f"{con_cum[0]}_{con_cum[-1]}"
         if con_cum
         else f"{giorni_limen[0]}_{giorni_limen[-1]}"
-        if {"limen", "adozione"} & set(misure)
+        if {"limen", "adozione", "rarita"} & set(misure)
         else "vuoto"
     )
     report = uscita / f"misura_radar_{periodo}.md"
@@ -909,6 +930,16 @@ async def run() -> int:
                     giorni_limen[0], giorni_limen[-1], settings.nowcast.min_intensity_mmh
                 )
             righe += adozione.righe_adozione(*misurato, settings.nowcast.min_intensity_mmh)
+        if "rarita" in misure:
+            soglie = load_hazard_thresholds(HazardType.FLOOD)
+            assert isinstance(soglie, FloodThresholds)
+            oss = soglie.pluvial.observed
+            dal_r, al_r = giorni_limen[0], giorni_limen[-1]
+            async with lifespan_pool():
+                misurato_r = await rarita.misura(dal_r, al_r, soglie)
+            righe += rarita.righe_rarita(
+                *misurato_r, dal_r, al_r, accesa=oss is not None and oss.rarity is not None
+            )
     finally:
         await SharedHttpClient.aclose()
 
