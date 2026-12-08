@@ -5,6 +5,25 @@ deterministic V1 engine remains the champion (drives alerts and
 persisted scores) until a ML challenger clears the promotion gate on
 honest, leakage-free metrics.
 
+## Where the ML runs: `limen-core`, measured by `limen-lab` (#884)
+
+Limen runs as three roles. The ML stack belongs to **`limen-core`**, next to
+the V1 engine: it produces the challenger's scores and decides the retrain,
+which is production ML, not a measurement. The comparison and the reports
+are the lab's. No ML step uses a language model, and the lab never promotes
+a model: model promotion stays the manual MLflow transition described below.
+
+| Service (container) | ML work | Cadence |
+|---|---|---|
+| `core` (`limen-core`, `limen worker`) | `shadow_ml` (challenger scores into `model_runs`), `drift_monitor`, `retrain`, partitions and retention of `model_runs` | nightly (`limen-nightly`, `api/jobs/nightly.py`) |
+| `lab` (`limen-lab`, `limen lab esegui`) | `shadow-report` (champion vs challenger on real events), the benchmark, backtests (never with `LIMEN_BACKTEST_SFIDANTE`: it writes the MLflow `promoted` tag, so the lab refuses it), `prospective-shadow` and `active-health` for the lab's **alert-rule** versions (not ML models) | queued runs; periodic ones are `every:` entries of `config/lab_programma.yaml` |
+| `lab-agents` (`limen-lab-agents`) | none: the planner proposes runs from numeric evidence only, it does not train | daily planner |
+| `api` (`limen-api`) | reads `model_runs` for `/api/shadow/*` | on request |
+
+`limen train` and the promotion backtest (`LIMEN_BACKTEST_SFIDANTE`) are run
+by hand, from the CLI in `limen-core`. A lab measurement's subprocess has no
+LLM, so its fingerprint gives the same number on every repetition.
+
 ## Engine selection
 
 `SCORING__ENGINE=deterministic|ml` flips between engines.

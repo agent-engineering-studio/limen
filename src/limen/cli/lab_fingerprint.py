@@ -49,14 +49,27 @@ def engine_versions() -> dict[str, EngineVersion]:
 
 
 async def catalogue_fingerprint() -> str | None:
-    """L'impronta del catalogo della verità, come la calcola ``limen catalogo-verita``."""
-    from limen.core.catalogo_verita import configurazione, deduplica, episodi, impronta
+    """L'impronta del catalogo della verità, come la calcola ``limen catalogo-verita``.
+
+    Con il registro delle correzioni non vuoto (#884) entra anche l'impronta
+    delle correzioni in vigore: una correzione ``independent`` non cambia il
+    catalogo senza filtri, ma cambia quello che una misura col filtro vedrebbe.
+    Con il registro vuoto l'impronta è quella di prima, byte per byte."""
+    from limen.core.catalogo_verita import configurazione, impronta
+    from limen.core.event_corrections import corrections_digest
+    from limen.core.truth_quality import build_catalogue
     from limen.data.repos import catalogo_verita_repo
 
     try:
         cfg = configurazione()
         lettura = await catalogo_verita_repo.leggi()
-        return impronta(episodi(deduplica(lettura.segnalazioni, cfg), cfg), cfg)
+        catalogue = impronta(
+            build_catalogue(lettura.segnalazioni, cfg, corrections=lettura.corrections), cfg
+        )
+        if not lettura.corrections:
+            return catalogue
+        both = f"{catalogue}:{corrections_digest(lettura.corrections)}"
+        return hashlib.sha256(both.encode("utf-8")).hexdigest()
     except Exception as exc:
         log.warning("lab.fingerprint.degraded", parte="catalogue", errore=repr(exc))
         return None

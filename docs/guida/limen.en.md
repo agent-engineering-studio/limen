@@ -151,6 +151,38 @@ and it gets a 15% boost for each additional hazard above the threshold at
 the same time. The «Top because» row gives the reason,
 in words.
 
+### The per-municipality alert
+
+**Next to each municipality the list says whether its value is above the
+reference threshold, with three states: «Above the reference threshold»,
+«Below the reference threshold» and, in grey, «Not measured».** While alerts
+are sent per cell this is information, not an alert. When the
+per-municipality alert is switched on, the same states become «Alert» and
+«No alert», and the map calls the layer «Municipalities in alert». After
+every hourly run and every forecast,
+Limen takes for each municipality and hazard the highest value of the day
+among its **measured** cells and compares it with a threshold. The rule and
+the threshold are the ones the laboratory uses to measure whether Limen
+anticipates events, so what is measured and what is shown are the same.
+
+- A municipality with **no measured cells** is grey, never «below the
+  threshold».
+- A municipality that was calm in the morning and **not measured at the
+  latest update** (the weather stopped arriving, or the computation has
+  been stopped for more than two hours) is grey with the label **«Non
+  misurato adesso»** (not measured now): the earlier calm value does not
+  say how it is now.
+- A municipality above the threshold stays there for the whole day: it was
+  measured.
+
+**Notifications are still sent per cell today.** The move to the
+municipality is decided but not yet switched on: first the per-municipality
+alerts that would have gone out are compared, for three days and without
+sending anything, with those sent per cell. If they stay under the cap of
+10% of municipality-days, notifications, Telegram, the digest and the
+72-hour forecasts become per municipality, and a municipality is notified
+again on the same day only if it moves up a class.
+
 ## The territory in cells
 
 ### Why a 1 km grid
@@ -432,8 +464,8 @@ percentile shown is therefore somewhat inflated: «P96» should be read as
 
 | Cadence | What it does | Why this way |
 |---|---|---|
-| **Every hour** | Calculates the current state of all three hazards across Italy, saves the changed cells, sends the alerts | It must fit within the hour: no language models, no challengers |
-| **Every 10 minutes** (asynchronous) | Writes the explanations in words for the regions that have changed | Nobody waits for them: the map shows the deterministic text until they arrive |
+| **Every hour** | Calculates the current state of all three hazards across Italy, saves the changed cells, takes stock per municipality, sends the alerts | It must fit within the hour: `limen-core` does it, and it has no language models; no challengers |
+| **Every 10 minutes** (asynchronous) | The laboratory (`limen-lab`) writes the explanations in words for the regions that have changed | Nobody waits for them: the map shows the deterministic text until they arrive |
 | **Every 6 hours** (02:20, 08:20, 14:20, 20:20 UTC) | Per-cell forecast at +24, +48, +72 hours | Follows the new runs of the weather models: a forecast made at night and left on the map for 24 hours goes stale just when the weather changes |
 | **Every night** (02:00 UTC) | Machine-learning measurements; maintenance | The night measures, the day operates |
 
@@ -574,6 +606,35 @@ month, the explanations go back to the deterministic text and «AI paused»
 appears in the header. The map and the alerts do not change. The tokens used
 in the month are public, on the **Diagnostics** page.
 
+### The laboratory: it checks, corrects and leaves a trace
+
+**All of Limen's AI is in one place, the laboratory (`limen-lab`).** Limen
+has three roles: `limen-core` collects the data, computes, forecasts and
+sends the alerts, and has no language model; `limen-lab` measures and uses
+the AI; `limen` is this map, which only reads. So a slow or stopped model
+can never delay an alert.
+
+The laboratory repeats its measurements by itself, every day or every week:
+real events against forecasts, the model on trial against the formula, the
+test of new rules. And it **corrects**, but only in three ways, each with a
+register:
+
+- **the per-municipality alert rule**: a new version goes into service only
+  if it passes an exam on a period kept aside, a shadow test on the new days
+  (more events anticipated, or the same with fewer alerts) and an
+  authorisation. Then the laboratory checks it every day and, if it does
+  worse than the previous one, **rolls back by itself**;
+- **the facts**: a duplicate event, a wrong municipality or date are
+  corrected by adding a row to a register, never by rewriting the event;
+- **the texts**: the evening reviewer flags an explanation that does not say
+  what the numbers say.
+
+It never touches a score, a class or an alert. A person steers it from the
+server's terminal or from an assistant connected to its MCP server: they can
+decide on a measurement, go back to the previous rule, correct an event or
+**pause** it. The map's **Laboratorio** (laboratory) page shows everything,
+but has no buttons.
+
 ## Reading the data to anticipate a disaster
 
 A sequence that uses everything Limen can do:
@@ -617,18 +678,21 @@ A sequence that uses everything Limen can do:
 - **A kilometre is large** for a landslide thirty metres wide; the bank
   undercut by last month's excavation, the blocked ditch, the landslide never
   recorded are in no dataset.
+- **Notifications are still per cell.** The per-municipality state is
+  computed and shown in the list, but it becomes the alert that is sent only
+  after the three-day comparison of the number of alerts.
 
 ## The technology
 
 | Layer | Components |
 |---|---|
 | Data | PostgreSQL 16 with PostGIS; hot tables partitioned by day; materialised views for the maps |
-| Computation | Python 3.12; a *worker* process with the scheduler (a single instance); pure, tested engines |
+| Computation | Python 3.12; three roles: `limen-core` with the scheduler (a single instance, no AI), `limen-lab` with the measurement queue and the AI, `limen` (API and map) read-only; pure, tested engines |
 | Weather | Own Open-Meteo instance (forecast and archive) |
 | Services | REST API (FastAPI); MCP server for agents; A2A protocol |
 | Maps | pg_tileserv (vector tiles from SQL views and functions); MapLibre |
 | Interface | React 19, Mantine 9, TypeScript, Vite |
-| Inference | LiteLLM gateway, llama.cpp/llama-swap on GPU, Claude via API with a monthly spending cap |
+| Inference | LiteLLM gateway, llama.cpp/llama-swap on GPU, Claude via API with a monthly spending cap; only the laboratory uses it |
 | Open libraries | The parts that talk to the sources are separate Python packages, Apache-2.0, usable without Limen too: [`fwi-chain`](https://agentengineering.it/fwi-chain/) (wildfire index), [`effis-client`](https://agentengineering.it/effis-client/), [`firms-client`](https://agentengineering.it/firms-client/), [`egms-client`](https://agentengineering.it/egms-client/), [`copernicus-ems`](https://agentengineering.it/copernicus-ems/), [`ispra-idrogeo`](https://agentengineering.it/ispra-idrogeo/), [`rainfall-thresholds`](https://agentengineering.it/rainfall-thresholds/) (Caine thresholds); [`mcp-geo-server`](https://agentengineering.it/mcp-geo-server/) (MIT) keeps the large static layers in GeoServer |
 | Operations | Docker Compose on a single server, ports on loopback behind a reverse proxy; no cloud provider |
 

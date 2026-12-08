@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Response
 
-from limen.agents.llm_factory import budget
+from limen.api.dependencies import SettingsDep
 from limen.api.jobs.ids import JOB_HOURLY_MONITORING
 from limen.api.schemas import (
     ConsumoLlm,
@@ -72,14 +72,18 @@ __all__ = ["router"]
 
 
 @router.get("/llm", response_model=LlmStatusResponse)
-async def llm_status(response: Response) -> LlmStatusResponse:
+async def llm_status(response: Response, settings: SettingsDep) -> LlmStatusResponse:
     """I token consumati questo mese dalle spiegazioni dell'AI, e se il tetto
-    di spesa le ha messe in pausa. I token sì, i dollari no."""
+    di spesa le ha messe in pausa. I token sì, i dollari no.
+
+    La spesa si legge da `spesa_llm`, la stessa tabella su cui
+    `llm_factory/budget.py` ferma le chiamate: l'API non importa la fabbrica.
+    """
     response.headers["Cache-Control"] = f"public, max-age={_CACHE_SECONDS}"
     oggi = datetime.now(UTC).date()
     per_giorno = await spesa_llm_repo.consumi_del_mese("giorno")
     per_modello = await spesa_llm_repo.consumi_del_mese("modello")
-    in_pausa = await budget.superato()
+    in_pausa = await spesa_llm_repo.budget_exceeded(settings.llm.anthropic_budget_mensile_usd)
     quota = await spiegazioni_repo.quota_ripiego(24)
 
     def _pubblico(righe: list[spesa_llm_repo.Consumo]) -> list[ConsumoLlm]:

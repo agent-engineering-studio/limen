@@ -163,16 +163,22 @@ async def list_forecast_alerts(
     Senza ``hazard``, tutti i pericoli. Il default era le frane, e il pannello
     della previsione diceva «nessuna regione prevista sopra soglia» la mattina
     in cui erano partiti avvisi d'incendio per cinque regioni.
+
+    Con ``ALERT__LEVEL=comune`` gli avvisi sono per comune (``istat_code``
+    valorizzato) e ci sono anche loro: un avviso per comune nascosto dietro
+    «nessun avviso previsionale» sarebbe un falso calmo.
     """
     async with acquire() as conn:
         rows = await conn.fetch(
             """
-            SELECT aoi_id, hazard_type, horizon_h, max_level, max_score,
-                   cells_alerted, summary, dispatched_at
-            FROM forecast_dispatches
-            WHERE dispatched_at >= now() - make_interval(hours => $1)
-              AND ($3::hazard_type IS NULL OR hazard_type = $3::hazard_type)
-            ORDER BY dispatched_at DESC
+            SELECT fd.aoi_id, fd.hazard_type, fd.horizon_h, fd.max_level, fd.max_score,
+                   fd.cells_alerted, fd.summary, fd.dispatched_at,
+                   fd.istat_code, c.name AS comune
+            FROM forecast_dispatches fd
+            LEFT JOIN comuni c ON c.istat_code = fd.istat_code
+            WHERE fd.dispatched_at >= now() - make_interval(hours => $1)
+              AND ($3::hazard_type IS NULL OR fd.hazard_type = $3::hazard_type)
+            ORDER BY fd.dispatched_at DESC
             LIMIT $2
             """,
             since_hours,
@@ -190,6 +196,8 @@ async def list_forecast_alerts(
                 "cells_alerted": int(r["cells_alerted"]),
                 "summary": r["summary"],
                 "dispatched_at": r["dispatched_at"].isoformat(),
+                "istat_code": r["istat_code"],
+                "comune": r["comune"],
             }
             for r in rows
         ]

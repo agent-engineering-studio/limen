@@ -97,6 +97,36 @@ export interface CellSelection {
   place?: string | null;
 }
 
+/** Una riga dell'allerta pubblica per comune (#884). `alert` `null` = non misurato. */
+export interface ComuneAlertItem {
+  istat_code: string;
+  name: string;
+  aoi_id: string;
+  lon: number | null;
+  lat: number | null;
+  value: number | null;
+  /** `null` se per il comune non c'è riga (non misurato). */
+  cutoff: number | null;
+  alert: boolean | null;
+  /** Se l'ultimo sweep del giorno l'ha misurato; `false` con `alert` nullo = «non misurato adesso». */
+  measured_now: boolean | null;
+  /** La classe del valore, coi tagli del pericolo, calcolata dal server; `null` se non misurato. */
+  level: RiskLevel | null;
+}
+
+/** `ALERT__LEVEL` del server: solo con `comune` l'allerta per comune è pubblica (R34). */
+export type LivelloAllerta = "cell" | "comune";
+
+export interface ComuneAlertsResponse {
+  hazard: HazardType;
+  horizon_h: number;
+  /** Assente su un server vecchio: vale `cell`, cioè informativo. */
+  alert_level?: LivelloAllerta;
+  /** Il giorno italiano delle righe; `null` se per l'orizzonte non c'è ancora niente. */
+  day: string | null;
+  items: ComuneAlertItem[];
+}
+
 export interface ComuneListResponse {
   comuni: ComuneRisk[];
 }
@@ -431,7 +461,6 @@ export interface HealthResponse {
   status: string;
   pool: boolean;
   cache: boolean;
-  llm_provider: string | null;
 }
 
 export interface LegendClass {
@@ -632,6 +661,9 @@ export interface ForecastAlertItem {
   cells_alerted: number;
   summary: string | null;
   dispatched_at: string;
+  /** Avviso per comune (`ALERT__LEVEL=comune`): codice e nome; `null` per regione. */
+  istat_code?: string | null;
+  comune?: string | null;
 }
 
 export interface ForecastAlertsResponse {
@@ -1440,8 +1472,16 @@ export interface PlannerLab {
   proposals: PropostaLab[];
 }
 
+export interface ControlloLab {
+  paused: boolean;
+  changed_at: string | null;
+  changed_by: string | null;
+}
+
 export interface StatoLab {
   generated_at: string;
+  /** La pausa dell'operatore (#884); assente da un'API più vecchia. */
+  control?: ControlloLab;
   health: SaluteLab;
   runs: CorsaLab[];
   planner: PlannerLab;

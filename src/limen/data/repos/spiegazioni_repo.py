@@ -23,6 +23,7 @@ class Spiegazione:
     testo: str
     analisi: dict[str, Any] | None
     lingua: str = "it"
+    fedelta: dict[str, Any] | None = None
 
 
 async def scrivi(
@@ -71,7 +72,10 @@ async def scrivi(
         )
 
 
-_COLONNE = "aoi_id, hazard_type, run_id, livello, scritta, modello, ripiego, testo, analisi, lingua"
+_COLONNE = (
+    "aoi_id, hazard_type, run_id, livello, scritta, modello, ripiego, testo, analisi, lingua,"
+    " fedelta"
+)
 
 
 async def leggi(aoi_id: str, hazard: HazardType, lingua: str = "it") -> Spiegazione | None:
@@ -87,6 +91,46 @@ async def leggi(aoi_id: str, hazard: HazardType, lingua: str = "it") -> Spiegazi
             lingua,
         )
     return _da_riga(row) if row is not None else None
+
+
+async def non_fedeli() -> dict[tuple[str, str], tuple[int, str]]:
+    """``(regione, pericolo)`` → ``(run_id, livello)`` dei racconti con verdetto «non fedele».
+
+    Il verdetto `null` (nessun giudizio) non è qui: non blocca niente.
+    """
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT aoi_id, hazard_type, run_id, livello
+            FROM spiegazioni_regione
+            WHERE lingua = 'it' AND NOT ripiego AND fedelta ->> 'fedele' = 'false'
+            """
+        )
+    return {
+        (str(r["aoi_id"]), str(r["hazard_type"])): (int(r["run_id"]), str(r["livello"]))
+        for r in rows
+    }
+
+
+async def ripiego_per_infedelta(marca: str) -> dict[tuple[str, str], tuple[int, str]]:
+    """Come :func:`non_fedeli`, per i ripiego scritti dopo un secondo verdetto «non fedele».
+
+    ``marca`` è la chiave in `analisi` che li distingue da un ripiego per
+    modello assente, che invece si riprova al tick dopo.
+    """
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT aoi_id, hazard_type, run_id, livello
+            FROM spiegazioni_regione
+            WHERE lingua = 'it' AND ripiego AND analisi ->> $1 = 'true'
+            """,
+            marca,
+        )
+    return {
+        (str(r["aoi_id"]), str(r["hazard_type"])): (int(r["run_id"]), str(r["livello"]))
+        for r in rows
+    }
 
 
 async def da_tradurre(lingua: str, *, limite: int) -> list[Spiegazione]:
@@ -118,6 +162,9 @@ def _da_riga(row: Any) -> Spiegazione:
     analisi = row["analisi"]
     if isinstance(analisi, str):
         analisi = json.loads(analisi)
+    fedelta = row["fedelta"]
+    if isinstance(fedelta, str):
+        fedelta = json.loads(fedelta)
     return Spiegazione(
         aoi_id=str(row["aoi_id"]),
         hazard=HazardType(row["hazard_type"]),
@@ -129,6 +176,7 @@ def _da_riga(row: Any) -> Spiegazione:
         testo=str(row["testo"]),
         analisi=analisi,
         lingua=str(row["lingua"]),
+        fedelta=fedelta,
     )
 
 

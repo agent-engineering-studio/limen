@@ -169,7 +169,7 @@ class AlertRow:
     istat: str
     comune: str | None
     day: date
-    cell: str
+    cell: str | None
     dispatched_at: datetime
     score: float
     level: str
@@ -185,13 +185,19 @@ class AlertRow:
 
 _SQL_ALLERTE = """
 WITH a AS (
-    SELECT DISTINCT ON (ad.hazard_type, cc.istat_code, (ad.dispatched_at AT TIME ZONE 'UTC')::date)
-           ad.hazard_type, cc.istat_code, (ad.dispatched_at AT TIME ZONE 'UTC')::date AS giorno,
+    -- Una spedizione per cella ha il comune da `cell_comune_tutte`; una per
+    -- comune (`ALERT__LEVEL=comune`, #884) lo porta già e non ha cella.
+    SELECT DISTINCT ON (ad.hazard_type, COALESCE(ad.istat_code, cc.istat_code),
+                        (ad.dispatched_at AT TIME ZONE 'UTC')::date)
+           ad.hazard_type, COALESCE(ad.istat_code, cc.istat_code) AS istat_code,
+           (ad.dispatched_at AT TIME ZONE 'UTC')::date AS giorno,
            ad.cell_id, ad.dispatched_at, ad.score, ad.level
     FROM alert_dispatches ad
-    JOIN cell_comune_tutte cc ON cc.cell_id = ad.cell_id
+    LEFT JOIN cell_comune_tutte cc ON cc.cell_id = ad.cell_id AND ad.istat_code IS NULL
     WHERE ad.dispatched_at >= $1 AND ad.dispatched_at < $2
-    ORDER BY ad.hazard_type, cc.istat_code, (ad.dispatched_at AT TIME ZONE 'UTC')::date,
+      AND COALESCE(ad.istat_code, cc.istat_code) IS NOT NULL
+    ORDER BY ad.hazard_type, COALESCE(ad.istat_code, cc.istat_code),
+             (ad.dispatched_at AT TIME ZONE 'UTC')::date,
              ad.score DESC, ad.dispatched_at
 ),
 -- Gli eventi noti nella finestra allargata, collocati nel comune: la cronaca

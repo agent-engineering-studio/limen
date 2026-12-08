@@ -12,8 +12,8 @@ Due domande sul catalogo degli eventi veri (#825), con le risposte in
   dell'ora e del luogo, fonti che confermano, ente o stampa;
   ``LIMEN_TRUTH_MIN_QUALITY=N`` tiene solo gli eventi da N in su.
 
-Con i due filtri spenti :func:`build_catalogue` è esattamente
-``episodi(deduplica(...))``: stesso catalogo, stessa impronta.
+Con i due filtri spenti e senza correzioni :func:`build_catalogue` è
+esattamente ``episodi(deduplica(...))``: stesso catalogo, stessa impronta.
 """
 
 from __future__ import annotations
@@ -37,7 +37,18 @@ from limen.core.catalogo_verita import (
     deduplica,
     episodi,
 )
+from limen.core.event_corrections import (
+    Correction,
+    CorrectionReport,
+    corrected_events,
+    event_id,
+    independence_overrides,
+    report_id,
+)
+from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
+
+log = get_logger(__name__)
 
 SourceKind = Literal["authority", "curated", "press"]
 
@@ -141,19 +152,35 @@ def independent_source(
 
 
 def independent_reports(
-    reports: Iterable[Segnalazione], cfg: Configurazione, tq: TruthQuality
+    reports: Sequence[Segnalazione],
+    cfg: Configurazione,
+    tq: TruthQuality,
+    corrections: Sequence[Correction] = (),
 ) -> list[Segnalazione]:
-    """Le sole segnalazioni da fonti indipendenti dalla taratura."""
-    return [
-        r
-        for r in reports
-        if independent_source(r.fonte, r.hazard, r.quando.date(), r.regione, cfg, tq)
-    ]
+    """Le sole segnalazioni da fonti indipendenti dalla taratura.
+
+    Una correzione ``independent`` (#884) vale per tutte le segnalazioni del
+    gruppo di doppioni del suo evento: vero tiene anche quelle tarate, falso
+    toglie anche quelle pulite."""
+    overrides = independence_overrides(reports, cfg, corrections)
+    out: list[Segnalazione] = []
+    for r in reports:
+        forced = overrides.get((r.hazard, report_id(r)))
+        if forced is None:
+            forced = independent_source(r.fonte, r.hazard, r.quando.date(), r.regione, cfg, tq)
+        if forced:
+            out.append(r)
+    return out
 
 
-def independent_event(e: Evento, cfg: Configurazione, tq: TruthQuality) -> bool:
+def independent_event(
+    e: Evento, cfg: Configurazione, tq: TruthQuality, override: bool | None = None
+) -> bool:
     """Vero se almeno una fonte dell'evento è indipendente: senza le fonti
-    tarate l'evento resterebbe nel catalogo."""
+    tarate l'evento resterebbe nel catalogo. ``override`` è la correzione
+    ``independent`` dell'evento, se c'è."""
+    if override is not None:
+        return override
     day = e.quando.date()
     return any(independent_source(f, e.hazard, day, e.regione, cfg, tq) for f in e.fonti)
 
@@ -218,25 +245,73 @@ class TruthFilters:
         return cls(independent_only=only, min_quality=int(raw) if raw else None)
 
 
+@dataclass(frozen=True, slots=True)
+class CorrectedCatalogue:
+    """Il catalogo e che fine hanno fatto le correzioni del registro."""
+
+    events: list[Evento]
+    corrections: CorrectionReport
+
+    def summary(self, invalid: Sequence[int] = ()) -> dict[str, list[int]] | None:
+        """Le correzioni per i manifest; ``None`` senza registro, perché il
+        manifest resti quello di prima."""
+        r = self.corrections
+        if not (r.applied or r.filtered or r.orphaned or r.superseded or r.no_effect or invalid):
+            return None
+        return r.as_dict(invalid)
+
+
+def build_catalogue_report(
+    reports: Sequence[Segnalazione],
+    cfg: Configurazione,
+    filters: TruthFilters = TruthFilters(),
+    tq: TruthQuality | None = None,
+    *,
+    corrections: Sequence[Correction] = (),
+) -> CorrectedCatalogue:
+    """Il catalogo con filtri e correzioni: fonti indipendenti, poi doppioni e
+    correzioni, poi qualità, poi episodi.
+
+    La qualità si filtra prima degli episodi: un evento scartato non tiene
+    insieme due perturbazioni. Le correzioni (``event_corrections``, #884)
+    sono l'ultimo valore per evento e campo; senza correzioni il catalogo è
+    quello di prima, con la stessa impronta."""
+    if not filters.active and not corrections:
+        return CorrectedCatalogue(episodi(deduplica(reports, cfg), cfg), CorrectionReport())
+    kept: Sequence[Segnalazione] = reports
+    if filters.independent_only:
+        tq = tq or truth_quality()
+        kept = independent_reports(reports, cfg, tq, corrections)
+    events, report = corrected_events(
+        kept, reports, cfg, corrections, independence_filter=filters.independent_only
+    )
+    if filters.min_quality is not None:
+        tq = tq or truth_quality()
+        by_key = origins(kept)
+        passing = [e for e in events if event_quality(e, by_key, tq) >= filters.min_quality]
+        if corrections:
+            gone = {(e.hazard, event_id(e)) for e in events} - {
+                (e.hazard, event_id(e)) for e in passing
+            }
+            report = report.dropped(gone)
+        events = passing
+    if report.orphaned:
+        log.warning("event_corrections.orphaned", ids=list(report.orphaned))
+    if report.filtered:
+        log.info("event_corrections.filtered", ids=list(report.filtered))
+    return CorrectedCatalogue(episodi(events, cfg), report)
+
+
 def build_catalogue(
     reports: Sequence[Segnalazione],
     cfg: Configurazione,
     filters: TruthFilters = TruthFilters(),
     tq: TruthQuality | None = None,
+    *,
+    corrections: Sequence[Correction] = (),
 ) -> list[Evento]:
-    """Il catalogo con i filtri: fonti indipendenti, poi doppioni, poi qualità, poi episodi.
-
-    La qualità si filtra prima degli episodi: un evento scartato non tiene
-    insieme due perturbazioni."""
-    if not filters.active:
-        return episodi(deduplica(reports, cfg), cfg)
-    tq = tq or truth_quality()
-    kept = independent_reports(reports, cfg, tq) if filters.independent_only else list(reports)
-    events = deduplica(kept, cfg)
-    if filters.min_quality is not None:
-        by_key = origins(kept)
-        events = [e for e in events if event_quality(e, by_key, tq) >= filters.min_quality]
-    return episodi(events, cfg)
+    """Gli eventi di :func:`build_catalogue_report`."""
+    return build_catalogue_report(reports, cfg, filters, tq, corrections=corrections).events
 
 
 # --- audit -----------------------------------------------------------------
@@ -293,11 +368,17 @@ def independence_audit(
     tq: TruthQuality,
     *,
     min_quality: int | None = None,
+    corrections: Sequence[Correction] = (),
 ) -> IndependenceAudit:
-    """L'audit per fonte e per (pericolo, periodo), sul catalogo intero."""
-    catalogue = episodi(deduplica(reports, cfg), cfg)
+    """L'audit per fonte e per (pericolo, periodo), sul catalogo intero corretto."""
+    catalogue = build_catalogue(reports, cfg, corrections=corrections)
     by_key = origins(reports)
-    indep = {id(e): independent_event(e, cfg, tq) for e in catalogue}
+    overrides = independence_overrides(reports, cfg, corrections)
+
+    def _forced(e: Evento) -> bool | None:
+        return overrides.get((e.hazard, event_id(e)))
+
+    indep = {id(e): independent_event(e, cfg, tq, _forced(e)) for e in catalogue}
     score = {id(e): event_quality(e, by_key, tq) for e in catalogue}
 
     sources: list[SourceAudit] = []
@@ -308,7 +389,13 @@ def independence_audit(
             if name not in e.fonti:
                 continue
             per[e.periodo] += 1
-            if not independent_source(name, e.hazard, e.quando.date(), e.regione, cfg, tq):
+            forced = _forced(e)
+            clean = (
+                forced
+                if forced is not None
+                else independent_source(name, e.hazard, e.quando.date(), e.regione, cfg, tq)
+            )
+            if not clean:
                 tainted[e.periodo] += 1
         uses = tq.calibration_use.get(name, ())
         sources.append(
@@ -328,9 +415,15 @@ def independence_audit(
     filtered_q: list[Evento] | None = None
     filtered_both: list[Evento] | None = None
     if min_quality is not None:
-        filtered_q = build_catalogue(reports, cfg, TruthFilters(min_quality=min_quality), tq)
+        filtered_q = build_catalogue(
+            reports, cfg, TruthFilters(min_quality=min_quality), tq, corrections=corrections
+        )
         filtered_both = build_catalogue(
-            reports, cfg, TruthFilters(independent_only=True, min_quality=min_quality), tq
+            reports,
+            cfg,
+            TruthFilters(independent_only=True, min_quality=min_quality),
+            tq,
+            corrections=corrections,
         )
 
     def _episodes(events: Iterable[Evento], hazard: HazardType, period: str) -> int:
@@ -471,6 +564,7 @@ __all__ = [
     "ENV_INDEPENDENT_ONLY",
     "ENV_MIN_QUALITY",
     "CalibrationUse",
+    "CorrectedCatalogue",
     "IndependenceAudit",
     "PeriodAudit",
     "Points",
@@ -482,6 +576,7 @@ __all__ = [
     "audit_json",
     "audit_markdown",
     "build_catalogue",
+    "build_catalogue_report",
     "event_quality",
     "independence_audit",
     "independent_event",

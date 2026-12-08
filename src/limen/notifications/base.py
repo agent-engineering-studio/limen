@@ -76,7 +76,8 @@ class ComuneSummary(BaseModel):
     hazard_type: HazardType = DEFAULT_HAZARD
     max_level: RiskLevel
     max_score: float = Field(..., ge=0.0, le=1.0)
-    cells_count: int = Field(..., ge=1)
+    #: 0 nel rollup per comune dell'allerta pubblica (#884): non conta celle.
+    cells_count: int = Field(..., ge=0)
     top_cell_ids: list[str] = Field(default_factory=list)
 
 

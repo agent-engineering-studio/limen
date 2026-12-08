@@ -79,7 +79,7 @@ Gli omonimi esistono (es. *Castro*, *Peglio*, *Samone*): scegli per `aoi_id` (la
 ### 4. Calcolare l'anticipo
 
 ```bash
-DB__CONNECTION_STRING=$(docker exec limen-worker printenv DB__CONNECTION_STRING | sed 's/@postgres:/@127.0.0.1:/') \
+DB__CONNECTION_STRING=$(docker exec limen-core printenv DB__CONNECTION_STRING | sed 's/@postgres:/@127.0.0.1:/') \
   uv run limen anticipo 077014 wildfire 2026-10-10T15:00+02:00 --tolleranza 12
 ```
 
@@ -229,7 +229,7 @@ Per **ogni** evento che ha superato il §2 — `anticipata`, `contemporanea`, `m
 - `misura` è l'oggetto JSON di anticipo.sql **intero**: è il motivo per cui il registro esiste.
 
 ```bash
-DB__CONNECTION_STRING=$(docker exec limen-worker printenv DB__CONNECTION_STRING | sed 's/@postgres:/@127.0.0.1:/') \
+DB__CONNECTION_STRING=$(docker exec limen-core printenv DB__CONNECTION_STRING | sed 's/@postgres:/@127.0.0.1:/') \
   uv run limen registra-verifica <scratchpad>/<slug>.registro.json [altri file…]
 ```
 

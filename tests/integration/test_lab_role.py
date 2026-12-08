@@ -15,6 +15,8 @@ _SCRIVE = {
     ("esperimenti_tentativi", "UPDATE"),
     ("lab_exposures", "INSERT"),
     ("lab_parameter_audit", "INSERT"),
+    # La prova prospettica in ombra (migrazione 126).
+    ("lab_prospective_evidence", "INSERT"),
 }
 
 _SCRITTURE = """
@@ -32,6 +34,25 @@ async def test_il_laboratorio_scrive_solo_la_sua_coda(pg_pool: object) -> None:
     async with acquire() as conn:
         scritture = {(r["relname"], r["priv"]) for r in await conn.fetch(_SCRITTURE)}
     assert scritture == _SCRIVE
+
+
+async def test_il_laboratorio_non_scrive_la_verita(pg_pool: object) -> None:
+    """Un esperimento non riscrive il proprio metro: la verità è di `limen_lab_agents` (125)."""
+    async with acquire() as conn:
+        for tabella in (
+            "verifiche_eventi",
+            "landslide_events",
+            "candidati_eventi",
+            "spesa_llm",
+            "spiegazioni_regione",
+            "lab_planner_sessions",
+            "job_runs",
+        ):
+            for priv in ("INSERT", "UPDATE"):
+                can = await conn.fetchval(
+                    "SELECT has_table_privilege('limen_lab', $1, $2)", f"public.{tabella}", priv
+                )
+                assert not can, (tabella, priv)
 
 
 async def test_il_laboratorio_legge_le_misure_ma_non_i_dati_dei_cittadini(
@@ -58,21 +79,25 @@ FROM information_schema.columns c
 WHERE c.table_schema IN ('public', 'sorgenti')
   AND c.column_name ~* $1
   AND has_table_privilege(
-      'limen_lab', quote_ident(c.table_schema) || '.' || quote_ident(c.table_name), 'SELECT'
+      $2::name, quote_ident(c.table_schema) || '.' || quote_ident(c.table_name), 'SELECT'
   )
 """
 #: Nomi di colonna che hanno l'aria di un dato personale o di una chiave.
 _SENSIBILE = "(email|chat_id|password|secret|segreto|api_key|app_key|access_token|telefono)"
 
 
-async def test_il_laboratorio_non_legge_colonne_personali_o_chiavi(pg_pool: object) -> None:
+@pytest.mark.parametrize("ruolo", ["limen_lab", "limen_lab_agents"])
+async def test_il_laboratorio_non_legge_colonne_personali_o_chiavi(
+    pg_pool: object, ruolo: str
+) -> None:
     """Una tabella nuova con un'email o una chiave non deve finire leggibile dal laboratorio."""
     async with acquire() as conn:
-        colonne = [r["colonna"] for r in await conn.fetch(_COLONNE_SENSIBILI, _SENSIBILE)]
+        colonne = [r["colonna"] for r in await conn.fetch(_COLONNE_SENSIBILI, _SENSIBILE, ruolo)]
     assert colonne == []
 
 
-async def test_di_una_versione_il_laboratorio_cambia_solo_stato_e_date(pg_pool: object) -> None:
+async def test_lo_stato_di_una_versione_passa_solo_dalle_funzioni(pg_pool: object) -> None:
+    """Dalla 129 il laboratorio non ha UPDATE su una versione: solo le funzioni di `limen`."""
     async with acquire() as conn:
         rows = await conn.fetch(
             "SELECT column_name, has_column_privilege('limen_lab',"
@@ -80,7 +105,7 @@ async def test_di_una_versione_il_laboratorio_cambia_solo_stato_e_date(pg_pool: 
             " FROM information_schema.columns WHERE table_name = 'lab_parameter_versions'"
         )
     aggiornabili = {r["column_name"] for r in rows if r["can"]}
-    assert aggiornabili == {"status", "previous_id", "activated_at", "ended_at"}
+    assert aggiornabili == set()
     async with acquire() as conn:
         rows = await conn.fetch(
             "SELECT column_name, has_column_privilege('limen_lab',"

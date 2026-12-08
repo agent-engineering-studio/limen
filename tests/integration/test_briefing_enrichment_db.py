@@ -15,7 +15,6 @@ import asyncpg
 import httpx
 import pytest
 
-from limen.agents.llm_factory.stub import StubLlmClientFactory
 from limen.api.dependencies import AppDependencies
 from limen.api.main import build_app_with_deps
 from limen.config.settings import Settings
@@ -191,7 +190,6 @@ async def client(seeded: None) -> AsyncIterator[httpx.AsyncClient]:
     deps = await AppDependencies.build(
         pool=get_pool(),
         settings=Settings.model_validate({"enable_insitu": False}),
-        llm_factory=StubLlmClientFactory(),
     )
     app = build_app_with_deps(deps)
     app.state.deps = deps

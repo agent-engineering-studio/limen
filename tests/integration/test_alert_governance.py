@@ -17,6 +17,7 @@ from limen.core.models.risk import RiskLevel
 from limen.data.db import acquire
 from limen.data.repos.alert_aggregates_repo import (
     comuni_alerted_within,
+    comuni_max_score_within,
     comuni_queued,
     expire_stale,
     fetch_queued,
@@ -165,6 +166,24 @@ async def test_comune_dedup_is_per_hazard_and_only_counts_what_was_sent() -> Non
         [alluvione.istat_code or ""], window=timedelta(hours=3), hazard=HazardType.FLOOD
     )
     assert soppressi_alluvione == set()
+
+
+async def test_digested_comune_reports_its_highest_sent_score() -> None:
+    """La dedup per classe dei comuni del digest legge il punteggio spedito (#884)."""
+    basso = _agg("Ferrandina", HazardType.LANDSLIDE, score=0.6)
+    alto = _agg("Ferrandina", HazardType.LANDSLIDE, score=0.8)
+    await insert_aggregates([basso], state="sent", comune_rule=True)
+    await insert_aggregates([alto], state="sent", comune_rule=False)
+    await insert_aggregates([_agg("Ferrandina", HazardType.LANDSLIDE, score=0.95)], state="queued")
+    code = basso.istat_code or ""
+    tutti = await comuni_max_score_within(
+        [code], window=timedelta(hours=3), hazard=HazardType.LANDSLIDE
+    )
+    assert tutti == {code: pytest.approx(0.8)}
+    solo_comune = await comuni_max_score_within(
+        [code], window=timedelta(hours=3), hazard=HazardType.LANDSLIDE, comune_rule_only=True
+    )
+    assert solo_comune == {code: pytest.approx(0.6)}
 
 
 async def test_comune_dedup_window_expires() -> None:

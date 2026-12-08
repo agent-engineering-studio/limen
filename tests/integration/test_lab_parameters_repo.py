@@ -14,7 +14,7 @@ from limen.data.repos import lab_parameters_repo as reg
 
 pytestmark = pytest.mark.integration
 
-RULE = {"aggregation": "max", "window_days": 2, "decay": 0.5}
+RULE = {"aggregation": "day", "window_days": 2, "decay": 0.5}
 
 
 async def _esperimento(nome: str) -> int:
@@ -38,6 +38,20 @@ async def _proposta(nome: str, params: dict[str, object] = RULE) -> reg.Paramete
         gate={"outcome": "GO"},
         actor="lab",
     )
+
+
+async def _prova(v: reg.ParameterVersion, contro: int | None) -> None:
+    """Una prova prospettica contro l'attiva ``contro``: la funzione 129 la richiede."""
+    from limen.data.db import acquire
+
+    async with acquire() as conn:
+        await conn.execute(
+            "INSERT INTO lab_prospective_evidence (version_id, reference_version_id,"
+            " hazard_type, measured_from, measured_to, events, episodes)"
+            " VALUES ($1, $2, 'landslide', now() - interval '7 days', now(), 30, 10)",
+            v.id,
+            contro,
+        )
 
 
 async def test_la_proposta_e_idempotente_per_esperimento(reset_db: None, pg_pool: object) -> None:
@@ -67,8 +81,10 @@ async def test_la_proposta_senza_esperimento_e_idempotente(reset_db: None, pg_po
 
 async def test_attivazione_compare_and_swap_e_rollback(reset_db: None, pg_pool: object) -> None:
     v1 = await _proposta("a")
+    await _prova(v1, None)
     await reg.activate(v1, expected_active_id=None, actor="lab")
     v2 = await _proposta("b", {**RULE, "window_days": 3})
+    await _prova(v2, v1.id)
     with pytest.raises(reg.ActiveVersionChangedError):
         await reg.activate(v2, expected_active_id=None, actor="lab")
     assert (await reg.active("landslide", "alert_rule")).id == v1.id  # type: ignore[union-attr]
@@ -89,6 +105,8 @@ async def test_attivazione_compare_and_swap_e_rollback(reset_db: None, pg_pool: 
 async def test_due_attivazioni_concorrenti_una_sola_vince(reset_db: None, pg_pool: object) -> None:
     a = await _proposta("a")
     b = await _proposta("b", {**RULE, "window_days": 4})
+    await _prova(a, None)
+    await _prova(b, None)
     esiti = await asyncio.gather(
         reg.activate(a, expected_active_id=None, actor="lab"),
         reg.activate(b, expected_active_id=None, actor="lab"),
@@ -104,6 +122,7 @@ async def test_l_indice_impedisce_due_attive_anche_a_mano(reset_db: None, pg_poo
 
     a = await _proposta("a")
     b = await _proposta("b", {**RULE, "window_days": 4})
+    await _prova(a, None)
     await reg.activate(a, expected_active_id=None, actor="lab")
     async with acquire() as conn:
         with pytest.raises(asyncpg.UniqueViolationError):
@@ -112,19 +131,27 @@ async def test_l_indice_impedisce_due_attive_anche_a_mano(reset_db: None, pg_poo
             )
 
 
-async def test_un_errore_a_meta_non_lascia_scritture_parziali(
-    reset_db: None, pg_pool: object, monkeypatch: pytest.MonkeyPatch
+async def test_senza_gate_go_o_senza_prova_il_database_rifiuta(
+    reset_db: None, pg_pool: object
 ) -> None:
-    a = await _proposta("a")
-
-    async def rotto(*_: object, **__: object) -> None:
-        raise RuntimeError("crash dopo lo scambio, prima dell'audit")
-
-    monkeypatch.setattr(reg, "_audit", rotto)
-    with pytest.raises(RuntimeError):
-        await reg.activate(a, expected_active_id=None, actor="lab")
+    """La funzione 129 ricontrolla i requisiti: un rifiuto non lascia scritture."""
+    senza_prova = await _proposta("a")
+    with pytest.raises(reg.ActivationRefusedError, match="prova prospettica"):
+        await reg.activate(senza_prova, expected_active_id=None, actor="lab")
+    senza_go = await reg.propose(
+        "landslide",
+        "alert_rule",
+        {**RULE, "window_days": 4},
+        source_experiment_id=None,
+        gate={"outcome": "INDETERMINATE"},
+        actor="lab",
+    )
+    await _prova(senza_go, None)
+    with pytest.raises(reg.ActivationRefusedError, match="gate GO"):
+        await reg.activate(senza_go, expected_active_id=None, actor="lab")
     assert await reg.active("landslide", "alert_rule") is None
     assert {v.status for v in await reg.versions()} == {"proposed"}
+    assert [a["action"] for a in await reg.audit()] == ["propose", "propose"]
 
 
 async def test_un_rifiuto_in_prova_chiude_la_proposta_e_resta_nell_audit(

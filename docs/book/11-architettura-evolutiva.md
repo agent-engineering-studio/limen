@@ -5,7 +5,8 @@
     - Limen cresce attraverso cinque fasi: fondamenta scientifiche, qualità degli ingressi, ricerca di nuovi modelli, calibrazione per pericolo e consolidamento operativo.
     - Il motore deterministico resta il titolare; i nuovi metodi sono sfidanti, provati su dati indipendenti prima di ogni eventuale promozione.
     - Il sistema che produce una previsione è separato dal sistema che la verifica. Un dato ignoto non è zero, un punteggio non è automaticamente una probabilità, una simulazione del passato non è una previsione emessa allora.
-    - L'AI può aiutare a cercare prove, diagnosticare errori e spiegare risultati. Non può cambiare autonomamente i punteggi, le soglie o le decisioni di sicurezza.
+    - L'AI può aiutare a cercare prove, diagnosticare errori e spiegare risultati. Non può cambiare i punteggi. Una soglia nuova la può proporre, ma entra in servizio solo dopo l'esame sigillato e la prova in ombra, con un'autorizzazione e un ritorno automatico alla regola di prima se peggiora.
+    - Dal dicembre 2026 il servizio ha **tre ruoli**: `limen-core` raccoglie e calcola senza AI, `limen-lab` misura, decide e corregge con l'AI, `limen` mostra.
 
 ## Un'architettura che impara dai propri errori
 
@@ -102,6 +103,89 @@ un servizio per ogni riquadro del diagramma: i riquadri rappresentano
 responsabilità logiche, da mappare sul codice esistente dopo l'audit.
 Il documento tecnico `docs/architecture.md` descrive la forma del sistema;
 questo capitolo spiega il suo processo di evoluzione.
+
+## Tre ruoli: chi raccoglie, chi misura e decide, chi mostra
+
+Il disegno a due percorsi ha preso una forma concreta l'8 dicembre 2026
+([#884](https://github.com/agent-engineering-studio/limen/issues/884)).
+Prima il laboratorio era un ospite: misurava, ma quello che decideva non
+arrivava agli avvisi, e le misure erano sparse fra l'ufficio calcoli, i
+comandi a mano e il laboratorio. Ora i servizi sono tre, con confini netti.
+
+```mermaid
+flowchart LR
+    subgraph C["limen-core: raccoglie e calcola"]
+        C1["Dati da tutte le fonti"] --> C2["Motori deterministici e previsioni"]
+        C2 --> C3["Stato d'allerta per comune e avvisi"]
+        C2 --> C4["Machine learning in ombra"]
+    end
+    subgraph L["limen-lab: misura, decide, corregge"]
+        L1["Misure periodiche in coda"]
+        L2["AI: spiegazioni, cronaca, revisore, pianificatore"]
+        L3["Proposte di regola, prova in ombra, rollback"]
+    end
+    subgraph M["limen: mostra"]
+        M1["Mappa e API in sola lettura"]
+    end
+    DB[("Un solo archivio")]
+    C --> DB
+    L --> DB
+    DB --> M
+    L3 -. "versione approvata della regola" .-> C3
+    P(["Una persona: terminale o MCP"]) --> L
+```
+
+*I tre servizi. Solo `limen-core` scrive punteggi e manda avvisi; solo
+`limen-lab` usa l'AI; `limen` legge. L'unico filo fra laboratorio e avvisi è
+una versione della regola per comune, approvata e registrata.*
+
+- **`limen-core`** raccoglie i dati, fa girare i motori deterministici, le
+  previsioni, lo stato d'allerta per comune, gli avvisi e il machine
+  learning (anche lo sfidante in ombra e il controllo della deriva, che
+  decide il riaddestramento). Possiede l'archivio. **Non ha AI**: se i modelli
+  linguistici sono giù, nessun avviso rallenta.
+- **`limen-lab`** ha tutta l'intelligenza artificiale: le spiegazioni, la
+  lettura della cronaca, il revisore dei testi, il riepilogo della qualità
+  dei dati, il pianificatore delle prove. Esegue le misure periodiche
+  (verifiche, sfidante, benchmark, prova in ombra) e propone correzioni. Non
+  scrive mai un punteggio, una classe o un avviso.
+- **`limen`** è la mappa con la sua API: legge e basta.
+
+Un test che gira a ogni modifica del codice fallisce se un ruolo esce dal
+suo perimetro, per esempio se l'ufficio calcoli o l'API importano un modello
+linguistico, o se il laboratorio importa la spedizione degli avvisi.
+
+**L'AI corregge, ma lascia traccia.** Il laboratorio corregge in tre modi, e
+nessuno tocca un punteggio:
+
+1. **i parametri**: propone una versione della regola d'allerta per comune;
+   la versione deve superare l'esame sul periodo sigillato e una **prova in
+   ombra** sui giorni nuovi, e si attiva solo con un'autorizzazione. Dopo
+   l'attivazione il laboratorio la riguarda ogni giorno e, se peggiora,
+   **torna da solo alla regola di prima** ([capitolo 23](23-laboratorio-ricerca-ai.md));
+2. **i fatti**: corregge il catalogo degli eventi veri (un doppione, il
+   comune o la data sbagliati, una fonte non indipendente) aggiungendo una
+   riga a un registro delle correzioni, mai riscrivendo l'originale. Le
+   misure si rifanno sul catalogo corretto;
+3. **i testi**: il revisore segnala una spiegazione non fedele ai numeri.
+
+Il laboratorio, poi, **non scrive la verità con cui si misura**: le schede
+degli eventi le scrive un ruolo separato dell'archivio (quello della lettura
+dei giornali), e chi misura e decide può solo aggiungere correzioni al
+registro. Un esperimento non può riscrivere il proprio metro.
+
+??? note "Per chi sviluppa"
+    - Servizi e container: `core` (`limen-core`), `lab` (`limen-lab`),
+      `lab-agents` (`limen-lab-agents`), `lab-api` (`limen-lab-api`), `api`
+      (`limen-api`); compose `docker-compose.backend.yml` e
+      `docker-compose.frontend.yml`, inclusi da `docker-compose.demo.yml`.
+    - Confini: `tests/unit/test_service_boundaries.py`. Ruoli del database:
+      `limen_lab` (`lab`, `lab-api`) e `limen_lab_agents` (`lab-agents`,
+      migrazione 125), che scrive le tabelle della verità; `limen_lab` può
+      solo inserire in `event_corrections` (migrazione 128).
+    - L'ADR «Il livello d'allerta per comune» in `docs/architecture.md`
+      spiega la decisione, le guardie e l'attivazione nel database
+      (migrazione 129).
 
 ## Fase 1. Fondamenta scientifiche
 
@@ -344,8 +428,10 @@ di promozione ha criteri stabiliti prima della prova: miglioramento
 al carico consentito, intervallo d'incertezza, stabilità nei gruppi
 critici, disponibilità e latenza dei dati, costo, possibilità
 di ripristino. Si documenta anche il NO-GO. La modifica di una
-soglia pubblica richiede revisione e test di regressione, non
-un suggerimento autonomo di un agente.
+soglia pubblica non è mai un suggerimento autonomo di un agente:
+la regola per comune cambia solo attraverso una versione registrata,
+con l'esame sigillato, la prova in ombra, un'autorizzazione e il
+ritorno automatico alla versione di prima se peggiora.
 
 ## La previsione si precisa avvicinandosi all'evento
 
@@ -459,4 +545,4 @@ I capitoli [12](12-scienza-fenomeni.md), [13](13-matematica.md), [14](14-meteoro
 
 ## Il laboratorio come infrastruttura della ricerca
 
-Il [capitolo 23](23-laboratorio-ricerca-ai.md) approfondisce il ciclo sperimentale di limen-lab, la memoria scientifica, i contratti delle librerie, l'ottimizzazione vincolata e il test finale isolato. Il programma #866 riusa limen-ml e limen-agents e non richiede addestramento di LLM. Le decisioni operative restano soggette ai gate e all'autorizzazione umana.
+Il [capitolo 23](23-laboratorio-ricerca-ai.md) approfondisce il ciclo sperimentale di limen-lab, la memoria scientifica, i contratti delle librerie, l'ottimizzazione vincolata e il test finale isolato, e racconta come il laboratorio decide, applica e torna indietro. Il programma #866 riusa limen-ml e limen-agents e non richiede addestramento di LLM. Le decisioni operative restano soggette ai gate, all'autorizzazione e alla supervisione di una persona, dal terminale o dall'MCP del laboratorio.

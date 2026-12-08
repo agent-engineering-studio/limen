@@ -4,9 +4,9 @@
 # LAB__APPLY=false (default) nessuna versione diventa attiva: l'audit dice
 # cosa sarebbe successo e perché (dry_run). Un rifiuto chiude comunque la
 # proposta, che è la direzione prudente. Con LAB__APPLY=true il laboratorio attiva da solo una versione che
-# passa tutti i controlli qui sotto. Una versione attiva **non** cambia le
-# allerte pubbliche: le legge solo l'ombra del laboratorio, finché un ADR
-# approvato non dice altrimenti (docs/architecture.md, «Promozione dei parametri»).
+# passa tutti i controlli qui sotto. Con ALERT__LEVEL=comune una versione
+# attiva decide l'allerta pubblica per comune (docs/architecture.md, ADR «Il
+# livello d'allerta per comune»).
 #
 # Ogni pericolo è indipendente: una versione per pericolo e tipo, e al più
 # una modifica ogni `min_days_between_changes` giorni.
@@ -17,9 +17,18 @@ min_days_between_changes: 7
 # cosa, qualunque cosa dica il gate.
 kinds:
   alert_rule:
-    aggregation: [day, max, mean, ewma]
+    # Solo `day` finché il valore aggregato dalla regola non è salvato e
+    # servito (R35): il testo dell'allerta mostra il valore del giorno, e con
+    # max/mean/ewma contraddirebbe i suoi stessi numeri. Il codice
+    # (`PUBLIC_AGGREGATIONS`) rifiuta ogni altra voce qui.
+    aggregation: [day]
     window_days: {low: 1, high: 5}
     decay: {low: 0.0, high: 0.9}
+    # Il limite inferiore vero, per pericolo, è il più alto fra `low` e il
+    # limite inferiore di `classes.moderate` in hazards/<pericolo>.yaml, letto
+    # da lì (`cutoff_floor`): sotto Moderato `latest_forecast` non dice se un
+    # comune è sotto soglia. `low` resta il pavimento comune.
+    cutoff: {low: 0.2, high: 0.9}
 
 # Prima di attivare serve la prova prospettica: la versione proposta misurata
 # in ombra sul periodo sigillato (#873), dopo la proposta, con abbastanza
@@ -27,14 +36,25 @@ kinds:
 prospective:
   min_events: 30
   min_episodes: 10
+  # Il carico della proposta può superare quello del riferimento, sugli stessi
+  # comuni-giorno, al più di questa frazione: oltre, la recall in più è
+  # comprata con allerte in più e la proposta resta in attesa.
+  load_tolerance: 0.10
 
 # Il rollback: `rollback_reasons` dice di tornare indietro se la misura in
 # ombra sul periodo sigillato viola il carico o perde più di
 # `lead_recall_drop` di recall con anticipo rispetto alla versione precedente.
 # Lo chiamerà l'ombra prospettica (#876); fino ad allora il rollback è il
 # comando dell'operatore `limen lab params rollback`.
+#
+# `min_days`: giorni misurati dopo l'attivazione prima di controllare. Con uno
+# o due giorni un temporale che sovraccarica entrambe le regole basterebbe a
+# togliere una versione buona: prima di allora la versione è «in osservazione».
+# Il carico oltre il tetto toglie la versione solo se è anche peggiore di quello
+# della precedente sugli stessi comuni-giorno (oltre `prospective.load_tolerance`).
 rollback:
   lead_recall_drop: 0.05
+  min_days: 7
 
 hazards:
   landslide:

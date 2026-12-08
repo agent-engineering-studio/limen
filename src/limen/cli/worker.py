@@ -6,12 +6,13 @@ scheduler e basta. Prima erano lo stesso processo, e il commento in
 sweep, con `asyncio.to_thread` come cerotto. Un solo event loop non può
 servire una mappa pubblica e macinare 312.000 celle allo stesso tempo.
 
-**Il worker non applica le migrazioni: le attende.** Due processi che migrano
-insieme sono una corsa, e il perdente trova la tabella già creata a metà. Le
-applica `limen migrate` (o l'API al boot); qui si controlla che lo schema
-atteso ci sia, con backoff, e si parte solo quando c'è. È anche ciò che rende
-sicuro un `restart: unless-stopped`: un worker che riparte prima dell'API non
-corrompe niente, aspetta.
+**Il worker è `limen-core`: prepara il database.** Applica le migrazioni,
+imposta le password dei ruoli ristretti e crea il database di MLflow prima di
+registrare i job (`prepare_database`). Il worker è a una replica, quindi è il
+solo processo che migra: l'API non lo fa più, aspetta lo schema con
+`wait_for_schema` (`limen.data.migrate`), e `core` risulta sano solo dopo il primo battito, cioè a
+database pronto. Un `restart: unless-stopped` è sicuro: la preparazione è
+idempotente.
 
 Env:
 
@@ -46,6 +47,12 @@ from limen.config.percorsi import radice_dati
 from limen.config.settings import Settings, get_settings
 from limen.core.logging import get_logger
 from limen.data.db import close_pool, get_pool, init_pool
+from limen.data.migrate import (
+    MIGRATION_WAIT_MAX_S,
+    crea_database_mlflow,
+    imposta_password_dei_ruoli,
+    run_migrations,
+)
 from limen.data.repos import job_runs_repo, salute_repo
 from limen.integrations import salute
 from limen.integrations._http import fetch_with_retry
@@ -56,8 +63,6 @@ log = get_logger(__name__)
 #: Job id del battito. Vive nella stessa `job_runs` di tutto il resto, così
 #: `limen jobs` mostra anche "il worker è vivo" senza una tabella in più.
 HEARTBEAT_JOB = JOB_WORKER_HEARTBEAT
-
-_MIGRATION_WAIT_MAX_S = 300.0
 
 
 def _heartbeat_seconds() -> float:
@@ -113,24 +118,11 @@ class Sentinella:
         return filo
 
 
-async def _wait_for_schema(*, timeout_s: float = _MIGRATION_WAIT_MAX_S) -> bool:
-    """Attende che le migrazioni siano applicate. Backoff, mai applicare."""
-    from limen.data.db import acquire
-
-    delay = 1.0
-    waited = 0.0
-    while waited < timeout_s:
-        try:
-            async with acquire() as conn:
-                ok = await conn.fetchval("SELECT to_regclass('public.job_runs') IS NOT NULL")
-            if ok:
-                return True
-        except Exception as exc:
-            log.info("worker.schema.waiting", error=str(exc))
-        await asyncio.sleep(delay)
-        waited += delay
-        delay = min(delay * 2, 15.0)
-    return False
+async def prepare_database(settings: Settings) -> None:
+    """Migrazioni, password dei ruoli e database di MLflow: tutte idempotenti."""
+    await run_migrations()
+    await imposta_password_dei_ruoli(settings)
+    await crea_database_mlflow(settings)
 
 
 async def _publish_next_fire(scheduler: Any, period: float) -> None:
@@ -193,9 +185,9 @@ def interruzione(
     return precedente
 
 
-async def _ultimo_battito() -> datetime | None:
+async def _ultimo_battito(job_id: str = HEARTBEAT_JOB) -> datetime | None:
     """L'ultimo battito riuscito nel database: un buco attraversa anche un riavvio."""
-    for run in await job_runs_repo.recent(HEARTBEAT_JOB, limit=5):
+    for run in await job_runs_repo.recent(job_id, limit=5):
         if run.status == "ok":
             return run.started_at
     return None
@@ -243,7 +235,7 @@ def soglia_interruzione(minuti: int, watchdog_s: float) -> timedelta:
     """Mai sotto un riavvio da sentinella: il watchdog, l'attesa dello schema e
     cinque minuti di margine. Alzare il watchdog non deve far partire una mail
     a ogni riavvio."""
-    riavvio = timedelta(seconds=watchdog_s + _MIGRATION_WAIT_MAX_S) + timedelta(minutes=5)
+    riavvio = timedelta(seconds=watchdog_s + MIGRATION_WAIT_MAX_S) + timedelta(minutes=5)
     return max(timedelta(minutes=minuti), riavvio)
 
 
@@ -252,10 +244,18 @@ async def _heartbeat_loop(
     scheduler: Any = None,
     sentinella: Sentinella | None = None,
     settings: Settings | None = None,
+    job_id: str = HEARTBEAT_JOB,
 ) -> None:
-    """Una riga in `job_runs` a intervalli, finché non arriva lo stop."""
+    """Una riga in `job_runs` a intervalli, finché non arriva lo stop.
+
+    ``job_id`` è il battito di un altro servizio a una replica (`lab-agents`):
+    stessa logica, riga sua, e senza ``scheduler`` non tocca i prossimi scatti
+    del worker."""
     period = _heartbeat_seconds()
     impostazioni = settings or get_settings()
+    # Buco, ping del monitor esterno e salute delle fonti sono del worker: un
+    # altro servizio con il suo battito scrive solo la sua riga.
+    proprio = job_id == HEARTBEAT_JOB
     soglia = soglia_interruzione(impostazioni.worker.interruzione_minuti, _watchdog_seconds())
     precedente: datetime | None = None
     letto = False
@@ -264,9 +264,9 @@ async def _heartbeat_loop(
         # morirebbe in silenzio e il worker, vivo, risulterebbe fermo.
         try:
             if not letto:
-                precedente = await _ultimo_battito()
+                precedente = await _ultimo_battito(job_id)
             adesso = datetime.now(UTC)
-            run_id = await job_runs_repo.start(HEARTBEAT_JOB)
+            run_id = await job_runs_repo.start(job_id)
             await job_runs_repo.finish(
                 run_id, status="ok", metrics={"period_s": period, **_disco()}
             )
@@ -278,7 +278,7 @@ async def _heartbeat_loop(
             letto = True
             if sentinella is not None:
                 sentinella.battito()
-            if (dal := interruzione(precedente, adesso, soglia)) is not None:
+            if proprio and (dal := interruzione(precedente, adesso, soglia)) is not None:
                 try:
                     await _segnala_interruzione(dal, adesso, impostazioni)
                 except Exception as exc:
@@ -288,18 +288,19 @@ async def _heartbeat_loop(
                         error_type=type(exc).__name__,
                     )
             precedente = adesso
-            if impostazioni.worker.ping_url:
+            if proprio and impostazioni.worker.ping_url:
                 await _ping(impostazioni.worker.ping_url)
         except Exception as exc:
             log.warning("worker.heartbeat.failed", error=str(exc), error_type=type(exc).__name__)
-        await _riversa_salute()
+        if proprio:
+            await _riversa_salute()
         if scheduler is not None:
             await _publish_next_fire(scheduler, period)
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), timeout=period)
 
 
-async def health() -> int:
+async def health(job_id: str = HEARTBEAT_JOB) -> int:
     """``limen worker --health``: 0 se il battito è recente, 1 altrimenti.
 
     Legge il database e non un file di lock: l'healthcheck deve dire che il
@@ -309,7 +310,7 @@ async def health() -> int:
     settings = get_settings()
     await init_pool(settings.db)
     try:
-        runs = await job_runs_repo.recent(HEARTBEAT_JOB, limit=1)
+        runs = await job_runs_repo.recent(job_id, limit=1)
     finally:
         await close_pool()
     if not runs:
@@ -335,8 +336,12 @@ async def run(*, check_health: bool = False) -> int:
     os.umask(0o002)
     settings = get_settings()
     await init_pool(settings.db)
-    if not await _wait_for_schema():
-        log.error("worker.schema.timeout", note="le migrazioni non risultano applicate")
+    try:
+        await prepare_database(settings)
+    except Exception as exc:
+        log.error(
+            "worker.prepare_database.failed", error=str(exc)[:300], error_type=type(exc).__name__
+        )
         await close_pool()
         return 1
 

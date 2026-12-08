@@ -161,6 +161,9 @@ def test_il_gate_sulla_prova_e_appaiato_e_usa_il_protocollo() -> None:
     }
     assert out["lead_recall_rule"]["stima"] == 1.0
     assert out["lead_recall_today"]["stima"] == 0.0
+    # La soglia con cui il gate ha letto la regola, calibrata sui soli giorni di calibrazione.
+    rule_cut = bm.soglia_calibrata(ars.apply_rule(serie, _rule("mean", 4)), cal, P.carico_massimo)
+    assert rule_cut is not None and out["cutoff_rule"] == rule_cut.cutoff
     same = ars.gate_on_test(serie, ars.BASELINE, eventi, cal, test, 0.5, P)
     assert same["difference"]["stima"] == 0.0
     assert same["checks"]["improvement"] is False

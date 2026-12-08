@@ -2,7 +2,10 @@
 
 ``consider_experiment`` gira nel runner a fine corsa. Per una ricerca finita
 (``tune-alert-rule``) registra la regola migliore come proposta, con il
-verdetto del gate sul periodo di prova, poi applica la policy:
+verdetto del gate sul periodo di prova; per una misura prospettica finita
+(``prospective-shadow``, #876) riprende le proposte aperte che ha misurato.
+In entrambi i casi applica la policy con l'ultima evidenza prospettica della
+proposta (senza, resta in attesa):
 
 - con ``LAB__APPLY=false`` (default) la decisione è solo registrata, in prova;
 - con ``LAB__APPLY=true`` una decisione ``activate`` diventa attiva, con un
@@ -22,13 +25,16 @@ from datetime import UTC, datetime
 from typing import Any
 
 from limen.core import parameter_promotion as pp
+from limen.core.lab_control import Esito
 from limen.core.logging import get_logger
 from limen.data.repos import esperimenti_repo as repo
 from limen.data.repos import lab_parameters_repo as params_repo
+from limen.data.repos import lab_prospective_repo as evidence_repo
 
 log = get_logger(__name__)
 
 KIND = "alert_rule"
+PROSPECTIVE_COMMAND = "prospective-shadow"
 
 
 def proposal_from_metrics(
@@ -37,12 +43,55 @@ def proposal_from_metrics(
     """Pericolo misurato, regola migliore e gate sulla prova di una ricerca; ``None`` se non c'è.
 
     Il pericolo è quello che la ricerca ha misurato (``metriche["hazard"]``),
-    non l'etichetta della riga in coda: le due possono non coincidere."""
+    non l'etichetta della riga in coda: le due possono non coincidere.
+
+    La regola porta la soglia con cui il gate l'ha letta (``cutoff_rule``,
+    arrotondata a due decimali): il GO vale per regola **e** soglia, e senza
+    la soglia la produzione userebbe quella dello YAML, che il gate non ha
+    visto. Senza soglia, o con una soglia fuori dai limiti, niente proposta."""
     m = experiment.metriche or {}
     best = m.get("best")
     if experiment.comando != "tune-alert-rule" or not best or not m.get("hazard"):
         return None
-    return str(m["hazard"]), dict(best["candidate"]), m.get("gate_on_test")
+    gate = m.get("gate_on_test")
+    cutoff = (gate or {}).get("cutoff_rule")
+    params = dict(best["candidate"])
+    if not isinstance(cutoff, int | float) or isinstance(cutoff, bool):
+        log.warning("lab.params.no_cutoff", esperimento=experiment.id)
+        return None
+    params["cutoff"] = round(float(cutoff), 2)
+    if violations := pp.check_limits(KIND, params, pp.policy(), hazard=str(m["hazard"])):
+        log.warning("lab.params.cutoff_out_of_limits", esperimento=experiment.id, why=violations)
+        return None
+    return str(m["hazard"]), params, gate
+
+
+async def _latest_evidence(version: params_repo.ParameterVersion) -> pp.ProspectiveEvidence | None:
+    """L'ultima evidenza della proposta, solo se misurata contro la versione attiva di adesso."""
+    current = await params_repo.active(version.hazard, version.kind)
+    return await evidence_repo.latest(version.id, None if current is None else current.id)
+
+
+async def _consider_prospective(experiment: repo.Esperimento, *, apply_switch: bool) -> None:
+    m = experiment.metriche or {}
+    hazard = m.get("hazard")
+    measured = set(m.get("versions") or [])
+    if not hazard or not measured:
+        return
+    for version in await params_repo.proposed(str(hazard), KIND):
+        if version.id not in measured:
+            continue
+        try:
+            await _decide_and_apply(
+                version,
+                apply_switch=apply_switch,
+                actor="lab",
+                evidence=await _latest_evidence(version),
+            )
+        except Exception:
+            log.exception(
+                "lab.params.consider_failed", esperimento=experiment.id, version=version.id
+            )
 
 
 async def _decide_and_apply(
@@ -69,12 +118,28 @@ async def _decide_and_apply(
         p=pp.policy(),
     )
     if decision.action == "activate" and apply_switch:
-        await params_repo.activate(
-            version,
-            expected_active_id=None if current is None else current.id,
-            actor=actor,
-            checks=decision.checks,
-        )
+        try:
+            await params_repo.activate(
+                version,
+                expected_active_id=None if current is None else current.id,
+                actor=actor,
+                checks=decision.checks,
+            )
+        except params_repo.ActivationRefusedError as exc:
+            # Il database ha detto no (gate o prova prospettica): resta in
+            # attesa, e l'audit lo dice, non solo il log.
+            await params_repo.record(
+                version,
+                pp.Decision(
+                    "hold",
+                    (f"attivazione rifiutata dal database: {exc}",),
+                    dry_run=False,
+                    checks=decision.checks,
+                ),
+                actor=actor,
+            )
+            log.warning("lab.params.activation_refused", version=version.id, error=str(exc))
+            raise
         log.warning(
             "lab.params.activated",
             version=version.id,
@@ -101,6 +166,9 @@ async def consider_experiment(experiment_id: int, *, apply_switch: bool) -> None
     registrata, cioè niente di attivo (la direzione prudente)."""
     try:
         experiment = await repo.dettaglio(experiment_id)
+        if experiment is not None and experiment.comando == PROSPECTIVE_COMMAND:
+            await _consider_prospective(experiment, apply_switch=apply_switch)
+            return
         found = None if experiment is None else proposal_from_metrics(experiment)
         if experiment is None or found is None:
             return
@@ -122,9 +190,14 @@ async def consider_experiment(experiment_id: int, *, apply_switch: bool) -> None
         )
         if version.status != "proposed":
             return
-        # La prova prospettica in ombra sul periodo sigillato non c'è ancora
-        # (#876): senza, la policy tiene la proposta in attesa e non attiva.
-        await _decide_and_apply(version, apply_switch=apply_switch, actor="lab", evidence=None)
+        # Appena proposta non ha ancora una prova prospettica (#876): la
+        # policy la tiene in attesa, finché la misura settimanale non la porta.
+        await _decide_and_apply(
+            version,
+            apply_switch=apply_switch,
+            actor="lab",
+            evidence=await _latest_evidence(version),
+        )
     except Exception:
         log.exception("lab.params.consider_failed", esperimento=experiment_id)
 
@@ -137,7 +210,33 @@ def _line(v: params_repo.ParameterVersion) -> str:
     )
 
 
+async def approve(version_id: int, note: str, actor: str) -> Esito:
+    """L'autorizzazione dell'operatore: attiva la proposta se la policy lo permette."""
+    found = [v for v in await params_repo.versions(1000) if v.id == version_id]
+    if not found or found[0].status != "proposed":
+        return Esito(1, "Non è una proposta aperta.")
+    try:
+        decision = await _decide_and_apply(
+            found[0],
+            apply_switch=True,
+            actor=f"{actor}: {note}",
+            evidence=await _latest_evidence(found[0]),
+        )
+    except (params_repo.ActiveVersionChangedError, params_repo.ActivationRefusedError) as exc:
+        return Esito(1, error=f"Non attivata: {exc}")
+    if decision.action == "activate":
+        return Esito(0, "Attivata.")
+    return Esito(1, f"Non attivata ({decision.action}): {', '.join(decision.reasons)}")
+
+
+async def rollback(hazard: str, reason: str, actor: str) -> Esito:
+    """Il kill switch: toglie la versione attiva."""
+    restored = await params_repo.rollback(hazard, KIND, reasons=[reason], actor=actor)
+    return Esito(0, f"Rollback fatto: attiva {restored or 'nessuna (valori di oggi)'}.")
+
+
 async def run(args: Any) -> int:
+    from limen.cli import lab_azioni
     from limen.data.db import close_pool, init_pool
 
     await init_pool()
@@ -147,26 +246,15 @@ async def run(args: Any) -> int:
             sys.stdout.write("".join(_line(v) for v in versions) or "Nessuna versione.\n")
             return 0
         if args.params_action == "approve":
-            found = [v for v in await params_repo.versions(1000) if v.id == args.id]
-            if not found or found[0].status != "proposed":
-                sys.stdout.write("Non è una proposta aperta.\n")
-                return 1
-            decision = await _decide_and_apply(
-                found[0], apply_switch=True, actor=f"operatore: {args.note}", evidence=None
+            esito = await lab_azioni.params_approve(args.id, args.note, lab_azioni.cli_actor())
+        elif args.params_action == "rollback":
+            esito = await lab_azioni.params_rollback(
+                args.hazard, args.reason, lab_azioni.cli_actor()
             )
-            sys.stdout.write(
-                "Attivata.\n"
-                if decision.action == "activate"
-                else f"Non attivata ({decision.action}): {', '.join(decision.reasons)}\n"
-            )
-            return 0 if decision.action == "activate" else 1
-        if args.params_action == "rollback":
-            restored = await params_repo.rollback(
-                args.hazard, KIND, reasons=[args.reason], actor="operatore"
-            )
-            sys.stdout.write(f"Rollback fatto: attiva {restored or 'nessuna (valori di oggi)'}.\n")
-            return 0
-        return 2
+        else:
+            return 2
+        sys.stdout.write(esito.message + "\n")
+        return esito.code
     finally:
         await close_pool()
 
@@ -187,4 +275,11 @@ def add_parser(lab_actions: Any) -> None:
     rb.add_argument("--reason", required=True)
 
 
-__all__ = ["KIND", "add_parser", "consider_experiment", "proposal_from_metrics", "run"]
+__all__ = [
+    "KIND",
+    "PROSPECTIVE_COMMAND",
+    "add_parser",
+    "consider_experiment",
+    "proposal_from_metrics",
+    "run",
+]

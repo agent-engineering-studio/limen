@@ -42,7 +42,7 @@ EVENTI_MASSIMI = 500
 PROSSIMA_RICHIESTA_MS = 300_000
 
 _ALLERTE_SQL = """
-SELECT a.id, a.dispatched_at AS t, a.cell_id, a.aoi_id, a.hazard_type::text AS hazard,
+SELECT a.id, a.dispatched_at AS t, a.cell_id, a.istat_code, a.aoi_id, a.hazard_type::text AS hazard,
        a.level, a.score, a.summary
 FROM alert_dispatches a
 WHERE (a.dispatched_at, a.id) > ($1::timestamptz, $2::bigint)

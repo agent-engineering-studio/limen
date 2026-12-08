@@ -143,6 +143,8 @@ class Nuova:
     #: L'impronta al momento della messa in coda (#871, migrazione 119).
     fingerprint: str | None = None
     fingerprint_inputs: dict[str, Any] | None = None
+    #: Una corsa periodica ha la stessa identità a ogni periodo: la dedup è per nome.
+    periodica: bool = False
 
 
 def _valori(n: Nuova) -> tuple[Any, ...]:
@@ -160,6 +162,10 @@ def _valori(n: Nuova) -> tuple[Any, ...]:
         n.fingerprint,
         json.dumps(n.fingerprint_inputs) if n.fingerprint_inputs is not None else None,
     )
+
+
+def _escape_like(testo: str) -> str:
+    return testo.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _identita(n: Nuova) -> str:
@@ -190,11 +196,23 @@ async def accoda_se_nuove(nuove: list[Nuova]) -> int:
     async with acquire() as conn, conn.transaction():
         await conn.execute("SELECT pg_advisory_xact_lock(hashtext('limen-lab-programma'))")
         for n in nuove:
-            if await conn.fetchval(
-                "SELECT 1 FROM esperimenti WHERE nome = $1 OR identita = $2",
-                n.nome,
-                _identita(n),
-            ):
+            if n.periodica:
+                # Una corsa del periodo prima ancora in coda o in corso basta:
+                # con il runner fermo non se ne accumula una per periodo.
+                base = n.nome.rsplit(" · ", 1)[0]
+                gia = await conn.fetchval(
+                    "SELECT 1 FROM esperimenti WHERE nome = $1"
+                    " OR (nome LIKE $2 ESCAPE '\\' AND stato IN ('in_coda', 'in_corso'))",
+                    n.nome,
+                    _escape_like(base) + " · %",
+                )
+            else:
+                gia = await conn.fetchval(
+                    "SELECT 1 FROM esperimenti WHERE nome = $1 OR identita = $2",
+                    n.nome,
+                    _identita(n),
+                )
+            if gia:
                 continue
             await conn.fetchval(_INSERISCI, *_valori(n))
             fatte += 1
@@ -492,7 +510,9 @@ async def chiudi(
             """,
             esperimento_id,
             numero,
-            stato,
+            # Il tentativo ha solo in_corso, finito e fallito: una corsa non
+            # eseguita (annullata) ha un tentativo che non ha prodotto niente.
+            "fallito" if stato == "annullato" else stato,
             m,
             p,
             errore,

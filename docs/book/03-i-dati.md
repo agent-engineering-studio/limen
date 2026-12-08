@@ -120,8 +120,8 @@ flowchart TD
       sulle tabelle `*_subdiv`, suddivise a 256 vertici); `iffi_density_500`
       il conteggio entro 500 m.
     - Unica strada per caricare i dati statici: `scripts/load_static_data.sh`
-      (usato da `make up`, `make init`, `make static-data` e dal worker dopo
-      i download della pagina `#/installazione`). Non aggiungerne un'altra.
+      (usato da `make up`, `make init`, `make static-data` e da `limen-core`
+      dopo i download della pagina `#/installazione`). Non aggiungerne un'altra.
     - `uv run limen data-status` dice quante celle hanno ogni dato; con
       `--force` o `LIMEN_BOOTSTRAP_FORCE=1` il bootstrap ricalcola anche a
       impronta invariata.
@@ -310,7 +310,7 @@ abita, ma tutti sanno in che comune.
     - Il catalogo di questi dati, con licenza, attribuzione, peso del
       download e cosa succede se manca, è `src/limen/config/dati.yaml`
       (#401). `limen data-status`, la pagina `#/installazione` e i download
-      del worker lo leggono: aggiungere un dato è una voce lì.
+      di `limen-core` lo leggono: aggiungere un dato è una voce lì.
     - Le integrazioni: `src/limen/integrations/idrogeo/` (IFFI, PAI, mosaico
       idraulico; i vettori ISPRA si caricano nello schema `sorgenti` con
       `limen carica-vettori`, #426), `dem/` (pendenza, esposizione,

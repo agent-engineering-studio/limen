@@ -26,8 +26,12 @@ async def insert_aggregates(
     state: str,
     channels: dict[str, bool] | None = None,
     digest_id: str | None = None,
+    comune_rule: bool = False,
 ) -> list[int]:
     """Scrive il rollup. ``state`` è ``'sent'`` o ``'queued'``.
+
+    ``comune_rule`` segna gli aggregati della regola del comune (#884), che
+    la sua dedup legge separati da quelli dell'executor per cella.
 
     Ritorna gli id, perché chi accoda deve poter marcare esattamente quelle
     righe quando il digest le spedisce — e non "tutte le righe accodate", che
@@ -45,11 +49,11 @@ async def insert_aggregates(
                 INSERT INTO alert_aggregates (
                     istat_code, comune, aoi_id, hazard_type, max_level,
                     max_score, cells_count, top_cells, state, sent_at,
-                    digest_id, channels
+                    digest_id, channels, comune_rule
                 ) VALUES (
                     $1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9,
                     CASE WHEN $9 = 'sent' THEN now() ELSE NULL END,
-                    $10, $11::jsonb
+                    $10, $11::jsonb, $12
                 )
                 RETURNING id
                 """,
@@ -69,6 +73,7 @@ async def insert_aggregates(
                 state,
                 digest_id,
                 payload,
+                comune_rule,
             )
             if row is not None:
                 ids.append(int(row["id"]))
@@ -82,8 +87,12 @@ async def comuni_alerted_within(
     window: timedelta,
     hazard: HazardType = DEFAULT_HAZARD,
     now: datetime | None = None,
+    comune_rule_only: bool = False,
 ) -> set[str]:
     """I comuni già allertati per questo pericolo dentro la finestra.
+
+    Con ``comune_rule_only`` solo gli aggregati della regola del comune: una
+    cella in escalation spedita per cella non zittisce l'allerta del comune.
 
     La dedup per cella non basta a un destinatario umano: due celle vicine
     dello stesso paese sono lo stesso avviso ricevuto due volte. Resta per
@@ -102,17 +111,60 @@ async def comuni_alerted_within(
               AND hazard_type = $4
               AND state = 'sent'
               AND created_at >= COALESCE($2, now()) - $3::interval
+              AND (NOT $5::boolean OR comune_rule)
             """,
             codes,
             now,
             window,
             hazard.value,
+            comune_rule_only,
         )
     return {str(r["istat_code"]) for r in rows}
 
 
+async def comuni_max_score_within(
+    istat_codes: Iterable[str],
+    *,
+    window: timedelta,
+    hazard: HazardType = DEFAULT_HAZARD,
+    now: datetime | None = None,
+    comune_rule_only: bool = False,
+) -> dict[str, float]:
+    """Come :func:`comuni_alerted_within`, ma col punteggio più alto già spedito.
+
+    Serve alla dedup per classe dei comuni usciti col digest: senza il valore
+    un comune digerito oggi resterebbe muto fino a mezzanotte anche se la sua
+    classe sale.
+    """
+    codes = [c for c in istat_codes if c]
+    if not codes or window.total_seconds() <= 0:
+        return {}
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT istat_code, max(max_score) AS s
+            FROM alert_aggregates
+            WHERE istat_code = ANY($1::text[])
+              AND hazard_type = $4
+              AND state = 'sent'
+              AND created_at >= COALESCE($2, now()) - $3::interval
+              AND (NOT $5::boolean OR comune_rule)
+            GROUP BY istat_code
+            """,
+            codes,
+            now,
+            window,
+            hazard.value,
+            comune_rule_only,
+        )
+    return {str(r["istat_code"]): float(r["s"]) for r in rows}
+
+
 async def comuni_queued(
-    istat_codes: Iterable[str], *, hazard: HazardType = DEFAULT_HAZARD
+    istat_codes: Iterable[str],
+    *,
+    hazard: HazardType = DEFAULT_HAZARD,
+    comune_rule_only: bool = False,
 ) -> set[str]:
     """I comuni che hanno già una voce **in coda** per questo pericolo.
 
@@ -138,9 +190,11 @@ async def comuni_queued(
             WHERE istat_code = ANY($1::text[])
               AND hazard_type = $2
               AND state = 'queued'
+              AND (NOT $3::boolean OR comune_rule)
             """,
             codes,
             hazard.value,
+            comune_rule_only,
         )
     return {str(r["istat_code"]) for r in rows}
 
@@ -321,6 +375,7 @@ async def sample_recent(
 
 __all__ = [
     "comuni_alerted_within",
+    "comuni_max_score_within",
     "comuni_queued",
     "expire_stale",
     "fetch_queued",

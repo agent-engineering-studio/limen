@@ -337,6 +337,85 @@ issue:
       Serve il catalogo di #825 deduplicato e diviso per episodi: altrimenti
       gli analoghi copiano gli eventi del periodo di prova.
 
+  - numero: 884
+    titolo: "Misure periodiche del laboratorio"
+    corse:
+      # `every` ripete la misura: il nome della corsa porta il giorno UTC o la
+      # settimana ISO, e il registro, che dedupa per nome, ne accoda una per
+      # periodo. Il container rilegge il programma a ogni cambio di giorno.
+      - nome: "#884 Registro delle verifiche"
+        comando: verifiche-report
+        every: day
+        priorita: 20
+      - nome: "#884 Sfidante ML in ombra contro la V1"
+        comando: shadow-report
+        pericolo: landslide
+        every: week
+        priorita: 20
+      # Le stesse serie del benchmark #826: si rilegge la prova quando le
+      # corse dei backtest ne hanno aggiunte. Se il glob non trova nessun file
+      # la corsa finisce `annullato` («nessuna serie trovata per <glob>»), non
+      # `fallito`: non c'era niente da misurare.
+      - nome: "#884 Benchmark frane · ERA5"
+        comando: benchmark
+        pericolo: landslide
+        every: week
+        priorita: 0
+        parametri:
+          LIMEN_BENCHMARK_PERICOLO: landslide
+          LIMEN_BENCHMARK_SERIE: "/var/lib/limen/reports/lab/**/serie_landslide_*_V1-era5.csv.gz"
+          LIMEN_BENCHMARK_CHAMPION: V1-era5
+      # La prova prospettica delle proposte aperte (#876): senza, `decide`
+      # resta su «hold» e nessuna versione si attiva. A fine corsa il runner
+      # rilegge le proposte con l'ultima evidenza.
+      - nome: "#876 Prova prospettica in ombra · frane"
+        comando: prospective-shadow
+        pericolo: landslide
+        every: week
+        priorita: 10
+        parametri:
+          LIMEN_PROSPECTIVE_HAZARD: landslide
+      # La conferma della versione attiva (#884): se dopo l'attivazione è
+      # peggiore della precedente la toglie da sola, anche con LAB__APPLY=false.
+      # Senza versione attiva non fa niente.
+      - nome: "#884 Conferma della regola attiva · frane"
+        comando: active-health
+        pericolo: landslide
+        every: day
+        priorita: 10
+        parametri:
+          LIMEN_ACTIVE_HEALTH_HAZARD: landslide
+      # Come per le frane: una versione attiva può esistere per ogni pericolo.
+      - nome: "#876 Prova prospettica in ombra · alluvioni"
+        comando: prospective-shadow
+        pericolo: flood
+        every: week
+        priorita: 10
+        parametri:
+          LIMEN_PROSPECTIVE_HAZARD: flood
+      - nome: "#884 Conferma della regola attiva · alluvioni"
+        comando: active-health
+        pericolo: flood
+        every: day
+        priorita: 10
+        parametri:
+          LIMEN_ACTIVE_HEALTH_HAZARD: flood
+      # Come per le frane: una versione attiva può esistere per ogni pericolo.
+      - nome: "#876 Prova prospettica in ombra · incendi"
+        comando: prospective-shadow
+        pericolo: wildfire
+        every: week
+        priorita: 10
+        parametri:
+          LIMEN_PROSPECTIVE_HAZARD: wildfire
+      - nome: "#884 Conferma della regola attiva · incendi"
+        comando: active-health
+        pericolo: wildfire
+        every: day
+        priorita: 10
+        parametri:
+          LIMEN_ACTIVE_HEALTH_HAZARD: wildfire
+
   - numero: 832
     titolo: "Failure Intelligence — diagnosi verificabile di errori e mancati allarmi"
     bloccata: >-

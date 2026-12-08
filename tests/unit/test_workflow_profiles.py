@@ -18,9 +18,9 @@ from limen.agents.llm_factory.stub import StubLlmClientFactory
 from limen.agents.workflows.main_workflow import (
     WorkflowDeps,
     build_hazard_workflow,
-    level_reached,
 )
 from limen.config.settings import Settings
+from limen.core.levels import level_reached
 from limen.core.models.hazard import DEFAULT_HAZARD
 
 _LLM_NODES = {"RiskAnalyst", "Briefing"}
@@ -38,6 +38,12 @@ def test_the_hourly_profile_has_no_llm_node() -> None:
     assert _LLM_NODES.isdisjoint(wf.step_names)
 
 
+def test_the_nightly_profile_has_no_llm_node() -> None:
+    """La notte non persiste: la prosa verrebbe buttata, e il core non ha un modello."""
+    wf = build_hazard_workflow(DEFAULT_HAZARD, _deps(), profile="nightly")
+    assert _LLM_NODES.isdisjoint(wf.step_names)
+
+
 def test_the_hourly_profile_still_persists_and_alerts() -> None:
     """Togliere la narrativa non deve togliere l'operatività: l'orario è
     l'unico percorso che scrive la mappa e manda le allerte."""
@@ -52,6 +58,15 @@ def test_the_default_profile_keeps_the_narrative() -> None:
     devono perdere la prosa perché lo sweep orario ne ha fatto a meno."""
     names = build_hazard_workflow(DEFAULT_HAZARD, _deps()).step_names
     assert _LLM_NODES.issubset(names)
+
+
+def test_without_a_model_no_profile_has_a_narrative_node() -> None:
+    """`limen-core` costruisce i workflow senza fabbrica LLM (#884): nemmeno
+    il profilo `forecast` deve chiedere un modello che il core non ha."""
+    deps = WorkflowDeps(llm_factory=None, settings=Settings())
+    for profile in ("hourly", "nightly", "forecast"):
+        names = build_hazard_workflow(DEFAULT_HAZARD, deps, profile=profile).step_names
+        assert _LLM_NODES.isdisjoint(names), profile
 
 
 def test_the_hourly_profile_has_no_shadow_even_in_shadow_mode() -> None:

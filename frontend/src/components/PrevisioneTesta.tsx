@@ -85,6 +85,8 @@ const T = testi(
     inviati: "Avvisi previsionali inviati nelle ultime 72 ore",
     riga: (pericolo: string, celle: number, classe: string, h: number) =>
       ` · ${pericolo} · ${celle} celle ≥ ${classe} a +${h} h`,
+    rigaComune: (pericolo: string, classe: string, h: number) =>
+      ` · ${pericolo} · ${classe}, oltre la soglia d'allerta a +${h} h`,
     altri: (n: number) => `e altri ${n}`,
     perComune: (fa: string, ora: string, prossima: string | null) =>
       `Per comune: calcolata ${fa} (${ora})${prossima ? `, prossima ${prossima}` : ""}. Si ricalcola ogni 6 ore con le ultime corse dei modelli meteo.`,
@@ -104,6 +106,8 @@ const T = testi(
     inviati: "Forecast notices sent in the last 72 hours",
     riga: (pericolo: string, celle: number, classe: string, h: number) =>
       ` · ${pericolo} · ${celle} ${celle === 1 ? "cell" : "cells"} ≥ ${classe} at +${h} h`,
+    rigaComune: (pericolo: string, classe: string, h: number) =>
+      ` · ${pericolo} · ${classe}, above the alert threshold at +${h} h`,
     altri: (n: number) => `and ${n} more`,
     perComune: (fa: string, ora: string, prossima: string | null) =>
       `By municipality: computed ${fa} (${ora})${prossima ? `, next ${prossima}` : ""}. Recomputed every 6 hours with the latest weather model runs.`,
@@ -167,7 +171,7 @@ export default function PrevisioneTesta(): JSX.Element {
             {t.inviati}
           </Text>
           {allerte.slice(0, 4).map((a) => (
-            <Group key={`${a.aoi_id}-${a.dispatched_at}`} gap={6} wrap="nowrap">
+            <Group key={`${a.aoi_id}-${a.istat_code ?? ""}-${a.dispatched_at}`} gap={6} wrap="nowrap">
               <Box
                 className="cb-chip"
                 style={{
@@ -175,14 +179,25 @@ export default function PrevisioneTesta(): JSX.Element {
                 }}
                 aria-hidden
               />
+              {/* Un avviso per comune non ha celle: dice il comune e la classe. */}
               <Text size="xs">
-                <strong>{a.aoi_id.replace(/^it-/, "").replace(/-/g, " ")}</strong>
-                {t.riga(
-                  NOME[lingua][a.hazard_type] ?? a.hazard_type,
-                  a.cells_alerted,
-                  etichette[a.max_level as RiskLevel] ?? a.max_level,
-                  a.horizon_h,
-                )}
+                <strong>
+                  {a.istat_code
+                    ? (a.comune ?? a.istat_code)
+                    : a.aoi_id.replace(/^it-/, "").replace(/-/g, " ")}
+                </strong>
+                {a.istat_code
+                  ? t.rigaComune(
+                      NOME[lingua][a.hazard_type] ?? a.hazard_type,
+                      etichette[a.max_level as RiskLevel] ?? a.max_level,
+                      a.horizon_h,
+                    )
+                  : t.riga(
+                      NOME[lingua][a.hazard_type] ?? a.hazard_type,
+                      a.cells_alerted,
+                      etichette[a.max_level as RiskLevel] ?? a.max_level,
+                      a.horizon_h,
+                    )}
               </Text>
             </Group>
           ))}

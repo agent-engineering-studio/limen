@@ -27,6 +27,7 @@ import {
   RISK_TEXT_BY_LEVEL,
   useEtichetteRischio,
 } from "../lib/risk-colors";
+import ComuneAlertBadge, { useComuneAlerts } from "./ComuneAlertBadge";
 import ComuneTrend from "./ComuneTrend";
 import ConfrontoCorse from "./ConfrontoCorse";
 import { FissaNelWorkspace } from "./WorkspacePage";
@@ -1232,6 +1233,9 @@ export function ComuniBoard({
     ? (etichette[pericolo] ?? t.nomi[pericolo] ?? pericolo).toLowerCase()
     : "";
   const riprova = useCallback(() => setTentativo((n) => n + 1), []);
+  // L'allerta pubblica per comune (#884), per il pericolo scelto o, con un
+  // pericolo solo, per quello. Con la vista d'insieme non c'è un pericolo.
+  const allerte = useComuneAlerts(pericolo ?? (available.length < 2 ? available[0]?.hazard : undefined));
 
   // La ricerca aspetta che chi scrive si fermi: una richiesta per tasto
   // premuto sono otto richieste per «Avezzano».
@@ -1371,6 +1375,11 @@ export function ComuniBoard({
                         aria-label={t.suUno(numero(pk.score, loc))}
                       />
                     ))(picco)}
+                  {allerte !== null && (
+                    <Box mt={6} className="cb-rientro">
+                      <ComuneAlertBadge item={allerte.get(c.istat_code)} />
+                    </Box>
+                  )}
                   <Group gap={6} mt={6} wrap="wrap" className="cb-rientro">
                     {colonne.map((col) => (
                       <Indicatore

@@ -21,6 +21,7 @@ import pytest
 
 from limen.cli import worker as worker_mod
 from limen.config.settings import IotSettings, NotificationsSettings, Settings
+from limen.data import migrate as migrate_mod
 from limen.data.repos.job_runs_repo import JobRun
 
 
@@ -128,18 +129,31 @@ def test_the_worker_ignores_the_flag_by_construction() -> None:
 
 
 class _SchemaConn:
-    """`fetchval` che restituisce in sequenza le risposte preparate, o solleva."""
+    """Risposte preparate in sequenza, o un'eccezione.
+
+    ``fetchval`` è il controllo «lo schema esiste»; ``fetch`` legge
+    ``schema_migrations`` per `migrazioni_mancanti`: una risposta lista è
+    l'elenco delle migrazioni applicate.
+    """
 
     def __init__(self, answers: list[object]) -> None:
         self._answers = answers
         self.calls = 0
 
-    async def fetchval(self, _sql: str) -> object:
+    def _next(self) -> object:
         self.calls += 1
         answer = self._answers.pop(0)
         if isinstance(answer, Exception):
             raise answer
         return answer
+
+    async def fetchval(self, _sql: str) -> object:
+        return self._next()
+
+    async def fetch(self, _sql: str) -> list[dict[str, str]]:
+        answer = self._next()
+        assert isinstance(answer, list)
+        return [{"name": n} for n in answer]
 
 
 def _patch_acquire(monkeypatch: pytest.MonkeyPatch, conn: _SchemaConn) -> None:
@@ -154,27 +168,48 @@ def _patch_acquire(monkeypatch: pytest.MonkeyPatch, conn: _SchemaConn) -> None:
     async def _no_sleep(_s: float) -> None:
         return None
 
-    monkeypatch.setattr(worker_mod.asyncio, "sleep", _no_sleep)
+    monkeypatch.setattr(migrate_mod.asyncio, "sleep", _no_sleep)
+
+
+def _all_migrations() -> list[str]:
+    return [name for name, _ in migrate_mod._discover_migrations()]
 
 
 @pytest.mark.asyncio
-async def test_wait_for_schema_retries_through_errors_until_the_table_exists(
+async def test_wait_for_schema_retries_through_errors_until_every_migration_is_applied(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Il worker **attende** le migrazioni, non le applica: due processi che
     migrano insieme sono una corsa. Un database che non risponde ancora è un
-    motivo per aspettare, non per morire."""
-    conn = _SchemaConn([ConnectionError("db non ancora su"), False, True])
+    motivo per aspettare, non per morire. E uno schema a metà di un deploy
+    (la tabella c'è, l'ultima migrazione no) non è ancora pronto."""
+    tutte = _all_migrations()
+    conn = _SchemaConn([ConnectionError("db non ancora su"), tutte[:-1], tutte])
     _patch_acquire(monkeypatch, conn)
-    assert await worker_mod._wait_for_schema(timeout_s=60) is True
+    assert await migrate_mod.wait_for_schema(timeout_s=60) is True
     assert conn.calls == 3
 
 
 @pytest.mark.asyncio
 async def test_wait_for_schema_gives_up_after_the_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
-    conn = _SchemaConn([False] * 50)
+    """Con limen-core giù, o un deploy mai arrivato, l'attesa finisce."""
+    conn = _SchemaConn([_all_migrations()[:-1]] * 50)
     _patch_acquire(monkeypatch, conn)
-    assert await worker_mod._wait_for_schema(timeout_s=10) is False
+    assert await migrate_mod.wait_for_schema(timeout_s=10) is False
+    conn = _SchemaConn([ConnectionError("core giù")] * 50)
+    _patch_acquire(monkeypatch, conn)
+    assert await migrate_mod.wait_for_schema(timeout_s=10) is False
+
+
+@pytest.mark.asyncio
+async def test_wait_for_schema_not_complete_only_needs_the_table(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Il laboratorio segue main e aspetta le migrazioni nel suo ciclo."""
+    conn = _SchemaConn([False, True])
+    _patch_acquire(monkeypatch, conn)
+    assert await migrate_mod.wait_for_schema(timeout_s=60, complete=False) is True
+    assert conn.calls == 2
 
 
 def test_heartbeat_period_comes_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -214,7 +249,7 @@ async def test_run_with_health_flag_only_checks(monkeypatch: pytest.MonkeyPatch)
     assert await worker_mod.run(check_health=True) == 42
 
 
-def _patch_lifecycle(monkeypatch: pytest.MonkeyPatch, *, schema_ok: bool) -> dict[str, Any]:
+def _patch_lifecycle(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     events: dict[str, Any] = {
         "closed": 0,
         "registered": False,
@@ -228,8 +263,8 @@ def _patch_lifecycle(monkeypatch: pytest.MonkeyPatch, *, schema_ok: bool) -> dic
     async def _close(*_a: Any, **_k: Any) -> None:
         events["closed"] += 1
 
-    async def _schema(**_k: Any) -> bool:
-        return schema_ok
+    async def _niente(*_a: Any, **_k: Any) -> list[str]:
+        return []
 
     class _Settings:
         db = None
@@ -285,7 +320,9 @@ def _patch_lifecycle(monkeypatch: pytest.MonkeyPatch, *, schema_ok: bool) -> dic
     monkeypatch.setattr(worker_mod, "close_pool", _close)
     monkeypatch.setattr(worker_mod, "get_pool", lambda: None)
     monkeypatch.setattr(worker_mod, "get_settings", lambda: _Settings())
-    monkeypatch.setattr(worker_mod, "_wait_for_schema", _schema)
+    monkeypatch.setattr(worker_mod, "run_migrations", _niente)
+    monkeypatch.setattr(worker_mod, "imposta_password_dei_ruoli", _niente)
+    monkeypatch.setattr(worker_mod, "crea_database_mlflow", _niente)
     monkeypatch.setattr(worker_mod, "AppDependencies", _Deps)
     monkeypatch.setattr(worker_mod, "register_jobs", _register)
     monkeypatch.setattr(worker_mod, "_heartbeat_loop", _beat)
@@ -296,19 +333,8 @@ def _patch_lifecycle(monkeypatch: pytest.MonkeyPatch, *, schema_ok: bool) -> dic
 
 
 @pytest.mark.asyncio
-async def test_run_refuses_to_start_without_the_schema(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Schema assente dopo l'attesa: si esce con errore e si chiude il pool,
-    invece di partire e scrivere su tabelle che non esistono."""
-    events = _patch_lifecycle(monkeypatch, schema_ok=False)
-    assert await worker_mod.run() == 1
-    assert events["closed"] == 1
-    assert events["registered"] is False
-    assert events["interrotte"] is None
-
-
-@pytest.mark.asyncio
 async def test_run_registers_jobs_and_shuts_down_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
-    events = _patch_lifecycle(monkeypatch, schema_ok=True)
+    events = _patch_lifecycle(monkeypatch)
     assert await asyncio.wait_for(worker_mod.run(), timeout=10) == 0
     assert events["registered"] is True
     assert events["interrotte"] == worker_mod.HEARTBEAT_JOB
@@ -485,3 +511,55 @@ async def test_un_battito_non_scritto_non_pinga_e_non_chiude_la_lettura(
     await asyncio.wait_for(worker_mod._heartbeat_loop(stop, None, None, settings), timeout=5)
     assert letture == ["recent", "recent"]
     assert ping == ["https://kuma.example/api/push/x"]
+
+
+async def test_another_services_heartbeat_skips_the_workers_side_effects(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`lab-agents` scrive il suo battito: né il buco del worker, né il ping del
+    suo monitor, né la salute delle fonti sono suoi."""
+    righe: list[tuple[str, str]] = []
+    ping: list[str] = []
+    salute: list[int] = []
+    dal = dt.datetime.now(dt.UTC) - dt.timedelta(days=5)
+
+    class _Run:
+        status = "ok"
+        started_at = dal
+
+    class _Repo:
+        n = 0
+
+        async def start(self, job_id: str, *, scope: str | None = None) -> int:
+            self.n += 1
+            if self.n >= 2:
+                stop.set()
+            righe.append(("start", job_id))
+            return self.n
+
+        async def finish(self, run_id: int | None, *, status: str, **kw: object) -> None:
+            righe.append(("finish", status))
+
+        async def recent(self, job_id: str | None = None, *, limit: int = 20) -> list[object]:
+            return [_Run()]
+
+    async def _fetch(method: str, url: str, **_: object) -> object:
+        ping.append(url)
+        return type("R", (), {"status_code": 200})()
+
+    async def _salute() -> None:
+        salute.append(1)
+
+    settings = Settings(worker={"ping_url": "https://kuma.example/api/push/x"})
+    monkeypatch.setattr(worker_mod, "job_runs_repo", _Repo())
+    monkeypatch.setattr(worker_mod, "fetch_with_retry", _fetch)
+    monkeypatch.setattr(worker_mod, "_riversa_salute", _salute)
+    monkeypatch.setenv("LIMEN_WORKER_HEARTBEAT_SECONDS", "0.01")
+    stop = asyncio.Event()
+    await asyncio.wait_for(
+        worker_mod._heartbeat_loop(stop, None, None, settings, job_id="limen-lab-agents-heartbeat"),
+        timeout=5,
+    )
+    assert {j for k, j in righe if k == "start"} == {"limen-lab-agents-heartbeat"}
+    assert ping == []
+    assert salute == []

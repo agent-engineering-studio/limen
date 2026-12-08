@@ -9,9 +9,13 @@ from typing import Any
 from limen.core.qualita_dati import Cadenza, Errore, Fatti, pulisci
 from limen.data.db import acquire
 
-#: Il passo notturno che scrive i fatti: la settimana dopo li rilegge da qui.
-JOB = "limen-nightly"
-SCOPE = "qualita_dati"
+#: Il job che scrive i fatti: la settimana dopo li rilegge da qui. Era un passo
+#: della notte del core (`limen-nightly` / `qualita_dati`); la riga di una
+#: settimana fa può essere ancora quella, e si trova lo stesso.
+JOB = "limen-qualita-dati"  # = ids.JOB_QUALITA_DATI (il livello dati non importa api)
+SCOPE: str | None = None
+JOB_LEGACY = "limen-nightly"
+SCOPE_LEGACY = "qualita_dati"
 
 
 async def raccogli(adesso: datetime) -> Fatti:
@@ -114,7 +118,9 @@ async def settimana_prima(adesso: datetime) -> dict[str, Any] | None:
         metrics = await conn.fetchval(
             """
             SELECT metrics FROM job_runs
-             WHERE job_id = $1 AND scope = $2 AND status = 'ok'
+             WHERE ((job_id = $1 AND scope IS NOT DISTINCT FROM $2)
+                    OR (job_id = $4 AND scope = $5))
+               AND status = 'ok'
                AND started_at BETWEEN $3::timestamptz - interval '12 hours'
                                   AND $3::timestamptz + interval '12 hours'
              ORDER BY started_at DESC LIMIT 1
@@ -122,10 +128,12 @@ async def settimana_prima(adesso: datetime) -> dict[str, Any] | None:
             JOB,
             SCOPE,
             adesso - timedelta(days=7),
+            JOB_LEGACY,
+            SCOPE_LEGACY,
         )
     if isinstance(metrics, str):
         metrics = json.loads(metrics)
     return dict(metrics) if isinstance(metrics, dict) else None
 
 
-__all__ = ["JOB", "SCOPE", "raccogli", "settimana_prima"]
+__all__ = ["JOB", "JOB_LEGACY", "SCOPE", "SCOPE_LEGACY", "raccogli", "settimana_prima"]

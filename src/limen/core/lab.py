@@ -14,6 +14,7 @@ cui oggi non ne ha. Il container lo mette in coda a ogni avvio; la pagina
 
 from __future__ import annotations
 
+import glob
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
@@ -21,7 +22,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from functools import cache
 from importlib import resources
-from typing import Self
+from typing import Literal, Self
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -120,6 +121,15 @@ COMANDI: dict[str, Comando] = {
     # regola migliore, taglia i giorni del periodo sigillato: non spende
     # tentativi finali (#872, #873, #880).
     "tune-alert-rule": Comando(("LIMEN_TUNE_", "LIMEN_TRUTH_")),
+    # La prova prospettica delle proposte (#876): legge il periodo sigillato
+    # senza tarare niente (nessun tentativo finale) e scrive solo
+    # `lab_prospective_evidence`; decide poi il runner, con la policy.
+    "prospective-shadow": Comando(("LIMEN_PROSPECTIVE_", "LIMEN_TRUTH_")),
+    # La conferma della versione attiva dopo l'attivazione (#884): legge
+    # `comune_alerts` e il catalogo, e se la versione è peggiore della
+    # precedente la toglie da sola (anche con `LAB__APPLY=false`, perché il
+    # rollback è la direzione prudente). Nessun modello.
+    "active-health": Comando(("LIMEN_ACTIVE_HEALTH_", "LIMEN_TRUTH_")),
     # La skill della pioggia (#827): nessun pericolo né periodo sigillato,
     # non legge gli eventi veri. Il protocollo resta quello del pacchetto:
     # uno YAML diverso è una scelta dell'operatore, non di una corsa.
@@ -263,6 +273,9 @@ class Corsa(_Rigido):
     #: I nomi delle corse del programma che devono essere finite prima (#876):
     #: per esempio una misura che legge le serie scritte da altre corse.
     dopo: list[str] = Field(default_factory=list)
+    #: Una misura che si ripete: il nome della corsa porta il giorno o la
+    #: settimana ISO (`periodic_name`), così il registro ne accoda una per periodo.
+    every: Literal["day", "week"] | None = None
 
     @model_validator(mode="after")
     def _eseguibile(self) -> Self:
@@ -318,6 +331,35 @@ class Programma(_Rigido):
         for nome in corse:
             visita(nome, ())
         return self
+
+
+def periodic_name(nome: str, every: str, today: date) -> str:
+    """Pure: il nome di una corsa periodica nel suo periodo; il registro dedupa per nome."""
+    if every == "day":
+        return f"{nome} · {today.isoformat()}"
+    if every == "week":
+        iso = today.isocalendar()
+        return f"{nome} · {iso.year}-W{iso.week:02d}"
+    raise ValueError(f"every non ammesso: {every}")
+
+
+def series_missing(comando: str, parametri: Mapping[str, str]) -> str | None:
+    """Il primo glob di `LIMEN_BENCHMARK_SERIE` senza file, o None.
+
+    Solo per i percorsi scritti nel parametro: `dopo:<glob>` lo risolvono i
+    prerequisiti. Un benchmark senza serie non è fallito: non ha cosa misurare.
+    """
+    from limen.core.lab_spazio import PREREQUISITE_INPUT
+
+    if comando != "benchmark":
+        return None
+    spec = parametri.get("LIMEN_BENCHMARK_SERIE", "").strip()
+    if not spec or spec.startswith(PREREQUISITE_INPUT):
+        return None
+    for parte in (p.strip() for p in spec.split(",")):
+        if parte and not glob.glob(parte, recursive=True):  # noqa: PTH207
+            return parte
+    return None
 
 
 def leggi_programma(testo: str) -> Programma:
@@ -418,6 +460,8 @@ __all__ = [
     "identita",
     "leggi_programma",
     "overlaps",
+    "periodic_name",
     "programma",
+    "series_missing",
     "valida",
 ]

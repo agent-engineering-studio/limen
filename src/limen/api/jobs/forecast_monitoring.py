@@ -8,6 +8,11 @@ dispatched through the same notification channels as operational alerts
 deduplicated per (AOI, horizon) in ``forecast_dispatches``, a ledger kept
 separate from the operational per-cell dedup so the two paths can never
 mask each other. Deterministic summary only: no LLM in the alert path.
+
+With ``ALERT__LEVEL=comune`` this job dispatches nothing: the per-comune
+forecast leaves from ``forecast_history`` right after it writes
+``comune_alerts`` (#884), keyed on that run's own rows. Reading them from
+here, at a different time and with a recomputed day, missed silently.
 """
 
 from __future__ import annotations
@@ -116,6 +121,9 @@ async def _enqueue_subscribers(
 
 async def run_forecast_monitoring(deps: AppDependencies) -> dict[str, int]:
     """Predictive sweep over every AOI; returns cells-triggered per AOI."""
+    if deps.settings.alert.level == "comune":
+        log.info("job.forecast.skip", reason="level=comune: parte da forecast_history")
+        return {}
     cfg = deps.settings.forecast
     min_level = _LEVEL_FROM_STRING.get(cfg.min_level, RiskLevel.High)
     out: dict[str, int] = {}

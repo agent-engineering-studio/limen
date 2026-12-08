@@ -27,6 +27,11 @@ episodio_ore: 48
 # partenza da verificare (#825), non una garanzia.
 episodi_obiettivo: 300
 
+# Di quante ore l'AI del lab può spostare la data di un evento con una
+# correzione (#884, `event_corrections`): oltre serve una persona. Tre giorni
+# coprono un fuso o una data di pubblicazione scambiata per quella dell'evento.
+ai_max_shift_hours: 72
+
 # Ordine di precisione, dalla migliore: si tiene la segnalazione più precisa.
 precisione_ora: [T1, T2, T3]
 precisione_luogo: [P0, P1, P10, P100]

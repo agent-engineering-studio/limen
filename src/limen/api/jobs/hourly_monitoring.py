@@ -16,6 +16,8 @@ from limen.core.logging import get_logger
 from limen.core.models.context import MonitoringContext
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.data.db import acquire
+from limen.data.repos import comune_alerts_repo
+from limen.notifications.comune_dispatch import dispatch_comune_alerts
 
 log = get_logger(__name__)
 
@@ -24,6 +26,11 @@ log = get_logger(__name__)
 # Il tick che trova il lock occupato salta (il prossimo riparte comunque
 # stale-first, quindi nessuna regione resta indietro).
 _sweep_lock = asyncio.Lock()
+#: Il calcolo di `comune_alerts` (orizzonte 0) e la spedizione per comune, in
+#: fila fra lo sweep orario e le corse del radar e di FIRMS: la dedup legge,
+#: spedisce e scrive, e l'upsert vince l'ultimo. In-process perché il worker
+#: gira a una replica (niente lock distribuito).
+comune_lock = asyncio.Lock()
 
 #: Le 48 ore che lo step meteo delle frane legge, più il blocco CUM3 a cavallo.
 _GIORNI_MERGING_ORARIO = 3
@@ -264,6 +271,52 @@ async def run_hourly_monitoring(deps: AppDependencies) -> dict[str, int]:
         return await _run_sweep(deps)
 
 
+async def _comune_alerts(hazard: HazardType, inizio: datetime, adesso: datetime) -> None:
+    """L'allerta per comune dopo che le celle sono scritte (#884).
+
+    Il giorno in corso, e il giorno italiano in cui lo sweep è partito se è
+    un altro: l'ultimo sweep prima di mezzanotte finisce dopo, e le sue celle
+    appartengono al giorno prima. Non ferma lo sweep: se fallisce, si registra.
+    """
+    rome = comune_alerts_repo.ROME
+    for giorno in sorted({inizio.astimezone(rome).date(), adesso.astimezone(rome).date()}):
+        await comune_alerts_repo.compute_and_store_safe(hazard, giorno, 0, adesso)
+
+
+async def dispatch_comune_safe(deps: AppDependencies, hazard: HazardType) -> None:
+    """Con ``ALERT__LEVEL=comune``, spedisce i comuni in allerta adesso; mai un'eccezione.
+
+    Va chiamata dopo ``comune_alerts`` della corsa: il comune che la supera
+    adesso parte adesso. La dedup per comune-giorno assorbe le ripetizioni.
+    """
+    if deps.settings.alert.level != "comune":
+        return
+    try:
+        await dispatch_comune_alerts(deps.notification_dispatcher, deps.settings, hazard)
+    except Exception as exc:
+        log.error(
+            "job.hourly_monitoring.comune_dispatch_failed",
+            hazard=hazard.value,
+            error=str(exc),
+            error_type=type(exc).__name__,
+        )
+
+
+async def comune_alerts_after_trigger(
+    deps: AppDependencies, hazard: HazardType, start: datetime
+) -> None:
+    """Dopo una corsa fuori orario (radar, FIRMS) con ``ALERT__LEVEL=comune``.
+
+    Il workflow non spedisce più per soglia a quel livello: senza questo, una
+    regione svegliata dal radar aspetterebbe lo sweep orario per l'allerta.
+    """
+    if deps.settings.alert.level != "comune":
+        return
+    async with comune_lock:
+        await _comune_alerts(hazard, start, datetime.now(UTC))
+        await dispatch_comune_safe(deps, hazard)
+
+
 async def _run_sweep(deps: AppDependencies) -> dict[str, int]:
     """Sweep every enabled hazard over every AOI.
 
@@ -273,6 +326,7 @@ async def _run_sweep(deps: AppDependencies) -> dict[str, int]:
     #75 ships.
     """
     out: dict[str, int] = {}
+    inizio = datetime.now(UTC)
     hazards = await _hazards_stale_first(deps.settings.hazards.enabled)
     if not hazards:
         log.warning("job.hourly_monitoring.no_hazards")
@@ -335,6 +389,9 @@ async def _run_sweep(deps: AppDependencies) -> dict[str, int]:
                 continue
             aoi_id, cells = item
             out[aoi_id] = out.get(aoi_id, 0) + cells
+        async with comune_lock:
+            await _comune_alerts(hazard, inizio, datetime.now(UTC))
+            await dispatch_comune_safe(deps, hazard)
     log.info(
         "job.hourly_monitoring.done",
         hazards=[h.value for h in hazards],

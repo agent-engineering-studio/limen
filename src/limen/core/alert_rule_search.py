@@ -22,6 +22,7 @@ Un campione piccolo o una soglia non calcolabile danno ``None``
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -170,11 +171,17 @@ def read_rule(
     return RuleReading(rule, budget.cutoff, v, unmeasured)
 
 
+def judged(v: bm.Valutazione) -> list[bm.EsitoEvento]:
+    """Gli eventi giudicabili con anticipo: misurati nella finestra prima del giorno D."""
+    return [e for e in v.esiti if e.esito != "non_verificabile" and e.anticipo_misurabile]
+
+
 def _enough(v: bm.Valutazione, p: bm.Protocollo) -> bool:
     """Il campione del gate: ``min_events`` eventi giudicabili da ``min_episodes`` episodi."""
-    judged = [e for e in v.esiti if e.esito != "non_verificabile" and e.anticipo_misurabile]
+    judged_events = judged(v)
     return (
-        len(judged) >= p.min_events and len({e.evento.episodio for e in judged}) >= p.min_episodes
+        len(judged_events) >= p.min_events
+        and len({e.evento.episodio for e in judged_events}) >= p.min_episodes
     )
 
 
@@ -325,6 +332,12 @@ def gate_on_test(
         "lead_recall_today": bm.intervallo(base.recall_certa_a_carico),
         "lead_recall_rule": bm.intervallo(new.recall_certa_a_carico),
         "load_rule": new.a_carico.carico if new.a_carico else None,
+        # La soglia con cui il gate ha letto la regola (calibrata sul carico,
+        # sui soli giorni di calibrazione): è quella che la proposta porta con sé.
+        # Una soglia infinita (non accende niente) non è una soglia da proporre.
+        "cutoff_rule": None
+        if new.soglia_calibrata is None or math.isinf(new.soglia_calibrata)
+        else new.soglia_calibrata,
     }
 
 
@@ -338,6 +351,7 @@ __all__ = [
     "episode_folds",
     "fold_recalls",
     "gate_on_test",
+    "judged",
     "make_evaluator",
     "normalize",
     "read_rule",

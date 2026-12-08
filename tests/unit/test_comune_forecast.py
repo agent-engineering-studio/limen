@@ -162,7 +162,7 @@ async def test_la_previsione_notturna_gira_per_ogni_pericolo(
 
     visti: list[Any] = []
 
-    async def _corsa(*, settings: Any, hazard: HazardType) -> int:
+    async def _corsa(*, settings: Any, hazard: HazardType, completed: Any = None) -> int:
         visti.append(hazard)
         if hazard is HazardType.FLOOD:
             raise RuntimeError("429 Too Many Requests")
@@ -355,3 +355,57 @@ def test_il_confronto_col_mese_va_solo_all_incendio() -> None:
     assert riga["hazards"]["wildfire"]["fwi_percentile"] == 96
     assert riga["hazards"]["wildfire"]["score"] == 0.49
     assert "fwi" not in riga["hazards"]["landslide"]
+
+
+async def test_una_regione_senza_celle_misurate_non_e_completata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Una regione senza celle, o con tutte non misurate, non prova nulla:
+    contarla fra le completate darebbe a ogni suo comune 0,0 e
+    ``measured_now`` vero, cioè la calma al posto del grigio (#884)."""
+    from types import SimpleNamespace
+
+    from limen.agents.workflows import forecast_history as fh
+    from limen.core.models.risk import FloodBreakdown, RiskLevel
+
+    def cella(pioggia: float | None) -> Any:
+        return SimpleNamespace(
+            cell_id="c",
+            score=0.0,
+            level=RiskLevel.None_,
+            breakdown=FloodBreakdown(susceptibility=0.4, pluvial=0.0, fluvial=0.0, rain_mm=pioggia),
+        )
+
+    corse = {
+        "vuota": [],
+        "grigia": [cella(None)],
+        "misurata": [cella(None), cella(2.0)],
+    }
+
+    async def _run(*, aoi_id: str, horizon_h: int, settings: Any, hazard: Any) -> Any:
+        return SimpleNamespace(cell_results=corse[aoi_id])
+
+    @asynccontextmanager
+    async def _acquire() -> AsyncIterator[None]:
+        yield None
+
+    async def _persist(*_a: Any, **_k: Any) -> int:
+        return 0
+
+    async def _registra(*_a: Any) -> None:
+        return None
+
+    monkeypatch.setattr(fh, "run_forecast", _run)
+    monkeypatch.setattr(fh, "acquire", _acquire)
+    monkeypatch.setattr(fh, "persist_forecast_run", _persist)
+    monkeypatch.setattr(fh, "_registra_corsa", _registra)
+
+    completed: dict[int, list[str]] = {}
+    settings: Any = object()
+    await fh.run_forecast_history(
+        aoi_ids=["vuota", "grigia", "misurata"],
+        horizons=(24,),
+        settings=settings,
+        completed=completed,
+    )
+    assert completed == {24: ["misurata"]}

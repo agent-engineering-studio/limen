@@ -30,12 +30,12 @@ attesa della risposta**.
 
 | Metodo | Path | Descrizione |
 |---|---|---|
-| `GET` | `/health` | Raggiungibilità di pool + cache + provider LLM. Restituisce sempre 200 una volta terminato il lifespan. |
+| `GET` | `/health` | Raggiungibilità di pool + cache. Restituisce sempre 200 una volta terminato il lifespan. |
 | `GET` | `/ready` | Vincolato a pool + migrazioni. Restituisce 503 finché il lifespan non imposta `app.state.ready`. |
 
 ```
 curl -s http://localhost:8080/health | jq
-# → {"status":"ok","pool":true,"cache":true,"llm_provider":"stub"}
+# → {"status":"ok","pool":true,"cache":true}
 
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/ready
 # → 200 quando pronto, 503 durante il bootstrap

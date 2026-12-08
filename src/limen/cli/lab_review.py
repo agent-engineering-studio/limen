@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from limen.core import lab_review
+from limen.core.lab_control import Esito
 from limen.core.logging import get_logger
 
 log = get_logger(__name__)
@@ -100,8 +101,8 @@ async def build(experiment_id: int, *, decision: str | None = None) -> dict[str,
     return doc
 
 
-async def decide(experiment_id: int, decision: str, note: str, *, force: bool) -> int:
-    """``lab decidi``: rivede con la decisione proposta, poi la registra o si ferma."""
+async def decide_esito(experiment_id: int, decision: str, note: str, *, force: bool) -> Esito:
+    """La decisione umana: rivede con la decisione proposta, poi la registra o si ferma."""
     from limen.data.repos import esperimenti_repo as repo
 
     try:
@@ -109,15 +110,16 @@ async def decide(experiment_id: int, decision: str, note: str, *, force: bool) -
     except lab_review.NotReviewableError:
         doc = None
     if doc is None:
-        sys.stdout.write("Non è un esperimento finito.\n")
-        return 1
+        return Esito(1, "Non è un esperimento finito.")
     failing = [i for i in doc["items"] if i["status"] == "fail" and i["blocking"]]
+    avviso = ""
     if failing:
         lines = "".join(f"  - {i['id']}: {i['note']}\n" for i in failing)
-        sys.stderr.write(f"La revisione ha voci bloccanti fallite:\n{lines}")
+        avviso = f"La revisione ha voci bloccanti fallite:\n{lines}"
         if not force:
-            sys.stderr.write("Decisione non registrata: correggi la misura o usa --force.\n")
-            return 4
+            return Esito(
+                4, error=avviso + "Decisione non registrata: correggi la misura o usa --force.\n"
+            )
         log.warning(
             "lab.decision.forced",
             esperimento=experiment_id,
@@ -125,8 +127,9 @@ async def decide(experiment_id: int, decision: str, note: str, *, force: bool) -
             bloccanti=[i["id"] for i in failing],
         )
     done = await repo.decidi(experiment_id, decision, note)
-    sys.stdout.write("Decisione registrata.\n" if done else "Non è un esperimento finito.\n")
-    return 0 if done else 1
+    if not done:
+        return Esito(1, "Non è un esperimento finito.", avviso)
+    return Esito(0, "Decisione registrata.", avviso)
 
 
 async def run(args: Any) -> int:
@@ -180,4 +183,4 @@ def add_parser(lab_actions: Any) -> None:
     rv.add_argument("--out", help="cartella dove scrivere anche il .json e il .md")
 
 
-__all__ = ["add_parser", "build", "critique", "decide", "parse_key", "run"]
+__all__ = ["add_parser", "build", "critique", "decide_esito", "parse_key", "run"]

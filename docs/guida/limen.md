@@ -144,6 +144,35 @@ pericolo peggiore è vicino a case, strade e ferrovie (l'**esposizione**), e
 prende un incremento del 15% per ogni pericolo in più oltre la soglia nello
 stesso momento. La riga «In cima per» dice il perché, a parole.
 
+### L'allerta per comune
+
+**Accanto a ogni comune la lista dice se il suo valore supera la soglia di
+riferimento, con tre stati: «Sopra la soglia di riferimento», «Sotto la
+soglia di riferimento» e, in grigio, «Non misurato».** Finché le allerte
+partono per cella è un'informazione, non un'allerta. Quando l'allerta per
+comune viene accesa, gli stessi stati diventano «In allerta» e «Nessuna
+allerta», e la mappa chiama il livello «Comuni in allerta». Dopo ogni
+calcolo dell'ora e ogni previsione, Limen prende per ogni comune e pericolo il
+valore più alto della giornata fra le sue celle **misurate** e lo confronta
+con una soglia. La regola e la soglia sono quelle con cui il laboratorio
+misura se Limen anticipa gli eventi, così ciò che si misura e ciò che si
+vede coincidono.
+
+- Un comune **senza celle misurate** è grigio, mai «sotto la soglia».
+- Un comune calmo al mattino e **non misurato all'ultimo aggiornamento**
+  (il meteo ha smesso di arrivare, o il calcolo si è fermato da più di due
+  ore) è grigio con la scritta **«Non misurato adesso»**: il valore calmo di
+  prima non dice com'è adesso.
+- Un comune sopra la soglia ci resta per tutto il giorno: è stato
+  misurato.
+
+**Le notifiche, oggi, partono ancora per cella.** Il passaggio al comune è
+deciso ma non ancora acceso: prima si confrontano per tre giorni, senza
+mandare niente, gli avvisi per comune che sarebbero partiti con quelli
+partiti per cella. Se restano sotto il tetto del 10% dei comuni-giorno, le
+notifiche, Telegram, il riepilogo e le previsioni a 72 ore diventano per
+comune, e un comune riparte nello stesso giorno solo se sale di classe.
+
 ## Il territorio in celle
 
 ### Perché una griglia da 1 km
@@ -423,8 +452,8 @@ giorni più secchi del mese», non come una cifra esatta.
 
 | Cadenza | Cosa fa | Perché così |
 |---|---|---|
-| **Ogni ora** | Calcola l'adesso di tutti e tre i pericoli su tutta Italia, salva le celle cambiate, manda gli avvisi | Deve stare dentro l'ora: niente modelli linguistici, niente sfidanti |
-| **Ogni 10 minuti** (asincrono) | Scrive le spiegazioni a parole delle regioni che sono cambiate | Nessuno le aspetta: la mappa mostra il testo deterministico finché non arrivano |
+| **Ogni ora** | Calcola l'adesso di tutti e tre i pericoli su tutta Italia, salva le celle cambiate, fa il punto per comune, manda gli avvisi | Deve stare dentro l'ora: lo fa `limen-core`, che non ha modelli linguistici; niente sfidanti |
+| **Ogni 10 minuti** (asincrono) | Il laboratorio (`limen-lab`) scrive le spiegazioni a parole delle regioni che sono cambiate | Nessuno le aspetta: la mappa mostra il testo deterministico finché non arrivano |
 | **Ogni 6 ore** (02:20, 08:20, 14:20, 20:20 UTC) | Previsione per cella a +24, +48, +72 ore | Segue le nuove corse dei modelli meteo: una previsione fatta di notte e lasciata in mappa 24 ore invecchia proprio quando il tempo cambia |
 | **Ogni notte** (02:00 UTC) | Misure del machine learning; manutenzione | La notte misura, il giorno opera |
 
@@ -564,6 +593,35 @@ primo del mese, le spiegazioni tornano al testo deterministico e in testata
 compare «AI in pausa». La mappa e gli avvisi non cambiano. I token consumati
 nel mese sono pubblici, nella pagina **Diagnostica**.
 
+### Il laboratorio: verifica, corregge, lascia traccia
+
+**Tutta l'AI di Limen sta in un posto solo, il laboratorio (`limen-lab`).**
+Limen ha tre ruoli: `limen-core` raccoglie i dati, calcola, prevede e manda
+gli avvisi, e non ha nessun modello linguistico; `limen-lab` misura e usa
+l'AI; `limen` è questa mappa, che legge e basta. Così un modello lento o
+spento non può mai ritardare un avviso.
+
+Il laboratorio rifà da solo le sue misure, ogni giorno o ogni settimana:
+gli eventi veri contro le previsioni, il modello in prova contro la formula,
+la prova delle regole nuove. E **corregge**, ma solo per tre strade, ognuna
+con un registro:
+
+- **la regola d'allerta per comune**: una versione nuova entra in servizio
+  solo se supera un esame su un periodo tenuto da parte, una prova in ombra
+  sui giorni nuovi (più eventi anticipati, o gli stessi con meno allerte) e
+  un'autorizzazione. Poi il laboratorio la controlla ogni giorno e, se va
+  peggio di quella di prima, **torna indietro da solo**;
+- **i fatti**: un evento doppio, un comune o una data sbagliati si
+  correggono aggiungendo una riga a un registro, mai riscrivendo l'evento;
+- **i testi**: il revisore serale segnala una spiegazione che non dice
+  quello che dicono i numeri.
+
+Un punteggio, una classe o un avviso non li tocca mai. Una persona lo
+guida dal terminale del server o da un assistente collegato al suo server
+MCP: può decidere una misura, tornare alla regola di prima, correggere un
+evento o **metterlo in pausa**. La pagina **Laboratorio** della mappa mostra
+tutto, ma non ha pulsanti.
+
 ## Leggere i dati per prevedere un disastro
 
 Una sequenza che usa tutto quello che Limen sa fare:
@@ -606,18 +664,21 @@ Una sequenza che usa tutto quello che Limen sa fare:
 - **Un chilometro è grande** per una frana larga trenta metri; la scarpata
   scalzata dallo scavo del mese scorso, il fosso ostruito, la frana mai
   censita non stanno in nessun dato.
+- **Le notifiche sono ancora per cella.** Lo stato per comune si calcola e
+  si vede nella lista, ma diventa l'allerta che parte solo dopo il confronto
+  di tre giorni sul numero di avvisi.
 
 ## La tecnologia
 
 | Strato | Componenti |
 |---|---|
 | Dati | PostgreSQL 16 con PostGIS; tabelle calde partizionate per giorno; viste materializzate per le mappe |
-| Calcolo | Python 3.12; un processo *worker* con lo scheduler (una sola istanza); motori puri e testati |
+| Calcolo | Python 3.12; tre ruoli: `limen-core` con lo scheduler (una sola istanza, senza AI), `limen-lab` con la coda delle misure e l'AI, `limen` (API e mappa) in sola lettura; motori puri e testati |
 | Meteo | Istanza Open-Meteo propria (previsione e archivio) |
 | Servizi | API REST (FastAPI); server MCP per gli agenti; protocollo A2A |
 | Mappe | pg_tileserv (tile vettoriali dalle viste e dalle funzioni SQL); MapLibre |
 | Interfaccia | React 19, Mantine 9, TypeScript, Vite |
-| Inferenza | Gateway LiteLLM, llama.cpp/llama-swap su GPU, Claude via API con un tetto di spesa mensile |
+| Inferenza | Gateway LiteLLM, llama.cpp/llama-swap su GPU, Claude via API con un tetto di spesa mensile; lo usa solo il laboratorio |
 | Librerie aperte | Le parti che parlano con le fonti sono pacchetti Python a sé, Apache-2.0, usabili anche senza Limen: [`fwi-chain`](https://agentengineering.it/fwi-chain/) (indice incendi), [`effis-client`](https://agentengineering.it/effis-client/), [`firms-client`](https://agentengineering.it/firms-client/), [`egms-client`](https://agentengineering.it/egms-client/), [`copernicus-ems`](https://agentengineering.it/copernicus-ems/), [`ispra-idrogeo`](https://agentengineering.it/ispra-idrogeo/), [`rainfall-thresholds`](https://agentengineering.it/rainfall-thresholds/) (soglie di Caine); [`mcp-geo-server`](https://agentengineering.it/mcp-geo-server/) (MIT) tiene i grandi strati statici in GeoServer |
 | Esercizio | Docker Compose su un solo server, porte sul loopback dietro un reverse proxy; nessun cloud provider |
 

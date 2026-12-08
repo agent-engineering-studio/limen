@@ -41,7 +41,6 @@ from limen.agents.chat_agents.estrattore_eventi import (
     EventoEstratto,
 )
 from limen.agents.llm_factory import budget
-from limen.api.dependencies import AppDependencies
 from limen.api.jobs.ids import JOB_RACCOLTA_EVENTI
 from limen.cli.registra_verifica import frana_da_verifica
 from limen.config.settings import Settings
@@ -59,6 +58,7 @@ from limen.data.repos.candidati_eventi_repo import Candidato
 from limen.data.repos.landslide_events_repo import upsert_many as landslide_upsert
 from limen.data.repos.verifiche_eventi_repo import VerificaEvento
 from limen.integrations.notizie.google_news import Titolo, cerca
+from limen.lab_agents.dependencies import LabAgentsDependencies
 
 log = get_logger(__name__)
 
@@ -419,5 +419,5 @@ async def _raccolta(settings: Settings, modello: str) -> dict[str, Any]:
     return out
 
 
-async def run_raccolta_eventi(deps: AppDependencies) -> dict[str, Any]:
+async def run_raccolta_eventi(deps: LabAgentsDependencies) -> dict[str, Any]:
     return await raccogli(deps.settings)

@@ -83,7 +83,8 @@ _COMUNI: dict[str, Any] = {
     "aoi_id": {"type": "string", "description": "Regione, es. it-puglia. Vuoto: tutta Italia."},
 }
 _COMUNE_PAYLOAD: dict[str, Any] = {
-    "cell_id": {"type": "string"},
+    "cell_id": {"type": ["string", "null"]},
+    "istat_code": {"type": ["string", "null"]},
     "aoi_id": {"type": "string"},
     "hazard": {"type": "string"},
     "avvertenza": {"type": "string"},
@@ -232,6 +233,7 @@ def payload(riga: Mapping[str, Any], nome: str, anno: int) -> dict[str, Any]:
     hazard = str(riga["hazard"])
     base = {
         "cell_id": riga["cell_id"],
+        "istat_code": riga.get("istat_code"),
         "aoi_id": riga["aoi_id"],
         "hazard": hazard,
         "avvertenza": AVVERTENZA,

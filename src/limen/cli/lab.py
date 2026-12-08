@@ -7,6 +7,7 @@
     limen lab annulla 12
     limen lab decidi 12 NO-GO --nota "carico 31 %, sopra il 10 %"
     limen lab esegui          # il container limen-lab: la coda, una corsa alla volta
+    limen lab agents          # il container limen-lab-agents: i job con un modello
 
     limen lab programma       # mette in coda le corse nuove del programma
     limen lab proponi-da-errori [--accoda]   # dagli errori di failure-report alle misure (#875)
@@ -41,15 +42,15 @@ import sys
 import time
 import uuid
 from collections import deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 from limen.cli import lab_fingerprint
 from limen.config.settings import LabSettings, get_settings
-from limen.core import lab_scheduler
+from limen.core import lab_control, lab_scheduler
 from limen.core.lab import (
     COMANDI,
     PREFISSI_DI_MISURA,
@@ -57,10 +58,13 @@ from limen.core.lab import (
     command_hazard,
     credenziale_esclusa,
     exposure_window,
+    periodic_name,
     prerequisite_inputs,
     programma,
+    series_missing,
     valida,
 )
+from limen.core.lab_control import Esito
 from limen.core.lab_fingerprint import duplicate_warning
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
@@ -301,6 +305,14 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings, *, runner:
     except ParametriNonValidiError as exc:
         await repo.chiudi(esperimento.id, stato="fallito", errore=str(exc), commit_sha=commit)
         return "fallito"
+    if (mancante := series_missing(esperimento.comando, parametri)) is not None:
+        await repo.chiudi(
+            esperimento.id,
+            stato="annullato",
+            errore=f"nessuna serie trovata per {mancante}",
+            commit_sha=commit,
+        )
+        return "annullato"
     try:
         parametri, ingressi = await risolvi_ingressi(
             parametri, esperimento.dipende_da, cfg.cartella
@@ -451,12 +463,18 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings, *, runner:
     return "finito"
 
 
-async def accoda_programma() -> int:
-    """Le corse del programma che il registro non conosce ancora. Ritorna quante."""
+async def accoda_programma(oggi: date | None = None) -> int:
+    """Le corse del programma che il registro non conosce ancora. Ritorna quante.
+
+    Una corsa con `every` ha il nome del periodo di `oggi` (UTC): una per giorno
+    o per settimana, e la dedup per nome del registro la tiene una sola.
+    """
+    oggi = oggi or datetime.now(UTC).date()
     return await repo.accoda_se_nuove(
         [
             repo.Nuova(
-                nome=corsa.nome,
+                nome=periodic_name(corsa.nome, corsa.every, oggi) if corsa.every else corsa.nome,
+                periodica=corsa.every is not None,
                 hazard=corsa.pericolo,
                 comando=corsa.comando,
                 parametri=corsa.parametri,
@@ -474,14 +492,16 @@ async def accoda_programma() -> int:
 
 async def esegui(cfg: LabSettings) -> int:
     """Il ciclo del container: la coda, una corsa alla volta, finché non lo fermano."""
-    from limen.cli.worker import _wait_for_schema
     from limen.data.db import acquire, close_pool, init_pool
+    from limen.data.migrate import wait_for_schema
 
     settings = get_settings()
     await init_pool(settings.db)
     runner = identificativo_runner()
     try:
-        if not await _wait_for_schema():
+        # Il laboratorio segue main da solo: le migrazioni mancanti le aspetta
+        # nel ciclo (`_ciclo`), qui basta che lo schema esista.
+        if not await wait_for_schema(complete=False):
             log.error("lab.schema.mancante")
             return 1
         # Una corsa pesante alla volta sullo stesso database: un secondo
@@ -499,12 +519,19 @@ async def esegui(cfg: LabSettings) -> int:
         await close_pool()
 
 
-async def _ciclo(cfg: LabSettings, runner: str) -> int:
+def _oggi_utc() -> date:
+    return datetime.now(UTC).date()
+
+
+async def _ciclo(cfg: LabSettings, runner: str, oggi: Callable[[], date] = _oggi_utc) -> int:
     log.info("lab.avviato", cartella=str(cfg.cartella), runner=runner)
     from limen.data.db import acquire
     from limen.data.migrate import migrazioni_mancanti
 
-    programma_in_coda = False
+    # Il giorno UTC in cui il programma è stato messo in coda l'ultima volta:
+    # a ogni cambio di giorno si rilegge, per le corse `every`.
+    programma_del: date | None = None
+    era_in_pausa = False
     while True:
         # Il laboratorio segue main da solo, l'API no: con una migrazione che
         # l'API non ha ancora applicato non si tocca il registro, nemmeno per
@@ -515,16 +542,17 @@ async def _ciclo(cfg: LabSettings, runner: str) -> int:
             log.warning("lab.attende_migrazioni", migrazioni=mancanti)
             await asyncio.sleep(cfg.intervallo_secondi)
             continue
-        if not programma_in_coda:
+        giorno = oggi()
+        if programma_del != giorno:
             # Prima l'identità delle righe di prima della 108: senza, il
             # programma non riconoscerebbe una misura già corsa sotto un altro nome.
             senza = await repo.completa_identita()
             if senza:
                 log.info("lab.identita.completate", esperimenti=senza)
-            nuove = await accoda_programma()
+            nuove = await accoda_programma(giorno)
             if nuove:
                 log.info("lab.programma.in_coda", corse=nuove)
-            programma_in_coda = True
+            programma_del = giorno
         await _controlla_interrotti(runner, cfg, includi_propri=True)
         # A ogni giro, anche a coda vuota: una corsa finita, fallita o
         # annullata a mano può chiudere una valutazione di una campagna, e una
@@ -532,6 +560,16 @@ async def _ciclo(cfg: LabSettings, runner: str) -> int:
         from limen.cli import lab_campaign
 
         await lab_campaign.advance_all()
+        # La pausa è dell'operatore (#884): niente corse nuove, quella in corso
+        # è già finita (si esegue qui sopra, una alla volta). La coda si
+        # riempie lo stesso: alla ripresa riparte da dove era.
+        in_pausa = await lab_control.is_paused()
+        if in_pausa != era_in_pausa:
+            log.info("lab.in_pausa" if in_pausa else "lab.ripreso")
+            era_in_pausa = in_pausa
+        if in_pausa:
+            await asyncio.sleep(cfg.intervallo_secondi)
+            continue
         scelta = await repo.scegli()
         if scelta.chosen is None:
             if scelta.blocked:
@@ -675,50 +713,46 @@ def storia_chiave(chiave: str) -> dict[str, Any]:
     raise ValueError(f"né un'issue né un'impronta (almeno 8 cifre esadecimali): {chiave}")
 
 
+def _scrivi(esito: Esito) -> int:
+    if esito.error:
+        sys.stderr.write(esito.error.rstrip("\n") + "\n")
+    if esito.message:
+        sys.stdout.write(esito.message.rstrip("\n") + "\n")
+    return esito.code
+
+
 async def run(args: Any) -> int:
     """Le azioni di ``limen lab``."""
     if args.azione == "esegui":
         return await esegui(get_settings().lab)
+    if args.azione == "agents":
+        from limen.cli import lab_agents
+
+        return await lab_agents.run(args)
     if args.azione == "serve":
         from limen.lab_api.app import serve
 
         return await serve(args.host, args.porta)
     if args.azione == "aggiungi":
-        try:
-            parametri = leggi_parametri(args.parametro or [])
-            variabile_aoi = COMANDI[args.comando].aoi
-            if args.aoi and variabile_aoi is None:
-                raise ParametriNonValidiError(f"{args.comando} non prende una regione")
-            if args.aoi and variabile_aoi is not None:
-                parametri[variabile_aoi] = args.aoi
-            parametri = valida(args.comando, parametri, args.argomento or [])
-        except ParametriNonValidiError as exc:
-            sys.stderr.write(f"{exc}\n")
-            return 2
-        if args.dopo:
-            noti = {n for n, _ in await _con_pool(repo.stati_dei_nomi(list(args.dopo)))}
-            ignoti = sorted(set(args.dopo) - noti)
-            if ignoti:
-                sys.stderr.write(f"--dopo: corse non nel registro: {', '.join(ignoti)}\n")
-                return 2
-        nuova = repo.Nuova(
-            nome=args.nome,
-            hazard=args.pericolo,
-            comando=args.comando,
-            parametri=parametri,
-            argomenti=args.argomento or [],
-            issue=args.issue,
-            descrizione=args.descrizione or "",
-            priorita=args.priorita,
-            dipende_da=args.dopo or [],
+        from limen.cli import lab_azioni
+
+        esito = await _con_pool(
+            lab_azioni.aggiungi(
+                nome=args.nome,
+                comando=args.comando,
+                aoi=args.aoi,
+                pericolo=args.pericolo,
+                issue=args.issue,
+                parametri=args.parametro,
+                argomenti=args.argomento,
+                descrizione=args.descrizione or "",
+                priorita=args.priorita,
+                dopo=args.dopo,
+                force=args.force,
+                actor=lab_azioni.cli_actor(),
+            )
         )
-        nuovo, avviso = await _con_pool(aggiungi_se_nuova(nuova, force=args.force))
-        if avviso:
-            sys.stderr.write(avviso + "\n")
-        if nuovo is None:
-            return 3
-        sys.stdout.write(f"In coda: esperimento {nuovo}.\n")
-        return 0
+        return _scrivi(esito)
     if args.azione == "storia":
         try:
             chiave = storia_chiave(args.chiave)
@@ -736,14 +770,34 @@ async def run(args: Any) -> int:
         esperimenti = await _con_pool(repo.lista())
         sys.stdout.write("".join(_riga(e) for e in esperimenti) or "Nessun esperimento.\n")
         return 0
-    if args.azione == "annulla":
-        fatto = await _con_pool(repo.annulla(args.id))
-        sys.stdout.write("Annullato.\n" if fatto else "Non è in coda: niente da annullare.\n")
-        return 0 if fatto else 1
-    if args.azione == "riprova":
-        fatto = await _con_pool(repo.riprova(args.id))
-        sys.stdout.write("Di nuovo in coda.\n" if fatto else "Non è fallito né annullato.\n")
-        return 0 if fatto else 1
+    if args.azione in ("annulla", "riprova", "pause", "resume"):
+        from limen.cli import lab_azioni
+
+        actor = lab_azioni.cli_actor()
+        if args.azione == "annulla":
+            fatto = lab_azioni.annulla(args.id, actor)
+        elif args.azione == "riprova":
+            fatto = lab_azioni.riprova(args.id, actor)
+        elif args.azione == "pause":
+            fatto = lab_azioni.pausa(actor)
+        else:
+            fatto = lab_azioni.riprendi(actor)
+        return _scrivi(await _con_pool(fatto))
+    if args.azione == "correct-event":
+        from limen.cli import lab_azioni
+
+        return _scrivi(
+            await _con_pool(
+                lab_azioni.correct_event(
+                    args.id,
+                    args.field,
+                    args.value,
+                    args.reason,
+                    lab_azioni.cli_actor(),
+                    hazard=args.hazard,
+                )
+            )
+        )
     if args.azione == "campaign":
         from limen.cli import lab_campaign
 
@@ -773,12 +827,19 @@ async def run(args: Any) -> int:
 
         return await lab_review.run(args)
     if args.azione == "decidi":
-        from limen.cli import lab_review
+        from limen.cli import lab_azioni
 
-        esito: int = await _con_pool(
-            lab_review.decide(args.id, args.decisione, args.nota or "", force=args.force)
+        return _scrivi(
+            await _con_pool(
+                lab_azioni.decidi(
+                    args.id,
+                    args.decisione,
+                    args.nota or "",
+                    force=args.force,
+                    actor=lab_azioni.cli_actor(),
+                )
+            )
         )
-        return esito
     return 2
 
 
@@ -836,6 +897,34 @@ def aggiungi_parser(sub: Any) -> None:
         help="registra anche con voci bloccanti fallite nella revisione (#877)",
     )
     azioni.add_parser("esegui", help="il ciclo del container limen-lab")
+    azioni.add_parser(
+        "pause",
+        help="ferma le corse nuove della coda e il planner; quella in corso finisce (#884)",
+    )
+    azioni.add_parser("resume", help="toglie la pausa del laboratorio (#884)")
+    cor = azioni.add_parser(
+        "correct-event",
+        help="corregge un fatto del catalogo della verità, con registro (#884)",
+    )
+    cor.add_argument("id", help="una segnalazione dell'evento, <fonte>:<chiave>")
+    cor.add_argument(
+        "--field",
+        required=True,
+        choices=["occurred_at", "istat_code", "duplicate_of", "independent"],
+    )
+    cor.add_argument(
+        "--value",
+        required=True,
+        help="occurred_at: ISO con fuso; istat_code: un comune dell'evento; duplicate_of:"
+        " <fonte>:<chiave> o '' per separarlo; independent: true/false, la fonte è o non è"
+        " indipendente dalla taratura (LIMEN_TRUTH_INDEPENDENT_ONLY)",
+    )
+    cor.add_argument("--reason", required=True)
+    cor.add_argument(
+        "--hazard",
+        choices=[h.value for h in HazardType],
+        help="solo se lo stesso id è in più pericoli",
+    )
     from limen.cli import lab_params
 
     lab_params.add_parser(azioni)
@@ -858,6 +947,10 @@ def aggiungi_parser(sub: Any) -> None:
     from limen.cli import lab_book
 
     lab_book.add_parser(azioni)
+
+    from limen.cli import lab_agents
+
+    lab_agents.add_parser(azioni)
 
 
 __all__ = [

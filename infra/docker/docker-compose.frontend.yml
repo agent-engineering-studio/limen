@@ -1,0 +1,628 @@
+# Il frontend di Limen: l'API pubblica in sola lettura, le tile, la mappa e il
+# reverse proxy. Si avvia da `docker-compose.demo.yml`. L'API non migra e non
+# schedula niente: aspetta che `core` (docker-compose.backend.yml) abbia
+# preparato il database.
+
+# Log dei container a dimensione fissa (#494): l'API registra ogni richiesta con
+# l'indirizzo del client, e il driver json-file di Docker su Linux non ruota da
+# solo. Tre file da 10 MB per servizio è quanto dichiara `#/privacy`.
+x-log: &log
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+
+# L'ambiente comune (stesso blocco in docker-compose.backend.yml).
+x-api-env: &api-env
+  # Override these via the shell to point at Neon or a managed PG.
+  DB__CONNECTION_STRING: postgresql://limen:limen@postgres:5432/limen
+  OBJECT_STORE__BACKEND: filesystem
+  OBJECT_STORE__ROOT: /var/lib/limen/objects
+  SCHEDULER__CACHE_CLEANUP: apscheduler
+  # I job vivono nel container `core` (#77). Qui l'API è HTTP puro:
+  # prima, uno sweep nazionale e le richieste della mappa condividevano
+  # un solo event loop, e l'API andava in timeout durante lo sweep.
+  SCHEDULER__ENABLED: "false"
+  API__HOST: 0.0.0.0
+  API__PG_TILESERV_URL: http://pg_tileserv:7800
+  DB__TILES_PASSWORD: ${DB__TILES_PASSWORD:-}
+  # La password del ruolo del laboratorio (#873, migrazione 110): la imposta `core`.
+  DB__LAB_PASSWORD: ${DB__LAB_PASSWORD:-}
+  # La password del ruolo di `lab-agents` (migrazione 125): la imposta `core`.
+  DB__LAB_AGENTS_PASSWORD: ${DB__LAB_AGENTS_PASSWORD:-}
+  # Il token della pagina di installazione (#403): vuoto ⇒ azioni disabilitate.
+  INSTALLAZIONE__TOKEN: ${INSTALLAZIONE__TOKEN:-}
+  # Le regioni monitorate (#407): `limen seed` semina solo queste.
+  INSTALLAZIONE__REGIONI: ${INSTALLAZIONE__REGIONI:-tutte}
+  # Notifications — listing a channel here enables it; channels
+  # whose creds are missing degrade to a no-op rather than erroring.
+  # NOTIFICATIONS__ENABLED_CHANNELS: '["mqtt"]'
+  # Istanza Open-Meteo propria (#142). Vuote ⇒ API pubblica, com'era.
+  # Il profilo compose `meteo` ha un progetto suo ma si attacca a QUESTA
+  # rete, quindi l'indirizzo è `http://openmeteo:8080/...`. La porta 8085
+  # sul loopback dell'host serve a `make meteo-check`, non a noi: da un
+  # container `host.docker.internal` risolve al gateway, non al loopback.
+  # L'interruttore unico (#862): `autonomous` manda previsione, archivio,
+  # portate e onde all'istanza, `public` all'API pubblica, e in entrambi i
+  # casi vince sui quattro URL qui sotto. Lo scrivono `make
+  # weather-autonomous` (dopo il canary) e `make weather-public`.
+  OPENMETEO__PROFILE: ${OPENMETEO__PROFILE:-}
+  OPENMETEO__INSTANCE_URL: ${OPENMETEO__INSTANCE_URL:-}
+  OPENMETEO__FORECAST_URL: ${OPENMETEO__FORECAST_URL:-}
+  OPENMETEO__ARCHIVE_URL: ${OPENMETEO__ARCHIVE_URL:-}
+  # Portata (GloFAS) e onde dalla stessa istanza (#858).
+  OPENMETEO__FLOOD_URL: ${OPENMETEO__FLOOD_URL:-}
+  OPENMETEO__MARINE_URL: ${OPENMETEO__MARINE_URL:-}
+  OPENMETEO__MODELS: ${OPENMETEO__MODELS:-}
+  # Quale mosaicatura PAI frane (#670). Con il default e non vuota: è un
+  # valore fra due, e una stringa vuota fermerebbe l'avvio.
+  GEODATI__MOSAICO_PAI: ${GEODATI__MOSAICO_PAI:-pai_frane_2024}
+  # Previsione GloFAS dall'EWDS di Copernicus. Vuota ⇒ resta Open-Meteo.
+  COPERNICUS__EWDS_KEY: ${COPERNICUS__EWDS_KEY:-}
+  # Chiave di servizio CLMS (JSON su una riga): il passo notturno sa
+  # quando esce una release EGMS. Vuota ⇒ il passo si salta. Il nome è
+  # quello di egms-client; EGMS__SERVICE_KEY vale ancora per un rilascio.
+  EGMS_SERVICE_KEY: ${EGMS_SERVICE_KEY:-${EGMS__SERVICE_KEY:-}}
+  # Oppure la chiave come file: EGMS_SERVICE_KEY_FILE è il percorso
+  # (assoluto) sull'host, montato in sola lettura qui sotto; nel container
+  # la variabile punta al mount. Non impostata ⇒ resta vuota e si ignora.
+  EGMS_SERVICE_KEY_FILE: ${EGMS_SERVICE_KEY_FILE:+/run/secrets/clms_service_key}
+  EGMS__SERVICE_KEY_FILE: ${EGMS__SERVICE_KEY_FILE:+/run/secrets/clms_service_key}
+  # La MAP_KEY di NASA FIRMS, col nome di firms-client. Vuota ⇒ il feed
+  # dei fuochi attivi resta spento. FIRMS__MAP_KEY vale per un rilascio.
+  FIRMS_MAP_KEY: ${FIRMS_MAP_KEY:-${FIRMS__MAP_KEY:-}}
+  # Credenziali Copernicus Data Space (OAuth client `sh-…`) per il backscatter
+  # Sentinel-1 di copernicus-ems: il JSON {"client_id", "client_secret"} è
+  # il secret `cdse` qui sotto, mai una riga d'ambiente.
+  CDSE_CREDENTIALS_FILE: /run/secrets/cdse
+  # Lo stesso default di EgmsSettings.release: qui vince su quello del codice.
+  EGMS__RELEASE: ${EGMS__RELEASE:-2020_2025}
+  # Le tile EGMS (~0,5 GB per l'Italia) sul volume qui sotto, non in /tmp:
+  # sopravvivono ai riavvii e il sync dopo non riscarica niente.
+  EGMS__CARTELLA: /var/lib/limen/egms
+  # Archivio del radar DPC «Merging»: deve stare sul volume dei dataset
+  # (/var/lib/limen/datasets). Vuota ⇒ il passo notturno si salta.
+  RADAR_ARCHIVE__CARTELLA: ${RADAR_ARCHIVE__CARTELLA:-}
+  RADAR_ARCHIVE__GIORNI: ${RADAR_ARCHIVE__GIORNI:-160}
+  RADAR_ARCHIVE__FILE_PER_NOTTE: ${RADAR_ARCHIVE__FILE_PER_NOTTE:-1500}
+  NOTIFICATIONS__MQTT__BROKER_HOST: mosquitto
+  NOTIFICATIONS__MQTT__BROKER_PORT: "1883"
+  NOTIFICATIONS__MQTT__TOPIC: limen/alerts
+  ALERT__MIN_LEVEL: High
+  ALERT__DEDUP_WINDOW_MINUTES: "180"
+  ALERT__MAP_BASE_URL: ${ALERT__MAP_BASE_URL:-http://localhost:5173}
+  # Posta: la usano i contributi degli esperti (e il canale email delle
+  # allerte, se lo si abilita). Vuote ⇒ il modulo risponde che il
+  # contributo non è partito; niente si salva comunque.
+  NOTIFICATIONS__EMAIL__SMTP_HOST: ${NOTIFICATIONS__EMAIL__SMTP_HOST:-}
+  NOTIFICATIONS__EMAIL__SMTP_PORT: ${NOTIFICATIONS__EMAIL__SMTP_PORT:-587}
+  NOTIFICATIONS__EMAIL__USE_TLS: ${NOTIFICATIONS__EMAIL__USE_TLS:-false}
+  NOTIFICATIONS__EMAIL__USE_STARTTLS: ${NOTIFICATIONS__EMAIL__USE_STARTTLS:-true}
+  NOTIFICATIONS__EMAIL__USERNAME: ${NOTIFICATIONS__EMAIL__USERNAME:-}
+  NOTIFICATIONS__EMAIL__PASSWORD: ${NOTIFICATIONS__EMAIL__PASSWORD:-}
+  NOTIFICATIONS__EMAIL__FROM_ADDRESS: ${NOTIFICATIONS__EMAIL__FROM_ADDRESS:-}
+  CONTRIBUTI__DESTINATARI: ${CONTRIBUTI__DESTINATARI:-[]}
+  CONTRIBUTI__MAX_PER_IP_ORA: ${CONTRIBUTI__MAX_PER_IP_ORA:-3}
+  CONTRIBUTI__MAX_TOTALI_ORA: ${CONTRIBUTI__MAX_TOTALI_ORA:-30}
+  CONTRIBUTI__SECONDI_MINIMI: ${CONTRIBUTI__SECONDI_MINIMI:-5}
+  # Ruolo ristretto dell'ingestore (#267): `core` ne imposta la password e
+  # la usa. Vuota ⇒ il ruolo del core.
+  IOT__CITTADINI__DB_PASSWORD: ${IOT__CITTADINI__DB_PASSWORD:-}
+  # Modulo di registrazione dei sensori (#253): chiuso finché non lo si
+  # apre. Le richieste vanno a CONTRIBUTI__DESTINATARI; si approvano
+  # dall'host con `uv run limen sensore approva`.
+  IOT__CITTADINI__REGISTRAZIONE__APERTA: ${IOT__CITTADINI__REGISTRAZIONE__APERTA:-false}
+  IOT__CITTADINI__REGISTRAZIONE__MAX_DISPOSITIVI_PER_REGISTRANTE: ${IOT__CITTADINI__REGISTRAZIONE__MAX_DISPOSITIVI_PER_REGISTRANTE:-3}
+  IOT__CITTADINI__REGISTRAZIONE__MAX_PER_IP_ORA: ${IOT__CITTADINI__REGISTRAZIONE__MAX_PER_IP_ORA:-3}
+  IOT__CITTADINI__REGISTRAZIONE__MAX_TOTALI_ORA: ${IOT__CITTADINI__REGISTRAZIONE__MAX_TOTALI_ORA:-20}
+  API__PORT: "8080"
+  LOG_JSON: "true"
+  # Optional LLM credentials: see the LLM backend note below. A key set
+  # here selects that provider (ANTHROPIC_API_KEY is passed further down,
+  # with the other secrets).
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  # V2.x — KG advisory grounding. OFF by default. The sidecar is NOT a
+  # service of this compose (see the note where it used to be, further
+  # down): it runs from its own repo. Default points at its kg-api on the
+  # host — host.docker.internal, never 127.0.0.1, which inside a container
+  # is the container itself. API_-prefixed override so a host-side value in
+  # .env never leaks in here.
+  KG__ENABLED: ${KG__ENABLED:-false}
+  KG__BASE_URL: ${API_KG_BASE_URL:-http://host.docker.internal:8000}
+  KG__THREAD_ID: landslide-kb
+  KG__TIMEOUT_SECONDS: "3.0"
+  KG__CACHE_TTL_SECONDS: "3600"
+  # Le evidenze delle librerie per l'analista del rischio (#781), spente di
+  # default: il piano (fase 1) e gli strumenti scelti dal modello (fase 2,
+  # solo con Anthropic, OpenAI o Foundry; con gli altri si torna al piano).
+  EVIDENZE__ENABLED: ${EVIDENZE__ENABLED:-false}
+  EVIDENZE__STRUMENTI: ${EVIDENZE__STRUMENTI:-false}
+  EVIDENZE__STRUMENTI_MAX_GIRI: ${EVIDENZE__STRUMENTI_MAX_GIRI:-3}
+  EVIDENZE__STRUMENTI_MAX_CHIAMATE: ${EVIDENZE__STRUMENTI_MAX_CHIAMATE:-8}
+  EVIDENZE__STRUMENTI_TIMEOUT_S: ${EVIDENZE__STRUMENTI_TIMEOUT_S:-20}
+  EVIDENZE__STRUMENTI_BUDGET_S: ${EVIDENZE__STRUMENTI_BUDGET_S:-120}
+  EVIDENZE__STRUMENTI_DISTANZA_KM: ${EVIDENZE__STRUMENTI_DISTANZA_KM:-50}
+  # I vettori ISPRA e ISTAT si leggono dal database di Limen, schema
+  # `sorgenti` (#426): vuoti ⇒ quello. API_-prefixed perché il
+  # GEOSERVER_SOURCE__DB_DSN del .env è per `uv run` sull'host
+  # (localhost) e qui dentro non risolverebbe. Per leggerli dal PostGIS
+  # di GeoServer: API_GEOSERVER_SOURCE_DSN=postgresql://gis:gis@geoserver-postgis:5432/gis.
+  GEOSERVER_SOURCE__DB_DSN: ${API_GEOSERVER_SOURCE_DSN:-}
+  GEOSERVER_SOURCE__SCHEMA_NAME: ${API_GEOSERVER_SOURCE_SCHEMA:-}
+  # DTM path INSIDE the container (the shared /data folder is mounted
+  # below). Distinct from the host-side LIMEN_DEM_RASTER so a host path
+  # never leaks into the container. Empty ⇒ in-container DEM step is a
+  # no-op; the heavy DTM slope bootstrap normally runs on the host.
+  # Set API_DEM_RASTER=/data/HRDTM5m.tif to enable it in-container.
+  LIMEN_DEM_RASTER: ${API_DEM_RASTER:-}
+  # LLM backend — self-hosted gateway | host Ollama | Ollama Cloud | Claude.
+  #   gateway:      LLM__LLAMACPP_BASE_URL=http://host.docker.internal:8091
+  #   host Ollama:  LLM__PROVIDER=ollama + LLM__OLLAMA_BASE_URL=...:11434
+  #   Ollama Cloud: LLM__PROVIDER=ollama + https://ollama.com + API key
+  #   Claude:       ANTHROPIC_API_KEY (or LLM__PROVIDER=anthropic)
+  # The provider follows the keys, as in the code: ANTHROPIC_API_KEY →
+  # Claude, else OPENAI_API_KEY → OpenAI, else FOUNDRY_* → Foundry, else
+  # the inference server at LLM__LLAMACPP_BASE_URL (a gateway on the host
+  # or on another machine). The image ships both cloud SDKs
+  # (limen-agents[providers]), so a key is all it takes. A key selects that
+  # provider for EVERY role. To give Claude to the faithfulness reviewer
+  # only, set LLM__FEDELTA_ANTHROPIC_API_KEY instead of ANTHROPIC_API_KEY:
+  # the resolver does not read it, so the other roles stay on the
+  # inference server. LLM__PROVIDER still forces a choice when set.
+  LLM__PROVIDER: ${LLM__PROVIDER:-}
+  # Host-Ollama URL differs host vs container, so use an API_-prefixed
+  # override (defaults to host.docker.internal). Ollama Cloud / Anthropic
+  # need no such split — the key/base are identical everywhere.
+  LLM__OLLAMA_BASE_URL: ${API_LLM_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+  LLM__OLLAMA_MODEL: ${LLM__OLLAMA_MODEL:-qwen3.6:latest}
+  # Self-hosted inference server on the host (aes-inference-lab). The
+  # base URL is the LiteLLM gateway, not llama-swap directly: routing by
+  # model name, budget cap and the local->cloud fallback all live there,
+  # and a direct port bypasses them. No /v1 suffix — the client appends
+  # /v1/chat/completions itself. Same host-vs-container split as Ollama,
+  # hence the API_-prefixed override.
+  LLM__LLAMACPP_BASE_URL: ${API_LLM_LLAMACPP_BASE_URL:-http://host.docker.internal:8091}
+  # Gateway model name, not a file: 'chat' is Qwen3-8B, the one picked
+  # for Italian prose. 'fast' is the 4B, 'extract' the JSON profile.
+  LLM__LLAMACPP_MODEL: ${LLM__LLAMACPP_MODEL:-chat}
+  LLM__LLAMACPP_API_KEY: ${LLM__LLAMACPP_API_KEY:-}
+  # Dove scrivono i comandi CLI: cataloghi in cache e report dei backtest.
+  LIMEN_DATA_DIR: /var/lib/limen/datasets
+  LIMEN_REPORTS_DIR: /var/lib/limen/reports
+  # Ceiling for roles with no per-role override. Sized for the GPU-resident
+  # gateway models on NVMe (a swap is seconds). Was 900 s, from when the
+  # GGUFs lived on spinning disk; that high a ceiling now only delays the
+  # moment you notice the engine is broken.
+  LLM__LLAMACPP_TIMEOUT_SECONDS: ${LLM__LLAMACPP_TIMEOUT_SECONDS:-120}
+  # Per-role ceiling, JSON keyed by agent-role label. Only needed for a
+  # role deliberately pointed at a slow model — which today no role may be
+  # (see LLM__MODELS__* below).
+  LLM__LLAMACPP_ROLE_TIMEOUT_SECONDS: ${LLM__LLAMACPP_ROLE_TIMEOUT_SECONDS:-{}}
+  # Per-role model routing. These are GATEWAY model names (keys in its
+  # model_list), not file names — which is what makes a per-role map
+  # possible at all. Only the roles set here reach the local engine; the
+  # rest fall back to LLM__LLAMACPP_MODEL, because the code defaults are
+  # Claude ids the gateway would reject.
+  #
+  # Only RiskAnalyst and Briefing are wired to an executor today
+  # (agents/workflows/main_workflow.py); the other three are declared
+  # config with no call site yet.
+  #
+  # RiskAnalyst emits strict JSON validated by Pydantic, so it gets
+  # `extract` (the JSON-grammar profile) rather than the general-purpose
+  # 4B. Briefing writes 150-250 words of Italian prose → `chat` (8B).
+  LLM__MODELS__RISK_ANALYST: ${LLM__MODELS__RISK_ANALYST:-extract}
+  LLM__MODELS__BRIEFING: ${LLM__MODELS__BRIEFING:-chat}
+  LLM__MODELS__ORCHESTRATOR: ${LLM__MODELS__ORCHESTRATOR:-fast}
+  LLM__MODELS__SCORER: ${LLM__MODELS__SCORER:-fast}
+  LLM__MODELS__SUMMARIZER: ${LLM__MODELS__SUMMARIZER:-fast}
+  # The evening faithfulness reviewer (docs/inference.md): a Claude id,
+  # sent straight to the Message Batches API, not through the gateway.
+  # Empty = off. Its key is LLM__FEDELTA_ANTHROPIC_API_KEY, the reviewer's
+  # own (it does not switch the other roles to Claude); empty falls back
+  # to ANTHROPIC_API_KEY.
+  LLM__MODELS__FEDELTA: ${LLM__MODELS__FEDELTA:-}
+  LLM__FEDELTA_ANTHROPIC_API_KEY: ${LLM__FEDELTA_ANTHROPIC_API_KEY:-}
+  LLM__FEDELTA_CAMPIONE: ${LLM__FEDELTA_CAMPIONE:-4}
+  LLM__FEDELTA_ORA_UTC: ${LLM__FEDELTA_ORA_UTC:-21}
+  LLM__FEDELTA_ATTESA_MASSIMA_MINUTI: ${LLM__FEDELTA_ATTESA_MASSIMA_MINUTI:-120}
+  LLM__ANTHROPIC_BUDGET_MENSILE_USD: ${LLM__ANTHROPIC_BUDGET_MENSILE_USD:-10}
+  # La raccolta quotidiana degli eventi dalla stampa (#347), anche lei in
+  # batch all'API di Claude con ANTHROPIC_API_KEY. Vuota = spenta.
+  LLM__MODELS__EVENTI: ${LLM__MODELS__EVENTI:-}
+  # Il planner del laboratorio (#870), a mano: `limen lab plan`.
+  LLM__MODELS__PLANNER: ${LLM__MODELS__PLANNER:-chat}
+  LLM__EVENTI_ORA_UTC: ${LLM__EVENTI_ORA_UTC:-6}
+  LLM__EVENTI_GIORNI: ${LLM__EVENTI_GIORNI:-3}
+  # Champion/challenger: shadow runs the ML model in parallel (writes
+  # model_runs only; alerts stay with the deterministic champion).
+  SCORING__MODE: ${SCORING__MODE:-champion_only}
+  # Event-driven predictive sweep (forecast rain → predictive alerts).
+  FORECAST__ENABLED: ${FORECAST__ENABLED:-true}
+  FORECAST__HORIZON_HOURS: ${FORECAST__HORIZON_HOURS:-48}
+  FORECAST__HOURS_UTC: ${FORECAST__HOURS_UTC:-[2,8,14,20]}
+  FORECAST__MINUTE: ${FORECAST__MINUTE:-50}
+  FORECAST__MIN_LEVEL: ${FORECAST__MIN_LEVEL:-High}
+  # DPC radar nowcast trigger (SRI 1 km / 5 min, CC-BY-SA).
+  NOWCAST__ENABLED: ${NOWCAST__ENABLED:-true}
+  NOWCAST__INTERVAL_MINUTES: ${NOWCAST__INTERVAL_MINUTES:-15}
+  NOWCAST__MIN_INTENSITY_MMH: ${NOWCAST__MIN_INTENSITY_MMH:-30}
+  REPORT__ENABLED: ${REPORT__ENABLED:-true}
+  REPORT__HOUR_UTC: ${REPORT__HOUR_UTC:-6}
+  # Il default `site` è relativo alla cartella di lavoro, /app, che è di
+  # root: il job orario falliva con «Permission denied: 'site'».
+  REPORT__HTML_OUTPUT_DIR: ${REPORT__HTML_OUTPUT_DIR:-/var/lib/limen/reports/site}
+  # Registry su Postgres, non su SQLite (#78): il file store è deprecato e
+  # il registry dei modelli non ci funziona, quindi il cancello di
+  # promozione non avrebbe dove scrivere. Il database `mlflow` lo crea
+  # `core` all'avvio se manca (anche su un cluster ripristinato, #327).
+  # sqlite resta il default solo per lo sviluppo locale.
+  SCORING__MLFLOW_TRACKING_URI: ${SCORING__MLFLOW_TRACKING_URI:-postgresql://limen:limen@postgres:5432/mlflow}
+  # Gli artefatti degli esperimenti nuovi, nel volume ${DATA_ROOT}/mlruns
+  # montato qui sotto (#302): prima il percorso del Mac dell'autore.
+  SCORING__MLFLOW_ARTIFACT_ROOT: ${SCORING__MLFLOW_ARTIFACT_ROOT:-file:///var/lib/limen/mlruns}
+  LLM__OLLAMA_API_KEY: ${LLM__OLLAMA_API_KEY:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
+services:
+  api:
+    logging: *log
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.api
+    image: ${LIMEN_IMAGE_PREFIX:-limen/}api:${LIMEN_IMAGE_TAG:-0.1}
+    container_name: limen-api
+    restart: unless-stopped
+    depends_on:
+      # `core` applica le migrazioni e imposta le password dei ruoli prima del
+      # primo battito, e solo allora risulta sano: l'API non migra, aspetta.
+      core:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *api-env
+      # L'API è una lettura (Task 5): nessuna chiave di modelli.
+      ANTHROPIC_API_KEY: ""
+      OPENAI_API_KEY: ""
+      LLM__FEDELTA_ANTHROPIC_API_KEY: ""
+      LLM__LLAMACPP_API_KEY: ""
+      LLM__OLLAMA_API_KEY: ""
+      LLM__PROVIDER: none
+      LAB__PLANNER_ALLOWED: "false"
+    extra_hosts:
+      # So host.docker.internal (the inference gateway on the host) resolves on
+      # Linux too. 127.0.0.1 inside a container is the container itself.
+      - "host.docker.internal:host-gateway"
+    # Public surface, but published to loopback: put a reverse proxy on 443
+    # in front rather than exposing 8080 directly. See the postgres note above
+    # for why ufw is not the control here.
+    secrets:
+      - cdse
+    ports:
+      - "${LIMEN_API_BIND:-127.0.0.1}:8080:8080"
+    volumes:
+      - limen-objects:/var/lib/limen/objects
+      # Cataloghi scaricati (e-ITALICA, archivi FIRMS, mosaici) e report dei
+      # backtest. Senza questi due l'immagine non ha dove scrivere: la
+      # directory di lavoro e' di root, il processo gira come `limen`, e i
+      # comandi morivano su "Permission denied" dopo aver lavorato per minuti.
+      - ${LIMEN_DATASETS_DIR:-${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/datasets}:/var/lib/limen/datasets
+      - ${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/egms-client:/var/lib/limen/egms
+      # La chiave CLMS come file, se data così; altrimenti /dev/null, perché un
+      # percorso che non esiste Docker lo creerebbe come cartella.
+      - ${EGMS_SERVICE_KEY_FILE:-${EGMS__SERVICE_KEY_FILE:-/dev/null}}:/run/secrets/clms_service_key:ro
+      - ${LIMEN_REPORTS_HOST_DIR:-${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/reports}:/var/lib/limen/reports
+      # DTM / shared vector data (read-only). Same folder GeoServer serves.
+      - ${GEOSERVER_SHAPEFILE_DIR:-${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/geoserver}:/data:ro
+      # Gli **artefatti** del challenger. Il registry sta su Postgres (#78) e
+      # salva URI assoluti al momento del log: gli esperimenti nuovi scrivono
+      # in /var/lib/limen/mlruns (SCORING__MLFLOW_ARTIFACT_ROOT), uguale su ogni
+      # host (#302; prima era il percorso del Mac dell'autore). rw perché il
+      # caricamento del modello scrive registered_model_meta nella cartella
+      # dell'artefatto. File mancanti ⇒ il challenger degrada a None.
+      - ${LIMEN_MLRUNS_DIR:-${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/mlruns}:/var/lib/limen/mlruns
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request, sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/ready', timeout=3).status==200 else 1)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+
+  pg_tileserv:
+    # Phase 6 — vector tile server pointed at the same Postgres+PostGIS.
+    # La SPA lo chiama da nginx su `/tiles/` (VITE_TILESERV_URL); `/api/tiles`
+    # dell'API inoltra i byte allo stesso server.
+    # Official community image (the GHCR CrunchyData ref is no longer public).
+    # Una versione, non `latest`: su un host nuovo `latest` non è quella che
+    # gira qui (#303). 20250131 è il `latest` di gennaio 2025.
+    image: docker.io/pramsey/pg_tileserv:20250131
+    container_name: limen-pg-tileserv
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # pg_tileserv pubblica ogni tabella con geometria che il suo ruolo
+      # legge: `limen_tiles` (migrazione 078) vede solo i layer della mappa
+      # (#269). La password la imposta `core` all'avvio da DB__TILES_PASSWORD;
+      # finché manca pg_tileserv non entra e riparte da solo.
+      DATABASE_URL: postgres://limen_tiles:${DB__TILES_PASSWORD:-}@postgres:5432/limen?sslmode=disable
+      TS_HTTPHOST: "0.0.0.0"
+      TS_HTTPPORT: "7800"
+    # scripts/demo_walkthrough.sh hits this from the host.
+    ports:
+      - "${LIMEN_TILESERV_BIND:-127.0.0.1}:7800:7800"
+    healthcheck:
+      # L'immagine pramsey/pg_tileserv non ha né wget né curl né nc: la sonda
+      # HTTP che c'era qui prima falliva sempre con "wget: command not found",
+      # e il container risultava `unhealthy` da settimane mentre serviva
+      # regolarmente le tile. Un controllo che non può passare è peggio di
+      # nessun controllo: nasconde quello vero.
+      # Qui si legge la tabella dei socket con le sole primitive della shell.
+      # 1E78 è 7800 in esadecimale, 0A è lo stato LISTEN; il processo ascolta
+      # su IPv6 (::), quindi la tabella è tcp6.
+      test:
+        - CMD-SHELL
+        - 'while read -r _ l _ s _; do [ "$$s" = 0A ] && case "$$l" in *:1E78) exit 0;; esac; done < /proc/net/tcp6; exit 1'
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  frontend:
+    logging: *log
+    # Phase 6 — Vite dev server. In production, build with
+    # `npm run build` and either copy `dist/` into the api image
+    # (FastAPI can serve it statically — see README) or front it with
+    # nginx; this service is a convenience for local iteration.
+    image: node:22-bookworm-slim
+    container_name: limen-frontend
+    working_dir: /app
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      # Risolti dal BROWSER, non dal container: dietro un reverse proxy
+      # 'localhost' e' la macchina di chi guarda, non il server. Vanno
+      # sovrascritti con l'origine pubblica (vedi .env).
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
+      VITE_TILESERV_URL: ${VITE_TILESERV_URL:-http://localhost:7800}
+      # Host ammessi dal dev server di Vite: dietro proxy l'Host e' il
+      # dominio pubblico, e senza elencarlo Vite blocca ogni richiesta.
+      VITE_ALLOWED_HOSTS: ${VITE_ALLOWED_HOSTS:-}
+      # `off` dietro un proxy che non inoltra le WebSocket: senza, il client
+      # HMR ricarica la pagina di continuo e nessuna richiesta arriva a
+      # completarsi. Vedi la nota in vite.config.ts.
+      VITE_HMR: ${VITE_HMR:-}
+      # Optional static PMTiles of the PAI / IFFI layers (any file, e.g.
+      # built with tippecanoe from the ISPRA mosaic), served behind
+      # nginx / Caddy. Leave unset to keep the overlays hidden.
+      VITE_PAI_PMTILES_URL: ${VITE_PAI_PMTILES_URL:-}
+      VITE_IFFI_PMTILES_URL: ${VITE_IFFI_PMTILES_URL:-}
+      VITE_DEM_PMTILES_URL: ${VITE_DEM_PMTILES_URL:-}
+      # Dove MapLibre prende i caratteri delle etichette. Senza, lo stile non
+      # e' valido e la mappa resta bianca: il default vive in `lib/env.ts`,
+      # questa riga serve a poterlo sostituire con glifi ospitati in casa.
+      VITE_MAP_GLYPHS_URL: ${VITE_MAP_GLYPHS_URL:-}
+      VITE_BOOK_URL: ${VITE_BOOK_URL:-}
+    command: ["sh", "-c", "npm ci --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5173"]
+    volumes:
+      - ../../frontend:/app
+      - frontend-node-modules:/app/node_modules
+    # Dev server. Public exposure belongs to a reverse proxy on 443, which is
+    # also what VITE_ALLOWED_HOSTS above exists for.
+    ports:
+      - "${LIMEN_FRONTEND_BIND:-127.0.0.1}:5173:5173"
+    profiles: ["frontend"]  # opt-in: `docker compose --profile frontend up`
+
+  # La stessa SPA, ma **costruita**: e' questa che va dietro un dominio
+  # pubblico. Il dev server del servizio qui sopra serve moduli non compilati e
+  # inietta il client HMR, che dietro un proxy senza WebSocket non si connette
+  # e **ricarica la pagina** di continuo: misurato sui log di nginx, decine di
+  # richieste chiuse dal client (499) su tile e API, con la mappa che non
+  # arrivava mai a disegnare.
+  #
+  # Stessa porta del dev server, cosi' il reverse proxy non cambia:
+  #   docker compose --profile geoserver --profile frontend-static up -d
+  frontend-static:
+    logging: *log
+    build:
+      context: ../../frontend
+      dockerfile: Dockerfile
+      args:
+        # Vite riscrive gli URL degli asset **durante la build**: questi
+        # valori non si possono cambiare dopo, vanno passati qui.
+        BASE_PATH: ${LIMEN_BASE_PATH:-/}
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
+        VITE_TILESERV_URL: ${VITE_TILESERV_URL:-http://localhost:7800}
+        VITE_PAI_PMTILES_URL: ${VITE_PAI_PMTILES_URL:-}
+        VITE_IFFI_PMTILES_URL: ${VITE_IFFI_PMTILES_URL:-}
+        VITE_DEM_PMTILES_URL: ${VITE_DEM_PMTILES_URL:-}
+        VITE_GEOSERVER_WMS_URL: ${VITE_GEOSERVER_WMS_URL:-}
+        VITE_MAP_GLYPHS_URL: ${VITE_MAP_GLYPHS_URL:-}
+        VITE_BOOK_URL: ${VITE_BOOK_URL:-}
+        VITE_DEFAULT_LON: ${VITE_DEFAULT_LON:-}
+        VITE_DEFAULT_LAT: ${VITE_DEFAULT_LAT:-}
+        VITE_DEFAULT_ZOOM: ${VITE_DEFAULT_ZOOM:-}
+    image: ${LIMEN_IMAGE_PREFIX:-limen/}web:${LIMEN_IMAGE_TAG:-0.1}
+    container_name: limen-frontend-static
+    restart: unless-stopped
+    volumes:
+      # Le tile del rilievo (#318) che `make init` scrive con `limen dem-tiles`:
+      # la SPA le cerca su /rilievo/ e accende la vista «Rilievo» se ci sono.
+      - ${LIMEN_DEM_TILES_DIR:-${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/tiles}:/usr/share/nginx/html/rilievo:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${LIMEN_FRONTEND_BIND:-127.0.0.1}:5173:80"
+    profiles: ["frontend-static"]
+
+  # ── Sidecar knowledge-graph: NON definito qui, di proposito ────────────
+  #
+  # Questo file conteneva un servizio `knowledge-graph` sotto il profilo `kg`
+  # che non e' mai stato avviabile, per tre ragioni indipendenti:
+  #
+  #   1. puntava a ghcr.io/agent-engineering-studio/knowledge-graph:latest,
+  #      un'immagine che NON esiste. Quel repo pubblica QUATTRO immagini
+  #      (kg-api, kg-ui, kg-mcp, kg-agents): il nome monolitico era
+  #      un'invenzione dello sketch;
+  #   2. dichiarava NEO4J_URI=bolt://neo4j:7687 e REDIS_URL=redis://redis:6379
+  #      verso servizi `neo4j` e `redis` che in questo compose non esistono;
+  #   3. usava host.docker.internal senza `extra_hosts: host-gateway`, quindi
+  #      su Linux il nome non risolveva.
+  #
+  # Lo stack KG vive nel SUO repo, che ha gia' un compose completo
+  # (docker-compose.ghcr.yml: neo4j + redis + api + ui + mcp + agents).
+  # Duplicarne un sottoinsieme qui significherebbe tenere allineate a mano due
+  # configurazioni — variabili del motore, auth Neo4j, REDIS_VECTOR_DIM — con
+  # l'unico effetto di farle divergere. Coerente con l'invariante "KG is
+  # advisory only": l'immagine e' di proprieta' di quel repo.
+  #
+  # Per abilitare il grounding:
+  #   1. avvia lo stack dal repo knowledge-graph:
+  #        docker compose -f docker-compose.ghcr.yml up -d
+  #   2. qui imposta KG__ENABLED=true e KG__BASE_URL verso il suo kg-api
+  #      (host.docker.internal:<porta> se gira sullo stesso host, mai
+  #      127.0.0.1 che dentro il container e' il container stesso). Non la
+  #      8000 del default qui sopra: sull'host e' gia' della geoserver-webui
+  #      (docker-compose.geoserver.yml), che a /search risponde con HTML.
+  #
+  # Il motore del sidecar si configura NEL SUO repo, non qui: il suo default e'
+  # gia' `llamacpp` (client OpenAI su /v1), quindi va puntato allo stesso
+  # gateway :8091 che usa l'API. Vedi docs/inference.md.
+  #
+  # ATTENZIONE (verificato 2026-09-03): kg-api:latest su GHCR e' ancora
+  # costruita da eab6c0b (11 giugno) perche' la CI di quel repo e' rossa e
+  # `docker-publish` e' gated su di essa — quindi l'immagine pubblicata NON
+  # contiene il provider llama.cpp/OpenAI, nonostante il codice sia su main.
+  # Vedi knowledge-graph#7 (blocco CI) e #6 (provider openai).
+
+  proxy:
+    logging: *log
+    # Il reverse proxy in compose (#306), al posto dell'nginx dell'host: Caddy
+    # prende e rinnova da sé i certificati di LIMEN_DOMINIO (Let's Encrypt,
+    # porte 80 e 443 raggiungibili da fuori). Le rotte sono quelle di
+    # infra/nginx/limen.conf.template, e la configurazione sta qui sotto
+    # (`configs`), non in un file del repo: su un host che ha solo i compose e
+    # il .env (#303) il proxy funziona lo stesso.
+    #
+    # È l'unico servizio che pubblica su tutte le interfacce per default:
+    # esiste per essere l'ingresso pubblico. LIMEN_PROXY_BIND lo restringe.
+    image: caddy:2.8.4
+    container_name: limen-proxy
+    restart: unless-stopped
+    profiles: ["proxy"]
+    ports:
+      - "${LIMEN_PROXY_BIND:-0.0.0.0}:80:80"
+      - "${LIMEN_PROXY_BIND:-0.0.0.0}:443:443"
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - limen-caddy-data:/data
+      - limen-caddy-config:/config
+
+configs:
+  caddyfile:
+    # `$$` è un `$` per Caddy: compose interpola il resto. Un dominio non
+    # impostato dà `localhost`, con un certificato interno di Caddy.
+    content: |
+      # Verso un IP il client non manda SNI: default_sni gli dà il
+      # certificato di 127.0.0.1 invece di chiudere la connessione.
+      {
+        default_sni 127.0.0.1
+      }
+
+      # Le rotte, una volta sola: le importano i due blocchi in fondo.
+      (limen) {
+        encode zstd gzip
+        # HSTS solo su un nome vero: su localhost il browser lo applica a
+        # ogni porta dell'host, e Safari poi forza https anche sui servizi
+        # locali che non lo hanno (la demo di copernicus-ems su :3000).
+        @dominio not host localhost 127.0.0.1
+        header @dominio Strict-Transport-Security "max-age=31536000"
+        header {
+          X-Content-Type-Options nosniff
+          X-Frame-Options SAMEORIGIN
+          Referrer-Policy strict-origin-when-cross-origin
+        }
+        request_body {
+          max_size 10MB
+        }
+
+        handle /api/* {
+          reverse_proxy api:8080 {
+            # Contributi e registrazione sensori fanno il limite per IP su
+            # X-Real-IP: Caddy di suo lo inoltra com'è, e un client che lo
+            # cambia a ogni richiesta aggirerebbe il limite (Codex, #330).
+            # Come nginx: lo scrive il proxy, con l'indirizzo vero.
+            header_up X-Real-IP {remote_host}
+            flush_interval -1
+            transport http {
+              read_timeout 900s
+            }
+          }
+        }
+        @api_docs path /health /openapi.json /docs /redoc
+        handle @api_docs {
+          reverse_proxy api:8080 {
+            header_up X-Real-IP {remote_host}
+          }
+        }
+
+        # pg_tileserv vuole i percorsi senza /tiles.
+        handle_path /tiles/* {
+          reverse_proxy pg_tileserv:7800
+        }
+
+        # Solo il WMS, in lettura: il resto di /geoserver/ è il pannello di
+        # amministrazione e resta dentro la rete di Docker.
+        @wms {
+          path /geoserver/ispra/wms
+          method GET
+        }
+        handle @wms {
+          reverse_proxy geoserver:8080
+        }
+
+        # Ingresso HTTP dei sensori (#265) e webhook TTN (#266): risponde solo
+        # con docker-compose.sensori-worker.yml. Gli stessi tetti di corpo di
+        # nginx; il limite di richieste per IP no — Caddy di serie non ce l'ha.
+        handle /sensori/v2/ttn {
+          request_body {
+            max_size 64KB
+          }
+          reverse_proxy core:8087 {
+            header_up X-Real-IP {remote_host}
+          }
+        }
+        handle /sensori/v2/* {
+          request_body {
+            max_size 4KB
+          }
+          reverse_proxy core:8087 {
+            header_up X-Real-IP {remote_host}
+          }
+        }
+
+        handle {
+          reverse_proxy frontend-static:80
+        }
+      }
+
+      # 127.0.0.1 accanto al dominio: senza, http://127.0.0.1 rimanda a
+      # https://127.0.0.1, dove Caddy non ha certificato, e la SPA resta
+      # senza API («Connessione assente»). Blocco a parte con `tls internal`:
+      # Caddy 2.8 applica default_sni solo a una policy TLS esplicita, e
+      # metterla sul dominio gli toglierebbe Let's Encrypt.
+      ${LIMEN_DOMINIO:-localhost} {
+        import limen
+      }
+      127.0.0.1 {
+        tls internal
+        import limen
+      }

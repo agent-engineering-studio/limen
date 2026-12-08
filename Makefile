@@ -69,7 +69,7 @@ UP_BUILD := $(if $(REGISTRO),--no-build,--build)
 # Con LIMEN_DOMINIO nel .env il reverse proxy è in compose (Caddy, #306): serve
 # la SPA statica, perché è quella che il proxy inoltra.
 DOMINIO := $(shell grep -s '^LIMEN_DOMINIO=.' .env)
-# Il profilo essenziale (#426): Postgres, API, worker, tile, mappa, proxy.
+# Il profilo essenziale (#426): Postgres, core, API, tile, mappa, proxy.
 # GeoServer serve solo ai WMS di PAI e IFFI (i numeri leggono i vettori dal
 # database di Limen) e il server MCP solo agli agenti AI: si accendono a
 # richiesta, perché insieme pesano ~2 GB e su un portatile da 16 GB fanno la
@@ -114,7 +114,7 @@ BUILD_PROFILES ?= --profile geoserver --profile frontend
         up down build rebuild pull up-host-ollama \
         up-dev down-dev logs migrate seed immagine db-up up-stack backup backup-elenco backup-up backup-down restore bootstrap-static calibrate backtest serve \
         data-status static-data flood-data flood-events backtest-flood fire-history \
-        logs-worker \
+        logs-core logs-worker \
         demo demo-down demo-walkthrough \
         observability observability-down \
         geoserver-up geoserver-down geoserver-init geoserver-logs geoserver-sync dtm-vrt osm-data radar-data \
@@ -150,7 +150,7 @@ help:
 	@echo "  make data-status        quali layer statici sono caricati e cosa blocca gli altri"
 	@echo "  make static-data        carica tutti i layer configurati + riepilogo"
 	@echo "  make flood-data         come static-data, con il focus sull'alluvione"
-	@echo "  make logs-worker        log del processo batch (scheduler + IoT)"
+	@echo "  make logs-core          log di limen-core (migrazioni, scheduler + IoT)"
 	@echo "  make fire-history       archivio FIRMS 2000+ : densità e truth set incendi"
 	@echo "  make flood-events       truth set alluvione da Copernicus EMS (pubblico)"
 	@echo "  make backtest-flood     rigioca i perimetri: hit rate, tasso di base, FAR"
@@ -230,7 +230,9 @@ up-stack: gs-volumes
 	  echo "[up] manca DB__TILES_PASSWORD nel .env: senza, pg_tileserv non entra e la mappa resta senza tile (#269)."; \
 	  echo "     echo DB__TILES_PASSWORD=\$$(openssl rand -hex 24) >> .env"; exit 1; }
 	$(if $(REGISTRO),@$(MAKE) --no-print-directory pull)
-	docker compose $(COMPOSE_ALL) $(UP_PROFILES) up -d $(UP_BUILD)
+	# --remove-orphans: il vecchio `limen-worker` non è più un servizio, e due
+	# scheduler farebbero girare ogni job due volte.
+	docker compose $(COMPOSE_ALL) $(UP_PROFILES) up -d --remove-orphans $(UP_BUILD)
 	@# Senza l'istanza meteo propria ogni sweep degrada: pioggia «non misurata»
 	@# per le frane, nessuna catena FWI per gli incendi (2026-12-04).
 	@$(MAKE) --no-print-directory meteo-up || echo "[up] Open-Meteo non è partito: gli sweep girano senza pioggia (make meteo-logs, make meteo-check)"
@@ -254,7 +256,7 @@ up-stack: gs-volumes
 # compose di COMPOSE_ALL, overlay dei sensori compreso — ma con il codice di
 # DEPLOY_REF e non del checkout di sviluppo, che resta libero. Ricostruisce
 # sempre (--build) solo DEPLOY_SERVICES, più la SPA statica se frontend/ è
-# cambiato; le migrazioni le applica l'API all'avvio. Si rifiuta se i test del
+# cambiato; le migrazioni le applica limen-core all'avvio. Si rifiuta se i test del
 # commit (backend, integration, frontend) non sono verdi; non aspetta il push
 # delle immagini su GHCR, che qui non servono perché si costruiscono sul posto.
 # Il confronto parte dall'ultimo deploy riuscito (refs/deploy/ultimo), non dal
@@ -266,7 +268,7 @@ up-stack: gs-volumes
 #   make deploy DEPLOY_REF=3eadcda      un commit preciso (anche per tornare indietro)
 DEPLOY_DIR ?= $(abspath $(CURDIR)/../limen-deploy)
 DEPLOY_REF ?= origin/main
-DEPLOY_SERVICES ?= api worker mcp
+DEPLOY_SERVICES ?= core api mcp lab-agents
 # Il fetch passa da HTTPS: su questo host SSH verso GitHub non è autorizzato.
 # `|` e non `#` come separatore del sed: GNU make prima della 4.3 (quella di
 # macOS è la 3.81) legge `#` dentro $(shell …) come un commento, e il Makefile
@@ -293,13 +295,13 @@ deploy:
 	echo "[deploy] $$da → $$a"; \
 	git --no-pager log --oneline "$$da..$$a" | head -20; \
 	mig=$$(git diff --name-only "$$da" "$$a" -- src/limen/data/migrations | wc -l); \
-	[ "$$mig" -eq 0 ] || echo "[deploy] $$mig migrazioni nuove: le applica l'API all'avvio"; \
+	[ "$$mig" -eq 0 ] || echo "[deploy] $$mig migrazioni nuove: le applica limen-core all'avvio"; \
 	servizi="$(DEPLOY_SERVICES)"; profili=""; \
 	costruito=$$(git -C "$(DEPLOY_DIR)" rev-parse HEAD); \
 	if ! git diff --quiet "$$da" "$$a" -- frontend || ! git diff --quiet "$$costruito" "$$a" -- frontend; then \
 	  servizi="$$servizi frontend-static"; profili="--profile frontend-static"; fi; \
 	git -C "$(DEPLOY_DIR)" checkout -q --detach "$$a"; \
-	cd "$(DEPLOY_DIR)" && docker compose $(COMPOSE_DEPLOY) $$profili up -d --build --no-deps $$servizi; \
+	cd "$(DEPLOY_DIR)" && docker compose $(COMPOSE_DEPLOY) $$profili up -d --build --no-deps --remove-orphans $$servizi; \
 	pronta=0; \
 	for i in $$(seq 1 40); do \
 	  docker compose $(COMPOSE_DEPLOY) exec -T api python -c \
@@ -366,11 +368,11 @@ down-dev:
 logs:
 	docker compose -f $(COMPOSE_DEV) logs -f postgres
 
-# I job vivono nel container `worker` (#77): `logs api` non mostra più uno
+# I job vivono nel container `core` (#77): `logs api` non mostra più uno
 # `scheduler.registered`, ed è il modo più veloce di accorgersi che la
-# separazione è in piedi.
-logs-worker:
-	docker compose -p limen logs -f worker
+# separazione è in piedi. `logs-worker` è il vecchio nome.
+logs-core logs-worker:
+	docker compose -p limen logs -f core
 
 migrate:
 	$(UV) run limen migrate
@@ -413,7 +415,7 @@ fetch-static:
 	  u=$${LIMEN_OSM_PBF_URL:-$$(grep -s '^LIMEN_OSM_PBF_URL=' .env | cut -d= -f2-)}; \
 	  env -i PATH="$$PATH" HOME="$$HOME" docker compose $(COMPOSE_ALL) run --rm --no-deps -T \
 	    --user "$$(id -u):$$(id -g)" -v "$$r:$$r" -e DATA_ROOT="$$r" \
-	    $${u:+-e LIMEN_OSM_PBF_URL="$$u"} worker limen fetch-static; \
+	    $${u:+-e LIMEN_OSM_PBF_URL="$$u"} core limen fetch-static; \
 	fi
 
 imperviousness-data:
@@ -469,7 +471,7 @@ dump-training:
 	tar czf data/backups/mlflow_$$(date +%F).tgz mlflow.db mlruns
 	@ls -lah data/backups/
 
-immagine:                    # l'immagine di api, worker e mcp (costruita, o tirata da GHCR), senza avviare niente
+immagine:                    # l'immagine di core, api e mcp (costruita, o tirata da GHCR), senza avviare niente
 	$(if $(REGISTRO),@$(MAKE) --no-print-directory pull,docker compose $(COMPOSE_ALL) build api)
 
 # Senza LIMEN_IMAGE_PREFIX tira solo le immagini di terzi: `limen/api` senza
@@ -486,11 +488,11 @@ db-up:                       # solo Postgres, e aspetta che sia sano (ripristino
 	  sleep 3; \
 	done; echo "[db-up] Postgres non è diventato sano in 3 minuti"; exit 1
 
-backup:                      # backup dello stato sullo store BACKUP__* (#304), dal worker
-	docker exec limen-worker limen backup
+backup:                      # backup dello stato sullo store BACKUP__* (#304), da limen-core
+	docker exec limen-core limen backup
 
 backup-elenco:
-	docker exec limen-worker limen backup elenco
+	docker exec limen-core limen backup elenco
 
 backup-up:                   # MinIO locale per il backup (opt-in, infra/docker/docker-compose.backup.yml)
 	docker compose $(COMPOSE_BK) --profile backup up -d --wait minio
@@ -499,10 +501,10 @@ backup-up:                   # MinIO locale per il backup (opt-in, infra/docker/
 backup-down:
 	docker compose $(COMPOSE_BK) --profile backup down
 
-restore:                     # usage: make restore CONFERMA=1 [CHIAVE=backup/<istante>/] — ferma API e worker, sovrascrive il DB
-	@test "$(CONFERMA)" = "1" || { echo "sovrascrive il database: make restore CONFERMA=1, con API e worker fermi"; exit 1; }
-	docker compose $(COMPOSE_ALL) stop api worker mcp pg_tileserv
-	docker compose $(COMPOSE_ALL) run --rm --no-deps worker limen restore --conferma $(if $(CHIAVE),--chiave $(CHIAVE))
+restore:                     # usage: make restore CONFERMA=1 [CHIAVE=backup/<istante>/] — ferma API e core, sovrascrive il DB
+	@test "$(CONFERMA)" = "1" || { echo "sovrascrive il database: make restore CONFERMA=1, con API e core fermi"; exit 1; }
+	docker compose $(COMPOSE_ALL) stop api core mcp pg_tileserv
+	docker compose $(COMPOSE_ALL) run --rm --no-deps core limen restore --conferma $(if $(CHIAVE),--chiave $(CHIAVE))
 	@echo "[restore] fatto: riavvia con make up"
 
 restore-training:            # usage: make restore-training DUMP=data/backups/training_samples_YYYY-MM-DD.dump [MLTGZ=data/backups/mlflow_YYYY-MM-DD.tgz]
@@ -534,7 +536,7 @@ serve:
 # Demo / end-to-end
 # ---------------------------------------------------------------------------
 demo:
-	docker compose -f $(COMPOSE_DEMO) up -d --build
+	docker compose -f $(COMPOSE_DEMO) up -d --build --remove-orphans
 	@echo "[demo] waiting for the API to become ready…"
 	@for i in $$(seq 1 40); do \
 	  status=$$(docker compose -f $(COMPOSE_DEMO) exec -T api python -c \
@@ -622,7 +624,7 @@ meteo-check:
 # `weather-profile` chiede al worker il profilo che sta usando davvero (il suo
 # ambiente, non il .env); a stack fermo, quello del .env.
 weather-profile:
-	@docker exec limen-worker limen weather-profile status 2>/dev/null || $(UV) run limen weather-profile status
+	@docker exec limen-core limen weather-profile status 2>/dev/null || $(UV) run limen weather-profile status
 
 weather-autonomous:
 	@LIMEN_COMPOSE="$(COMPOSE_ALL)" ./scripts/weather_profile.sh autonomous

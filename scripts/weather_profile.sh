@@ -19,14 +19,14 @@
 #   WEATHER_ENV_FILE         il file da scrivere (.env)
 #   WEATHER_RECREATE=0       scrive il profilo senza ricreare api e worker
 #   LIMEN_COMPOSE            le opzioni di compose (il Makefile passa COMPOSE_ALL)
-#   LIMEN_WORKER_CONTAINER   il container del worker (limen-worker)
+#   LIMEN_WORKER_CONTAINER   il container di limen-core (limen-core)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 PROFILO="${1:-}"
 BASE="${OPENMETEO_BASE_URL:-http://127.0.0.1:8085}"
-WORKER="${LIMEN_WORKER_CONTAINER:-limen-worker}"
+WORKER="${LIMEN_WORKER_CONTAINER:-limen-core}"
 ENV_FILE="${WEATHER_ENV_FILE:-.env}"
 RICREA="${WEATHER_RECREATE:-1}"
 # Le stesse opzioni del Makefile: ricreare il worker con un insieme di file
@@ -84,11 +84,11 @@ fi
 scrivi_profilo "$PROFILO" || exit 0
 
 if [ "$RICREA" = 0 ]; then
-  echo "[weather] WEATHER_RECREATE=0: api e worker prendono il profilo al prossimo make up."
+  echo "[weather] WEATHER_RECREATE=0: api e core prendono il profilo al prossimo make up."
 elif worker_attivo; then
   # shellcheck disable=SC2086 # COMPOSE sono opzioni da dividere
-  docker compose $COMPOSE up -d --no-deps api worker
-  echo "[weather] api e worker ricreati. mcp e lab, se li usi, lo prendono al prossimo make up-stack."
+  docker compose $COMPOSE up -d --no-deps api core
+  echo "[weather] api e core ricreati. mcp e lab, se li usi, lo prendono al prossimo make up-stack."
 else
   echo "[weather] stack non avviato: il profilo vale dal prossimo make up."
 fi

@@ -5,8 +5,9 @@ pubblica, le tile vettoriali della mappa, un server MCP per i gateway
 agentici, il protocollo A2A per l'interoperabilità tra agent e le notifiche
 push verso canali esterni.** Tutti sono di sola lettura sul punteggio:
 nessuna integrazione può alterare un valore di rischio, e le poche azioni
-che scrivono (lanciare un monitoraggio, rigenerare un report) stanno dietro
-un token amministrativo che, se non è impostato, le spegne.
+che scrivono (lanciare un monitoraggio, rigenerare un report, guidare il
+laboratorio) stanno dietro un token amministrativo che, se non è impostato,
+le spegne.
 
 ## Panoramica: cinque modi di leggere Limen
 
@@ -15,6 +16,7 @@ un token amministrativo che, se non è impostato, le spegne.
 | API REST | applicazioni, script, dashboard | `/api/...` sulla porta 8080 (default) | nessuna |
 | Tile vettoriali | mappe web (MapLibre, OpenLayers, QGIS) | pg_tileserv, oppure il proxy `/api/tiles/...` | nessuna |
 | MCP `limen-ops` | gateway agentici (OpenClaw, Claude Desktop, …) | `:8766/mcp` | lettura aperta; scrittura con `MCP_ADMIN_TOKEN` |
+| MCP `limen-lab` | chi supervisiona il laboratorio | `:8770/mcp` | lettura aperta; scrittura con `LAB__ADMIN_TOKEN` |
 | A2A | agent di terze parti | `/.well-known/agent-card.json` + `POST /a2a` | nessuna (solo lettura) |
 | Notifiche push | Telegram, MQTT, email, webhook | configurate lato server | il canale stesso |
 
@@ -102,6 +104,7 @@ pericolo è misurato, `attention` è `null`, non zero.
 | `GET /api/alerts?hazard=&threshold=High&since_hours=72&limit=200` | Le celle a quella classe o sopra, ordinate per priorità (punteggio pesato per l'esposizione: case, strade, servizi), con il nome del comune. Una soglia non riconosciuta viene letta come `High`. |
 | `GET /api/alerts/forecast?hazard=&since_hours=72&limit=50` | Gli avvisi di previsione inviati: regione, pericolo, orizzonte, classe massima, celle coinvolte e testo. Senza `hazard`, tutti i pericoli. |
 | `GET /api/alerts/forecast/schedule` | Quando gira la prossima previsione per cella e quando è girata l'ultima per ogni pericolo. |
+| `GET /api/comuni/alerts?hazard=&horizon=0&aoi=&only_alerting=false` | Lo stato d'allerta per comune: per ogni comune il valore del giorno sulle celle misurate, la soglia, `alert`, `measured_now` e la classe. `horizon` è 0 (oggi) oppure 24, 48 o 72 ore. `alert: null` vuol dire «non misurato» (anche «non misurato adesso», con `measured_now: false`), mai «nessuna allerta»; un comune assente va letto allo stesso modo. |
 
 ### Pioggia misurata per zona franosa
 
@@ -159,6 +162,7 @@ Copernicus.
 | `GET /api/shadow/reliability?aoi=&since=` | La curva di affidabilità dello sfidante. `sufficient: false` quando gli eventi reali sono troppo pochi per tracciarla. |
 | `GET /health` | Sempre `200`; `status: degraded` se il database o la cache non rispondono. |
 | `GET /ready` | `503` finché l'API non è pronta: è pensata per l'orchestratore dei container. |
+| `GET /api/lab/stato`, `/api/lab/esperimenti`, `/api/lab/storia?issue=` | Il laboratorio in sola lettura: coda, pausa, salute, misure con i loro numeri, decisioni. Le stesse rotte, più le altre di `/api/lab/*`, le serve anche `lab-api`. |
 
 ### Inviare un contributo
 
@@ -275,6 +279,33 @@ openclaw mcp set limen-ops \
   '{"url":"http://127.0.0.1:8766/mcp","transport":"streamable-http"}'
 ```
 
+### `limen-lab` · `http://127.0.0.1:8770/mcp`
+
+Il server del laboratorio (`limen-lab`), servito dal container `lab-api`
+(`limen lab serve`). È il modo con cui una persona, o il suo assistente,
+guida il laboratorio senza aprire un terminale sul server: la pagina
+**Laboratorio** della mappa resta in sola lettura.
+
+Strumenti di lettura (aperti): `lab_stato`, `lab_esperimenti`,
+`lab_esperimento`, `lab_tentativi`, `lab_programma`, `lab_benchmark`,
+`lab_calibrazioni`, `lab_applicazioni` e `lab_storia`.
+
+Strumenti di scrittura (abilitati solo da `LAB__ADMIN_TOKEN`, che non ricade
+mai su `MCP_ADMIN_TOKEN`: accendere gli strumenti di `limen-ops` non accende
+quelli del laboratorio):
+
+| Strumento | Cosa fa |
+|---|---|
+| `lab_add`, `lab_cancel`, `lab_retry` | Accoda, annulla o rifà una misura (come `limen lab aggiungi`, `annulla`, `riprova`). |
+| `lab_decide` | Registra la decisione GO o NO-GO su una misura, con una nota. |
+| `lab_params_approve` | Approva una versione della regola d'allerta: diventa attiva solo se passa i controlli nel database. |
+| `lab_params_rollback` | Torna alla versione precedente della regola: l'interruttore d'emergenza. |
+| `lab_pause`, `lab_resume` | Mette in pausa e riprende il laboratorio: nessuna misura nuova, nessuna proposta del pianificatore; le spiegazioni e la cronaca continuano. |
+| `lab_correct_event` | Corregge un fatto del catalogo degli eventi (data, comune, doppione, fonte indipendente) aggiungendo una riga al registro delle correzioni, con un motivo. L'evento originale non cambia. |
+
+Ogni azione, anche rifiutata, resta nel registro del laboratorio. Nessuno
+di questi strumenti tocca un punteggio o manda un avviso.
+
 ## A2A — interoperabilità tra agent
 
 Il protocollo [Agent2Agent](https://a2a-protocol.org) permette ad agent di
@@ -358,6 +389,14 @@ Cosa decide se un avviso parte:
   più confluiscono in un riepilogo. Un `VeryHigh` passa sempre, subito;
 - **per comune**: le celle sono raggruppate per comune, così il messaggio
   dice *dove*, non elenca codici di cella.
+
+**Per cella oggi, per comune dopo.** Gli avvisi partono oggi per cella
+(`ALERT__LEVEL=cell`, il default). Con `ALERT__LEVEL=comune` l'avviso
+pubblico diventa quello del comune (lo stato di `GET /api/comuni/alerts`):
+nessun avviso per cella per soglia, né osservato né previsto; un comune
+riparte nello stesso giorno solo se sale di classe, e restano per cella solo
+le celle in escalation cinematica. Il passaggio si fa dopo un confronto di
+tre giorni, in sola lettura, del numero di avvisi.
 
 Il testo degli avvisi è **deterministico**: costruito dai numeri del
 motore, senza un modello linguistico nel percorso. Un avviso non inventa
@@ -457,8 +496,12 @@ completa e troubleshooting:
 
 - **Nessuna integrazione cambia un punteggio.** API, tile, strumenti di
   lettura e skill A2A leggono quello che il motore ha già scritto.
-- **Le azioni di scrittura sono fail-closed.** Richiedono `MCP_ADMIN_TOKEN`;
-  se la variabile non è impostata, sono spente.
+- **Le azioni di scrittura sono fail-closed.** Richiedono `MCP_ADMIN_TOKEN`
+  (per `limen-ops`) o `LAB__ADMIN_TOKEN` (per `limen-lab`); se la variabile
+  non è impostata, sono spente.
+- **L'AI sta solo nel laboratorio.** API, tile e `limen-ops` girano senza
+  modello linguistico; un monitoraggio lanciato da `tool_run_monitor`
+  calcola e salva, ma non scrive racconti.
 - **Nessun modello linguistico negli avvisi.** I testi delle notifiche sono
   deterministici; l'AI scrive solo i racconti, che sono segnalati come tali.
 - **Le porte pubblicate dai container si legano al loopback per default.**

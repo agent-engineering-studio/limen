@@ -44,6 +44,9 @@ class LLMProvider(StrEnum):
     FOUNDRY = "foundry"
     OLLAMA = "ollama"
     LLAMACPP = "llamacpp"
+    # Nessun modello: core, api e mcp non parlano con l'AI (Task 5). Ogni
+    # chiamata fallisce e chi la fa ripiega sul testo deterministico.
+    NONE = "none"
 
 
 class ScoringEngineKind(StrEnum):
@@ -97,7 +100,7 @@ class DBSettings(BaseSettings):
         default=None,
         description=(
             "Password del ruolo `limen_tiles` (migrazione 078) con cui si collega "
-            "pg_tileserv: l'API la imposta all'avvio. Solo esadecimale "
+            "pg_tileserv: la imposta `limen-core` all'avvio. Solo esadecimale "
             "(`openssl rand -hex 24`), perché finisce dentro un URL."
         ),
     )
@@ -106,7 +109,17 @@ class DBSettings(BaseSettings):
         description=(
             "Password del ruolo `limen_lab` (migrazione 110) con cui si collegano "
             "i container `lab` e `lab-api` (la compose passa a quel ruolo quando "
-            "è impostata): l'API la imposta all'avvio. Solo esadecimale "
+            "è impostata): la imposta `limen-core` all'avvio. Solo esadecimale "
+            "(`openssl rand -hex 24`)."
+        ),
+    )
+
+    lab_agents_password: SecretStr | None = Field(
+        default=None,
+        description=(
+            "Password del ruolo `limen_lab_agents` (migrazione 125) con cui si "
+            "collega `lab-agents`, il solo servizio che scrive la verità e la "
+            "spesa dei modelli: la imposta `limen-core` all'avvio. Solo esadecimale "
             "(`openssl rand -hex 24`)."
         ),
     )
@@ -779,6 +792,10 @@ class ScoringSettings(BaseSettings):
     # (`anticipo.sql`), e con 14 un evento si verificava solo entro 4 giorni,
     # mentre il fact check guarda fino a 13 giorni indietro. 0 = keep all.
     assessments_retention_days: int = Field(default=30, ge=0)
+    # Le allerte per comune (#884) sono una riga per comune e giorno: poche
+    # decine di migliaia al giorno, e il laboratorio ci misura le regole su
+    # più di un anno. 0 = keep all.
+    comune_alerts_retention_days: int = Field(default=400, ge=0)
     # Quando una cella merita una riga di storico (#135). Lo sweep orario
     # scriveva ogni cella a ogni giro — ~19 milioni di righe al giorno — e la
     # maggioranza diceva la stessa cosa dell'ora prima: con il 70% delle
@@ -1111,9 +1128,14 @@ class LabSettings(BaseSettings):
     lease_secondi: float = Field(default=300.0, gt=0)
     # L'autorizzazione del laboratorio ad attivare da solo i parametri che
     # passano la policy (#880, config/parameter_promotion.yaml). Spenta, ogni
-    # decisione resta in prova: registrata, non eseguita. Una versione attiva
-    # non cambia comunque le allerte pubbliche.
+    # decisione resta in prova: registrata, non eseguita. Con
+    # `ALERT__LEVEL=comune` una versione attiva decide l'allerta per comune.
     apply: bool = False
+    # Il token degli strumenti MCP di scrittura del laboratorio (#884). Suo, non
+    # `MCP_ADMIN_TOKEN` e senza ripiego su di lui: chi può lanciare un
+    # monitor non per questo può decidere GO/NO-GO. Vuoto: gli strumenti non
+    # esistono (fail-closed).
+    admin_token: SecretStr | None = None
     # Le proposte valide del planner AI (#870) entrano in coda da sole, entro
     # i tetti di config/lab_planner.yaml. Spento (default): restano proposte,
     # e l'operatore le accetta con `limen lab proposals accept ID`.
@@ -1122,6 +1144,11 @@ class LabSettings(BaseSettings):
     # hanno chiavi, il loro ruolo DB non scrive `spesa_llm`, e una chiamata
     # al gateway da lì sfuggirebbe al tetto mensile (#870).
     planner_allowed: bool = True
+    # L'ora (UTC) della sessione giornaliera del planner nel servizio `lab-agents`.
+    planner_hour_utc: int = Field(default=7, ge=0, le=23)
+    # `lab-agents` parte solo come `limen_lab` (migrazione 125): collegato come
+    # proprietario scriverebbe ovunque. Vero solo in sviluppo, dove c'è un ruolo solo.
+    agents_allow_owner: bool = False
     # Il commento dell'LLM sulla revisione scientifica (#877, `limen lab
     # rivedi`). Spento (default): la revisione è solo la checklist
     # deterministica. Acceso aggiunge prosa, mai un cambio di voce o verdetto;
@@ -1523,6 +1550,10 @@ class AlertSettings(BaseSettings):
     top_k: int = Field(default=5, ge=1, le=50)
     # Public map base URL used to build deep links inside the payload.
     map_base_url: str = "http://localhost:5173"
+    # `cell`: l'allerta di sempre, per cella. `comune`: l'allerta pubblica per
+    # comune (#884), letta da `comune_alerts` con la regola in vigore. Il
+    # default resta `cell` finché il carico non è stato confrontato.
+    level: Literal["cell", "comune"] = "cell"
 
 
 class ForecastSettings(BaseSettings):

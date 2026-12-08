@@ -8,6 +8,12 @@
     disponibili, con strumenti e risposte verificati. La previsione
     operativa rimane deterministica e le modifiche richiedono autorizzazione.
 
+    Dall'8 dicembre 2026 il laboratorio è uno dei tre ruoli di Limen,
+    `limen-lab`: tiene **tutta l'AI**, esegue da solo le misure periodiche,
+    propone e applica le correzioni della regola d'allerta per comune, e
+    torna indietro da solo se una correzione peggiora. Una persona lo guida
+    dal terminale o dall'MCP del laboratorio, e può metterlo in pausa.
+
 ## Perché un laboratorio separato
 
 Un esperimento scientifico non è una modifica al programma di produzione.
@@ -26,6 +32,13 @@ qui sono il programma di evoluzione della
 [#866](https://github.com/agent-engineering-studio/limen/issues/866),
 non prestazioni già dimostrate.
 
+Con la [#884](https://github.com/agent-engineering-studio/limen/issues/884)
+il laboratorio è diventato un servizio a sé, `limen-lab`, accanto a
+`limen-core` (dati, motori, previsioni, avvisi, machine learning, senza AI) e
+a `limen` (la mappa, in sola lettura). La sezione
+[«Il laboratorio che decide»](#laboratorio-che-decide) racconta che cosa
+può fare e con quali freni.
+
 Il [capitolo 11](11-architettura-evolutiva.md) definisce l'obiettivo:
 intercettare il 90 % degli eventi verificabili con preavviso entro
 l'orizzonte di 72 ore e carico dei comuni-giorno almeno Moderato non
@@ -41,7 +54,7 @@ La separazione delle responsabilità è importante quanto gli algoritmi.
 |---|---|---|
 | limen-agents | Modelli linguistici, ipotesi, lettura evidenze, critica e bozze | Calcolare o modificare punteggi, accedere al test sigillato |
 | limen-ml | Ottimizzazione numerica, fold, calibrazione, spiegabilità, drift | Gestire DB, coda o promozione |
-| limen-core | Scoring, evidenze, metriche e verifica scientifica | Dipendere da agenti o applicazione |
+| limen-core (la libreria) | Scoring, evidenze, metriche e verifica scientifica | Dipendere da agenti o applicazione |
 | Limen Lab | Coda, broker, manifest, risorse, isolamento, memoria e UI | Confondere ricerca e produzione |
 
 Al momento della revisione i manifest dichiarano limen-ml 0.1.10 e
@@ -65,6 +78,11 @@ flowchart TD
     L --> V["Validatore isolato"]
     V --> H["Autorizzazione umana"]
 ```
+
+Attenzione ai nomi: qui *limen-core* è la **libreria** dei motori puri,
+pubblicata su PyPI. Il **servizio** `limen-core` è un'altra cosa: il
+container che raccoglie i dati e calcola (il [capitolo 2](02-le-librerie.md)
+spiega la differenza).
 
 Le frecce rappresentano responsabilità e uso delle librerie, non
 l'obbligo di creare nuovi processi. limen-agents e limen-ml non devono
@@ -301,11 +319,156 @@ Ground Truth / Reviewer / Gate / Shadow
 Promozione operativa disattivata | Decisioni autorizzate
 ```
 
-Il wireframe è una proposta, non una schermata reale. La #880
-prevede gate in dry-run e shadow, rollback e autorizzazione umana.
-LAB__APPLICA resta disattivato secondo la policy di questa campagna.
-Un'eventuale politica diversa richiederà revisione esplicita e
-prove separate. Limen non emette allerte ufficiali.
+Il wireframe è una proposta, non una schermata reale. La pagina
+`#/laboratorio` della mappa esiste e resta in sola lettura: mostra la
+coda, le misure, lo stato di pausa, le attivazioni e i ritorni indietro.
+La #880 prevede gate in dry-run e shadow, rollback e autorizzazione
+umana; `LAB__APPLY` resta disattivato per default. Limen non emette
+allerte ufficiali.
+
+## Il laboratorio che decide {#laboratorio-che-decide}
+
+Fino a dicembre 2026 il laboratorio misurava, ma quello che decideva non
+arrivava agli avvisi. Con la #884 il filo esiste, ed è uno solo: la
+**regola d'allerta per comune**. La regola dice come si riassumono i
+punteggi di un comune negli ultimi giorni (il massimo, la media, una media
+che pesa di più i giorni recenti) e quale soglia lo mette in allerta. La
+cerca il laboratorio, la applica `limen-core` dopo ogni calcolo dell'ora e
+ogni previsione, con la stessa funzione: una sola implementazione per prova
+e produzione. I punteggi delle celle non cambiano: la regola lavora dopo,
+sui punteggi salvati.
+
+### Dalla proposta alla regola in servizio
+
+```mermaid
+flowchart LR
+    P["Proposta del laboratorio:<br/>regola e soglia"] --> L["Limiti scritti:<br/>tipi e intervalli"]
+    L --> G["Esame sul periodo sigillato:<br/>GO"]
+    G --> S["Prova in ombra<br/>sui giorni nuovi"]
+    S --> A["Autorizzazione:<br/>una persona o l'interruttore"]
+    A --> V["Versione attiva:<br/>stato del comune"]
+    V --> H["Controllo ogni giorno"]
+    H -->|"peggiora"| R["Ritorno automatico<br/>alla regola di prima"]
+```
+
+*Il percorso di una versione della regola. Ogni passo scrive una riga in un
+registro, con chi l'ha fatto e perché.*
+
+Una proposta diventa attiva solo se passa tutti i controlli:
+
+- **i limiti scritti**: ogni parametro ha un tipo e un intervallo fissati
+  in un file di configurazione. La soglia, per esempio, non scende mai
+  sotto il limite inferiore di «Moderato» del pericolo;
+- **l'esame sul periodo sigillato**: un GO sul periodo che il pianificatore
+  non ha mai visto;
+- **un cambio a settimana** al massimo per pericolo;
+- **la prova in ombra**: ogni settimana il laboratorio applica la regola
+  proposta ai giorni nuovi, accanto a quella in vigore, senza mandare niente.
+  Servono almeno 30 eventi da almeno 10 episodi diversi, e la proposta deve
+  mostrare un **guadagno vero**: più eventi anticipati, oppure gli stessi con
+  meno allerte, a un carico che non supera di oltre il 10 % quello della
+  regola in vigore;
+- **l'autorizzazione**: un interruttore generale, spento per default.
+  Spento, ogni decisione è solo registrata come prova a secco; una persona
+  può comunque approvare una proposta dal terminale.
+
+**L'attivazione sta nel database.** L'ultimo controllo non lo fa il
+programma del laboratorio ma l'archivio stesso: il ruolo con cui il
+laboratorio entra nell'archivio non può cambiare lo stato di una versione.
+Lo fanno tre funzioni dell'archivio (attiva, torna indietro, rifiuta), e
+quella che attiva ricontrolla l'esame, la prova in ombra contro la versione
+in vigore *in quel momento* e che nessun altro abbia cambiato la regola nel
+frattempo. Se
+la versione in vigore non si legge o esce dai limiti, `limen-core` usa la
+regola di base e lo scrive nel registro: il calcolo dell'ora non aspetta mai
+il laboratorio.
+
+**Il ritorno automatico.** Ogni giorno il laboratorio misura la versione
+attiva sulle sue righe e la regola precedente, in ombra, sugli stessi
+giorni. Per i primi 7 giorni misurati non decide. Dopo, se gli eventi
+anticipati calano di oltre 5 punti, o se il carico supera il tetto **ed** è
+peggiore di quello della regola di prima, torna da solo alla versione
+precedente, anche con l'interruttore generale spento: tornare indietro è la
+direzione sicura. Un temporale che sovraccarica tutte e due le regole non
+basta. La versione ripristinata riparte da zero, così non viene giudicata
+sui giorni vecchi e non rimbalza avanti e indietro.
+
+### Correggere i fatti senza riscriverli
+
+Il metro con cui si misura è il catalogo degli eventi veri. Anche lì l'AI
+del laboratorio trova errori: due notizie dello stesso evento, il comune o
+il giorno sbagliati, una fonte che in realtà riprende un'altra. La
+correzione **non riscrive l'evento**: aggiunge una riga a un registro delle
+correzioni, con chi l'ha fatta e perché. Quando si costruisce il catalogo,
+per ogni evento e per ogni campo vale l'ultima correzione; annullarla è una
+correzione nuova. Gli originali restano intatti e il catalogo dice quante
+correzioni ha applicato, quante sono state superate, quante non hanno avuto
+effetto e quante non trovano più il loro evento.
+
+C'è una regola in più: **un esperimento non può riscrivere il proprio
+metro**. Dentro il laboratorio, le schede degli eventi le scrive solo il
+ruolo che legge i giornali; il ruolo con cui il laboratorio misura e decide
+può soltanto aggiungere correzioni al registro.
+
+### Una persona al timone: terminale e MCP
+
+Il laboratorio sceglie da solo cosa misurare e quando, ma una persona può
+intervenire in ogni momento, in due modi: dal terminale del server, con i
+comandi `limen lab`, o da un assistente collegato al server MCP del
+laboratorio, i cui strumenti di scrittura chiedono una parola d'ordine
+dedicata. Le azioni sono le stesse:
+
+- aggiungere, annullare o rifare una misura, e decidere GO o NO-GO;
+- approvare una versione della regola, o **tornare a quella di prima** con
+  un comando: è l'interruttore d'emergenza;
+- correggere un evento del catalogo;
+- **mettere in pausa** il laboratorio e riprenderlo. La pausa è una riga
+  nell'archivio, quindi vale subito senza riavviare niente: non parte
+  nessuna misura nuova e il pianificatore non propone, mentre quella in corso
+  finisce. Le spiegazioni delle regioni e la lettura dei giornali
+  continuano, perché sono un servizio al pubblico e non una decisione.
+
+Ogni azione, anche quella rifiutata, scrive una riga nel registro delle
+azioni del laboratorio, con chi l'ha fatta.
+
+### Quando arriva agli avvisi
+
+Lo stato d'allerta per comune si calcola già e si vede nella lista dei
+comuni della mappa, ma **gli avvisi restano per cella** finché un confronto
+di tre giorni, in sola lettura, non avrà mostrato che il carico per comune
+resta sotto il tetto del 10 %. Solo allora gli avvisi diventano per comune,
+e una versione attivata dal laboratorio arriva davvero alle notifiche. Il
+[capitolo 7](07-come-gira.md#allerta-per-comune) racconta il calcolo e il
+caso del comune «non misurato adesso».
+
+??? note "Per chi sviluppa"
+    - Versioni: `lab_parameter_versions` (migrazione 111), validazione in
+      `core/parameter_promotion.decide` con `config/parameter_promotion.yaml`
+      (`prospective.min_events` 30, `min_episodes` 10, `load_tolerance`
+      0,10; `rollback.lead_recall_drop` 0,05, `min_days` 7); audit in
+      `lab_parameter_audit`. Interruttore: `LAB__APPLY` (default `false`) o
+      `limen lab params approve`.
+    - Attivazione: funzioni `SECURITY DEFINER` `lab_params_activate`,
+      `lab_params_rollback`, `lab_params_reject` (migrazione 129, di
+      `limen`); `limen_lab` non ha `UPDATE` sulle versioni.
+    - Prova in ombra: comando `prospective-shadow` (settimanale) con
+      `lab_prospective_evidence` (migrazione 126); conferma: `active-health`
+      (giornaliero), attore `lab:active-health`. Tutte e due sono voci
+      `every:` di `config/lab_programma.yaml`.
+    - Correzioni: `event_corrections` (migrazione 128, solo INSERT),
+      applicate da `build_catalogue`; `limen lab correct-event` o
+      `lab_correct_event`. `limen backtest` e il gate ML leggono ancora le
+      tabelle originali.
+    - Pausa: `limen lab pause` / `resume`, tabella `lab_control`
+      (migrazione 127). Strumenti MCP di scrittura di `limen-lab`
+      (`lab_add`, `lab_cancel`, `lab_retry`, `lab_decide`,
+      `lab_params_approve`, `lab_params_rollback`, `lab_pause`,
+      `lab_resume`, `lab_correct_event`) dietro `LAB__ADMIN_TOKEN`, mai
+      `MCP_ADMIN_TOKEN`; ogni azione è una riga di `lab_actions`.
+    - Container: `limen-lab` (coda, `limen lab esegui`), `limen-lab-agents`
+      (i lavori con un modello e il pianificatore, `limen lab agents`, unico
+      con le chiavi dei modelli), `limen-lab-api` (REST `/api/lab/*` e MCP,
+      porta 8770 sul loopback).
 
 ## Gap e come chiuderli
 
@@ -316,6 +479,8 @@ prove separate. Limen non emette allerte ufficiali.
 | Capacità effettive dei LLM locali | [limen-agents#15](https://github.com/agent-engineering-studio/limen-agents/issues/15) |
 | Contratti e valutazioni agentiche | [limen-agents#13](https://github.com/agent-engineering-studio/limen-agents/issues/13) |
 | Isolamento e integrazione applicativa | [Limen #866](https://github.com/agent-engineering-studio/limen/issues/866), [#873](https://github.com/agent-engineering-studio/limen/issues/873) |
+| Gli avvisi pubblici sono ancora per cella: la regola del laboratorio arriva alle notifiche solo dopo il confronto di tre giorni | [#884](https://github.com/agent-engineering-studio/limen/issues/884) |
+| I backtest e l'esame del modello ML leggono ancora il catalogo senza correzioni | [#884](https://github.com/agent-engineering-studio/limen/issues/884) |
 
 ??? note "Per chi sviluppa"
     Le epiche di libreria sono limen-ml#11 e limen-agents#13.

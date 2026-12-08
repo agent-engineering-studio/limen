@@ -25,9 +25,10 @@ from typing import Any
 
 from limen.cli.catalogo_verita import leggi_csv_gz
 from limen.core import analogs as an
-from limen.core.catalogo_verita import Evento, configurazione, deduplica, episodi, impronta
+from limen.core.catalogo_verita import Evento, configurazione, impronta
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
+from limen.core.truth_quality import build_catalogue
 from limen.data.db import lifespan_pool
 from limen.data.repos import analogs_repo, catalogo_verita_repo
 
@@ -147,7 +148,7 @@ async def _catalogo(percorso: str | None) -> tuple[list[Evento], dict[str, Any]]
         sorgente = str(percorso)
     else:
         lettura = await catalogo_verita_repo.leggi()
-        eventi = episodi(deduplica(lettura.segnalazioni, cfg), cfg)
+        eventi = build_catalogue(lettura.segnalazioni, cfg, corrections=lettura.corrections)
         sorgente = "database"
     return eventi, {"source": sorgente, "fingerprint": impronta(eventi, cfg), "events": len(eventi)}
 

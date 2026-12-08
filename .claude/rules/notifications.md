@@ -5,6 +5,10 @@ paths:
   - "src/limen/api/jobs/forecast_monitoring.py"
   - "src/limen/api/jobs/daily_report.py"
   - "src/limen/data/repos/telegram_subscriptions_repo.py"
+  - "src/limen/data/repos/comune_alerts_repo.py"
+  - "src/limen/api/jobs/nowcast_monitoring.py"
+  - "src/limen/api/jobs/firms_monitoring.py"
+  - "src/limen/api/jobs/forecast_history.py"
 ---
 
 # Notifiche: operatori e iscritti al bot
@@ -53,3 +57,53 @@ una posizione condivisa serve solo a `comune_at`. `/stop` cancella la chat e,
 a cascata, tutto il resto. Niente `chat_id` nei log; nessun GRANT a
 `limen_lab` o `limen_tiles`. Il token del bot sta nell'URL: ogni errore passa
 da `BotApi.redact`.
+
+## L'allerta per comune (`ALERT__LEVEL=comune`, #884)
+
+- **Soglia.** Un comune è in allerta quando il valore della regola in vigore
+  raggiunge il suo `cutoff` (`comune_alerts.alert`). `ALERT__MIN_LEVEL` e
+  `FORECAST__MIN_LEVEL` valgono solo per le celle; il `cutoff` non scende mai
+  sotto il limite inferiore di Moderato del pericolo
+  (`parameter_promotion.cutoff_floor`, letto dallo YAML del pericolo).
+- **Ripetizione per classe.** Un comune riparte nello stesso giorno italiano
+  (osservato) o per lo stesso giorno di destinazione e orizzonte, dentro
+  `FORECAST__DEDUP_WINDOW_HOURS` (previsto), solo se la sua **classe**
+  (`level_of` sui tagli del pericolo) sale oltre quella già spedita. Un
+  valore più alto nella stessa classe non riparte: a ogni sweep ne
+  partirebbe uno.
+  Un comune uscito col digest conta col punteggio spedito
+  (`comuni_max_score_within`), come una spedizione diretta: riparte se la
+  classe sale. Gli iscritti Telegram si accodano **prima** di questa dedup
+  (vedi sopra), con la loro dedup per chat su tutto il giorno italiano (per
+  la previsione la finestra della previsione): un invio fallito o un iscritto
+  nuovo ripartono al giro dopo, e la stessa classe non torna ogni tre ore. Una previsione fallita su
+  tutti i canali non si registra in `forecast_dispatches`.
+- **Previsione.** `dispatch_comune_forecast` rispetta `FORECAST__ENABLED`.
+- **Chi spedisce.** Lo sweep orario e le corse fuori orario (radar,
+  FIRMS: `comune_alerts_after_trigger`) ricalcolano `comune_alerts` e poi
+  spediscono; la dedup assorbe le ripetizioni. L'executor per cella a
+  `level=comune` spedisce solo le celle in `hard_escalation`.
+- **«Non misurato adesso».** Una riga calma con `measured_now = false` esce
+  dall'API come `alert: null`; non parte mai e non si mostra mai calma.
+- **Ordine e conteggio.** Le righe di `alert_dispatches` del comune si
+  riservano **prima** dell'invio (`reserve_comune_dispatches`), canali e
+  aggregato dopo: un errore del database dopo l'invio non fa ripartire il
+  comune a ogni sweep. L'aggregato porta `cells_count = cells_measured` (≥ 1,
+  vincolo della 039) e `comune_rule = true`; la dedup del comune legge solo
+  quelli, così una cella in escalation spedita per cella non lo zittisce.
+- **Un solo calcolo alla volta.** `comune_lock` (in-process, il worker è a
+  una replica) mette in fila calcolo e spedizione dello sweep orario e delle
+  corse del radar e di FIRMS.
+- **Regione ferma.** `measured_now` è falso anche quando l'ultima ora misurata
+  del comune è più vecchia, oltre un'ora di scarto, dell'ultima ora di sweep
+  del pericolo nel giorno: la regione il cui sweep è fallito non resta calma.
+  L'ora di scarto copre lo sweep a cavallo dell'ora.
+- **Invio fallito ovunque.** Se tutti i canali rispondono `false`, le righe
+  riservate si tolgono (`delete_dispatches`) e il comune riparte allo sweep
+  dopo; un successo parziale o nessun canale (`{}`) contano come spedito.
+- **Orologio.** `comune_alerts.last_measured_at` (orizzonte 0) è l'ultima
+  lettura misurata del comune. Chi legge oggi (API e spedizione, via
+  `fetch_alerts`) tratta come non misurata adesso una riga più vecchia di
+  `max_staleness_hours` del pericolo (`config/alert_rule.yaml`, non lo YAML
+  del pericolo: quello lo valida lo schema rigido di limen-core). Copre lo
+  sweep nazionale fallito e il worker fermo.

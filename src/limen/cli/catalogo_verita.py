@@ -55,7 +55,7 @@ from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.core.truth_quality import (
     TruthFilters,
-    build_catalogue,
+    build_catalogue_report,
     independent_reports,
     truth_quality,
 )
@@ -275,7 +275,10 @@ async def run() -> int:
         log.warning("catalogo_verita.vuoto")
         return 1
     filtri = TruthFilters.from_env()
-    eventi = build_catalogue(lettura.segnalazioni, cfg, filtri)
+    corretto = build_catalogue_report(
+        lettura.segnalazioni, cfg, filtri, corrections=lettura.corrections
+    )
+    eventi = corretto.events
     firma = impronta(eventi, cfg)
     tutti = [conteggi(lettura.segnalazioni, eventi, h) for h in HazardType]
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -295,6 +298,19 @@ async def run() -> int:
     if filtri.active:
         # Solo con un filtro acceso: spenti, il manifest resta quello di prima.
         manifest["filtri_verita"] = filtri.as_dict()
+    correzioni = corretto.summary(lettura.invalid_corrections)
+    if correzioni is not None:
+        # Solo con il registro delle correzioni (#884) non vuoto, come i filtri.
+        manifest["corrections"] = correzioni
+        if correzioni["corrections_orphaned"] or correzioni["corrections_invalid"]:
+            manifest["da_rivedere"] = (
+                "correzioni del catalogo orfane o illeggibili: vedi `corrections`"
+            )
+            log.warning(
+                "catalogo_verita.correzioni_da_rivedere",
+                orfane=correzioni["corrections_orphaned"],
+                illeggibili=correzioni["corrections_invalid"],
+            )
     (REPORTS_DIR / f"{base}.manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8"
     )
@@ -302,7 +318,7 @@ async def run() -> int:
         # Le stesse segnalazioni da cui è uscito il catalogo: con il filtro
         # d'indipendenza le righe tenute possono essere altre.
         usate = (
-            independent_reports(lettura.segnalazioni, cfg, truth_quality())
+            independent_reports(lettura.segnalazioni, cfg, truth_quality(), lettura.corrections)
             if filtri.independent_only
             else lettura.segnalazioni
         )

@@ -170,6 +170,28 @@ async def enqueue(
         return 0
     istat_per_cella, nomi = await comune_tags_all([c for c, _ in alti])
     alerts = comune_alerts(alti, istat_per_cella, nomi)
+    return await enqueue_comuni(
+        alerts,
+        hazard=hazard,
+        aoi_id=aoi_id,
+        map_base_url=map_base_url,
+        window=window,
+        now=now,
+        forecast=forecast,
+    )
+
+
+async def enqueue_comuni(
+    alerts: Sequence[ComuneAlert],
+    *,
+    hazard: HazardType,
+    aoi_id: str,
+    map_base_url: str,
+    window: timedelta,
+    now: datetime | None = None,
+    forecast: Forecast | None = None,
+) -> int:
+    """Come :func:`enqueue`, ma dai comuni già calcolati (`ALERT__LEVEL=comune`, #884)."""
     if not alerts:
         return 0
     kind = "alert" if forecast is None else "forecast"
@@ -247,6 +269,7 @@ __all__ = [
     "active",
     "comune_alerts",
     "enqueue",
+    "enqueue_comuni",
     "enqueue_daily_summaries",
     "for_chat",
     "render",

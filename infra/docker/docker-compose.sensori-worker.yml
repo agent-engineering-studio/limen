@@ -21,7 +21,7 @@
 # raggiungono senza passare da nginx: il worker ripete i suoi controlli
 # (dimensione, firma o segreto, frequenza), non il limit_req.
 services:
-  worker:
+  core:
     environment:
       IOT__CITTADINI__ENABLED: ${IOT__CITTADINI__ENABLED:-false}
       IOT__CITTADINI__HTTP_ATTIVO: ${IOT__CITTADINI__HTTP_ATTIVO:-false}

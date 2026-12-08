@@ -10,7 +10,8 @@ Tre ruoli distinti:
   operatore con ``limen lab params approve``). Spento, ogni decisione è in
   prova: si registra cosa sarebbe successo, non si attiva niente.
 
-Una versione attiva non cambia le allerte pubbliche (vedi lo YAML).
+Con ``ALERT__LEVEL=comune`` una versione attiva decide l'allerta pubblica
+per comune (ADR «Il livello d'allerta per comune» in docs/architecture.md).
 """
 
 from __future__ import annotations
@@ -25,10 +26,11 @@ from importlib import resources
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from limen.core.benchmark import protocollo
 from limen.core.models.hazard import HazardType
+from limen.core.scoring.regional_thresholds import load_hazard_thresholds
 
 Action = Literal["reject", "hold", "activate"]
 Status = Literal["proposed", "rejected", "active", "retired", "rolled_back"]
@@ -46,11 +48,29 @@ class _FloatRange(BaseModel):
     high: float
 
 
+#: Le aggregazioni che una versione attiva può portare all'allerta pubblica.
+#: Solo ``day`` finché il valore aggregato dalla regola non è salvato e servito
+#: (R35): oggi testo e numeri dell'allerta mostrano il valore del giorno, e con
+#: ``max``/``mean``/``ewma`` l'allerta scatterebbe su un numero che non dice.
+PUBLIC_AGGREGATIONS: frozenset[str] = frozenset({"day"})
+
+
 class AlertRuleLimits(BaseModel):
     model_config = ConfigDict(extra="forbid")
     aggregation: list[str] = Field(min_length=1)
     window_days: _IntRange
     decay: _FloatRange
+    cutoff: _FloatRange
+
+    @field_validator("aggregation")
+    @classmethod
+    def _only_public(cls, v: list[str]) -> list[str]:
+        if extra := set(v) - PUBLIC_AGGREGATIONS:
+            raise ValueError(
+                f"aggregation {sorted(extra)} non ammessa: solo {sorted(PUBLIC_AGGREGATIONS)} "
+                "finché il valore aggregato non è salvato e servito (R35)"
+            )
+        return v
 
 
 class _Kinds(BaseModel):
@@ -62,11 +82,13 @@ class _Prospective(BaseModel):
     model_config = ConfigDict(extra="forbid")
     min_events: int = Field(ge=1)
     min_episodes: int = Field(ge=1)
+    load_tolerance: float = Field(ge=0.0)
 
 
 class _Rollback(BaseModel):
     model_config = ConfigDict(extra="forbid")
     lead_recall_drop: float = Field(ge=0.0, le=1.0)
+    min_days: int = Field(ge=1)
 
 
 class _Hazard(BaseModel):
@@ -97,16 +119,36 @@ def params_sha256(kind: str, params: Mapping[str, Any]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-def check_limits(kind: str, params: Mapping[str, Any], p: Policy) -> list[str]:
+def cutoff_floor(hazard: HazardType, p: Policy) -> float:
+    """Il limite inferiore del cutoff per il pericolo.
+
+    Il più alto fra ``kinds.alert_rule.cutoff.low`` e il limite inferiore della
+    classe Moderato del pericolo (``classes.moderate`` nel suo YAML): sotto,
+    `latest_forecast` (che tiene da Moderato in su) non sa dire se un comune è
+    sotto soglia, e la previsione per comune inventerebbe dei calmi.
+    """
+    moderate = load_hazard_thresholds(hazard).classes.moderate.lo
+    return max(p.kinds.alert_rule.cutoff.low, moderate)
+
+
+def check_limits(
+    kind: str, params: Mapping[str, Any], p: Policy, *, hazard: HazardType | str
+) -> list[str]:
     """Le violazioni dei limiti tipizzati; vuota se la proposta è dentro."""
     if kind != "alert_rule":
         return [f"tipo di parametri sconosciuto: {kind}"]
+    try:
+        hz = HazardType(hazard)
+    except ValueError:
+        return [f"pericolo sconosciuto: {hazard}"]
     lim = p.kinds.alert_rule
     out: list[str] = []
     expected = {"aggregation", "window_days", "decay"}
-    if set(params) != expected:
-        return [f"parametri attesi {sorted(expected)}, ricevuti {sorted(params)}"]
-    if params["aggregation"] not in lim.aggregation:
+    if not expected <= set(params) or not set(params) <= expected | {"cutoff"}:
+        return [f"parametri attesi {sorted(expected)} (+ cutoff), ricevuti {sorted(params)}"]
+    if params["aggregation"] not in lim.aggregation or (
+        params["aggregation"] not in PUBLIC_AGGREGATIONS
+    ):
         out.append(f"aggregation {params['aggregation']!r} non ammessa")
     w = params["window_days"]
     if (
@@ -122,6 +164,15 @@ def check_limits(kind: str, params: Mapping[str, Any], p: Policy) -> list[str]:
         or not lim.decay.low <= float(d) <= lim.decay.high
     ):
         out.append(f"decay {d!r} fuori da [{lim.decay.low}, {lim.decay.high}]")
+    if "cutoff" in params:
+        c = params["cutoff"]
+        low = cutoff_floor(hz, p)
+        if (
+            isinstance(c, bool)
+            or not isinstance(c, int | float)
+            or not low <= float(c) <= lim.cutoff.high
+        ):
+            out.append(f"cutoff {c!r} fuori da [{low}, {lim.cutoff.high}]")
     return out
 
 
@@ -148,6 +199,8 @@ class ProspectiveEvidence:
     lead_recall: float | None
     reference_lead_recall: float | None
     load: float | None
+    #: Il carico del riferimento sugli stessi comuni-giorno.
+    reference_load: float | None
     measured_from: datetime
 
 
@@ -182,7 +235,7 @@ def decide(
         return Decision(
             "reject", (f"{proposal.kind} non ammesso per {proposal.hazard}",), not apply_switch
         )
-    if violations := check_limits(proposal.kind, proposal.params, p):
+    if violations := check_limits(proposal.kind, proposal.params, p, hazard=proposal.hazard):
         return Decision("reject", tuple(violations), not apply_switch)
     if active_params is not None and dict(active_params) == dict(proposal.params):
         return Decision("reject", ("uguale alla versione attiva",), not apply_switch)
@@ -201,13 +254,34 @@ def decide(
         or evidence.episodes < p.prospective.min_episodes
     ):
         checks["prospective"] = None
-    elif evidence.lead_recall is None or evidence.reference_lead_recall is None:
-        # Senza una delle due recall il confronto non si fa: non è superato.
+    elif (
+        evidence.lead_recall is None
+        or evidence.reference_lead_recall is None
+        or evidence.reference_load is None
+    ):
+        # Senza una delle due recall, o senza il carico del riferimento, il
+        # confronto non si fa: non è superato.
         checks["prospective"] = None
     else:
         max_load = protocollo().carico_massimo
         ok_load = evidence.load is not None and evidence.load <= max_load + 1e-9
-        checks["prospective"] = ok_load and (evidence.lead_recall >= evidence.reference_lead_recall)
+        if not ok_load or evidence.lead_recall < evidence.reference_lead_recall:
+            checks["prospective"] = False
+        elif (
+            evidence.load is not None
+            and evidence.load > evidence.reference_load * (1 + p.prospective.load_tolerance) + 1e-9
+        ):
+            # Più recall comprata con più allerte del riferimento: non è un
+            # peggioramento da rifiutare, ma nemmeno un guadagno provato.
+            checks["prospective"] = None
+        elif evidence.lead_recall == evidence.reference_lead_recall and not (
+            evidence.load is not None and evidence.load < evidence.reference_load
+        ):
+            # Stessa recall a carico non minore (anche 0 contro 0): nessun
+            # guadagno da attivare.
+            checks["prospective"] = None
+        else:
+            checks["prospective"] = True
     if checks["gate"] is False or checks["prospective"] is False:
         failed = tuple(k for k, v in checks.items() if v is False)
         return Decision("reject", failed, not apply_switch, checks)
@@ -226,16 +300,26 @@ class Health:
     lead_recall: float | None
     previous_lead_recall: float | None
     load: float | None
+    previous_load: float | None
+    days: int
 
 
 def rollback_reasons(h: Health, p: Policy) -> list[str]:
     """Perché tornare indietro; vuota se la versione attiva regge.
 
-    Il carico si controlla sempre; la recall solo con abbastanza episodi, perché
+    Prima di ``rollback.min_days`` giorni misurati non si controlla niente. Il
+    carico si controlla sempre, dopo; la recall solo con abbastanza episodi, perché
     su pochi eventi una differenza è rumore."""
     out: list[str] = []
+    if h.days < p.rollback.min_days:
+        return out
     max_load = protocollo().carico_massimo
-    if h.load is not None and h.load > max_load + 1e-9:
+    # Un giorno di temporale che sovraccarica anche la precedente non è colpa
+    # della versione: serve che sia peggiore di lei, oltre la tolleranza.
+    worse_than_previous = h.previous_load is None or (
+        h.load is not None and h.load > h.previous_load * (1 + p.prospective.load_tolerance) + 1e-9
+    )
+    if h.load is not None and h.load > max_load + 1e-9 and worse_than_previous:
         out.append(f"carico {h.load:.1%} oltre {max_load:.0%}")
     enough = h.events >= p.prospective.min_events and h.episodes >= p.prospective.min_episodes
     if (
@@ -252,6 +336,7 @@ def rollback_reasons(h: Health, p: Policy) -> list[str]:
 
 
 __all__ = [
+    "PUBLIC_AGGREGATIONS",
     "Action",
     "Decision",
     "Health",
@@ -260,6 +345,7 @@ __all__ = [
     "ProspectiveEvidence",
     "Status",
     "check_limits",
+    "cutoff_floor",
     "decide",
     "params_sha256",
     "policy",

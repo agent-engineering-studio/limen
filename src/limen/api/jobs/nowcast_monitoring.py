@@ -24,10 +24,11 @@ from dpc_radar import DpcRadarError, correct
 
 from limen.api.dependencies import AppDependencies
 from limen.api.jobs._tracking import tracked
-from limen.api.jobs.hourly_monitoring import sweep_metrics
+from limen.api.jobs.hourly_monitoring import comune_alerts_after_trigger, sweep_metrics
 from limen.api.jobs.ids import JOB_NOWCAST_MONITORING
 from limen.core.logging import get_logger
 from limen.core.models.context import MonitoringContext
+from limen.core.models.hazard import DEFAULT_HAZARD
 from limen.data.db import acquire
 from limen.data.repos import radar_temporali_repo
 from limen.data.repos.aoi_repo import assessed_within
@@ -90,6 +91,7 @@ async def run_nowcast_monitoring(deps: AppDependencies) -> dict[str, float]:
     await _salva_temporali(serie, cfg.storm_mmh)
     sri = _per_la_sveglia(serie[-1], correggi=cfg.bias_correction)
 
+    started = datetime.now(UTC)
     triggered: dict[str, float] = {}
     for aoi_id, bbox in await _aoi_bboxes():
         peak, hot_pixels = sri.peak(bbox, threshold=cfg.min_intensity_mmh)
@@ -134,5 +136,8 @@ async def run_nowcast_monitoring(deps: AppDependencies) -> dict[str, float]:
                 error=str(exc),
                 error_type=type(exc).__name__,
             )
+    if triggered:
+        # Il workflow gira per il pericolo di default (`build_workflow`).
+        await comune_alerts_after_trigger(deps, DEFAULT_HAZARD, started)
     log.info("job.nowcast.done", triggered=triggered)
     return triggered

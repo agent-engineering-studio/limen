@@ -15,6 +15,7 @@ Design goals:
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import re
@@ -91,6 +92,47 @@ async def migrazioni_mancanti(conn: asyncpg.Connection) -> list[str]:
     return [nome for nome, _ in _discover_migrations() if nome not in fatte]
 
 
+MIGRATION_WAIT_MAX_S = 300.0
+
+
+async def wait_for_schema(
+    *, timeout_s: float = MIGRATION_WAIT_MAX_S, complete: bool = True
+) -> bool:
+    """Attende le migrazioni (le applica `limen-core`). Backoff, mai applicare.
+
+    Con ``complete`` (default) aspetta che il database abbia **tutte** le
+    migrazioni di questo codice (`migrazioni_mancanti` vuota): l'API diventa
+    pronta solo su uno schema che conosce, non a metà di un deploy. Senza,
+    basta che lo schema esista (`job_runs`): è il caso del laboratorio, che
+    segue main da solo e aspetta le migrazioni nel suo ciclo.
+
+    Il ``timeout_s`` resta: con `limen-core` giù si torna ``False`` invece di
+    aspettare per sempre, e il chiamante esce con un errore chiaro.
+    """
+    from limen.data.db import acquire
+
+    delay = 1.0
+    waited = 0.0
+    missing: list[str] = []
+    while waited < timeout_s:
+        try:
+            async with acquire() as conn:
+                if complete:
+                    missing = await migrazioni_mancanti(conn)
+                    if not missing:
+                        return True
+                    log.info("migrate.schema.waiting", missing=missing[:5], count=len(missing))
+                elif await conn.fetchval("SELECT to_regclass('public.job_runs') IS NOT NULL"):
+                    return True
+        except Exception as exc:
+            log.info("migrate.schema.waiting", error=str(exc))
+        await asyncio.sleep(delay)
+        waited += delay
+        delay = min(delay * 2, 15.0)
+    log.warning("migrate.schema.timeout", timeout_s=timeout_s, missing=missing[:5])
+    return False
+
+
 async def run_migrations(only: Iterable[str] | None = None) -> list[str]:
     """Apply pending migrations.
 
@@ -146,7 +188,7 @@ async def run_migrations(only: Iterable[str] | None = None) -> list[str]:
 # lo romperebbe, e l'unico segno sarebbe un servizio che non entra.
 _PASSWORD_ESADECIMALE = re.compile(r"[0-9a-f]{32,}")
 
-RuoloConPassword = Literal["limen_tiles", "limen_ingestore", "limen_lab"]
+RuoloConPassword = Literal["limen_tiles", "limen_ingestore", "limen_lab", "limen_lab_agents"]
 
 
 async def imposta_password(
@@ -156,12 +198,12 @@ async def imposta_password(
     variabile: str,
     obbligatoria: bool,
 ) -> None:
-    """Dà a un ruolo ristretto (migrazioni 078, 079) la password del ``.env``.
+    """Dà a un ruolo ristretto (migrazioni 078, 079, 110, 125) la password del ``.env``.
 
     Il repo non la conosce, quindi non può stare nella migrazione. Senza
     password il servizio che usa il ruolo non entra (pg_tileserv) o resta sul
-    pool principale (l'ingestore): lo si dice, ma non si rifiuta di servire
-    l'API per questo.
+    pool principale (l'ingestore), o non parte (``lab-agents``): lo si dice, ma
+    non si rifiuta di servire l'API per questo.
     """
     if password is None or not password.get_secret_value():
         if obbligatoria:
@@ -228,5 +270,11 @@ async def imposta_password_dei_ruoli(settings: Settings) -> None:
         "limen_lab",
         settings.db.lab_password,
         variabile="DB__LAB_PASSWORD",
+        obbligatoria=False,
+    )
+    await imposta_password(
+        "limen_lab_agents",
+        settings.db.lab_agents_password,
+        variabile="DB__LAB_AGENTS_PASSWORD",
         obbligatoria=False,
     )

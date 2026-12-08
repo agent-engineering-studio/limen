@@ -201,11 +201,12 @@ SELECT json_build_object(
         ORDER BY score DESC LIMIT 1),
     -- Gli alert davvero spediti: uno per cella, quindi riassunti.
     'allerte', (
-        SELECT json_build_object('prima', min(dispatched_at), 'celle', count(DISTINCT cell_id),
+        SELECT json_build_object('prima', min(dispatched_at),
+                                 'celle', count(DISTINCT COALESCE(ad.cell_id, ad.istat_code)),
                                  'livelli', array_agg(DISTINCT level))
         FROM alert_dispatches ad, ev
         WHERE ad.hazard_type = $2::hazard_type
-          AND ad.cell_id IN (SELECT cell_id FROM celle)
+          AND (ad.cell_id IN (SELECT cell_id FROM celle) OR ad.istat_code = ANY ($1::text[]))
           AND ad.dispatched_at BETWEEN ev.t - interval '72 hours' AND ev.t + interval '6 hours'
         HAVING count(*) > 0)
 )

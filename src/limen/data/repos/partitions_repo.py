@@ -17,7 +17,7 @@ from limen.data.db import acquire
 
 log = get_logger(__name__)
 
-PARTITIONED_TABLES: Final[tuple[str, ...]] = ("risk_assessments", "model_runs")
+PARTITIONED_TABLES: Final[tuple[str, ...]] = ("risk_assessments", "model_runs", "comune_alerts")
 
 
 async def ensure(*, days_ahead: int = 7) -> dict[str, int]:

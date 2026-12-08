@@ -112,7 +112,9 @@ async def test_hot_tables_are_partitioned_by_day(hazard_fixture: None) -> None:
     async with acquire() as conn:
         for table in partitions_repo.PARTITIONED_TABLES:
             key = await conn.fetchval("SELECT pg_get_partkeydef($1::regclass)", f"public.{table}")
-            assert key == "RANGE (computed_at)"
+            # comune_alerts è per giorno di Roma (122): la chiave è la data.
+            expected = "RANGE (day)" if table == "comune_alerts" else "RANGE (computed_at)"
+            assert key == expected
         # Today's partition has to exist before a sweep writes into it.
         today = datetime.now(UTC).strftime("%Y%m%d")
         exists = await conn.fetchval(
@@ -251,7 +253,6 @@ async def test_alert_dedup_is_scoped_per_hazard(hazard_fixture: None) -> None:
 
 async def test_partitions_job_creates_and_prunes(hazard_fixture: None) -> None:
     """The job owns both halves: create ahead, drop behind."""
-    from limen.agents.llm_factory.stub import StubLlmClientFactory
     from limen.api.dependencies import AppDependencies
     from limen.api.jobs.partitions import run_partitions_job
     from limen.config.settings import Settings
@@ -267,7 +268,6 @@ async def test_partitions_job_creates_and_prunes(hazard_fixture: None) -> None:
     deps = await AppDependencies.build(
         pool=get_pool(),
         settings=Settings.model_validate({}),
-        llm_factory=StubLlmClientFactory(),
     )
     dropped = await run_partitions_job(deps)
 

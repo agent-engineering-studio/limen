@@ -18,7 +18,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import asyncpg
+
 from limen.core.catalogo_verita import Segnalazione
+from limen.core.event_corrections import Correction
 from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
 
@@ -112,31 +115,48 @@ class Lettura:
     segnalazioni: list[Segnalazione]
     #: Righe di ogni fonte che non cadono in nessun comune (mare, estero).
     fuori_dai_comuni: dict[str, int]
+    #: Le correzioni del catalogo (#884), in ordine di registro: chi costruisce
+    #: il catalogo le passa a ``build_catalogue``.
+    corrections: tuple[Correction, ...] = ()
+    #: Righe del registro che non si leggono (campo o valore fuori schema):
+    #: saltate, non rompono la misura.
+    invalid_corrections: tuple[int, ...] = ()
+
+
+async def segnalazioni(conn: asyncpg.Connection) -> list[Segnalazione]:
+    """Le segnalazioni, sulla connessione (e nella transazione) di chi chiama."""
+    righe = await conn.fetch(_SQL)
+    return [
+        Segnalazione(
+            hazard=HazardType(r["hazard"]),
+            fonte=r["fonte"],
+            chiave=r["chiave"],
+            quando=r["quando"],
+            istat=r["istat_code"],
+            regione=r["aoi_id"],
+            precisione_ora=r["p_ora"],
+            precisione_luogo=r["p_luogo"],
+            outlets=r["outlets"],
+            authority=r["authority"],
+        )
+        for r in righe
+    ]
 
 
 async def leggi() -> Lettura:
-    """Tutte le segnalazioni, in una transazione di sola lettura."""
+    """Tutte le segnalazioni e le correzioni, in una transazione di sola lettura."""
+    from limen.data.repos import event_corrections_repo
+
     async with acquire() as conn, conn.transaction(readonly=True):
-        righe = await conn.fetch(_SQL)
+        lette = await segnalazioni(conn)
         fuori = await conn.fetch(_SQL_FUORI)
+        corrections, invalid = await event_corrections_repo.load(conn)
     return Lettura(
-        segnalazioni=[
-            Segnalazione(
-                hazard=HazardType(r["hazard"]),
-                fonte=r["fonte"],
-                chiave=r["chiave"],
-                quando=r["quando"],
-                istat=r["istat_code"],
-                regione=r["aoi_id"],
-                precisione_ora=r["p_ora"],
-                precisione_luogo=r["p_luogo"],
-                outlets=r["outlets"],
-                authority=r["authority"],
-            )
-            for r in righe
-        ],
+        segnalazioni=lette,
         fuori_dai_comuni={r["fonte"]: r["righe"] for r in fuori if r["righe"]},
+        corrections=tuple(corrections),
+        invalid_corrections=tuple(invalid),
     )
 
 
-__all__ = ["Lettura", "leggi"]
+__all__ = ["Lettura", "leggi", "segnalazioni"]

@@ -10,6 +10,7 @@ hourly scoring critical path, and nothing can alter a persisted score.
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 from collections.abc import Awaitable, Callable
@@ -42,7 +43,7 @@ def check_admin_token(token: str | None) -> None:
         raise AdminAuthError(
             f"mutating tools are disabled: {ADMIN_TOKEN_ENV} is not set on the server"
         )
-    if not token or token != expected:
+    if not token or not hmac.compare_digest(token.encode(), expected.encode()):
         raise AdminAuthError("invalid admin token")
 
 
@@ -401,7 +402,7 @@ async def national_report(hazard: str | None = None) -> dict[str, Any]:
         forecast_24h = await conn.fetchval(
             """SELECT COUNT(*) FROM forecast_dispatches
                WHERE dispatched_at >= now() - interval '24 hours'
-                 AND hazard_type = $1""",
+                 AND hazard_type = $1 AND istat_code IS NULL""",
             hz.value,
         )
     from limen.integrations.geoserver_source.comuni import comuni_for_points

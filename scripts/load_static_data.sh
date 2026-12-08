@@ -172,7 +172,7 @@ if [ "$MODO" = docker ]; then
     # shellcheck disable=SC2086 # LIMEN_COMPOSE sono opzioni da dividere
     env -i PATH="$PATH" HOME="$HOME" ${DOCKER_HOST:+DOCKER_HOST="$DOCKER_HOST"} \
       docker compose $LIMEN_COMPOSE run --rm --no-deps -T --user "$(id -u):$(id -g)" \
-      ${CONTAINER[@]+"${CONTAINER[@]}"} worker limen "$@"
+      ${CONTAINER[@]+"${CONTAINER[@]}"} core limen "$@"
   }
 elif [ "$MODO" = qui ]; then
   limen() { command limen "$@"; }

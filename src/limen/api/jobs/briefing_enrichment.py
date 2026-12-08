@@ -31,8 +31,6 @@ from limen.agents.chat_agents.briefing import (
 from limen.agents.chat_agents.prompts_registry import has_narrative
 from limen.agents.chat_agents.risk_analyst import RiskAnalystAgent
 from limen.agents.chat_agents.traduttore import TraduttoreRacconti
-from limen.agents.workflows.main_workflow import level_reached
-from limen.api.dependencies import AppDependencies
 from limen.api.jobs._tracking import tracked
 from limen.api.jobs.ids import (
     JOB_BRIEFING_ENRICHMENT,
@@ -40,9 +38,11 @@ from limen.api.jobs.ids import (
     JOB_HOURLY_MONITORING,
     JOB_NOWCAST_MONITORING,
 )
+from limen.core.levels import level_reached
 from limen.core.logging import get_logger
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.data.repos import assessment_repo, job_runs_repo, spiegazioni_repo
+from limen.lab_agents.dependencies import LabAgentsDependencies
 
 log = get_logger(__name__)
 
@@ -106,6 +106,19 @@ def _candidates(
     return out
 
 
+#: Marca in `analisi` del racconto scritto la seconda volta, dopo un verdetto
+#: «non fedele» del revisore: senza, la rifacitura non avrebbe un limite.
+_RIFATTA = "rifatta_per_infedelta"
+#: Marca il ripiego scritto dopo il secondo verdetto «non fedele»: vale per quel
+#: `run_id` e quella classe, e finché non cambiano la regione non si rinarra.
+_RIPIEGO_INFEDELE = "ripiego_per_infedelta"
+
+
+def _infedele(s: spiegazioni_repo.Spiegazione) -> bool:
+    """Il verdetto del revisore è «non fedele». Un verdetto assente non lo è."""
+    return s.fedelta is not None and s.fedelta.get("fedele") is False
+
+
 async def _enrich_one(
     *,
     analyst: RiskAnalystAgent,
@@ -122,15 +135,49 @@ async def _enrich_one(
         log.info("job.briefing_enrichment.skip", reason="no state", run_id=run_id, aoi_id=aoi_id)
         return 0
     esistente = await spiegazioni_repo.leggi(aoi_id, hazard)
-    if esistente is not None and esistente.run_id == run_id and not esistente.ripiego:
+    stesso = esistente is not None and esistente.run_id == run_id and esistente.livello == livello
+    if stesso and esistente is not None and (esistente.analisi or {}).get(_RIPIEGO_INFEDELE):
+        log.info("job.briefing_enrichment.skip", reason="infedele", run_id=run_id, aoi_id=aoi_id)
+        return 0
+    infedele = stesso and esistente is not None and not esistente.ripiego and _infedele(esistente)
+    if (
+        esistente is not None
+        and esistente.run_id == run_id
+        and not esistente.ripiego
+        and not infedele
+    ):
         # Già raccontato da un tick precedente: la metrica in `job_runs` dice
         # com'era finito lo sweep, non se la spiegazione c'è.
         log.info("job.briefing_enrichment.skip", reason="already", run_id=run_id, aoi_id=aoi_id)
         return 0
 
+    if infedele and esistente is not None and (esistente.analisi or {}).get(_RIFATTA):
+        # Il racconto rifatto è ancora infedele: un solo secondo tentativo, poi
+        # il testo deterministico, marcato come ripiego (la SPA non lo attribuisce all'AI).
+        await spiegazioni_repo.scrivi(
+            aoi_id=aoi_id,
+            hazard=hazard,
+            run_id=run_id,
+            livello=livello,
+            modello=modello,
+            ripiego=True,
+            testo=briefing_di_ripiego(assessment),
+            analisi={_RIPIEGO_INFEDELE: True},
+        )
+        log.warning(
+            "job.briefing_enrichment.infedele_ripiego",
+            aoi_id=aoi_id,
+            hazard=hazard.value,
+            run_id=run_id,
+        )
+        return 0
+
     analysis = await analyst.analyse(assessment)
     briefing = await briefer.brief(assessment, analysis=analysis)
     ripiego = briefing == briefing_di_ripiego(assessment)
+    analisi = analysis.model_dump()
+    if infedele:
+        analisi = {**analisi, _RIFATTA: True}
     await spiegazioni_repo.scrivi(
         aoi_id=aoi_id,
         hazard=hazard,
@@ -139,7 +186,7 @@ async def _enrich_one(
         modello=modello,
         ripiego=ripiego,
         testo=briefing,
-        analisi=analysis.model_dump(),
+        analisi=analisi,
         # Quello che il modello ha letto: il controllo di fedeltà confronta il
         # racconto con questo, non con lo stato di quando lo rilegge.
         ingresso=briefer.user_message(assessment, analysis),
@@ -157,7 +204,7 @@ async def _enrich_one(
     return 0 if ripiego else 1
 
 
-async def run_briefing_enrichment(deps: AppDependencies) -> dict[str, int]:
+async def run_briefing_enrichment(deps: LabAgentsDependencies) -> dict[str, int]:
     """Arricchisci gli sweep recenti rimasti senza narrativa. Ritorna ``{aoi: righe}``."""
     if _lock.locked():
         log.info("job.briefing_enrichment.skip", reason="previous run still going")
@@ -166,7 +213,7 @@ async def run_briefing_enrichment(deps: AppDependencies) -> dict[str, int]:
         return await _run(deps)
 
 
-async def _run(deps: AppDependencies) -> dict[str, int]:
+async def _run(deps: LabAgentsDependencies) -> dict[str, int]:
     llm = deps.settings.llm
     modello = (llm.models.model_dump().get("briefing") or "").strip()
     runs: list[job_runs_repo.JobRun] = []
@@ -190,10 +237,16 @@ async def _run(deps: AppDependencies) -> dict[str, int]:
     # qualcosa da filtrare: un tick senza candidati non tocca il database.
     if pending:
         spiegate = await spiegazioni_repo.recenti(llm.briefing_min_hours)
+        da_rifare = await spiegazioni_repo.non_fedeli()
+        fermi = await spiegazioni_repo.ripiego_per_infedelta(_RIPIEGO_INFEDELE)
         pending = [
             (aoi, hazard, run_id)
             for aoi, hazard, run_id in pending
-            if spiegate.get((aoi, hazard.value)) != livelli.get(run_id)
+            if fermi.get((aoi, hazard.value)) != (run_id, livelli.get(run_id, "None"))
+            and (
+                spiegate.get((aoi, hazard.value)) != livelli.get(run_id)
+                or da_rifare.get((aoi, hazard.value)) == (run_id, livelli.get(run_id, "None"))
+            )
         ]
     if not pending:
         log.info("job.briefing_enrichment.nothing", considered=len(runs))
@@ -264,7 +317,7 @@ async def _segnala_se_tutto_ripiego() -> None:
 _TRADUZIONI_PER_TICK = 20
 
 
-async def _traduci(deps: AppDependencies, modello: str) -> int:
+async def _traduci(deps: LabAgentsDependencies, modello: str) -> int:
     """La versione inglese delle spiegazioni italiane che non ce l'hanno.
 
     Dopo i racconti italiani e non dentro di loro: così si traducono anche

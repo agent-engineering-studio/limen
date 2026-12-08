@@ -11,7 +11,6 @@ from pydantic import SecretStr
 from shapely.geometry import MultiPolygon, box
 
 from limen.agents.executors.fire_check import FireCheckExecutor
-from limen.agents.llm_factory.stub import StubLlmClientFactory
 from limen.api.dependencies import AppDependencies
 from limen.api.jobs.firms_monitoring import run_firms_monitoring
 from limen.config.settings import FirmsSettings, Settings
@@ -147,7 +146,6 @@ async def _build_deps(settings: Settings | None = None) -> AppDependencies:
     return await AppDependencies.build(
         pool=get_pool(),
         settings=settings or Settings(),
-        llm_factory=StubLlmClientFactory(),
     )
 
 

@@ -84,6 +84,7 @@ from typing import Any
 
 from limen import __version__
 from limen.cli import weather_profile as _wp
+from limen.cli.active_health import run as _run_active_health
 from limen.cli.analogs import build_subparser as _build_analogs_subparser
 from limen.cli.analogs import run as _run_analogs
 from limen.cli.anticipo import run as _run_anticipo
@@ -157,6 +158,7 @@ from limen.cli.misura_soglia_radar import run as _run_misura_soglia_radar
 from limen.cli.misura_swi import run as _run_misura_swi
 from limen.cli.monitor_once import run as _run_monitor_once
 from limen.cli.partitions import run as _run_partitions
+from limen.cli.prospective_shadow import run as _run_prospective_shadow
 from limen.cli.qualita_dati import run as _run_qualita_dati
 from limen.cli.raccolta_eventi import run as _run_raccolta_eventi
 from limen.cli.radar_archivio import run as _run_radar_archivio
@@ -569,6 +571,18 @@ def _build_parser() -> argparse.ArgumentParser:
         "(env: LIMEN_TUNE_SERIES / _HAZARD / _ENGINE / _SAMPLER / _BUDGET / _COMPARE) (#872)",
     )
     sub.add_parser(
+        "prospective-shadow",
+        help="prova prospettica in ombra delle proposte di regola d'allerta sul periodo "
+        "sigillato, contro la regola attiva; scrive solo lab_prospective_evidence "
+        "(env: LIMEN_PROSPECTIVE_HAZARD) (#876)",
+    )
+    sub.add_parser(
+        "active-health",
+        help="conferma la regola d'allerta attiva sui giorni dopo l'attivazione e la toglie "
+        "se è peggiore della precedente, anche con LAB__APPLY=false "
+        "(env: LIMEN_ACTIVE_HEALTH_HAZARD) (#884)",
+    )
+    sub.add_parser(
         "shadow-report",
         help="champion vs ML-challenger comparison report (LIMEN_SHADOW_SINCE / _AOI)",
     )
@@ -816,6 +830,8 @@ def main(argv: list[str] | None = None) -> int:
         "eo-quality-report": _run_eo_quality_report,
         "susceptibility-lab": _run_susceptibility_lab,
         "tune-alert-rule": _run_tune_alert_rule,
+        "prospective-shadow": _run_prospective_shadow,
+        "active-health": _run_active_health,
         "weather-skill": _run_weather_skill,
         "susceptibility-validate": _run_susceptibility_validate,
         "glofas-soglie": _run_glofas_soglie,

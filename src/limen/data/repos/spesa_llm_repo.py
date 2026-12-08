@@ -47,6 +47,15 @@ async def spesa_del_mese() -> Decimal:
     return Decimal(totale)
 
 
+async def budget_exceeded(limit_usd: Decimal) -> bool:
+    """Vero se la spesa del mese ha raggiunto il tetto ``limit_usd``.
+
+    La stessa regola di ``llm_factory/budget.py`` (spesa >= tetto), per chi
+    legge lo stato senza importare la fabbrica (l'API).
+    """
+    return await spesa_del_mese() >= limit_usd
+
+
 _DEL_MESE = "registrata_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
 
 

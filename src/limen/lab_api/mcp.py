@@ -1,14 +1,20 @@
 """``limen-lab``: il laboratorio come strumenti MCP di sola lettura (#866).
 
 Gli stessi dati della REST: esperimenti, corse, programma, benchmark,
-calibrazioni in vigore e registro delle applicazioni. Nessuno strumento scrive.
+calibrazioni in vigore e registro delle applicazioni. Gli strumenti di lettura
+non scrivono. Quelli dell'operatore (`lab_add`, `lab_pause`, ...) esistono solo
+con `LAB__ADMIN_TOKEN` impostato (fail-closed), prendono `admin_token` e fanno
+quello che fa `limen lab`, con ogni azione in `lab_actions` (#884).
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Awaitable, Callable
 from typing import Any
 
+from limen.cli import lab_azioni
+from limen.core import lab_control
 from limen.lab_api import letture
 
 SERVER_NAME = "limen-lab"
@@ -32,6 +38,20 @@ alluvioni e incendi, e i parametri che ne vengono.
 
 Sono stime di un sistema di ricerca, non allerte ufficiali: quelle sono del
 Dipartimento della Protezione Civile e delle Regioni.
+"""
+
+
+ISTRUZIONI_SCRITTURA = """\
+Con `LAB__ADMIN_TOKEN` impostato sul server il laboratorio ha anche gli strumenti
+dell'operatore, ciascuno col parametro `admin_token`: `lab_add`, `lab_cancel`,
+`lab_retry`, `lab_decide`, `lab_params_approve`, `lab_params_rollback`,
+`lab_pause`, `lab_resume`, `lab_correct_event`. Fanno quello che fa
+`limen lab ...` e ogni azione resta in `lab_actions`. Senza il token non
+esistono. `lab_pause` ferma le corse nuove e il planner; quella in corso finisce.
+`lab_correct_event` corregge un fatto del catalogo della verità senza toccare le
+fonti, con una riga in `event_corrections`: la vedono solo le misure sul catalogo
+(catalogo-verita, benchmark, tune-alert-rule, prospective-shadow, active-health,
+eo-quality-report, truth-audit, analogs), non i backtest né il gate ML.
 """
 
 
@@ -97,6 +117,141 @@ STRUMENTI = (
 )
 
 
+async def _azione(
+    admin_token: str, fa: Callable[[], Awaitable[lab_control.Esito]]
+) -> dict[str, Any]:
+    lab_control.check_token(admin_token)
+    return (await fa()).to_dict()
+
+
+async def lab_add(
+    admin_token: str,
+    nome: str,
+    comando: str = "backtest",
+    aoi: str | None = None,
+    pericolo: str | None = None,
+    issue: int | None = None,
+    parametri: list[str] | None = None,
+    argomenti: list[str] | None = None,
+    descrizione: str = "",
+    priorita: int = 0,
+    dopo: list[str] | None = None,
+    force: bool = False,
+) -> dict[str, Any]:
+    """Mette una misura in coda (`limen lab aggiungi`). `parametri` sono `LIMEN_X=valore`."""
+    return await _azione(
+        admin_token,
+        lambda: lab_azioni.aggiungi(
+            nome=nome,
+            comando=comando,
+            aoi=aoi,
+            pericolo=pericolo,
+            issue=issue,
+            parametri=parametri,
+            argomenti=argomenti,
+            descrizione=descrizione,
+            priorita=priorita,
+            dopo=dopo,
+            force=force,
+            actor=lab_azioni.MCP_ACTOR,
+        ),
+    )
+
+
+async def lab_cancel(admin_token: str, esperimento_id: int) -> dict[str, Any]:
+    """Toglie un esperimento dalla coda (`limen lab annulla`)."""
+    return await _azione(
+        admin_token, lambda: lab_azioni.annulla(esperimento_id, lab_azioni.MCP_ACTOR)
+    )
+
+
+async def lab_retry(admin_token: str, esperimento_id: int) -> dict[str, Any]:
+    """Rimette in coda una corsa fallita o annullata (`limen lab riprova`)."""
+    return await _azione(
+        admin_token, lambda: lab_azioni.riprova(esperimento_id, lab_azioni.MCP_ACTOR)
+    )
+
+
+async def lab_decide(
+    admin_token: str, esperimento_id: int, decisione: str, nota: str = "", force: bool = False
+) -> dict[str, Any]:
+    """La decisione GO / NO-GO su un esperimento finito (`limen lab decidi`)."""
+    return await _azione(
+        admin_token,
+        lambda: lab_azioni.decidi(
+            esperimento_id, decisione, nota, force=force, actor=lab_azioni.MCP_ACTOR
+        ),
+    )
+
+
+async def lab_params_approve(admin_token: str, version_id: int, nota: str) -> dict[str, Any]:
+    """Autorizza una versione di parametri proposta (`limen lab params approve`)."""
+    return await _azione(
+        admin_token, lambda: lab_azioni.params_approve(version_id, nota, lab_azioni.MCP_ACTOR)
+    )
+
+
+async def lab_params_rollback(admin_token: str, pericolo: str, motivo: str) -> dict[str, Any]:
+    """Il kill switch: toglie la versione attiva di un pericolo (`limen lab params rollback`)."""
+    return await _azione(
+        admin_token, lambda: lab_azioni.params_rollback(pericolo, motivo, lab_azioni.MCP_ACTOR)
+    )
+
+
+async def lab_pause(admin_token: str) -> dict[str, Any]:
+    """Ferma le corse nuove e il planner; quella in corso finisce (`limen lab pause`)."""
+    return await _azione(admin_token, lambda: lab_azioni.pausa(lab_azioni.MCP_ACTOR))
+
+
+async def lab_resume(admin_token: str) -> dict[str, Any]:
+    """Toglie la pausa (`limen lab resume`)."""
+    return await _azione(admin_token, lambda: lab_azioni.riprendi(lab_azioni.MCP_ACTOR))
+
+
+async def lab_correct_event(
+    admin_token: str,
+    event_id: str,
+    field: str,
+    value: Any,
+    reason: str,
+    hazard: str | None = None,
+) -> dict[str, Any]:
+    """Corregge un fatto del catalogo della verità (`limen lab correct-event`).
+
+    `event_id` è `<fonte>:<chiave>` di una segnalazione dell'evento; `field` uno di
+    `occurred_at` (ISO con fuso), `istat_code` (un comune dell'evento),
+    `duplicate_of` (`<fonte>:<chiave>`, o null per separarlo), `independent` (la
+    fonte è o non è indipendente dalla taratura: il filtro
+    `LIMEN_TRUTH_INDEPENDENT_ONLY`). `hazard` serve solo se l'id è in più pericoli.
+    Le fonti restano intatte; la vedono le misure sul catalogo, non i backtest."""
+    return await _azione(
+        admin_token,
+        lambda: lab_azioni.correct_event(
+            event_id, field, value, reason, lab_azioni.MCP_ACTOR, hazard=hazard
+        ),
+    )
+
+
+#: Scrivono: li registra `costruisci` solo con `LAB__ADMIN_TOKEN` impostato.
+STRUMENTI_SCRITTURA: tuple[Callable[..., Awaitable[Any]], ...] = (
+    lab_add,
+    lab_cancel,
+    lab_retry,
+    lab_decide,
+    lab_params_approve,
+    lab_params_rollback,
+    lab_pause,
+    lab_resume,
+    lab_correct_event,
+)
+
+
+def strumenti() -> list[Callable[..., Awaitable[Any]]]:
+    """Quelli di lettura, e quelli di scrittura solo con il token sul server (fail-closed)."""
+    scrittura = STRUMENTI_SCRITTURA if lab_control.write_tools_enabled() else ()
+    return [*STRUMENTI, *scrittura]
+
+
 def costruisci() -> Any:
     """Il server, sull'SDK MCP ufficiale via limen-agents, senza i dati aperti."""
     from limen_agents.mcp_server import create_server
@@ -104,7 +259,8 @@ def costruisci() -> Any:
     return create_server(
         name=SERVER_NAME,
         title="limen-lab",
-        instructions=ISTRUZIONI,
+        instructions=ISTRUZIONI
+        + ("\n" + ISTRUZIONI_SCRITTURA if lab_control.write_tools_enabled() else ""),
         evidence_tools=False,
-        extra_tools=list(STRUMENTI),
+        extra_tools=strumenti(),
     )

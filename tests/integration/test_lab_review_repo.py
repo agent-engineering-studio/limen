@@ -80,13 +80,13 @@ async def test_decidi_si_ferma_sulle_voci_bloccanti_salvo_force(
 ) -> None:
     eid = await _finita()
     # GO con il gate per comune non superato (colti 50 %, carico 12 %).
-    assert await cli.decide(eid, "GO", "provo", force=False) == 4
+    assert (await cli.decide_esito(eid, "GO", "provo", force=False)).code == 4
     e = await repo.dettaglio(eid)
     assert e is not None and e.decisione is None
-    assert await cli.decide(eid, "NO-GO", "gate non superato", force=False) == 0
+    assert (await cli.decide_esito(eid, "NO-GO", "gate non superato", force=False)).code == 0
     e = await repo.dettaglio(eid)
     assert e is not None and e.decisione == "NO-GO"
-    assert await cli.decide(eid, "GO", "lo voglio", force=True) == 0
+    assert (await cli.decide_esito(eid, "GO", "lo voglio", force=True)).code == 0
     [storia] = await repo.history(key=_IMPRONTA[:12])
     assert storia["decision"] == "GO"
     assert storia["review"]["blocking_failures"] == ["decision_consistency"]
@@ -104,4 +104,4 @@ async def test_un_esperimento_non_finito_non_si_rivede(reset_db: None, pg_pool: 
     with pytest.raises(Exception, match="non finito"):
         await cli.build(eid)
     assert not await repo.save_review(eid, {"verdict": "ok"})
-    assert await cli.decide(eid, "GO", "", force=True) == 1
+    assert (await cli.decide_esito(eid, "GO", "", force=True)).code == 1

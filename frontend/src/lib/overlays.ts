@@ -12,9 +12,12 @@
 
 import { config } from "./env";
 import type { Lingua } from "./i18n";
+import type { LivelloAllerta } from "../types";
+import { COLORE_IGNOTO, RISK_CLASSES, RISK_LABEL_BY_LEVEL } from "./risk-colors";
 import { COLORE_LIVELLO } from "./stazioni";
 
 export type GruppoOverlay =
+  | "limen"
   | "ufficiale"
   | "landslide"
   | "flood"
@@ -35,6 +38,9 @@ export interface Overlay {
   classi?: readonly { colore: string; label: string }[];
   /** Nome, fonte e classi in inglese, nello stesso ordine. */
   en: { label: string; fonte: string; classi?: readonly string[] };
+  /** Nome e fonte quando l'allerta per comune è pubblica (`ALERT__LEVEL=comune`,
+   *  R34). Senza, o con `cell`, valgono `label` e `fonte`. */
+  comune?: Record<Lingua, { label: string; fonte: string }>;
   /** Ogni quanto cambia il dato, per il catalogo dei livelli (#844). */
   cadenza: Record<Lingua, string>;
   /** La voce di `config/dati.yaml` che conta lo stesso dato, se c'è: il
@@ -61,13 +67,15 @@ const STATICO = { it: "statico: cambia quando si ricarica la fonte", en: "static
 export function testoOverlay(
   o: Overlay,
   lingua: Lingua,
+  livelloAllerta: LivelloAllerta = "cell",
 ): {
   label: string;
   fonte: string;
   classi: readonly { colore: string; label: string }[];
 } {
   const classi = o.classi ?? [];
-  if (lingua === "it") return { label: o.label, fonte: o.fonte, classi };
+  const comune = livelloAllerta === "comune" ? o.comune?.[lingua] : undefined;
+  if (lingua === "it") return { label: o.label, fonte: o.fonte, classi, ...comune };
   return {
     label: o.en.label,
     fonte: o.en.fonte,
@@ -75,6 +83,7 @@ export function testoOverlay(
       colore: c.colore,
       label: o.en.classi?.[i] ?? c.label,
     })),
+    ...comune,
   };
 }
 
@@ -90,7 +99,58 @@ export const COLORE_ALLERTA: Record<number, string> = {
 /** I temporali del radar: fuori dalla scala del rischio e dalle allerte. */
 export const COLORE_TEMPORALE = "#7fd6ff";
 
+const fmt = (n: number, lingua: Lingua): string =>
+  n.toLocaleString(lingua === "it" ? "it-IT" : "en-GB", { minimumFractionDigits: 2 });
+
+/** Le cinque classi con il loro intervallo, più il grigio «non misurato». */
+const CLASSI_COMUNI_ALLERTA = [
+  ...RISK_CLASSES.map((c) => ({
+    colore: c.color,
+    label: `${c.label} (${fmt(c.range[0], "it")}–${fmt(c.range[1], "it")})`,
+  })),
+  { colore: COLORE_IGNOTO, label: "non misurato" },
+];
+
 export const OVERLAYS: readonly Overlay[] = [
+  {
+    // I comuni sopra la soglia della regola per comune (#884): la calcola
+    // limen-core e la legge l'API. Non è un'allerta ufficiale: sta in un
+    // gruppo suo. Si chiama «in allerta» solo con `ALERT__LEVEL=comune`
+    // (`comune`, R34); di default è informativo.
+    id: "comuni-allerta",
+    gruppo: "limen",
+    label: "Comuni sopra la soglia di riferimento (Limen, oggi)",
+    fonte:
+      "Limen, regola per comune a titolo informativo: non è un'allerta e non sostituisce gli avvisi ufficiali",
+    comune: {
+      it: {
+        label: "Comuni in allerta (Limen, oggi)",
+        fonte: "Limen, regola d'allerta per comune; non sostituisce gli avvisi ufficiali",
+      },
+      en: {
+        label: "Municipalities in alert (Limen, today)",
+        fonte: "Limen, per-municipality alert rule; does not replace official warnings",
+      },
+    },
+    layerIds: ["ovl-comuni-allerta"],
+    classi: CLASSI_COMUNI_ALLERTA,
+    en: {
+      label: "Municipalities above the reference threshold (Limen, today)",
+      fonte:
+        "Limen, per-municipality rule for information only: not an alert, does not replace official warnings",
+      classi: [
+        ...RISK_CLASSES.map(
+          (c) =>
+            `${RISK_LABEL_BY_LEVEL.en[c.level]} (${fmt(c.range[0], "en")}–${fmt(c.range[1], "en")})`,
+        ),
+        "not measured",
+      ],
+    },
+    cadenza: {
+      it: "a ogni giro orario di monitoraggio",
+      en: "on every hourly monitoring sweep",
+    },
+  },
   {
     id: "dpc",
     gruppo: "ufficiale",
@@ -255,6 +315,7 @@ export const OVERLAYS: readonly Overlay[] = [
 
 export const NOME_GRUPPO: Record<Lingua, Record<GruppoOverlay, string>> = {
   it: {
+    limen: "Limen, per comune",
     ufficiale: "Allertamento ufficiale",
     landslide: "Frane",
     flood: "Allagamenti",
@@ -262,6 +323,7 @@ export const NOME_GRUPPO: Record<Lingua, Record<GruppoOverlay, string>> = {
     cittadini: "Rete dei sensori",
   },
   en: {
+    limen: "Limen, per municipality",
     ufficiale: "Official warnings",
     landslide: "Landslides",
     flood: "Floods",

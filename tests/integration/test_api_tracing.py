@@ -6,7 +6,6 @@ import httpx
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from limen.agents.llm_factory.stub import StubLlmClientFactory
 from limen.api.dependencies import AppDependencies
 from limen.api.main import build_app_with_deps
 from limen.config.settings import Settings
@@ -21,7 +20,6 @@ async def test_request_emits_a_span(reset_db: None, pg_pool: object) -> None:
     deps = await AppDependencies.build(
         pool=get_pool(),
         settings=settings,
-        llm_factory=StubLlmClientFactory(),
     )
     app = build_app_with_deps(deps)
     # ASGITransport doesn't auto-fire lifespan — set state directly.

@@ -4,10 +4,19 @@ import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Protocol } from "pmtiles";
 
+import { defaultApiClient } from "../lib/api-client";
+import {
+  COMUNE_ALERT_LAYER_ID,
+  COMUNE_ALERT_SOURCE_ID,
+  aggiornaComuneAllerte,
+  comuneAlertColorExpr,
+  INTERVALLO_COMUNE_ALLERTE_MS,
+} from "../lib/comune-alerts-layer";
 import { copernicusModificato, meteoEcmwf } from "../lib/attribuzioni";
 import { BASEMAP_LAYER, BASEMAP_SOURCE } from "../lib/basemap";
 import { config } from "../lib/env";
 import { NOMI_PERICOLO, useHazard } from "../lib/hazard";
+import type { HazardType } from "../types";
 import { testi, useLingua, useTesti } from "../lib/i18n";
 import { useMapStateOpzionale } from "../lib/map-state";
 import {
@@ -295,7 +304,11 @@ function caricaStazioni(
   map: maplibregl.Map,
   attivi: ReadonlySet<string>,
   url: string,
+  pericolo?: HazardType,
 ): void {
+  if (attivi.has("comuni-allerta") && pericolo) {
+    void aggiornaComuneAllerte(map, pericolo, defaultApiClient);
+  }
   if (attivi.has("stazioni")) {
     (
       map.getSource("ovl-stazioni") as maplibregl.GeoJSONSource | undefined
@@ -397,6 +410,8 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
     multi ? "" : `?hazard=${encodeURIComponent(hazard)}`
   }`;
   const urlStazioniRef = useRef(urlStazioni);
+  const hazardRef = useRef<HazardType>(hazard);
+  hazardRef.current = hazard;
   urlStazioniRef.current = urlStazioni;
   // Due sorgenti, non una. `v_risk_tiles` è fissata sul pericolo di default
   // in SQL (migrazione 028) perché una sorgente di tile deve dare una
@@ -588,6 +603,11 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       // Le stazioni dei sensori (#255): poche centinaia di punti, dall'API,
       // con la posizione dei privati già arrotondata.
       "ovl-stazioni": {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      },
+      // I comuni in allerta (#884): punti dal centroide, dall'API.
+      [COMUNE_ALERT_SOURCE_ID]: {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
       },
@@ -951,6 +971,22 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         layout: { visibility: visibile("ovl-temporali") },
       },
       {
+        // I comuni in allerta (#884): colore della rampa per classe, grigio
+        // per «non misurato». Il raggio dice «allerta»; il testo sta nel popup
+        // e nella legenda, non nel solo colore.
+        id: COMUNE_ALERT_LAYER_ID,
+        type: "circle",
+        source: COMUNE_ALERT_SOURCE_ID,
+        paint: {
+          "circle-color": comuneAlertColorExpr() as maplibregl.ExpressionSpecification,
+          "circle-radius": 7,
+          "circle-opacity": 0.85,
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 1.5,
+        },
+        layout: { visibility: visibile(COMUNE_ALERT_LAYER_ID) },
+      },
+      {
         id: "ovl-stazioni",
         type: "circle",
         source: "ovl-stazioni",
@@ -1193,7 +1229,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
     });
 
     map.once("load", () =>
-      caricaStazioni(map, overlayRef.current, urlStazioniRef.current),
+      caricaStazioni(map, overlayRef.current, urlStazioniRef.current, hazardRef.current),
     );
     map.on("moveend", () => {
       const c = map.getCenter();
@@ -1351,10 +1387,21 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
             map.setLayoutProperty(id, "visibility", visibile(id));
         }
       }
-      caricaStazioni(map, overlayRef.current, urlStazioniRef.current);
+      caricaStazioni(map, overlayRef.current, urlStazioniRef.current, hazardRef.current);
     };
     if (map.isStyleLoaded()) apply();
     else map.once("idle", apply);
+  }, [overlayAttivi, props.mapRef]);
+
+  // I comuni in allerta cambiano a ogni giro orario: finché il livello è
+  // acceso si rilegge ogni quarto d'ora, senza aspettare che si ricostruisca la mappa.
+  useEffect(() => {
+    if (!overlayAttivi.has("comuni-allerta")) return;
+    const id = window.setInterval(() => {
+      const map = props.mapRef?.current;
+      if (map) void aggiornaComuneAllerte(map, hazardRef.current, defaultApiClient);
+    }, INTERVALLO_COMUNE_ALLERTE_MS);
+    return () => window.clearInterval(id);
   }, [overlayAttivi, props.mapRef]);
 
   // «Solo sopra soglia», senza ricostruire la mappa.

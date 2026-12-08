@@ -38,7 +38,8 @@ costruzione:
   giorno**, 5.000 all'ora e 600 al minuto (audit
   [#852](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/weather-autonomy-audit.md)),
   e una richiesta con N località ne conta almeno N (#142);
-- nelle 26 ore prima della segnalazione il worker aveva registrato **526
+- nelle 26 ore prima della segnalazione l'ufficio calcoli (allora *worker*,
+  oggi `limen-core`) aveva registrato **526
   letture degradate**, tutte Open-Meteo;
 - la catena dell'indice incendi (FWI, [capitolo 4](04-i-motori.md)), che
   dipende dal giorno prima, si stava spegnendo da nord: i nodi con uno stato
@@ -502,7 +503,7 @@ comando **rifiuta**, esce con 1 e non scrive niente: il meteo resta dov'era.
 Due sonde si stampano ma non bloccano: la forbice dei modelli (i modelli
 del confronto non sono tutti sincronizzati) e CERRA (non è sul bucket, la
 prende il CDS). Se passano tutte, il comando scrive
-`OPENMETEO__PROFILE=autonomous` e ricrea l'API e il worker.
+`OPENMETEO__PROFILE=autonomous` e ricrea l'API e `limen-core`.
 
 ### Il ritorno
 

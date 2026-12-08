@@ -34,6 +34,7 @@ variables an operator sets.
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import cast
 
 from limen_agents.llm.resolver import (
     Builder,
@@ -52,7 +53,7 @@ from limen.agents.llm_factory.foundry_factory import FoundryFactory
 from limen.agents.llm_factory.llamacpp_factory import LlamaCppFactory
 from limen.agents.llm_factory.ollama_factory import OllamaFactory
 from limen.agents.llm_factory.openai_factory import OpenAIFactory
-from limen.config.settings import Settings, get_settings
+from limen.config.settings import LLMProvider, Settings, get_settings
 from limen.core.logging import get_logger
 
 log = get_logger(__name__)
@@ -187,7 +188,11 @@ def _config(settings: Settings) -> LlmConfig:
     """The credentials the decision reads; the factories are built from ``settings``."""
     return LlmConfig(
         # LLMProvider's values are limen-agents' Provider names.
-        provider=settings.llm.provider.value if settings.llm.provider is not None else None,
+        # `none` non arriva qui: `resolve_llm_factory` lo risolve prima.
+        provider=cast(
+            "Provider | None",
+            settings.llm.provider.value if settings.llm.provider is not None else None,
+        ),
         anthropic_api_key=_secret(settings.anthropic_api_key),
         openai_api_key=_secret(settings.openai_api_key),
         azure_endpoint=settings.azure_ai_endpoint,
@@ -246,6 +251,10 @@ def resolve_llm_factory(settings: Settings | None = None) -> LlmClientFactory:
     SDK probe says; a missing SDK surfaces later, at client creation.
     """
     s = settings or get_settings()
+    if s.llm.provider is LLMProvider.NONE:
+        from limen.agents.llm_factory.none import NoModelLlmFactory
+
+        return NoModelLlmFactory()
     try:
         return resolve(
             _config(s),

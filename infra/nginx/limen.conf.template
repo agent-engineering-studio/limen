@@ -7,7 +7,7 @@
 #   /api/        -> limen-api             (127.0.0.1:8080)  rotte gia' sotto /api
 #   /tiles/      -> limen-pg-tileserv     (127.0.0.1:7800)  prefisso rimosso
 #   /geoserver/ispra/wms -> GeoServer     (127.0.0.1:8081)  solo il WMS, per PAI e IFFI
-#   /sensori/v2/ -> limen-worker          (127.0.0.1:8087)  ingresso HTTP firmato dei sensori (#265)
+#   /sensori/v2/ -> limen-core            (127.0.0.1:8087)  ingresso HTTP firmato dei sensori (#265)
 #                                                           e webhook di The Things Network (#266)
 #
 # Il frontend e' costruito con VITE_API_URL=/ e VITE_TILESERV_URL=/tiles:

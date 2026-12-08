@@ -11,11 +11,70 @@ regioni → `ingest-events` (truth set e-ITALICA da Zenodo) →
 `ingest-events --hazard flood` (perimetri Copernicus EMS) →
 `bootstrap-static` → `calibrate`).
 
+## Primo aggiornamento a limen-core (#884)
+
+Il container `limen-worker` è diventato `limen-core`. `make up` e `make deploy`
+passano `--remove-orphans` e lo tolgono da soli; se si aggiorna con un
+`docker compose up` a mano, o `limen-worker` risulta ancora in `docker ps`,
+va tolto: `docker rm -f limen-worker`. Con due scheduler ogni job gira due
+volte.
+
+I passi, nell'ordine:
+
+1. La password del ruolo `limen_lab_agents` (`lab-agents` si rifiuta di
+   girare come proprietario dello schema), una volta sola, prima del deploy:
+
+   ```bash
+   grep -q DB__LAB_AGENTS_PASSWORD .env || echo DB__LAB_AGENTS_PASSWORD=$(openssl rand -hex 24) >> .env
+   ```
+
+2. Fermare `lab` e `lab-api` per il primo deploy: seguono main da soli e non
+   devono girare mentre `limen-core` applica le migrazioni nuove.
+
+   ```bash
+   docker stop limen-lab-updater limen-lab limen-lab-api
+   make deploy            # core api mcp lab-agents
+   docker start limen-lab limen-lab-api limen-lab-updater   # a limen-core sano
+   ```
+
+3. Se `limen-worker` resta in `docker ps` (orfano di un `docker compose up` a
+   mano): `docker rm -f limen-worker`. Con due scheduler ogni job gira due
+   volte.
+
+L'API diventa pronta (`/ready`) solo quando il database ha **tutte** le
+migrazioni del suo codice: a metà di un deploy aspetta, e dopo cinque minuti
+senza `limen-core` esce con un errore invece di aspettare per sempre.
+
+Prima del primo deploy, misurare `EXPLAIN ANALYZE` delle query di
+`comune_alerts_repo` (`_OBSERVED_SQL`, `_CELLS_SQL`) su una **copia** del
+database di produzione, mai sul database di produzione: girano a ogni sweep
+orario.
+
+`limen serve` (l'API da sola, fuori da Docker) non applica più le migrazioni:
+su un database nuovo, prima `limen migrate` (o `make migrate`), oppure avviare
+`limen-core`. Senza schema l'API esce con quel messaggio dopo cinque minuti.
+
+### Nota di rilascio: `ALERT__LEVEL=comune`
+
+Il passaggio da `cell` a `comune` **spedisce al primo sweep ogni comune già in
+allerta**: la dedup per comune-giorno parte vuota. E le allerte dal livello di
+`NOTIFICATIONS__RATE_LIMIT__BYPASS_LEVEL` in su (default `VeryHigh`; se si
+abbassa ad `High`, da Alto in su) scavalcano il tetto orario, quindi il governo
+del volume non le trattiene. Fare il passaggio in un'ora calma,
+non durante un evento.
+
 ## Ciclo di una giornata normale
 
 I job periodici girano con APScheduler nel processo **`limen worker`**
-(container `worker`, una sola replica), non nell'API: il container `api`
-ha `SCHEDULER__ENABLED=false` ed è HTTP puro (#77). La tabella è quella di
+(container `core`, `limen-core`, una sola replica), non nell'API: il container `api`
+ha `SCHEDULER__ENABLED=false` ed è HTTP puro (#77). `core` è anche il solo
+processo che prepara il database: all'avvio applica le migrazioni, imposta le
+password dei ruoli ristretti e crea il database di MLflow, prima di registrare
+i job; `api`, `lab`, `lab-api` e `mcp` aspettano che sia sano. Lo stack è in
+due file inclusi da `docker-compose.demo.yml`: `docker-compose.backend.yml`
+(postgres, core, lab, lab-api, lab-updater, mcp, mosquitto) e
+`docker-compose.frontend.yml` (api, pg_tileserv, frontend, frontend-static,
+proxy). La tabella è quella di
 `src/limen/api/jobs/registration.py`; gli orari sono UTC. I job «ogni N»
 partono la prima volta dopo un intervallo intero dal boot (lo sweep orario
 dopo due minuti), quelli a orario fisso solo all'orario: un riavvio del
@@ -157,7 +216,7 @@ riuscito ha più di `BACKUP__ETA_MASSIMA_ORE` ore: guardare l'errore della riga
 ### Backup a mano
 
 ```bash
-make backup                       # dal worker, come il notturno
+make backup                       # da limen-core, come il notturno
 ```
 
 Dall'host, dove `pg_dump` non c'è, i comandi passano dal container del
@@ -172,7 +231,7 @@ make restore CONFERMA=1                                   # l'ultimo backup comp
 make restore CONFERMA=1 CHIAVE=backup/2026-10-24T02-05-00Z/
 ```
 
-`make restore` ferma prima API, worker, MCP e pg_tileserv: il ripristino si
+`make restore` ferma prima API, core, MCP e pg_tileserv: il ripristino si
 rifiuta se altri client sono connessi, o se il database è a una migrazione
 diversa da quella del backup (`--forza` per farlo comunque). Sovrascrive il
 database (`pg_restore --clean --if-exists`): prima i ruoli, poi le tabelle,
@@ -205,8 +264,9 @@ dataset di addestramento e MLflow (sotto).
 
 ### "Tutti i run di monitoraggio sono vuoti"
 
-1. Controllare `GET /ready` e `/health`. Se 503, controllare i log del
-   lifespan per fallimenti delle migrazioni.
+1. Controllare `GET /ready` e `/health`. Se 503, controllare i log di
+   `limen-core` (`make logs-core`) per fallimenti delle migrazioni: l'API
+   non migra, aspetta lo schema.
 2. Verificare che la griglia dell'AOI esista: `SELECT COUNT(*) FROM grid_cells WHERE aoi_id = 'it-puglia';`
 3. Verificare che `cell_static_factors` abbia righe: stessa query su
    `cell_static_factors`. Se 0, eseguire `uv run limen bootstrap-static`.
@@ -222,7 +282,7 @@ Zero esatto ovunque, con `computed_at` recente, non è un territorio calmo:
 `discharge_ratio: null` — e i motori degradano come devono.
 
 1. Contare i degradi dell'ultima giornata:
-   `docker logs limen-worker --since 24h | grep -c integration.degraded`.
+   `docker logs limen-core --since 24h | grep -c integration.degraded`.
    Un numero a tre cifre tutto su etichette `openmeteo.*` è il tetto
    giornaliero dell'API pubblica, non un guasto di rete.
 2. Confermarlo con una chiamata a mano: la risposta è
@@ -326,13 +386,13 @@ può riscrivere il `.env` dell'host né ricreare se stesso.
    bucket, #856). Se una delle cinque è vuota o fallisce il comando
    **rifiuta**, esce con 1 e non scrive niente: il meteo resta dov'era.
    Se passano tutte scrive `OPENMETEO__PROFILE=autonomous` e ricrea `api`
-   e `worker` (`docker compose up -d --no-deps api worker`). `mcp` e i
+   e `core` (`docker compose up -d --no-deps api core`). `mcp` e i
    container del laboratorio prendono il profilo al prossimo `make up-stack`.
 3. `make weather-profile` e `make meteo-check` — il primo chiede al worker
    il profilo che sta usando, il secondo che ogni consumatore riceva dati.
 
 **Rollback all'API pubblica:** `make weather-public`. Scrive
-`OPENMETEO__PROFILE=public` e ricrea `api` e `worker`, **senza** canary:
+`OPENMETEO__PROFILE=public` e ricrea `api` e `core`, **senza** canary:
 tornare indietro non deve dipendere dall'istanza che si sta lasciando.
 Rieseguito non cambia il file (idempotente). L'API pubblica è solo non
 commerciale e ha un tetto di 10.000 chiamate al giorno, che gli sweep di
@@ -396,7 +456,7 @@ compresa.
 
 La password di `limen_tiles` sta nel `.env` come `DB__TILES_PASSWORD`
 (esadecimale, `openssl rand -hex 24`: finisce dentro un URL) e la imposta
-l'API all'avvio, così come `uv run limen migrate`. Senza, l'API scrive
+`limen-core` all'avvio, così come `uv run limen migrate`. Senza, `core` scrive
 `migrate.ruolo_senza_password` (con `ruolo=limen_tiles`) e pg_tileserv riparte in loop perché non
 entra. Dopo averla messa: `make up`, poi
 `curl -s http://127.0.0.1:7800/index.json | jq 'keys'` deve elencare dodici
@@ -666,7 +726,7 @@ scritto. Con `IOT__CITTADINI__DB_PASSWORD` nel `.env` (esadecimale, `openssl
 rand -hex 24`) scrive come `limen_ingestore` (migrazione 079): osservazioni,
 sequenza, ultimo dato e stato, e niente altro — non il livello di un
 dispositivo, non i punteggi, non il registro dei registranti. La password la
-imposta l'API all'avvio; finché il ruolo non entra, l'ingestore scrive
+imposta `limen-core` all'avvio; finché il ruolo non entra, l'ingestore scrive
 `iot.v2.ruolo_non_disponibile` e aspetta, senza ripiegare sul ruolo del
 worker, mentre il broker tiene i messaggi. Senza la variabile resta sul pool
 principale, com'era. Le partizioni le crea comunque il worker col suo ruolo.
