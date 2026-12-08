@@ -238,10 +238,20 @@ async def activate(
         )
 
 
-async def rollback(hazard: str, kind: str, *, reasons: Sequence[str], actor: str) -> int | None:
+async def rollback(
+    hazard: str,
+    kind: str,
+    *,
+    reasons: Sequence[str],
+    actor: str,
+    expected_active_id: int | None = None,
+) -> int | None:
     """Toglie la versione attiva e rimette la precedente; ritorna l'id della nuova attiva.
 
-    Senza versione attiva non fa niente e ritorna ``None``."""
+    Senza versione attiva non fa niente e ritorna ``None``. Con
+    ``expected_active_id`` è un compare-and-swap: se l'attiva è un'altra (una
+    nuova attivazione è arrivata dopo la misura) :class:`ActiveVersionChangedError`
+    e niente cambia."""
     async with acquire() as conn, conn.transaction():
         await _lock(conn, hazard, kind)
         r = await conn.fetchrow(
@@ -252,6 +262,10 @@ async def rollback(hazard: str, kind: str, *, reasons: Sequence[str], actor: str
         )
         if r is None:
             return None
+        if expected_active_id is not None and r["id"] != expected_active_id:
+            raise ActiveVersionChangedError(
+                f"attiva {r['id']}, attesa {expected_active_id}: nessun rollback"
+            )
         await conn.execute(
             "UPDATE lab_parameter_versions SET status = 'rolled_back', ended_at = now()"
             " WHERE id = $1",
@@ -284,6 +298,14 @@ async def active(hazard: str, kind: str) -> ParameterVersion | None:
             " WHERE hazard_type = $1::hazard_type AND kind = $2 AND status = 'active'",
             hazard,
             kind,
+        )
+    return None if r is None else _row(r)
+
+
+async def by_id(version_id: int) -> ParameterVersion | None:
+    async with acquire() as conn:
+        r = await conn.fetchrow(
+            f"SELECT {_COLUMNS} FROM lab_parameter_versions WHERE id = $1", version_id
         )
     return None if r is None else _row(r)
 

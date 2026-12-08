@@ -125,6 +125,11 @@ COMANDI: dict[str, Comando] = {
     # senza tarare niente (nessun tentativo finale) e scrive solo
     # `lab_prospective_evidence`; decide poi il runner, con la policy.
     "prospective-shadow": Comando(("LIMEN_PROSPECTIVE_", "LIMEN_TRUTH_")),
+    # La conferma della versione attiva dopo l'attivazione (#884): legge
+    # `comune_alerts` e il catalogo, e se la versione è peggiore della
+    # precedente la toglie da sola (anche con `LAB__APPLY=false`, perché il
+    # rollback è la direzione prudente). Nessun modello.
+    "active-health": Comando(("LIMEN_ACTIVE_HEALTH_", "LIMEN_TRUTH_")),
     # La skill della pioggia (#827): nessun pericolo né periodo sigillato,
     # non legge gli eventi veri. Il protocollo resta quello del pacchetto:
     # uno YAML diverso è una scelta dell'operatore, non di una corsa.

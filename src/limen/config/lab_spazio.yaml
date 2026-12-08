@@ -198,6 +198,12 @@ commands:
       LIMEN_TRUTH_INDEPENDENT_ONLY: {type: enum, values: ["0", "1"], allow_empty: true}
       LIMEN_TRUTH_MIN_QUALITY: {type: int, low: 0, high: 20, unit: punti, allow_empty: true}
 
+  active-health:
+    variables:
+      LIMEN_ACTIVE_HEALTH_HAZARD: {type: enum, values: [landslide, flood, wildfire], allow_empty: true}
+      LIMEN_TRUTH_INDEPENDENT_ONLY: {type: enum, values: ["0", "1"], allow_empty: true}
+      LIMEN_TRUTH_MIN_QUALITY: {type: int, low: 0, high: 20, unit: punti, allow_empty: true}
+
   # La verità del laboratorio (#874): senza le fonti su cui il motore è stato
   # tarato (`config/truth_quality.yaml`) o sopra una qualità minima. Variabili
   # dell'operatore: cambiano il metro, non il modello, e il planner non le vede.

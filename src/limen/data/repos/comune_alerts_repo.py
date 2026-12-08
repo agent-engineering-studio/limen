@@ -110,6 +110,13 @@ FROM comune_alerts
 WHERE hazard_type = $1::hazard_type AND horizon_h = 0 AND day >= $2 AND day < $3
 """
 
+_VERSION_STATES_SQL = """
+SELECT istat_code, day, alert
+FROM comune_alerts
+WHERE hazard_type = $1::hazard_type AND horizon_h = 0 AND day >= $2 AND day < $3
+  AND params_version_id = $4
+"""
+
 _UPSERT_SQL = """
 INSERT INTO comune_alerts
     (istat_code, hazard_type, day, horizon_h, value, cutoff, alert,
@@ -293,6 +300,21 @@ async def day_series(
         for r in await conn.fetch(_HISTORY_SQL, hazard.value, start, end):
             series[r["istat_code"]][r["day"]] = r["value"]
     return dict(series)
+
+
+async def version_states(
+    hazard: HazardType, version_id: int, start: date, end: date
+) -> dict[str, dict[date, bool | None]]:
+    """Lo stato d'allerta osservato (orizzonte 0) scritto dalla versione in ``[start, end)``.
+
+    Le righe di altre versioni non ci sono: un giorno calcolato da un'altra
+    regola non è di questa. ``None`` = comune non misurato, mai «nessuna allerta».
+    """
+    states: dict[str, dict[date, bool | None]] = defaultdict(dict)
+    async with acquire() as conn:
+        for r in await conn.fetch(_VERSION_STATES_SQL, hazard.value, start, end, version_id):
+            states[r["istat_code"]][r["day"]] = r["alert"]
+    return dict(states)
 
 
 async def _write(

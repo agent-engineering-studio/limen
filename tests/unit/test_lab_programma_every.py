@@ -185,6 +185,7 @@ def test_programma_has_periodic_entries() -> None:
     assert cadenza["shadow-report"] == "week"
     assert cadenza["benchmark"] == "week"
     assert cadenza["prospective-shadow"] == "week"
+    assert cadenza["active-health"] == "day"
 
 
 def test_every_rejects_unknown_period() -> None:

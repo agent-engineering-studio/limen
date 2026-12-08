@@ -375,6 +375,16 @@ issue:
         priorita: 10
         parametri:
           LIMEN_PROSPECTIVE_HAZARD: landslide
+      # La conferma della versione attiva (#884): se dopo l'attivazione è
+      # peggiore della precedente la toglie da sola, anche con LAB__APPLY=false.
+      # Senza versione attiva non fa niente.
+      - nome: "#884 Conferma della regola attiva · frane"
+        comando: active-health
+        pericolo: landslide
+        every: day
+        priorita: 10
+        parametri:
+          LIMEN_ACTIVE_HEALTH_HAZARD: landslide
 
   - numero: 832
     titolo: "Failure Intelligence — diagnosi verificabile di errori e mancati allarmi"

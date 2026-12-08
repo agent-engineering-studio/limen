@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 from limen.core import alert_rule_search as ars
 from limen.core import benchmark as bm
 from limen.core.comune_alerts import AlertRuleParams
-from limen.core.parameter_promotion import ProspectiveEvidence
+from limen.core.parameter_promotion import Health, ProspectiveEvidence
 
 ROME = ZoneInfo("Europe/Rome")
 
@@ -155,7 +155,46 @@ def evidence_for(
     )
 
 
+def active_health(
+    states: Mapping[str, Mapping[date, bool | None]],
+    series: bm.Serie,
+    previous: AlertRuleParams,
+    events: Sequence[bm.EventoVero],
+    first: date,
+) -> Health:
+    """La versione attiva contro la precedente, dai giorni che essa stessa ha scritto.
+
+    ``states`` sono gli stati d'allerta che la produzione ha pubblicato con la
+    versione attiva (solo le sue righe); la precedente si applica in ombra sul
+    valore grezzo ``series`` degli stessi comuni-giorno, con la sua soglia.
+    Un comune-giorno non misurato resta ``None`` per entrambe, mai calmo, e
+    gli episodi iniziati prima di ``first`` escono interi."""
+    live: bm.Serie = {
+        c: {d: None if a is None else float(a) for d, a in per_day.items()}
+        for c, per_day in states.items()
+    }
+    days = sorted({d for per_day in live.values() for d in per_day})
+    counted = counted_events(events, days, first)
+    shadowed = production_transform(series, previous)
+    prior: bm.Serie = {
+        c: {d: None if v is None else shadowed.get(c, {}).get(d) for d, v in per_day.items()}
+        for c, per_day in live.items()
+    }
+    p = bm.protocollo()
+    now = bm.valuta(live, counted, 0.5, days, p.finestra_giorni, events)
+    before = bm.valuta(prior, counted, previous.cutoff, days, p.finestra_giorni, events)
+    judged = ars.judged(now)
+    return Health(
+        events=len(judged),
+        episodes=len({e.evento.episodio for e in judged}),
+        lead_recall=ars.RuleReading({}, None, now, 0).lead_recall,
+        previous_lead_recall=ars.RuleReading({}, None, before, 0).lead_recall,
+        load=now.carico,
+    )
+
+
 __all__ = [
+    "active_health",
     "counted_events",
     "evaluation_days",
     "evidence_for",
