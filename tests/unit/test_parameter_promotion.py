@@ -191,3 +191,49 @@ def test_piu_recall_con_carico_oltre_la_tolleranza_aspetta() -> None:
     within = _decide(evidence=_evidence(load=0.09, reference_load=0.09 / (1 + tol) + 0.001))
     assert within.action == "activate" and not within.dry_run
     assert _decide(evidence=_evidence(reference_load=None)).action == "hold"
+
+
+@pytest.mark.parametrize(
+    ("kw", "action"),
+    [
+        (
+            {"load": 0.0, "reference_load": 0.0, "lead_recall": 0.0, "reference_lead_recall": 0.0},
+            "hold",
+        ),
+        (
+            {
+                "load": 0.08,
+                "reference_load": 0.09,
+                "lead_recall": 0.2,
+                "reference_lead_recall": 0.2,
+            },
+            "activate",
+        ),
+        (
+            {
+                "load": 0.09,
+                "reference_load": 0.09,
+                "lead_recall": 0.2,
+                "reference_lead_recall": 0.2,
+            },
+            "hold",
+        ),
+        (
+            {
+                "load": 0.095,
+                "reference_load": 0.09,
+                "lead_recall": 0.3,
+                "reference_lead_recall": 0.2,
+            },
+            "activate",
+        ),
+    ],
+)
+def test_serve_un_guadagno_non_un_pareggio(kw: dict[str, float], action: str) -> None:
+    """R18: recall più alta, o la stessa recall con meno carico; il pareggio aspetta."""
+    d = _decide(evidence=_evidence(**kw), apply_switch=True)
+    assert d.action == action
+    if action == "activate":
+        assert not d.dry_run
+    else:
+        assert d.checks["prospective"] is None

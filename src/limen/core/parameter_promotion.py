@@ -233,6 +233,12 @@ def decide(
             # Più recall comprata con più allerte del riferimento: non è un
             # peggioramento da rifiutare, ma nemmeno un guadagno provato.
             checks["prospective"] = None
+        elif evidence.lead_recall == evidence.reference_lead_recall and not (
+            evidence.load is not None and evidence.load < evidence.reference_load
+        ):
+            # Stessa recall a carico non minore (anche 0 contro 0): nessun
+            # guadagno da attivare.
+            checks["prospective"] = None
         else:
             checks["prospective"] = True
     if checks["gate"] is False or checks["prospective"] is False:
