@@ -18,7 +18,6 @@ from typing import Any
 from apscheduler import AsyncScheduler, ConflictPolicy
 from apscheduler.triggers.cron import CronTrigger
 
-from limen.api.dependencies import AppDependencies
 from limen.api.jobs._tracking import track_job, tracked
 from limen.api.jobs.briefing_enrichment import run_briefing_enrichment
 from limen.api.jobs.fedelta_racconti import run_fedelta_racconti
@@ -33,13 +32,14 @@ from limen.api.jobs.raccolta_eventi import run_raccolta_eventi
 from limen.api.jobs.registration import _deferred_interval
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
+from limen.lab_agents.dependencies import LabAgentsDependencies
 
 log = get_logger(__name__)
 
 _DOPO_LA_NOTTE_ORE = 3
 
 
-async def run_qualita_dati(deps: AppDependencies) -> dict[str, Any]:
+async def run_qualita_dati(deps: LabAgentsDependencies) -> dict[str, Any]:
     """Il riepilogo sulla qualità dei dati, con la sintesi dell'AI se risponde.
 
     Si traccia da sé e scrive le metriche per intero: `settimana_prima` le
@@ -59,7 +59,7 @@ def planner_hazard(today: datetime) -> str:
     return hazards[today.toordinal() % len(hazards)]
 
 
-async def run_lab_planner(deps: AppDependencies) -> dict[str, Any]:
+async def run_lab_planner(deps: LabAgentsDependencies) -> dict[str, Any]:
     """Una sessione del planner, se il tetto delle proposte del giorno non è finito.
 
     Il tetto si guarda *prima* della chiamata al modello: una sessione a
@@ -81,7 +81,7 @@ async def run_lab_planner(deps: AppDependencies) -> dict[str, Any]:
     return await lab_plan.session(planner_hazard(datetime.now(UTC)), baseline=False)
 
 
-async def register_ai_jobs(scheduler: AsyncScheduler, deps: AppDependencies) -> list[str]:
+async def register_ai_jobs(scheduler: AsyncScheduler, deps: LabAgentsDependencies) -> list[str]:
     """Schedula i job AI. Ritorna gli id registrati."""
     registered: list[str] = []
     llm = deps.settings.llm

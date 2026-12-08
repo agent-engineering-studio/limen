@@ -329,7 +329,7 @@ champion finché uno sfidante non supera il gate.
 - **Allerte pubbliche.** Una versione attiva **non** le cambia: oggi non la
   legge nessun percorso di produzione.
 
-**Cosa resta fuori.**
+**Cosa resta fuori.** *(Aggiornamento dell'8/12: prova prospettica, allerte pubbliche e rollback automatico sono arrivati con l'ADR qui sotto, #884. Il punto sul ruolo del laboratorio resta aperto.)*
 - **Prova prospettica:** l'ombra che misura una versione sul periodo
   sigillato arriva con #876. Finché manca, la policy tiene ogni proposta in
   `hold`, quindi niente diventa attivo, nemmeno con `LAB__APPLY=true`.
@@ -346,3 +346,90 @@ champion finché uno sfidante non supera il gate.
   attive, il rischio resta confinato al registro. L'ADR che le collegherà
   alle allerte deve spostare l'attivazione in una funzione `SECURITY DEFINER`
   di `limen`, con l'interruttore lato database.
+
+## ADR · Il livello d'allerta per comune (#884, 8/12/2026)
+
+**Contesto.** Il laboratorio ottimizza una **regola d'allerta per comune**
+(aggregazione dei punteggi del comune negli ultimi `window_days`, poi una
+soglia tarata sul tetto di carico del 10 % di comuni-giorno), ma in
+produzione le allerte erano per cella, ogni ora, sulle soglie di classe
+dello YAML. Una versione attiva dei parametri (#880) non arrivava a nessuno.
+L'utente ha scelto (8/12, strada A) di portare la regola in produzione, con
+questo ADR.
+
+**Decisione.**
+- **La tabella.** `comune_alerts` (migrazione 122, partizionata per giorno
+  italiano): una riga per (comune, pericolo, giorno, orizzonte 0/24/48/72)
+  con il valore del giorno (il massimo sulle **sole celle misurate** e sulle
+  ore del giorno), la soglia usata, lo stato e la versione dei parametri che
+  l'ha prodotta (`params_version_id`, NULL = regola di base).
+- **Chi la scrive.** `limen-core`: lo sweep orario per l'orizzonte 0, dopo
+  aver scritto le celle; `forecast_history` per +24/+48/+72 h, dopo ogni
+  corsa (02/08/14/20). La regola usa `core/alert_rule_search.apply_rule`, la
+  stessa funzione del laboratorio: una sola implementazione per lab e
+  produzione.
+- **La regola in vigore.** La versione attiva `alert_rule` del pericolo
+  (`core/active_rule.py`), sovrapposta alla regola di base di
+  `config/alert_rule.yaml` (un blocco per pericolo; la soglia di base è il
+  limite inferiore della classe «Moderate», così il carico iniziale resta
+  vicino a quello di prima). Se manca la versione, la lettura fallisce o i
+  parametri sono fuori schema, vale la base e si scrive
+  `lab_params.fallback`: lo sweep non si ferma mai per il laboratorio. La
+  versione porta regola **e** soglia (`cutoff`), con i limiti di
+  `config/parameter_promotion.yaml`.
+- **«Non misurato».** Un comune senza celle misurate ha `value` e `alert`
+  NULL (vincolo nella tabella): grigio, mai «nessuna allerta», e non parte
+  mai una notifica.
+- **Cosa è pubblico.** `ALERT__LEVEL` (default **`cell`**). Con `comune`
+  l'allerta pubblica è quella del comune: notifiche, Telegram per comune,
+  riepilogo e previsioni a 72 h. Non esce nessuna allerta per cella, né
+  osservata né prevista (la previsione per comune parte da
+  `forecast_history`, subito dopo che ha scritto le sue righe). Le celle
+  restano come dato e come livello della mappa.
+- **Deduplica.** `alert_dispatches` e `forecast_dispatches` per
+  `istat_code` (migrazioni 123/124): lo stesso giorno un comune riparte solo
+  se il suo valore sale.
+
+**Cosa non cambia.** I punteggi per cella, il V1 come champion e la purezza
+del motore: la regola si applica dopo, sui punteggi salvati. Gli alert non
+inventano cifre: il testo è deterministico.
+
+**Guardie.**
+- **Prima dell'attivazione:** gate GO sul periodo sigillato; un cambio per
+  pericolo a settimana; la prova prospettica in ombra (`prospective-shadow`,
+  `lab_prospective_evidence`, migrazione 126), con almeno 30 eventi da 10
+  episodi, che deve mostrare un **guadagno vero**: più recall con anticipo,
+  oppure la stessa recall con meno allerte, a un carico entro
+  `prospective.load_tolerance` (10 %) da quello del riferimento.
+  Compare-and-swap all'attivazione; `LAB__APPLY` resta l'interruttore
+  generale.
+- **Dopo l'attivazione:** `active-health` (ogni giorno, nella coda del lab)
+  misura la versione attiva sulle sue righe di `comune_alerts` e la regola
+  precedente in ombra sugli stessi valori del giorno. Prima di
+  `rollback.min_days` (7) giorni misurati non decide. Poi torna indietro da
+  solo, anche con `LAB__APPLY=false` (il rollback è la direzione sicura), se
+  la recall con anticipo cala oltre `rollback.lead_recall_drop` o se il
+  carico supera il tetto **ed** è peggiore di quello della regola
+  precedente oltre la tolleranza: un temporale che sovraccarica tutte e due
+  le regole non basta. La versione ripristinata riparte con
+  `activated_at = now()`, così non viene giudicata sulle righe vecchie e non
+  rimbalza. Ogni passo finisce in `lab_parameter_audit` con attore
+  `lab:active-health`.
+- **A mano:** `limen lab params rollback` resta l'interruttore d'emergenza;
+  `limen lab pause` ferma la coda e il planner.
+
+**Alternative scartate.**
+- Applicare la regola per cella: il laboratorio misura per comune, e una
+  soglia tarata sui comuni-giorno non vale per le celle.
+- Accendere subito `comune`: prima si confronta per qualche giorno, in sola
+  lettura, il carico di `comune_alerts` con le allerte per cella dello
+  stesso periodo.
+
+**Rischio aperto.** L'ADR del #880 chiedeva che, una volta collegate le
+versioni alle allerte, l'attivazione passasse da una funzione
+`SECURITY DEFINER` di `limen` con l'interruttore lato database. Non è stato
+fatto: `limen_lab` ha ancora l'`UPDATE (status, …)` su
+`lab_parameter_versions` (migrazione 111). Con `ALERT__LEVEL=comune` una
+versione messa ad `active` fuori dalla policy cambierebbe l'allerta
+pubblica; la guardia oggi è il codice (`decide`, compare-and-swap,
+`active-health`), non il database.

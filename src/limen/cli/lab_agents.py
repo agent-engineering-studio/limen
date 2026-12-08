@@ -1,6 +1,6 @@
 """``limen lab agents`` — il servizio dei job con un modello (Task 5).
 
-Un processo a una replica, come il worker: pool, `AppDependencies` con la
+Un processo a una replica, come il worker: pool, `LabAgentsDependencies` con la
 factory LLM, APScheduler con `register_ai_jobs` e il battito. Non migra
 (lo fa `limen-core`): aspetta lo schema. Si collega come `limen_lab`, quindi
 scrive solo quello che la migrazione 125 gli concede.
@@ -47,11 +47,11 @@ async def run(args: Any) -> int:
 
     from apscheduler import AsyncScheduler
 
-    from limen.api.dependencies import AppDependencies
-    from limen.data.db import close_pool, get_pool, init_pool
+    from limen.data.db import close_pool, init_pool
     from limen.data.migrate import wait_for_schema
     from limen.data.repos import job_runs_repo
     from limen.integrations._http import SharedHttpClient
+    from limen.lab_agents.dependencies import LabAgentsDependencies
     from limen.lab_agents.jobs import register_ai_jobs
 
     settings = get_settings()
@@ -69,7 +69,7 @@ async def run(args: Any) -> int:
             sys.stderr.write(motivo + "\n")
             return 1
         await job_runs_repo.chiudi_interrotte(heartbeat_job=JOB_LAB_AGENTS_HEARTBEAT)
-        deps = await AppDependencies.build(pool=get_pool(), settings=settings)
+        deps = LabAgentsDependencies.build(settings=settings)
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGTERM, signal.SIGINT):

@@ -1,6 +1,7 @@
 """Liveness + readiness endpoints.
 
-``/health`` reports component reachability (pool, cache, LLM provider).
+``/health`` reports component reachability (pool, cache). ``llm_provider``
+stays ``null``: the public API has no model.
 ``/ready`` is the conservative gate — it returns 503 until the pool is
 up and migrations have been applied. The lifespan flips
 ``app.state.ready`` once both are true.
@@ -44,7 +45,6 @@ async def health(deps: DepsDep) -> HealthResponse:
         status="ok" if pool_ok and cache_ok else "degraded",
         pool=pool_ok,
         cache=cache_ok,
-        llm_provider=deps.llm_factory.provider,
     )
 
 

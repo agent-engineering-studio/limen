@@ -60,6 +60,15 @@ def test_the_default_profile_keeps_the_narrative() -> None:
     assert _LLM_NODES.issubset(names)
 
 
+def test_without_a_model_no_profile_has_a_narrative_node() -> None:
+    """`limen-core` costruisce i workflow senza fabbrica LLM (#884): nemmeno
+    il profilo `forecast` deve chiedere un modello che il core non ha."""
+    deps = WorkflowDeps(llm_factory=None, settings=Settings())
+    for profile in ("hourly", "nightly", "forecast"):
+        names = build_hazard_workflow(DEFAULT_HAZARD, deps, profile=profile).step_names
+        assert _LLM_NODES.isdisjoint(names), profile
+
+
 def test_the_hourly_profile_has_no_shadow_even_in_shadow_mode() -> None:
     """`SCORING__MODE=shadow` continua a significare "il challenger esiste",
     ma LightGBM più SHAP per cella ogni ora è il costo di un modello che il

@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 from apscheduler import AsyncScheduler
 
-from limen.agents.llm_factory.stub import StubLlmClientFactory
 from limen.api.dependencies import AppDependencies
 from limen.api.jobs.ids import (
     JOB_BRIEFING_ENRICHMENT,
@@ -32,7 +31,6 @@ async def test_register_jobs_schedules_enabled_jobs(reset_db: None, pg_pool: obj
     deps = await AppDependencies.build(
         pool=get_pool(),
         settings=settings,
-        llm_factory=StubLlmClientFactory(),
     )
 
     async with AsyncScheduler() as scheduler:
@@ -71,7 +69,6 @@ async def test_hourly_job_runs_for_each_aoi(reset_db: None, pg_pool: object) -> 
     deps = await AppDependencies.build(
         pool=get_pool(),
         settings=settings,
-        llm_factory=StubLlmClientFactory(),
     )
     # No AOIs seeded → job returns {} cleanly.
     result = await run_hourly_monitoring(deps)
@@ -94,7 +91,6 @@ async def test_register_jobs_skips_disabled(reset_db: None, pg_pool: object) -> 
     deps = await AppDependencies.build(
         pool=get_pool(),
         settings=settings,
-        llm_factory=StubLlmClientFactory(),
     )
     async with AsyncScheduler() as scheduler:
         registered = await register_jobs(scheduler, deps)
@@ -118,7 +114,6 @@ async def test_partitions_job_registers_under_pg_cron_backend(
     deps = await AppDependencies.build(
         pool=get_pool(),
         settings=settings,
-        llm_factory=StubLlmClientFactory(),
     )
 
     async with AsyncScheduler() as scheduler:
@@ -137,9 +132,7 @@ async def test_il_job_ingv_si_registra_solo_con_il_flag(reset_db: None, pg_pool:
         settings = Settings.model_validate(
             {"scheduler": {"cache_cleanup": "apscheduler", "enable_ingv_sync": acceso}}
         )
-        deps = await AppDependencies.build(
-            pool=get_pool(), settings=settings, llm_factory=StubLlmClientFactory()
-        )
+        deps = await AppDependencies.build(pool=get_pool(), settings=settings)
         async with AsyncScheduler() as scheduler:
             registered = await register_jobs(scheduler, deps)
         assert (JOB_INGV_SYNC in registered) is acceso

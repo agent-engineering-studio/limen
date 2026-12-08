@@ -15,7 +15,6 @@ import httpx
 import pytest
 from shapely.geometry import Polygon
 
-from limen.agents.llm_factory.stub import StubLlmClientFactory
 from limen.api.dependencies import AppDependencies
 from limen.api.main import build_app_with_deps
 from limen.config.settings import Settings
@@ -61,7 +60,6 @@ async def app_client(reset_db: None, pg_pool: object) -> AsyncIterator[httpx.Asy
     deps = await AppDependencies.build(
         pool=get_pool(),
         settings=settings,
-        llm_factory=StubLlmClientFactory(),
     )
     app = build_app_with_deps(deps)
     # httpx.ASGITransport does not auto-fire FastAPI lifespan. For tests we
@@ -119,7 +117,7 @@ async def test_health_endpoint(app_client: httpx.AsyncClient) -> None:
     body = r.json()
     assert body["pool"] is True
     assert body["cache"] is True
-    assert body["llm_provider"] == "stub"
+    assert body["llm_provider"] is None
 
 
 async def test_ready_endpoint(app_client: httpx.AsyncClient) -> None:

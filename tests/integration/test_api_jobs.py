@@ -13,7 +13,6 @@ import httpx
 import pytest
 import respx
 
-from limen.agents.llm_factory.stub import StubLlmClientFactory
 from limen.api.dependencies import AppDependencies
 from limen.api.jobs.cache_cleanup import run_cache_cleanup_job
 from limen.api.jobs.hourly_monitoring import run_hourly_monitoring
@@ -59,7 +58,6 @@ async def _build_deps() -> AppDependencies:
     return await AppDependencies.build(
         pool=get_pool(),
         settings=Settings(),
-        llm_factory=StubLlmClientFactory(),
     )
 
 

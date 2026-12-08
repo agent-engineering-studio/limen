@@ -70,7 +70,8 @@ log = get_logger(__name__)
 class WorkflowDeps:
     """Runtime dependencies the workflow needs at build time."""
 
-    llm_factory: LlmClientFactory
+    llm_factory: LlmClientFactory | None
+    """``None`` in `limen-core`, che non ha modelli: nessun nodo narrativo."""
     settings: Settings
     notification_dispatcher: NotificationDispatcher | None = None
     """Optional :class:`NotificationDispatcher`. When ``None`` the alert
@@ -467,7 +468,9 @@ def build_hazard_workflow(
     # righe già persistite. Non è una degradazione — è dove il tempo era
     # finito: 102 s di RiskAnalyst e 38 di Briefing sui 156 di una regione,
     # contro 0,88 s di scoring.
-    if has_narrative(hazard) and profile not in ("hourly", "nightly"):
+    if deps.llm_factory is None:
+        log.info("workflow.narrative.skipped", hazard=hazard.value, reason="no model")
+    elif has_narrative(hazard) and profile not in ("hourly", "nightly"):
         builder = builder.add(
             RiskAnalystNode(
                 deps.llm_factory,
@@ -503,7 +506,7 @@ def build_hazard_workflow(
         profile=profile,
         steps=builder.build().step_count,
         enable_insitu=settings.enable_insitu,
-        llm_provider=deps.llm_factory.provider,
+        llm_provider=deps.llm_factory.provider if deps.llm_factory else None,
         scoring_engine=type(champion).__name__,
         scoring_mode=settings.scoring.mode.value,
         narrative=has_narrative(hazard),

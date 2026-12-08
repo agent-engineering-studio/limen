@@ -7,7 +7,7 @@ Lifespan responsibilities (in order):
    imported standalone).
 2. Initialise the asyncpg pool.
 3. Run pending migrations (idempotent runner from Prompt 1).
-4. Build :class:`AppDependencies` (LLM factory resolved here).
+4. Build :class:`AppDependencies` (no LLM factory: the API has no model).
 5. Start APScheduler + register periodic jobs.
 6. Mark ``app.state.ready = True``.
 
@@ -21,7 +21,6 @@ import asyncio
 import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING
 
 from apscheduler import AsyncScheduler
 from fastapi import FastAPI
@@ -41,9 +40,6 @@ from limen.data.repos import hazards_repo, partitions_repo
 from limen.integrations._http import SharedHttpClient
 from limen.integrations.iot.mqtt_ingestor import MqttIngestor
 from limen.observability.tracing import setup_tracing
-
-if TYPE_CHECKING:
-    from limen.agents.llm_factory.base import LlmClientFactory
 
 log = get_logger(__name__)
 
@@ -204,17 +200,11 @@ def _register_routes(app: FastAPI) -> None:
         app.include_router(router)
 
 
-def build_app(
-    *,
-    settings: Settings | None = None,
-    llm_factory: LlmClientFactory | None = None,  # noqa: ARG001 — reserved for future use
-) -> FastAPI:
+def build_app(*, settings: Settings | None = None) -> FastAPI:
     """Construct the production-shaped FastAPI app.
 
-    Uses the default lifespan (boots the pool, applies migrations,
-    builds deps, starts APScheduler). Pass ``llm_factory`` only when
-    you want to force a specific provider while still using the
-    default lifespan — most tests prefer :func:`build_app_with_deps`.
+    Uses the default lifespan (waits for the schema, builds deps). Most
+    tests prefer :func:`build_app_with_deps`.
     """
     s = settings or get_settings()
     app = FastAPI(
@@ -243,8 +233,8 @@ def build_app_with_deps(
 ) -> FastAPI:
     """Construct a FastAPI app wired with a pre-built :class:`AppDependencies`.
 
-    The test path: build the deps (with a stub LLM factory + the
-    testcontainer pool), then build the app around them. No APScheduler
+    The test path: build the deps around the testcontainer pool, then
+    build the app around them. No APScheduler
     is started by default — tests exercise the scheduler separately.
     """
     s = deps.settings

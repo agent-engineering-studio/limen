@@ -251,7 +251,6 @@ async def test_alert_dedup_is_scoped_per_hazard(hazard_fixture: None) -> None:
 
 async def test_partitions_job_creates_and_prunes(hazard_fixture: None) -> None:
     """The job owns both halves: create ahead, drop behind."""
-    from limen.agents.llm_factory.stub import StubLlmClientFactory
     from limen.api.dependencies import AppDependencies
     from limen.api.jobs.partitions import run_partitions_job
     from limen.config.settings import Settings
@@ -267,7 +266,6 @@ async def test_partitions_job_creates_and_prunes(hazard_fixture: None) -> None:
     deps = await AppDependencies.build(
         pool=get_pool(),
         settings=Settings.model_validate({}),
-        llm_factory=StubLlmClientFactory(),
     )
     dropped = await run_partitions_job(deps)
 

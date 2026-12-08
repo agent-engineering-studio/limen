@@ -23,7 +23,6 @@ async def run() -> int:
         host=settings.api.host,
         port=settings.api.port,
         log_level=settings.log_level,
-        llm_provider_hint="resolved at lifespan",
     )
 
     config = uvicorn.Config(

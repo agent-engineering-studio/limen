@@ -21,12 +21,12 @@ from pydantic import SecretStr
 
 from limen.agents.chat_agents.fedelta import RevisoreFedelta, controllo_numeri
 from limen.agents.llm_factory import budget
-from limen.api.dependencies import AppDependencies
 from limen.api.jobs._tracking import tracked
 from limen.api.jobs.ids import JOB_FEDELTA_RACCONTI
 from limen.config.settings import Settings
 from limen.core.logging import get_logger
 from limen.data.repos import spiegazioni_repo
+from limen.lab_agents.dependencies import LabAgentsDependencies
 
 log = get_logger(__name__)
 
@@ -166,5 +166,5 @@ async def controlla_fedelta(settings: Settings) -> dict[str, Any]:
     return {"giudicate": sum(esiti.values()), **esiti, "spesa_mese_usd": spesa_mese}
 
 
-async def run_fedelta_racconti(deps: AppDependencies) -> dict[str, Any]:
+async def run_fedelta_racconti(deps: LabAgentsDependencies) -> dict[str, Any]:
     return await controlla_fedelta(deps.settings)

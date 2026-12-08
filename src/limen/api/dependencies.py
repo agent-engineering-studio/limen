@@ -5,20 +5,23 @@ The container is built once at lifespan start and lives as
 :data:`DepsDep` annotated alias instead of reading globals.
 
 Keeping every dependency in a single dataclass makes the test wiring
-explicit: tests construct a :class:`AppDependencies` with a stub LLM
-factory + a per-test pool and hand it to :func:`build_app_with_deps`.
+explicit: tests construct a :class:`AppDependencies` around a per-test pool
+and hand it to :func:`build_app_with_deps`.
+
+Il container non ha modelli: l'API e `limen-core` non parlano con l'AI. La
+fabbrica LLM e il grounding stanno in
+:class:`limen.lab_agents.dependencies.LabAgentsDependencies`, che solo il
+servizio `lab-agents` costruisce.
 """
 
 from __future__ import annotations
 
 import hmac
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import Depends, Header, HTTPException, Request
 
-from limen.agents.grounding.service import GroundingService
-from limen.agents.llm_factory.base import LlmClientFactory
 from limen.config.settings import Settings, get_settings
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.core.models.risk import HazardBreakdown
@@ -53,7 +56,6 @@ class AppDependencies:
     pool: asyncpg.Pool
     cache: DistributedCache
     object_store: ObjectStore
-    llm_factory: LlmClientFactory
     thresholds: RegionalThresholds
     engine: MultiFactorScoringEngine
     notification_dispatcher: NotificationDispatcher
@@ -62,8 +64,6 @@ class AppDependencies:
     # executors via the settings-driven resolver.
     scoring_engine: ScoringEngine[HazardBreakdown] | None = None
     challenger_engine: ScoringEngine[HazardBreakdown] | None = None
-    # V2.x — KG grounding service, only constructed when `kg.enabled` is true.
-    grounding_service: GroundingService | None = None
     # Il meteo che il riquadro della cella chiede (#159): lo stesso client, e
     # quindi la stessa istanza, del punteggio.
     openmeteo: OpenMeteoHttpClient = field(default_factory=OpenMeteoHttpClient)
@@ -76,45 +76,20 @@ class AppDependencies:
         *,
         pool: asyncpg.Pool,
         settings: Settings | None = None,
-        llm_factory: LlmClientFactory | None = None,
         notification_dispatcher: NotificationDispatcher | None = None,
     ) -> AppDependencies:
         """Construct the container around an already-initialised pool.
 
-        ``llm_factory`` defaults to the env-resolved factory; tests pass
-        :class:`StubLlmClientFactory` instead. ``notification_dispatcher``
-        defaults to one wired from :class:`NotificationsSettings`; tests
-        pass a stub dispatcher with no real channels.
+        ``notification_dispatcher`` defaults to one wired from
+        :class:`NotificationsSettings`; tests pass a stub dispatcher with no
+        real channels.
         """
-        # Late imports keep `import limen.api.dependencies` cheap and
-        # avoid pulling the agents subsystem unless we're actually
-        # wiring the API.
-        from limen.agents.llm_factory.resolver import resolve_llm_factory
-
-        s = settings or get_settings()
-        factory = llm_factory or resolve_llm_factory(s)
-        thresholds = load_regional_thresholds()
-        dispatcher = notification_dispatcher or build_default_dispatcher(s.notifications)
-        # The resolver returns the V1 engine on any failure — the V2 ML
-        # engine is opt-in via SCORING__ENGINE=ml AND a successfully
-        # registered MLflow model.
-        champion = resolve_scoring_engine(settings=s, thresholds=thresholds)
-        challenger = resolve_challenger(settings=s, thresholds=thresholds)
-        cache = PostgresCache()
-        grounding = GroundingService(settings=s.kg, cache=cache) if s.kg.enabled else None
-
         return cls(
-            settings=s,
-            pool=pool,
-            cache=cache,
-            object_store=build_object_store(s.object_store),
-            llm_factory=factory,
-            thresholds=thresholds,
-            engine=MultiFactorScoringEngine(thresholds),
-            notification_dispatcher=dispatcher,
-            scoring_engine=champion,
-            challenger_engine=challenger,
-            grounding_service=grounding,
+            **base_dependencies(
+                pool=pool,
+                settings=settings or get_settings(),
+                notification_dispatcher=notification_dispatcher,
+            )
         )
 
     def build_workflow(
@@ -124,10 +99,11 @@ class AppDependencies:
         hazard: HazardType = DEFAULT_HAZARD,
         profile: WorkflowProfile = "forecast",
     ) -> Workflow:
-        """Build a workflow for ``hazard``, bound to this container's factory.
+        """Build a workflow for ``hazard``, without a model.
 
         ``profile`` sceglie la cadenza (#78): lo sweep orario passa
-        ``"hourly"`` e ottiene un percorso senza LLM e senza shadow.
+        ``"hourly"`` e ottiene un percorso senza LLM e senza shadow. Senza
+        fabbrica LLM il workflow non ha nodi narrativi in nessun profilo.
         """
         from limen.agents.workflows.main_workflow import (
             WorkflowDeps,
@@ -142,16 +118,40 @@ class AppDependencies:
         return build_hazard_workflow(
             hazard,
             WorkflowDeps(
-                llm_factory=self.llm_factory,
+                llm_factory=None,
                 settings=self.settings,
                 notification_dispatcher=self.notification_dispatcher,
                 scoring_engine=self.scoring_engine if same_hazard else None,
                 challenger_engine=self.challenger_engine if same_hazard else None,
-                grounding_service=self.grounding_service,
             ),
             cell_limit=cell_limit,
             profile=profile,
         )
+
+
+def base_dependencies(
+    *,
+    pool: asyncpg.Pool,
+    settings: Settings,
+    notification_dispatcher: NotificationDispatcher | None,
+) -> dict[str, Any]:
+    """I campi di :class:`AppDependencies`, per chi lo costruisce o lo estende."""
+    thresholds = load_regional_thresholds()
+    # The resolver returns the V1 engine on any failure — the V2 ML
+    # engine is opt-in via SCORING__ENGINE=ml AND a successfully
+    # registered MLflow model.
+    return {
+        "settings": settings,
+        "pool": pool,
+        "cache": PostgresCache(),
+        "object_store": build_object_store(settings.object_store),
+        "thresholds": thresholds,
+        "engine": MultiFactorScoringEngine(thresholds),
+        "notification_dispatcher": notification_dispatcher
+        or build_default_dispatcher(settings.notifications),
+        "scoring_engine": resolve_scoring_engine(settings=settings, thresholds=thresholds),
+        "challenger_engine": resolve_challenger(settings=settings, thresholds=thresholds),
+    }
 
 
 # ---------------------------------------------------------------------------

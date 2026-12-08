@@ -9,7 +9,6 @@ import pytest
 import respx
 from shapely.geometry import Polygon
 
-from limen.agents.llm_factory.stub import StubLlmClientFactory
 from limen.api.dependencies import AppDependencies
 from limen.api.main import build_app_with_deps
 from limen.config.settings import Settings
@@ -95,7 +94,6 @@ async def test_mv_latest_risk_has_rows_after_monitor(reset_db: None, pg_pool: ob
     deps = await AppDependencies.build(
         pool=get_pool(),
         settings=Settings(),
-        llm_factory=StubLlmClientFactory(),
     )
     await _seed_and_run_workflow(deps)
 
@@ -117,7 +115,6 @@ async def test_refresh_latest_risk_returns_status(reset_db: None, pg_pool: objec
     deps = await AppDependencies.build(
         pool=get_pool(),
         settings=Settings(),
-        llm_factory=StubLlmClientFactory(),
     )
     await _seed_and_run_workflow(deps)
     # By now the workflow has already refreshed once → next call should be concurrent (1).
@@ -137,7 +134,6 @@ async def test_tiles_are_proxied_not_redirected(reset_db: None, pg_pool: object)
     deps = await AppDependencies.build(
         pool=get_pool(),
         settings=settings,
-        llm_factory=StubLlmClientFactory(),
     )
     app = build_app_with_deps(deps)
     app.state.deps = deps
@@ -174,7 +170,6 @@ async def test_tiles_forward_the_hazard_parameter(reset_db: None, pg_pool: objec
     deps = await AppDependencies.build(
         pool=get_pool(),
         settings=settings,
-        llm_factory=StubLlmClientFactory(),
     )
     app = build_app_with_deps(deps)
     app.state.deps = deps
@@ -206,7 +201,6 @@ async def test_tiles_without_parameters_stay_clean(reset_db: None, pg_pool: obje
     deps = await AppDependencies.build(
         pool=get_pool(),
         settings=settings,
-        llm_factory=StubLlmClientFactory(),
     )
     app = build_app_with_deps(deps)
     app.state.deps = deps
@@ -235,7 +229,6 @@ async def test_tiles_report_an_unreachable_tileserv(reset_db: None, pg_pool: obj
     deps = await AppDependencies.build(
         pool=get_pool(),
         settings=settings,
-        llm_factory=StubLlmClientFactory(),
     )
     app = build_app_with_deps(deps)
     app.state.deps = deps

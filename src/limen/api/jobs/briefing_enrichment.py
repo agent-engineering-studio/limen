@@ -32,7 +32,6 @@ from limen.agents.chat_agents.prompts_registry import has_narrative
 from limen.agents.chat_agents.risk_analyst import RiskAnalystAgent
 from limen.agents.chat_agents.traduttore import TraduttoreRacconti
 from limen.agents.workflows.main_workflow import level_reached
-from limen.api.dependencies import AppDependencies
 from limen.api.jobs._tracking import tracked
 from limen.api.jobs.ids import (
     JOB_BRIEFING_ENRICHMENT,
@@ -43,6 +42,7 @@ from limen.api.jobs.ids import (
 from limen.core.logging import get_logger
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.data.repos import assessment_repo, job_runs_repo, spiegazioni_repo
+from limen.lab_agents.dependencies import LabAgentsDependencies
 
 log = get_logger(__name__)
 
@@ -204,7 +204,7 @@ async def _enrich_one(
     return 0 if ripiego else 1
 
 
-async def run_briefing_enrichment(deps: AppDependencies) -> dict[str, int]:
+async def run_briefing_enrichment(deps: LabAgentsDependencies) -> dict[str, int]:
     """Arricchisci gli sweep recenti rimasti senza narrativa. Ritorna ``{aoi: righe}``."""
     if _lock.locked():
         log.info("job.briefing_enrichment.skip", reason="previous run still going")
@@ -213,7 +213,7 @@ async def run_briefing_enrichment(deps: AppDependencies) -> dict[str, int]:
         return await _run(deps)
 
 
-async def _run(deps: AppDependencies) -> dict[str, int]:
+async def _run(deps: LabAgentsDependencies) -> dict[str, int]:
     llm = deps.settings.llm
     modello = (llm.models.model_dump().get("briefing") or "").strip()
     runs: list[job_runs_repo.JobRun] = []
@@ -317,7 +317,7 @@ async def _segnala_se_tutto_ripiego() -> None:
 _TRADUZIONI_PER_TICK = 20
 
 
-async def _traduci(deps: AppDependencies, modello: str) -> int:
+async def _traduci(deps: LabAgentsDependencies, modello: str) -> int:
     """La versione inglese delle spiegazioni italiane che non ce l'hanno.
 
     Dopo i racconti italiani e non dentro di loro: così si traducono anche
