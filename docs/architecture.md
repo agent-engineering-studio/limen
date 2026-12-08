@@ -285,7 +285,7 @@ Vincolo di progetto: nessun addestramento, fine-tuning, LoRA/QLoRA o distillazio
 
 **Conseguenze.**
 - **Memoria:** circa 450 MB in più sulla VM Docker da 8 GB, accanto ai 3 GB del laboratorio.
-- **Socket di Docker:** `lab-updater` ha il socket, quindi i poteri di chi lancia lo stack. Tocca solo `lab` e `lab-api` (test in `tests/unit/test_lab_follows_main.py`).
+- **Socket di Docker:** `lab-updater` ha il socket, quindi i poteri di chi lancia lo stack. Tocca solo `lab` e `lab-api` (test in `tests/unit/test_lab_follows_main.py`). `lab-agents` no: usa il tag di core e cambia col deploy (R39), perché scrive testo pubblico contro lo schema di core.
 - **Provenienza:** ogni tentativo registra il commit con cui ha misurato.
 
 ## ADR · Promozione dei parametri del laboratorio (#880, 7/12/2026)

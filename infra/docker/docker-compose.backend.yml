@@ -525,7 +525,12 @@ services:
     # mensile su Claude passa comunque da `llm_factory/budget.py`.
     #
     # Una replica, esplicita: `briefing_enrichment` ha un lock di processo.
-    image: ${LIMEN_IMAGE_PREFIX:-limen/}api:${LIMEN_LAB_IMAGE_TAG:-${LIMEN_IMAGE_TAG:-0.1}}
+    #
+    # Il tag è quello di core, non del laboratorio (R39): i suoi job scrivono
+    # testo di servizio pubblico contro lo schema di core, e con l'immagine di
+    # `latest` davanti al database ripartiva ogni 5 minuti. `lab-updater` non
+    # lo ricrea: cambia col deploy, come API e worker.
+    image: ${LIMEN_IMAGE_PREFIX:-limen/}api:${LIMEN_IMAGE_TAG:-0.1}
     container_name: limen-lab-agents
     restart: unless-stopped
     command: ["limen", "lab", "agents"]

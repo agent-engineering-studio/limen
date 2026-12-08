@@ -41,6 +41,12 @@ I passi, nell'ordine:
    mano): `docker rm -f limen-worker`. Con due scheduler ogni job gira due
    volte.
 
+`lab-agents` gira con il tag di core (`LIMEN_IMAGE_TAG`) e si aggiorna solo con
+`make deploy`; `lab-updater` porta all'ultimo main soltanto `lab` e `lab-api`
+(R39). Se `limen-lab-agents` riparte ogni cinque minuti con
+`lab.attende_migrazioni`, il suo tag è davanti al database: il `.env` o un
+`docker compose up` a mano gli hanno dato `LIMEN_LAB_IMAGE_TAG`.
+
 L'API diventa pronta (`/ready`) solo quando il database ha **tutte** le
 migrazioni del suo codice: a metà di un deploy aspetta, e dopo cinque minuti
 senza `limen-core` esce con un errore invece di aspettare per sempre.

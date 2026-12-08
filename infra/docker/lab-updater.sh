@@ -1,8 +1,9 @@
 #!/bin/sh
 # Il laboratorio segue main da solo (#866): a ogni giro scarica l'immagine
 # del suo tag (di solito `latest`, l'ultimo main verde) e, se è cambiata e il
-# laboratorio non ha una corsa in corso, ricrea i container `lab`, `lab-api` e `lab-agents`.
-# API, worker e mappa restano al tag del deploy, manuale.
+# laboratorio non ha una corsa in corso, ricrea i container `lab` e `lab-api`.
+# API, worker, mappa e `lab-agents` restano al tag del deploy, manuale:
+# `lab-agents` scrive testo pubblico contro lo schema di core (R39).
 # Il codice nuovo può chiedere migrazioni che il database non ha: allora il
 # laboratorio aspetta il deploy invece di correre (`lab.attende_migrazioni`).
 set -eu
@@ -18,7 +19,7 @@ while true; do
       if [ "$occupato" = "0" ]; then
         echo "lab-updater: nuova immagine $img, ricreo il laboratorio"
         docker compose --env-file .env -f infra/docker/docker-compose.demo.yml -f infra/docker/docker-compose.geoserver.yml \
-          -p limen up -d --no-deps lab lab-api lab-agents
+          -p limen up -d --no-deps lab lab-api
       else
         echo "lab-updater: nuova immagine $img, il laboratorio è occupato ($occupato): al prossimo giro"
       fi

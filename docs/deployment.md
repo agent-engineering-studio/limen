@@ -182,6 +182,12 @@ tre passi a mano, descritti anche nel [runbook](./runbook.md#primo-aggiornamento
    mano): `docker rm -f limen-worker`. Con due scheduler ogni job gira due
    volte.
 
+`lab-agents` usa il tag di core (`LIMEN_IMAGE_TAG`), non quello del
+laboratorio: i suoi job scrivono testo di servizio pubblico contro lo schema di
+core, e con `LIMEN_LAB_IMAGE_TAG=latest` davanti al database ripartiva ogni
+cinque minuti in attesa delle migrazioni. Cambia con `make deploy`, come API e
+worker; `lab-updater` ricrea solo `lab` e `lab-api` (R39).
+
 L'API (`/ready`) è pronta solo con tutte le migrazioni del suo codice
 applicate; senza `limen-core` esce dopo cinque minuti. Le query delle allerte
 per comune vanno misurate con `EXPLAIN ANALYZE` su una copia di produzione,
