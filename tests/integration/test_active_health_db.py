@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import pytest
@@ -137,7 +137,8 @@ async def test_load_over_cap_rolls_back_with_audit(
     assert active is not None and active.id == previous_id
     # La finestra di conferma della ripristinata riparte da adesso (R22).
     assert active.activated_at is not None
-    assert active.activated_at > datetime.combine(START, time.min, tzinfo=comune_alerts_repo.ROME)
+    # R22: l'attivazione ripristinata riparte adesso (orologio del DB), non dalla vecchia data.
+    assert abs((active.activated_at - datetime.now(UTC)).total_seconds()) < 120
     [entry] = [
         a
         for a in await params_repo.audit()
