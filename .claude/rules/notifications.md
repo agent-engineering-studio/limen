@@ -73,8 +73,10 @@ da `BotApi.redact`.
   partirebbe uno.
   Un comune uscito col digest conta col punteggio spedito
   (`comuni_max_score_within`), come una spedizione diretta: riparte se la
-  classe sale. Gli iscritti Telegram ricevono solo i comuni che passano questa
-  dedup, mai ogni comune in allerta a ogni sweep. Una previsione fallita su
+  classe sale. Gli iscritti Telegram si accodano **prima** di questa dedup
+  (vedi sopra), con la loro dedup per chat su tutto il giorno italiano (per
+  la previsione la finestra della previsione): un invio fallito o un iscritto
+  nuovo ripartono al giro dopo, e la stessa classe non torna ogni tre ore. Una previsione fallita su
   tutti i canali non si registra in `forecast_dispatches`.
 - **Previsione.** `dispatch_comune_forecast` rispetta `FORECAST__ENABLED`.
 - **Chi spedisce.** Lo sweep orario e le corse fuori orario (radar,

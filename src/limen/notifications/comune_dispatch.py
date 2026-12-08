@@ -114,6 +114,7 @@ async def _enqueue_subscribers(
     hazard: HazardType,
     aoi_id: str,
     settings: Settings,
+    window: timedelta,
 ) -> None:
     from limen.notifications import telegram_subscribers
 
@@ -126,7 +127,7 @@ async def _enqueue_subscribers(
             hazard=hazard,
             aoi_id=aoi_id,
             map_base_url=settings.alert.map_base_url,
-            window=timedelta(minutes=settings.alert.dedup_window_minutes),
+            window=window,
         )
     except Exception as exc:
         log.warning(
@@ -180,6 +181,12 @@ async def dispatch_comune_alerts(
         )
         for code, score in digested.items():
             sent[code] = max(score, sent.get(code, score))
+        # Gli iscritti Telegram si accodano PRIMA della dedup degli operatori e
+        # del tetto orario, con la loro dedup per chat (`telegram_deliveries`):
+        # un invio fallito o un iscritto nuovo ripartono al giro dopo. La
+        # finestra è il giorno italiano, come la dedup per comune: niente
+        # ripetizione ogni tre ore, e una classe più alta passa comunque.
+        await _enqueue_subscribers(aoi_rows, hazard, aoi_id, settings, window=now - day_start)
         fresh = [
             r
             for r in aoi_rows
@@ -188,10 +195,6 @@ async def dispatch_comune_alerts(
         if not fresh:
             log.info("alert_dispatch.comune.dedup_all", aoi_id=aoi_id, hazard=hazard.value)
             continue
-        # Gli iscritti Telegram seguono la stessa dedup per classe di email e
-        # webhook: solo i comuni che ripartono, non ogni comune in allerta a
-        # ogni sweep. Prima del governo del volume, che vale per i canali.
-        await _enqueue_subscribers(fresh, hazard, aoi_id, settings)
         aggregates = [_aggregate(r, hazard) for r in fresh]
         worst = max((a.max_level for a in aggregates), key=_RANK.index)
         channels = dispatcher.channel_names if dispatcher is not None else []
@@ -330,25 +333,11 @@ async def dispatch_comune_forecast(
         by_aoi[r.aoi_id].append(r)
     sent_total = 0
     for aoi_id, aoi_rows in sorted(by_aoi.items()):
-        already = await comune_max_sent(
-            [(r.istat_code, r.day) for r in aoi_rows],
-            horizon_h=horizon_h,
-            hazard=hazard,
-            window=timedelta(hours=settings.forecast.dedup_window_hours),
-        )
-        fresh = [
-            r
-            for r in aoi_rows
-            if r.value is not None
-            and class_rises(r.value, already.get((r.istat_code, r.day)), hazard)
-        ]
-        if not fresh:
-            log.info("job.forecast.comune.deduped", aoi_id=aoi_id, hazard=hazard.value)
-            continue
-        # Agli iscritti solo i comuni che ripartono, come per email e webhook.
+        # Gli iscritti prima della dedup degli operatori, con la loro dedup per
+        # chat nella stessa finestra della previsione.
         if telegram_subscribers.active(settings.notifications.telegram):
             try:
-                alerts = _telegram_alerts(fresh, hazard)
+                alerts = _telegram_alerts(aoi_rows, hazard)
                 await telegram_subscribers.enqueue_comuni(
                     alerts,
                     hazard=hazard,
@@ -364,6 +353,21 @@ async def dispatch_comune_forecast(
                     error=str(exc)[:300],
                     error_type=type(exc).__name__,
                 )
+        already = await comune_max_sent(
+            [(r.istat_code, r.day) for r in aoi_rows],
+            horizon_h=horizon_h,
+            hazard=hazard,
+            window=timedelta(hours=settings.forecast.dedup_window_hours),
+        )
+        fresh = [
+            r
+            for r in aoi_rows
+            if r.value is not None
+            and class_rises(r.value, already.get((r.istat_code, r.day)), hazard)
+        ]
+        if not fresh:
+            log.info("job.forecast.comune.deduped", aoi_id=aoi_id, hazard=hazard.value)
+            continue
         payload = build_comune_payload(
             hazard=hazard,
             aoi_id=aoi_id,

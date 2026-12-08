@@ -16,6 +16,7 @@ from limen.config.settings import AlertSettings, Settings, get_settings
 from limen.core.models.context import AggregateAssessment, MonitoringContext
 from limen.core.models.hazard import HazardType
 from limen.core.models.risk import RiskLevel
+from limen.data.repos import comune_alerts_repo
 from limen.data.repos.alert_dispatches_repo import AlertDispatchRow
 from limen.data.repos.comune_alerts_repo import ComuneAlertRow
 from limen.notifications import comune_dispatch as cd
@@ -854,16 +855,17 @@ async def test_comune_sent_by_digest_rises_class_and_is_sent_again(
     assert [r.istat_code for r in ledger.rows] == ["072006"]
 
 
-async def test_telegram_subscribers_follow_the_class_dedup(
+async def test_telegram_subscribers_queue_before_the_operator_dedup(
     ledger: _Ledger, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """I5: agli iscritti va solo ciò che riparte, non ogni comune a ogni sweep."""
+    """Gli iscritti si accodano prima della dedup degli operatori, con la
+    finestra del giorno italiano: la loro dedup per chat fa il resto."""
     from limen.notifications import telegram_subscribers
 
-    enqueued: list[list[str]] = []
+    enqueued: list[tuple[list[str], timedelta]] = []
 
-    async def enqueue(alerts: Any, **_: Any) -> int:
-        enqueued.append([a.istat_code for a in alerts])
+    async def enqueue(alerts: Any, **kw: Any) -> int:
+        enqueued.append(([a.istat_code for a in alerts], kw["window"]))
         return len(alerts)
 
     monkeypatch.setattr(telegram_subscribers, "active", lambda _cfg: True)
@@ -871,11 +873,13 @@ async def test_telegram_subscribers_follow_the_class_dedup(
     _fetch([_row("072006", 0.60, True)], monkeypatch)
     capture = _Capture()
     assert await _send(capture, _settings()) == 1
-    # Tre ore dopo, stessa classe: niente email, e niente Telegram.
-    assert await _send(capture, _settings(), NOW + timedelta(hours=3)) == 0
-    _fetch([_row("072006", 0.60, True), _row("072007", 0.60, True)], monkeypatch)
-    assert await _send(capture, _settings(), NOW + timedelta(hours=4)) == 1
-    assert enqueued == [["072006"], ["072007"]]
+    # Tre ore dopo, stessa classe: niente email, ma gli iscritti si riaccodano
+    # (la dedup per chat in `telegram_deliveries` li tiene fermi).
+    later = NOW + timedelta(hours=3)
+    assert await _send(capture, _settings(), later) == 0
+    assert [codes for codes, _ in enqueued] == [["072006"], ["072006"]]
+    day_start = comune_alerts_repo.day_bounds(comune_alerts_repo.rome_today(later))[0]
+    assert enqueued[-1][1] == later - day_start
 
 
 async def test_forecast_all_channels_failed_is_not_recorded(
