@@ -1,0 +1,51 @@
+# Parametri per regione dello sfidante frane «regional» (#828, Limen 90).
+#
+# NON è la produzione. Il champion resta il V1 di `../landslide.yaml`, che
+# questo file non tocca: lo legge solo il motore registrato come
+# (landslide, regional) in `core/scoring/registry.py`, che gira in shadow
+# notturno (`SCORING__MODE=shadow`, `SCORING__CHALLENGER=regional`) e nei
+# backtest (`LIMEN_BACKTEST_ENGINE=regional`), cioè nelle serie che legge
+# `limen benchmark`. La promozione resta una decisione dell'operatore.
+#
+# Ogni regione (chiave = id dell'AOI, `it-<regione>`) porta:
+#   * `provenance`: su quale periodo e quali dati sono stati stimati i valori,
+#     con l'issue o il report della misura. Senza provenienza la voce non
+#     valida: un numero che non dice da dove viene non entra nemmeno nello
+#     sfidante.
+#   * `overrides`: un sottoinsieme di `../landslide.yaml`, con la stessa forma.
+#     Si fonde ricorsivamente sul file base e il risultato si rivalida con lo
+#     stesso schema. Un parametro assente prende il valore base. Sono ammessi
+#     solo i blocchi fisici (pesi, termini statici, innesco); classi, allerte,
+#     calibrazione e assegnazione delle macroregioni restano comuni, altrimenti
+#     lo sfidante cambierebbe la scala invece del modello.
+#
+# Senza regioni lo sfidante dà, cella per cella, lo stesso RiskScore del V1
+# (test `test_regional_engine_is_byte_identical_to_v1_without_overrides`).
+#
+# Esempio (non attivo):
+#
+#   regions:
+#     it-liguria:
+#       provenance:
+#         fitted_on: "backtest 2018-2023, serie comune-giorno, giorni di calibrazione"
+#         period: "2018-01-01/2023-12-31"
+#         data: "catalogo verità #825 (ITALICA + FraneItalia), pioggia ERA5"
+#         reference: "docs/misure/limen90-adaptive-risk.md"
+#       overrides:
+#         cancello_innesco:
+#           soglia: 0.5
+
+version: 1
+
+reliability:
+  # Smorzamento dell'adattamento regionale con l'affidabilità del dato della
+  # cella (`HazardBreakdown.affidabilita()`), in [0, 1]. 0 = nessuno.
+  # Con d > 0 il punteggio dello sfidante è
+  #     v1 + (1 - d·(1 - r)) · (regionale - v1)
+  # dove r è l'affidabilità della cella (0 se non misurata o ignota): dove il
+  # dato è povero lo sfidante torna verso il V1: l'adattamento conta quanto il
+  # dato che lo sostiene, e un dato ignoto non diventa zero ma «V1». Senza
+  # override il termine è zero, e lo smorzamento non sposta niente.
+  damping: 0.0
+
+regions: {}

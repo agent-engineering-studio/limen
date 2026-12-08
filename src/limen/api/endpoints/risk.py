@@ -15,6 +15,7 @@ from limen.agents.chat_agents.briefing import deterministic_briefing
 from limen.agents.chat_agents.prompts_registry import has_narrative
 from limen.api.dependencies import DepsDep
 from limen.api.schemas import (
+    AffidabilitaOut,
     CellBreakdownResponse,
     LatestAssessmentResponse,
     PienaOut,
@@ -32,6 +33,7 @@ from limen.core.models.risk import (
 )
 from limen.core.piena import lettura as lettura_piena
 from limen.core.scoring.regional_thresholds import WildfireThresholds, load_hazard_thresholds
+from limen.core.scoring.reliability import radar_coverage, reliability_from_factors
 from limen.core.scoring.wildfire.climatology import percentile
 from limen.data.db import acquire
 from limen.data.repos import (
@@ -217,6 +219,12 @@ async def cell_breakdown(
     )
     letto = await radar_per_cella(cell_id, hazard, factors)
     radar = RadarOut(**asdict(letto)) if letto is not None else None
+    affidabilita = reliability_from_factors(
+        hazard,
+        factors,
+        dati=dati,
+        radar=radar_coverage(letto.punteggio, letto.pioggia_mm) if letto is not None else None,
+    )
     return CellBreakdownResponse(
         cell_id=str(row["cell_id"]),
         hazard_type=HazardType(row["hazard_type"]),
@@ -230,6 +238,11 @@ async def cell_breakdown(
         measured=bool(row["measured"]),
         dati_di_base=dati,
         completezza=completezza(dati, segnali_da_factors(hazard, factors)),
+        affidabilita=(
+            AffidabilitaOut.model_validate(affidabilita.as_dict())
+            if affidabilita is not None
+            else None
+        ),
         piena=(
             PienaOut(
                 anni=piena.anni,

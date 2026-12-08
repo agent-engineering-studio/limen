@@ -371,3 +371,51 @@ async def test_the_landslide_breakdown_carries_the_shares(client: httpx.AsyncCli
     assert quote["s"] == pytest.approx(0.4 * t.weights.static / totale)
     assert quote["m"] == pytest.approx(0.5 * t.weights.meteo / totale)
     assert quote["e"] == 0.0
+
+
+async def test_the_breakdown_carries_the_data_reliability(client: httpx.AsyncClient) -> None:
+    """#828: l'affidabilità del dato è un metadato del breakdown, non un punteggio.
+
+    Pioggia non arrivata ⇒ «non misurato» con il motivo, e lo score della riga
+    resta quello scritto dal V1.
+    """
+    import json
+
+    from limen.core.models.risk import ComponentBreakdown, MeteoBreakdown, StaticBreakdown
+
+    cell_id = await _seed_two_hazard_rows()
+    factors = ComponentBreakdown(
+        s=0.4,
+        m=0.0,
+        e=0.0,
+        f=0.0,
+        h=0.0,
+        static_terms=StaticBreakdown(
+            susc_ispra=0.0, iffi_density=0.2, slope=0.5, pai=0.3, litho_weight=0.6
+        ),
+        meteo_terms=MeteoBreakdown(
+            caine_excess=0.0,
+            caine_norm=0.0,
+            api_factor=0.5,
+            soil_factor=0.5,
+            segnali={"pioggia": False, "api": False, "umidita_suolo": False},
+        ),
+    ).factors_payload()
+    async with acquire() as conn:
+        await conn.execute(
+            "UPDATE latest_risk SET factors = $2::jsonb"
+            " WHERE cell_id = $1 AND hazard_type = 'landslide'",
+            cell_id,
+            json.dumps(factors),
+        )
+        prima = await conn.fetchval(
+            "SELECT score FROM latest_risk WHERE cell_id = $1 AND hazard_type = 'landslide'",
+            cell_id,
+        )
+    body = (await client.get(f"/api/cell/{cell_id.replace('|', '%7C')}/breakdown")).json()
+
+    affidabilita = body["affidabilita"]
+    assert affidabilita["measured"] is False
+    assert affidabilita["score"] is None
+    assert any("pioggia non misurata" in m for m in affidabilita["reasons"])
+    assert body["score"] == pytest.approx(float(prima))

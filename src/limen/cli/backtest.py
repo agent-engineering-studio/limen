@@ -133,6 +133,13 @@ Configuration knobs (env vars, kept off the dispatcher for parity with
   anticipo dello sfidante, sommati sulle AOI, decidono la metà del gate di
   promozione che la validazione incrociata non può misurare, e il tag
   ``promoted`` sul run. Lo stage non si sposta: resta un comando dell'operatore.
+* ``LIMEN_BACKTEST_ENGINE``      — ``regional``: dopo la V1, ogni AOI si rigioca
+  anche con lo sfidante dei parametri per regione (#828,
+  ``config/hazards/regional/landslide.yaml``), sugli stessi eventi e la stessa
+  pioggia, in allerta per classe come la V1 (le classi sono le stesse). Un
+  report ``_sfidante.md`` accanto, e con ``LIMEN_BACKTEST_SERIE`` la sua serie
+  con l'etichetta ``regional`` per ``limen benchmark``. Misura soltanto.
+  Default vuoto: solo la V1.
 * ``LIMEN_BACKTEST_SERIE``       — un'etichetta (``V1``, ``cancello-0.3``…): ogni AOI
   scrive anche la sua serie comune-giorno, il massimo del giorno italiano per
   comune, in ``serie_landslide_<aoi>_<inizio>_<fine>_<etichetta>.csv.gz``. È
@@ -1790,6 +1797,19 @@ async def run() -> int:
         except MLScoringEngineLoadError as exc:
             log.error("backtest.sfidante.non_caricato", versione=versione_sfidante, error=str(exc))
             return 1
+    motore_extra = os.getenv("LIMEN_BACKTEST_ENGINE", "").strip()
+    if motore_extra not in ("", "regional"):
+        log.error("backtest.bad_engine", value=motore_extra, ammessi=["regional"])
+        return 1
+    regionale: ScoringEngine[Any] | None = None
+    if motore_extra == "regional":
+        from limen.config.settings import ScoringEngineKind
+        from limen.core.models.hazard import HazardType
+        from limen.core.scoring.registry import resolve as resolve_engine
+
+        regionale = resolve_engine(
+            HazardType.LANDSLIDE, ScoringEngineKind.REGIONAL, thresholds=soglie
+        )
     esiti_v1: list[EsitoBacktest] = []
     esiti_sfidante: list[EsitoBacktest] = []
 
@@ -2036,6 +2056,35 @@ async def run() -> int:
                         report=str(m_sf.report_path),
                     )
                     esiti_sfidante.append(m_sf.esito())
+                if regionale is not None:
+                    m_rg = _evaluate(
+                        aoi_id=aoi_id,
+                        cells=cells,
+                        nodes=nodes,
+                        node_rainfall=node_rainfall,
+                        truth=truth,
+                        start=start,
+                        end=end,
+                        alert_level=alert_level,
+                        lead_max_hours=lead_max,
+                        tolleranza=tolleranza,
+                        antecedenti=antecedenti,
+                        configurazione=configurazione,
+                        scosse=scosse,
+                        api_riferimento=api_riferimento,
+                        cella_comune=await _fetch_cella_comune(aoi_id),
+                        thresholds=soglie,
+                        engine=regionale,
+                        motore="regional",
+                    )
+                    log.info(
+                        "backtest.regional.done",
+                        aoi_id=aoi_id,
+                        hit_rate=m_rg.hit_rate,
+                        far=m_rg.far,
+                        mean_lead_hours=m_rg.mean_lead_hours,
+                        report=str(m_rg.report_path),
+                    )
             if sfidante is not None and versione_sfidante is not None and esiti_sfidante:
                 from limen.config.settings import get_settings
 

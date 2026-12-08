@@ -28,7 +28,13 @@ from __future__ import annotations
 
 import structlog
 
-from limen.config.settings import ScoringEngineKind, ScoringMode, Settings, get_settings
+from limen.config.settings import (
+    CHALLENGER_ONLY_ENGINES,
+    ScoringEngineKind,
+    ScoringMode,
+    Settings,
+    get_settings,
+)
 from limen.core.logging import get_logger
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.core.models.risk import HazardBreakdown
@@ -186,6 +192,12 @@ def resolve_scoring_engine(
     s = settings or get_settings()
     kind = s.scoring.engine
 
+    if kind in CHALLENGER_ONLY_ENGINES:
+        # Uno sfidante non diventa champion per una variabile d'ambiente: la
+        # promozione passa dal gate dell'operatore (#828).
+        _log.warning("scoring.challenger_only_engine", hazard=hazard.value, engine=kind.value)
+        kind = ScoringEngineKind.DETERMINISTIC
+
     if kind is ScoringEngineKind.DETERMINISTIC:
         engine = _deterministic_champion(hazard, thresholds, s)
         _log.info("scoring.resolved", hazard=hazard.value, engine=kind.value)
@@ -220,13 +232,21 @@ def resolve_challenger(
     s = settings or get_settings()
     if s.scoring.mode is not ScoringMode.SHADOW:
         return None
-    # In shadow mode the challenger is the OTHER implementation: champion
-    # deterministic ⇒ challenger ML, and vice-versa.
-    other = (
+    champion = (
+        ScoringEngineKind.DETERMINISTIC
+        if s.scoring.engine in CHALLENGER_ONLY_ENGINES
+        else s.scoring.engine
+    )
+    # `SCORING__CHALLENGER` names it (#828); unset, the challenger is the
+    # OTHER implementation: champion deterministic ⇒ ML, and vice-versa.
+    other = s.scoring.challenger or (
         ScoringEngineKind.ML
-        if s.scoring.engine is ScoringEngineKind.DETERMINISTIC
+        if champion is ScoringEngineKind.DETERMINISTIC
         else ScoringEngineKind.DETERMINISTIC
     )
+    if other is champion:
+        _log.warning("scoring.challenger_is_champion", hazard=hazard.value, engine=other.value)
+        return None
     return _try_registry(
         hazard, other, thresholds, event="scoring.challenger_load_failed", settings=s
     )

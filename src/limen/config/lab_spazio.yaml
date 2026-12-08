@@ -72,6 +72,7 @@ commands:
       LIMEN_BACKTEST_SOGLIA_SISMICA:
         {type: pattern, regex: "^(no|[0-9]+(\\.[0-9]+)?,[0-9]+(\\.[0-9]+)?)$", allow_empty: true}
       LIMEN_BACKTEST_SOGLIE_REGIONALI: {type: enum, values: ["0", "1"], allow_empty: true}
+      LIMEN_BACKTEST_ENGINE: {type: enum, values: [regional], allow_empty: true}
       LIMEN_BACKTEST_CANCELLO_INNESCO:
         {type: pattern, regex: "^[0-9]+(\\.[0-9]+)?(:[0-9]+(\\.[0-9]+)?)?$", allow_empty: true}
       LIMEN_BACKTEST_PIOGGIA:

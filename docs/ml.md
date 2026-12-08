@@ -23,6 +23,40 @@ If the MLflow registry doesn't have a Production model the resolver
 **falls back to V1** and logs `scoring.ml_load_failed_fallback` — the
 deterministic baseline is always live.
 
+### Sfidante regionale e affidabilità del dato (#828)
+
+`SCORING__CHALLENGER` sceglie lo sfidante dello shadow; vuoto è l'altra
+implementazione, come nella tabella. `regional` è il V1 frane con parametri
+per regione, da `config/hazards/regional/landslide.yaml`: per ogni AOI
+(`it-<regione>`) una `provenance` obbligatoria (periodo e dati della stima) e
+degli `overrides` con la forma di `landslide.yaml`, fusi sul file base e
+rivalidati con lo stesso schema. Un parametro assente prende il valore base;
+classi, allerte, calibrazione e macroregioni non si sovrascrivono. Il
+`model_version` di una cella instradata dice la regione
+(`…+regional:it-liguria`), così le righe di `model_runs` portano il motivo.
+
+- **Mai champion**: con `SCORING__ENGINE=regional` il resolver torna al V1 e
+  logga `scoring.challenger_only_engine`. Uno sfidante che non si costruisce
+  ⇒ niente shadow, il champion non cambia.
+- **Senza override è il V1 byte per byte** (`tests/unit/test_regional_engine.py`),
+  ed è così che il file è distribuito: `regions: {}`, `damping: 0`.
+- **Benchmark**: `LIMEN_BACKTEST_ENGINE=regional` rigioca ogni AOI anche con
+  lo sfidante; con `LIMEN_BACKTEST_SERIE` la sua serie esce con l'etichetta
+  `regional` per `limen benchmark`.
+- **Smorzamento** (`reliability.damping` = d, default 0): il punteggio dello
+  sfidante è `v1 + (1 - d·(1 - r))·(regionale - v1)`, con r l'affidabilità
+  del dato della cella (0 se non misurata o ignota). Dove il dato è povero
+  l'adattamento pesa meno e lo sfidante torna al V1; non tocca mai il V1.
+
+L'affidabilità del dato (`core/scoring/reliability.py`) unisce con «il più
+debole decide» i segnali del breakdown (`affidabilita()`: misure del giorno,
+termini statici, ripieghi), le sorgenti non caricate nella regione della
+cella (dati di base `non_caricato`) e la copertura radar, solo dove il
+punteggio ha letto pioggia radar. È un metadato: esce in
+`GET /api/cell/{id}/breakdown` come `affidabilita`, non entra nel punteggio
+del V1 e non viene persistito. Pioggia non arrivata ⇒ `measured: false` e
+`score: null`, mai 0.
+
 ## Training pipeline (`limen train`)
 
 ```
