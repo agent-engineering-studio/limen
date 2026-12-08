@@ -24,6 +24,7 @@ import LayerCataloguePage from "./components/LayerCataloguePage";
 import InstallazionePage from "./components/InstallazionePage";
 import IntegrationsPage from "./components/IntegrationsPage";
 import PartecipaPage from "./components/PartecipaPage";
+import NotificationsPage from "./components/NotificationsPage";
 import PrivacyPage from "./components/PrivacyPage";
 import SensoriPage from "./components/SensoriPage";
 import LegendPanel from "./components/LegendPanel";
@@ -667,6 +668,10 @@ export function App(): JSX.Element {
         ) : page === "fonti" ? (
           <div className="explainer-area">
             <FontiPage />
+          </div>
+        ) : page === "notifiche" ? (
+          <div className="explainer-area">
+            <NotificationsPage />
           </div>
         ) : page === "meteo" ? (
           <div className="explainer-area">

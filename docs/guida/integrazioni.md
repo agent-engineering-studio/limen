@@ -171,6 +171,7 @@ Copernicus.
 | `GET /health` | Sempre `200`; `status: degraded` se il database o la cache non rispondono. |
 | `GET /ready` | `503` finché l'API non è pronta: è pensata per l'orchestratore dei container. |
 | `GET /api/sources/health` | La salute delle fonti esterne: ogni fonte, cosa alimenta, e quante celle e quanti comuni sono oggi «non misurati» per pericolo. |
+| `GET /api/notifications/telegram` | Il bot Telegram delle iscrizioni per comune: se è attivo, il nome, i comandi e i messaggi che spedisce. Mai il token. |
 | `GET /api/layers/coverage` | Il catalogo dei livelli della mappa: copertura e freschezza di ognuno (in cache per un quarto d'ora). |
 | `GET /api/observatory` | L'Osservatorio scientifico: il tabellone delle misure per pericolo, con il motore in uso (in cache per dieci minuti). |
 | `GET /api/installazione/stato`, `/api/installazione/salute` | Cosa serve a Limen, a cosa, quanto c'è e cosa manca a ogni pericolo; a installazione finita fonti, quote, celle non misurate, disco e backup. Niente chiavi né importi. |
@@ -448,6 +449,12 @@ lo stesso riassunto in italiano (per gli hook `/hooks/wake` e
 `/hooks/agent` di OpenClaw), `payload` è l'avviso completo — regione,
 pericolo, classe e punteggio massimi, celle con priorità e comune,
 riepilogo per comune, eventuali cascate tra pericoli e link alla mappa.
+
+**Iscrizioni per comune.** Accanto al canale degli operatori, un bot
+Telegram dedicato lascia a chiunque iscriversi ai propri comuni
+(`/comune Bari`): riceve sempre le allerte di quei comuni, e a richiesta le
+previsioni e il riepilogo giornaliero. La pagina [Notifiche](#/notifiche)
+spiega come iscriversi o, se il bot non è attivo, come crearlo e collegarlo.
 
 ## Il meteo: istanza propria o API pubblica
 

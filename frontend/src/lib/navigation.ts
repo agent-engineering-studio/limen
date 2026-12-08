@@ -26,7 +26,8 @@ export type Page =
   | "atlante"
   | "workspace"
   | "livelli"
-  | "osservatorio";
+  | "osservatorio"
+  | "notifiche";
 
 export function pageFromHash(hash: string = window.location.hash): Page {
   // La guida ha una sotto-rotta per sezione, quindi il confronto esatto non
@@ -48,6 +49,7 @@ export function pageFromHash(hash: string = window.location.hash): Page {
   if (rotta.startsWith("#/sensori")) return "sensori";
   if (rotta.startsWith("#/fonti")) return "fonti";
   if (rotta.startsWith("#/meteo")) return "meteo";
+  if (rotta.startsWith("#/notifiche")) return "notifiche";
   // Fuori dal menu: la linkano il piè di pagina e i moduli che chiedono dati.
   if (rotta.startsWith("#/privacy")) return "privacy";
   if (rotta.startsWith("#/partecipare")) return "partecipare";
@@ -74,6 +76,7 @@ export type NavItemId =
   | "map"
   | "regions"
   | "layers"
+  | "notifications"
   | "checks"
   | "atlas"
   | "workspace"
@@ -104,6 +107,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { id: "map", href: "#/dashboard", pages: ["dashboard"] },
       { id: "regions", href: "#/regioni", pages: ["regioni"] },
       { id: "layers", href: "#/livelli", pages: ["livelli"] },
+      { id: "notifications", href: "#/notifiche", pages: ["notifiche"] },
     ],
   },
   {

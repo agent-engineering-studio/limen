@@ -1138,6 +1138,31 @@ export interface SourcesHealthResponse {
   coverage: HazardCoverage[];
 }
 
+/** Il bot Telegram delle iscrizioni per comune (#838): `/api/notifications/telegram`. */
+export interface TelegramCommand {
+  command: string;
+  usage: string;
+  description_it: string;
+  description_en: string;
+}
+
+export interface TelegramMessageKind {
+  kind: "alert" | "forecast" | "daily_summary";
+  /** `null`: arriva a ogni iscritto senza chiederlo. */
+  command: string | null;
+  description_it: string;
+  description_en: string;
+}
+
+export interface TelegramNotificationsResponse {
+  configured: boolean;
+  bot_username: string | null;
+  bot_url: string | null;
+  max_municipalities: number;
+  commands: TelegramCommand[];
+  messages: TelegramMessageKind[];
+}
+
 /** Il catalogo dei livelli (#844): `/api/layers/coverage`. */
 export interface StaticLayerCoverage {
   id: string;

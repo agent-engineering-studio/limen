@@ -10,6 +10,7 @@ import type {
   RispostaDownload,
   SaluteStato,
   SourcesHealthResponse,
+  TelegramNotificationsResponse,
   LayersCoverageResponse,
   WeatherStatusResponse,
   EventsAtlasResponse,
@@ -512,6 +513,11 @@ export class ApiClient {
   /** Modelli, corse, endpoint e consumatori del meteo (#861): pubblico. */
   getWeatherStatus(signal?: AbortSignal): Promise<WeatherStatusResponse> {
     return this.request<WeatherStatusResponse>("/api/weather/status", {}, signal);
+  }
+
+  /** Il bot Telegram delle iscrizioni per comune (#838): pubblico, mai il token. */
+  getTelegramNotifications(signal?: AbortSignal): Promise<TelegramNotificationsResponse> {
+    return this.request<TelegramNotificationsResponse>("/api/notifications/telegram", {}, signal);
   }
 
   /** L'atlante degli eventi verificati e delle allerte senza evento (#845). */

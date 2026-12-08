@@ -167,6 +167,7 @@ attribution.
 | `GET /health` | Always `200`; `status: degraded` if the database or the cache do not answer. |
 | `GET /ready` | `503` until the API is ready: meant for the container orchestrator. |
 | `GET /api/sources/health` | The health of the external sources: each source, what it feeds, and how many cells and municipalities are «not measured» today per hazard. |
+| `GET /api/notifications/telegram` | The Telegram bot for per-municipality subscriptions: whether it is active, its name, its commands and the messages it sends. Never the token. |
 | `GET /api/layers/coverage` | The catalogue of the map's layers: coverage and freshness of each (cached for fifteen minutes). |
 | `GET /api/observatory` | The scientific Observatory: the scoreboard of measurements per hazard, with the engine in use (cached for ten minutes). |
 | `GET /api/installazione/stato`, `/api/installazione/salute` | What Limen needs, for what, how much is there and what each hazard is missing; once installed, sources, quotas, unmeasured cells, disk and backup. No keys, no amounts. |
@@ -440,6 +441,13 @@ are the same Italian summary (for OpenClaw's `/hooks/wake` and
 `/hooks/agent` hooks), `payload` is the full notice — region, hazard,
 maximum class and score, cells with priority and municipality, summary per
 municipality, any cascades between hazards and a link to the map.
+
+**Per-municipality subscriptions.** Next to the operators' channel, a
+dedicated Telegram bot lets anyone subscribe to their municipalities
+(`/comune Bari`): they always receive those municipalities' alerts, and on
+request the forecasts and the daily summary. The
+[Notifications](#/notifiche) page explains how to subscribe or, if the bot
+is not active, how to create and connect it.
 
 ## Weather: own instance or public API
 
