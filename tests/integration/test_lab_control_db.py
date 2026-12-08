@@ -68,7 +68,7 @@ async def test_the_control_table_keeps_one_row(pg_pool: object) -> None:
 
 async def test_roles_can_do_what_the_tools_need(pg_pool: object) -> None:
     """`limen_lab` (lab, lab-api) scrive pausa e registro, e anche coda e parametri;
-    `limen_lab_agents` legge solo la pausa."""
+    `limen_lab_agents` legge la pausa e, per il decisore (131), scrive il registro."""
     async with acquire() as conn:
 
         async def tabella(ruolo: str, nome: str, priv: str) -> bool:
@@ -97,4 +97,5 @@ async def test_roles_can_do_what_the_tools_need(pg_pool: object) -> None:
         assert not await colonna("limen_lab", "lab_parameter_versions", "status", "UPDATE")
         assert await tabella("limen_lab_agents", "lab_control", "SELECT")
         assert not await colonna("limen_lab_agents", "lab_control", "paused", "UPDATE")
-        assert not await colonna("limen_lab_agents", "lab_actions", "detail", "INSERT")
+        # Il decisore AI (131) registra le sue azioni nel registro.
+        assert await colonna("limen_lab_agents", "lab_actions", "detail", "INSERT")
