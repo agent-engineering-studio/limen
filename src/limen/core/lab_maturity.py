@@ -1,7 +1,7 @@
 """La maturità di un territorio per pericolo, per la dashboard ``#/lab``.
 
 Funzioni pure sulle righe di ``verifiche_eventi``; le soglie sono in
-``config/lab_maturity.yaml``. Le stesse regole di ``limen verifiche-report``:
+``config/lab_maturity.yaml``. Le stesse regole di ``limen verifications-report``:
 i ``non_verificabile`` restano fuori dal denominatore, e la quota presa si
 legge solo accanto al tasso di base.
 """

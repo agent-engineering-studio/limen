@@ -1,7 +1,7 @@
 # Quanto Limen conosce un territorio per pericolo: la maturità 0–4 della
 # dashboard `#/lab` (sezione «Quanto Limen conosce ogni territorio»).
 #
-# Si legge da `verifiche_eventi`, come `limen verifiche-report`: per regione e
+# Si legge da `verifiche_eventi`, come `limen verifications-report`: per regione e
 # pericolo gli eventi confrontati (senza i `non_verificabile`), la quota presa
 # in anticipo sopra lo sfondo entro `hit_window_hours`, e il tasso di base
 # (eventi il cui comune era già ≥ Moderato nei giorni di fondo). Il rapporto
