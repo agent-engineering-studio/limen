@@ -146,20 +146,24 @@ stesso momento. La riga «In cima per» dice il perché, a parole.
 
 ### L'allerta per comune
 
-**Accanto a ogni comune la lista dice se è in allerta, con tre stati:
-«In allerta», «Nessuna allerta» e, in grigio, «Non misurato».** Dopo ogni
+**Accanto a ogni comune la lista dice se il suo valore supera la soglia di
+riferimento, con tre stati: «Sopra la soglia di riferimento», «Sotto la
+soglia di riferimento» e, in grigio, «Non misurato».** Finché le allerte
+partono per cella è un'informazione, non un'allerta. Quando l'allerta per
+comune viene accesa, gli stessi stati diventano «In allerta» e «Nessuna
+allerta», e la mappa chiama il livello «Comuni in allerta». Dopo ogni
 calcolo dell'ora e ogni previsione, Limen prende per ogni comune e pericolo il
 valore più alto della giornata fra le sue celle **misurate** e lo confronta
 con una soglia. La regola e la soglia sono quelle con cui il laboratorio
 misura se Limen anticipa gli eventi, così ciò che si misura e ciò che si
 vede coincidono.
 
-- Un comune **senza celle misurate** è grigio, mai «nessuna allerta».
+- Un comune **senza celle misurate** è grigio, mai «sotto la soglia».
 - Un comune calmo al mattino e **non misurato all'ultimo aggiornamento**
   (il meteo ha smesso di arrivare, o il calcolo si è fermato da più di due
   ore) è grigio con la scritta **«Non misurato adesso»**: il valore calmo di
   prima non dice com'è adesso.
-- Un comune in allerta resta in allerta per tutto il giorno: è stato
+- Un comune sopra la soglia ci resta per tutto il giorno: è stato
   misurato.
 
 **Le notifiche, oggi, partono ancora per cella.** Il passaggio al comune è

@@ -114,9 +114,14 @@ export interface ComuneAlertItem {
   level: RiskLevel | null;
 }
 
+/** `ALERT__LEVEL` del server: solo con `comune` l'allerta per comune è pubblica (R34). */
+export type LivelloAllerta = "cell" | "comune";
+
 export interface ComuneAlertsResponse {
   hazard: HazardType;
   horizon_h: number;
+  /** Assente su un server vecchio: vale `cell`, cioè informativo. */
+  alert_level?: LivelloAllerta;
   /** Il giorno italiano delle righe; `null` se per l'orizzonte non c'è ancora niente. */
   day: string | null;
   items: ComuneAlertItem[];

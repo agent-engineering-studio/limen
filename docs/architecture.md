@@ -424,6 +424,10 @@ questo ADR.
   e come livello della mappa. La soglia d'allerta del comune è il `cutoff`
   della regola in vigore; `ALERT__MIN_LEVEL` e `FORECAST__MIN_LEVEL` valgono
   solo per le celle.
+  Con `cell` (il default) le righe per comune sono informative: la SPA le
+  chiama «sopra/sotto la soglia di riferimento», e «In allerta» compare solo
+  con `comune`. Il livello lo serve `/api/comuni/alerts` in `alert_level`
+  (R34). Il grigio «non misurato» non cambia.
 - **Deduplica.** `alert_dispatches` e `forecast_dispatches` per
   `istat_code` (migrazioni 123/124): lo stesso giorno (per la previsione:
   stesso giorno di destinazione e orizzonte, dentro

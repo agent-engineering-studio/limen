@@ -47,6 +47,7 @@ import { useMapState, type CellaPrevista } from "./lib/map-state";
 import { pageFromHash, type Page } from "./lib/navigation";
 import { useHazard, useNomePericolo } from "./lib/hazard";
 import { OVERLAYS, testoOverlay } from "./lib/overlays";
+import { useLivelloAllerta } from "./lib/comune-alerts-layer";
 
 const T = testi(
   {
@@ -264,6 +265,7 @@ export function App(): JSX.Element {
   const { view } = useHazard();
   const t = useTesti(T);
   const { lingua } = useLingua();
+  const livelloAllerta = useLivelloAllerta();
   const mapRef = useRef<maplibregl.Map | null>(null);
   // Nello stato condiviso e non qui (#317): la mappa si ricostruisce a ogni
   // cambio di pericolo, e una seconda vista deve leggere le stesse scelte.
@@ -421,7 +423,7 @@ export function App(): JSX.Element {
   }, [page, cellaLink, setSelected]);
 
   const attiviNomi = OVERLAYS.filter((o) => overlayAttivi.has(o.id)).map(
-    (o) => testoOverlay(o, lingua).label,
+    (o) => testoOverlay(o, lingua, livelloAllerta).label,
   );
 
   const dashboard = (

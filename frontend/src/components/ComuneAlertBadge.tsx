@@ -3,6 +3,7 @@ import type { JSX } from "react";
 import { Badge, Group, Text, Tooltip } from "@mantine/core";
 
 import { defaultApiClient } from "../lib/api-client";
+import { impostaLivelloAllerta, useLivelloAllerta } from "../lib/comune-alerts-layer";
 import { locale, testi, useLingua, useTesti } from "../lib/i18n";
 import {
   COLORE_IGNOTO,
@@ -14,10 +15,17 @@ import type { ComuneAlertItem, HazardType } from "../types";
 // L'allerta pubblica per comune (#884): la calcola limen-core, qui si legge.
 // Il grigio è «non misurato» — nessuna riga, valore o stato nulli — e non è mai
 // «nessuna allerta»: il comune senza dato è l'unico errore che rassicura.
+// «In allerta» solo con `ALERT__LEVEL=comune` (R34): con `cell` l'allerta
+// pubblica è per cella, e la riga del comune dice solo se il valore è sopra
+// o sotto la soglia di riferimento.
 const T = testi(
   {
     allerta: "In allerta",
     nessuna: "Nessuna allerta",
+    sopraSoglia: "Sopra la soglia di riferimento",
+    sottoSoglia: "Sotto la soglia di riferimento",
+    informativoTitolo:
+      "Informativo: le allerte di Limen oggi partono per cella, non per comune. Il confronto del comune con la soglia di riferimento non è un'allerta.",
     nonMisurato: "Non misurato",
     nonMisuratoTitolo:
       "Oggi di questo comune non c'è una misura: non vuol dire che non ci sia pericolo.",
@@ -30,6 +38,10 @@ const T = testi(
   {
     allerta: "Alert",
     nessuna: "No alert",
+    sopraSoglia: "Above the reference threshold",
+    sottoSoglia: "Below the reference threshold",
+    informativoTitolo:
+      "For information: Limen's alerts are sent per cell today, not per municipality. The municipality compared with the reference threshold is not an alert.",
     nonMisurato: "Not measured",
     nonMisuratoTitolo: "There is no measurement for this municipality today: it does not mean there is no danger.",
     nonMisuratoAdesso: "Not measured now",
@@ -56,7 +68,10 @@ export function useComuneAlerts(
     // backend vecchio) è un errore come un altro, non un'eccezione sincrona.
     Promise.resolve()
       .then(() => defaultApiClient.getComuneAlerts(hazard, horizon, ac.signal))
-      .then((r) => setMappa(new Map(r.items.map((i) => [i.istat_code, i]))))
+      .then((r) => {
+        impostaLivelloAllerta(r.alert_level);
+        setMappa(new Map(r.items.map((i) => [i.istat_code, i])));
+      })
       .catch(() => setMappa(null));
     return () => ac.abort();
   }, [hazard, horizon]);
@@ -75,6 +90,7 @@ export function ComuneAlertBadge({
   const t = useTesti(T);
   const { lingua } = useLingua();
   const etichette = useEtichetteRischio();
+  const pubblica = useLivelloAllerta() === "comune";
   const n = (x: number): string => x.toLocaleString(locale(lingua), { maximumFractionDigits: 2 });
 
   const valore = item?.value ?? null;
@@ -120,8 +136,16 @@ export function ComuneAlertBadge({
     );
   }
 
-  return (
-    <Group gap={6} wrap="nowrap" data-testid="comune-alert-badge" data-stato={item.alert ? "allerta" : "calmo"}>
+  const stato = pubblica ? (item.alert ? "allerta" : "calmo") : item.alert ? "sopra-soglia" : "sotto-soglia";
+  const etichetta = pubblica
+    ? item.alert
+      ? t.allerta
+      : t.nessuna
+    : item.alert
+      ? t.sopraSoglia
+      : t.sottoSoglia;
+  const riga = (
+    <Group gap={6} wrap="nowrap" data-testid="comune-alert-badge" data-stato={stato}>
       <span
         aria-hidden
         style={{
@@ -133,8 +157,8 @@ export function ComuneAlertBadge({
           display: "inline-block",
         }}
       />
-      <Text size="xs" fw={item.alert ? 700 : 400}>
-        {item.alert ? t.allerta : t.nessuna}
+      <Text size="xs" fw={item.alert && pubblica ? 700 : 400}>
+        {etichetta}
       </Text>
       <Text size="xs" c="dimmed">
         {t.classe(etichette[classe.level], n(classe.range[0]), n(classe.range[1]))}
@@ -142,6 +166,12 @@ export function ComuneAlertBadge({
         {t.dettaglio(n(valore), n(item.cutoff))}
       </Text>
     </Group>
+  );
+  if (pubblica) return riga;
+  return (
+    <Tooltip label={t.informativoTitolo} withArrow multiline w={260}>
+      {riga}
+    </Tooltip>
   );
 }
 

@@ -589,6 +589,7 @@ def test_endpoint_returns_rows_with_level_and_keeps_none(monkeypatch: pytest.Mon
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
+    from limen.api.dependencies import _get_settings
     from limen.api.endpoints import comune_alerts as ep
 
     seen: dict[str, Any] = {}
@@ -602,12 +603,14 @@ def test_endpoint_returns_rows_with_level_and_keeps_none(monkeypatch: pytest.Mon
     monkeypatch.setattr(ep.comune_alerts_repo, "fetch_alerts", fetch)
     app = FastAPI()
     app.include_router(ep.router)
+    app.dependency_overrides[_get_settings] = get_settings
     r = TestClient(app).get("/api/comuni/alerts?hazard=landslide&horizon=48")
     assert r.status_code == 200, r.text
     body = r.json()
     assert seen["hazard"] is HazardType.LANDSLIDE and seen["horizon_h"] == 48
     assert "day" not in seen
     assert body["day"] == "2026-12-08"
+    assert body["alert_level"] == "cell"
     assert [i["alert"] for i in body["items"]] == [True, None]
     assert [i["level"] for i in body["items"]] == ["VeryHigh", None]
     assert "measured_now" in body["items"][0]
@@ -641,6 +644,7 @@ def test_endpoint_serves_calm_unmeasured_now_as_unmeasured(
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
+    from limen.api.dependencies import _get_settings
     from limen.api.endpoints import comune_alerts as ep
 
     row = replace(_row("072006", 0.1, None), measured_now=False)
@@ -651,6 +655,7 @@ def test_endpoint_serves_calm_unmeasured_now_as_unmeasured(
     monkeypatch.setattr(ep.comune_alerts_repo, "fetch_alerts", fetch)
     app = FastAPI()
     app.include_router(ep.router)
+    app.dependency_overrides[_get_settings] = get_settings
     item = TestClient(app).get("/api/comuni/alerts").json()["items"][0]
     assert item["alert"] is None
     assert item["measured_now"] is False
@@ -905,3 +910,26 @@ async def test_forecast_all_channels_failed_is_not_recorded(
     assert recorded == []
     assert await cd.dispatch_comune_forecast(None, _settings(), HazardType.LANDSLIDE, 48, run) == 1
     assert recorded == [{}]
+
+
+@pytest.mark.parametrize("level", ["cell", "comune"])
+def test_endpoint_serves_the_configured_alert_level(
+    monkeypatch: pytest.MonkeyPatch, level: Literal["cell", "comune"]
+) -> None:
+    """R34: la SPA scrive «In allerta» solo con `ALERT__LEVEL=comune`, e lo sa da qui."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from limen.api.dependencies import _get_settings
+    from limen.api.endpoints import comune_alerts as ep
+
+    async def fetch(*_: Any, **__: Any) -> tuple[date | None, list[ComuneAlertRow]]:
+        return date(2026, 12, 8), [_row("072006", 0.8, True)]
+
+    monkeypatch.setattr(ep.comune_alerts_repo, "fetch_alerts", fetch)
+    s = get_settings().model_copy(deep=True)
+    s.alert.level = level
+    app = FastAPI()
+    app.include_router(ep.router)
+    app.dependency_overrides[_get_settings] = lambda: s
+    assert TestClient(app).get("/api/comuni/alerts").json()["alert_level"] == level

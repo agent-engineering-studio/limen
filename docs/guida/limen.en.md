@@ -153,21 +153,27 @@ in words.
 
 ### The per-municipality alert
 
-**Next to each municipality the list says whether it is on alert, with three
-states: «In allerta» (alert), «Nessuna allerta» (no alert) and, in grey,
-«Non misurato» (not measured).** After every hourly run and every forecast,
+**Next to each municipality the list says whether its value is above the
+reference threshold, with three states: «Above the reference threshold»,
+«Below the reference threshold» and, in grey, «Not measured».** While alerts
+are sent per cell this is information, not an alert. When the
+per-municipality alert is switched on, the same states become «Alert» and
+«No alert», and the map calls the layer «Municipalities in alert». After
+every hourly run and every forecast,
 Limen takes for each municipality and hazard the highest value of the day
 among its **measured** cells and compares it with a threshold. The rule and
 the threshold are the ones the laboratory uses to measure whether Limen
 anticipates events, so what is measured and what is shown are the same.
 
-- A municipality with **no measured cells** is grey, never «no alert».
+- A municipality with **no measured cells** is grey, never «below the
+  threshold».
 - A municipality that was calm in the morning and **not measured at the
   latest update** (the weather stopped arriving, or the computation has
   been stopped for more than two hours) is grey with the label **«Non
   misurato adesso»** (not measured now): the earlier calm value does not
   say how it is now.
-- A municipality on alert stays on alert for the whole day: it was measured.
+- A municipality above the threshold stays there for the whole day: it was
+  measured.
 
 **Notifications are still sent per cell today.** The move to the
 municipality is decided but not yet switched on: first the per-municipality

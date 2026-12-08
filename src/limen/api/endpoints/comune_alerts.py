@@ -6,15 +6,21 @@ non compare, e chi legge lo deve tenere per «non misurato», mai per calmo; una
 riga con `alert` nullo è «non misurato» dichiarato. Con `measured_now` falso e
 `alert` nullo il comune era calmo nelle ore misurate ma l'ultimo sweep non lo
 ha misurato: «non misurato adesso», mai «nessuna allerta».
+
+La risposta porta `alert_level` (`ALERT__LEVEL`): solo con `comune` queste
+righe sono l'allerta pubblica. Con `cell` sono un'informazione, e chi le
+mostra non le chiama allerta (R34).
 """
 
 from __future__ import annotations
 
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel
 
+from limen.api.dependencies import SettingsDep
 from limen.core.comune_alerts import staleness_limit
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.data.repos import comune_alerts_repo
@@ -44,6 +50,10 @@ class ComuneAlertItem(BaseModel):
 class ComuneAlertsResponse(BaseModel):
     hazard: HazardType
     horizon_h: int
+    #: `ALERT__LEVEL`: con `comune` l'allerta pubblica è questa; con `cell` le
+    #: righe sono informative («sopra la soglia di riferimento») e la SPA non
+    #: deve scrivere «In allerta» (R34).
+    alert_level: Literal["cell", "comune"]
     #: Il giorno italiano delle righe; `None` se per l'orizzonte non c'è ancora nulla.
     day: date | None
     items: list[ComuneAlertItem]
@@ -52,6 +62,7 @@ class ComuneAlertsResponse(BaseModel):
 @router.get("/api/comuni/alerts", response_model=ComuneAlertsResponse)
 async def comune_alerts(
     response: Response,
+    settings: SettingsDep,
     hazard: HazardType = DEFAULT_HAZARD,
     horizon: int = Query(0, description="0 = osservato oggi; 24, 48, 72 = previsione."),
     aoi: str | None = None,
@@ -70,6 +81,7 @@ async def comune_alerts(
     return ComuneAlertsResponse(
         hazard=hazard,
         horizon_h=horizon,
+        alert_level=settings.alert.level,
         day=day,
         items=[
             ComuneAlertItem(

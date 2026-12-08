@@ -1,6 +1,6 @@
 import { act } from "@testing-library/react";
 import { render, screen, waitFor } from "../test-utils";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ComuneAlertBadge } from "../components/ComuneAlertBadge";
 import { OverlayControl } from "../components/OverlayControl";
@@ -10,8 +10,9 @@ import {
   COMUNE_ALERT_SOURCE_ID,
   comuneAlertColorExpr,
   comuneAlertsGeoJson,
+  impostaLivelloAllerta,
 } from "../lib/comune-alerts-layer";
-import { OVERLAYS } from "../lib/overlays";
+import { OVERLAYS, testoOverlay } from "../lib/overlays";
 import { COLORE_IGNOTO } from "../lib/risk-colors";
 import type { ComuneAlertItem } from "../types";
 
@@ -28,6 +29,11 @@ const base: ComuneAlertItem = {
   level: "High",
 };
 
+// Il livello d'allerta è uno stato del modulo: ogni test parte da `cell`, il default.
+beforeEach(() => {
+  impostaLivelloAllerta(undefined);
+});
+
 describe("ComuneAlertBadge", () => {
   it("alert null: grigio con l'etichetta «non misurato», mai «nessuna allerta»", () => {
     render(<ComuneAlertBadge item={{ ...base, value: null, alert: null, level: null }} />);
@@ -43,6 +49,7 @@ describe("ComuneAlertBadge", () => {
   });
 
   it("allerta vera: etichetta, classe con il suo intervallo, valore e soglia", async () => {
+    impostaLivelloAllerta("comune");
     render(<ComuneAlertBadge item={base} />);
     await waitFor(() => expect(screen.getByText("In allerta")).toBeInTheDocument());
     expect(screen.getByTestId("comune-alert-badge")).toHaveAttribute("data-stato", "allerta");
@@ -69,15 +76,38 @@ describe("ComuneAlertBadge", () => {
   });
 
   it("allerta vera resta allerta anche se l'ultimo sweep non l'ha misurata", async () => {
+    impostaLivelloAllerta("comune");
     render(<ComuneAlertBadge item={{ ...base, measured_now: false }} />);
     await waitFor(() => expect(screen.getByText("In allerta")).toBeInTheDocument());
     expect(screen.getByTestId("comune-alert-badge")).toHaveAttribute("data-stato", "allerta");
   });
 
   it("alert false: «nessuna allerta», diverso dal grigio", () => {
+    impostaLivelloAllerta("comune");
     render(<ComuneAlertBadge item={{ ...base, value: 0.2, alert: false, level: "None" }} />);
     expect(screen.getByText("Nessuna allerta")).toBeInTheDocument();
     expect(screen.getByTestId("comune-alert-badge")).toHaveAttribute("data-stato", "calmo");
+  });
+
+  it("con ALERT__LEVEL=cell non dice mai «In allerta»: sopra la soglia di riferimento", () => {
+    render(<ComuneAlertBadge item={base} />);
+    expect(screen.getByText("Sopra la soglia di riferimento")).toBeInTheDocument();
+    expect(screen.queryByText("In allerta")).not.toBeInTheDocument();
+    expect(screen.getByTestId("comune-alert-badge")).toHaveAttribute("data-stato", "sopra-soglia");
+    expect(screen.getByText(/valore 0,62, soglia 0,55/)).toBeInTheDocument();
+  });
+
+  it("con ALERT__LEVEL=cell il calmo è «sotto la soglia», non «nessuna allerta»", () => {
+    render(<ComuneAlertBadge item={{ ...base, value: 0.2, alert: false, level: "None" }} />);
+    expect(screen.getByText("Sotto la soglia di riferimento")).toBeInTheDocument();
+    expect(screen.queryByText("Nessuna allerta")).not.toBeInTheDocument();
+    expect(screen.getByTestId("comune-alert-badge")).toHaveAttribute("data-stato", "sotto-soglia");
+  });
+
+  it("con ALERT__LEVEL=cell il grigio resta lo stesso", () => {
+    render(<ComuneAlertBadge item={{ ...base, value: null, alert: null, level: null }} />);
+    expect(screen.getByTestId("comune-alert-badge")).toHaveAttribute("data-stato", "non-misurato");
+    expect(screen.getByText("Non misurato")).toBeInTheDocument();
   });
 });
 
@@ -91,7 +121,7 @@ describe("il livello dei comuni in allerta", () => {
       { ...base, istat_code: "072010", value: 0.1, alert: false, measured_now: false, level: "None" },
     ]);
     expect(fc.features.map((f) => [f.properties.istat_code, f.properties.stato])).toEqual([
-      ["072006", "allerta"],
+      ["072006", "sopra-soglia"],
       ["072008", "non-misurato"],
       ["072010", "non-misurato"],
     ]);
@@ -114,6 +144,39 @@ describe("il livello dei comuni in allerta", () => {
     expect(classi[2]?.label).toBe("Moderato (0,35–0,55)");
     expect(classi[5]).toEqual({ colore: COLORE_IGNOTO, label: "non misurato" });
   });
+
+  it("si chiama «in allerta» solo con ALERT__LEVEL=comune", () => {
+    const o = OVERLAYS.find((x) => x.id === "comuni-allerta");
+    if (!o) throw new Error("manca il livello dei comuni");
+    expect(testoOverlay(o, "it").label).toBe("Comuni sopra la soglia di riferimento (Limen, oggi)");
+    expect(testoOverlay(o, "it", "cell").label).not.toMatch(/allerta/i);
+    expect(testoOverlay(o, "it", "comune").label).toBe("Comuni in allerta (Limen, oggi)");
+    expect(testoOverlay(o, "en", "cell").label).not.toMatch(/alert/i);
+    expect(testoOverlay(o, "en", "comune").label).toBe("Municipalities in alert (Limen, today)");
+    // La legenda delle classi, grigio compreso, non cambia col livello.
+    expect(testoOverlay(o, "it", "comune").classi).toEqual(testoOverlay(o, "it", "cell").classi);
+  });
+
+  it("la legenda segue l'alert_level dell'ultima risposta", async () => {
+    const map = { getSource: () => ({ setData: vi.fn() }) } as never;
+    render(<OverlayControl attivi={new Set(["comuni-allerta"])} onToggle={() => undefined} />);
+    expect(screen.getByText(/Comuni sopra la soglia di riferimento/)).toBeInTheDocument();
+    expect(screen.queryByText(/Comuni in allerta/)).not.toBeInTheDocument();
+    await act(async () => {
+      await aggiornaComuneAllerte(map, "landslide", {
+        getComuneAlerts: () =>
+          Promise.resolve({
+            hazard: "landslide",
+            horizon_h: 0,
+            alert_level: "comune",
+            day: "2026-12-08",
+            items: [base],
+          }),
+      });
+    });
+    expect(screen.getByText(/Comuni in allerta/)).toBeInTheDocument();
+    expect(screen.getByText("non misurato")).toBeInTheDocument();
+  });
 });
 
 describe("quando l'API delle allerte per comune non risponde", () => {
@@ -125,7 +188,7 @@ describe("quando l'API delle allerte per comune non risponde", () => {
     return { setData, map };
   }
 
-  it("svuota la sorgente e la legenda dice «Allerte per comune non disponibili»", async () => {
+  it("svuota la sorgente e la legenda dice «Dati per comune non disponibili»", async () => {
     const { setData, map } = mappaFinta();
     render(<OverlayControl attivi={new Set(["comuni-allerta"])} onToggle={() => undefined} />);
     expect(screen.queryByTestId("comuni-allerta-errore")).not.toBeInTheDocument();
@@ -136,7 +199,7 @@ describe("quando l'API delle allerte per comune non risponde", () => {
     });
     expect(setData).toHaveBeenCalledWith({ type: "FeatureCollection", features: [] });
     expect(screen.getByTestId("comuni-allerta-errore")).toHaveTextContent(
-      "Allerte per comune non disponibili",
+      "Dati per comune non disponibili",
     );
     // La legenda delle classi non si mostra: il livello non finge di avere dati.
     expect(screen.queryByText("non misurato")).not.toBeInTheDocument();
