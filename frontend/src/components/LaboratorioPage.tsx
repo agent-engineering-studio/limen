@@ -98,6 +98,8 @@ const T = testi(
     schedaStato: "Stato e coda",
     schedaStoria: "Storia",
     schede: "Sezioni del laboratorio",
+    osservatorio:
+      "Il tabellone delle misure per pericolo è nell'Osservatorio scientifico",
     storia: "storia",
     caricamento: "Caricamento degli esperimenti…",
     errore: "Impossibile leggere gli esperimenti.",
@@ -171,6 +173,8 @@ const T = testi(
     schedaStato: "Status and queue",
     schedaStoria: "History",
     schede: "Laboratory sections",
+    osservatorio:
+      "The per-hazard measurement scoreboard is in the Scientific observatory",
     storia: "history",
     caricamento: "Loading experiments…",
     errore: "Could not read the experiments.",
@@ -480,6 +484,9 @@ export default function LaboratorioPage(): JSX.Element {
             </span>
           ))}
         </nav>
+        <p className="shadow-muted">
+          <a href="#/osservatorio">{t.osservatorio}</a>
+        </p>
       </header>
       {attiva === "benchmark" && <LabBenchmark />}
       {attiva === "stato" && <LabStato />}
