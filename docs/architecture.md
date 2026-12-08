@@ -313,7 +313,8 @@ champion finché uno sfidante non supera il gate.
 
    Un controllo non misurabile non è superato.
 3. **Autorizzazione.** `LAB__APPLY`, spento di default, oppure
-   `limen lab params approve ID --note …` dell'operatore. Anche l'operatore
+   `limen lab params approve ID --note …` dell'operatore (dall'8/12 lo
+   chiama il decisore AI, con `LAB__APPLY` acceso: ADR in fondo). Anche l'operatore
    attiva solo ciò che la policy dice `activate`. Spento, ogni decisione
    finisce nell'audit come `dry_run`.
 
@@ -494,3 +495,57 @@ nella stessa transazione. Inoltre `core/active_rule.py`
 applica anche i limiti tipizzati di `parameter_promotion.yaml`: una versione
 attiva fuori limite non arriva all'allerta e si torna alla base
 (`lab_params.fallback`).
+
+## ADR · Il decisore AI del laboratorio (migrazione 131, 8/12/2026)
+
+**Contesto.** La SPA non ha utenti (epica #69). Le decisioni che il
+laboratorio lasciava a una persona (accettare una proposta del planner, GO o
+NO-GO su un esperimento, attivare una versione di parametri) restavano ferme.
+L'utente ha deciso l'8/12 che le prenda l'AI, che impari dalle conseguenze e
+che le ricordi. I vincoli del 7/12 restano: periodo sigillato (#873), gate del
+benchmark, registro, rollback automatico, interruttore `LAB__APPLY`, V1 come
+ripiego, nessun LLM nel calcolo dei punteggi.
+
+**Decisione.** Un job di `lab-agents`, `limen-lab-decider`, ogni
+`LAB__DECIDER_INTERVAL_MINUTES` (60), solo dove gira il planner e non a
+laboratorio in pausa. Per ogni soggetto in attesa:
+
+1. **Prima il gate deterministico che esiste già**, senza duplicarlo:
+   - proposta: `lab_proposte.recheck` (parametri validi, finestra fuori dal
+     periodo sigillato) e `max_enqueued_per_day`;
+   - esperimento: `lab_review.review` con la decisione GO;
+   - versione: `lab_params.evaluate` (`parameter_promotion.decide`) e
+     `LAB__APPLY`.
+
+   Un gate fallito è un `reject`/`no_go` automatico, con il gate come motivo,
+   senza chiamare il modello. `hold` aspetta.
+2. **Poi il modello**, solo dove il gate passa o non c'è: ruolo `Decider`
+   (`LLM__MODELS__DECIDER`), dal gateway e dentro il tetto mensile
+   (`BudgetSuperatoError` chiude il giro senza decisioni del modello). Il
+   prompt è in `config/lab_decider.yaml`; la risposta è JSON (decisione,
+   perché, confidenza), e sotto `min_confidence` una scelta positiva diventa
+   quella prudente.
+3. **L'esecuzione** passa dalle funzioni dell'operatore (`lab proposals
+   accept`, `lab decidi`, `lab params approve`) con attore
+   `ai-decider:<modello>`; l'attivazione la ricontrolla
+   `lab_params_activate` nel database.
+
+**Memoria.** Ogni decisione è una riga di `lab_ai_decisions`, una per
+(soggetto, decisione). Il giro chiude gli esiti: una versione tornata
+indietro è `reverted`, una che regge `outcomes.parameter_window_days` (21)
+è `confirmed`; una proposta accettata la cui corsa finisce GO è
+`confirmed`, NO-GO `reverted`. Il prompt successivo porta le decisioni più
+pertinenti (tipo, pericolo, regione) e le ultime con un esito noto.
+
+**Garanzie.** Il modello non scrive punteggi, allerte né
+`lab_parameter_versions`. `limen_lab_agents` riceve solo ciò che le
+decisioni eseguono (GO/NO-GO e revisione su `esperimenti`, `lab_actions`,
+l'audit dei parametri, le due funzioni 129/130). Una persona può sempre
+intervenire da terminale. Le decisioni si leggono, senza dollari, da
+`GET /api/lab/ai-decisions`, dallo strumento MCP `lab_ai_decisions` e da
+`limen lab decisions`. I modelli ML restano fuori: la transizione di stadio
+in MLflow è ancora manuale.
+
+**Alternative scartate.** Lasciare le decisioni a un'area operatore: non
+c'è autenticazione, e non va reintrodotta. Far decidere il modello senza
+gate: un GO su un gate fallito è proprio l'errore da evitare.

@@ -164,6 +164,26 @@ GeoServer è facoltativo: serve solo a chi vuole pubblicare gli strati come
 servizio. Il componente H è attivo a partire dal
 mosaico di pericolosità idraulica.
 
+## Il decisore AI del laboratorio
+
+Le decisioni del laboratorio (proposte del planner, GO/NO-GO, attivazione dei
+parametri) le prende ogni ora il job `limen-lab-decider` di `lab-agents`,
+dentro i gate deterministici: un gate fallito è un rifiuto senza modello.
+Le versioni di parametri si attivano solo con `LAB__APPLY=true`.
+
+```bash
+# Le decisioni, con il perché, il gate e l'esito (confirmed / reverted / pending)
+docker exec limen-lab-agents limen lab decisions --limit 20
+# Le stesse in JSON, come GET /api/lab/ai-decisions
+docker exec limen-lab-agents limen lab decisions --json
+```
+
+Per scavalcarlo si usano i comandi di sempre (`limen lab decidi`, `lab
+proposals reject`, `lab params rollback`): il decisore lavora solo su ciò che
+è ancora in attesa. `limen lab pause` ferma anche lui. Tetti, confidenza
+minima e finestra di conferma stanno in `config/lab_decider.yaml`; senza
+`LLM__MODELS__DECIDER` il ruolo usa il modello di default del gateway.
+
 ## Sonde di salute
 
 * **Liveness** — `GET /health` restituisce 200 con i booleani `pool` e
