@@ -82,3 +82,16 @@ async def test_invalid_version_falls_back(monkeypatch: pytest.MonkeyPatch) -> No
         rule, version_id = await mod.active_rule(H)
     assert (rule, version_id) == (base_rule(H), None)
     assert any(r["event"] == "lab_params.fallback" for r in logs)
+
+
+async def test_version_outside_promotion_limits_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Valida per lo schema, ma fuori dai limiti di `parameter_promotion.yaml`: base."""
+
+    async def active(hazard: str, kind: str) -> ParameterVersion:
+        return _version({"aggregation": "max", "window_days": 30, "decay": 0.5, "cutoff": 0.05})
+
+    monkeypatch.setattr(mod.lab_parameters_repo, "active", active)
+    with structlog.testing.capture_logs() as logs:
+        rule, version_id = await mod.active_rule(H)
+    assert (rule, version_id) == (base_rule(H), None)
+    assert any(r["event"] == "lab_params.fallback" for r in logs)

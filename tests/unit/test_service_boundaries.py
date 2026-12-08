@@ -6,10 +6,12 @@
 - **limen** (`api`): la SPA e un'API in sola lettura, salvo gli ingressi già
   dell'utente esterno.
 
-I moduli scansionati non si importano: si leggono i loro ``import`` (anche
-quelli dentro le funzioni e sotto ``TYPE_CHECKING``). Il controllo è sugli
-import **diretti** dei file di ciascun ruolo, non sulla chiusura transitiva:
-quella raggiunge quasi tutto il pacchetto attraverso il workflow condiviso.
+I moduli scansionati non si importano: si leggono i loro ``import``, anche
+quelli dentro le funzioni (un import tardivo gira lo stesso, quando la
+funzione gira); non quelli sotto ``TYPE_CHECKING``, che a runtime non
+caricano niente. Il controllo è sugli import **diretti**, ma il perimetro di
+`limen-core` comprende tutto ciò che il suo processo carica: worker, job,
+workflow, executor, `core` (fuori dal lab) e `ml`.
 """
 
 from __future__ import annotations
@@ -45,6 +47,11 @@ AI_MODULES = (
     "limen.agents.chat_agents",
     "limen.agents.llm_factory",
     "limen.agents.grounding",
+    "limen.agents.workflows.narrative_nodes",
+    "limen_agents.chat",
+    "limen_agents.llm",
+    "anthropic",
+    "openai",
 )
 
 #: Il testo deterministico di ripiego e il suo cancello («nessun prompt,
@@ -52,6 +59,12 @@ AI_MODULES = (
 ALLOWED_AI_IMPORTS = {
     ("limen.agents.chat_agents.briefing", "deterministic_briefing"),
     ("limen.agents.chat_agents.prompts_registry", "has_narrative"),
+}
+
+#: Il ramo narrativo del workflow: lo prende solo chi passa una fabbrica LLM,
+#: e `limen-core` non ne ha (`AppDependencies.build_workflow` passa ``None``).
+GUARDED_AI_IMPORTS = {
+    ("limen.agents.workflows.main_workflow", "limen.agents.workflows.narrative_nodes"),
 }
 
 #: I job con un modello: stanno in `limen.api.jobs` per la storia di
@@ -98,11 +111,30 @@ def _files(pattern: str) -> list[Path]:
     return found
 
 
+def _is_type_checking(node: ast.If) -> bool:
+    test = node.test
+    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
+        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+    )
+
+
+def _runtime_nodes(tree: ast.AST) -> Iterator[ast.AST]:
+    """Tutti i nodi, salvo il corpo degli ``if TYPE_CHECKING:``."""
+    stack: list[ast.AST] = [tree]
+    while stack:
+        node = stack.pop()
+        yield node
+        if isinstance(node, ast.If) and _is_type_checking(node):
+            stack.extend(node.orelse)
+            continue
+        stack.extend(ast.iter_child_nodes(node))
+
+
 def _imports(path: Path) -> Iterator[tuple[str, str | None]]:
-    """``(modulo, nome)`` per ogni import; ``nome`` è ``None`` per ``import x.y``."""
+    """``(modulo, nome)`` per ogni import a runtime; ``nome`` è ``None`` per ``import x.y``."""
     module = _module_name(path)
     package = module if path.name == "__init__.py" else module.rpartition(".")[0]
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+    for node in _runtime_nodes(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 yield alias.name, None
@@ -130,7 +162,7 @@ def _touches(module: str, name: str | None, prefixes: Iterable[str]) -> bool:
 def test_api_endpoints_do_not_import_collectors() -> None:
     reading_live: set[str] = set()
     offenders: list[str] = []
-    for path in _files("limen/api/endpoints/*.py"):
+    for path in _files("limen/api/endpoints/**/*.py"):
         module = _module_name(path)
         hits = sorted({m for m, n in _imports(path) if _touches(m, n, COLLECTOR_MODULES)})
         if not hits:
@@ -145,8 +177,22 @@ def test_api_endpoints_do_not_import_collectors() -> None:
 
 
 def _core_and_api_files() -> list[Path]:
-    files = [*_files("limen/cli/worker.py"), *_files("limen/api/**/*.py")]
-    return [p for p in files if _module_name(p) not in LAB_AGENTS_JOBS]
+    files = [
+        *_files("limen/cli/worker.py"),
+        *_files("limen/api/**/*.py"),
+        *_files("limen/agents/workflows/**/*.py"),
+        *_files("limen/agents/executors/**/*.py"),
+        *_files("limen/agents/workflow_runtime/**/*.py"),
+        *_files("limen/core/**/*.py"),
+        *_files("limen/ml/**/*.py"),
+    ]
+    return [
+        p
+        for p in files
+        if _module_name(p) not in LAB_AGENTS_JOBS
+        and not _under(_module_name(p), AI_MODULES)
+        and not _module_name(p).startswith("limen.core.lab")
+    ]
 
 
 def test_core_and_api_do_not_import_ai() -> None:
@@ -154,7 +200,9 @@ def test_core_and_api_do_not_import_ai() -> None:
         f"{_module_name(path)} -> {m}{'.' + n if n else ''}"
         for path in _core_and_api_files()
         for m, n in _imports(path)
-        if _touches(m, n, AI_MODULES) and (m, n) not in ALLOWED_AI_IMPORTS
+        if _touches(m, n, AI_MODULES)
+        and (m, n) not in ALLOWED_AI_IMPORTS
+        and (_module_name(path), m) not in GUARDED_AI_IMPORTS
     ]
     assert offenders == [], "core o API importano l'AI"
 
@@ -171,6 +219,7 @@ def test_lab_does_not_import_persist_or_dispatch() -> None:
         *_files("limen/core/lab*.py"),
         *_files("limen/lab_api/**/*.py"),
         *_files("limen/lab_agents/**/*.py"),
+        *(SRC / (m.replace(".", "/") + ".py") for m in LAB_AGENTS_JOBS),
     ]
     offenders = [
         f"{_module_name(path)} -> {m}{'.' + n if n else ''}"
@@ -189,7 +238,7 @@ def test_api_writes_only_allowed_routes() -> None:
         for router in all_routers()
         for route in router.routes
         if isinstance(route, APIRoute)
-        for method in route.methods & WRITE_METHODS
+        for method in (route.methods or set()) & WRITE_METHODS
     }
     installation = {(m, p) for m, p in writes if p.startswith(INSTALLATION_PREFIX)}
     assert installation, "le azioni d'installazione sono sparite: aggiorna il test"

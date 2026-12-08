@@ -18,9 +18,9 @@ from limen.agents.llm_factory.stub import StubLlmClientFactory
 from limen.agents.workflows.main_workflow import (
     WorkflowDeps,
     build_hazard_workflow,
-    level_reached,
 )
 from limen.config.settings import Settings
+from limen.core.levels import level_reached
 from limen.core.models.hazard import DEFAULT_HAZARD
 
 _LLM_NODES = {"RiskAnalyst", "Briefing"}

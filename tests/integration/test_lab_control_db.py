@@ -69,7 +69,7 @@ async def test_roles_can_do_what_the_tools_need(pg_pool: object) -> None:
         assert await colonna("limen_lab", "lab_actions", "detail", "INSERT")
         assert await tabella("limen_lab", "esperimenti", "UPDATE")
         assert await tabella("limen_lab", "lab_parameter_audit", "INSERT")
-        assert await colonna("limen_lab", "lab_parameter_versions", "status", "UPDATE")
+        assert not await colonna("limen_lab", "lab_parameter_versions", "status", "UPDATE")
         assert await tabella("limen_lab_agents", "lab_control", "SELECT")
         assert not await colonna("limen_lab_agents", "lab_control", "paused", "UPDATE")
         assert not await colonna("limen_lab_agents", "lab_actions", "detail", "INSERT")

@@ -30,7 +30,6 @@ class HealthResponse(BaseModel):
     status: str = "ok"
     pool: bool
     cache: bool
-    llm_provider: str | None = None
 
 
 class ReadinessResponse(BaseModel):

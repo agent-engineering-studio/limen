@@ -1,7 +1,7 @@
 """Liveness + readiness endpoints.
 
-``/health`` reports component reachability (pool, cache). ``llm_provider``
-stays ``null``: the public API has no model.
+``/health`` reports component reachability (pool, cache). No LLM provider:
+the public API has no model.
 ``/ready`` is the conservative gate — it returns 503 until the pool is
 up and migrations have been applied. The lifespan flips
 ``app.state.ready`` once both are true.

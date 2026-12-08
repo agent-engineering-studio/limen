@@ -117,7 +117,7 @@ async def test_health_endpoint(app_client: httpx.AsyncClient) -> None:
     body = r.json()
     assert body["pool"] is True
     assert body["cache"] is True
-    assert body["llm_provider"] is None
+    assert "llm_provider" not in body
 
 
 async def test_ready_endpoint(app_client: httpx.AsyncClient) -> None:

@@ -199,12 +199,15 @@ async def approve(version_id: int, note: str, actor: str) -> Esito:
     found = [v for v in await params_repo.versions(1000) if v.id == version_id]
     if not found or found[0].status != "proposed":
         return Esito(1, "Non è una proposta aperta.")
-    decision = await _decide_and_apply(
-        found[0],
-        apply_switch=True,
-        actor=f"{actor}: {note}",
-        evidence=await _latest_evidence(found[0]),
-    )
+    try:
+        decision = await _decide_and_apply(
+            found[0],
+            apply_switch=True,
+            actor=f"{actor}: {note}",
+            evidence=await _latest_evidence(found[0]),
+        )
+    except (params_repo.ActiveVersionChangedError, params_repo.ActivationRefusedError) as exc:
+        return Esito(1, error=f"Non attivata: {exc}")
     if decision.action == "activate":
         return Esito(0, "Attivata.")
     return Esito(1, f"Non attivata ({decision.action}): {', '.join(decision.reasons)}")

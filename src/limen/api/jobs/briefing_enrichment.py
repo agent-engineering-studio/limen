@@ -31,7 +31,6 @@ from limen.agents.chat_agents.briefing import (
 from limen.agents.chat_agents.prompts_registry import has_narrative
 from limen.agents.chat_agents.risk_analyst import RiskAnalystAgent
 from limen.agents.chat_agents.traduttore import TraduttoreRacconti
-from limen.agents.workflows.main_workflow import level_reached
 from limen.api.jobs._tracking import tracked
 from limen.api.jobs.ids import (
     JOB_BRIEFING_ENRICHMENT,
@@ -39,6 +38,7 @@ from limen.api.jobs.ids import (
     JOB_HOURLY_MONITORING,
     JOB_NOWCAST_MONITORING,
 )
+from limen.core.levels import level_reached
 from limen.core.logging import get_logger
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.data.repos import assessment_repo, job_runs_repo, spiegazioni_repo

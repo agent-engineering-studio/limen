@@ -8,6 +8,7 @@ alla regola di base: l'allerta pubblica non dipende dal laboratorio.
 
 from __future__ import annotations
 
+from limen.core import parameter_promotion as pp
 from limen.core.comune_alerts import AlertRuleParams, base_rule
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
@@ -28,6 +29,11 @@ async def active_rule(hazard: HazardType) -> tuple[AlertRuleParams, int | None]:
             # base è lo stato normale, non un degrado.
             log.debug("lab_params.no_active_version", hazard=hazard.value)
             return base, None
+        # I limiti tipizzati di `parameter_promotion.yaml` valgono anche qui:
+        # una versione attiva fuori limite (scritta a mano, o con limiti
+        # stretti dopo) non arriva all'allerta pubblica.
+        if violations := pp.check_limits(KIND, version.params, pp.policy()):
+            raise ValueError("; ".join(violations))
         # Il cutoff può mancare nella versione: allora vale quello di base.
         params = AlertRuleParams.model_validate({**base.model_dump(), **version.params})
     except Exception as exc:

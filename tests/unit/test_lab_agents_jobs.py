@@ -465,3 +465,22 @@ async def test_the_planner_job_skips_while_the_lab_is_paused(
     )
     out = await jobs.run_lab_planner(deps)
     assert out == {"status": "skipped", "reason": "laboratorio in pausa"}
+
+
+def test_lab_agents_dependencies_resolve_the_factory_and_the_kg() -> None:
+    """Solo `lab-agents` costruisce una fabbrica LLM; il grounding solo con il KG acceso."""
+    from limen.agents.llm_factory.stub import StubLlmClientFactory
+    from limen.lab_agents.dependencies import LabAgentsDependencies
+
+    spento = LabAgentsDependencies.build(
+        settings=Settings.model_validate({"llm": {"provider": "none"}})
+    )
+    assert spento.llm_factory.provider == "none"
+    assert spento.grounding_service is None
+
+    stub = StubLlmClientFactory()
+    acceso = LabAgentsDependencies.build(
+        settings=Settings.model_validate({"kg": {"enabled": True}}), llm_factory=stub
+    )
+    assert acceso.llm_factory is stub
+    assert acceso.grounding_service is not None

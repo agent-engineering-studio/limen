@@ -329,7 +329,7 @@ champion finché uno sfidante non supera il gate.
 - **Allerte pubbliche.** Una versione attiva **non** le cambia: oggi non la
   legge nessun percorso di produzione.
 
-**Cosa resta fuori.** *(Aggiornamento dell'8/12: prova prospettica, allerte pubbliche e rollback automatico sono arrivati con l'ADR qui sotto, #884. Il punto sul ruolo del laboratorio resta aperto.)*
+**Cosa resta fuori.** *(Aggiornamento dell'8/12: prova prospettica, allerte pubbliche, rollback automatico e attivazione in una funzione `SECURITY DEFINER` (migrazione 129) sono arrivati con l'ADR qui sotto, #884.)*
 - **Prova prospettica:** l'ombra che misura una versione sul periodo
   sigillato arriva con #876. Finché manca, la policy tiene ogni proposta in
   `hold`, quindi niente diventa attivo, nemmeno con `LAB__APPLY=true`.
@@ -425,11 +425,17 @@ inventano cifre: il testo è deterministico.
   lettura, il carico di `comune_alerts` con le allerte per cella dello
   stesso periodo.
 
-**Rischio aperto.** L'ADR del #880 chiedeva che, una volta collegate le
-versioni alle allerte, l'attivazione passasse da una funzione
-`SECURITY DEFINER` di `limen` con l'interruttore lato database. Non è stato
-fatto: `limen_lab` ha ancora l'`UPDATE (status, …)` su
-`lab_parameter_versions` (migrazione 111). Con `ALERT__LEVEL=comune` una
-versione messa ad `active` fuori dalla policy cambierebbe l'allerta
-pubblica; la guardia oggi è il codice (`decide`, compare-and-swap,
-`active-health`), non il database.
+**Attivazione nel database (migrazione 129).** Era la condizione dell'ADR
+del #880 per collegare le versioni alle allerte. `limen_lab` non ha più
+l'`UPDATE` su `lab_parameter_versions`: lo stato cambia solo attraverso tre
+funzioni `SECURITY DEFINER` di `limen`, con `search_path` fissato ed
+eseguibili solo dal laboratorio. `lab_params_activate` ricontrolla nel
+database ciò su cui si appoggia `decide`: proposta ancora aperta, gate `GO`,
+una prova prospettica misurata contro la versione attiva di adesso, e il
+compare-and-swap sull'attiva attesa, con lo stesso lock consultivo.
+`lab_params_rollback` rimette la precedente con `activated_at = now()`, e
+`lab_params_reject` chiude una proposta. Attivazione e rollback scrivono la
+loro riga di audit nella stessa transazione. Inoltre `core/active_rule.py`
+applica anche i limiti tipizzati di `parameter_promotion.yaml`: una versione
+attiva fuori limite non arriva all'allerta e si torna alla base
+(`lab_params.fallback`).

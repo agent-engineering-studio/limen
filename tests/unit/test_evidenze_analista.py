@@ -11,7 +11,7 @@ from limen_core.evidence import Evidence
 
 from limen.agents.chat_agents.risk_analyst import RiskAnalysis, numeri_non_fondati
 from limen.agents.llm_factory.stub import StubLlmClientFactory
-from limen.agents.workflows.main_workflow import RiskAnalystNode
+from limen.agents.workflows.narrative_nodes import RiskAnalystNode
 from limen.config.settings import EvidenzeSettings, Settings
 from limen.core.models.context import AggregateAssessment, MonitoringContext
 from limen.core.models.risk import RiskLevel

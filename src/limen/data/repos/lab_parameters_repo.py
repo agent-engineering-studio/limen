@@ -12,6 +12,11 @@ consultivo per (pericolo, tipo):
 
 Un crash a metà non lascia stati misti: ogni transizione è una transazione, e
 l'indice unico parziale impedisce due versioni attive.
+
+Lo stato di una versione lo cambiano solo le funzioni SECURITY DEFINER della
+migrazione 129 (`lab_params_activate`, `lab_params_rollback`,
+`lab_params_reject`): il ruolo del laboratorio non ha più l'UPDATE, e la
+funzione d'attivazione ricontrolla gate GO e prova prospettica nel database.
 """
 
 from __future__ import annotations
@@ -22,12 +27,33 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+import asyncpg
+
 from limen.core.parameter_promotion import Decision, params_sha256
 from limen.data.db import acquire
 
 
 class ActiveVersionChangedError(RuntimeError):
     """La versione attiva non è quella attesa: un'altra transizione è arrivata prima."""
+
+
+class ActivationRefusedError(RuntimeError):
+    """Il database rifiuta l'attivazione: niente gate GO o niente prova prospettica."""
+
+
+#: Gli SQLSTATE delle funzioni della migrazione 129.
+_CAS_FAILED = "LP001"
+_REFUSED = "LP002"
+
+
+def _translate(exc: asyncpg.PostgresError) -> Exception | None:
+    """L'errore del registro per un SQLSTATE della 129; ``None`` per gli altri."""
+    state = getattr(exc, "sqlstate", None)
+    if state == _CAS_FAILED:
+        return ActiveVersionChangedError(str(exc))
+    if state == _REFUSED:
+        return ActivationRefusedError(str(exc))
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,11 +199,7 @@ async def record(version: ParameterVersion, decision: Decision, *, actor: str) -
     async with acquire() as conn, conn.transaction():
         await _lock(conn, version.hazard, version.kind)
         if decision.action == "reject":
-            await conn.execute(
-                "UPDATE lab_parameter_versions SET status = 'rejected', ended_at = now()"
-                " WHERE id = $1 AND status = 'proposed'",
-                version.id,
-            )
+            await conn.execute("SELECT lab_params_reject($1)", version.id)
         await _audit(
             conn,
             version.id,
@@ -198,44 +220,24 @@ async def activate(
     actor: str,
     checks: Mapping[str, bool | None] | None = None,
 ) -> None:
-    """Rende attiva ``version`` se l'attiva è ancora ``expected_active_id``."""
-    async with acquire() as conn, conn.transaction():
-        await _lock(conn, version.hazard, version.kind)
-        current = await conn.fetchval(
-            "SELECT id FROM lab_parameter_versions"
-            " WHERE hazard_type = $1::hazard_type AND kind = $2 AND status = 'active'",
-            version.hazard,
-            version.kind,
-        )
-        if current != expected_active_id:
-            raise ActiveVersionChangedError(
-                f"attiva {current}, attesa {expected_active_id}: nessun cambio"
-            )
-        if current is not None:
+    """Rende attiva ``version`` se l'attiva è ancora ``expected_active_id``.
+
+    Passa da ``lab_params_activate`` (migrazione 129), che rifiuta una proposta
+    senza gate GO o senza prova prospettica contro l'attiva di adesso
+    (:class:`ActivationRefusedError`)."""
+    try:
+        async with acquire() as conn:
             await conn.execute(
-                "UPDATE lab_parameter_versions SET status = 'retired', ended_at = now()"
-                " WHERE id = $1",
-                current,
+                "SELECT lab_params_activate($1, $2, $3, $4::jsonb)",
+                version.id,
+                expected_active_id,
+                actor,
+                None if checks is None else json.dumps(dict(checks)),
             )
-        done = await conn.execute(
-            "UPDATE lab_parameter_versions"
-            " SET status = 'active', activated_at = now(), previous_id = $2"
-            " WHERE id = $1 AND status = 'proposed'",
-            version.id,
-            current,
-        )
-        if done != "UPDATE 1":
-            raise ActiveVersionChangedError(f"la versione {version.id} non è più una proposta")
-        await _audit(
-            conn,
-            version.id,
-            version.hazard,
-            version.kind,
-            "activate",
-            dry_run=False,
-            actor=actor,
-            checks=checks,
-        )
+    except asyncpg.PostgresError as exc:
+        if (mapped := _translate(exc)) is not None:
+            raise mapped from exc
+        raise
 
 
 async def rollback(
@@ -252,44 +254,22 @@ async def rollback(
     ``expected_active_id`` è un compare-and-swap: se l'attiva è un'altra (una
     nuova attivazione è arrivata dopo la misura) :class:`ActiveVersionChangedError`
     e niente cambia. La precedente riparte con ``activated_at`` a adesso: la
-    sua finestra di conferma ricomincia, non si rimisura sulle righe vecchie."""
-    async with acquire() as conn, conn.transaction():
-        await _lock(conn, hazard, kind)
-        r = await conn.fetchrow(
-            "SELECT id, previous_id FROM lab_parameter_versions"
-            " WHERE hazard_type = $1::hazard_type AND kind = $2 AND status = 'active'",
-            hazard,
-            kind,
-        )
-        if expected_active_id is not None and (r is None or r["id"] != expected_active_id):
-            raise ActiveVersionChangedError(
-                f"attiva {None if r is None else r['id']}, attesa {expected_active_id}:"
-                " nessun rollback"
+    sua finestra di conferma ricomincia, non si rimisura sulle righe vecchie.
+    Passa da ``lab_params_rollback`` (migrazione 129)."""
+    try:
+        async with acquire() as conn:
+            restored: int | None = await conn.fetchval(
+                "SELECT lab_params_rollback($1::hazard_type, $2, $3, $4, $5::jsonb)",
+                hazard,
+                kind,
+                expected_active_id,
+                actor,
+                json.dumps(list(reasons)),
             )
-        if r is None:
-            return None
-        await conn.execute(
-            "UPDATE lab_parameter_versions SET status = 'rolled_back', ended_at = now()"
-            " WHERE id = $1",
-            r["id"],
-        )
-        restored: int | None = None
-        if r["previous_id"] is not None:
-            restored = await conn.fetchval(
-                "UPDATE lab_parameter_versions SET status = 'active', ended_at = NULL,"
-                " activated_at = now() WHERE id = $1 AND status = 'retired' RETURNING id",
-                r["previous_id"],
-            )
-        await _audit(
-            conn,
-            r["id"],
-            hazard,
-            kind,
-            "rollback",
-            dry_run=False,
-            actor=actor,
-            reasons=[*reasons, f"torna attiva: {restored or 'nessuna (valori di oggi)'}"],
-        )
+    except asyncpg.PostgresError as exc:
+        if (mapped := _translate(exc)) is not None:
+            raise mapped from exc
+        raise
     return restored
 
 

@@ -96,7 +96,8 @@ async def test_il_laboratorio_non_legge_colonne_personali_o_chiavi(
     assert colonne == []
 
 
-async def test_di_una_versione_il_laboratorio_cambia_solo_stato_e_date(pg_pool: object) -> None:
+async def test_lo_stato_di_una_versione_passa_solo_dalle_funzioni(pg_pool: object) -> None:
+    """Dalla 129 il laboratorio non ha UPDATE su una versione: solo le funzioni di `limen`."""
     async with acquire() as conn:
         rows = await conn.fetch(
             "SELECT column_name, has_column_privilege('limen_lab',"
@@ -104,7 +105,7 @@ async def test_di_una_versione_il_laboratorio_cambia_solo_stato_e_date(pg_pool: 
             " FROM information_schema.columns WHERE table_name = 'lab_parameter_versions'"
         )
     aggiornabili = {r["column_name"] for r in rows if r["can"]}
-    assert aggiornabili == {"status", "previous_id", "activated_at", "ended_at"}
+    assert aggiornabili == set()
     async with acquire() as conn:
         rows = await conn.fetch(
             "SELECT column_name, has_column_privilege('limen_lab',"

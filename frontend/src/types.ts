@@ -454,7 +454,6 @@ export interface HealthResponse {
   status: string;
   pool: boolean;
   cache: boolean;
-  llm_provider: string | null;
 }
 
 export interface LegendClass {

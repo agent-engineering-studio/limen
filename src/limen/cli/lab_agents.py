@@ -2,8 +2,10 @@
 
 Un processo a una replica, come il worker: pool, `LabAgentsDependencies` con la
 factory LLM, APScheduler con `register_ai_jobs` e il battito. Non migra
-(lo fa `limen-core`): aspetta lo schema. Si collega come `limen_lab`, quindi
-scrive solo quello che la migrazione 125 gli concede.
+(lo fa `limen-core`): aspetta lo schema. Si collega come `limen_lab_agents`
+(`DB__LAB_AGENTS_PASSWORD`), quindi scrive solo quello che la migrazione 125
+gli concede; come proprietario rifiuta di partire, salvo
+`LAB__AGENTS_ALLOW_OWNER=true`.
 
 ``--health`` esce 0 se l'ultimo battito è recente, come ``limen worker --health``.
 """

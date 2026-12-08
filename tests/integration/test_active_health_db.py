@@ -60,14 +60,29 @@ async def clean(pg_pool: Any) -> AsyncIterator[None]:
             await _clean(conn)
 
 
+async def _evidence(version_id: int, reference_id: int | None) -> None:
+    """La prova prospettica che `lab_params_activate` (129) chiede prima di attivare."""
+    async with acquire() as conn:
+        await conn.execute(
+            "INSERT INTO lab_prospective_evidence (version_id, reference_version_id,"
+            " hazard_type, measured_from, measured_to, events, episodes)"
+            " VALUES ($1, $2, 'landslide', now() - interval '7 days', now(), 30, 10)",
+            version_id,
+            reference_id,
+        )
+
+
 async def _activate_two() -> tuple[int, int]:
+    go = {"outcome": "GO"}
     previous = await params_repo.propose(
-        "landslide", "alert_rule", CALM, source_experiment_id=None, gate=None, actor="test"
+        "landslide", "alert_rule", CALM, source_experiment_id=None, gate=go, actor="test"
     )
+    await _evidence(previous.id, None)
     await params_repo.activate(previous, expected_active_id=None, actor="test")
     current = await params_repo.propose(
-        "landslide", "alert_rule", LOUD, source_experiment_id=None, gate=None, actor="test"
+        "landslide", "alert_rule", LOUD, source_experiment_id=None, gate=go, actor="test"
     )
+    await _evidence(current.id, previous.id)
     await params_repo.activate(current, expected_active_id=previous.id, actor="test")
     activated = datetime.combine(
         START - timedelta(days=1), time(12), tzinfo=comune_alerts_repo.ROME
