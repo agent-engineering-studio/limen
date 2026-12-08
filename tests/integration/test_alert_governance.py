@@ -186,11 +186,48 @@ async def test_digested_comune_reports_its_highest_sent_score() -> None:
     assert solo_comune == {code: pytest.approx(0.6)}
 
 
+async def test_a_comune_queued_before_midnight_and_digested_after_counts_today() -> None:
+    """Accodato alle 23:50 di Roma, spedito dal digest alle 00:10: la dedup del
+    giorno dopo mezzanotte lo vede, perché conta dall'invio e non dall'accodamento."""
+    agg = _agg("Pisticci", HazardType.LANDSLIDE, score=0.7)
+    ids = await insert_aggregates([agg], state="queued", comune_rule=True)
+    mezzanotte = datetime(2026, 12, 2, 23, 0, tzinfo=UTC)  # 00:00 del 3/12 a Roma
+    async with acquire() as conn:
+        await conn.execute(
+            "UPDATE alert_aggregates SET created_at = $2 WHERE id = ANY($1::bigint[])",
+            ids,
+            mezzanotte - timedelta(minutes=10),
+        )
+    await mark_sent(ids, digest_id="d-mezzanotte", channels={"mqtt": True})
+    async with acquire() as conn:
+        await conn.execute(
+            "UPDATE alert_aggregates SET sent_at = $2 WHERE id = ANY($1::bigint[])",
+            ids,
+            mezzanotte + timedelta(minutes=10),
+        )
+    adesso = mezzanotte + timedelta(hours=1)
+    code = agg.istat_code or ""
+    digeriti = await comuni_max_score_within(
+        [code],
+        window=adesso - mezzanotte,
+        hazard=HazardType.LANDSLIDE,
+        now=adesso,
+        comune_rule_only=True,
+    )
+    assert digeriti == {code: pytest.approx(0.7)}
+    assert await comuni_alerted_within(
+        [code], window=adesso - mezzanotte, hazard=HazardType.LANDSLIDE, now=adesso
+    ) == {code}
+
+
 async def test_comune_dedup_window_expires() -> None:
     agg = _agg("Melfi", HazardType.FLOOD)
     await insert_aggregates([agg], state="sent")
     async with acquire() as conn:
-        await conn.execute("UPDATE alert_aggregates SET created_at = now() - interval '5 hours'")
+        await conn.execute(
+            "UPDATE alert_aggregates SET created_at = now() - interval '5 hours',"
+            " sent_at = now() - interval '5 hours'"
+        )
     dentro = await comuni_alerted_within(
         [agg.istat_code or ""], window=timedelta(hours=6), hazard=HazardType.FLOOD
     )

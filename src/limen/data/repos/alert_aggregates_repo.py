@@ -98,6 +98,10 @@ async def comuni_alerted_within(
     dello stesso paese sono lo stesso avviso ricevuto due volte. Resta per
     pericolo, però — un'allerta frana non deve zittire un'allerta alluvione
     sullo stesso comune.
+
+    La finestra conta dall'invio (``sent_at``), non dall'accodamento: un
+    comune accodato alle 23:50 e spedito dal digest dopo mezzanotte è uscito
+    oggi, e con ``created_at`` ripartirebbe lo stesso giorno.
     """
     codes = [c for c in istat_codes if c]
     if not codes or window.total_seconds() <= 0:
@@ -110,7 +114,7 @@ async def comuni_alerted_within(
             WHERE istat_code = ANY($1::text[])
               AND hazard_type = $4
               AND state = 'sent'
-              AND created_at >= COALESCE($2, now()) - $3::interval
+              AND COALESCE(sent_at, created_at) >= COALESCE($2, now()) - $3::interval
               AND (NOT $5::boolean OR comune_rule)
             """,
             codes,
@@ -134,7 +138,7 @@ async def comuni_max_score_within(
 
     Serve alla dedup per classe dei comuni usciti col digest: senza il valore
     un comune digerito oggi resterebbe muto fino a mezzanotte anche se la sua
-    classe sale.
+    classe sale. Come lì, la finestra conta dall'invio (``sent_at``).
     """
     codes = [c for c in istat_codes if c]
     if not codes or window.total_seconds() <= 0:
@@ -147,7 +151,7 @@ async def comuni_max_score_within(
             WHERE istat_code = ANY($1::text[])
               AND hazard_type = $4
               AND state = 'sent'
-              AND created_at >= COALESCE($2, now()) - $3::interval
+              AND COALESCE(sent_at, created_at) >= COALESCE($2, now()) - $3::interval
               AND (NOT $5::boolean OR comune_rule)
             GROUP BY istat_code
             """,
