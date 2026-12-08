@@ -63,6 +63,15 @@ const JOBS: LabAiJobs = {
       minute: null,
       next_run_at: "2026-12-08T12:05:00+00:00",
     }),
+    job({
+      job_id: "limen-lab-decider",
+      description: "Decide su proposte, esperimenti e parametri dentro i cancelli; ricorda gli esiti.",
+      kind: "interval",
+      interval_minutes: 60,
+      hour_utc: null,
+      minute: null,
+      next_run_at: "2026-12-08T13:00:00+00:00",
+    }),
   ],
 };
 
@@ -125,6 +134,7 @@ const ACTIVITY: LabAiActivity = {
     { day: "2026-12-07", role: "Planner", tokens: 1200 },
     { day: "2026-12-07", role: "Briefing", tokens: 800 },
     { day: "2026-12-08", role: "Planner", tokens: 400 },
+    { day: "2026-12-08", role: "Decider", tokens: 300 },
   ],
 };
 
@@ -258,6 +268,8 @@ describe("la dashboard #/lab", () => {
     expect(await screen.findByText("ML v7")).toBeInTheDocument();
     expect(screen.getAllByText("non misurato").length).toBeGreaterThanOrEqual(2);
     expect((await screen.findAllByText("Planner")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Decisore AI").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Decisore").length).toBeGreaterThan(0);
     expect(screen.getByText("errore del modello")).toBeInTheDocument();
     expect(screen.getByText("Prende più eventi a pari carico.")).toBeInTheDocument();
     expect(screen.getByText("cancello automatico")).toBeInTheDocument();
