@@ -128,3 +128,16 @@ async def test_solo_il_laboratorio_esegue_le_funzioni(pg_pool: object) -> None:
                 ruolo,
             )
             assert can is atteso, ruolo
+
+
+async def test_il_rifiuto_della_130_e_solo_del_laboratorio(pg_pool: object) -> None:
+    async with acquire() as conn:
+        vecchia = await conn.fetchval("SELECT to_regprocedure('lab_params_reject(bigint)')")
+        for ruolo, atteso in (("limen_lab", True), ("limen_tiles", False)):
+            can = await conn.fetchval(
+                "SELECT has_function_privilege($1,"
+                " 'lab_params_reject(bigint, text, jsonb, jsonb, boolean)', 'EXECUTE')",
+                ruolo,
+            )
+            assert can is atteso, ruolo
+    assert vecchia is None
