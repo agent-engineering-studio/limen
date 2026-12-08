@@ -150,7 +150,7 @@ _COMANDI: dict[str, Comando] = {
 class _Comandi(Mapping[str, Comando]):
     """I comandi per nome inglese; un vecchio nome italiano trova lo stesso comando.
 
-    Le righe salvate prima della migrazione 131, e quelle scritte da un
+    Le righe salvate prima della migrazione 132, e quelle scritte da un
     container non ancora aggiornato, nominano ancora ``misura`` o
     ``verifiche-report``: la lettura le riconosce, l'elenco mostra solo i nomi
     inglesi.

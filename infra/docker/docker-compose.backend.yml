@@ -570,7 +570,7 @@ services:
       replicas: 1
       resources:
         limits:
-          memory: ${LIMEN_LAB_AGENTS_MEMORIA:-1g}
+          memory: ${LIMEN_LAB_AGENTS_MEMORY:-${LIMEN_LAB_AGENTS_MEMORIA:-1g}}
     healthcheck:
       # Come il worker: il battito in `job_runs`, non il PID.
       test: ["CMD", "limen", "lab", "agents", "--health"]

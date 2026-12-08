@@ -304,7 +304,7 @@ sottocartelle che le app montano.
 Rieseguibile e incrementale.
 
 **`04-ripristina.sh`**: si rifiuta se le app esistono già. Esegue nel job
-`limen restore --conferma --chiave backup/<istante>/` con
+`limen restore --confirm --key backup/<istante>/` con
 `BACKUP__ROOT=/mnt/backup/migrazione`: sha256 di ogni file, ruoli,
 `pg_restore --clean --no-owner`, conteggio delle righe di **ogni** tabella
 contro il manifest, `ensure_partitions()` e `refresh_latest_risk()`. Due
@@ -461,7 +461,7 @@ az containerapp job execution list -n limen-cli -g "$AZ_RESOURCE_GROUP" -o table
 # (solo se fra i due tag non ci sono migrazioni: altrimenti PITR del database)
 
 # backup a mano / elenco (share GRS)
-bash -c '. scripts/_comune.sh && carica_config && esegui_job "limen backup && limen backup elenco"'
+bash -c '. scripts/_comune.sh && carica_config && esegui_job "limen backup && limen backup list"'
 
 # ripristino a un istante (PITR, crea un server nuovo)
 az postgres flexible-server restore -g "$AZ_RESOURCE_GROUP" \

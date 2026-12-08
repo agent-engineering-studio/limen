@@ -1,4 +1,4 @@
--- 131 — i comandi del laboratorio con i nomi inglesi della CLI.
+-- 132 — i comandi del laboratorio con i nomi inglesi della CLI.
 --
 -- I comandi di `limen` sono in inglese; i vecchi nomi italiani restano alias
 -- nascosti (`limen.core.command_names`). Le righe del laboratorio nominano i

@@ -28,6 +28,6 @@ chiave="${1:-$(docker run --rm --volumes-from "${CORE}:ro" alpine:3.20 \
 # - VERSIONI_DA_DIMENTICARE vuota: il dump porta anche le tabelle che il
 #   backup notturno salva solo come schema, quindi le loro versioni in
 #   `dataset_versions` sono vere e non vanno tolte.
-esegui_job "mkdir -p \"\$DATA_ROOT/.limen-azure/tmp\" && TMPDIR=\"\$DATA_ROOT/.limen-azure/tmp\" BACKUP__ROOT=/mnt/backup/migrazione BACKUP__VERSIONI_DA_DIMENTICARE='[]' limen restore --conferma --chiave ${chiave}; e=\$?; rm -rf \"\$DATA_ROOT/.limen-azure/tmp\"; exit \$e"
+esegui_job "mkdir -p \"\$DATA_ROOT/.limen-azure/tmp\" && TMPDIR=\"\$DATA_ROOT/.limen-azure/tmp\" BACKUP__ROOT=/mnt/backup/migrazione BACKUP__VERSIONI_DA_DIMENTICARE='[]' limen restore --confirm --key ${chiave}; e=\$?; rm -rf \"\$DATA_ROOT/.limen-azure/tmp\"; exit \$e"
 msg "ripristino riuscito: righe del manifest ritrovate tutte"
 msg "prossimo passo: ./scripts/05-avvia.sh"

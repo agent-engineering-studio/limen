@@ -64,7 +64,7 @@ param extraEnvJson string = ''
 @description('Dimensioni (vCPU / GiB) — nel profilo Consumption il rapporto è 1:2.')
 param coreCpu string = '4.0'
 param coreMemory string = '8Gi'
-@description('limen-lab-agents: tutta l\'AI, 1 GiB come LIMEN_LAB_AGENTS_MEMORIA nel compose.')
+@description('limen-lab-agents: tutta l\'AI, 1 GiB come LIMEN_LAB_AGENTS_MEMORY nel compose.')
 param labAgentsCpu string = '0.5'
 param labAgentsMemory string = '1Gi'
 param apiCpu string = '1.0'
