@@ -118,3 +118,12 @@ async def storia(
         "impronta": impronta,
         "esperimenti": await letture.storia(issue=issue, impronta=impronta),
     }
+
+
+@router.get("/api/lab/ai-decisions")
+async def ai_decisions(
+    response: Response, limit: int = Query(50, ge=1, le=letture.AI_DECISIONS_MAX)
+) -> dict[str, Any]:
+    """Le decisioni del decisore AI del laboratorio, dalla più recente, con perché ed esito."""
+    response.headers["Cache-Control"] = "no-store"
+    return {"decisions": await letture.ai_decisions(limit)}
