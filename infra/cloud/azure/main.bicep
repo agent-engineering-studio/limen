@@ -383,9 +383,10 @@ var coreBlocked = [
   'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'LLM__FEDELTA_ANTHROPIC_API_KEY'
   'LLM__LLAMACPP_API_KEY', 'LLM__OLLAMA_API_KEY'
 ]
+var coreExtraRefs = [for e in filter(extraEnv, x => !contains(coreBlocked, x.name)): { name: e.name, secretRef: 'x-${toLower(replace(e.name, '_', '-'))}' }]
 var coreEnv = concat(
   filter(baseEnv, x => x.name != 'SCHEDULER__ENABLED'),
-  [for e in filter(extraEnv, x => !contains(coreBlocked, x.name)): { name: e.name, secretRef: 'x-${toLower(replace(e.name, '_', '-'))}' }],
+  coreExtraRefs,
   [
     { name: 'DB__LAB_AGENTS_PASSWORD', secretRef: 'lab-agents-password' }
     { name: 'SCHEDULER__ENABLED', value: 'true' }
@@ -518,10 +519,9 @@ resource core 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
 // come `limen_lab_agents`, di cui limen-core imposta la password al boot:
 // finché non l'ha fatto, il container riparte da sé. Una replica, esplicita.
 var labBlocked = ['INSTALLAZIONE__TOKEN', 'DB__TILES_PASSWORD', 'DB__LAB_PASSWORD', 'DB__LAB_AGENTS_PASSWORD', 'IOT__CITTADINI__DB_PASSWORD', 'NOTIFICATIONS__EMAIL__PASSWORD']
-var labAgentsSecrets = concat(
-  [{ name: 'db-url', value: labAgentsUrl }],
-  [for e in filter(extraEnv, x => !contains(labBlocked, x.name)): { name: 'x-${toLower(replace(e.name, '_', '-'))}', value: e.value }]
-)
+var labExtraSecrets = [for e in filter(extraEnv, x => !contains(labBlocked, x.name)): { name: 'x-${toLower(replace(e.name, '_', '-'))}', value: e.value }]
+var labExtraRefs = [for e in filter(extraEnv, x => !contains(labBlocked, x.name)): { name: e.name, secretRef: 'x-${toLower(replace(e.name, '_', '-'))}' }]
+var labAgentsSecrets = concat([{ name: 'db-url', value: labAgentsUrl }], labExtraSecrets)
 var labAgentsEnv = concat(
   [
     { name: 'DB__CONNECTION_STRING', secretRef: 'db-url' }
@@ -531,7 +531,7 @@ var labAgentsEnv = concat(
     { name: 'REPORT__HTML_OUTPUT_DIR', value: '/var/lib/limen/reports/site' }
     { name: 'LOG_JSON', value: 'true' }
   ],
-  [for e in filter(extraEnv, x => !contains(labBlocked, x.name)): { name: e.name, secretRef: 'x-${toLower(replace(e.name, '_', '-'))}' }]
+  labExtraRefs
 )
 
 resource labAgents 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
