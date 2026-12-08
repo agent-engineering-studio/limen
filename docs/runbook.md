@@ -180,8 +180,13 @@ docker exec limen-lab-agents limen lab decisions --json
 
 Per scavalcarlo si usano i comandi di sempre (`limen lab decidi`, `lab
 proposals reject`, `lab params rollback`): il decisore lavora solo su ciò che
-è ancora in attesa. `limen lab pause` ferma anche lui. Tetti, confidenza
-minima e finestra di conferma stanno in `config/lab_decider.yaml`; senza
+è ancora in attesa, e una decisione di una persona non la sovrascrive mai
+(un GO/NO-GO diverso dal suo diventa l'esito `reverted` della sua). `limen
+lab pause` ferma anche lui, prima del soggetto successivo. Un `hold` vuol
+dire «poco sicuro»: il soggetto torna al modello dopo `hold_cooldown_hours`.
+Tetti, confidenza minima, raffreddamento e finestre di conferma stanno in
+`config/lab_decider.yaml`; il tetto giornaliero delle proposte è quello del
+planner (`max_enqueued_per_day`), uno per tutti e due; senza
 `LLM__MODELS__DECIDER` il ruolo usa il modello di default del gateway.
 
 ## Sonde di salute

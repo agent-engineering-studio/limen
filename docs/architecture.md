@@ -512,7 +512,10 @@ laboratorio in pausa. Per ogni soggetto in attesa:
 
 1. **Prima il gate deterministico che esiste già**, senza duplicarlo:
    - proposta: `lab_proposte.recheck` (parametri validi, finestra fuori dal
-     periodo sigillato) e `max_enqueued_per_day`;
+     periodo sigillato) e `max_enqueued_per_day`, un tetto solo con la
+     messa in coda automatica del planner. Il modello non vede chi ha
+     proposto: il confronto #870 resta cieco, e i suoi rifiuti si contano a
+     parte (`rejected_by_ai`);
    - esperimento, solo se le metriche dichiarano un gate: `lab_review.review`
      con la decisione GO. Una misura senza gate non chiede GO/NO-GO e resta
      senza decisione;
@@ -526,25 +529,43 @@ laboratorio in pausa. Per ogni soggetto in attesa:
    (`BudgetSuperatoError` chiude il giro senza decisioni del modello). Il
    prompt è in `config/lab_decider.yaml`; la risposta è JSON (decisione,
    perché, confidenza), e sotto `min_confidence` una scelta positiva diventa
-   quella prudente.
+   `hold` (proposte, versioni: niente cambia, e il soggetto non torna al
+   modello prima di `hold_cooldown_hours`) o `no_go` (esperimenti). Un
+   `hold` non impedisce un `accept`/`activate` dopo.
 3. **L'esecuzione** passa dalle funzioni dell'operatore (`lab proposals
    accept`, `lab decidi`, `lab params approve`) con attore
    `ai-decider:<modello>`; l'attivazione la ricontrolla
-   `lab_params_activate` nel database.
+   `lab_params_activate` nel database. Prima di ogni soggetto il decisore
+   riguarda la pausa e rilegge il soggetto: una decisione di una persona non
+   si sovrascrive mai (`AND decisione IS NULL`), una versione non più
+   `proposed` si lascia stare, e in quei casi non si registra niente. La riga
+   si scrive prima dell'azione (`executed` NULL) e si chiude dopo; un giro
+   interrotto si riconcilia dallo stato del soggetto. Un soggetto che fallisce
+   non ferma il giro.
 
 **Memoria.** Ogni decisione è una riga di `lab_ai_decisions`, una per
 (soggetto, decisione). Il giro chiude gli esiti: una versione tornata
 indietro è `reverted`, una che regge `outcomes.parameter_window_days` (21)
 è `confirmed`; una proposta accettata la cui corsa finisce GO è
-`confirmed`, NO-GO `reverted`; su una misura senza gate la corsa finita è
-`confirmed`, fallita o annullata `reverted`. Anche le decisioni
-deterministiche del runner sui parametri (attiva, rifiuta, aspetta) finiscono
-nel registro, con attore `lab-runner:gate` e senza modello. Il prompt successivo porta le decisioni più
-pertinenti (tipo, pericolo, regione) e le ultime con un esito noto.
+`confirmed`, NO-GO `reverted` solo se lo dice il gate dichiarato (una
+ragione scientifica): una corsa fallita o annullata, o un NO-GO per una voce
+d'infrastruttura, resta in attesa. Su una misura senza gate la corsa finita è
+`confirmed`. Un GO/NO-GO del decisore è `reverted` se una persona poi decide
+diversamente (dal registro `lab_actions`), `confirmed` dopo
+`outcomes.experiment_window_days` (14) senza smentite, con
+`outcome_self_assessed`: un esito che il decisore dà a sé stesso pesa meno.
+Il modello registrato è quello che ha risposto davvero, dalla riga di
+`spesa_llm`. Anche le decisioni deterministiche del runner sui parametri
+(attiva, rifiuta, aspetta) finiscono nel registro, con attore
+`lab-runner:gate` e senza modello, solo attraverso la funzione SECURITY
+DEFINER `lab_ai_decisions_runner`. Il prompt successivo porta le decisioni
+più pertinenti (tipo, pericolo, regione) e le ultime con un esito noto, con
+chi le ha prese, il gate e se l'esito è autovalutato.
 
 **Garanzie.** Il modello non scrive punteggi, allerte né
 `lab_parameter_versions`. `limen_lab_agents` riceve solo ciò che le
-decisioni eseguono (GO/NO-GO e revisione su `esperimenti`, `lab_actions`,
+decisioni eseguono (GO/NO-GO e revisione su `esperimenti`, `lab_actions`
+in scrittura e in lettura, per l'esito dei GO/NO-GO,
 l'audit dei parametri, le due funzioni 129/130). Una persona può sempre
 intervenire da terminale. Le decisioni si leggono, senza dollari, da
 `GET /api/lab/ai-decisions`, dallo strumento MCP `lab_ai_decisions` e da

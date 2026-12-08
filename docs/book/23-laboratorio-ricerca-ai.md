@@ -410,17 +410,24 @@ controlli che già esistono, e sempre in quest'ordine:
    l'interruttore generale. Se il controllo dice no, il decisore rifiuta da
    solo, con il controllo come motivo, **senza chiamare il modello**;
 2. **poi il modello**, solo dove il controllo passa: sceglie fra le due
-   strade ammesse e scrive il perché in italiano. Se è poco sicuro, sceglie
-   quella prudente, che non cambia niente;
+   strade ammesse e scrive il perché in italiano. Se è poco sicuro, non
+   rifiuta: **aspetta** (non cambia niente, e ci ripensa fra qualche
+   giorno). Non vede chi ha proposto la misura, così il confronto fra il
+   pianificatore AI e quello senza AI resta onesto;
 3. **infine l'esecuzione**, con gli stessi comandi che usava una persona,
-   firmata `ai-decider` con il nome del modello.
+   firmata `ai-decider` con il nome del modello che ha risposto davvero. Se
+   nel frattempo una persona ha deciso, il decisore non tocca niente.
 
 Il modello non tocca mai i punteggi né gli avvisi, e la regola di base
 resta il ripiego. Ogni decisione resta in un registro con il suo perché e,
 più tardi, con il suo **esito**: confermata se la regola attivata regge tre
 settimane o se la misura accettata finisce con un GO (o, se non ha un
-esame, semplicemente finisce), smentita se torna indietro, finisce con un
-NO-GO o fallisce. Nello stesso registro finiscono anche le decisioni
+esame, semplicemente finisce), smentita se torna indietro o se l'esame
+dichiarato dice NO-GO. Una misura fallita per un guasto non insegna niente
+sulla scelta, e resta in attesa. Un GO o un NO-GO del decisore è smentito se
+una persona poi decide diversamente; se nessuno lo contraddice per due
+settimane è confermato, ma con un segno: è un esito che il decisore dà a sé
+stesso, e pesa meno. Nello stesso registro finiscono anche le decisioni
 automatiche del laboratorio sulle regole, prese senza modello. Nel prompt della decisione successiva il
 modello rilegge le decisioni più simili (stesso tipo, pericolo, regione) e
 le ultime con un esito noto: è così che ricorda e impara, senza addestrare
