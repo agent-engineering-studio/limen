@@ -300,9 +300,19 @@ fallisce anche su `main`, perché lo step `radar_archivio` scrive in
   Righe in `risk_assessments_default` sono un difetto, non uno stato normale:
   la retention non le raggiunge. Il log `partitions.default_not_empty` le
   segnala.
-- **Primo aggiornamento**: se `limen-worker` è ancora in `docker ps`,
-  `docker rm -f limen-worker` (`make up` e `make deploy` usano
-  `--remove-orphans`). `limen serve` richiede lo schema: `limen migrate`.
+- **Primo aggiornamento a limen-core (#884)**, prima di `make deploy`
+  (che ora porta anche `lab-agents`):
+  `grep -q DB__LAB_AGENTS_PASSWORD .env || echo DB__LAB_AGENTS_PASSWORD=$(openssl rand -hex 24) >> .env`;
+  poi `docker stop limen-lab limen-lab-api` per la durata del primo deploy e
+  `docker start limen-lab limen-lab-api` a `limen-core` sano. Se
+  `limen-worker` è ancora in `docker ps`, `docker rm -f limen-worker`
+  (`make up` e `make deploy` usano `--remove-orphans`). `limen serve`
+  richiede lo schema completo: `limen migrate`. Prima del deploy,
+  `EXPLAIN ANALYZE` di `_OBSERVED_SQL`/`_CELLS_SQL` su una copia di
+  produzione, mai in produzione. `ALERT__LEVEL=comune` va acceso in un'ora
+  calma: al primo sweep parte ogni comune già in allerta, e dal livello di
+  bypass in su (`NOTIFICATIONS__RATE_LIMIT__BYPASS_LEVEL`) scavalca il tetto
+  orario. Dettagli in `docs/runbook.md`.
 - Il container `worker` si chiama ora `core` (`limen-core`, #884): applica
   lui le migrazioni, le password dei ruoli e il database di MLflow, e l'API
   aspetta lo schema. Lo stack è in `docker-compose.backend.yml` e

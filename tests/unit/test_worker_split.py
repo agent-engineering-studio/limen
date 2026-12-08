@@ -129,18 +129,31 @@ def test_the_worker_ignores_the_flag_by_construction() -> None:
 
 
 class _SchemaConn:
-    """`fetchval` che restituisce in sequenza le risposte preparate, o solleva."""
+    """Risposte preparate in sequenza, o un'eccezione.
+
+    ``fetchval`` è il controllo «lo schema esiste»; ``fetch`` legge
+    ``schema_migrations`` per `migrazioni_mancanti`: una risposta lista è
+    l'elenco delle migrazioni applicate.
+    """
 
     def __init__(self, answers: list[object]) -> None:
         self._answers = answers
         self.calls = 0
 
-    async def fetchval(self, _sql: str) -> object:
+    def _next(self) -> object:
         self.calls += 1
         answer = self._answers.pop(0)
         if isinstance(answer, Exception):
             raise answer
         return answer
+
+    async def fetchval(self, _sql: str) -> object:
+        return self._next()
+
+    async def fetch(self, _sql: str) -> list[dict[str, str]]:
+        answer = self._next()
+        assert isinstance(answer, list)
+        return [{"name": n} for n in answer]
 
 
 def _patch_acquire(monkeypatch: pytest.MonkeyPatch, conn: _SchemaConn) -> None:
@@ -158,14 +171,20 @@ def _patch_acquire(monkeypatch: pytest.MonkeyPatch, conn: _SchemaConn) -> None:
     monkeypatch.setattr(migrate_mod.asyncio, "sleep", _no_sleep)
 
 
+def _all_migrations() -> list[str]:
+    return [name for name, _ in migrate_mod._discover_migrations()]
+
+
 @pytest.mark.asyncio
-async def test_wait_for_schema_retries_through_errors_until_the_table_exists(
+async def test_wait_for_schema_retries_through_errors_until_every_migration_is_applied(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Il worker **attende** le migrazioni, non le applica: due processi che
     migrano insieme sono una corsa. Un database che non risponde ancora è un
-    motivo per aspettare, non per morire."""
-    conn = _SchemaConn([ConnectionError("db non ancora su"), False, True])
+    motivo per aspettare, non per morire. E uno schema a metà di un deploy
+    (la tabella c'è, l'ultima migrazione no) non è ancora pronto."""
+    tutte = _all_migrations()
+    conn = _SchemaConn([ConnectionError("db non ancora su"), tutte[:-1], tutte])
     _patch_acquire(monkeypatch, conn)
     assert await migrate_mod.wait_for_schema(timeout_s=60) is True
     assert conn.calls == 3
@@ -173,9 +192,24 @@ async def test_wait_for_schema_retries_through_errors_until_the_table_exists(
 
 @pytest.mark.asyncio
 async def test_wait_for_schema_gives_up_after_the_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
-    conn = _SchemaConn([False] * 50)
+    """Con limen-core giù, o un deploy mai arrivato, l'attesa finisce."""
+    conn = _SchemaConn([_all_migrations()[:-1]] * 50)
     _patch_acquire(monkeypatch, conn)
     assert await migrate_mod.wait_for_schema(timeout_s=10) is False
+    conn = _SchemaConn([ConnectionError("core giù")] * 50)
+    _patch_acquire(monkeypatch, conn)
+    assert await migrate_mod.wait_for_schema(timeout_s=10) is False
+
+
+@pytest.mark.asyncio
+async def test_wait_for_schema_not_complete_only_needs_the_table(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Il laboratorio segue main e aspetta le migrazioni nel suo ciclo."""
+    conn = _SchemaConn([False, True])
+    _patch_acquire(monkeypatch, conn)
+    assert await migrate_mod.wait_for_schema(timeout_s=60, complete=False) is True
+    assert conn.calls == 2
 
 
 def test_heartbeat_period_comes_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:

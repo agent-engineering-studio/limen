@@ -19,9 +19,49 @@ passano `--remove-orphans` e lo tolgono da soli; se si aggiorna con un
 va tolto: `docker rm -f limen-worker`. Con due scheduler ogni job gira due
 volte.
 
+I passi, nell'ordine:
+
+1. La password del ruolo `limen_lab_agents` (`lab-agents` si rifiuta di
+   girare come proprietario dello schema), una volta sola, prima del deploy:
+
+   ```bash
+   grep -q DB__LAB_AGENTS_PASSWORD .env || echo DB__LAB_AGENTS_PASSWORD=$(openssl rand -hex 24) >> .env
+   ```
+
+2. Fermare `lab` e `lab-api` per il primo deploy: seguono main da soli e non
+   devono girare mentre `limen-core` applica le migrazioni nuove.
+
+   ```bash
+   docker stop limen-lab limen-lab-api
+   make deploy            # core api mcp lab-agents
+   docker start limen-lab limen-lab-api   # a limen-core sano
+   ```
+
+3. Se `limen-worker` resta in `docker ps` (orfano di un `docker compose up` a
+   mano): `docker rm -f limen-worker`. Con due scheduler ogni job gira due
+   volte.
+
+L'API diventa pronta (`/ready`) solo quando il database ha **tutte** le
+migrazioni del suo codice: a metà di un deploy aspetta, e dopo cinque minuti
+senza `limen-core` esce con un errore invece di aspettare per sempre.
+
+Prima del primo deploy, misurare `EXPLAIN ANALYZE` delle query di
+`comune_alerts_repo` (`_OBSERVED_SQL`, `_CELLS_SQL`) su una **copia** del
+database di produzione, mai sul database di produzione: girano a ogni sweep
+orario.
+
 `limen serve` (l'API da sola, fuori da Docker) non applica più le migrazioni:
 su un database nuovo, prima `limen migrate` (o `make migrate`), oppure avviare
 `limen-core`. Senza schema l'API esce con quel messaggio dopo cinque minuti.
+
+### Nota di rilascio: `ALERT__LEVEL=comune`
+
+Il passaggio da `cell` a `comune` **spedisce al primo sweep ogni comune già in
+allerta**: la dedup per comune-giorno parte vuota. E le allerte dal livello di
+`NOTIFICATIONS__RATE_LIMIT__BYPASS_LEVEL` in su (default `VeryHigh`; se si
+abbassa ad `High`, da Alto in su) scavalcano il tetto orario, quindi il governo
+del volume non le trattiene. Fare il passaggio in un'ora calma,
+non durante un evento.
 
 ## Ciclo di una giornata normale
 

@@ -67,18 +67,27 @@ async def test_worker_does_not_start_if_database_preparation_fails(
 
 @pytest.mark.asyncio
 async def test_api_refuses_to_start_without_the_schema(monkeypatch: pytest.MonkeyPatch) -> None:
+    """L'API aspetta lo schema completo e non migra: se manca, non parte."""
     from limen.api import main as api_main
-
-    assert not hasattr(api_main, "run_migrations")
+    from limen.data import migrate
 
     async def _init(*_a: Any, **_k: Any) -> object:
         return object()
 
-    async def _mai(**_k: Any) -> bool:
+    async def _vietato(*_a: Any, **_k: Any) -> list[str]:
+        raise AssertionError("l'API non applica migrazioni")
+
+    asked: list[dict[str, Any]] = []
+
+    async def _mai(**kw: Any) -> bool:
+        asked.append(kw)
         return False
 
+    monkeypatch.setattr(migrate, "run_migrations", _vietato)
     monkeypatch.setattr(api_main, "init_pool", _init)
     monkeypatch.setattr(api_main, "wait_for_schema", _mai)
     with pytest.raises(RuntimeError, match=r"limen migrate.*limen-core"):
         async with api_main._lifespan_default(api_main.FastAPI()):
             pass
+    # Il default (`complete=True`): pronta solo con tutte le migrazioni.
+    assert asked == [{}]

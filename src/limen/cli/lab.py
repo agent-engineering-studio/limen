@@ -499,7 +499,9 @@ async def esegui(cfg: LabSettings) -> int:
     await init_pool(settings.db)
     runner = identificativo_runner()
     try:
-        if not await wait_for_schema():
+        # Il laboratorio segue main da solo: le migrazioni mancanti le aspetta
+        # nel ciclo (`_ciclo`), qui basta che lo schema esista.
+        if not await wait_for_schema(complete=False):
             log.error("lab.schema.mancante")
             return 1
         # Una corsa pesante alla volta sullo stesso database: un secondo

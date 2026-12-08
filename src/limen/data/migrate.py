@@ -95,23 +95,41 @@ async def migrazioni_mancanti(conn: asyncpg.Connection) -> list[str]:
 MIGRATION_WAIT_MAX_S = 300.0
 
 
-async def wait_for_schema(*, timeout_s: float = MIGRATION_WAIT_MAX_S) -> bool:
-    """Attende le migrazioni (le applica `limen-core`). Backoff, mai applicare."""
+async def wait_for_schema(
+    *, timeout_s: float = MIGRATION_WAIT_MAX_S, complete: bool = True
+) -> bool:
+    """Attende le migrazioni (le applica `limen-core`). Backoff, mai applicare.
+
+    Con ``complete`` (default) aspetta che il database abbia **tutte** le
+    migrazioni di questo codice (`migrazioni_mancanti` vuota): l'API diventa
+    pronta solo su uno schema che conosce, non a metà di un deploy. Senza,
+    basta che lo schema esista (`job_runs`): è il caso del laboratorio, che
+    segue main da solo e aspetta le migrazioni nel suo ciclo.
+
+    Il ``timeout_s`` resta: con `limen-core` giù si torna ``False`` invece di
+    aspettare per sempre, e il chiamante esce con un errore chiaro.
+    """
     from limen.data.db import acquire
 
     delay = 1.0
     waited = 0.0
+    missing: list[str] = []
     while waited < timeout_s:
         try:
             async with acquire() as conn:
-                ok = await conn.fetchval("SELECT to_regclass('public.job_runs') IS NOT NULL")
-            if ok:
-                return True
+                if complete:
+                    missing = await migrazioni_mancanti(conn)
+                    if not missing:
+                        return True
+                    log.info("migrate.schema.waiting", missing=missing[:5], count=len(missing))
+                elif await conn.fetchval("SELECT to_regclass('public.job_runs') IS NOT NULL"):
+                    return True
         except Exception as exc:
             log.info("migrate.schema.waiting", error=str(exc))
         await asyncio.sleep(delay)
         waited += delay
         delay = min(delay * 2, 15.0)
+    log.warning("migrate.schema.timeout", timeout_s=timeout_s, missing=missing[:5])
     return False
 
 

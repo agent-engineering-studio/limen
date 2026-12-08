@@ -157,6 +157,38 @@ che usa `infra/docker/docker-compose.demo.yml` e il `.env` della stessa
 cartella. Portabilità e ripristino su un altro server: [Un server
 nuovo](#un-server-nuovo) ed epic #308.
 
+### Primo aggiornamento a limen-core (#884)
+
+Il primo deploy dopo #884 (`make deploy` porta `core api mcp lab-agents`) ha
+tre passi a mano, descritti anche nel [runbook](./runbook.md#primo-aggiornamento-a-limen-core-884):
+
+1. La password del ruolo `limen_lab_agents` (`lab-agents` si rifiuta di
+   girare come proprietario dello schema), una volta sola, prima del deploy:
+
+   ```bash
+   grep -q DB__LAB_AGENTS_PASSWORD .env || echo DB__LAB_AGENTS_PASSWORD=$(openssl rand -hex 24) >> .env
+   ```
+
+2. Fermare `lab` e `lab-api` per il primo deploy: seguono main da soli e non
+   devono girare mentre `limen-core` applica le migrazioni nuove.
+
+   ```bash
+   docker stop limen-lab limen-lab-api
+   make deploy            # core api mcp lab-agents
+   docker start limen-lab limen-lab-api   # a limen-core sano
+   ```
+
+3. Se `limen-worker` resta in `docker ps` (orfano di un `docker compose up` a
+   mano): `docker rm -f limen-worker`. Con due scheduler ogni job gira due
+   volte.
+
+L'API (`/ready`) è pronta solo con tutte le migrazioni del suo codice
+applicate; senza `limen-core` esce dopo cinque minuti. Le query delle allerte
+per comune vanno misurate con `EXPLAIN ANALYZE` su una copia di produzione,
+mai sul database di produzione. Il passaggio a `ALERT__LEVEL=comune` spedisce
+al primo sweep ogni comune già in allerta, e dal livello di bypass in su
+scavalca il tetto orario: farlo in un'ora calma.
+
 ## LLM in produzione
 
 Il motore predefinito è il **server di inferenza self-hosted llama.cpp**

@@ -268,7 +268,7 @@ up-stack: gs-volumes
 #   make deploy DEPLOY_REF=3eadcda      un commit preciso (anche per tornare indietro)
 DEPLOY_DIR ?= $(abspath $(CURDIR)/../limen-deploy)
 DEPLOY_REF ?= origin/main
-DEPLOY_SERVICES ?= core api mcp
+DEPLOY_SERVICES ?= core api mcp lab-agents
 # Il fetch passa da HTTPS: su questo host SSH verso GitHub non è autorizzato.
 # `|` e non `#` come separatore del sed: GNU make prima della 4.3 (quella di
 # macOS è la 3.81) legge `#` dentro $(shell …) come un commento, e il Makefile
