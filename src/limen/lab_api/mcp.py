@@ -49,7 +49,9 @@ dell'operatore, ciascuno col parametro `admin_token`: `lab_add`, `lab_cancel`,
 `limen lab ...` e ogni azione resta in `lab_actions`. Senza il token non
 esistono. `lab_pause` ferma le corse nuove e il planner; quella in corso finisce.
 `lab_correct_event` corregge un fatto del catalogo della verità senza toccare le
-fonti, con una riga in `event_corrections`.
+fonti, con una riga in `event_corrections`: la vedono solo le misure sul catalogo
+(catalogo-verita, benchmark, tune-alert-rule, prospective-shadow, active-health,
+eo-quality-report, truth-audit), non i backtest né il gate ML.
 """
 
 
@@ -207,16 +209,26 @@ async def lab_resume(admin_token: str) -> dict[str, Any]:
 
 
 async def lab_correct_event(
-    admin_token: str, event_id: str, field: str, value: Any, reason: str
+    admin_token: str,
+    event_id: str,
+    field: str,
+    value: Any,
+    reason: str,
+    hazard: str | None = None,
 ) -> dict[str, Any]:
     """Corregge un fatto del catalogo della verità (`limen lab correct-event`).
 
-    `event_id` è `<fonte>:<chiave>` dell'evento; `field` uno di `occurred_at` (ISO
-    con fuso), `istat_code`, `duplicate_of` (`<fonte>:<chiave>`, o null per
-    separarlo), `independent` (vero: episodio da solo). Le fonti restano intatte."""
+    `event_id` è `<fonte>:<chiave>` di una segnalazione dell'evento; `field` uno di
+    `occurred_at` (ISO con fuso), `istat_code` (un comune dell'evento),
+    `duplicate_of` (`<fonte>:<chiave>`, o null per separarlo), `independent` (la
+    fonte è o non è indipendente dalla taratura: il filtro
+    `LIMEN_TRUTH_INDEPENDENT_ONLY`). `hazard` serve solo se l'id è in più pericoli.
+    Le fonti restano intatte; la vedono le misure sul catalogo, non i backtest."""
     return await _azione(
         admin_token,
-        lambda: lab_azioni.correct_event(event_id, field, value, reason, lab_azioni.MCP_ACTOR),
+        lambda: lab_azioni.correct_event(
+            event_id, field, value, reason, lab_azioni.MCP_ACTOR, hazard=hazard
+        ),
     )
 
 

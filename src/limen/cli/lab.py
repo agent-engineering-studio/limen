@@ -787,7 +787,12 @@ async def run(args: Any) -> int:
         return _scrivi(
             await _con_pool(
                 lab_azioni.correct_event(
-                    args.id, args.field, args.value, args.reason, lab_azioni.cli_actor()
+                    args.id,
+                    args.field,
+                    args.value,
+                    args.reason,
+                    lab_azioni.cli_actor(),
+                    hazard=args.hazard,
                 )
             )
         )
@@ -899,7 +904,7 @@ def aggiungi_parser(sub: Any) -> None:
         "correct-event",
         help="corregge un fatto del catalogo della verità, con registro (#884)",
     )
-    cor.add_argument("id", help="l'evento del catalogo, <fonte>:<chiave>")
+    cor.add_argument("id", help="una segnalazione dell'evento, <fonte>:<chiave>")
     cor.add_argument(
         "--field",
         required=True,
@@ -908,9 +913,16 @@ def aggiungi_parser(sub: Any) -> None:
     cor.add_argument(
         "--value",
         required=True,
-        help="ISO con fuso, codice ISTAT, <fonte>:<chiave> o '' per nessuno, true/false",
+        help="occurred_at: ISO con fuso; istat_code: un comune dell'evento; duplicate_of:"
+        " <fonte>:<chiave> o '' per separarlo; independent: true/false, la fonte è o non è"
+        " indipendente dalla taratura (LIMEN_TRUTH_INDEPENDENT_ONLY)",
     )
     cor.add_argument("--reason", required=True)
+    cor.add_argument(
+        "--hazard",
+        choices=[h.value for h in HazardType],
+        help="solo se lo stesso id è in più pericoli",
+    )
     from limen.cli import lab_params
 
     lab_params.add_parser(azioni)

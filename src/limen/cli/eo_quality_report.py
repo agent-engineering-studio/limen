@@ -185,7 +185,7 @@ async def run() -> int:
     catalogo = build_catalogue(lettura.segnalazioni, cfg, filtri, corrections=lettura.corrections)
     firma_catalogo = impronta(catalogo, cfg)
     usate = (
-        independent_reports(lettura.segnalazioni, cfg, truth_quality())
+        independent_reports(lettura.segnalazioni, cfg, truth_quality(), lettura.corrections)
         if filtri.independent_only
         else lettura.segnalazioni
     )

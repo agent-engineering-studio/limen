@@ -180,7 +180,9 @@ def registro(monkeypatch: pytest.MonkeyPatch) -> _Registro:
         scritture.append("aggiungi")
         return 41, None
 
-    async def _correct(event_id: str, field: str, _v: Any, _r: str, _a: str) -> None:
+    async def _correct(
+        event_id: str, field: str, _v: Any, _r: str, _a: str, *, hazard: Any = None
+    ) -> None:
         from limen.core.event_corrections import CorrectionRejectedError
 
         if event_id == "fonte:non-ce":
@@ -304,6 +306,14 @@ async def test_correct_event_with_an_unknown_field_is_refused_and_recorded(
     assert esito.code == 2 and "campo non correggibile" in esito.error
     assert [(r[0], r[1], r[2]) for r in registro] == [("cli:gz", "lab_correct_event", "fonte:x")]
     assert registro.scritture == []
+    esito = await lab_azioni.correct_event(
+        "fonte:x", "independent", "true", "x", "mcp", hazard="lava"
+    )
+    assert esito.code == 2 and "pericolo non noto" in esito.error
+    esito = await lab_azioni.correct_event(
+        "fonte:x", "independent", "true", "x", "mcp", hazard="flood"
+    )
+    assert esito.ok and "backtest" in esito.message
 
 
 async def test_add_with_bad_parameters_is_refused_and_recorded(registro: _Registro) -> None:

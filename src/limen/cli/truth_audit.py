@@ -19,12 +19,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from limen.cli import provenienza
-from limen.core.catalogo_verita import configurazione, deduplica, episodi, impronta
+from limen.core.catalogo_verita import configurazione, impronta
 from limen.core.logging import get_logger
 from limen.core.truth_quality import (
     TruthFilters,
     audit_json,
     audit_markdown,
+    build_catalogue,
     independence_audit,
     truth_quality,
 )
@@ -45,8 +46,16 @@ async def run() -> int:
     if not lettura.segnalazioni:
         log.warning("truth_audit.vuoto")
         return 1
-    firma = impronta(episodi(deduplica(lettura.segnalazioni, cfg), cfg), cfg)
-    audit = independence_audit(lettura.segnalazioni, cfg, tq, min_quality=filters.min_quality)
+    firma = impronta(
+        build_catalogue(lettura.segnalazioni, cfg, corrections=lettura.corrections), cfg
+    )
+    audit = independence_audit(
+        lettura.segnalazioni,
+        cfg,
+        tq,
+        min_quality=filters.min_quality,
+        corrections=lettura.corrections,
+    )
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     corpo = {
         **audit_json(audit, catalogue_fingerprint=firma),

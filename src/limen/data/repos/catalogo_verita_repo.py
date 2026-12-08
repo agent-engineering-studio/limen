@@ -118,6 +118,9 @@ class Lettura:
     #: Le correzioni del catalogo (#884), in ordine di registro: chi costruisce
     #: il catalogo le passa a ``build_catalogue``.
     corrections: tuple[Correction, ...] = ()
+    #: Righe del registro che non si leggono (campo o valore fuori schema):
+    #: saltate, non rompono la misura.
+    invalid_corrections: tuple[int, ...] = ()
 
 
 async def segnalazioni(conn: asyncpg.Connection) -> list[Segnalazione]:
@@ -147,11 +150,12 @@ async def leggi() -> Lettura:
     async with acquire() as conn, conn.transaction(readonly=True):
         lette = await segnalazioni(conn)
         fuori = await conn.fetch(_SQL_FUORI)
-        corrections = await event_corrections_repo.load(conn)
+        corrections, invalid = await event_corrections_repo.load(conn)
     return Lettura(
         segnalazioni=lette,
         fuori_dai_comuni={r["fonte"]: r["righe"] for r in fuori if r["righe"]},
         corrections=tuple(corrections),
+        invalid_corrections=tuple(invalid),
     )
 
 

@@ -48,7 +48,7 @@ from limen.core.catalogo_verita import (
 )
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
-from limen.core.truth_quality import TruthFilters, build_catalogue
+from limen.core.truth_quality import TruthFilters, build_catalogue_report
 from limen.data.db import lifespan_pool
 from limen.data.repos import catalogo_verita_repo
 
@@ -288,7 +288,10 @@ async def run() -> int:
     async with lifespan_pool():
         lettura = await catalogo_verita_repo.leggi()
     filtri = TruthFilters.from_env()
-    catalogo = build_catalogue(lettura.segnalazioni, cfg, filtri, corrections=lettura.corrections)
+    corretto = build_catalogue_report(
+        lettura.segnalazioni, cfg, filtri, corrections=lettura.corrections
+    )
+    catalogo = corretto.events
     firma_catalogo = impronta(catalogo, cfg)
     tutti = eventi_veri(catalogo, hazard)
     in_prova = eventi_veri([e for e in catalogo if e.periodo == "prova"], hazard)
@@ -328,6 +331,9 @@ async def run() -> int:
     }
     if filtri.active:
         manifest["filtri_verita"] = filtri.as_dict()
+    correzioni = corretto.summary(lettura.invalid_corrections)
+    if correzioni is not None:
+        manifest["corrections"] = correzioni
     firma = _sha(
         json.dumps(
             {

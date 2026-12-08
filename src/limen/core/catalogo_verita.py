@@ -56,6 +56,9 @@ class Configurazione(_Rigido):
     precisione_luogo: list[str]
     periodi: dict[HazardType, dict[Periodo, tuple[date, date]]]
     fonti: dict[str, Fonte]
+    #: Di quanto l'AI del lab può spostare la data di un evento (#884). Fuori
+    #: dall'impronta: è una regola di chi corregge, non un pezzo del catalogo.
+    ai_max_shift_hours: float = Field(default=72, gt=0, exclude=True)
 
     @model_validator(mode="after")
     def _periodi_in_ordine_e_separati(self) -> Self:

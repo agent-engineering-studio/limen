@@ -2,25 +2,49 @@
 
 Una correzione non riscrive le fonti: è uno strato sopra il catalogo, letto da
 ``event_corrections`` (migrazione 128) e applicato da
-:func:`limen.core.truth_quality.build_catalogue` dopo i doppioni e prima degli
-episodi. Per ogni ``(pericolo, evento, campo)`` vale l'ultima correzione; un
-ritorno indietro è una correzione nuova verso il valore di prima.
+:func:`limen.core.truth_quality.build_catalogue`. Per ogni ``(pericolo,
+evento, campo)`` vale l'ultima correzione; un ritorno indietro è una
+correzione nuova verso il valore di prima.
 
-L'identità di un evento è ``<fonte>:<chiave>`` della segnalazione tenuta da
-:func:`limen.core.catalogo_verita.deduplica`: la stessa coppia con cui
-``truth_quality.origins`` ritrova la segnalazione dietro un evento.
+L'identità di un evento è ``<fonte>:<chiave>`` di una sua segnalazione: quella
+tenuta da :func:`~limen.core.catalogo_verita.fondi` (la stessa coppia con cui
+``truth_quality.origins`` la ritrova) o una qualunque del suo gruppo di
+doppioni. Così una correzione resta attaccata al suo evento anche quando una
+fonte nuova cambia la segnalazione tenuta.
+
+I campi:
+
+* ``occurred_at``, ``istat_code``: il momento e il comune dell'evento;
+* ``duplicate_of``: l'evento si fonde in un altro, come due doppioni;
+* ``independent``: la fonte dell'evento è (vero) o non è (falso) indipendente
+  dalla taratura del motore; lo legge il filtro ``LIMEN_TRUTH_INDEPENDENT_ONLY``.
+
+Una correzione che non trova più il suo evento non sparisce in silenzio:
+:class:`CorrectionReport` la dice ``filtered`` (l'evento c'è, ma un filtro lo
+ha tolto) o ``orphaned`` (non c'è più).
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
+import hashlib
+import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, get_args
+from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING, Any, Literal, get_args
 
-from limen.core.catalogo_verita import Configurazione, Evento, episodi, periodo_di
+from limen.core.catalogo_verita import (
+    Configurazione,
+    Evento,
+    Segnalazione,
+    deduplica,
+    fondi,
+    gruppi_doppioni,
+)
 from limen.core.models.hazard import HazardType
+
+if TYPE_CHECKING:
+    from limen.core.truth_quality import TruthQuality
 
 CorrectionField = Literal["occurred_at", "istat_code", "duplicate_of", "independent"]
 FIELDS: tuple[CorrectionField, ...] = get_args(CorrectionField)
@@ -35,6 +59,13 @@ _FUTURE_SLACK = timedelta(days=1)
 _TRUE = frozenset({"true", "1", "si", "sì", "yes"})
 _FALSE = frozenset({"false", "0", "no"})
 _NONE = frozenset({"", "null", "none"})
+
+#: Fonti la cui chiave è ``<riferimento>:<istat>``: una verifica di cronaca
+#: (``verifiche_eventi.comuni``) o un'attivazione EMS su più comuni. Gli altri
+#: comuni dello stesso riferimento sono quelli in cui l'evento può spostarsi.
+_MULTI_COMUNE_SOURCES = frozenset({"cronaca", "ems"})
+
+AI_PREFIX = "ai:"
 
 
 class CorrectionRejectedError(ValueError):
@@ -52,75 +83,208 @@ class Correction:
     event_id: str
     field: CorrectionField
     value: CorrectionValue
-    #: Per ``istat_code``: la regione (``aoi_id``) del comune nuovo, presa da ``comuni``.
+    #: Per ``istat_code``: la regione (``aoi_id``) del comune nuovo, presa da
+    #: ``comuni``; ``None`` se il comune non c'è più.
     region: str | None = None
+    #: L'``id`` della riga del registro (``None`` per una correzione non ancora scritta).
+    id: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CorrectionReport:
+    """Che fine hanno fatto le correzioni in vigore, per id del registro."""
+
+    applied: tuple[int, ...] = ()
+    #: L'evento c'è nelle fonti, ma il filtro di indipendenza lo ha tolto.
+    filtered: tuple[int, ...] = ()
+    #: L'evento (o la destinazione del doppione, o il comune) non c'è più.
+    orphaned: tuple[int, ...] = ()
+
+    def as_dict(self, invalid: Iterable[int] = ()) -> dict[str, list[int]]:
+        return {
+            "corrections_applied": list(self.applied),
+            "corrections_filtered": list(self.filtered),
+            "corrections_orphaned": list(self.orphaned),
+            "corrections_invalid": list(invalid),
+        }
 
 
 def event_id(e: Evento) -> str:
     return f"{e.fonte}:{e.chiave}"
 
 
-def latest(corrections: Iterable[Correction]) -> dict[tuple[HazardType, str, str], Correction]:
-    """L'ultima correzione per ``(pericolo, evento, campo)``; le righe arrivano in ordine."""
-    out: dict[tuple[HazardType, str, str], Correction] = {}
-    for c in corrections:
-        out[(c.hazard, c.event_id, c.field)] = c
+def report_id(r: Segnalazione) -> str:
+    return f"{r.fonte}:{r.chiave}"
+
+
+def effective(corrections: Iterable[Correction]) -> list[Correction]:
+    """L'ultima correzione per ``(pericolo, evento, campo)``, nell'ordine del registro."""
+    rows = list(corrections)
+    last: dict[tuple[HazardType, str, str], int] = {}
+    for i, c in enumerate(rows):
+        last[(c.hazard, c.event_id, c.field)] = i
+    return [rows[i] for i in sorted(last.values())]
+
+
+def corrections_digest(corrections: Iterable[Correction]) -> str:
+    """SHA-256 delle correzioni in vigore, in JSON canonico."""
+    body = json.dumps(
+        [[c.hazard.value, c.event_id, c.field, to_json(c.value)] for c in effective(corrections)],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class _Groups:
+    """I gruppi di doppioni: l'evento di ognuno e ogni segnalazione → il suo evento."""
+
+    events: dict[EventKey, Evento]
+    members: dict[EventKey, EventKey]
+    reports: dict[EventKey, list[Segnalazione]]
+
+
+def _groups(reports: Iterable[Segnalazione], cfg: Configurazione) -> _Groups:
+    events: dict[EventKey, Evento] = {}
+    members: dict[EventKey, EventKey] = {}
+    grouped: dict[EventKey, list[Segnalazione]] = {}
+    for g in gruppi_doppioni(reports, cfg):
+        e = fondi(g, cfg)
+        key = (e.hazard, event_id(e))
+        events[key] = e
+        grouped[key] = g
+        for r in g:
+            members[(r.hazard, report_id(r))] = key
+    return _Groups(events, members, grouped)
+
+
+def _resolve(
+    corrections: Iterable[Correction], members: Mapping[EventKey, EventKey]
+) -> dict[tuple[EventKey, str], Correction]:
+    """Le correzioni in vigore per ``(evento, campo)``; vince l'ultima, da qualunque membro."""
+    out: dict[tuple[EventKey, str], Correction] = {}
+    for c in effective(corrections):
+        key = members.get((c.hazard, c.event_id))
+        if key is not None:
+            out[(key, c.field)] = c
     return out
 
 
-def _duplicates(last: Mapping[tuple[HazardType, str, str], Correction]) -> dict[EventKey, str]:
-    return {
-        (h, i): c.value
-        for (h, i, f), c in last.items()
-        if f == "duplicate_of" and isinstance(c.value, str)
+def independence_overrides(
+    reports: Sequence[Segnalazione], cfg: Configurazione, corrections: Sequence[Correction]
+) -> dict[EventKey, bool]:
+    """L'indipendenza forzata, per ogni segnalazione del gruppo di un evento corretto.
+
+    Le chiavi sono ``(pericolo, <fonte>:<chiave>)`` delle segnalazioni. Il
+    gruppo è quello delle fonti intere, senza filtri: è lì che la correzione è
+    stata validata."""
+    if not any(c.field == "independent" for c in corrections):
+        return {}
+    groups = _groups(reports, cfg)
+    by_event = {
+        key: c.value
+        for (key, f), c in _resolve(corrections, groups.members).items()
+        if f == "independent" and isinstance(c.value, bool)
     }
+    return {m: by_event[k] for m, k in groups.members.items() if k in by_event}
 
 
-def _root(key: EventKey, dup: Mapping[EventKey, str], known: Iterable[EventKey]) -> EventKey | None:
-    """L'evento in cui ``key`` finisce seguendo i ``duplicate_of``; ``None`` se manca o gira."""
-    present = set(known)
+def _root(key: EventKey, dup: Mapping[EventKey, EventKey]) -> EventKey | None:
+    """L'evento in cui ``key`` finisce seguendo i doppioni; ``None`` se gira in tondo."""
     seen: set[EventKey] = set()
     while key in dup:
         if key in seen:
             return None
         seen.add(key)
-        key = (key[0], dup[key])
-    return key if key in present else None
+        key = dup[key]
+    return key
 
 
-def apply_corrections(
-    events: Sequence[Evento], corrections: Sequence[Correction]
-) -> tuple[list[Evento], frozenset[EventKey]]:
-    """Gli eventi corretti e quelli che fanno episodio da soli.
+def corrected_events(
+    kept: Sequence[Segnalazione],
+    everything: Sequence[Segnalazione],
+    cfg: Configurazione,
+    corrections: Sequence[Correction],
+) -> tuple[list[Evento], CorrectionReport]:
+    """Gli eventi dalle segnalazioni ``kept``, con le correzioni, e che fine hanno fatto.
+
+    ``everything`` sono le segnalazioni prima dei filtri: distinguono una
+    correzione su un evento filtrato da una orfana. Senza correzioni è
+    esattamente :func:`~limen.core.catalogo_verita.deduplica`.
 
     Data e comune si sostituiscono; un doppione si fonde nel suo evento come in
     :func:`~limen.core.catalogo_verita.fondi` (fonti unite, segnalazioni
-    sommate, si tiene l'evento di destinazione) e, se la destinazione non c'è
-    più, si toglie. Una correzione su un evento che non c'è non fa nulla."""
-    last = latest(corrections)
-    if not last:
-        return list(events), frozenset()
+    sommate, si tiene l'evento di destinazione). Un doppione la cui
+    destinazione manca, o che gira in tondo, **resta** com'è: un evento vero
+    non si perde per una correzione rimasta senza appoggio. ``independent``
+    agisce prima, sulle segnalazioni (``truth_quality.truth_reports``)."""
+    if not corrections:
+        return deduplica(kept, cfg), CorrectionReport()
+    groups = _groups(kept, cfg)
+    known = {(r.hazard, report_id(r)) for r in everything}
+    applied: list[int] = []
+    filtered: list[int] = []
+    orphaned: list[int] = []
+
+    def _miss(c: Correction, ident: str) -> None:
+        if c.id is not None:
+            (filtered if (c.hazard, ident) in known else orphaned).append(c.id)
+
+    resolved: dict[tuple[EventKey, str], Correction] = {}
+    for c in effective(corrections):
+        if c.field == "independent":
+            if c.id is not None:
+                (applied if (c.hazard, c.event_id) in known else orphaned).append(c.id)
+            continue
+        key = groups.members.get((c.hazard, c.event_id))
+        if key is None:
+            _miss(c, c.event_id)
+            continue
+        if c.field == "istat_code" and c.region is None:
+            if c.id is not None:
+                orphaned.append(c.id)
+            continue
+        if (
+            c.field == "duplicate_of"
+            and isinstance(c.value, str)
+            and (c.hazard, c.value) not in groups.members
+        ):
+            _miss(c, c.value)
+            continue
+        resolved[(key, c.field)] = c
+
+    dup: dict[EventKey, EventKey] = {}
+    for (key, f), c in resolved.items():
+        if f == "duplicate_of" and isinstance(c.value, str):
+            target = groups.members[(c.hazard, c.value)]
+            if target != key:
+                dup[key] = target
+    roots = {key: _root(key, dup) for key in dup}
+    for key, root in roots.items():
+        if root is None:
+            c = resolved.pop((key, "duplicate_of"))
+            if c.id is not None:
+                orphaned.append(c.id)
+    applied.extend(c.id for c in resolved.values() if c.id is not None)
+
     by_key: dict[EventKey, Evento] = {}
-    for e in events:
-        key = (e.hazard, event_id(e))
-        t = last.get((*key, "occurred_at"))
+    for key, e in groups.events.items():
+        t = resolved.get((key, "occurred_at"))
         if t is not None and isinstance(t.value, datetime):
             e = replace(e, quando=t.value)
-        c = last.get((*key, "istat_code"))
-        if c is not None and isinstance(c.value, str) and c.region is not None:
-            e = replace(e, istat=c.value, regione=c.region)
+        ic = resolved.get((key, "istat_code"))
+        if ic is not None and isinstance(ic.value, str) and ic.region is not None:
+            e = replace(e, istat=ic.value, regione=ic.region)
         by_key[key] = e
 
-    dup = _duplicates(last)
-    merged: dict[EventKey, list[Evento]] = defaultdict(list)
-    for key, e in by_key.items():
-        if key in dup:
-            root = _root(key, dup, by_key)
-            if root is not None:
-                merged[root].append(e)
+    merged: dict[EventKey, list[Evento]] = {}
+    for key, root in roots.items():
+        if root is not None:
+            merged.setdefault(root, []).append(by_key[key])
     out: list[Evento] = []
     for key, e in by_key.items():
-        if key in dup:
+        if roots.get(key) is not None:
             continue
         extra = merged.get(key)
         if extra:
@@ -132,37 +296,11 @@ def apply_corrections(
             )
         out.append(e)
     out.sort(key=lambda e: (e.hazard.value, e.quando, e.istat))
-    alone = frozenset(
-        (h, i)
-        for (h, i, f), c in last.items()
-        if f == "independent" and c.value is True and (h, i) in by_key and (h, i) not in dup
+    return out, CorrectionReport(
+        applied=tuple(sorted(applied)),
+        filtered=tuple(sorted(filtered)),
+        orphaned=tuple(sorted(orphaned)),
     )
-    return out, alone
-
-
-def catalogue_episodes(
-    events: Iterable[Evento], alone: frozenset[EventKey], cfg: Configurazione
-) -> list[Evento]:
-    """:func:`~limen.core.catalogo_verita.episodi`, con gli eventi ``alone`` in un episodio loro."""
-    if not alone:
-        return episodi(events, cfg)
-    normal: list[Evento] = []
-    single: list[Evento] = []
-    for e in events:
-        if (e.hazard, event_id(e)) in alone:
-            day = e.quando.date()
-            single.append(
-                replace(
-                    e,
-                    episodio=f"{e.hazard.value}:{e.regione}:{e.quando:%Y-%m-%dT%H}:{event_id(e)}",
-                    periodo=periodo_di(e.hazard, day, day, cfg),
-                )
-            )
-        else:
-            normal.append(e)
-    out = episodi(normal, cfg) + single
-    out.sort(key=lambda e: (e.hazard.value, e.quando, e.istat))
-    return out
 
 
 # --- validazione -----------------------------------------------------------
@@ -176,30 +314,33 @@ def as_field(name: str) -> CorrectionField:
 
 
 def parse_value(field: str, raw: Any, *, now: datetime) -> CorrectionValue:
-    """Il valore nel tipo del campo; testo da CLI o JSON da MCP."""
-    field = as_field(field)
-    if field == "occurred_at":
+    """Il valore nel tipo del campo: testo da CLI, JSON da MCP o dal registro."""
+    name = as_field(field)
+    if name == "occurred_at":
         if isinstance(raw, datetime):
             when = raw
-        else:
+        elif isinstance(raw, str):
             try:
-                when = datetime.fromisoformat(str(raw).strip())
+                when = datetime.fromisoformat(raw.strip())
             except ValueError as exc:
                 raise CorrectionRejectedError(f"data non leggibile: {raw!r}") from exc
+        else:
+            raise CorrectionRejectedError(f"data non leggibile: {raw!r}")
         if when.tzinfo is None:
             raise CorrectionRejectedError("la data deve avere il fuso (es. +02:00 o Z)")
         if not (_EARLIEST <= when <= now + _FUTURE_SLACK):
             raise CorrectionRejectedError(f"data fuori dal plausibile: {when.isoformat()}")
         return when
-    if field == "istat_code":
-        code = str(raw).strip() if raw is not None else ""
-        if not code:
-            raise CorrectionRejectedError("codice ISTAT vuoto")
-        return code
-    if field == "duplicate_of":
+    if name == "istat_code":
+        if not isinstance(raw, str) or not raw.strip():
+            raise CorrectionRejectedError(f"codice ISTAT non valido: {raw!r}")
+        return raw.strip()
+    if name == "duplicate_of":
         if raw is None:
             return None
-        target = str(raw).strip()
+        if not isinstance(raw, str):
+            raise CorrectionRejectedError(f"duplicate_of vuole <fonte>:<chiave>, non {raw!r}")
+        target = raw.strip()
         return None if target.lower() in _NONE else target
     if isinstance(raw, bool):
         return raw
@@ -215,24 +356,6 @@ def to_json(value: CorrectionValue) -> Any:
     return value.isoformat() if isinstance(value, datetime) else value
 
 
-def from_json(field: str, value: Any) -> CorrectionValue:
-    if field == "occurred_at" and isinstance(value, str):
-        return datetime.fromisoformat(value)
-    if isinstance(value, bool | str) or value is None:
-        return value
-    raise CorrectionRejectedError(f"{field}: valore nel registro non leggibile: {value!r}")
-
-
-def _base_value(e: Evento, field: str) -> CorrectionValue:
-    if field == "occurred_at":
-        return e.quando
-    if field == "istat_code":
-        return e.istat
-    if field == "duplicate_of":
-        return None
-    return False
-
-
 @dataclass(frozen=True, slots=True)
 class PlannedCorrection:
     """La correzione pronta da scrivere, col valore di prima nella vista corretta."""
@@ -240,78 +363,178 @@ class PlannedCorrection:
     correction: Correction
     old_value: CorrectionValue
     new_value: CorrectionValue
+    #: Sposta l'evento (o lo fonde) oltre l'inizio di un periodo sigillato aperto.
+    crosses_holdout: bool = False
 
 
-def find_event(events: Sequence[Evento], ident: str) -> Evento:
-    found = [e for e in events if event_id(e) == ident]
+def _find(groups: _Groups, ident: str, hazard: HazardType | None) -> EventKey:
+    found = [
+        groups.members[(h, ident)]
+        for h in HazardType
+        if (h, ident) in groups.members and (hazard is None or h is hazard)
+    ]
     if not found:
         raise CorrectionRejectedError(f"evento non nel catalogo: {ident}")
     if len(found) > 1:
-        raise CorrectionRejectedError(f"evento ambiguo fra pericoli: {ident}")
+        raise CorrectionRejectedError(f"evento in più pericoli, indica quale: {ident}")
     return found[0]
 
 
+def _ref(r: Segnalazione) -> tuple[HazardType, str, str] | None:
+    if r.fonte not in _MULTI_COMUNE_SOURCES or ":" not in r.chiave:
+        return None
+    return (r.hazard, r.fonte, r.chiave.rsplit(":", 1)[0])
+
+
+def allowed_comuni(group: Sequence[Segnalazione], reports: Iterable[Segnalazione]) -> set[str]:
+    """I comuni dell'evento: quelli del gruppo e, per cronaca ed EMS, quelli dello stesso
+    riferimento (i ``comuni`` della verifica, i comuni dell'attivazione)."""
+    refs = {ref for r in group if (ref := _ref(r)) is not None}
+    out = {r.istat for r in group}
+    if refs:
+        out |= {r.istat for r in reports if _ref(r) in refs}
+    return out
+
+
+def _side(day: date, start: date | None) -> bool | None:
+    return None if start is None else day < start
+
+
 def plan_correction(
-    events: Sequence[Evento],
+    reports: Sequence[Segnalazione],
+    cfg: Configurazione,
+    tq: TruthQuality,
     corrections: Sequence[Correction],
     ident: str,
     field: str,
     raw: Any,
     *,
+    actor: str,
     region: str | None,
     now: datetime,
+    hazard: HazardType | None = None,
+    sealed: Mapping[str, date] | None = None,
 ) -> PlannedCorrection:
-    """Valida una correzione contro il catalogo (prima delle correzioni) e il registro.
+    """Valida una correzione contro le fonti, il registro e i periodi sigillati.
 
-    ``events`` sono gli eventi dopo i doppioni e senza correzioni: l'identità
-    di un evento resta la stessa anche dopo che è stato dichiarato doppione,
-    così lo si può separare di nuovo. ``region`` è la regione del comune per
-    ``istat_code`` (``None``: il comune non esiste)."""
+    Gli eventi sono quelli dei doppioni sulle fonti intere, senza correzioni:
+    l'identità di un evento resta la stessa anche dopo che è stato dichiarato
+    doppione, così lo si può separare di nuovo. Il valore di prima è quello
+    della vista corretta. ``region`` è la regione del comune per
+    ``istat_code`` (``None``: il comune non esiste). ``sealed`` sono gli inizi
+    dei periodi sigillati aperti, per pericolo: l'AI (``actor`` ``ai:…``) non
+    porta un evento oltre quel confine, e non ne sposta la data più di
+    ``cfg.ai_max_shift_hours`` da quella della fonte. Una persona può: resta
+    ``crosses_holdout`` perché chi scrive lo registri."""
+    from limen.core.truth_quality import independent_event
+
     name = as_field(field)
     value = parse_value(name, raw, now=now)
-    e = find_event(events, ident)
-    last = latest(corrections)
-    previous = last.get((e.hazard, ident, field))
-    old = previous.value if previous is not None else _base_value(e, field)
-    if field == "istat_code" and region is None:
-        raise CorrectionRejectedError(f"comune non noto: {value}")
-    if field == "duplicate_of" and isinstance(value, str):
-        if value == ident:
+    groups = _groups(reports, cfg)
+    key = _find(groups, ident, hazard)
+    e = groups.events[key]
+    current = _resolve(corrections, groups.members)
+    is_ai = actor.startswith(AI_PREFIX)
+    start = (sealed or {}).get(e.hazard.value)
+
+    def _when(k: EventKey) -> datetime:
+        c = current.get((k, "occurred_at"))
+        if c is not None and isinstance(c.value, datetime):
+            return c.value
+        return groups.events[k].quando
+
+    previous = current.get((key, name))
+    old: CorrectionValue
+    if previous is not None:
+        old = previous.value
+    elif name == "occurred_at":
+        old = e.quando
+    elif name == "istat_code":
+        old = e.istat
+    elif name == "duplicate_of":
+        old = None
+    else:
+        old = independent_event(e, cfg, tq)
+
+    crosses = False
+    if name == "occurred_at" and isinstance(value, datetime):
+        if is_ai and abs(value - e.quando) > timedelta(hours=cfg.ai_max_shift_hours):
+            raise CorrectionRejectedError(
+                f"l'AI sposta una data al massimo di {cfg.ai_max_shift_hours:g} h"
+                " da quella della fonte: serve una persona"
+            )
+        crosses = _side(_when(key).date(), start) != _side(value.date(), start)
+    if name == "istat_code":
+        if region is None:
+            raise CorrectionRejectedError(f"comune non noto: {value}")
+        allowed = allowed_comuni(groups.reports[key], reports)
+        if value not in allowed:
+            raise CorrectionRejectedError(
+                f"comune {value} fuori dall'evento: ammessi {', '.join(sorted(allowed))}"
+            )
+    if name == "duplicate_of" and isinstance(value, str):
+        target = groups.members.get((e.hazard, value))
+        if target is None:
+            if any((h, value) in groups.members for h in HazardType):
+                raise CorrectionRejectedError("un doppione è dello stesso pericolo")
+            raise CorrectionRejectedError(f"evento non nel catalogo: {value}")
+        if target == key:
             raise CorrectionRejectedError("un evento non è il doppione di sé stesso")
-        target = find_event(events, value)
-        if target.hazard is not e.hazard:
-            raise CorrectionRejectedError("un doppione è dello stesso pericolo")
-        dup = _duplicates(last)
-        dup[(e.hazard, ident)] = value
-        if _root((e.hazard, ident), dup, [(e.hazard, event_id(x)) for x in events]) is None:
-            raise CorrectionRejectedError(f"{ident} → {value}: i doppioni girano in tondo")
+        dup: dict[EventKey, EventKey | None] = {
+            k: groups.members.get((c.hazard, c.value))
+            for (k, f), c in current.items()
+            if f == "duplicate_of" and isinstance(c.value, str)
+        }
+        dup[key] = target
+        node: EventKey | None = key
+        seen: set[EventKey] = set()
+        while node is not None and node in dup:
+            if node in seen:
+                raise CorrectionRejectedError(f"{ident} → {value}: i doppioni girano in tondo")
+            seen.add(node)
+            node = dup[node]
+        if node is None or node not in groups.events:
+            raise CorrectionRejectedError(
+                f"{ident} → {value}: la catena dei doppioni finisce su un evento che non c'è"
+            )
+        crosses = _side(_when(key).date(), start) != _side(_when(target).date(), start)
+    if crosses and is_ai:
+        raise CorrectionRejectedError(
+            f"la correzione porta l'evento oltre l'inizio del periodo sigillato ({start}):"
+            " serve una persona"
+        )
     if old == value:
-        raise CorrectionRejectedError(f"{field} vale già {to_json(value)!r}: niente da cambiare")
+        raise CorrectionRejectedError(f"{name} vale già {to_json(value)!r}: niente da cambiare")
     correction = Correction(
         hazard=e.hazard,
-        event_id=ident,
+        event_id=event_id(e),
         field=name,
         value=value,
-        region=region if field == "istat_code" else None,
+        region=region if name == "istat_code" else None,
     )
-    return PlannedCorrection(correction=correction, old_value=old, new_value=value)
+    return PlannedCorrection(
+        correction=correction, old_value=old, new_value=value, crosses_holdout=crosses
+    )
 
 
 __all__ = [
+    "AI_PREFIX",
     "FIELDS",
     "Correction",
     "CorrectionField",
     "CorrectionRejectedError",
+    "CorrectionReport",
     "CorrectionValue",
     "PlannedCorrection",
-    "apply_corrections",
+    "allowed_comuni",
     "as_field",
-    "catalogue_episodes",
+    "corrected_events",
+    "corrections_digest",
+    "effective",
     "event_id",
-    "find_event",
-    "from_json",
-    "latest",
+    "independence_overrides",
     "parse_value",
     "plan_correction",
+    "report_id",
     "to_json",
 ]

@@ -54,7 +54,7 @@ from limen.core import benchmark as bm
 from limen.core.catalogo_verita import configurazione, impronta
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
-from limen.core.truth_quality import TruthFilters, build_catalogue
+from limen.core.truth_quality import TruthFilters, build_catalogue_report
 from limen.data.db import lifespan_pool
 from limen.data.repos import catalogo_verita_repo, lab_holdout_repo
 
@@ -182,9 +182,10 @@ async def run() -> int:
         reading = await catalogo_verita_repo.leggi()
         sealed = {h.hazard_type: h.starts_on for h in await lab_holdout_repo.open_holdouts()}
     truth_filters = TruthFilters.from_env()
-    catalogue = build_catalogue(
+    corrected = build_catalogue_report(
         reading.segnalazioni, cfg, truth_filters, corrections=reading.corrections
     )
+    catalogue = corrected.events
     catalogue_sig = impronta(catalogue, cfg)
     calibration_all, test_all = giorni_dei_periodi(series, hazard, cfg)
     days, cut = calibration_days(calibration_all, sealed.get(hazard.value))
@@ -259,9 +260,17 @@ async def run() -> int:
     }
     if truth_filters.active:
         manifest["truth_filters"] = truth_filters.as_dict()
+    corrections = corrected.summary(reading.invalid_corrections)
+    if corrections is not None:
+        manifest["corrections"] = corrections
     signature = hashlib.sha256(
         json.dumps(
-            {k: v for k, v in manifest.items() if k not in ("provenienza", "calibration_days")},
+            {
+                k: v
+                for k, v in manifest.items()
+                # `truth_catalogue` dice già la verità corretta; gli id no.
+                if k not in ("provenienza", "calibration_days", "corrections")
+            },
             sort_keys=True,
         ).encode()
     ).hexdigest()[:12]

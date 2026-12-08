@@ -135,22 +135,51 @@ async def params_rollback(hazard: str, reason: str, actor: str) -> Esito:
     return await _registra(actor, "lab_params_rollback", hazard, esito, motivo=reason)
 
 
-async def correct_event(event_id: str, field: str, value: Any, reason: str, actor: str) -> Esito:
+#: Le misure che leggono il catalogo della verità, e quindi le correzioni.
+CATALOGUE_MEASURES = (
+    "catalogo-verita, benchmark, tune-alert-rule, prospective-shadow, active-health, "
+    "eo-quality-report, truth-audit"
+)
+
+
+async def correct_event(
+    event_id: str,
+    field: str,
+    value: Any,
+    reason: str,
+    actor: str,
+    *,
+    hazard: str | None = None,
+) -> Esito:
     """Corregge un fatto del catalogo della verità (#884): registro in ``event_corrections``.
 
-    Le fonti restano intatte; ogni misura successiva vede la verità corretta.
-    Un rifiuto della validazione (campo, valore, evento) è ``Esito(2)``."""
+    Le fonti restano intatte. Vedono la correzione solo le misure sul catalogo
+    (:data:`CATALOGUE_MEASURES`); i backtest e il gate ML leggono le fonti.
+    Un rifiuto della validazione (campo, valore, evento, pericolo) è ``Esito(2)``."""
     from limen.core.event_corrections import CorrectionRejectedError, as_field
     from limen.data.repos import event_corrections_repo
 
-    detail = {"field": field, "value": value, "reason": reason}
+    detail = {"field": field, "value": value, "reason": reason, "hazard": hazard}
     try:
-        await event_corrections_repo.correct_event(event_id, as_field(field), value, reason, actor)
+        if hazard is not None and hazard not in {h.value for h in HazardType}:
+            raise CorrectionRejectedError(f"pericolo non noto: {hazard}")
+        await event_corrections_repo.correct_event(
+            event_id,
+            as_field(field),
+            value,
+            reason,
+            actor,
+            hazard=HazardType(hazard) if hazard is not None else None,
+        )
     except CorrectionRejectedError as exc:
         return await _registra(
             actor, "lab_correct_event", event_id, Esito(2, error=f"{exc}"), **detail
         )
-    esito = Esito(0, f"Corretto {field} di {event_id}: le misure successive lo vedono.")
+    esito = Esito(
+        0,
+        f"Corretto {field} di {event_id}. La vedono le misure sul catalogo"
+        f" ({CATALOGUE_MEASURES}); i backtest e il gate ML no.",
+    )
     return await _registra(actor, "lab_correct_event", event_id, esito, **detail)
 
 
@@ -166,6 +195,7 @@ async def riprendi(actor: str) -> Esito:
 
 
 __all__ = [
+    "CATALOGUE_MEASURES",
     "MCP_ACTOR",
     "aggiungi",
     "annulla",
