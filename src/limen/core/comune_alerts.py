@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from collections.abc import Mapping
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import cache
 from importlib import resources
 from typing import Literal, cast
@@ -35,6 +35,16 @@ class AlertRuleParams(BaseModel):
     cutoff: float = Field(ge=0.0, le=1.0)
 
 
+class _Staleness(BaseModel):
+    """Ore oltre le quali l'ultima misura di un comune non vale più «adesso»."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    landslide: float = Field(gt=0)
+    flood: float = Field(gt=0)
+    wildfire: float = Field(gt=0)
+
+
 class _BaseRules(BaseModel):
     """``config/alert_rule.yaml``: un blocco per pericolo."""
 
@@ -43,6 +53,7 @@ class _BaseRules(BaseModel):
     landslide: AlertRuleParams
     flood: AlertRuleParams
     wildfire: AlertRuleParams
+    max_staleness_hours: _Staleness
 
 
 def _text() -> str:
@@ -57,6 +68,11 @@ def _base_rules() -> _BaseRules:
 def base_rule(hazard: HazardType) -> AlertRuleParams:
     """La regola di base del pericolo, letta dallo YAML."""
     return cast(AlertRuleParams, getattr(_base_rules(), hazard.value))
+
+
+def staleness_limit(hazard: HazardType) -> timedelta:
+    """Quanto può essere vecchia l'ultima misura di un comune per valere «adesso»."""
+    return timedelta(hours=getattr(_base_rules().max_staleness_hours, hazard.value))
 
 
 def comune_day_values(hourly: Mapping[str, Mapping[datetime, float | None]], tz: ZoneInfo) -> Serie:

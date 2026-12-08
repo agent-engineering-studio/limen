@@ -37,6 +37,11 @@ CREATE TABLE IF NOT EXISTS comune_alerts (
     -- Le celle misurate entrate nel valore: il `cells_count` dell'aggregato
     -- che la spedizione scrive in `alert_aggregates` (vincolo > 0, 039).
     cells_measured    integer     NOT NULL DEFAULT 0 CHECK (cells_measured >= 0),
+    -- Orizzonte 0: l'istante dell'ultima lettura misurata del comune nel
+    -- giorno. Chi legge oggi la confronta con l'orologio: uno sweep nazionale
+    -- fallito o il worker fermo non riscrivono la riga, che resterebbe calma.
+    -- NULL per le previsioni e per il comune senza celle misurate.
+    last_measured_at  timestamptz,
     params_version_id bigint      REFERENCES lab_parameter_versions (id),
     computed_at       timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (istat_code, hazard_type, day, horizon_h),

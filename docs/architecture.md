@@ -392,7 +392,10 @@ questo ADR.
   un'ora, rispetto all'ultima ora di sweep del pericolo nel giorno: così una
   regione il cui sweep fallisce del tutto non resta calma (l'ora di scarto
   copre lo sweep a cavallo dell'ora; la regione ferma si vede al secondo
-  sweep mancato).
+  sweep mancato). Per lo sweep nazionale fallito o il worker fermo, che non
+  riscrivono niente, decide l'orologio in lettura: `last_measured_at` più
+  vecchio di `max_staleness_hours` (`config/alert_rule.yaml`, 2 h) vale «non
+  misurato adesso», per l'API e per la spedizione.
 - **La storia è rada (approssimazione voluta).** `risk_assessments` scrive una
   cella solo quando cambia o quando batte il cuore, non ogni ora. Il valore
   del giorno legge le ore in cui le celle del comune hanno scritto, più lo

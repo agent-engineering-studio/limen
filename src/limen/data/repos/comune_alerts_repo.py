@@ -46,7 +46,12 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from limen.core.active_rule import active_rule
-from limen.core.comune_alerts import AlertRuleParams, comune_alert_states, comune_day_values
+from limen.core.comune_alerts import (
+    AlertRuleParams,
+    comune_alert_states,
+    comune_day_values,
+    staleness_limit,
+)
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.core.scoring.regional_thresholds import load_hazard_thresholds
@@ -59,11 +64,12 @@ ROME = ZoneInfo("Europe/Rome")
 # Un'ora in cui le celle del comune ci sono ma nessuna è misurata (o ha un
 # punteggio) torna con `v` nullo e non sparisce: è ciò che `measured_now` legge.
 # Le celle misurate del comune nel giorno: quelle entrate nel massimo. Diventa
-# `cells_measured`, il `cells_count` dell'aggregato spedito (vincolo > 0).
+# `cells_measured`, il `cells_count` dell'aggregato spedito (vincolo > 0), e
+# l'istante dell'ultima lettura misurata, `last_measured_at`.
 _CELLS_SQL = """
-SELECT istat_code, count(DISTINCT cell_id)::int AS n
+SELECT istat_code, count(DISTINCT cell_id)::int AS n, max(t) AS last_t
 FROM (
-    SELECT cc.istat_code, ra.cell_id
+    SELECT cc.istat_code, ra.cell_id, ra.computed_at AS t
     FROM risk_assessments ra
     JOIN cell_comune_tutte cc ON cc.cell_id = ra.cell_id
     WHERE ra.hazard_type = $1::hazard_type
@@ -71,7 +77,7 @@ FROM (
       AND ra.computed_at >= $2 AND ra.computed_at < $3
       AND ra.measured IS NOT FALSE AND ra.score IS NOT NULL
     UNION ALL
-    SELECT cc.istat_code, lr.cell_id
+    SELECT cc.istat_code, lr.cell_id, lr.computed_at AS t
     FROM latest_risk lr
     JOIN cell_comune_tutte cc ON cc.cell_id = lr.cell_id
     WHERE lr.hazard_type = $1::hazard_type
@@ -169,17 +175,19 @@ WHERE hazard_type = $1::hazard_type AND horizon_h = 0 AND day >= $2 AND day < $3
 _UPSERT_SQL = """
 INSERT INTO comune_alerts
     (istat_code, hazard_type, day, horizon_h, value, cutoff, alert, measured_now,
-     cells_measured, params_version_id, computed_at)
+     cells_measured, last_measured_at, params_version_id, computed_at)
 SELECT r.istat_code, $1::hazard_type, $2::date, $3::int, r.value, $4::float8, r.alert,
-       r.measured_now, r.cells_measured, $5::bigint, $6::timestamptz
-FROM unnest($7::text[], $8::float8[], $9::boolean[], $10::boolean[], $11::int[])
-     AS r(istat_code, value, alert, measured_now, cells_measured)
+       r.measured_now, r.cells_measured, r.last_measured_at, $5::bigint, $6::timestamptz
+FROM unnest($7::text[], $8::float8[], $9::boolean[], $10::boolean[], $11::int[],
+            $12::timestamptz[])
+     AS r(istat_code, value, alert, measured_now, cells_measured, last_measured_at)
 ON CONFLICT (istat_code, hazard_type, day, horizon_h) DO UPDATE SET
     value = EXCLUDED.value,
     cutoff = EXCLUDED.cutoff,
     alert = EXCLUDED.alert,
     measured_now = EXCLUDED.measured_now,
     cells_measured = EXCLUDED.cells_measured,
+    last_measured_at = EXCLUDED.last_measured_at,
     params_version_id = EXCLUDED.params_version_id,
     computed_at = EXCLUDED.computed_at
 """
@@ -190,13 +198,18 @@ ON CONFLICT (istat_code, hazard_type, day, horizon_h) DO UPDATE SET
 # `computed_after` sta nel JOIN: una riga troppo vecchia vale nessuna riga.
 # Una riga calma non misurata adesso torna con `alert` nullo: il massimo delle
 # ore misurate del mattino non dice com'è il comune durante un guasto in corso.
+# Orologio: per l'orizzonte 0 di oggi una riga la cui ultima lettura misurata
+# è più vecchia di `$7` (`max_staleness_hours` di `alert_rule.yaml`) non è
+# misurata adesso, anche se lo sweep l'aveva scritta così: lo sweep nazionale
+# fallito o il worker fermo non riscrivono niente, e la riga resterebbe calma.
+# `$8` è l'istante di riferimento (NULL = adesso).
 _READ_SQL = """
 SELECT c.istat_code, c.name, c.aoi_id,
        ST_X(c.centroid) AS lon, ST_Y(c.centroid) AS lat,
        $3::date AS day, ca.value, ca.cutoff,
-       CASE WHEN ca.alert IS FALSE AND NOT ca.measured_now THEN NULL
+       CASE WHEN ca.alert IS FALSE AND NOT m.now_ok THEN NULL
             ELSE ca.alert END AS alert,
-       ca.measured_now, ca.cells_measured
+       m.now_ok AS measured_now, ca.cells_measured
 FROM comuni c
 LEFT JOIN comune_alerts ca
        ON ca.istat_code = c.istat_code
@@ -204,6 +217,17 @@ LEFT JOIN comune_alerts ca
       AND ca.horizon_h = $2
       AND ca.day = $3
       AND ($6::timestamptz IS NULL OR ca.computed_at >= $6)
+LEFT JOIN LATERAL (
+    SELECT CASE
+        WHEN ca.istat_code IS NULL THEN NULL
+        WHEN $2 = 0
+             AND $3 = (COALESCE($8::timestamptz, now()) AT TIME ZONE 'Europe/Rome')::date
+             AND (ca.last_measured_at IS NULL
+                  OR ca.last_measured_at < COALESCE($8::timestamptz, now()) - $7::interval)
+        THEN false
+        ELSE ca.measured_now
+    END AS now_ok
+) m ON true
 WHERE ($4::text IS NULL OR c.aoi_id = $4)
   AND (NOT $5::boolean OR ca.alert IS TRUE)
 ORDER BY ca.value DESC NULLS LAST, c.name
@@ -308,6 +332,7 @@ async def fetch_alerts(
     only_alerting: bool = False,
     day: date | None = None,
     computed_after: datetime | None = None,
+    max_staleness: timedelta | None = None,
 ) -> tuple[date | None, list[ComuneAlertRow]]:
     """Le righe dell'orizzonte chiesto, per un giorno solo.
 
@@ -318,6 +343,8 @@ async def fetch_alerts(
     `aoi_id` c'è). `computed_after` scarta le righe scritte prima: chi
     spedisce non rilegge una corsa vecchia. Un comune senza riga è «non
     misurato»: non compare, e chi legge non lo deve prendere per calmo.
+    ``max_staleness`` (default: quella del pericolo in ``alert_rule.yaml``):
+    una riga di oggi la cui ultima misura è più vecchia non è misurata adesso.
     """
     async with acquire() as conn:
         if horizon_h == 0:
@@ -328,7 +355,15 @@ async def fetch_alerts(
         if day is None:
             return None, []
         rows = await conn.fetch(
-            _READ_SQL, hazard.value, horizon_h, day, aoi_id, only_alerting, computed_after
+            _READ_SQL,
+            hazard.value,
+            horizon_h,
+            day,
+            aoi_id,
+            only_alerting,
+            computed_after,
+            max_staleness if max_staleness is not None else staleness_limit(hazard),
+            now,
         )
     return day, [_row(r) for r in rows]
 
@@ -418,6 +453,8 @@ async def _write(
     cells: dict[str, int],
     now: datetime,
     rule: tuple[AlertRuleParams, int | None],
+    *,
+    last_measured: dict[str, datetime] | None = None,
 ) -> int:
     params, version_id = rule
     today = comune_day_values(hourly, ROME)
@@ -442,6 +479,7 @@ async def _write(
         [states.get(c) for c in codes],
         [measured_now.get(c, False) for c in codes],
         [cells.get(c, 0) for c in codes],
+        [(last_measured or {}).get(c) for c in codes],
     )
     return len(codes)
 
@@ -471,12 +509,22 @@ async def compute_and_store(
             hourly = await _observed(conn, hazard, start, end)
             if not hourly:
                 return 0
-            cells = {
-                r["istat_code"]: r["n"]
-                for r in await conn.fetch(_CELLS_SQL, hazard.value, start, end)
-            }
+            cells: dict[str, int] = {}
+            last: dict[str, datetime] = {}
+            for r in await conn.fetch(_CELLS_SQL, hazard.value, start, end):
+                cells[r["istat_code"]] = r["n"]
+                last[r["istat_code"]] = r["last_t"]
             return await _write(
-                conn, hazard, day, 0, hourly, latest_hour_measured(hourly), cells, now, rule
+                conn,
+                hazard,
+                day,
+                0,
+                hourly,
+                latest_hour_measured(hourly),
+                cells,
+                now,
+                rule,
+                last_measured=last,
             )
         if not completed_aois:
             log.info("comune_alerts.no_forecast_run", hazard=hazard.value, horizon_h=horizon_h)

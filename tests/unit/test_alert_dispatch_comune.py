@@ -114,6 +114,7 @@ class _Ledger:
         self.queued_aggs: list[str] = []
         self.sends_last_hour = 0
         self.cells_counts: list[int] = []
+        self.deleted: set[int] = set()
         self.comune_rule_flags: list[bool] = []
 
     async def insert(self, rows: Any) -> int:
@@ -127,8 +128,8 @@ class _Ledger:
 
     async def max_sent(self, codes: Any, *, day: date, **_: Any) -> dict[str, float]:
         out: dict[str, float] = {}
-        for r in self.rows:
-            if r.istat_code in set(codes):
+        for i, r in enumerate(self.rows):
+            if i not in self.deleted and r.istat_code in set(codes):
                 out[r.istat_code] = max(out.get(r.istat_code, 0.0), r.score)
         return out
 
@@ -137,6 +138,9 @@ class _Ledger:
         start = len(self.rows)
         self.rows.extend(batch)
         return list(range(start, start + len(batch)))
+
+    async def delete(self, ids: Any) -> None:
+        self.deleted.update(ids)
 
     async def set_channels(self, ids: Any, channels: dict[str, bool]) -> None:
         from dataclasses import replace as _replace
@@ -197,6 +201,7 @@ def ledger(monkeypatch: pytest.MonkeyPatch) -> _Ledger:
     monkeypatch.setattr(ad, "_comuni_for_cells", names)
     monkeypatch.setattr(cd, "reserve_comune_dispatches", led.reserve)
     monkeypatch.setattr(cd, "set_channels", led.set_channels)
+    monkeypatch.setattr(cd, "delete_dispatches", led.delete)
     monkeypatch.setattr(cd, "comune_day_max_sent", led.max_sent)
     monkeypatch.setattr(cd, "insert_aggregates", led.aggregates)
     monkeypatch.setattr(cd, "record_sends", noop)
@@ -755,3 +760,62 @@ async def test_trigger_waits_for_the_comune_lock(monkeypatch: pytest.MonkeyPatch
         assert computed == []
     await task
     assert computed
+
+
+async def test_all_channels_failed_unreserves_and_the_next_run_sends_again(
+    ledger: _Ledger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R32: un invio fallito su tutti i canali non zittisce il comune fino a mezzanotte."""
+
+    class _Down(_Capture):
+        async def send(self, payload: AlertPayload) -> bool:
+            self.received.append(payload)
+            return False
+
+    _fetch([_row("072006", 0.60, True)], monkeypatch)
+    down = _Down()
+    assert await _send(down, _settings()) == 0
+    assert ledger.deleted == {0}
+    assert ledger.sent_aggs == []
+    capture = _Capture()
+    assert await _send(capture, _settings(), NOW + timedelta(hours=1)) == 1
+    assert len(capture.received) == 1
+
+
+async def test_partial_success_counts_as_sent(
+    ledger: _Ledger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class _Down(_Capture):
+        name = "down"
+
+        async def send(self, payload: AlertPayload) -> bool:
+            return False
+
+    _fetch([_row("072006", 0.60, True)], monkeypatch)
+    disp = NotificationDispatcher([_Capture(), _Down()])
+    assert await cd.dispatch_comune_alerts(disp, _settings(), HazardType.LANDSLIDE, now=NOW) == 1
+    assert ledger.deleted == set()
+    assert await cd.dispatch_comune_alerts(disp, _settings(), HazardType.LANDSLIDE, now=NOW) == 0
+
+
+def test_staleness_limit_is_read_per_hazard_from_the_yaml() -> None:
+    from limen.core.comune_alerts import staleness_limit
+
+    assert {h: staleness_limit(h) for h in HazardType} == {
+        h: timedelta(hours=2) for h in HazardType
+    }
+
+
+async def test_dispatch_reads_with_the_staleness_limit(
+    ledger: _Ledger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R32: la spedizione legge con la stessa età massima, e il calmo non parte mai."""
+    calls = _fetch(
+        [_row("072006", 0.1, False), replace(_row("072007", 0.1, None), measured_now=False)],
+        monkeypatch,
+    )
+    capture = _Capture()
+    assert await _send(capture, _settings()) == 0
+    assert capture.received == []
+    assert calls[0]["max_staleness"] == timedelta(hours=2)
+    assert calls[0]["only_alerting"] is True

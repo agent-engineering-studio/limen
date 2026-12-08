@@ -15,6 +15,7 @@ from datetime import date
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel
 
+from limen.core.comune_alerts import staleness_limit
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.data.repos import comune_alerts_repo
 from limen.notifications.comune_payload import level_of
@@ -59,7 +60,11 @@ async def comune_alerts(
     if horizon not in _HORIZONS:
         raise HTTPException(status_code=422, detail="horizon deve essere 0, 24, 48 o 72")
     day, rows = await comune_alerts_repo.fetch_alerts(
-        hazard, horizon, aoi_id=aoi, only_alerting=only_alerting
+        hazard,
+        horizon,
+        aoi_id=aoi,
+        only_alerting=only_alerting,
+        max_staleness=staleness_limit(hazard),
     )
     response.headers["Cache-Control"] = "public, max-age=60"
     return ComuneAlertsResponse(

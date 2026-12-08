@@ -25,3 +25,14 @@ wildfire:
   window_days: 1
   decay: 0.5
   cutoff: 0.24
+
+# Orizzonte 0, lettura di oggi: se l'ultima lettura misurata di un comune è
+# più vecchia di tante ore, la riga non vale «misurato adesso» e una riga calma
+# si serve come «non misurato adesso». Copre lo sweep nazionale fallito e il
+# worker fermo, che non riscrivono niente. Due ore: lo sweep è orario, e uno
+# sweep lungo o saltato non basta a spegnere tutto. Sta qui e non negli YAML dei
+# pericoli perché quelli li valida lo schema rigido di limen-core.
+max_staleness_hours:
+  landslide: 2
+  flood: 2
+  wildfire: 2

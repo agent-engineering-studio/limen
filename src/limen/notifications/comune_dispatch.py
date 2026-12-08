@@ -17,8 +17,10 @@ quello dopo. Con ``ALERT__LEVEL=cell`` non si chiama.
   ``alert_dispatches``); altrimenti esce e si scrive ``sent``.
 * Ordine: le righe di ``alert_dispatches`` si scrivono **prima** dell'invio
   (``reserve_comune_dispatches``), i canali e l'aggregato dopo. Un errore del
-  database dopo l'invio non fa ripartire il comune a ogni sweep; un invio
-  fallito resta segnato (al più una volta, mai all'infinito).
+  database dopo l'invio non fa ripartire il comune a ogni sweep. Un invio
+  fallito su **tutti** i canali toglie le righe riservate: il comune riparte
+  allo sweep dopo, non resta muto fino a mezzanotte. Un successo parziale
+  conta come spedito; senza canali (``{}``, stub) pure.
 * Gli aggregati della regola del comune portano ``comune_rule``: la dedup
   legge solo quelli, così una cella in escalation spedita per cella non
   zittisce l'allerta del comune.
@@ -32,6 +34,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from limen.config.settings import Settings
+from limen.core.comune_alerts import staleness_limit
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.core.models.risk import RiskLevel
@@ -46,6 +49,7 @@ from limen.data.repos.alert_aggregates_repo import (
 from limen.data.repos.alert_dispatches_repo import (
     AlertDispatchRow,
     comune_day_max_sent,
+    delete_dispatches,
     reserve_comune_dispatches,
     set_channels,
 )
@@ -139,7 +143,11 @@ async def dispatch_comune_alerts(
 ) -> int:
     """Spedisce i comuni in allerta oggi per il pericolo. Torna quanti sono usciti."""
     now = now or datetime.now(UTC)
-    _, rows = await comune_alerts_repo.fetch_alerts(hazard, 0, now=now, only_alerting=True)
+    # La stessa soglia d'età della lettura pubblica: una riga vecchia non parte
+    # come calma (il calmo non parte mai, solo `alert` vero).
+    _, rows = await comune_alerts_repo.fetch_alerts(
+        hazard, 0, now=now, only_alerting=True, max_staleness=staleness_limit(hazard)
+    )
     # «Non misurato» non parte mai, qualunque sia il filtro a monte.
     rows = [r for r in rows if r.alert is True and r.value is not None]
     if not rows:
@@ -239,6 +247,25 @@ async def dispatch_comune_alerts(
             outcomes = await dispatcher.dispatch(payload)
         else:
             log.info("alert_dispatch.stub", aoi_id=aoi_id, comuni=len(fresh))
+        if outcomes and not any(outcomes.values()):
+            log.warning(
+                "alert_dispatch.comune.all_channels_failed",
+                aoi_id=aoi_id,
+                hazard=hazard.value,
+                comuni=len(fresh),
+                outcomes=outcomes,
+            )
+            try:
+                await delete_dispatches(reserved)
+            except Exception as exc:
+                log.error(
+                    "alert_dispatch.comune.unreserve_failed",
+                    aoi_id=aoi_id,
+                    hazard=hazard.value,
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                )
+            continue
         try:
             await set_channels(reserved, outcomes)
             await insert_aggregates(aggregates, state="sent", channels=outcomes, comune_rule=True)

@@ -110,6 +110,15 @@ async def set_channels(ids: Iterable[int], channels: dict[str, bool]) -> None:
         )
 
 
+async def delete_dispatches(ids: Iterable[int]) -> None:
+    """Toglie le righe riservate di un invio fallito su tutti i canali."""
+    id_list = list(ids)
+    if not id_list:
+        return
+    async with acquire() as conn:
+        await conn.execute("DELETE FROM alert_dispatches WHERE id = ANY($1::bigint[])", id_list)
+
+
 async def cells_dispatched_within(
     cell_ids: Iterable[str],
     *,

@@ -91,3 +91,12 @@ da `BotApi.redact`.
   del comune è più vecchia, oltre un'ora di scarto, dell'ultima ora di sweep
   del pericolo nel giorno: la regione il cui sweep è fallito non resta calma.
   L'ora di scarto copre lo sweep a cavallo dell'ora.
+- **Invio fallito ovunque.** Se tutti i canali rispondono `false`, le righe
+  riservate si tolgono (`delete_dispatches`) e il comune riparte allo sweep
+  dopo; un successo parziale o nessun canale (`{}`) contano come spedito.
+- **Orologio.** `comune_alerts.last_measured_at` (orizzonte 0) è l'ultima
+  lettura misurata del comune. Chi legge oggi (API e spedizione, via
+  `fetch_alerts`) tratta come non misurata adesso una riga più vecchia di
+  `max_staleness_hours` del pericolo (`config/alert_rule.yaml`, non lo YAML
+  del pericolo: quello lo valida lo schema rigido di limen-core). Copre lo
+  sweep nazionale fallito e il worker fermo.

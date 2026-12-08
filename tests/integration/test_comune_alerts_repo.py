@@ -86,7 +86,8 @@ async def _assessment(cell: str, hour: int, score: float, measured: bool | None)
 async def _row(istat: str, day: date = DAY, horizon_h: int = 0) -> Any:
     async with acquire() as conn:
         return await conn.fetchrow(
-            "SELECT value, cutoff, alert, measured_now, cells_measured, params_version_id"
+            "SELECT value, cutoff, alert, measured_now, cells_measured, last_measured_at,"
+            " params_version_id"
             " FROM comune_alerts"
             " WHERE istat_code = $1 AND hazard_type = 'landslide' AND day = $2"
             " AND horizon_h = $3",
@@ -111,6 +112,8 @@ async def test_value_is_the_max_of_the_measured_cell_only(pg_pool: Any) -> None:
     assert row["params_version_id"] is None
     # Solo la cella misurata entra nel valore (e nel `cells_count` spedito).
     assert row["cells_measured"] == 1
+    # L'ultima lettura misurata: la cella a alle 10 (b e c non sono misurate).
+    assert row["last_measured_at"] == datetime(2026, 12, 1, 10, tzinfo=UTC)
     # Un comune con le sole celle non misurate non è «nessun pericolo».
     vuoto = await _row(VUOTO)
     assert vuoto["value"] is None

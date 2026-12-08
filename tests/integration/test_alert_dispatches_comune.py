@@ -326,3 +326,65 @@ async def test_comune_dispatch_against_the_db(reset_db: None) -> None:
             "SELECT count(*) FROM alert_dispatches WHERE istat_code IS NOT NULL"
         )
     assert n == 3
+
+
+async def test_all_channels_failed_unreserves_against_the_db(reset_db: None) -> None:
+    """R32 su Postgres: invio fallito ovunque, righe tolte, lo sweep dopo riparte."""
+    from limen.config.settings import get_settings
+    from limen.notifications.base import AlertPayload, NotificationChannel
+    from limen.notifications.comune_dispatch import dispatch_comune_alerts
+    from limen.notifications.dispatcher import NotificationDispatcher
+
+    class _Channel(NotificationChannel):
+        name = "probe"
+        is_enabled = True
+
+        def __init__(self, ok: bool) -> None:
+            self.ok = ok
+
+        async def send(self, payload: AlertPayload) -> bool:
+            return self.ok
+
+    await _seed()
+    settings = get_settings().model_copy(deep=True)
+    settings.alert.level = "comune"
+    settings.notifications.telegram.subscriptions.enabled = False
+    settings.notifications.rate_limit.enabled = False
+    async with acquire() as conn:
+        await conn.execute("SELECT ensure_partitions('comune_alerts', 3)")
+        await _comune_alert(conn, "900001", 0.60)
+
+    down = NotificationDispatcher([_Channel(False)])
+    assert await dispatch_comune_alerts(down, settings, HazardType.LANDSLIDE) == 0
+    async with acquire() as conn:
+        assert (
+            await conn.fetchval("SELECT count(*) FROM alert_dispatches WHERE istat_code = '900001'")
+            == 0
+        )
+    up = NotificationDispatcher([_Channel(True)])
+    assert await dispatch_comune_alerts(up, settings, HazardType.LANDSLIDE) == 1
+    assert await dispatch_comune_alerts(up, settings, HazardType.LANDSLIDE) == 0
+
+
+async def test_stale_calm_row_reads_unmeasured_now(reset_db: None) -> None:
+    """R32: l'ultima misura di oggi è più vecchia di `max_staleness_hours` → non misurato adesso."""
+    await _seed()
+    today = rome_today()
+    now = datetime.now(UTC)
+    async with acquire() as conn:
+        await conn.execute("SELECT ensure_partitions('comune_alerts', 3)")
+        await conn.execute(
+            "INSERT INTO comune_alerts (istat_code, hazard_type, day, horizon_h, value, cutoff,"
+            " alert, measured_now, cells_measured, last_measured_at) VALUES"
+            " ('900001','landslide',$1,0,0.1,0.35,false,true,2,$2),"
+            " ('900002','landslide',$1,0,0.8,0.35,true,true,2,$2)",
+            today,
+            now - timedelta(hours=3),
+        )
+    _, rows = await fetch_alerts(HazardType.LANDSLIDE, 0)
+    got = {r.istat_code: (r.alert, r.measured_now) for r in rows}
+    # Il calmo vecchio diventa «non misurato adesso»; l'allerta vera resta vera.
+    assert got == {"900001": (None, False), "900002": (True, False)}
+    # Dentro la soglia la stessa riga è calma e misurata.
+    _, fresh = await fetch_alerts(HazardType.LANDSLIDE, 0, max_staleness=timedelta(hours=4))
+    assert {r.istat_code: r.alert for r in fresh}["900001"] is False
