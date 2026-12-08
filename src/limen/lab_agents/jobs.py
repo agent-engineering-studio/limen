@@ -35,10 +35,9 @@ from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.lab_agents.decider import run_lab_decider
 from limen.lab_agents.dependencies import LabAgentsDependencies
+from limen.lab_agents.schedule import ai_jobs
 
 log = get_logger(__name__)
-
-_DOPO_LA_NOTTE_ORE = 3
 
 
 async def run_qualita_dati(deps: LabAgentsDependencies) -> dict[str, Any]:
@@ -84,82 +83,43 @@ async def run_lab_planner(deps: LabAgentsDependencies) -> dict[str, Any]:
 
 
 async def register_ai_jobs(scheduler: AsyncScheduler, deps: LabAgentsDependencies) -> list[str]:
-    """Schedula i job AI. Ritorna gli id registrati."""
+    """Schedula i job AI con gli orari di :func:`limen.lab_agents.schedule.ai_jobs`.
+
+    Ritorna gli id registrati. La dashboard ``#/lab`` legge gli stessi orari."""
+    runners: dict[str, Any] = {
+        # La narrativa, dopo lo sweep (#78): registrata sempre, la condizione vera
+        # («questo sweep è uscito senza narrativa») la conosce solo il job.
+        JOB_BRIEFING_ENRICHMENT: track_job(JOB_BRIEFING_ENRICHMENT)(run_briefing_enrichment),
+        JOB_FEDELTA_RACCONTI: track_job(JOB_FEDELTA_RACCONTI)(run_fedelta_racconti),
+        JOB_RACCOLTA_EVENTI: track_job(JOB_RACCOLTA_EVENTI)(run_raccolta_eventi),
+        # Si traccia da sé: vedi `run_qualita_dati`.
+        JOB_QUALITA_DATI: run_qualita_dati,
+        JOB_LAB_PLANNER: track_job(JOB_LAB_PLANNER)(run_lab_planner),
+        JOB_LAB_DECIDER: track_job(JOB_LAB_DECIDER)(run_lab_decider),
+    }
     registered: list[str] = []
-    llm = deps.settings.llm
-    planner_hour = deps.settings.lab.planner_hour_utc
-
-    # La narrativa, dopo lo sweep (#78): registrata sempre, la condizione vera
-    # («questo sweep è uscito senza narrativa») la conosce solo il job.
-    await scheduler.add_schedule(
-        track_job(JOB_BRIEFING_ENRICHMENT)(run_briefing_enrichment),
-        args=(deps,),
-        trigger=_deferred_interval(minutes=llm.briefing_interval_minutes),
-        id=JOB_BRIEFING_ENRICHMENT,
-        conflict_policy=ConflictPolicy.replace,
-    )
-    registered.append(JOB_BRIEFING_ENRICHMENT)
-    log.info(
-        "scheduler.registered",
-        job=JOB_BRIEFING_ENRICHMENT,
-        interval_minutes=llm.briefing_interval_minutes,
-    )
-
-    await scheduler.add_schedule(
-        track_job(JOB_FEDELTA_RACCONTI)(run_fedelta_racconti),
-        args=(deps,),
-        trigger=CronTrigger(hour=llm.fedelta_ora_utc, minute=0),
-        id=JOB_FEDELTA_RACCONTI,
-        conflict_policy=ConflictPolicy.replace,
-    )
-    registered.append(JOB_FEDELTA_RACCONTI)
-    log.info("scheduler.registered", job=JOB_FEDELTA_RACCONTI, hour_utc=llm.fedelta_ora_utc)
-
-    await scheduler.add_schedule(
-        track_job(JOB_RACCOLTA_EVENTI)(run_raccolta_eventi),
-        args=(deps,),
-        trigger=CronTrigger(hour=llm.eventi_ora_utc, minute=10),
-        id=JOB_RACCOLTA_EVENTI,
-        conflict_policy=ConflictPolicy.replace,
-    )
-    registered.append(JOB_RACCOLTA_EVENTI)
-    log.info("scheduler.registered", job=JOB_RACCOLTA_EVENTI, hour_utc=llm.eventi_ora_utc)
-
-    # Tre ore dopo l'inizio della notte del core: ne legge gli errori di
-    # stanotte, quando i passi lunghi sono in genere finiti.
-    notte = (deps.settings.scheduler.nightly_hour_utc + _DOPO_LA_NOTTE_ORE) % 24
-    await scheduler.add_schedule(
-        run_qualita_dati,
-        args=(deps,),
-        trigger=CronTrigger(hour=notte, minute=0),
-        id=JOB_QUALITA_DATI,
-        conflict_policy=ConflictPolicy.replace,
-    )
-    registered.append(JOB_QUALITA_DATI)
-    log.info("scheduler.registered", job=JOB_QUALITA_DATI, hour_utc=notte)
-
-    await scheduler.add_schedule(
-        track_job(JOB_LAB_PLANNER)(run_lab_planner),
-        args=(deps,),
-        trigger=CronTrigger(hour=planner_hour, minute=0),
-        id=JOB_LAB_PLANNER,
-        conflict_policy=ConflictPolicy.replace,
-    )
-    registered.append(JOB_LAB_PLANNER)
-    log.info("scheduler.registered", job=JOB_LAB_PLANNER, hour_utc=planner_hour)
-
-    # Il decisore: ogni ora (di default) decide quello che aspetta, anche le
-    # proposte della sessione del planner, e chiude gli esiti delle decisioni passate.
-    decider_minutes = deps.settings.lab.decider_interval_minutes
-    await scheduler.add_schedule(
-        track_job(JOB_LAB_DECIDER)(run_lab_decider),
-        args=(deps,),
-        trigger=_deferred_interval(minutes=decider_minutes),
-        id=JOB_LAB_DECIDER,
-        conflict_policy=ConflictPolicy.replace,
-    )
-    registered.append(JOB_LAB_DECIDER)
-    log.info("scheduler.registered", job=JOB_LAB_DECIDER, interval_minutes=decider_minutes)
+    for job in ai_jobs(deps.settings):
+        trigger: Any = (
+            _deferred_interval(minutes=job.interval_minutes)
+            if job.interval_minutes is not None
+            # UTC esplicito: le ore sono `*_utc`, e la pagina calcola la prossima
+            # corsa in UTC; il fuso del processo non conta.
+            else CronTrigger(hour=job.hour_utc, minute=job.minute, timezone=UTC)
+        )
+        await scheduler.add_schedule(
+            runners[job.job_id],
+            args=(deps,),
+            trigger=trigger,
+            id=job.job_id,
+            conflict_policy=ConflictPolicy.replace,
+        )
+        registered.append(job.job_id)
+        log.info(
+            "scheduler.registered",
+            job=job.job_id,
+            interval_minutes=job.interval_minutes,
+            hour_utc=job.hour_utc,
+        )
     return registered
 
 
