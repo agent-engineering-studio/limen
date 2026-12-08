@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS comune_alerts (
     istat_code        text        NOT NULL,
     hazard_type       hazard_type NOT NULL,
     day               date        NOT NULL,
+    -- Rispecchia `FORECAST_HORIZONS` più lo 0: un orizzonte nuovo vuole una migrazione.
     horizon_h         integer     NOT NULL CHECK (horizon_h IN (0, 24, 48, 72)),
     value             double precision,
     cutoff            double precision NOT NULL,
@@ -31,9 +32,8 @@ CREATE TABLE IF NOT EXISTS comune_alerts (
 
 CREATE TABLE IF NOT EXISTS comune_alerts_default PARTITION OF comune_alerts DEFAULT;
 
--- Serve a `_HISTORY_SQL` (pericolo, orizzonte 0, intervallo di giorni), a
--- `_RUN_SQL` e a `_LATEST_RUN_SQL` (pericolo, orizzonte): la chiave primaria
--- comincia dal comune e non li copre.
+-- Serve a `_HISTORY_SQL` e `_RUN_SQL` (pericolo, orizzonte, intervallo di
+-- giorni): la chiave primaria comincia dal comune e non li copre.
 CREATE INDEX IF NOT EXISTS comune_alerts_hazard_day_idx
     ON comune_alerts (hazard_type, horizon_h, day DESC);
 

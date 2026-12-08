@@ -64,6 +64,8 @@ async def test_agents_write_only_the_columns_the_repos_write(pg_pool: object) ->
         "costo_usd",
     }
     assert await _colonne("spesa_llm", "UPDATE") == set()
+    assert await _colonne("app_cache", "INSERT") == {"key", "value", "expires_at"}
+    assert await _colonne("app_cache", "UPDATE") == {"value", "expires_at"}
     assert await _colonne("lab_proposte", "UPDATE") == {
         "stato",
         "motivi",
@@ -110,7 +112,15 @@ async def test_agents_read_measures_but_not_citizens_data(pg_pool: object) -> No
 
         for t in ("risk_assessments", "comune_alerts", "job_runs", "spesa_llm"):
             assert await legge(f"public.{t}"), t
-        for t in ("sensori_registranti", "sensori_richieste", "sensori_ttn"):
+        for t in (
+            "sensori_registranti",
+            "sensori_richieste",
+            "sensori_ttn",
+            "telegram_chats",
+            "telegram_subscriptions",
+            "telegram_outbox",
+            "telegram_deliveries",
+        ):
             assert not await legge(f"public.{t}"), t
 
 

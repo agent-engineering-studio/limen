@@ -13,8 +13,9 @@
 -- sono separati perché i due servizi hanno poteri diversi: uno ha le chiavi dei
 -- modelli e scrive la verità, l'altro esegue codice di misura.
 --
--- `limen_lab_agents` legge ogni tabella che c'è oggi in `public` e in
--- `sorgenti`, tranne i dati personali dei sensori dei cittadini e le chiavi
+-- `limen_lab_agents` legge ogni tabella che esiste fino alla 125 in `public` e
+-- in `sorgenti` (una tabella più recente che gli serve ha il suo GRANT), tranne
+-- i dati di Telegram (116), i dati personali dei sensori dei cittadini e le chiavi
 -- delle loro applicazioni TTN (come 110: chiuso per difetto, una tabella
 -- nuova non gli è concessa finché una migrazione non lo dice). Scrive:
 --   `job_runs`: la corsa e il battito del servizio (solo le colonne che
@@ -24,6 +25,7 @@
 --   `spiegazioni_regione`: narrativa e verdetto di fedeltà;
 --   `verifiche_eventi`, `landslide_events`, `candidati_eventi`: la raccolta
 --     degli eventi dalla stampa;
+--   `app_cache` (key, value, expires_at): la cache dei riferimenti del grounding;
 --   `lab_planner_sessions`: la sessione giornaliera del planner, solo INSERT;
 --   `lab_proposte` (le stesse colonne della 113) ed `esperimenti` (solo INSERT,
 --     le colonne di `esperimenti_repo.inserisci`): il planner registra le
@@ -54,6 +56,10 @@ END $$;
 
 REVOKE SELECT ON public.sensori_registranti, public.sensori_richieste, public.sensori_ttn
     FROM limen_lab_agents;
+-- `chat_id` è un dato personale (116): le tabelle di Telegram non si leggono.
+REVOKE SELECT ON public.telegram_chats, public.telegram_subscriptions,
+    public.telegram_outbox, public.telegram_deliveries
+    FROM limen_lab_agents;
 
 GRANT INSERT (job_id, scope, host) ON public.job_runs TO limen_lab_agents;
 GRANT UPDATE (finished_at, status, metrics, error) ON public.job_runs TO limen_lab_agents;
@@ -64,6 +70,9 @@ GRANT INSERT, UPDATE ON public.verifiche_eventi TO limen_lab_agents;
 GRANT INSERT, UPDATE ON public.landslide_events TO limen_lab_agents;
 GRANT INSERT, UPDATE ON public.candidati_eventi TO limen_lab_agents;
 GRANT INSERT ON public.lab_planner_sessions TO limen_lab_agents;
+-- La cache del grounding (`GroundingService` con `KG__ENABLED`) scrive qui.
+GRANT INSERT (key, value, expires_at), UPDATE (value, expires_at)
+    ON public.app_cache TO limen_lab_agents;
 
 GRANT INSERT (hazard_type, comando, parametri, identita, nome, ipotesi, prove,
               spazio_sha256, modello, motivi)

@@ -79,17 +79,20 @@ FROM information_schema.columns c
 WHERE c.table_schema IN ('public', 'sorgenti')
   AND c.column_name ~* $1
   AND has_table_privilege(
-      'limen_lab', quote_ident(c.table_schema) || '.' || quote_ident(c.table_name), 'SELECT'
+      $2::name, quote_ident(c.table_schema) || '.' || quote_ident(c.table_name), 'SELECT'
   )
 """
 #: Nomi di colonna che hanno l'aria di un dato personale o di una chiave.
 _SENSIBILE = "(email|chat_id|password|secret|segreto|api_key|app_key|access_token|telefono)"
 
 
-async def test_il_laboratorio_non_legge_colonne_personali_o_chiavi(pg_pool: object) -> None:
+@pytest.mark.parametrize("ruolo", ["limen_lab", "limen_lab_agents"])
+async def test_il_laboratorio_non_legge_colonne_personali_o_chiavi(
+    pg_pool: object, ruolo: str
+) -> None:
     """Una tabella nuova con un'email o una chiave non deve finire leggibile dal laboratorio."""
     async with acquire() as conn:
-        colonne = [r["colonna"] for r in await conn.fetch(_COLONNE_SENSIBILI, _SENSIBILE)]
+        colonne = [r["colonna"] for r in await conn.fetch(_COLONNE_SENSIBILI, _SENSIBILE, ruolo)]
     assert colonne == []
 
 

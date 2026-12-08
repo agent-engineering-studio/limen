@@ -180,12 +180,12 @@ async def imposta_password(
     variabile: str,
     obbligatoria: bool,
 ) -> None:
-    """Dà a un ruolo ristretto (migrazioni 078, 079) la password del ``.env``.
+    """Dà a un ruolo ristretto (migrazioni 078, 079, 110, 125) la password del ``.env``.
 
     Il repo non la conosce, quindi non può stare nella migrazione. Senza
     password il servizio che usa il ruolo non entra (pg_tileserv) o resta sul
-    pool principale (l'ingestore): lo si dice, ma non si rifiuta di servire
-    l'API per questo.
+    pool principale (l'ingestore), o non parte (``lab-agents``): lo si dice, ma
+    non si rifiuta di servire l'API per questo.
     """
     if password is None or not password.get_secret_value():
         if obbligatoria:
