@@ -288,6 +288,19 @@ async def active(hazard: str, kind: str) -> ParameterVersion | None:
     return None if r is None else _row(r)
 
 
+async def proposed(hazard: str, kind: str) -> list[ParameterVersion]:
+    """Le proposte ancora aperte del pericolo e del tipo, la più vecchia prima."""
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            f"SELECT {_COLUMNS} FROM lab_parameter_versions"
+            " WHERE hazard_type = $1::hazard_type AND kind = $2 AND status = 'proposed'"
+            " ORDER BY id",
+            hazard,
+            kind,
+        )
+    return [_row(r) for r in rows]
+
+
 async def last_change_at(hazard: str, kind: str) -> datetime | None:
     """L'ultima attivazione o rollback eseguiti (non in prova)."""
     async with acquire() as conn:

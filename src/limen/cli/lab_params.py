@@ -2,7 +2,10 @@
 
 ``consider_experiment`` gira nel runner a fine corsa. Per una ricerca finita
 (``tune-alert-rule``) registra la regola migliore come proposta, con il
-verdetto del gate sul periodo di prova, poi applica la policy:
+verdetto del gate sul periodo di prova; per una misura prospettica finita
+(``prospective-shadow``, #876) riprende le proposte aperte che ha misurato.
+In entrambi i casi applica la policy con l'ultima evidenza prospettica della
+proposta (senza, resta in attesa):
 
 - con ``LAB__APPLY=false`` (default) la decisione è solo registrata, in prova;
 - con ``LAB__APPLY=true`` una decisione ``activate`` diventa attiva, con un
@@ -25,10 +28,12 @@ from limen.core import parameter_promotion as pp
 from limen.core.logging import get_logger
 from limen.data.repos import esperimenti_repo as repo
 from limen.data.repos import lab_parameters_repo as params_repo
+from limen.data.repos import lab_prospective_repo as evidence_repo
 
 log = get_logger(__name__)
 
 KIND = "alert_rule"
+PROSPECTIVE_COMMAND = "prospective-shadow"
 
 
 def proposal_from_metrics(
@@ -43,6 +48,34 @@ def proposal_from_metrics(
     if experiment.comando != "tune-alert-rule" or not best or not m.get("hazard"):
         return None
     return str(m["hazard"]), dict(best["candidate"]), m.get("gate_on_test")
+
+
+async def _latest_evidence(version: params_repo.ParameterVersion) -> pp.ProspectiveEvidence | None:
+    """L'ultima evidenza della proposta, solo se misurata contro la versione attiva di adesso."""
+    current = await params_repo.active(version.hazard, version.kind)
+    return await evidence_repo.latest(version.id, None if current is None else current.id)
+
+
+async def _consider_prospective(experiment: repo.Esperimento, *, apply_switch: bool) -> None:
+    m = experiment.metriche or {}
+    hazard = m.get("hazard")
+    measured = set(m.get("versions") or [])
+    if not hazard or not measured:
+        return
+    for version in await params_repo.proposed(str(hazard), KIND):
+        if version.id not in measured:
+            continue
+        try:
+            await _decide_and_apply(
+                version,
+                apply_switch=apply_switch,
+                actor="lab",
+                evidence=await _latest_evidence(version),
+            )
+        except Exception:
+            log.exception(
+                "lab.params.consider_failed", esperimento=experiment.id, version=version.id
+            )
 
 
 async def _decide_and_apply(
@@ -101,6 +134,9 @@ async def consider_experiment(experiment_id: int, *, apply_switch: bool) -> None
     registrata, cioè niente di attivo (la direzione prudente)."""
     try:
         experiment = await repo.dettaglio(experiment_id)
+        if experiment is not None and experiment.comando == PROSPECTIVE_COMMAND:
+            await _consider_prospective(experiment, apply_switch=apply_switch)
+            return
         found = None if experiment is None else proposal_from_metrics(experiment)
         if experiment is None or found is None:
             return
@@ -122,9 +158,14 @@ async def consider_experiment(experiment_id: int, *, apply_switch: bool) -> None
         )
         if version.status != "proposed":
             return
-        # La prova prospettica in ombra sul periodo sigillato non c'è ancora
-        # (#876): senza, la policy tiene la proposta in attesa e non attiva.
-        await _decide_and_apply(version, apply_switch=apply_switch, actor="lab", evidence=None)
+        # Appena proposta non ha ancora una prova prospettica (#876): la
+        # policy la tiene in attesa, finché la misura settimanale non la porta.
+        await _decide_and_apply(
+            version,
+            apply_switch=apply_switch,
+            actor="lab",
+            evidence=await _latest_evidence(version),
+        )
     except Exception:
         log.exception("lab.params.consider_failed", esperimento=experiment_id)
 
@@ -152,7 +193,10 @@ async def run(args: Any) -> int:
                 sys.stdout.write("Non è una proposta aperta.\n")
                 return 1
             decision = await _decide_and_apply(
-                found[0], apply_switch=True, actor=f"operatore: {args.note}", evidence=None
+                found[0],
+                apply_switch=True,
+                actor=f"operatore: {args.note}",
+                evidence=await _latest_evidence(found[0]),
             )
             sys.stdout.write(
                 "Attivata.\n"
@@ -187,4 +231,11 @@ def add_parser(lab_actions: Any) -> None:
     rb.add_argument("--reason", required=True)
 
 
-__all__ = ["KIND", "add_parser", "consider_experiment", "proposal_from_metrics", "run"]
+__all__ = [
+    "KIND",
+    "PROSPECTIVE_COMMAND",
+    "add_parser",
+    "consider_experiment",
+    "proposal_from_metrics",
+    "run",
+]

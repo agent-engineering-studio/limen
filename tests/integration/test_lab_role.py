@@ -28,6 +28,8 @@ _SCRIVE = {
     ("candidati_eventi", "INSERT"),
     ("candidati_eventi", "UPDATE"),
     ("lab_planner_sessions", "INSERT"),
+    # La prova prospettica in ombra (migrazione 126).
+    ("lab_prospective_evidence", "INSERT"),
 }
 
 _SCRITTURE = """

@@ -365,6 +365,16 @@ issue:
           LIMEN_BENCHMARK_PERICOLO: landslide
           LIMEN_BENCHMARK_SERIE: "/var/lib/limen/reports/lab/**/serie_landslide_*_V1-era5.csv.gz"
           LIMEN_BENCHMARK_CHAMPION: V1-era5
+      # La prova prospettica delle proposte aperte (#876): senza, `decide`
+      # resta su «hold» e nessuna versione si attiva. A fine corsa il runner
+      # rilegge le proposte con l'ultima evidenza.
+      - nome: "#876 Prova prospettica in ombra · frane"
+        comando: prospective-shadow
+        pericolo: landslide
+        every: week
+        priorita: 10
+        parametri:
+          LIMEN_PROSPECTIVE_HAZARD: landslide
 
   - numero: 832
     titolo: "Failure Intelligence — diagnosi verificabile di errori e mancati allarmi"

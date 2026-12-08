@@ -121,6 +121,10 @@ COMANDI: dict[str, Comando] = {
     # regola migliore, taglia i giorni del periodo sigillato: non spende
     # tentativi finali (#872, #873, #880).
     "tune-alert-rule": Comando(("LIMEN_TUNE_", "LIMEN_TRUTH_")),
+    # La prova prospettica delle proposte (#876): legge il periodo sigillato
+    # senza tarare niente (nessun tentativo finale) e scrive solo
+    # `lab_prospective_evidence`; decide poi il runner, con la policy.
+    "prospective-shadow": Comando(("LIMEN_PROSPECTIVE_", "LIMEN_TRUTH_")),
     # La skill della pioggia (#827): nessun pericolo né periodo sigillato,
     # non legge gli eventi veri. Il protocollo resta quello del pacchetto:
     # uno YAML diverso è una scelta dell'operatore, non di una corsa.

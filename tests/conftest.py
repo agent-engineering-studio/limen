@@ -171,6 +171,8 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
         "lab_proposte",
         "lab_planner_sessions",
         "lab_parameter_versions",
+        # La prova prospettica (126): la tiene la sua versione.
+        "lab_prospective_evidence",
         "risk_assessments",
         "susceptibility",
         "cell_static_factors",

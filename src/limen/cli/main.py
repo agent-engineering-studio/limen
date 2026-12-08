@@ -157,6 +157,7 @@ from limen.cli.misura_soglia_radar import run as _run_misura_soglia_radar
 from limen.cli.misura_swi import run as _run_misura_swi
 from limen.cli.monitor_once import run as _run_monitor_once
 from limen.cli.partitions import run as _run_partitions
+from limen.cli.prospective_shadow import run as _run_prospective_shadow
 from limen.cli.qualita_dati import run as _run_qualita_dati
 from limen.cli.raccolta_eventi import run as _run_raccolta_eventi
 from limen.cli.radar_archivio import run as _run_radar_archivio
@@ -569,6 +570,12 @@ def _build_parser() -> argparse.ArgumentParser:
         "(env: LIMEN_TUNE_SERIES / _HAZARD / _ENGINE / _SAMPLER / _BUDGET / _COMPARE) (#872)",
     )
     sub.add_parser(
+        "prospective-shadow",
+        help="prova prospettica in ombra delle proposte di regola d'allerta sul periodo "
+        "sigillato, contro la regola attiva; scrive solo lab_prospective_evidence "
+        "(env: LIMEN_PROSPECTIVE_HAZARD) (#876)",
+    )
+    sub.add_parser(
         "shadow-report",
         help="champion vs ML-challenger comparison report (LIMEN_SHADOW_SINCE / _AOI)",
     )
@@ -816,6 +823,7 @@ def main(argv: list[str] | None = None) -> int:
         "eo-quality-report": _run_eo_quality_report,
         "susceptibility-lab": _run_susceptibility_lab,
         "tune-alert-rule": _run_tune_alert_rule,
+        "prospective-shadow": _run_prospective_shadow,
         "weather-skill": _run_weather_skill,
         "susceptibility-validate": _run_susceptibility_validate,
         "glofas-soglie": _run_glofas_soglie,

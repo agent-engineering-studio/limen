@@ -170,11 +170,17 @@ def read_rule(
     return RuleReading(rule, budget.cutoff, v, unmeasured)
 
 
+def judged(v: bm.Valutazione) -> list[bm.EsitoEvento]:
+    """Gli eventi giudicabili con anticipo: misurati nella finestra prima del giorno D."""
+    return [e for e in v.esiti if e.esito != "non_verificabile" and e.anticipo_misurabile]
+
+
 def _enough(v: bm.Valutazione, p: bm.Protocollo) -> bool:
     """Il campione del gate: ``min_events`` eventi giudicabili da ``min_episodes`` episodi."""
-    judged = [e for e in v.esiti if e.esito != "non_verificabile" and e.anticipo_misurabile]
+    judged_events = judged(v)
     return (
-        len(judged) >= p.min_events and len({e.evento.episodio for e in judged}) >= p.min_episodes
+        len(judged_events) >= p.min_events
+        and len({e.evento.episodio for e in judged_events}) >= p.min_episodes
     )
 
 
@@ -338,6 +344,7 @@ __all__ = [
     "episode_folds",
     "fold_recalls",
     "gate_on_test",
+    "judged",
     "make_evaluator",
     "normalize",
     "read_rule",

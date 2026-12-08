@@ -278,6 +278,23 @@ async def _observed(
     return hourly
 
 
+async def day_series(
+    hazard: HazardType, start: date, end: date
+) -> dict[str, dict[date, float | None]]:
+    """Il valore grezzo comune-giorno osservato (orizzonte 0) dei giorni in ``[start, end)``.
+
+    È la serie su cui la regola si applica, la stessa che ``_write`` rilegge
+    come storia: il massimo delle ore osservate sulle celle misurate, non il
+    valore aggregato dalla regola. ``None`` = non misurato; un giorno senza
+    riga non c'è.
+    """
+    series: dict[str, dict[date, float | None]] = defaultdict(dict)
+    async with acquire() as conn:
+        for r in await conn.fetch(_HISTORY_SQL, hazard.value, start, end):
+            series[r["istat_code"]][r["day"]] = r["value"]
+    return dict(series)
+
+
 async def _write(
     conn: Any,
     hazard: HazardType,
