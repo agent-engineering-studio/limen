@@ -779,6 +779,10 @@ class ScoringSettings(BaseSettings):
     # (`anticipo.sql`), e con 14 un evento si verificava solo entro 4 giorni,
     # mentre il fact check guarda fino a 13 giorni indietro. 0 = keep all.
     assessments_retention_days: int = Field(default=30, ge=0)
+    # Le allerte per comune (#884) sono una riga per comune e giorno: poche
+    # decine di migliaia al giorno, e il laboratorio ci misura le regole su
+    # più di un anno. 0 = keep all.
+    comune_alerts_retention_days: int = Field(default=400, ge=0)
     # Quando una cella merita una riga di storico (#135). Lo sweep orario
     # scriveva ogni cella a ogni giro — ~19 milioni di righe al giorno — e la
     # maggioranza diceva la stessa cosa dell'ora prima: con il 70% delle

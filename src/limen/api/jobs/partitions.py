@@ -44,6 +44,9 @@ async def run_partitions_job(deps: AppDependencies) -> dict[str, int]:
         dropped["risk_assessments"] = await partitions_repo.drop_expired(
             "risk_assessments", scoring.assessments_retention_days
         )
+        dropped["comune_alerts"] = await partitions_repo.drop_expired(
+            "comune_alerts", scoring.comune_alerts_retention_days
+        )
         dropped["job_runs"] = await job_runs_repo.purge_older_than(
             deps.settings.scheduler.job_runs_retention_days
         )

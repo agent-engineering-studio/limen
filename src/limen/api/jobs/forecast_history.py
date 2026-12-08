@@ -8,11 +8,15 @@ no LLM. Best-effort: a failure is logged, never raised into the scheduler.
 
 from __future__ import annotations
 
-from limen.agents.workflows.forecast_history import run_forecast_history
+from datetime import UTC, datetime, timedelta
+
+from limen.agents.workflows.forecast_history import FORECAST_HORIZONS, run_forecast_history
 from limen.api.dependencies import AppDependencies
 from limen.api.jobs._tracking import tracked
 from limen.api.jobs.ids import JOB_FORECAST_HISTORY
 from limen.core.logging import get_logger
+from limen.core.models.hazard import HazardType
+from limen.data.repos import comune_alerts_repo
 from limen.integrations.copernicus import glofas_previsione
 
 log = get_logger(__name__)
@@ -48,6 +52,7 @@ async def run_forecast_history_job(deps: AppDependencies) -> int:
                 celle = await run_forecast_history(settings=deps.settings, hazard=hazard)
                 metrics["total"] = celle
             totale += celle
+            await _comune_alerts(hazard)
         except Exception as exc:
             # Scheduler job must never crash the loop — log and move on.
             log.warning(
@@ -57,3 +62,16 @@ async def run_forecast_history_job(deps: AppDependencies) -> int:
                 error_type=type(exc).__name__,
             )
     return totale
+
+
+async def _comune_alerts(hazard: HazardType) -> None:
+    """L'allerta per comune a +24/+48/+72 h, a corsa finita (#884).
+
+    Sta fuori dal `tracked` della corsa: `compute_and_store` cerca in
+    `job_runs` la corsa riuscita del pericolo, e la riga è `ok` solo a blocco
+    chiuso. Un errore qui non ferma gli altri pericoli.
+    """
+    adesso = datetime.now(UTC)
+    for h in FORECAST_HORIZONS:
+        giorno = (adesso + timedelta(hours=h)).astimezone(comune_alerts_repo.ROME).date()
+        await comune_alerts_repo.compute_and_store_safe(hazard, giorno, h, adesso)

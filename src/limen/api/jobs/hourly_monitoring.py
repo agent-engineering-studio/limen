@@ -16,6 +16,7 @@ from limen.core.logging import get_logger
 from limen.core.models.context import MonitoringContext
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.data.db import acquire
+from limen.data.repos import comune_alerts_repo
 
 log = get_logger(__name__)
 
@@ -335,6 +336,12 @@ async def _run_sweep(deps: AppDependencies) -> dict[str, int]:
                 continue
             aoi_id, cells = item
             out[aoi_id] = out.get(aoi_id, 0) + cells
+        # L'allerta per comune del giorno in corso, dopo che le celle sono
+        # scritte (#884). Non ferma lo sweep: se fallisce, si registra.
+        adesso = datetime.now(UTC)
+        await comune_alerts_repo.compute_and_store_safe(
+            hazard, adesso.astimezone(comune_alerts_repo.ROME).date(), 0, adesso
+        )
     log.info(
         "job.hourly_monitoring.done",
         hazards=[h.value for h in hazards],
