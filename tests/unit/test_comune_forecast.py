@@ -162,7 +162,7 @@ async def test_la_previsione_notturna_gira_per_ogni_pericolo(
 
     visti: list[Any] = []
 
-    async def _corsa(*, settings: Any, hazard: HazardType) -> int:
+    async def _corsa(*, settings: Any, hazard: HazardType, completed: Any = None) -> int:
         visti.append(hazard)
         if hazard is HazardType.FLOOD:
             raise RuntimeError("429 Too Many Requests")

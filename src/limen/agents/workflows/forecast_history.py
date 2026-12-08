@@ -232,8 +232,15 @@ async def run_forecast_history(
     horizons: tuple[int, ...] = _DEFAULT_HORIZONS,
     settings: Settings | None = None,
     hazard: HazardType = DEFAULT_HAZARD,
+    completed: dict[int, list[str]] | None = None,
 ) -> int:
-    """Sweep all AOIs at the given horizons and persist ≥Moderate forecast cells."""
+    """Sweep all AOIs at the given horizons and persist ≥Moderate forecast cells.
+
+    ``completed``, se dato, si riempie con le regioni la cui previsione è
+    stata calcolata **e scritta** per ogni orizzonte (orizzonte -> regioni):
+    è la prova da cui `comune_alerts` conta una cella assente come «misurata,
+    sotto Moderato» (#884). Una regione che alza non vi entra.
+    """
     settings = settings or get_settings()
     floor = _DEFAULT_FLOOR
     if aoi_ids is None:
@@ -250,6 +257,8 @@ async def run_forecast_history(
                     conn, h, run.cell_results, floor=floor, hazard=hazard
                 )
             total += n
+            if completed is not None:
+                completed.setdefault(h, []).append(aoi_id)
             log.info(
                 "forecast_history.persisted",
                 aoi_id=aoi_id,

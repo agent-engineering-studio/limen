@@ -265,6 +265,18 @@ async def run_hourly_monitoring(deps: AppDependencies) -> dict[str, int]:
         return await _run_sweep(deps)
 
 
+async def _comune_alerts(hazard: HazardType, inizio: datetime, adesso: datetime) -> None:
+    """L'allerta per comune dopo che le celle sono scritte (#884).
+
+    Il giorno in corso, e il giorno italiano in cui lo sweep è partito se è
+    un altro: l'ultimo sweep prima di mezzanotte finisce dopo, e le sue celle
+    appartengono al giorno prima. Non ferma lo sweep: se fallisce, si registra.
+    """
+    rome = comune_alerts_repo.ROME
+    for giorno in sorted({inizio.astimezone(rome).date(), adesso.astimezone(rome).date()}):
+        await comune_alerts_repo.compute_and_store_safe(hazard, giorno, 0, adesso)
+
+
 async def _run_sweep(deps: AppDependencies) -> dict[str, int]:
     """Sweep every enabled hazard over every AOI.
 
@@ -274,6 +286,7 @@ async def _run_sweep(deps: AppDependencies) -> dict[str, int]:
     #75 ships.
     """
     out: dict[str, int] = {}
+    inizio = datetime.now(UTC)
     hazards = await _hazards_stale_first(deps.settings.hazards.enabled)
     if not hazards:
         log.warning("job.hourly_monitoring.no_hazards")
@@ -336,12 +349,7 @@ async def _run_sweep(deps: AppDependencies) -> dict[str, int]:
                 continue
             aoi_id, cells = item
             out[aoi_id] = out.get(aoi_id, 0) + cells
-        # L'allerta per comune del giorno in corso, dopo che le celle sono
-        # scritte (#884). Non ferma lo sweep: se fallisce, si registra.
-        adesso = datetime.now(UTC)
-        await comune_alerts_repo.compute_and_store_safe(
-            hazard, adesso.astimezone(comune_alerts_repo.ROME).date(), 0, adesso
-        )
+        await _comune_alerts(hazard, inizio, datetime.now(UTC))
     log.info(
         "job.hourly_monitoring.done",
         hazards=[h.value for h in hazards],

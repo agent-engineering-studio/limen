@@ -24,6 +24,9 @@ async def active_rule(hazard: HazardType) -> tuple[AlertRuleParams, int | None]:
     try:
         version = await lab_parameters_repo.active(hazard.value, KIND)
         if version is None:
+            # Debug e non warning, apposta: senza versione attiva la regola di
+            # base è lo stato normale, non un degrado.
+            log.debug("lab_params.no_active_version", hazard=hazard.value)
             return base, None
         # Il cutoff può mancare nella versione: allora vale quello di base.
         params = AlertRuleParams.model_validate({**base.model_dump(), **version.params})

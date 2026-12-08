@@ -10,8 +10,12 @@ orizzonte).
   ``latest_risk`` se è del giorno.
 * ``horizon_h > 0``: ``latest_forecast`` tiene da Moderato in su più le celle
   non misurate, quindi una cella assente è misurata e sotto Moderato: vale 0.
-  Ma solo se la corsa di quel pericolo è finita bene (`job_runs`, una riga per
-  pericolo): senza, non si sa e il valore è ``None``.
+  Ma solo se la sua regione è tra quelle che la corsa appena finita ha
+  scritto per quell'orizzonte (``completed_aois``, che il job ricava da
+  `run_forecast_history` e registra in `job_runs.metrics`): per le altre non
+  si sa, e non si scrive niente. Il giorno è quello di ``target_at`` (ora del
+  persist di ogni regione più H), una riga per giorno trovato: una cella la
+  cui riga cade in un altro giorno non vale mai 0 per questo.
 
 Un comune senza celle misurate ha valore e allerta ``None``, mai ``False``.
 """
@@ -19,6 +23,7 @@ Un comune senza celle misurate ha valore e allerta ``None``, mai ``False``.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Collection
 from datetime import date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -32,10 +37,6 @@ from limen.data.db import acquire
 log = get_logger(__name__)
 
 ROME = ZoneInfo("Europe/Rome")
-FORECAST_JOB_ID = "limen-forecast-history"
-#: Le corse previsionali sono ogni 6 ore (02/08/14/20): una corsa finita da
-#: più di 8 ore non è «la corsa di adesso».
-FORECAST_RUN_MAX_AGE = timedelta(hours=8)
 
 _OBSERVED_SQL = """
 SELECT istat_code, h, max(v) AS v
@@ -66,24 +67,40 @@ GROUP BY istat_code, h
 # Il LEFT JOIN porta tutte le celle del comune: la cella senza riga di
 # previsione per il giorno vale 0 (misurata, sotto Moderato), quella con
 # `measured = false` non entra nel massimo.
+# I giorni sono quelli delle righe (data italiana di `target_at`); senza
+# righe, il giorno chiesto. Per ogni (comune, giorno): una cella senza riga
+# vale 0 (misurata, sotto Moderato); una con la riga in quel giorno vale il
+# suo punteggio se misurata; una con la riga in un altro giorno o non
+# misurata non entra nel massimo, né come 0 né come altro.
 _FORECAST_SQL = """
-SELECT cc.istat_code,
-       max(CASE WHEN lf.cell_id IS NULL THEN 0.0
-                WHEN lf.measured IS NOT FALSE THEN lf.score END) AS v
-FROM cell_comune_tutte cc
-LEFT JOIN latest_forecast lf
-       ON lf.cell_id = cc.cell_id
-      AND lf.hazard_type = $1::hazard_type
-      AND lf.horizon_h = $2
-      AND lf.target_at >= $3 AND lf.target_at < $4
-GROUP BY cc.istat_code
-"""
-
-_FORECAST_RUN_SQL = """
-SELECT EXISTS (
-    SELECT 1 FROM job_runs
-    WHERE job_id = $1 AND scope = $2 AND status = 'ok' AND started_at >= $3
+WITH cells AS (
+    SELECT cc.cell_id, cc.istat_code
+    FROM cell_comune_tutte cc
+    JOIN grid_cells g ON g.id = cc.cell_id
+    WHERE g.aoi_id = ANY($4::text[])
+),
+found AS (
+    SELECT lf.cell_id,
+           lf.score,
+           lf.measured,
+           (lf.target_at AT TIME ZONE 'Europe/Rome')::date AS d
+    FROM latest_forecast lf
+    JOIN cells c ON c.cell_id = lf.cell_id
+    WHERE lf.hazard_type = $1::hazard_type AND lf.horizon_h = $2
+),
+days AS (
+    SELECT DISTINCT d FROM found
+    UNION
+    SELECT $3::date WHERE NOT EXISTS (SELECT 1 FROM found)
 )
+SELECT c.istat_code,
+       days.d AS day,
+       max(CASE WHEN f.cell_id IS NULL THEN 0.0
+                WHEN f.d = days.d AND f.measured IS NOT FALSE THEN f.score END) AS v
+FROM cells c
+CROSS JOIN days
+LEFT JOIN found f ON f.cell_id = c.cell_id
+GROUP BY c.istat_code, days.d
 """
 
 _HISTORY_SQL = """
@@ -124,63 +141,86 @@ async def _observed(
     return hourly
 
 
-async def _forecast(
-    conn: Any, hazard: HazardType, horizon_h: int, start: datetime, end: datetime, now: datetime
-) -> dict[str, dict[datetime, float | None]]:
-    done = await conn.fetchval(
-        _FORECAST_RUN_SQL, FORECAST_JOB_ID, hazard.value, now - FORECAST_RUN_MAX_AGE
-    )
-    if not done:
-        log.info("comune_alerts.no_forecast_run", hazard=hazard.value, horizon_h=horizon_h)
-        return {}
-    return {
-        r["istat_code"]: {start: r["v"]}
-        for r in await conn.fetch(_FORECAST_SQL, hazard.value, horizon_h, start, end)
-    }
-
-
-async def compute_and_store(hazard: HazardType, day: date, horizon_h: int, now: datetime) -> int:
-    """Calcola l'allerta dei comuni per ``day`` e la scrive. Torna le righe scritte.
-
-    ``horizon_h`` 0 è l'osservato (il giorno in corso mentre si compone),
-    24/48/72 la previsione. Un orizzonte senza corsa previsionale finita
-    non scrive niente: meglio nessuna riga che un 0 inventato.
-    """
+async def _write(
+    conn: Any,
+    hazard: HazardType,
+    day: date,
+    horizon_h: int,
+    hourly: dict[str, dict[datetime, float | None]],
+    now: datetime,
+) -> int:
     params, version_id = await active_rule(hazard)
+    today = comune_day_values(hourly, ROME)
+    history_start = day - timedelta(days=params.window_days)
+    series: dict[str, dict[date, float | None]] = defaultdict(dict)
+    for r in await conn.fetch(_HISTORY_SQL, hazard.value, history_start, day):
+        series[r["istat_code"]][r["day"]] = r["value"]
+    for comune, per_day in today.items():
+        series[comune].update(per_day)
+    states = comune_alert_states(series, params, day)
+    codes = list(today)
+    await conn.execute(
+        _UPSERT_SQL,
+        hazard.value,
+        day,
+        horizon_h,
+        params.cutoff,
+        version_id,
+        now,
+        codes,
+        [today[c].get(day) for c in codes],
+        [states.get(c) for c in codes],
+    )
+    return len(codes)
+
+
+async def compute_and_store(
+    hazard: HazardType,
+    day: date,
+    horizon_h: int,
+    now: datetime,
+    *,
+    completed_aois: Collection[str] | None = None,
+) -> int:
+    """Calcola l'allerta dei comuni e la scrive. Torna le righe scritte.
+
+    ``horizon_h`` 0 è l'osservato per ``day`` (il giorno in corso mentre si
+    compone). Per 24/48/72 è la previsione e **dipende da** ``completed_aois``:
+    le regioni che la corsa appena finita ha scritto per quell'orizzonte. Solo
+    per le celle di quelle regioni una riga assente vale 0; senza regioni non
+    si scrive niente (meglio nessuna riga che uno 0 inventato). I giorni della
+    previsione vengono da ``target_at``, ``day`` conta solo se la corsa non ha
+    lasciato righe.
+    """
     start, end = day_bounds(day)
     async with acquire() as conn:
         if horizon_h == 0:
             hourly = await _observed(conn, hazard, start, end)
-        else:
-            hourly = await _forecast(conn, hazard, horizon_h, start, end, now)
-        if not hourly:
+            if not hourly:
+                return 0
+            return await _write(conn, hazard, day, 0, hourly, now)
+        if not completed_aois:
+            log.info("comune_alerts.no_forecast_run", hazard=hazard.value, horizon_h=horizon_h)
             return 0
-        today = comune_day_values(hourly, ROME)
-        history_start = day - timedelta(days=params.window_days)
-        series: dict[str, dict[date, float | None]] = defaultdict(dict)
-        for r in await conn.fetch(_HISTORY_SQL, hazard.value, history_start, day):
-            series[r["istat_code"]][r["day"]] = r["value"]
-        for comune, per_day in today.items():
-            series[comune].update(per_day)
-        states = comune_alert_states(series, params, day)
-        codes = list(today)
-        await conn.execute(
-            _UPSERT_SQL,
-            hazard.value,
-            day,
-            horizon_h,
-            params.cutoff,
-            version_id,
-            now,
-            codes,
-            [today[c].get(day) for c in codes],
-            [states.get(c) for c in codes],
-        )
-    return len(codes)
+        per_day: dict[date, dict[str, dict[datetime, float | None]]] = defaultdict(dict)
+        for r in await conn.fetch(
+            _FORECAST_SQL, hazard.value, horizon_h, day, list(completed_aois)
+        ):
+            giorno = r["day"]
+            per_day[giorno][r["istat_code"]] = {day_bounds(giorno)[0]: r["v"]}
+        written = 0
+        for giorno in sorted(per_day):
+            written += await _write(conn, hazard, giorno, horizon_h, per_day[giorno], now)
+        return written
 
 
 async def compute_and_store_safe(
-    hazard: HazardType, day: date, horizon_h: int, now: datetime
+    hazard: HazardType,
+    day: date,
+    horizon_h: int,
+    now: datetime,
+    *,
+    completed_aois: Collection[str] | None = None,
 ) -> int:
     """Come `compute_and_store`, ma un errore si registra e basta.
 
@@ -188,7 +228,7 @@ async def compute_and_store_safe(
     non deve fermare né l'uno né l'altra.
     """
     try:
-        return await compute_and_store(hazard, day, horizon_h, now)
+        return await compute_and_store(hazard, day, horizon_h, now, completed_aois=completed_aois)
     except Exception as exc:
         log.error(
             "comune_alerts.failed",

@@ -29,7 +29,6 @@ async def _clean(conn: Any) -> None:
     await conn.execute(
         "DELETE FROM lab_parameter_versions WHERE hazard_type = 'landslide' AND kind = 'alert_rule'"
     )
-    await conn.execute("DELETE FROM job_runs WHERE job_id = $1", repo.FORECAST_JOB_ID)
     await conn.execute("DELETE FROM latest_forecast WHERE hazard_type = 'landslide'")
     await conn.execute("DELETE FROM latest_risk WHERE hazard_type = 'landslide'")
 
@@ -137,34 +136,58 @@ async def test_a_new_active_version_rewrites_params_version_id(pg_pool: Any) -> 
     assert row["value"] == pytest.approx(0.50)
 
 
-async def test_forecast_absent_cell_is_zero_only_after_a_completed_run(pg_pool: Any) -> None:
-    a, _, _ = await _seed()
-    target = NOW + timedelta(hours=24)
-    giorno = target.astimezone(repo.ROME).date()
+async def _forecast_row(cell: str, score: float, target: datetime) -> None:
     async with acquire() as conn:
         await conn.execute(
             "INSERT INTO latest_forecast (cell_id, hazard_type, horizon_h, score, class,"
-            " run_at, target_at, measured) VALUES ($1, 'landslide', 24, 0.7, 'High', $2, $3,"
+            " run_at, target_at, measured) VALUES ($1, 'landslide', 24, $2, 'High', $3, $4,"
             " NULL)",
-            a,
+            cell,
+            score,
             NOW,
             target,
         )
 
-    # Senza una corsa riuscita nel registro non si sa: niente riga.
-    assert await repo.compute_and_store(H, giorno, 24, NOW) == 0
-    assert await _row(COMUNE, giorno, 24) is None
 
-    async with acquire() as conn:
-        await conn.execute(
-            "INSERT INTO job_runs (job_id, scope, started_at, finished_at, status, host)"
-            " VALUES ($1, 'landslide', $2, $2, 'ok', 'test')",
-            repo.FORECAST_JOB_ID,
-            NOW - timedelta(minutes=5),
-        )
-    await repo.compute_and_store(H, giorno, 24, NOW)
+async def test_forecast_absent_cell_is_zero_only_for_completed_aois(pg_pool: Any) -> None:
+    a, _, _ = await _seed()
+    target = NOW + timedelta(hours=24)
+    giorno = target.astimezone(repo.ROME).date()
+    await _forecast_row(a, 0.7, target)
+
+    # Senza regioni completate non si sa: niente riga.
+    assert await repo.compute_and_store(H, giorno, 24, NOW) == 0
+    assert await repo.compute_and_store(H, giorno, 24, NOW, completed_aois=[]) == 0
+    assert await _row(COMUNE, giorno, 24) is None
+    # Una regione che non è quella dei comuni: niente neppure per loro.
+    assert await repo.compute_and_store(H, giorno, 24, NOW, completed_aois=["altra"]) == 0
+
+    await repo.compute_and_store(H, giorno, 24, NOW, completed_aois=[SEED_SMALL_AOI])
 
     assert (await _row(COMUNE, giorno, 24))["value"] == pytest.approx(0.7)
-    # Il comune senza nessuna riga in latest_forecast, a corsa finita, è
-    # misurato e sotto Moderato: 0, non None.
+    # Comune senza nessuna riga in latest_forecast, regione completata:
+    # misurato e sotto Moderato, 0 e non None.
     assert (await _row(VUOTO, giorno, 24))["value"] == 0.0
+
+
+async def test_forecast_row_on_the_neighbouring_day_is_never_zero_for_this_one(
+    pg_pool: Any,
+) -> None:
+    a, _, _ = await _seed()
+    # Il persist è caduto prima della mezzanotte romana: la riga High cade nel
+    # giorno dopo quello che il job ha calcolato da `adesso`.
+    target = datetime(2026, 12, 2, 0, 30, tzinfo=repo.ROME)
+    vicino = target.astimezone(repo.ROME).date()
+    chiesto = vicino - timedelta(days=1)
+    await _forecast_row(a, 0.9, target)
+
+    await repo.compute_and_store(H, chiesto, 24, NOW, completed_aois=[SEED_SMALL_AOI])
+
+    # Il giorno è quello della riga, e lì l'allerta c'è.
+    riga = await _row(COMUNE, vicino, 24)
+    assert riga["value"] == pytest.approx(0.9)
+    assert riga["alert"] is True
+    # Per il giorno chiesto non c'è nessuno 0 né nessun `alert = false`.
+    assert await _row(COMUNE, chiesto, 24) is None
+    # La cella senza riga vale 0 nel giorno in cui la corsa ha previsto.
+    assert (await _row(VUOTO, vicino, 24))["value"] == 0.0

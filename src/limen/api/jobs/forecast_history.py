@@ -49,10 +49,14 @@ async def run_forecast_history_job(deps: AppDependencies) -> int:
     for hazard in deps.settings.hazards.enabled:
         try:
             async with tracked(JOB_FORECAST_HISTORY, scope=hazard.value) as metrics:
-                celle = await run_forecast_history(settings=deps.settings, hazard=hazard)
+                completed: dict[int, list[str]] = {}
+                celle = await run_forecast_history(
+                    settings=deps.settings, hazard=hazard, completed=completed
+                )
                 metrics["total"] = celle
+                metrics["completed_aois"] = {str(h): a for h, a in completed.items()}
             totale += celle
-            await _comune_alerts(hazard)
+            await _comune_alerts(hazard, completed)
         except Exception as exc:
             # Scheduler job must never crash the loop — log and move on.
             log.warning(
@@ -64,14 +68,18 @@ async def run_forecast_history_job(deps: AppDependencies) -> int:
     return totale
 
 
-async def _comune_alerts(hazard: HazardType) -> None:
-    """L'allerta per comune a +24/+48/+72 h, a corsa finita (#884).
+async def _comune_alerts(hazard: HazardType, completed: dict[int, list[str]]) -> None:
+    """L'allerta per comune a +24/+48/+72 h, dopo la corsa appena finita (#884).
 
-    Sta fuori dal `tracked` della corsa: `compute_and_store` cerca in
-    `job_runs` la corsa riuscita del pericolo, e la riga è `ok` solo a blocco
-    chiuso. Un errore qui non ferma gli altri pericoli.
+    Dipende da `completed`: le regioni scritte dalla corsa, per orizzonte. Il
+    giorno non lo sa nessuno in anticipo (`target_at` è l'ora del persist di
+    ogni regione più H): lo dicono le righe, e `compute_and_store` scrive una
+    riga per ogni giorno trovato. `giorno` serve solo se la corsa non ha
+    lasciato righe (tutto sotto Moderato).
     """
     adesso = datetime.now(UTC)
     for h in FORECAST_HORIZONS:
         giorno = (adesso + timedelta(hours=h)).astimezone(comune_alerts_repo.ROME).date()
-        await comune_alerts_repo.compute_and_store_safe(hazard, giorno, h, adesso)
+        await comune_alerts_repo.compute_and_store_safe(
+            hazard, giorno, h, adesso, completed_aois=completed.get(h, [])
+        )
