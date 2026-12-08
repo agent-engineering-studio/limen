@@ -619,8 +619,11 @@ con un registro:
 Un punteggio, una classe o un avviso non li tocca mai. Una persona lo
 guida dal terminale del server o da un assistente collegato al suo server
 MCP: può decidere una misura, tornare alla regola di prima, correggere un
-evento o **metterlo in pausa**. La pagina **Laboratorio** della mappa mostra
-tutto, ma non ha pulsanti.
+evento o **metterlo in pausa**. La pagina **Laboratorio** (`#/lab`) mostra
+tutto, ma non ha pulsanti: l'AI programmata con l'ultima e la prossima
+corsa, la quota del tetto mensile usata (in percento, mai in dollari), quanto
+Limen conosce ogni regione per pericolo, lo sfidante ML contro il cancello, le
+decisioni dell'AI con l'esito verificato dopo, e le corse.
 
 ## Leggere i dati per prevedere un disastro
 

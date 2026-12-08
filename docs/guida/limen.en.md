@@ -632,8 +632,11 @@ register:
 It never touches a score, a class or an alert. A person steers it from the
 server's terminal or from an assistant connected to its MCP server: they can
 decide on a measurement, go back to the previous rule, correct an event or
-**pause** it. The map's **Laboratorio** (laboratory) page shows everything,
-but has no buttons.
+**pause** it. The **Laboratorio** (laboratory) page (`#/lab`) shows
+everything, but has no buttons: the scheduled AI with its last and next run,
+the share of the monthly cap used (as a percentage, never in dollars), how
+well Limen knows each region per hazard, the ML challenger against the gate,
+the AI's decisions with the outcome checked later, and the runs.
 
 ## Reading the data to anticipate a disaster
 
