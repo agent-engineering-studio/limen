@@ -1,7 +1,7 @@
-"""``limen misura`` — quanto distingue una feature per cella, in sola lettura (#480).
+"""``limen measure`` — quanto distingue una feature per cella, in sola lettura (#480).
 
-    limen misura --pericolo wildfire --feature fire_density \\
-        --stima 2021-2023 --verifica 2024-2026
+    limen measure --hazard wildfire --feature fire_density \\
+        --estimate 2021-2023 --verify 2024-2026
 
 Per ogni periodo: AUC stratificata per nodo 0,25° e fascia di quota e tabella
 osservate/attese per classe della feature, con le classi fissate sul periodo
@@ -43,14 +43,29 @@ FASCE_QUOTA = (200.0, 500.0, 1000.0)
 
 def build_subparser(top: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p = top.add_parser(
-        "misura", help="AUC e osservate/attese di una feature per cella (sola lettura, #480)"
+        "measure", help="AUC e osservate/attese di una feature per cella (sola lettura, #480)"
     )
-    p.add_argument("--pericolo", required=True, choices=["wildfire", "flood"])
+    p.add_argument("--hazard", dest="pericolo", required=True, choices=["wildfire", "flood"])
     p.add_argument("--feature", required=True, help="colonna numerica di cell_static_factors")
-    p.add_argument("--stima", required=True, help="anni del periodo di stima, es. 2021-2023")
-    p.add_argument("--verifica", required=True, help="anni del periodo di verifica, es. 2024-2026")
-    p.add_argument("--copertura", type=float, default=None, help="quota coperta per dire positiva")
-    p.add_argument("--classi", type=int, default=5, help="classi della feature (quantili)")
+    p.add_argument(
+        "--estimate", dest="stima", required=True, help="anni del periodo di stima, es. 2021-2023"
+    )
+    p.add_argument(
+        "--verify",
+        dest="verifica",
+        required=True,
+        help="anni del periodo di verifica, es. 2024-2026",
+    )
+    p.add_argument(
+        "--coverage",
+        dest="copertura",
+        type=float,
+        default=None,
+        help="quota coperta per dire positiva",
+    )
+    p.add_argument(
+        "--classes", dest="classi", type=int, default=5, help="classi della feature (quantili)"
+    )
 
 
 def anni(testo: str) -> tuple[date, date]:

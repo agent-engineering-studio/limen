@@ -13,7 +13,7 @@ si applicano migrazioni).
 Escono il report Markdown con la provenienza, il dossier JSON (un record per
 caso) e le metriche (conteggi e gruppi per tipo, pericolo, regione e causa,
 :mod:`limen.core.lab_failures`) in ``LIMEN_REPORTS_DIR``. Nel laboratorio
-(``limen lab aggiungi --comando failure-report``) le metriche finiscono nella
+(``limen lab add --command failure-report``) le metriche finiscono nella
 riga dell'esperimento.
 
 Env knobs:
@@ -204,7 +204,7 @@ def write_report(
         encoding="utf-8",
     )
     # Le metriche accanto al report: il laboratorio le archivia nella riga
-    # dell'esperimento, e `limen lab proponi-da-errori` riparte dai gruppi (#875).
+    # dell'esperimento, e `limen lab propose-from-failures` riparte dai gruppi (#875).
     metriche.write_text(
         json.dumps(
             lab_failures.metrics(records, lab_failures.policy()),

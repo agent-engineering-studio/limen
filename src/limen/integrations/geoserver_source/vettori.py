@@ -3,7 +3,7 @@
 Ai calcoli di Limen GeoServer serviva per un passo solo: portare gli
 shapefile della sua cartella (IFFI regione per regione, i mosaici PAI e
 idraulico, i confini dei comuni) in tabelle PostGIS che ``loader.py``,
-``seed-comuni`` e il lookup dei comuni leggono per nome. Qui lo stesso passo
+``seed-municipalities`` e il lookup dei comuni leggono per nome. Qui lo stesso passo
 lo fa Limen, nello schema ``sorgenti`` del proprio database (migrazione 087),
 con le stesse convenzioni di mcp-geo-server — così quei lettori non cambiano:
 

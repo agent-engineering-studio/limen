@@ -92,7 +92,7 @@ voci:
     pericoli: [landslide, flood]
     livello: consigliato
     misura: {tabella: esposizione_comuni}
-    procura_con: limen esposizione-sync
+    procura_con: limen exposure-sync
     fonte: ISPRA IdroGEO — indicatori di rischio per comune (API /pir/comuni)
     url: https://idrogeo.isprambiente.it
     # Licenza degli indicatori PIR verificata sul PDF della pagina open-data

@@ -292,7 +292,7 @@ async def _verifica(
     log.info("raccolta_eventi.verificato", slug=nome, esito=risultato, motivo=motivo)
 
 
-#: Una raccolta alla volta, fra il job e `limen raccolta-eventi` a mano: due
+#: Una raccolta alla volta, fra il job e `limen collect-events` a mano: due
 #: insieme scelgono lo stesso slug libero per due incidenti diversi prima che
 #: l'una prenoti, e pagano due volte gli stessi batch. Il lock di sessione
 #: cade da solo se il processo muore.

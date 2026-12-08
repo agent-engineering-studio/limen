@@ -69,7 +69,7 @@ calibration_use:
 # (catasti, Copernicus); `curated` = un inventario scientifico ricostruito da
 # cronaca e rapporti (FraneItalia, e-ITALICA) o da un rilievo di ricerca;
 # `press` = la cronaca verificata da Limen. Una riga della cronaca con un
-# `ente` fra le sue fonti (`limen importa-eventi`) conta come `authority`.
+# `ente` fra le sue fonti (`limen import-events`) conta come `authority`.
 # Una fonte non elencata conta come `press`.
 source_kind:
   franeitalia: curated

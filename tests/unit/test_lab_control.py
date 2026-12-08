@@ -411,7 +411,7 @@ async def test_decide_esito_blocking_failure_needs_force(
 
 def _args_aggiungi(**kw: Any) -> Any:
     base = {
-        "azione": "aggiungi",
+        "azione": "add",
         "nome": "dup",
         "comando": "backtest",
         "aoi": None,

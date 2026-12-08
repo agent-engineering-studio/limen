@@ -64,7 +64,7 @@ Configuration knobs (env vars, kept off the dispatcher for parity with
   nodo`` anche la pioggia antecedente per nodo viene dal radar; l'umidità del
   suolo resta del modello, perché il radar non la misura. ``merging`` fa lo
   stesso con l'archivio locale del «Merging» DPC (radar più pluviometri,
-  ``limen radar-archivio``, cartella ``RADAR_ARCHIVE__CARTELLA``): esiste solo
+  ``limen radar-archive``, cartella ``RADAR_ARCHIVE__CARTELLA``): esiste solo
   da quando lo si archivia, ma è la pioggia che la produzione usa davvero.
   ``pluviometri`` usa i pluviometri ARPA Lombardia (open data CC0, a 10
   minuti dal 1987, #505): ogni nodo prende il pluviometro più vicino entro
@@ -110,7 +110,7 @@ Configuration knobs (env vars, kept off the dispatcher for parity with
   pioggia (#441), per il solo backtest: vuota come la YAML, ``no`` senza,
   ``riduzione_max,memoria_giorni`` (es. ``0.5,365``) con quei valori, e i
   terremoti letti per ``3·memoria`` giorni prima della finestra.
-* ``LIMEN_BACKTEST_CLIMA``       — il file di ``limen clima-pioggia``. Con un
+* ``LIMEN_BACKTEST_CLIMA``       — il file di ``limen rain-accumulation-climatology``. Con un
   blocco ``cumulata`` in ``landslide.yaml`` dà a ogni cella il riferimento del
   suo nodo, e l'innesco diventa la cumulata relativa (#243). Senza il file, o
   senza l'AOI nel file, le celle hanno il riferimento del database
@@ -118,15 +118,15 @@ Configuration knobs (env vars, kept off the dispatcher for parity with
 * ``LIMEN_BACKTEST_DURATE``      — durate più lunghe dell'innesco cumulata,
   in ore separate da virgole (``48,72``), al posto di ``cumulata.durate_lunghe``
   del YAML (#712): ognuna divisa per il riferimento della stessa durata al nodo,
-  dal file di ``LIMEN_BACKTEST_CLIMA`` (``limen clima-pioggia`` con
-  ``LIMEN_CLIMA_DURATE``), e l'innesco è il massimo. Una durata che il file non
+  dal file di ``LIMEN_BACKTEST_CLIMA`` (``limen rain-accumulation-climatology`` con
+  ``LIMEN_RAIN_ACC_DURATIONS``), e l'innesco è il massimo. Una durata che il file non
   ha per l'AOI non conta (warning ``backtest.clima_durata_mancante``).
 * ``LIMEN_BACKTEST_API_RIFERIMENTO`` — ``nazionale`` (default, come lo
   sweep) o ``nodo``: la pioggia antecedente si legge contro media e deviazione del
   nodo della cella nel mese, dal file di ``LIMEN_BACKTEST_CLIMA`` (#357).
   Un'AOI che non è nel file ferma il backtest invece di misurarla col
   nazionale.
-* ``LIMEN_BACKTEST_SFIDANTE``    — una versione del modello frane registrata in
+* ``LIMEN_BACKTEST_CHALLENGER``    — una versione del modello frane registrata in
   MLflow (#483). Dopo la V1, ogni AOI si rigioca con lo sfidante sugli stessi
   eventi e la stessa pioggia, in allerta **allo stesso tasso di celle-ora della
   V1** (un report `_sfidante.md` accanto). Alla fine hit rate, falsi allarmi e
@@ -1745,7 +1745,7 @@ async def run() -> int:
     cumulata = soglie.cumulata
     # Il riferimento della pioggia antecedente (#357): `nazionale` come lo
     # sweep di oggi, o la media e deviazione del nodo nel mese, dal file di
-    # `limen clima-pioggia`.
+    # `limen rain-accumulation-climatology`.
     api_rif = os.getenv("LIMEN_BACKTEST_API_RIFERIMENTO", "nazionale").strip() or "nazionale"
     clima_env = os.getenv("LIMEN_BACKTEST_CLIMA", "").strip()
     if api_rif not in ("nazionale", "nodo") or (
@@ -1793,7 +1793,7 @@ async def run() -> int:
 
     from limen.integrations.ingv.shakemap_client import IngvNonDisponibileError
 
-    versione_sfidante = os.getenv("LIMEN_BACKTEST_SFIDANTE", "").strip() or None
+    versione_sfidante = os.getenv("LIMEN_BACKTEST_CHALLENGER", "").strip() or None
     sfidante: ScoringEngine[Any] | None = None
     if versione_sfidante is not None:
         from limen.config.settings import get_settings

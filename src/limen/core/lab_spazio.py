@@ -23,6 +23,8 @@ from typing import Annotated, Literal, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from limen.core.command_names import canonical_command
+
 
 class _Base(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -254,7 +256,7 @@ def controlla(comando: str, parametri: Mapping[str, str]) -> list[str]:
     """Le violazioni dello spazio; vuota se la corsa ci sta.
 
     Un comando senza voce nello spazio non accetta variabili."""
-    cmd = space().commands.get(comando)
+    cmd = space().commands.get(canonical_command(comando))
     if cmd is None:
         return [f"{comando} non accetta variabili: {sorted(parametri)}"] if parametri else []
     errors: list[str] = []
@@ -305,7 +307,7 @@ def controlla(comando: str, parametri: Mapping[str, str]) -> list[str]:
 
 def planner_bounds(comando: str) -> dict[str, tuple[float, float]]:
     """I parametri numerici che il planner può proporre per ``comando``, con i limiti."""
-    cmd = space().commands.get(comando)
+    cmd = space().commands.get(canonical_command(comando))
     if cmd is None:
         return {}
     return {
@@ -321,7 +323,7 @@ def format_number(name: str, comando: str, x: float) -> str:
     Un ``int`` senza parte decimale si scrive intero; uno con la parte
     decimale resta com'è, e :func:`controlla` lo rifiuta: arrotondarlo
     cambierebbe la proposta."""
-    v = space().commands[comando].variables[name]
+    v = space().commands[canonical_command(comando)].variables[name]
     if isinstance(v, NumberVar) and v.type == "int" and float(x).is_integer():
         return str(int(x))
     return f"{x:g}"
@@ -329,7 +331,7 @@ def format_number(name: str, comando: str, x: float) -> str:
 
 def window_value(comando: str, name: str, day: date, *, end: bool) -> str:
     """Il valore di inizio o fine finestra per ``day``, nel formato che il comando legge."""
-    v = space().commands[comando].variables[name]
+    v = space().commands[canonical_command(comando)].variables[name]
     if isinstance(v, DateVar):
         return day.isoformat()
     return f"{day.isoformat()}T{'23:00' if end else '00:00'}Z"

@@ -1,4 +1,4 @@
-"""``limen anticipo ISTAT PERICOLO QUANDO [--tolleranza ORE]`` — quanto prima
+"""``limen lead-time ISTAT PERICOLO QUANDO [--tolerance ORE]`` — quanto prima
 Limen ha visto un evento, come JSON su stdout.
 
 È la misura del fact check a mano (skill ``limen-fact-check``, §4): la stessa

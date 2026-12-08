@@ -104,6 +104,6 @@ def test_senza_attribuzione_non_si_scrive_niente(
 
     monkeypatch.setenv("LIMEN_DEM_RASTER", str(tmp_path / "dtm.tif"))
     monkeypatch.setenv("LIMEN_DEM_TILES_DIR", str(tmp_path))
-    monkeypatch.delenv("LIMEN_DEM_ATTRIBUZIONE", raising=False)
+    monkeypatch.delenv("LIMEN_DEM_ATTRIBUTION", raising=False)
     assert run("it-puglia") == 1
     assert not list(tmp_path.glob("*.pmtiles"))

@@ -9,7 +9,7 @@ arrivato l'evento, quindi l'anticipo non si può misurare affatto. Fino alla
 una soglia di 18 ore: nessun modello poteva passarlo.
 
 Hit rate, falsi allarmi e anticipo vengono ora dal **backtest** (`limen
-backtest` con `LIMEN_BACKTEST_SFIDANTE`): stessa finestra, stessi eventi e
+backtest` con `LIMEN_BACKTEST_CHALLENGER`): stessa finestra, stessi eventi e
 stessa pioggia della V1, con lo sfidante in allerta allo stesso tasso di
 celle-ora della V1, così un modello non vince accendendo di più.
 

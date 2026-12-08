@@ -1,12 +1,12 @@
-"""``limen misura-coltivi`` — i roghi agricoli anticipano gli incendi? In sola lettura (#714).
+"""``limen measure-crop-burning`` — i roghi agricoli anticipano gli incendi? In sola lettura (#714).
 
-    limen misura-coltivi --regioni it-lombardia,it-piemonte --stima-fino 2023-12-31 \\
-        --verifica 2024-2026
+    limen measure-crop-burning --regions it-lombardia,it-piemonte --estimate-until 2023-12-31 \\
+        --verify 2024-2026
 
 Al Nord l'indice meteo a «moderato» prende in Lombardia un incendio su cinque,
 e la #714 chiede se i roghi agricoli siano il segnale che manca. La quota di
 coltivo sotto i fuochi di una cella (``crop_burning_share``) si ricalcola qui
-in memoria con i soli fuochi VIIRS fino a ``--stima-fino``: la colonna del
+in memoria con i soli fuochi VIIRS fino a ``--estimate-until``: la colonna del
 bootstrap conta fino a oggi, e una cella bruciata nel periodo di verifica
 avrebbe la quota proprio per quell'incendio. La verità sono le celle coperte da
 perimetri EFFIS del periodo di verifica.
@@ -62,7 +62,7 @@ NORD = (
     "it-trentino-alto-adige",
     "it-valle-d-aosta",
 )
-#: Come ``limen misura`` per l'incendio: un quarto della cella (#419).
+#: Come ``limen measure`` per l'incendio: un quarto della cella (#419).
 COPERTURA = 0.25
 #: Il confine fra «poche volte» e «spesso» per la quota a parità di fuoco.
 SPESSO = 3
@@ -89,15 +89,20 @@ class Regione:
 
 def build_subparser(top: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p = top.add_parser(
-        "misura-coltivi",
+        "measure-crop-burning",
         help="la quota di coltivo sotto i fuochi anticipa gli incendi? (sola lettura, #714)",
     )
-    p.add_argument("--regioni", default=",".join(NORD), help="AOI separate da virgola")
     p.add_argument(
-        "--stima-fino", default="2023-12-31", help="ultimo giorno dei fuochi che fanno la quota"
+        "--regions", dest="regioni", default=",".join(NORD), help="AOI separate da virgola"
     )
-    p.add_argument("--verifica", default="2024-2026", help="anni della verità EFFIS")
-    p.add_argument("--copertura", type=float, default=COPERTURA)
+    p.add_argument(
+        "--estimate-until",
+        dest="stima_fino",
+        default="2023-12-31",
+        help="ultimo giorno dei fuochi che fanno la quota",
+    )
+    p.add_argument("--verify", dest="verifica", default="2024-2026", help="anni della verità EFFIS")
+    p.add_argument("--coverage", dest="copertura", type=float, default=COPERTURA)
 
 
 def _campione(righe: Sequence[Cella], valore: Callable[[Cella], float | None]) -> Campione:

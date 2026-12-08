@@ -464,7 +464,7 @@ def test_a_broken_regional_yaml_fails_the_backtest_without_a_traceback(
 
     monkeypatch.setattr(regional_mod, "load_regional_config", rotto)
     monkeypatch.setenv("LIMEN_BACKTEST_ENGINE", "regional")
-    for k in ("LIMEN_BACKTEST_SFIDANTE", "LIMEN_BACKTEST_DURATE", "LIMEN_BACKTEST_CLIMA"):
+    for k in ("LIMEN_BACKTEST_CHALLENGER", "LIMEN_BACKTEST_DURATE", "LIMEN_BACKTEST_CLIMA"):
         monkeypatch.setenv(k, "")
     assert asyncio.run(backtest.run()) == 1
     assert letto == [True]

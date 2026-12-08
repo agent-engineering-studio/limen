@@ -4,7 +4,7 @@ Puro: geometrie già in un CRS metrico (EPSG:3035), nessun database. Il conto è
 di ``copernicus-ems`` (``overlay.split_by_zones``, ``ids``); qui restano i nomi
 italiani e le classi del PAI. Le
 query stanno in :mod:`limen.data.repos.flood_events_repo` e nel loader dei
-vettori ISPRA, il report in ``limen ems-confronto-pai``.
+vettori ISPRA, il report in ``limen ems-pai-compare``.
 
 L'acqua di un'attivazione è l'**unione** dei prodotti che non sono di
 monitoraggio (``DEL0``, ``GRA0``, ``FEP0``): ``DEL1``, ``DEL2`` ridisegnano lo

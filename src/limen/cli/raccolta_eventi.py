@@ -1,4 +1,4 @@
-"""``limen raccolta-eventi`` — la raccolta degli eventi dalla stampa, a mano.
+"""``limen collect-events`` — la raccolta degli eventi dalla stampa, a mano.
 
 Lo stesso lavoro del job `limen-raccolta-eventi` (#347), con le stesse regole:
 gira solo se `LLM__MODELS__EVENTI` e `ANTHROPIC_API_KEY` sono dichiarati.

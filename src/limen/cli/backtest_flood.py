@@ -55,7 +55,7 @@ Env:
   sul rapporto dell'idrometro (default ``2,5``), riportate sulla scala GloFAS
   di `flood.yaml`.
 
-**Vaglio radar delle mappe (#713).** Se ``limen ems-verdetti`` ha scritto i
+**Vaglio radar delle mappe (#713).** Se ``limen ems-verdicts`` ha scritto i
 verdetti di ``copernicus-ems``, il report dà i punteggi due volte — su tutte le
 mappe e senza quelle «to check» — più l'hit rate sulle sole celle d'acqua
 confermata dal radar su mappe indipendenti. Senza verdetti le metriche sono
@@ -129,7 +129,7 @@ _IDROMETRI_SOGLIE_ENV = "LIMEN_BACKTEST_FLOOD_IDROMETRI_SOGLIE"
 #: Il piede a 2 è dove la misura del 12/11/2026 separava già (il giorno prima,
 #: 53% dei giorni di piena contro 7,4% dei qualunque, Emilia-Romagna 2024).
 _IDROMETRI_SOGLIE = (2.0, 5.0)
-#: Un anno di livelli prima della finestra, come per `limen idrometri-misura`.
+#: Un anno di livelli prima della finestra, come per `limen measure-river-gauges`.
 _IDROMETRI_MINIMO_GIORNI = 365
 
 #: Passo del reticolo meteo. 0.1° (~11 km) come il resto della pipeline flood.

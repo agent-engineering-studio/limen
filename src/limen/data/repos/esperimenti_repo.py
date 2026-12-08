@@ -1,8 +1,8 @@
 """Il registro degli esperimenti del laboratorio (#834, migrazione 107).
 
-La coda la scrive `limen lab aggiungi`, la consuma il container `limen-lab`
+La coda la scrive `limen lab add`, la consuma il container `limen-lab`
 una riga alla volta, la legge la pagina `#/laboratorio`. La decisione GO/NO-GO
-la scrive solo `limen lab decidi`: nessun codice qui la deriva dalle metriche.
+la scrive solo `limen lab decide`: nessun codice qui la deriva dalle metriche.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from limen.core import lab_scheduler
+from limen.core.command_names import canonical_arguments, canonical_command
 from limen.core.lab import identita
 from limen.core.lab_fingerprint import PastRun
 from limen.data.db import acquire
@@ -92,9 +93,9 @@ def _da_riga(r: Any, *, report: bool = False) -> Esperimento:
         nome=r["nome"],
         descrizione=r["descrizione"],
         hazard_type=r["hazard_type"],
-        comando=r["comando"],
+        comando=canonical_command(r["comando"]),
         parametri=_json(r["parametri"]) or {},
-        argomenti=list(r["argomenti"]),
+        argomenti=canonical_arguments(r["comando"], r["argomenti"]),
         issue=r["issue"],
         stato=r["stato"],
         priorita=r["priorita"],
@@ -189,7 +190,7 @@ async def accoda_se_nuove(nuove: list[Nuova]) -> int:
     Il programma lo chiama a ogni avvio del container: una misura già in coda,
     corsa o fallita non torna in coda da sola, e rimetterla è una scelta. La
     stessa misura sotto un altro nome non è una misura nuova (#871). Il lock
-    rende la cosa sicura se `limen lab programma` gira nello stesso momento:
+    rende la cosa sicura se `limen lab program` gira nello stesso momento:
     due chiamate non inseriscono due volte la stessa misura.
     """
     fatte = 0

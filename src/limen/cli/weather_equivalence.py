@@ -19,7 +19,7 @@ solo le metriche meteo.
 **Misura soltanto**: nessuna scrittura su ``risk_assessments``, nessuna
 allerta, nessun profilo commutato. Le uniche scritture sono il report in
 ``LIMEN_REPORTS_DIR``: ``weather_equivalence_<confronto>_<ora>.md`` (con la
-provenienza, per ``limen archivia-report``) e ``.metriche.json``.
+provenienza, per ``limen archive-report``) e ``.metriche.json``.
 
 Il tetto dell'API pubblica (10.000 chiamate al giorno): un nodo costa
 un'ora di dati, cento nodi una chiamata; il campione di default è piccolo

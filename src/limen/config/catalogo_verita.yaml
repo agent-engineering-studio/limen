@@ -1,6 +1,6 @@
 # Il catalogo degli eventi veri (#825): come si mettono insieme le fonti, come
 # si tolgono i doppioni, che cos'è un episodio e su quali periodi si calibra e
-# si prova. Lo legge `limen catalogo-verita`; il protocollo di confronto (#826)
+# si prova. Lo legge `limen truth-catalog`; il protocollo di confronto (#826)
 # legge gli stessi periodi, così una soglia scelta in calibrazione non vede mai
 # il periodo di prova.
 #
@@ -85,7 +85,7 @@ fonti:
     indipendente_da_limen: true
   stampa:
     pericolo: landslide
-    descrizione: frane della cronaca verificate da Limen (raccolta-eventi, fact check)
+    descrizione: frane della cronaca verificate da Limen (collect-events, fact check)
     licenza: dati derivati; le testate restano dei loro autori
     raccolta: stampa
     indipendente_da_limen: true

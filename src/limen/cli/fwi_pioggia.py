@@ -1,11 +1,11 @@
-"""``limen fwi-pioggia`` — la catena FWI rifatta con la pioggia misurata dal DPC.
+"""``limen fwi-rain`` — la catena FWI rifatta con la pioggia misurata dal DPC.
 
 Lo stesso lavoro del passo notturno ``fwi_pioggia_osservata``, su un
 intervallo a scelta: serve a ricostruire la stagione dopo averla accesa.
 Il passo notturno rifà solo gli ultimi giorni.
 
-Env: ``LIMEN_FWI_PIOGGIA_DAL`` / ``_AL`` (date ISO; default gli ultimi
-``fwi.observed_rain.days`` giorni) e ``LIMEN_FWI_PIOGGIA_FONTE``: ``dpc``
+Env: ``LIMEN_FWI_RAIN_FROM`` / ``_TO`` (date ISO; default gli ultimi
+``fwi.observed_rain.days`` giorni) e ``LIMEN_FWI_RAIN_SOURCE``: ``dpc``
 (l'API, circa cinque mesi) o ``archivio`` (``RADAR_ARCHIVE__CARTELLA``).
 """
 
@@ -37,10 +37,10 @@ async def run() -> int:
         return 1
     oggi = datetime.now(UTC).date()
     dal = date.fromisoformat(
-        os.getenv("LIMEN_FWI_PIOGGIA_DAL", "") or str(oggi - timedelta(days=cfg.days))
+        os.getenv("LIMEN_FWI_RAIN_FROM", "") or str(oggi - timedelta(days=cfg.days))
     )
-    al = date.fromisoformat(os.getenv("LIMEN_FWI_PIOGGIA_AL", "") or str(oggi))
-    nome = os.getenv("LIMEN_FWI_PIOGGIA_FONTE", "dpc")
+    al = date.fromisoformat(os.getenv("LIMEN_FWI_RAIN_TO", "") or str(oggi))
+    nome = os.getenv("LIMEN_FWI_RAIN_SOURCE", "dpc")
     fonte: Fonte
     if nome == "archivio":
         archivio = get_settings().radar_archive

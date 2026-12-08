@@ -18,7 +18,7 @@ Per ogni cella del dominio, dal grafo di drenaggio (``cell_flow_graph``, passo
 Il valore è una colonna numerica di ``cell_static_factors`` oppure ``score``,
 il massimo giornaliero del punteggio della cella (orizzonte 24 h) nel periodo,
 letto un giorno alla volta. Per ogni periodo l'AUC stratificata per nodo
-0,25° e fascia di quota (lo stesso metodo di ``limen misura``, #480), su
+0,25° e fascia di quota (lo stesso metodo di ``limen measure``, #480), su
 quante celle e con quante positive. Report Markdown e JSON in
 ``LIMEN_REPORTS_DIR``; non scrive nel database e non cambia nessun punteggio.
 
@@ -73,7 +73,7 @@ def build_subparser(top: argparse._SubParsersAction[argparse.ArgumentParser]) ->
 
 
 def period(testo: str) -> tuple[date, date]:
-    """``AAAA-AAAA`` come ``limen misura``, o due date ``AAAA-MM-GG:AAAA-MM-GG``."""
+    """``AAAA-AAAA`` come ``limen measure``, o due date ``AAAA-MM-GG:AAAA-MM-GG``."""
     if ":" not in testo:
         return anni(testo)
     a, _, b = testo.partition(":")

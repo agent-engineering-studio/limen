@@ -1,4 +1,4 @@
-"""``limen glofas-soglie`` — le soglie GloFAS dei periodi di ritorno per nodo (#522).
+"""``limen glofas-thresholds`` — le soglie GloFAS dei periodi di ritorno per nodo (#522).
 
 Scarica una volta i tre file ufficiali (piena da 2, 5 e 20 anni, ~500 MB in
 tutto, pubblici) in ``$DATA_ROOT/archivio/glofas-soglie`` e scrive in

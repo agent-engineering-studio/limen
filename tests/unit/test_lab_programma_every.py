@@ -86,7 +86,7 @@ def registro(monkeypatch: pytest.MonkeyPatch) -> list[repo.Nuova]:
 
 
 def _programma_con(monkeypatch: pytest.MonkeyPatch, **extra: Any) -> None:
-    corsa = Corsa(nome="M", comando="verifiche-report", **extra)
+    corsa = Corsa(nome="M", comando="verifications-report", **extra)
     prog = SimpleNamespace(issue=[SimpleNamespace(numero=1, corse=[corsa])])
     monkeypatch.setattr(cli_lab, "programma", lambda: prog)
 
@@ -182,7 +182,7 @@ def test_programma_has_periodic_entries() -> None:
     cadenza = {
         c.comando: c.every for i in programma().issue for c in i.corse if c.every is not None
     }
-    assert cadenza["verifiche-report"] == "day"
+    assert cadenza["verifications-report"] == "day"
     assert cadenza["shadow-report"] == "week"
     assert cadenza["benchmark"] == "week"
     assert cadenza["prospective-shadow"] == "week"
@@ -193,7 +193,7 @@ def test_every_rejects_unknown_period() -> None:
     with pytest.raises(ValueError):
         leggi_programma(
             "issue:\n- numero: 1\n  titolo: t\n  corse:\n"
-            "  - {nome: x, comando: verifiche-report, every: month}\n"
+            "  - {nome: x, comando: verifications-report, every: month}\n"
         )
 
 

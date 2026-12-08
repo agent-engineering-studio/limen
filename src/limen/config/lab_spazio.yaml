@@ -1,7 +1,7 @@
 # Lo spazio dei parametri del laboratorio (#870): per ogni comando di misura,
 # le sole variabili che accetta, con tipo, intervallo, passo, unità e le
 # dipendenze fra loro. `core/lab.valida` lo applica a ogni corsa (programma,
-# `limen lab aggiungi`, broker del planner): una variabile fuori da qui è
+# `limen lab add`, broker del planner): una variabile fuori da qui è
 # rifiutata, anche se ha il prefisso giusto.
 #
 # Tipi:
@@ -130,7 +130,7 @@ commands:
     rules:
       - {order: [LIMEN_BACKTEST_WILDFIRE_START, LIMEN_BACKTEST_WILDFIRE_END]}
 
-  verifiche-report:
+  verifications-report:
     variables:
       LIMEN_VERIFICHE_DAL: {type: datetime}
       LIMEN_VERIFICHE_AL: {type: datetime}
@@ -207,7 +207,7 @@ commands:
   # La verità del laboratorio (#874): senza le fonti su cui il motore è stato
   # tarato (`config/truth_quality.yaml`) o sopra una qualità minima. Variabili
   # dell'operatore: cambiano il metro, non il modello, e il planner non le vede.
-  catalogo-verita:
+  truth-catalog:
     variables:
       LIMEN_TRUTH_INDEPENDENT_ONLY: {type: enum, values: ["0", "1"], allow_empty: true}
       LIMEN_TRUTH_MIN_QUALITY: {type: int, low: 0, high: 20, unit: punti, allow_empty: true}

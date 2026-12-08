@@ -328,7 +328,7 @@ async def test_un_passo_fallito_non_ferma_gli_altri(monkeypatch: pytest.MonkeyPa
         await dd.elabora_dati()
     assert [p for p, _ in passi][:4] == [
         "fattori per cella",
-        "seed-comuni",
+        "seed-municipalities",
         "ingest-events",
         "calibrate",
     ]

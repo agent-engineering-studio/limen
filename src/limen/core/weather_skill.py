@@ -534,7 +534,7 @@ def _fmt(value: Any, digits: int = 2) -> str:
 
 
 def report_markdown(doc: Mapping[str, Any]) -> str:
-    """Il report leggibile, per ``limen archivia-report``."""
+    """Il report leggibile, per ``limen archive-report``."""
     out = [
         "# Skill della pioggia prevista per modello e anticipo (#827)",
         "",

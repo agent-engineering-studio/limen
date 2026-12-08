@@ -13,7 +13,7 @@ di ricerca:
    l'operatore.
 
 Nessuna ipotesi entra in coda da qui: la coda è di ``limen lab
-proponi-da-errori --accoda``, attraverso ``lab_proposte`` e i tetti del
+propose-from-failures --enqueue``, attraverso ``lab_proposte`` e i tetti del
 planner. Nessun LLM, e niente che tocchi un punteggio o uno YAML dei pericoli.
 """
 
@@ -401,7 +401,7 @@ def hypotheses(
 
 def metrics(records: Sequence[Mapping[str, Any]], p: FailurePolicy) -> dict[str, Any]:
     """Le metriche di ``failure-report`` che il laboratorio archivia: i
-    conteggi e i gruppi, da cui ``proponi-da-errori`` riparte."""
+    conteggi e i gruppi, da cui ``propose-from-failures`` riparte."""
     counts = Counter((str(r["kind"]), str(r["hazard"]), str(r["cause"])) for r in records)
     return {
         "schema": "failure-report/1",

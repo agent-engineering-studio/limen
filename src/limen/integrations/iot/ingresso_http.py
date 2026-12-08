@@ -271,7 +271,7 @@ _DEV_EUI = re.compile(r"^[0-9A-Fa-f]{16}$")
 
 
 # Quanto vale la copia in memoria dei segreti TTN. Una rotazione
-# (`limen sensore ttn-segreto`) arriva al webhook entro questo tempo.
+# (`limen sensor ttn-secret`) arriva al webhook entro questo tempo.
 _SEGRETI_VALGONO_SECONDI = 5.0
 
 

@@ -1,4 +1,4 @@
-"""``limen backtest-cosismico`` — lo scuotimento ShakeMap contro le frane sismoindotte.
+"""``limen backtest-coseismic`` — lo scuotimento ShakeMap contro le frane sismoindotte.
 
 La domanda della componente sismica E, posta al dato giusto: **le frane che un
 terremoto ha innescato stanno dove la ShakeMap INGV dice che ha tremato di
@@ -32,9 +32,9 @@ con il terreno separa meglio. È la fase dopo (modello «ground failure»).
 
 Env:
 
-* ``LIMEN_BACKTEST_COSISMICO`` — ``id_evento=percorso`` separati da virgole,
+* ``LIMEN_BACKTEST_COSEISMIC`` — ``id_evento=percorso`` separati da virgole,
   l'id INGV (FDSN/ShakeMap) e l'inventario delle sue frane;
-* ``LIMEN_BACKTEST_COSISMICO_CACHE`` — dove tenere le ShakeMap scaricate
+* ``LIMEN_BACKTEST_COSEISMIC_CACHE`` — dove tenere le ShakeMap scaricate
   (default ``reports/shakemap``): 5-18 MB l'una, e il backtest si rigira.
 """
 
@@ -66,8 +66,8 @@ from limen.integrations.ingv.shakemap_grid import GrigliaNonValidaError, leggi_g
 log = get_logger(__name__)
 
 REPORTS_DIR = Path(os.getenv("LIMEN_REPORTS_DIR", "reports"))
-_EVENTI_ENV = "LIMEN_BACKTEST_COSISMICO"
-_CACHE_ENV = "LIMEN_BACKTEST_COSISMICO_CACHE"
+_EVENTI_ENV = "LIMEN_BACKTEST_COSEISMIC"
+_CACHE_ENV = "LIMEN_BACKTEST_COSEISMIC_CACHE"
 
 #: Le soglie di PGA del report, in g, oltre a ``seismic.pga_min_g``.
 SOGLIE_PGA_G: tuple[float, ...] = (0.02, 0.05, 0.1, 0.2, 0.3)

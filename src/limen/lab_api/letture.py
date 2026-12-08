@@ -154,5 +154,5 @@ async def stato(adesso: datetime | None = None) -> dict[str, Any]:
 
 
 async def storia(*, issue: int | None = None, impronta: str | None = None) -> list[dict[str, Any]]:
-    """La memoria del laboratorio per un'issue o un'impronta: `limen lab storia` (#871)."""
+    """La memoria del laboratorio per un'issue o un'impronta: `limen lab history` (#871)."""
     return await esperimenti_repo.history(issue=issue, key=impronta)

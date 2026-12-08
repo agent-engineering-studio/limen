@@ -5,7 +5,7 @@ La #714 chiede un segnale oltre l'FWI per il Nord, dove l'incendio a
 la prima ipotesi. Qui, per ogni cella di una AOI, la quota media di coltivi ESA
 WorldCover sotto le rilevazioni VIIRS di vegetazione dei suoi giorni-incendio,
 in ``cell_static_factors.crop_burning_share``. La misura è ``limen
-misura-coltivi``, che la ricalcola in memoria fino alla fine del periodo di
+measure-crop-burning``, che la ricalcola in memoria fino alla fine del periodo di
 stima; nessun motore la legge.
 
 La griglia è quella di Limen, passata alla libreria: ``LaeaGrid`` in
@@ -202,7 +202,7 @@ async def aggiorna_quota_coltivi(aoi_id: str) -> int:
 
     Per misurare quanto la quota anticipa gli incendi non si usa questa
     colonna: una cella bruciata nel periodo di verifica ha la quota proprio
-    per quell'incendio. ``limen misura-coltivi`` la ricalcola in memoria fino
+    per quell'incendio. ``limen measure-crop-burning`` la ricalcola in memoria fino
     alla fine del periodo di stima.
     """
     terra = worldcover_locale()

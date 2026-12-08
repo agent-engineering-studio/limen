@@ -1,5 +1,5 @@
 -- Il carico: su quanti comuni-giorno Limen ha previsto ≥ Moderato, pericolo
--- per pericolo (`carico_repo.misura`, `limen verifiche-report`, #345). È il
+-- per pericolo (`carico_repo.misura`, `limen verifications-report`, #345). È il
 -- numero che va letto accanto alla quota di eventi colti: prevedere Moderato
 -- ovunque coglie tutto.
 --

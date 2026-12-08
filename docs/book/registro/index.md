@@ -1,13 +1,13 @@
 # F. Registro della ricerca
 
-*Pagina generata da `limen lab libro` dal registro `esperimenti` e dal programma del laboratorio (`config/lab_programma.yaml`): non modificarla a mano.*
+*Pagina generata da `limen lab book` dal registro `esperimenti` e dal programma del laboratorio (`config/lab_programma.yaml`): non modificarla a mano.*
 
 Ogni misura del laboratorio, con la decisione umana che l'ha chiusa: GO o NO-GO, anche quando il risultato è negativo. Il metodo è nel [capitolo 23](../23-laboratorio-ricerca-ai.md); qui ci sono solo i numeri che le misure hanno scritto, con la provenienza per rifarle.
 
 Esperimenti nel registro letto: 0; decisi: 0.
 
 !!! warning "Registro vuoto"
-    Questa versione è stata generata senza record del laboratorio: mostra solo il programma. Si aggiorna con `limen lab libro` dove il database del laboratorio risponde.
+    Questa versione è stata generata senza record del laboratorio: mostra solo il programma. Si aggiorna con `limen lab book` dove il database del laboratorio risponde.
 
 | issue | titolo | stato | GO | NO-GO | finite senza decisione | in coda o in corso | fallite |
 |---|---|---|---|---|---|---|---|

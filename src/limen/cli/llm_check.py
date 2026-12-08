@@ -90,7 +90,7 @@ async def run(capacita: bool = False) -> int:
 
 
 async def _capacita(settings: Settings) -> int:
-    """``--capacita`` (#878): JSON mode and tool calling, measured, per gateway model.
+    """``--capabilities`` (#878): JSON mode and tool calling, measured, per gateway model.
 
     Two synthetic prompts per model (limen-agents' ``probe``), no data. A
     paid gateway name is never probed: the probe does not pass the monthly

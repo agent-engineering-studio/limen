@@ -326,7 +326,7 @@ def _interval(i: BlockInterval) -> dict[str, Any]:
 
 
 def metrics(v: Validation, *, aoi_id: str, truth: str) -> dict[str, Any]:
-    """Le metriche in JSON, per il laboratorio e per ``archivia-report``."""
+    """Le metriche in JSON, per il laboratorio e per ``archive-report``."""
     p = v.protocol
     return {
         "aoi_id": aoi_id,

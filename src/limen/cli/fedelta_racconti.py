@@ -1,4 +1,4 @@
-"""``limen fedelta-racconti`` — il revisore serale, lanciato a mano.
+"""``limen faithfulness-review`` — il revisore serale, lanciato a mano.
 
 Lo stesso controllo del job `limen-fedelta-racconti`, con le stesse regole:
 gira solo se `LLM__MODELS__FEDELTA` e una chiave Anthropic sono dichiarati

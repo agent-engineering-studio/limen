@@ -138,7 +138,7 @@ def test_il_motore_di_un_altro_pericolo_non_conta() -> None:
     doc = fingerprint_document(_base())
     assert doc["hazard"] == "landslide" and list(doc["engine"]) == ["landslide"]
     # Un comando senza pericolo (il registro delle verifiche) li prende tutti.
-    tutti = fingerprint_document(_base(comando="verifiche-report", parametri={}))
+    tutti = fingerprint_document(_base(comando="verifications-report", parametri={}))
     assert sorted(tutti["engine"]) == ["flood", "landslide", "wildfire"]
 
 

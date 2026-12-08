@@ -14,6 +14,6 @@ async def test_giorni_non_validi_non_toccano_niente(
     def vietato(*a: object, **k: object) -> None:
         raise AssertionError("non deve aprire il database")
 
-    monkeypatch.setenv("LIMEN_EFFIS_GIORNI", valore)
+    monkeypatch.setenv("LIMEN_EFFIS_DAYS", valore)
     monkeypatch.setattr(effis_sync, "lifespan_pool", vietato)
     assert await effis_sync.run() == 1

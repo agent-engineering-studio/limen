@@ -96,7 +96,7 @@ def test_a_knob_that_the_planner_cannot_move_is_refused() -> None:
     with pytest.raises(ValidationError, match="manopola"):
         lc.Campaign.model_validate({**base, "knob": "LIMEN_BACKTEST_HIGH_LEVEL"})
     with pytest.raises(ValidationError, match="backtest"):
-        lc.Campaign.model_validate({**base, "command": "verifiche-report"})
+        lc.Campaign.model_validate({**base, "command": "verifications-report"})
     rungs = base["rungs"]
     with pytest.raises(ValidationError, match="due volte"):
         lc.Campaign.model_validate({**base, "rungs": [*rungs, rungs[0]]})

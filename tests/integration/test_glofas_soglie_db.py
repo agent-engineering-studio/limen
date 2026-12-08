@@ -1,4 +1,4 @@
-"""``limen glofas-soglie`` sul database vero: solo i nodi nuovi, una volta (#522)."""
+"""``limen glofas-thresholds`` sul database vero: solo i nodi nuovi, una volta (#522)."""
 
 from __future__ import annotations
 

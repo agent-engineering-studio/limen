@@ -1,4 +1,4 @@
-"""``limen registra-verifica FILE...`` — un evento verificato entra nel registro.
+"""``limen record-verification FILE...`` — un evento verificato entra nel registro.
 
 Il fact check (skill ``limen-fact-check``) decide se un evento è successo e
 quanto prima Limen lo aveva visto; questo comando ne salva il risultato,

@@ -1,7 +1,7 @@
 """Reverse lookup point → comune ISTAT.
 
 The ISTAT municipal boundaries (``com01012023_g``) live in Limen's database,
-schema ``sorgenti`` (``limen carica-vettori``, #426), or in an external
+schema ``sorgenti`` (``limen load-vectors``, #426), or in an external
 PostGIS when ``GEOSERVER_SOURCE__DB_DSN`` points at one. Batch lookup so one
 round-trip labels a whole alert list. Read-only: any failure degrades
 to ``None`` per point — the UI falls back to the grid indices.

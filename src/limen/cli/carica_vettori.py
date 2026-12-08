@@ -1,13 +1,13 @@
-"""`limen carica-vettori` — i vettori ISPRA e ISTAT nel database di Limen (#426).
+"""`limen load-vectors` — i vettori ISPRA e ISTAT nel database di Limen (#426).
 
 Carica nello schema ``sorgenti`` gli shapefile che ``geoserver-sync``,
-``seed-comuni`` e il lookup dei comuni leggono (IFFI, mosaici PAI e
-idraulico, confini dei comuni), dalla cartella in cui ``geodati-sync`` li
+``seed-municipalities`` e il lookup dei comuni leggono (IFFI, mosaici PAI e
+idraulico, confini dei comuni), dalla cartella in cui ``geodata-sync`` li
 scarica. Dopo, con ``GEOSERVER_SOURCE__DB_DSN`` al database di Limen e
 ``GEOSERVER_SOURCE__SCHEMA_NAME=sorgenti``, GeoServer non serve più ai calcoli.
 
-Rieseguibile: salta gli shapefile non cambiati (``LIMEN_VETTORI_FORZA=1`` o
-``--forza`` per ricaricarli). Esce con 1 se uno non è entrato.
+Rieseguibile: salta gli shapefile non cambiati (``LIMEN_VECTORS_FORCE=1`` o
+``--force`` per ricaricarli). Esce con 1 se uno non è entrato.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from limen.data.db import lifespan_pool
 from limen.data.migrate import run_migrations
 from limen.integrations.geoserver_source.vettori import carica_vettori
 
-FORZA_ENV = "LIMEN_VETTORI_FORZA"
+FORZA_ENV = "LIMEN_VECTORS_FORCE"
 
 
 async def run() -> int:

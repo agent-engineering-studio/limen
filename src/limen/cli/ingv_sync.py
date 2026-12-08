@@ -3,10 +3,10 @@
 Lo stesso lavoro del job orario, a mano. Scrivere `seismic_pga_cella` accende
 la componente E delle frane al giro successivo, quindi il comando rifiuta
 finché `SCHEDULER__ENABLE_INGV_SYNC` è spento: E non ha ancora il suo backtest
-(#287). ``LIMEN_INGV_FORZA=1`` lo scavalca, per un database di prova.
+(#287). ``LIMEN_INGV_FORCE=1`` lo scavalca, per un database di prova.
 
-Variabili d'ambiente: ``LIMEN_INGV_GIORNI`` (default `lookback_days` di
-`landslide.yaml`), ``LIMEN_INGV_MAGNITUDO`` (default `min_magnitude`).
+Variabili d'ambiente: ``LIMEN_INGV_DAYS`` (default `lookback_days` di
+`landslide.yaml`), ``LIMEN_INGV_MAGNITUDE`` (default `min_magnitude`).
 """
 
 from __future__ import annotations
@@ -24,17 +24,17 @@ log = get_logger(__name__)
 
 
 async def run() -> int:
-    if not get_settings().scheduler.enable_ingv_sync and os.getenv("LIMEN_INGV_FORZA") != "1":
+    if not get_settings().scheduler.enable_ingv_sync and os.getenv("LIMEN_INGV_FORCE") != "1":
         log.error(
             "cli.ingv_sync.spento",
             motivo="scriverebbe la componente E, che non ha ancora il backtest (#287)",
-            accendere="SCHEDULER__ENABLE_INGV_SYNC=true, oppure LIMEN_INGV_FORZA=1",
+            accendere="SCHEDULER__ENABLE_INGV_SYNC=true, oppure LIMEN_INGV_FORCE=1",
         )
         return 1
     seismic = load_regional_thresholds().seismic
     try:
-        giorni = int(os.getenv("LIMEN_INGV_GIORNI", str(seismic.lookback_days)))
-        magnitudo = float(os.getenv("LIMEN_INGV_MAGNITUDO", str(seismic.min_magnitude)))
+        giorni = int(os.getenv("LIMEN_INGV_DAYS", str(seismic.lookback_days)))
+        magnitudo = float(os.getenv("LIMEN_INGV_MAGNITUDE", str(seismic.min_magnitude)))
     except ValueError:
         log.error("cli.ingv_sync.env_non_valida")
         return 1

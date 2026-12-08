@@ -1,4 +1,4 @@
-"""``limen misura-innesco`` — tre termini d'innesco a parità di carico (#676).
+"""``limen measure-trigger`` — tre termini d'innesco a parità di carico (#676).
 
 Solo una misura: niente cambia nel motore. Sulle dodici finestre della #122
 (e-ITALICA, la pioggia dell'archivio Open-Meteo) si confrontano, allo stesso
@@ -11,7 +11,7 @@ carico di allerta, tre letture della pioggia:
   ``_SENZA_EVENTO`` se non ha piovuto.
 * **cumulata**: la pioggia delle ``_ORE_CUMULATA`` ore prima, in mm.
 * **relativa**: la stessa cumulata divisa per il quantile climatologico del
-  suo nodo (``limen clima-pioggia``, file ``LIMEN_CLIMA_PIOGGIA``).
+  suo nodo (``limen rain-accumulation-climatology``, file ``LIMEN_RAIN_ACC_FILE``).
 
 * **Unità**: un nodo di pioggia (0,1°, quelli più vicini a una cella dell'AOI)
   e un istante ogni ``_PASSO_ORE`` ore della finestra.
@@ -23,8 +23,8 @@ carico di allerta, tre letture della pioggia:
   taratura della #122 e applicata a quelle di verifica (scala). Una lettura
   non misurata (un nodo senza pioggia dall'archivio) resta fuori e si conta.
 
-Env: ``LIMEN_INNESCO_FINESTRE`` (``aoi:AAAA-MM-GG:AAAA-MM-GG`` separate da
-spazi; default le dodici della #122), ``LIMEN_CLIMA_PIOGGIA``,
+Env: ``LIMEN_TRIGGER_WINDOWS`` (``aoi:AAAA-MM-GG:AAAA-MM-GG`` separate da
+spazi; default le dodici della #122), ``LIMEN_RAIN_ACC_FILE``,
 ``LIMEN_BACKTEST_SORGENTI`` (default ``IR,NR``). Report e CSV (una riga per
 frana) in ``LIMEN_REPORTS_DIR``.
 """
@@ -83,7 +83,8 @@ FINESTRE_122 = (
 TARATURA = frozenset(
     {"it-liguria", "it-piemonte", "it-sicilia", "it-toscana", "it-lombardia", "it-campania"}
 )
-#: Il passo del reticolo di pioggia di ``limen backtest`` e di ``limen clima-pioggia``.
+#: Il passo del reticolo di pioggia di ``limen backtest`` e della climatologia
+#: della cumulata (``limen rain-accumulation-climatology``).
 _PASSO_NODI = 0.1
 _PASSO_ORE = 6
 _ANTICIPO_ORE = 72
@@ -285,7 +286,11 @@ async def misura_finestra(
     nodi = build_rain_nodes((minx, miny, maxx, maxy), spacing=_PASSO_NODI)
     riferimenti = riferimenti_aoi(clima, f.aoi_id, ore=_ORE_CUMULATA)
     if riferimenti is None or len(riferimenti) != len(nodi):
-        log.error("misura_innesco.clima_assente", aoi_id=f.aoi_id, rimedio="limen clima-pioggia")
+        log.error(
+            "misura_innesco.clima_assente",
+            aoi_id=f.aoi_id,
+            rimedio="limen rain-accumulation-climatology",
+        )
         return None
     usati = await _nodi_delle_celle(f.aoi_id, nodi)
 
@@ -550,7 +555,8 @@ def scrivi(misurate: Sequence[Misurata], *, sorgenti: list[str], quantile: float
         f"- Letture: **caine** = eccesso in decadi sulla curva della macroregione, eventi delle "
         f"{_FINESTRA_CAINE_ORE} ore prima, non tagliato a zero ({_SENZA_EVENTO:g} senza evento); "
         f"**cumulata** = mm delle {_ORE_CUMULATA} ore; **relativa** = cumulata / q{quantile:g} "
-        "della cumulata del nodo (`limen clima-pioggia`, anni prima di ogni finestra).",
+        "della cumulata del nodo (`limen rain-accumulation-climatology`, "
+        "anni prima di ogni finestra).",
         "- Letture non misurate (nodo senza pioggia dall'archivio, o senza riferimento): "
         + ", ".join(f"{x} {non_misurate[x]}" for x in LETTURE)
         + ". Restano fuori, mai contate come zero.",
@@ -568,7 +574,7 @@ def scrivi(misurate: Sequence[Misurata], *, sorgenti: list[str], quantile: float
 
 
 async def run() -> int:
-    elenco = finestre(os.getenv("LIMEN_INNESCO_FINESTRE") or FINESTRE_122)
+    elenco = finestre(os.getenv("LIMEN_TRIGGER_WINDOWS") or FINESTRE_122)
     sorgenti = (os.getenv("LIMEN_BACKTEST_SORGENTI") or "IR,NR").split(",")
     clima = leggi(Path(os.getenv(CLIMA_ENV, CLIMA_DEFAULT)))
     soglie = load_regional_thresholds()

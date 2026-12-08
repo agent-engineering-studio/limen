@@ -1,4 +1,4 @@
-"""Le parti di ``carica-vettori`` che non chiedono un database (#670).
+"""Le parti di ``load-vectors`` che non chiedono un database (#670).
 
 La mosaicatura PAI v. 5.0 è un File Geodatabase: qui si controlla che entri
 con le convenzioni degli shapefile (nome della tabella dalla cartella, colonne

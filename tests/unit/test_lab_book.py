@@ -268,8 +268,8 @@ def test_lab_libro_e_un_azione_del_parser() -> None:
 
     p = argparse.ArgumentParser()
     lab.aggiungi_parser(p.add_subparsers(dest="cmd"))
-    args = p.parse_args(["lab", "libro", "--controlla"])
-    assert args.azione == "libro"
+    args = p.parse_args(["lab", "book", "--check"])
+    assert args.azione == "book"
     assert args.controlla is True
     assert args.cartella == "docs/book/registro"
 

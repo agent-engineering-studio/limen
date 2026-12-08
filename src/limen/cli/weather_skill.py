@@ -15,7 +15,7 @@ Per ogni modello di ``config/weather_skill.yaml`` e ogni anticipo (+24, +48,
 
 **Misura soltanto**: nessuna scrittura su database, punteggi o allerte. Scrive
 in ``LIMEN_REPORTS_DIR`` ``weather_skill_<ora>.md`` (con la provenienza, per
-``limen archivia-report``) e ``.metriche.json``.
+``limen archive-report``) e ``.metriche.json``.
 
 Variabili:
 

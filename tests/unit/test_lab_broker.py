@@ -114,7 +114,7 @@ def test_un_giorno_solo_va_bene() -> None:
         ({"start": date(2026, 12, 1), "end": date(2026, 12, 20)}, "passato"),
         ({"start": date(2019, 1, 1), "end": date(2021, 1, 1)}, "finestra"),
         ({"start": date(2019, 6, 1), "end": date(2019, 1, 1)}, "prima della fine"),
-        ({"parameters": {"LIMEN_BACKTEST_SFIDANTE": 1.0}}, "non proponibile"),
+        ({"parameters": {"LIMEN_BACKTEST_CHALLENGER": 1.0}}, "non proponibile"),
         ({"parameters": {"LIMEN_BACKTEST_CLIMA": 1.0}}, "non proponibile"),
         ({"parameters": {"LIMEN_BACKTEST_LEAD_MAX_HOURS": 240.0}}, "non proponibile"),
         ({"parameters": {"LIMEN_BACKTEST_PLUVIOMETRI_KM": 10.0}}, "non proponibile"),

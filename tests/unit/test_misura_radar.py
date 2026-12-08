@@ -346,9 +346,9 @@ async def test_il_comando_si_ferma_senza_archivio_o_con_una_misura_ignota(
     monkeypatch.setattr(misura_radar, "get_settings", lambda: _impostazioni(""))
     assert await misura_radar.run() == 1
     monkeypatch.setattr(misura_radar, "get_settings", lambda: _impostazioni(tmp_path))
-    monkeypatch.setenv("LIMEN_RADAR_MISURE", "copertura,meteo")
+    monkeypatch.setenv("LIMEN_RADAR_MEASURES", "copertura,meteo")
     assert await misura_radar.run() == 2
-    monkeypatch.setenv("LIMEN_RADAR_MISURE", "copertura,richieste,qualita,ore,bollettini")
+    monkeypatch.setenv("LIMEN_RADAR_MEASURES", "copertura,richieste,qualita,ore,bollettini")
     monkeypatch.setenv("LIMEN_REPORTS_DIR", str(tmp_path / "reports"))
 
     async def _nessuno() -> list[str]:
@@ -442,9 +442,9 @@ async def test_limen_gira_senza_archivio(tmp_path: Path, monkeypatch: pytest.Mon
     _senza_db(monkeypatch, {"c1": {HazardType.LANDSLIDE: ["High"]}})
     monkeypatch.setattr(bollettini, "nomi", _nomi)
     monkeypatch.setattr(bollettini, "scarica", _scarica)
-    monkeypatch.setenv("LIMEN_RADAR_MISURE", "limen")
-    monkeypatch.setenv("LIMEN_RADAR_DAL", "2026-10-09")
-    monkeypatch.setenv("LIMEN_RADAR_AL", "2026-10-10")
+    monkeypatch.setenv("LIMEN_RADAR_MEASURES", "limen")
+    monkeypatch.setenv("LIMEN_RADAR_FROM", "2026-10-09")
+    monkeypatch.setenv("LIMEN_RADAR_TO", "2026-10-10")
     monkeypatch.setenv("LIMEN_REPORTS_DIR", str(tmp_path))
 
     assert await misura_radar.run() == 0

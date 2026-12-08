@@ -1,6 +1,6 @@
 """Quanto prima Limen ha visto un evento: ``anticipo.sql`` sul database.
 
-La stessa misura per il fact check a mano (``limen anticipo``, la skill) e per
+La stessa misura per il fact check a mano (``limen lead-time``, la skill) e per
 la raccolta quotidiana (#347): una query sola, così i due non possono dare
 esiti diversi per lo stesso evento.
 """

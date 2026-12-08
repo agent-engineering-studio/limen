@@ -1,11 +1,11 @@
-"""``limen glofas-riferimenti`` — calcola la portata ordinaria dei nodi GloFAS (#200).
+"""``limen glofas-references`` — calcola la portata ordinaria dei nodi GloFAS (#200).
 
 La pipeline notturna lo fa da sola, entro `SCHEDULER__GLOFAS_CHIAMATE_PER_NOTTE`
 chiamate. Il comando serve a riempire la tabella prima, per esempio appena
 dopo il deploy: si ferma al primo 429, e rilanciarlo il giorno dopo riprende
 dai nodi che mancano.
 
-Env: ``LIMEN_GLOFAS_CHIAMATE`` — il tetto del giorno per GloFAS (default 8000,
+Env: ``LIMEN_GLOFAS_CALLS`` — il tetto del giorno per GloFAS (default 8000,
 su 10.000): il comando ne toglie la previsione dei fiumi e spende il resto.
 Lanciato dopo la notte, il tetto è già in parte speso: abbassalo.
 """
@@ -25,7 +25,7 @@ log = get_logger(__name__)
 
 
 async def run() -> int:
-    chiamate = int(os.getenv("LIMEN_GLOFAS_CHIAMATE", "8000"))
+    chiamate = int(os.getenv("LIMEN_GLOFAS_CALLS", "8000"))
     flood = load_hazard_thresholds(HazardType.FLOOD)
     assert isinstance(flood, FloodThresholds)
     try:

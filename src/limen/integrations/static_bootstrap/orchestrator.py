@@ -547,7 +547,7 @@ async def bootstrap_static_for_aoi(aoi_id: str, *, force: bool = False) -> Boots
         log.info("static_bootstrap.geoserver_source", aoi_id=aoi_id, **gs_counts)
     if gs_counts.get("mancanti"):
         # Il bootstrap continua con le tabelle che ci sono (#665): le celle
-        # perdono un termine, e il riepilogo qualita-dati lo dice.
+        # perdono un termine, e il riepilogo data-quality lo dice.
         log.warning(
             "static_bootstrap.geoserver_source_incompleto",
             aoi_id=aoi_id,

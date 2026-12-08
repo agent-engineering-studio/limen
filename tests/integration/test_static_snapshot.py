@@ -136,10 +136,10 @@ async def test_andata_e_ritorno(strato: None, postgres_container: str, tmp_path:
             == "v-dem"
         )
 
-    # Ancora una volta: i fattori ci sono, senza --forza non si toccano.
+    # Ancora una volta: i fattori ci sono, senza --force non si toccano.
     with pytest.raises(BackupError, match="già 50 righe"):
         await _importa(cfg, store, tmp_path)
-    # Con --forza le impronte di qui descrivono fattori che vanno via: si
+    # Con --force le impronte di qui descrivono fattori che vanno via: si
     # tolgono, restano quelle dello snapshot (Codex, #333).
     async with acquire() as conn:
         await conn.execute(

@@ -1,4 +1,4 @@
-"""``limen ems-verdetti`` — i verdetti radar sulle mappe EMS, dai file al database (#713).
+"""``limen ems-verdicts`` — i verdetti radar sulle mappe EMS, dai file al database (#713).
 
 Legge i rapporti che ``copernicus-ems`` scrive accanto alle coppie Sentinel-1,
 ``$DATA_ROOT/copernicus-ems/<CODICE>/sentinel-1/<stem>_quality.json`` e
@@ -28,7 +28,7 @@ log = get_logger(__name__)
 
 SOURCE = "copernicus-ems"
 DATASET = "ems_verdetti"
-FORCE_ENV = "LIMEN_EMS_VERDETTI_FORZA"
+FORCE_ENV = "LIMEN_EMS_VERDICTS_FORCE"
 
 #: Da aumentare quando cambia come si leggono i file: stessi file, righe diverse.
 VERSIONE_CALCOLO = 1

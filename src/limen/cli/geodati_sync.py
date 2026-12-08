@@ -1,4 +1,4 @@
-"""`limen geodati-sync` — tutti gli shapefile che geoserver-init carica.
+"""`limen geodata-sync` — tutti gli shapefile che geoserver-init carica.
 
 Il primo giro scarica ~3,3 GB: da IdroGEO l'IFFI regione per regione e i
 mosaici PAI e idraulico, poi confini ISTAT, CORINE 2018 e geolitologia. I
@@ -24,7 +24,7 @@ async def run() -> int:
     # stesso `.part` lo rovinano.
     async with lifespan_pool(get_settings().db), blocco_download() as libero:
         if not libero:
-            log.error("geodati.occupato", hint="il worker sta scaricando: `limen dati stato`")
+            log.error("geodati.occupato", hint="il worker sta scaricando: `limen data status`")
             return 1
         esito = await sync_geodati(get_settings().geodati)
     return 1 if esito.falliti else 0

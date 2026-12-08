@@ -1,13 +1,13 @@
-"""``limen lab rivedi`` — la revisione scientifica di una misura finita (#877).
+"""``limen lab review`` — la revisione scientifica di una misura finita (#877).
 
-    limen lab rivedi 42                 # la revisione in Markdown, salvata sull'esperimento
-    limen lab rivedi 3fa9c0d1 --json    # per impronta (≥ 8 cifre esadecimali), in JSON
-    limen lab rivedi 42 --out reports/lab/revisioni   # anche i due file
+    limen lab review 42                 # la revisione in Markdown, salvata sull'esperimento
+    limen lab review 3fa9c0d1 --json    # per impronta (≥ 8 cifre esadecimali), in JSON
+    limen lab review 42 --out reports/lab/revisioni   # anche i due file
 
 La checklist è deterministica (``config/lab_review.yaml``, :mod:`limen.core.
 lab_review`): ogni voce è ``pass``, ``fail`` o ``not_applicable`` con i
 puntatori alle prove. La revisione si scrive in ``esperimenti.review`` e
-``limen lab storia`` la mostra. ``limen lab decidi`` la rifà con la decisione
+``limen lab history`` la mostra. ``limen lab decide`` la rifà con la decisione
 proposta e non registra una decisione con voci bloccanti fallite, salvo
 ``--force``.
 
@@ -175,10 +175,12 @@ async def run(args: Any) -> int:
 
 def add_parser(lab_actions: Any) -> None:
     rv = lab_actions.add_parser(
-        "rivedi",
+        "review",
         help="revisione scientifica di una misura finita, con la checklist deterministica (#877)",
     )
-    rv.add_argument("chiave", help="id dell'esperimento, o prefisso dell'impronta (≥ 8 cifre)")
+    rv.add_argument(
+        "chiave", metavar="key", help="id dell'esperimento, o prefisso dell'impronta (≥ 8 cifre)"
+    )
     rv.add_argument("--json", action="store_true", help="la revisione in JSON, non in Markdown")
     rv.add_argument("--out", help="cartella dove scrivere anche il .json e il .md")
 

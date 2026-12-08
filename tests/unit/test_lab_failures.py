@@ -191,14 +191,14 @@ def test_una_misura_fuori_dallo_spazio_del_laboratorio_e_rifiutata() -> None:
                 "action": "backtest",
                 "hypothesis": "h",
                 "falsified_if": "f",
-                "parameters": {"landslide": {"LIMEN_BACKTEST_SFIDANTE": "x"}},
+                "parameters": {"landslide": {"LIMEN_BACKTEST_CHALLENGER": "x"}},
             }
         },
     }
     p = lab_failures.load_policy(json.dumps(raw))
     groups = lab_failures.group_failures([_rec("a"), _rec("b")], p)
     (h,) = lab_failures.hypotheses(groups, today=TODAY, sealed_from={}, p=p, planner=PLANNER)
-    assert h.run is None and "SFIDANTE" in h.reasons[0]
+    assert h.run is None and "CHALLENGER" in h.reasons[0]
 
 
 def test_un_backtest_senza_ipotesi_non_si_carica() -> None:

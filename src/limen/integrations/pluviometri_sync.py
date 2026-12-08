@@ -12,7 +12,7 @@ Due fonti, ciascuna riscritta un mese alla volta, dal più recente:
 
 Lo storico si recupera ``mesi_per_notte`` mesi alla volta per fonte: un server
 nuovo lo completa in poche notti senza tenere ferma la pipeline;
-``LIMEN_PLUVIOMETRI_TUTTI=1`` lo fa in una volta sola.
+``LIMEN_RAIN_GAUGES_ALL=1`` lo fa in una volta sola.
 
 Una fonte che non risponde si salta e lo dice (``integration.degraded``): il
 mese non registrato si riprova la notte dopo. Un mese che risponde vuoto si
@@ -245,9 +245,9 @@ async def sincronizza(*, dal_anno: int, limite: int | None) -> dict[str, dict[st
 
 
 async def run() -> int:
-    """``limen pluviometri-sync``: lo stesso passo del notturno, a mano."""
+    """``limen rain-gauges-sync``: lo stesso passo del notturno, a mano."""
     cfg = get_settings().pluviometri
-    tutti = os.environ.get("LIMEN_PLUVIOMETRI_TUTTI", "").strip().lower() in {"1", "true", "yes"}
+    tutti = os.environ.get("LIMEN_RAIN_GAUGES_ALL", "").strip().lower() in {"1", "true", "yes"}
     async with lifespan_pool():
         conti = await sincronizza(
             dal_anno=cfg.dal_anno, limite=None if tutti else cfg.mesi_per_notte

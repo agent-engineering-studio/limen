@@ -1,4 +1,4 @@
-"""``limen catasti-incendi`` — i catasti regionali degli incendi in ``catasti_incendi`` (#498).
+"""``limen fire-registries`` — i catasti regionali degli incendi in ``catasti_incendi`` (#498).
 
 La L. 353/2000 obbliga a censire le aree percorse dal fuoco. EFFIS mappa gli
 incendi grandi; i catasti hanno anche quelli da un ettaro, e sono la verità

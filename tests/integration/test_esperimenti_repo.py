@@ -79,14 +79,14 @@ async def test_il_programma_non_rimette_in_coda_una_misura_che_conosce(
     reset_db: None, pg_pool: object
 ) -> None:
     verifiche = repo.Nuova(
-        nome="#825 verifiche", hazard=None, comando="verifiche-report", parametri={}, issue=825
+        nome="#825 verifiche", hazard=None, comando="verifications-report", parametri={}, issue=825
     )
     misura = repo.Nuova(
         nome="pendenza",
         hazard="wildfire",
         comando="misura",
         parametri={},
-        argomenti=["--pericolo", "wildfire"],
+        argomenti=["--hazard", "wildfire"],
         issue=714,
     )
     assert await repo.accoda_se_nuove([verifiche]) == 1
@@ -95,7 +95,7 @@ async def test_il_programma_non_rimette_in_coda_una_misura_che_conosce(
     await repo.chiudi(preso.id, stato="fallito", errore="x")
     assert await repo.accoda_se_nuove([verifiche, misura, misura]) == 1
     [e] = [x for x in await repo.lista() if x.nome == "pendenza"]
-    assert e.argomenti == ["--pericolo", "wildfire"] and e.issue == 714
+    assert e.argomenti == ["--hazard", "wildfire"] and e.issue == 714
     [vecchio] = [x for x in await repo.lista() if x.id == preso.id]
     assert vecchio.hazard_type is None and vecchio.issue == 825
 
@@ -223,7 +223,7 @@ async def test_prerequisiti_e_presa_con_compare_and_swap(reset_db: None, pg_pool
         repo.Nuova(
             nome="ricerca",
             hazard="landslide",
-            comando="catalogo-verita",
+            comando="truth-catalog",
             parametri={},
             priorita=10,
             dipende_da=["serie"],
@@ -244,11 +244,9 @@ async def test_prerequisiti_e_presa_con_compare_and_swap(reset_db: None, pg_pool
 async def test_il_programma_aggiorna_i_prerequisiti_di_una_corsa_in_coda(
     reset_db: None, pg_pool: object
 ) -> None:
-    senza = repo.Nuova(nome="b", hazard=None, comando="catalogo-verita", parametri={})
+    senza = repo.Nuova(nome="b", hazard=None, comando="truth-catalog", parametri={})
     assert await repo.accoda_se_nuove([senza]) == 1
-    con = repo.Nuova(
-        nome="b", hazard=None, comando="catalogo-verita", parametri={}, dipende_da=["a"]
-    )
+    con = repo.Nuova(nome="b", hazard=None, comando="truth-catalog", parametri={}, dipende_da=["a"])
     assert await repo.accoda_se_nuove([con]) == 0
     [e] = await repo.lista()
     assert e.dipende_da == ("a",)

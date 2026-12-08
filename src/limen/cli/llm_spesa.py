@@ -1,4 +1,4 @@
-"""``limen llm-spesa`` — quanto ha speso Limen su Claude questo mese.
+"""``limen llm-spend`` — quanto ha speso Limen su Claude questo mese.
 
 La spesa in dollari sta qui e nei log, non sul sito: la pagina pubblica
 mostra solo i token (`GET /api/status/llm`).

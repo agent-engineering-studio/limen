@@ -1,4 +1,4 @@
-"""``limen importa-eventi`` contro un Postgres vero (#509)."""
+"""``limen import-events`` contro un Postgres vero (#509)."""
 
 from __future__ import annotations
 

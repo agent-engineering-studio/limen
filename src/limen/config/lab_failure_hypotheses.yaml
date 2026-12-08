@@ -1,11 +1,11 @@
 # Dagli errori alle ipotesi del laboratorio (#875).
 #
 # `limen failure-report` dà una causa deterministica a ogni evento mancato e a
-# ogni allerta senza evento noto (#832). `limen lab proponi-da-errori` raggruppa
+# ogni allerta senza evento noto (#832). `limen lab propose-from-failures` raggruppa
 # quei casi per (tipo, pericolo, regione, causa), li ordina per
 # conteggio × gravità e, per la causa dominante di ogni gruppo, propone la misura
-# di questa tabella. Niente entra in coda da solo: senza `--accoda` è solo un
-# elenco; con `--accoda` le proposte passano da `lab_proposte` con i tetti
+# di questa tabella. Niente entra in coda da solo: senza `--enqueue` è solo un
+# elenco; con `--enqueue` le proposte passano da `lab_proposte` con i tetti
 # giornalieri del planner (`lab_planner.yaml`).
 #
 # Nessuna misura qui cambia il punteggio o uno YAML dei pericoli: sono
@@ -102,7 +102,7 @@ causes:
     action: task
     task: >-
       Nessun breakdown da leggere: controllare la misura congelata in
-      `verifiche_eventi` (`limen registra-verifica` di nuovo).
+      `verifiche_eventi` (`limen record-verification` di nuovo).
   static_unmapped:
     action: task
     task: >-
@@ -112,7 +112,7 @@ causes:
     action: task
     task: >-
       La predisposizione statica è troppo bassa per la classe che serviva:
-      misurarla con `limen misura` sulla feature, prima di toccare lo YAML.
+      misurarla con `limen measure` sulla feature, prima di toccare lo YAML.
   background_ceiling:
     action: task
     task: >-

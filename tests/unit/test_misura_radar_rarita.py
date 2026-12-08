@@ -1,4 +1,4 @@
-"""La parte «rarita» di ``limen misura-radar`` (#643, #345): il punteggio senza rarità.
+"""La parte «rarita» di ``limen measure-radar`` (#643, #345): il punteggio senza rarità.
 
 Il punteggio ricomposto dai ``factors`` deve stare nella forchetta del motore
 vero, col suolo asciutto e col suolo saturo.

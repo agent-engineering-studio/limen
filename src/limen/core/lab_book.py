@@ -1,6 +1,6 @@
 """Il registro della ricerca nel libro, dai record del laboratorio (#881).
 
-``limen lab libro`` legge il registro ``esperimenti`` e scrive un'appendice
+``limen lab book`` legge il registro ``esperimenti`` e scrive un'appendice
 del libro: un indice delle misure (quali issue hanno una decisione GO/NO-GO,
 quali sono ancora aperte) e una pagina per issue con ogni esperimento deciso —
 ipotesi, comando e parametri, impronta, commit e istantanea dei dati, metriche
@@ -36,7 +36,7 @@ MISURE_URL = f"{REPO_URL}/blob/main/docs/misure"
 #: La cartella del registro dentro ``docs/book`` e il titolo nel nav.
 CARTELLA = "registro"
 TITOLO = "F. Registro della ricerca"
-INIZIO_NAV = "# registro-della-ricerca: inizio (scritto da `limen lab libro`, non a mano)"
+INIZIO_NAV = "# registro-della-ricerca: inizio (scritto da `limen lab book`, non a mano)"
 FINE_NAV = "# registro-della-ricerca: fine"
 
 #: Oltre queste righe la tabella delle metriche si tronca, e lo dice: un
@@ -115,7 +115,7 @@ class Run:
 
 @dataclass(frozen=True, slots=True)
 class ArchivedReport:
-    """Un report in ``docs/misure`` con la sua provenienza (``limen archivia-report``)."""
+    """Un report in ``docs/misure`` con la sua provenienza (``limen archive-report``)."""
 
     name: str
     generated: str
@@ -277,7 +277,7 @@ def _sezione_esperimento(run: Run, archive: Sequence[ArchivedReport]) -> list[st
     if archiviato is not None:
         righe.append(f"Report archiviato: [{archiviato.name}]({MISURE_URL}/{archiviato.name}).")
     else:
-        righe.append("Report archiviato: *non in `docs/misure` (`limen archivia-report`)*.")
+        righe.append("Report archiviato: *non in `docs/misure` (`limen archive-report`)*.")
 
     righe += ["", "### Metriche", ""]
     metriche = metric_rows(run.metrics)
@@ -343,8 +343,7 @@ def render_issue_page(
     decisi = _decisi([r for r in runs if r.issue == issue])
     righe = [f"# {_titolo_pagina(issue, titoli)}", ""]
     righe += [
-        "*Pagina generata da `limen lab libro` dal registro `esperimenti`:"
-        " non modificarla a mano.*",
+        "*Pagina generata da `limen lab book` dal registro `esperimenti`: non modificarla a mano.*",
         "",
     ]
     if issue is not None:
@@ -413,7 +412,7 @@ def render_index(runs: Sequence[Run], program: Sequence[IssueLab] = ()) -> str:
     righe = [
         f"# {TITOLO}",
         "",
-        "*Pagina generata da `limen lab libro` dal registro `esperimenti` e dal programma"
+        "*Pagina generata da `limen lab book` dal registro `esperimenti` e dal programma"
         " del laboratorio (`config/lab_programma.yaml`): non modificarla a mano.*",
         "",
         "Ogni misura del laboratorio, con la decisione umana che l'ha chiusa: GO o NO-GO,"
@@ -430,7 +429,7 @@ def render_index(runs: Sequence[Run], program: Sequence[IssueLab] = ()) -> str:
             "",
             '!!! warning "Registro vuoto"',
             "    Questa versione è stata generata senza record del laboratorio: mostra solo il"
-            " programma. Si aggiorna con `limen lab libro` dove il database del laboratorio"
+            " programma. Si aggiorna con `limen lab book` dove il database del laboratorio"
             " risponde.",
         ]
     righe += [

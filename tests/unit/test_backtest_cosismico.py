@@ -234,8 +234,8 @@ async def test_run_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     )
     monkeypatch.setattr(bc, "REPORTS_DIR", tmp_path)
     monkeypatch.setattr(bc, "IngvHttpClient", _Ingv)
-    monkeypatch.setenv("LIMEN_BACKTEST_COSISMICO", f"1={inventario},2={inventario}")
-    monkeypatch.setenv("LIMEN_BACKTEST_COSISMICO_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("LIMEN_BACKTEST_COSEISMIC", f"1={inventario},2={inventario}")
+    monkeypatch.setenv("LIMEN_BACKTEST_COSEISMIC_CACHE", str(tmp_path / "cache"))
     _Ingv.scaricati = []
     assert await bc.run() == 0
     assert await bc.run() == 0
@@ -246,9 +246,9 @@ async def test_run_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
 
 async def test_run_senza_eventi_o_con_env_storto(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("LIMEN_BACKTEST_COSISMICO", raising=False)
+    monkeypatch.delenv("LIMEN_BACKTEST_COSEISMIC", raising=False)
     assert await bc.run() == 1
-    monkeypatch.setenv("LIMEN_BACKTEST_COSISMICO", "senza-uguale")
+    monkeypatch.setenv("LIMEN_BACKTEST_COSEISMIC", "senza-uguale")
     assert await bc.run() == 1
 
 
@@ -262,6 +262,6 @@ async def test_run_ingv_irraggiungibile(tmp_path: Path, monkeypatch: pytest.Monk
     inventario = tmp_path / "vuoto.geojson"
     inventario.write_text(json.dumps({"type": "FeatureCollection", "features": []}))
     monkeypatch.setattr(bc, "IngvHttpClient", _Giu)
-    monkeypatch.setenv("LIMEN_BACKTEST_COSISMICO", f"1={inventario}")
-    monkeypatch.setenv("LIMEN_BACKTEST_COSISMICO_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("LIMEN_BACKTEST_COSEISMIC", f"1={inventario}")
+    monkeypatch.setenv("LIMEN_BACKTEST_COSEISMIC_CACHE", str(tmp_path / "cache"))
     assert await bc.run() == 1

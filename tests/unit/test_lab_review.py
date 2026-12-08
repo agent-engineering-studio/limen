@@ -117,11 +117,11 @@ def test_split_del_benchmark_dalle_metriche_di_calibrazione() -> None:
 
 def test_split_di_misura_dagli_anni_di_stima_e_verifica() -> None:
     m = replace(
-        _BASE, command="misura", metrics={}, arguments=("--stima", "2021-2023", "--verifica=2024")
+        _BASE, command="misura", metrics={}, arguments=("--estimate", "2021-2023", "--verify=2024")
     )
     item = _item(m, "split_declared")
     assert item["status"] == "pass"
-    assert item["evidence"] == ["argomenti --stima=2021-2023", "argomenti --verifica=2024"]
+    assert item["evidence"] == ["argomenti --estimate=2021-2023", "argomenti --verify=2024"]
 
 
 # --- sealed_period -------------------------------------------------------------
@@ -271,7 +271,7 @@ def test_carico_assente_fallisce() -> None:
 
 
 def test_carico_non_si_applica_a_un_report_delle_verifiche() -> None:
-    m = replace(_BASE, command="verifiche-report", hazard=None)
+    m = replace(_BASE, command="verifications-report", hazard=None)
     assert _item(m, "alert_load")["status"] == "not_applicable"
 
 

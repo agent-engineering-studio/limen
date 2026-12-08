@@ -1,4 +1,4 @@
-"""``limen misura-soglia-radar`` — una soglia dei pluviometri vale sulla pioggia del radar? (#677)
+"""``limen measure-radar-threshold`` — la soglia dei pluviometri vale sul radar? (#677)
 
 Solo una misura: niente cambia nel motore. Le curve di ``landslide.yaml`` sono
 ``rainfall_thresholds.ITALICA_T5``, tarate sulla pioggia dei pluviometri, e il
@@ -22,7 +22,7 @@ con il radar storico (IT-DPC-SRI, dal 2018: prima lo strumento è un altro).
   parità di carico, AUC), e una curva tarata sul radar con ``fit_threshold``.
 
 La pioggia oraria nei punti si estrae una volta, un file per mese, in
-``LIMEN_SOGLIA_RADAR_CACHE`` (default ``$DATA_ROOT/radar/soglia_radar``):
+``LIMEN_RADAR_THRESHOLD_CACHE`` (default ``$DATA_ROOT/radar/soglia_radar``):
 è il passo lungo, mezz'ora per anno. Env: ``LIMEN_BACKTEST_RADAR_ZARR`` (lo
 Zarr di ``make radar-data``), ``LIMEN_ITALICA_CSV``. Report e CSV (una riga per
 frana) in ``LIMEN_REPORTS_DIR``.
@@ -614,7 +614,9 @@ async def run() -> int:
     if not zarr.is_dir():
         log.error("misura_soglia_radar.zarr_assente", path=str(zarr), rimedio="make radar-data")
         return 1
-    cache = Path(os.getenv("LIMEN_SOGLIA_RADAR_CACHE") or radice_dati() / "radar" / "soglia_radar")
+    cache = Path(
+        os.getenv("LIMEN_RADAR_THRESHOLD_CACHE") or radice_dati() / "radar" / "soglia_radar"
+    )
     archivio = SriArchive(zarr)
     ultimo = archivio.last
     fine = datetime(ultimo.year, ultimo.month, ultimo.day, tzinfo=UTC) + timedelta(days=1)

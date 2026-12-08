@@ -316,7 +316,7 @@ async def importa(
     if gia["public.cell_static_factors"] and not forza:
         raise BackupError(
             f"cell_static_factors ha già {gia['public.cell_static_factors']} righe: "
-            "lo snapshot le sostituirebbe (--forza)"
+            "lo snapshot le sostituirebbe (--force)"
         )
 
     lavoro.mkdir(parents=True, exist_ok=True)
