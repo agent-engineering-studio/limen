@@ -51,6 +51,8 @@ import type {
   BenchmarkLab,
   CalibrazionePericolo,
   Osservatorio,
+  StatoLab,
+  StoriaLab,
 } from "../types";
 
 export class ApiClientError extends Error {
@@ -359,6 +361,21 @@ export class ApiClient {
 
   getApplicazioniLab(signal?: AbortSignal): Promise<ApplicazioniLab> {
     return this.request<ApplicazioniLab>("/api/lab/applicazioni", {}, signal);
+  }
+
+  getStatoLab(signal?: AbortSignal): Promise<StatoLab> {
+    return this.request<StatoLab>("/api/lab/stato", {}, signal);
+  }
+
+  getStoriaLab(
+    chiave: { issue: number } | { impronta: string },
+    signal?: AbortSignal,
+  ): Promise<StoriaLab> {
+    const q =
+      "issue" in chiave
+        ? `issue=${chiave.issue}`
+        : `impronta=${encodeURIComponent(chiave.impronta)}`;
+    return this.request<StoriaLab>(`/api/lab/storia?${q}`, {}, signal);
   }
 
   getShadowSummary(signal?: AbortSignal): Promise<ShadowSummaryResponse> {

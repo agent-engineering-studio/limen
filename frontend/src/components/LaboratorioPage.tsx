@@ -8,6 +8,8 @@ import { useEffect, useState } from "react";
 import type { JSX } from "react";
 
 import LabBenchmark from "./LabBenchmark";
+import LabStato, { hrefIssue } from "./LabStato";
+import LabStoria from "./LabStoria";
 import { defaultApiClient } from "../lib/api-client";
 import { testi, useLocale, useTesti } from "../lib/i18n";
 import type {
@@ -93,6 +95,12 @@ const T = testi(
     ),
     schedaEsperimenti: "Esperimenti",
     schedaBenchmark: "Benchmark e auto-tuning",
+    schedaStato: "Stato e coda",
+    schedaStoria: "Storia",
+    schede: "Sezioni del laboratorio",
+    osservatorio:
+      "Il tabellone delle misure per pericolo è nell'Osservatorio scientifico",
+    storia: "storia",
     caricamento: "Caricamento degli esperimenti…",
     errore: "Impossibile leggere gli esperimenti.",
     vuoto: "Nessun esperimento in coda né eseguito.",
@@ -162,6 +170,12 @@ const T = testi(
     ),
     schedaEsperimenti: "Experiments",
     schedaBenchmark: "Benchmarks and auto-tuning",
+    schedaStato: "Status and queue",
+    schedaStoria: "History",
+    schede: "Laboratory sections",
+    osservatorio:
+      "The per-hazard measurement scoreboard is in the Scientific observatory",
+    storia: "history",
     caricamento: "Loading experiments…",
     errore: "Could not read the experiments.",
     vuoto: "No experiment queued or run.",
@@ -410,7 +424,7 @@ function Programma({
             >
               #{i.numero}
             </a>{" "}
-            {i.titolo}
+            {i.titolo} · <a href={hrefIssue(i.numero)}>{t.storia}</a>
             <div className="shadow-muted">
               {i.bloccata ? (
                 <>
@@ -428,11 +442,21 @@ function Programma({
 }
 
 /** Pure: la scheda del laboratorio dall'hash. */
-export function scheda(hash: string): "esperimenti" | "benchmark" {
-  return hash.startsWith("#/laboratorio/benchmark")
-    ? "benchmark"
-    : "esperimenti";
+export function scheda(
+  hash: string,
+): "esperimenti" | "stato" | "storia" | "benchmark" {
+  if (hash.startsWith("#/laboratorio/benchmark")) return "benchmark";
+  if (hash.startsWith("#/laboratorio/stato")) return "stato";
+  if (hash.startsWith("#/laboratorio/storia")) return "storia";
+  return "esperimenti";
 }
+
+const SCHEDE = [
+  ["esperimenti", "#/laboratorio", "schedaEsperimenti"],
+  ["stato", "#/laboratorio/stato", "schedaStato"],
+  ["storia", "#/laboratorio/storia", "schedaStoria"],
+  ["benchmark", "#/laboratorio/benchmark", "schedaBenchmark"],
+] as const;
 
 export default function LaboratorioPage(): JSX.Element {
   const t = useTesti(T);
@@ -450,23 +474,24 @@ export default function LaboratorioPage(): JSX.Element {
         <p className="exp-eyebrow">{t.eyebrow}</p>
         <h2>{t.titolo}</h2>
         <p className="exp-lede">{t.lede}</p>
-        <nav className="lab-schede">
-          <a
-            href="#/laboratorio"
-            aria-current={attiva === "esperimenti" ? "page" : undefined}
-          >
-            {t.schedaEsperimenti}
-          </a>
-          {" · "}
-          <a
-            href="#/laboratorio/benchmark"
-            aria-current={attiva === "benchmark" ? "page" : undefined}
-          >
-            {t.schedaBenchmark}
-          </a>
+        <nav className="lab-schede" aria-label={t.schede}>
+          {SCHEDE.map(([id, href, testo], i) => (
+            <span key={id}>
+              {i > 0 && " · "}
+              <a href={href} aria-current={attiva === id ? "page" : undefined}>
+                {t[testo]}
+              </a>
+            </span>
+          ))}
         </nav>
+        <p className="shadow-muted">
+          <a href="#/osservatorio">{t.osservatorio}</a>
+        </p>
       </header>
-      {attiva === "benchmark" ? <LabBenchmark /> : <Esperimenti />}
+      {attiva === "benchmark" && <LabBenchmark />}
+      {attiva === "stato" && <LabStato />}
+      {attiva === "storia" && <LabStoria hash={hash} />}
+      {attiva === "esperimenti" && <Esperimenti />}
     </div>
   );
 }
