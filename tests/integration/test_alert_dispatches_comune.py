@@ -98,7 +98,7 @@ async def test_forecast_read_takes_latest_run_not_oldest_future_day(reset_db: No
         )
     day, rows = await fetch_alerts(HazardType.LANDSLIDE, 48, aoi_id="cmn-test")
     assert day == today + timedelta(days=2)
-    assert [(r.istat_code, r.alert) for r in rows] == [("900001", True)]
+    assert [(r.istat_code, r.alert) for r in rows] == [("900001", True), ("900002", None)]
     # La corsa che sta spedendo sceglie il suo giorno, e scarta le righe più vecchie di un ciclo.
     d2, fresh = await fetch_alerts(
         HazardType.LANDSLIDE,
@@ -106,7 +106,12 @@ async def test_forecast_read_takes_latest_run_not_oldest_future_day(reset_db: No
         day=today + timedelta(days=1),
         computed_after=datetime.now(UTC) - timedelta(hours=6),
     )
-    assert d2 == today + timedelta(days=1) and fresh == []
+    assert d2 == today + timedelta(days=1)
+    # Una corsa scartata lascia i comuni non misurati, mai calmi.
+    assert {(r.istat_code, r.alert, r.value) for r in fresh} == {
+        ("900001", None, None),
+        ("900002", None, None),
+    }
 
 
 async def test_comune_dispatch_counts_as_alert_sent_in_readers(reset_db: None) -> None:
