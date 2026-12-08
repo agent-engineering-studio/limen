@@ -14,8 +14,14 @@
 # - ewma: media esponenziale con peso `decay` al giorno nuovo.
 # Un giorno non misurato resta non misurato con ogni regola: nessuna riempie i
 # buchi col passato, e ewma riparte dopo ogni buco.
+#
+# Si cerca solo fra le aggregazioni pubbliche (`PUBLIC_AGGREGATIONS` in
+# core/parameter_promotion.py, R35/R38): max, mean ed ewma restano
+# implementate ma una regola che le usa non potrebbe essere attivata, finché il
+# valore aggregato non è salvato e servito. Il caricamento rifiuta ogni altra
+# voce.
 space:
-  aggregation: [day, max, mean, ewma]
+  aggregation: [day]
   window_days: {low: 1, high: 5}
   decay: {low: 0.1, high: 0.9, grid_points: 5}
 

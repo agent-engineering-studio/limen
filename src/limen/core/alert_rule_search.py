@@ -32,9 +32,10 @@ from typing import Any, Literal
 
 import yaml
 from limen_ml import optimize as op
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from limen.core import benchmark as bm
+from limen.core.parameter_promotion import PUBLIC_AGGREGATIONS
 
 Aggregation = Literal["day", "max", "mean", "ewma"]
 BASELINE: dict[str, op.Value] = {"aggregation": "day", "window_days": 1, "decay": 0.5}
@@ -58,12 +59,29 @@ class SearchConfig(BaseModel):
     compare_seeds: list[int] = Field(min_length=1)
     episode_folds: int = Field(ge=2)
 
+    @field_validator("space")
+    @classmethod
+    def _only_public(cls, v: dict[str, Any]) -> dict[str, Any]:
+        # Cercare una regola che check_limits rifiuterebbe è budget sprecato (R38).
+        if extra := set(v.get("aggregation", [])) - PUBLIC_AGGREGATIONS:
+            raise ValueError(
+                f"aggregation {sorted(extra)} non cercabile: solo {sorted(PUBLIC_AGGREGATIONS)}"
+            )
+        return v
+
     def search_space(self) -> op.SearchSpace:
+        """Lo spazio della ricerca. Con una sola aggregazione ammessa la scelta
+        non è un parametro: i candidati non la portano e :func:`complete` la
+        rimette dal baseline."""
         w = self.space["window_days"]
         d = _Range.model_validate(self.space["decay"])
+        aggregations = tuple(self.space["aggregation"])
+        choice: tuple[op.Param, ...] = (
+            (op.ChoiceParam("aggregation", aggregations),) if len(aggregations) > 1 else ()
+        )
         return op.SearchSpace(
             (
-                op.ChoiceParam("aggregation", tuple(self.space["aggregation"])),
+                *choice,
                 op.IntParam("window_days", int(w["low"]), int(w["high"])),
                 op.FloatParam("decay", d.low, d.high, grid_points=d.grid_points),
             )
@@ -74,6 +92,12 @@ class SearchConfig(BaseModel):
 def search_config() -> SearchConfig:
     testo = resources.files("limen.config").joinpath("alert_rule_search.yaml").read_text("utf-8")
     return SearchConfig.model_validate(yaml.safe_load(testo))
+
+
+def complete(candidate: Mapping[str, op.Value]) -> dict[str, op.Value]:
+    """Il candidato come regola intera: un parametro che lo spazio non cerca
+    resta quello di oggi (``BASELINE``)."""
+    return {**BASELINE, **candidate}
 
 
 def normalize(rule: Mapping[str, op.Value]) -> dict[str, op.Value]:
@@ -243,7 +267,7 @@ def make_evaluator(
         )
 
     def evaluate(candidate: Mapping[str, op.Value]) -> op.Evaluation:
-        rule = normalize(candidate)
+        rule = normalize(complete(candidate))
         key = tuple(sorted(rule.items()))
         if key not in memo:
             memo[key] = measure(rule)
