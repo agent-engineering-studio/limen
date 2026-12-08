@@ -120,6 +120,11 @@ def per_comune(
     return out
 
 
+def any_measured(cell_results: list[CellRiskRecord]) -> bool:
+    """Pure: almeno una cella misurata, cioè una corsa che prova qualcosa."""
+    return any(c.breakdown.measured() for c in cell_results)
+
+
 def at_or_above(level: RiskLevel, floor: RiskLevel) -> bool:
     return _LEVEL_ORDER.index(level) >= _LEVEL_ORDER.index(floor)
 
@@ -239,7 +244,9 @@ async def run_forecast_history(
     ``completed``, se dato, si riempie con le regioni la cui previsione è
     stata calcolata **e scritta** per ogni orizzonte (orizzonte -> regioni):
     è la prova da cui `comune_alerts` conta una cella assente come «misurata,
-    sotto Moderato» (#884). Una regione che alza non vi entra.
+    sotto Moderato» (#884). Una regione che alza non vi entra, e nemmeno una
+    che non ha misurato nessuna cella: senza celle, o con tutte non misurate,
+    la regione intera passerebbe per calma (0,0) invece che per non misurata.
     """
     settings = settings or get_settings()
     floor = _DEFAULT_FLOOR
@@ -257,7 +264,7 @@ async def run_forecast_history(
                     conn, h, run.cell_results, floor=floor, hazard=hazard
                 )
             total += n
-            if completed is not None:
+            if completed is not None and any_measured(run.cell_results):
                 completed.setdefault(h, []).append(aoi_id)
             log.info(
                 "forecast_history.persisted",
