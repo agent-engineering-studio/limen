@@ -1,0 +1,76 @@
+"""All'avvio il worker prepara il database, poi registra i job.
+
+`limen-core` è il solo processo che migra: l'API aspetta lo schema
+(`_wait_for_schema`). Se il worker registrasse i job prima delle migrazioni,
+scriverebbe su tabelle che non ci sono ancora.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+import pytest
+
+from limen.cli import worker as worker_mod
+from tests.unit.test_worker_split import _patch_lifecycle
+
+
+@pytest.mark.asyncio
+async def test_worker_prepares_database_before_jobs(monkeypatch: pytest.MonkeyPatch) -> None:
+    _patch_lifecycle(monkeypatch)
+    ordine: list[str] = []
+
+    async def _migrate() -> list[str]:
+        ordine.append("migrate")
+        return []
+
+    async def _passwords(_settings: Any) -> None:
+        ordine.append("passwords")
+
+    async def _mlflow(_settings: Any) -> None:
+        ordine.append("mlflow")
+
+    async def _jobs(_scheduler: Any, _deps: Any) -> list[str]:
+        ordine.append("jobs")
+        return []
+
+    monkeypatch.setattr(worker_mod, "run_migrations", _migrate)
+    monkeypatch.setattr(worker_mod, "imposta_password_dei_ruoli", _passwords)
+    monkeypatch.setattr(worker_mod, "crea_database_mlflow", _mlflow)
+    monkeypatch.setattr(worker_mod, "register_jobs", _jobs)
+
+    assert await asyncio.wait_for(worker_mod.run(), timeout=10) == 0
+    assert ordine == ["migrate", "passwords", "mlflow", "jobs"]
+
+
+@pytest.mark.asyncio
+async def test_worker_does_not_start_if_database_preparation_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events = _patch_lifecycle(monkeypatch)
+
+    async def _migrate() -> list[str]:
+        raise RuntimeError("postgres non raggiungibile")
+
+    async def _niente(*_a: Any, **_k: Any) -> None:
+        return None
+
+    monkeypatch.setattr(worker_mod, "run_migrations", _migrate)
+    monkeypatch.setattr(worker_mod, "imposta_password_dei_ruoli", _niente)
+    monkeypatch.setattr(worker_mod, "crea_database_mlflow", _niente)
+
+    assert await worker_mod.run() == 1
+    assert events["closed"] == 1
+    assert events["registered"] is False
+
+
+@pytest.mark.asyncio
+async def test_api_waits_for_the_schema_instead_of_migrating(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from limen.api import main as api_main
+
+    assert not hasattr(api_main, "run_migrations")
+    assert not hasattr(api_main, "imposta_password_dei_ruoli")
+    assert not hasattr(api_main, "crea_database_mlflow")

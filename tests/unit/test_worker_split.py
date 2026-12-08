@@ -214,7 +214,7 @@ async def test_run_with_health_flag_only_checks(monkeypatch: pytest.MonkeyPatch)
     assert await worker_mod.run(check_health=True) == 42
 
 
-def _patch_lifecycle(monkeypatch: pytest.MonkeyPatch, *, schema_ok: bool) -> dict[str, Any]:
+def _patch_lifecycle(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     events: dict[str, Any] = {
         "closed": 0,
         "registered": False,
@@ -228,8 +228,8 @@ def _patch_lifecycle(monkeypatch: pytest.MonkeyPatch, *, schema_ok: bool) -> dic
     async def _close(*_a: Any, **_k: Any) -> None:
         events["closed"] += 1
 
-    async def _schema(**_k: Any) -> bool:
-        return schema_ok
+    async def _niente(*_a: Any, **_k: Any) -> list[str]:
+        return []
 
     class _Settings:
         db = None
@@ -285,7 +285,9 @@ def _patch_lifecycle(monkeypatch: pytest.MonkeyPatch, *, schema_ok: bool) -> dic
     monkeypatch.setattr(worker_mod, "close_pool", _close)
     monkeypatch.setattr(worker_mod, "get_pool", lambda: None)
     monkeypatch.setattr(worker_mod, "get_settings", lambda: _Settings())
-    monkeypatch.setattr(worker_mod, "_wait_for_schema", _schema)
+    monkeypatch.setattr(worker_mod, "run_migrations", _niente)
+    monkeypatch.setattr(worker_mod, "imposta_password_dei_ruoli", _niente)
+    monkeypatch.setattr(worker_mod, "crea_database_mlflow", _niente)
     monkeypatch.setattr(worker_mod, "AppDependencies", _Deps)
     monkeypatch.setattr(worker_mod, "register_jobs", _register)
     monkeypatch.setattr(worker_mod, "_heartbeat_loop", _beat)
@@ -296,19 +298,8 @@ def _patch_lifecycle(monkeypatch: pytest.MonkeyPatch, *, schema_ok: bool) -> dic
 
 
 @pytest.mark.asyncio
-async def test_run_refuses_to_start_without_the_schema(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Schema assente dopo l'attesa: si esce con errore e si chiude il pool,
-    invece di partire e scrivere su tabelle che non esistono."""
-    events = _patch_lifecycle(monkeypatch, schema_ok=False)
-    assert await worker_mod.run() == 1
-    assert events["closed"] == 1
-    assert events["registered"] is False
-    assert events["interrotte"] is None
-
-
-@pytest.mark.asyncio
 async def test_run_registers_jobs_and_shuts_down_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
-    events = _patch_lifecycle(monkeypatch, schema_ok=True)
+    events = _patch_lifecycle(monkeypatch)
     assert await asyncio.wait_for(worker_mod.run(), timeout=10) == 0
     assert events["registered"] is True
     assert events["interrotte"] == worker_mod.HEARTBEAT_JOB

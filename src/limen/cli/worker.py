@@ -6,12 +6,13 @@ scheduler e basta. Prima erano lo stesso processo, e il commento in
 sweep, con `asyncio.to_thread` come cerotto. Un solo event loop non può
 servire una mappa pubblica e macinare 312.000 celle allo stesso tempo.
 
-**Il worker non applica le migrazioni: le attende.** Due processi che migrano
-insieme sono una corsa, e il perdente trova la tabella già creata a metà. Le
-applica `limen migrate` (o l'API al boot); qui si controlla che lo schema
-atteso ci sia, con backoff, e si parte solo quando c'è. È anche ciò che rende
-sicuro un `restart: unless-stopped`: un worker che riparte prima dell'API non
-corrompe niente, aspetta.
+**Il worker è `limen-core`: prepara il database.** Applica le migrazioni,
+imposta le password dei ruoli ristretti e crea il database di MLflow prima di
+registrare i job (`prepare_database`). Il worker è a una replica, quindi è il
+solo processo che migra: l'API non lo fa più, aspetta lo schema con
+`_wait_for_schema`, e `core` risulta sano solo dopo il primo battito, cioè a
+database pronto. Un `restart: unless-stopped` è sicuro: la preparazione è
+idempotente.
 
 Env:
 
@@ -46,6 +47,7 @@ from limen.config.percorsi import radice_dati
 from limen.config.settings import Settings, get_settings
 from limen.core.logging import get_logger
 from limen.data.db import close_pool, get_pool, init_pool
+from limen.data.migrate import crea_database_mlflow, imposta_password_dei_ruoli, run_migrations
 from limen.data.repos import job_runs_repo, salute_repo
 from limen.integrations import salute
 from limen.integrations._http import fetch_with_retry
@@ -113,8 +115,15 @@ class Sentinella:
         return filo
 
 
+async def prepare_database(settings: Settings) -> None:
+    """Migrazioni, password dei ruoli e database di MLflow: tutte idempotenti."""
+    await run_migrations()
+    await imposta_password_dei_ruoli(settings)
+    await crea_database_mlflow(settings)
+
+
 async def _wait_for_schema(*, timeout_s: float = _MIGRATION_WAIT_MAX_S) -> bool:
-    """Attende che le migrazioni siano applicate. Backoff, mai applicare."""
+    """Attende che le migrazioni siano applicate (le applica `core`). Backoff, mai applicare."""
     from limen.data.db import acquire
 
     delay = 1.0
@@ -335,8 +344,12 @@ async def run(*, check_health: bool = False) -> int:
     os.umask(0o002)
     settings = get_settings()
     await init_pool(settings.db)
-    if not await _wait_for_schema():
-        log.error("worker.schema.timeout", note="le migrazioni non risultano applicate")
+    try:
+        await prepare_database(settings)
+    except Exception as exc:
+        log.error(
+            "worker.prepare_database.failed", error=str(exc)[:300], error_type=type(exc).__name__
+        )
         await close_pool()
         return 1
 

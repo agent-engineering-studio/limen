@@ -1,0 +1,83 @@
+"""Lo stack in due file: backend (limen-core + limen-lab) e frontend (limen).
+
+Il confine è quello che il piano chiede: chi raccoglie, calcola e prepara il
+database sta nel backend; chi mostra sta nel frontend. L'API non migra: aspetta
+`core`, quindi nessun servizio del backend può dipendere da lei.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+DOCKER = Path(__file__).resolve().parents[2] / "infra" / "docker"
+
+
+def _carica(nome: str) -> dict[str, Any]:
+    return yaml.safe_load((DOCKER / nome).read_text(encoding="utf-8"))
+
+
+BACKEND = _carica("docker-compose.backend.yml")
+FRONTEND = _carica("docker-compose.frontend.yml")
+DEMO = _carica("docker-compose.demo.yml")
+
+
+def test_il_backend_ha_i_suoi_servizi() -> None:
+    assert set(BACKEND["services"]) == {
+        "postgres",
+        "core",
+        "lab",
+        "lab-api",
+        "lab-updater",
+        "mcp",
+        "mosquitto",
+    }
+
+
+def test_il_frontend_ha_i_suoi_servizi_e_la_config_del_proxy() -> None:
+    assert set(FRONTEND["services"]) | set(FRONTEND["configs"]) == {
+        "api",
+        "pg_tileserv",
+        "frontend",
+        "frontend-static",
+        "proxy",
+        "caddyfile",
+    }
+
+
+def test_core_e_il_worker_con_un_altro_nome() -> None:
+    core = BACKEND["services"]["core"]
+    assert core["container_name"] == "limen-core"
+    assert core["command"] == ["limen", "worker"]
+    assert core["deploy"]["replicas"] == 1
+
+
+def test_nessun_servizio_del_backend_dipende_dall_api() -> None:
+    for nome, servizio in BACKEND["services"].items():
+        dipende = servizio.get("depends_on") or {}
+        assert "api" not in dipende, f"{nome} dipende dall'api: le migrazioni sono di core"
+
+
+def test_chi_legge_il_database_aspetta_core() -> None:
+    for nome in ("lab", "lab-api", "mcp"):
+        assert BACKEND["services"][nome]["depends_on"]["core"] == {"condition": "service_healthy"}
+    assert FRONTEND["services"]["api"]["depends_on"]["core"] == {"condition": "service_healthy"}
+    assert "core" not in (BACKEND["services"]["core"].get("depends_on") or {})
+
+
+def test_l_api_non_schedula() -> None:
+    assert FRONTEND["services"]["api"]["environment"]["SCHEDULER__ENABLED"] == "false"
+    assert BACKEND["services"]["core"]["environment"]["SCHEDULER__ENABLED"] == "true"
+
+
+def test_l_ambiente_comune_non_diverge_fra_i_due_file() -> None:
+    """Le ancore YAML non attraversano i file: il blocco è copiato, e va tenuto uguale."""
+    assert BACKEND["x-api-env"] == FRONTEND["x-api-env"]
+
+
+def test_il_demo_include_i_due_file_e_tiene_i_volumi_condivisi() -> None:
+    assert DEMO["include"] == ["docker-compose.backend.yml", "docker-compose.frontend.yml"]
+    assert {v["name"] for v in DEMO["volumes"].values()} >= {"limen-pgdata", "limen-objects"}
+    assert "cdse" in DEMO["secrets"]

@@ -9,7 +9,7 @@
 #
 # Prima: Docker, il repository, e un .env (cp .env.example .env, poi almeno
 # DATA_ROOT; per --ripristina anche le BACKUP__*). I comandi `limen`
-# girano nel container del worker: sull'host serve solo Docker.
+# girano nel container di limen-core: sull'host serve solo Docker.
 #
 # Variabili:
 #   NUOVO_HOST_DISCO_GB      spazio libero minimo sotto DATA_ROOT (50)
@@ -208,7 +208,7 @@ for d in "${scritte[@]}"; do
 done
 ok "limen ($uid:$gid): ${scritte[*]}"
 
-# Le tile EGMS le scrivono in due: `limen` dell'immagine (api e worker, sync e
+# Le tile EGMS le scrivono in due: `limen` dell'immagine (api e core, sync e
 # segnaposto del mare) e chi lancia `make static-data`, il cui container gira
 # con l'uid dell'host. Proprietario l'utente dell'host, gruppo quello
 # dell'immagine, setgid: i file nuovi restano del gruppo e tutti e due
@@ -228,7 +228,7 @@ for d in "${condivise[@]}"; do
 done
 # La radice stessa: il worker ci scrive static-manifest.json.
 docker run --rm -v "$RADICE:/d" alpine sh -c "chgrp $gid /d && chmod g+rwx,g+s /d"
-ok "condivise con il worker ($(id -u):$gid, setgid): ${condivise[*]} e la radice"
+ok "condivise con limen-core ($(id -u):$gid, setgid): ${condivise[*]} e la radice"
 
 # --- 3. Stato ------------------------------------------------------------------
 if [ "$MODO" = "--ripristina" ]; then
@@ -264,7 +264,7 @@ fi
 say "stack (make up-stack)"
 make --no-print-directory up-stack || stop "lo stack non è partito: guarda sopra"
 ok "API pronta, seed fatto"
-limen() { docker exec limen-worker limen "$@"; }
+limen() { docker exec limen-core limen "$@"; }
 
 # Da zero, i fattori per cella vengono prima dallo snapshot statico (#305):
 # minuti invece di ore, e senza i raster. Senza snapshot, o con uno di
@@ -292,7 +292,7 @@ if [ "$MODO" = "--da-zero" ]; then
 fi
 
 if [ "$MODO" = "--solo-stack" ]; then
-  # Dopo lo stack: si attacca alla sua rete. Si ferma se non parte: api e worker
+  # Dopo lo stack: si attacca alla sua rete. Si ferma se non parte: api e core
   # hanno già questo indirizzo, e senza istanza ogni sweep darebbe alluvione e
   # incendio «non misurati» su tutta Italia dietro un'installazione riuscita.
   # Il profilo meteo (#862): l'istanza serve se è già il profilo, se lo usano
@@ -324,7 +324,7 @@ else
 fi
 
 if [ "$MODO" = "--da-zero" ]; then
-  say "eventi, calibrazione e catena FWI (nel worker)"
+  say "eventi, calibrazione e catena FWI (in limen-core)"
   limen ingest-events || no "ingest-events: riprova più tardi, è idempotente"
   limen ingest-events --hazard flood || no "ingest-events --hazard flood: riprova più tardi, è idempotente; il passo notturno lo rifà"
   limen calibrate || no "calibrate: riprova dopo i dati statici"

@@ -12,7 +12,7 @@ nel fallback e nessuna misura nuova entra: il laboratorio segue il programma
 statico. Dopo ``breaker.failures`` sessioni così il modello non viene più
 chiamato per ``breaker.cooldown_hours``.
 
-Gira dove c'è il gateway LLM (``docker exec limen-worker limen lab plan``):
+Gira dove c'è il gateway LLM (``docker exec limen-core limen lab plan``):
 il container del laboratorio non ha chiavi.
 """
 

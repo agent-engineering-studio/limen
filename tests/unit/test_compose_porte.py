@@ -30,7 +30,7 @@ LOOPBACK = re.compile(r"^(\$\{LIMEN_[A-Z0-9_]+_BIND:-127\.0\.0\.1\}|127\.0\.0\.1
 ECCEZIONI: dict[tuple[str, str], str] = {
     # Caddy è l'ingresso pubblico (#306): 80 per ACME e redirect, 443 per la
     # mappa. LIMEN_PROXY_BIND lo restringe dove serve.
-    ("docker-compose.demo.yml", "proxy"): "${LIMEN_PROXY_BIND:-0.0.0.0}:",
+    ("docker-compose.frontend.yml", "proxy"): "${LIMEN_PROXY_BIND:-0.0.0.0}:",
 }
 
 

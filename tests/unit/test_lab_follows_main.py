@@ -26,7 +26,7 @@ async def test_un_codice_piu_nuovo_del_database_aspetta_le_migrazioni() -> None:
 
 def test_l_aggiornatore_tocca_solo_il_laboratorio() -> None:
     radice = Path(__file__).resolve().parents[2]
-    compose = yaml.safe_load((radice / "infra/docker/docker-compose.demo.yml").read_text())
+    compose = yaml.safe_load((radice / "infra/docker/docker-compose.backend.yml").read_text())
     agg = compose["services"]["lab-updater"]
     assert agg["profiles"] == ["lab-follows-main"]
     script = (radice / "infra/docker/lab-updater.sh").read_text()

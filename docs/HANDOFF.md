@@ -300,6 +300,10 @@ fallisce anche su `main`, perché lo step `radar_archivio` scrive in
   Righe in `risk_assessments_default` sono un difetto, non uno stato normale:
   la retention non le raggiunge. Il log `partitions.default_not_empty` le
   segnala.
+- Il container `worker` si chiama ora `core` (`limen-core`, #884): applica
+  lui le migrazioni, le password dei ruoli e il database di MLflow, e l'API
+  aspetta lo schema. Lo stack è in `docker-compose.backend.yml` e
+  `docker-compose.frontend.yml`, inclusi dal demo.
 - Quando #77 sposterà lo scheduler nel processo `worker`, il gancio
   best-effort che oggi sta nel lifespan dell'API va portato lì: il primo tick
   del job è differito di `SCHEDULER__PARTITIONS_INTERVAL_HOURS`, quindi senza

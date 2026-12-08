@@ -100,6 +100,15 @@ docker compose \
   up -d --build
 ```
 
+Lo stack è in due file che `docker-compose.demo.yml` include:
+`docker-compose.backend.yml` (postgres, `core`, lab, lab-api, lab-updater, mcp,
+mosquitto) e `docker-compose.frontend.yml` (api, pg_tileserv, frontend,
+frontend-static, proxy). `core` (`limen-core`, ex `worker`, comando `limen
+worker`) applica le migrazioni, imposta le password dei ruoli e crea il database
+di MLflow prima di registrare i job; l'API e il laboratorio partono quando è
+sano. Il nome del progetto e i volumi (`limen-pgdata`, `limen-objects`, …) restano
+in `docker-compose.demo.yml`, con gli stessi nomi di prima.
+
 Servizi esposti:
 
 | Servizio | Porta | Note |
