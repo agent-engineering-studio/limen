@@ -104,7 +104,14 @@ async def check_active(
         "lead_recall": health.lead_recall,
         "previous_lead_recall": health.previous_lead_recall,
         "load": health.load,
+        "previous_load": health.previous_load,
+        "days": health.days,
     }
+    if health.days < pp.policy().rollback.min_days:
+        info["note"] = (
+            f"In osservazione: {health.days} giorni misurati su "
+            f"{pp.policy().rollback.min_days} prima del controllo."
+        )
     reasons = pp.rollback_reasons(health, pp.policy())
     info["reasons"] = reasons
     if not reasons:
@@ -142,17 +149,19 @@ def report_body(hazard: HazardType, info: dict[str, Any]) -> str:
         f"Giorni misurati dal {info['from']} al {info['to']}, sulle righe che la versione ha "
         "pubblicato; la precedente è applicata in ombra sugli stessi comuni-giorno.",
         "",
-        "| eventi | episodi | recall con anticipo | precedente | carico |",
-        "|---|---|---|---|---|",
-        f"| {h['events']} | {h['episodes']} | {_pct(h['lead_recall'])} | "
-        f"{_pct(h['previous_lead_recall'])} | {_pct(h['load'])} |",
+        "| giorni | eventi | episodi | recall con anticipo | precedente | carico | precedente |",
+        "|---|---|---|---|---|---|---|",
+        f"| {h['days']} | {h['events']} | {h['episodes']} | {_pct(h['lead_recall'])} | "
+        f"{_pct(h['previous_lead_recall'])} | {_pct(h['load'])} | {_pct(h['previous_load'])} |",
         "",
     ]
-    if info.get("reasons"):
+    if info.get("reasons") and "restored" in info:
         lines.append("**Rollback eseguito** (anche con `LAB__APPLY=false`):")
         lines += [f"- {r}" for r in info["reasons"]]
-        restored = info.get("restored")
-        lines.append(f"- torna attiva: {restored or 'nessuna (valori di oggi)'}")
+        lines.append(f"- torna attiva: {info['restored'] or 'nessuna (valori di oggi)'}")
+    elif info.get("reasons"):
+        lines.append("Rollback richiesto ma non eseguito:")
+        lines += [f"- {r}" for r in info["reasons"]]
     else:
         lines.append("La versione attiva regge: nessun rollback.")
     if info.get("note"):

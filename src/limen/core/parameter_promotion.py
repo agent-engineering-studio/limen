@@ -69,6 +69,7 @@ class _Prospective(BaseModel):
 class _Rollback(BaseModel):
     model_config = ConfigDict(extra="forbid")
     lead_recall_drop: float = Field(ge=0.0, le=1.0)
+    min_days: int = Field(ge=1)
 
 
 class _Hazard(BaseModel):
@@ -259,16 +260,26 @@ class Health:
     lead_recall: float | None
     previous_lead_recall: float | None
     load: float | None
+    previous_load: float | None
+    days: int
 
 
 def rollback_reasons(h: Health, p: Policy) -> list[str]:
     """Perché tornare indietro; vuota se la versione attiva regge.
 
-    Il carico si controlla sempre; la recall solo con abbastanza episodi, perché
+    Prima di ``rollback.min_days`` giorni misurati non si controlla niente. Il
+    carico si controlla sempre, dopo; la recall solo con abbastanza episodi, perché
     su pochi eventi una differenza è rumore."""
     out: list[str] = []
+    if h.days < p.rollback.min_days:
+        return out
     max_load = protocollo().carico_massimo
-    if h.load is not None and h.load > max_load + 1e-9:
+    # Un giorno di temporale che sovraccarica anche la precedente non è colpa
+    # della versione: serve che sia peggiore di lei, oltre la tolleranza.
+    worse_than_previous = h.previous_load is None or (
+        h.load is not None and h.load > h.previous_load * (1 + p.prospective.load_tolerance) + 1e-9
+    )
+    if h.load is not None and h.load > max_load + 1e-9 and worse_than_previous:
         out.append(f"carico {h.load:.1%} oltre {max_load:.0%}")
     enough = h.events >= p.prospective.min_events and h.episodes >= p.prospective.min_episodes
     if (

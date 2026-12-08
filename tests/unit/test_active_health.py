@@ -13,6 +13,7 @@ from limen.cli import active_health as cmd
 from limen.core import benchmark as bm
 from limen.core import prospective_shadow as ps
 from limen.core.comune_alerts import AlertRuleParams
+from limen.core.models.hazard import HazardType
 from limen.data.repos.lab_parameters_repo import ActiveVersionChangedError, ParameterVersion
 
 ROME = ZoneInfo("Europe/Rome")
@@ -174,6 +175,44 @@ async def test_recall_within_margin_keeps_the_version(monkeypatch: pytest.Monkey
     assert reasons == [] and calls.rollbacks == []
 
 
+async def test_overload_shared_with_the_previous_rule_does_not_roll_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    series, events = _scenario(40, 12)
+    calls = _patch(
+        monkeypatch,
+        active=_version(7, EVERYTHING, previous_id=3),
+        previous=replace(_version(3, EVERYTHING), status="retired"),
+        states=_states(series, EVERYTHING),
+        series=series,
+        events=events,
+    )
+    reasons, info = await _check()
+    assert info["health"]["load"] == info["health"]["previous_load"] == 1.0
+    assert reasons == [] and calls.rollbacks == []
+
+
+async def test_before_min_days_the_version_is_under_observation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    series, events = _scenario(40, 12)
+    early = {
+        c: {d: a for d, a in pg.items() if d < DAY0 + timedelta(days=3)}
+        for c, pg in _states(series, EVERYTHING).items()
+    }
+    calls = _patch(
+        monkeypatch,
+        active=_version(7, EVERYTHING, previous_id=3),
+        previous=replace(_version(3, PREVIOUS), status="retired"),
+        states=early,
+        series=series,
+        events=events,
+    )
+    reasons, info = await _check()
+    assert info["health"]["days"] == 3 and "osservazione" in info["note"]
+    assert reasons == [] and calls.rollbacks == []
+
+
 async def test_few_episodes_only_load_checked(monkeypatch: pytest.MonkeyPatch) -> None:
     series, events = _scenario(40, 2)
     calls = _patch(
@@ -203,8 +242,10 @@ async def test_few_episodes_load_still_rolls_back(monkeypatch: pytest.MonkeyPatc
     assert len(calls.rollbacks) == 1
 
 
-def test_rows_of_other_versions_are_ignored() -> None:
-    """Un giorno che l'attiva non ha scritto non c'è: né calmo né in allerta."""
+def test_days_missing_from_the_states_are_not_measured() -> None:
+    """Un giorno senza stato (di un'altra versione, a monte) non è né calmo né in allerta.
+
+    Il filtro SQL per versione lo copre l'integrazione (``version_states``)."""
     series, events = _scenario(40, 12)
     full = _states(series, EVERYTHING)
     half = {
@@ -306,3 +347,19 @@ async def test_run_writes_report_and_rolls_back_regardless_of_apply(
     assert len(calls.rollbacks) == 1
     text = next(tmp_path.glob("*.md")).read_text()
     assert "Rollback eseguito" in text
+
+
+async def test_report_does_not_claim_a_rollback_that_did_not_happen(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    series, events = _scenario(40, 12)
+    _patch(
+        monkeypatch,
+        active=_version(7, EVERYTHING),
+        states=_states(series, EVERYTHING),
+        series=series,
+        events=events,
+        cas_fails=True,
+    )
+    _, info = await _check()
+    assert "Rollback eseguito" not in cmd.report_body(HazardType.LANDSLIDE, info)

@@ -161,6 +161,8 @@ def _health(**kw: object) -> pp.Health:
         "lead_recall": 0.20,
         "previous_lead_recall": 0.22,
         "load": 0.09,
+        "previous_load": 0.09,
+        "days": 10,
     }
     base.update(kw)
     return pp.Health(**base)  # type: ignore[arg-type]
@@ -173,6 +175,28 @@ def test_rollback_su_carico_sempre_su_recall_solo_con_campione() -> None:
     assert pp.rollback_reasons(_health(lead_recall=0.10), p)
     assert pp.rollback_reasons(_health(lead_recall=0.10, episodes=2), p) == []
     assert pp.rollback_reasons(_health(load=0.12, episodes=2), p)
+
+
+def test_carico_oltre_il_tetto_ma_non_peggio_della_precedente_non_toglie() -> None:
+    p = pp.policy()
+    # Un temporale sovraccarica entrambe le regole: non è colpa della versione.
+    assert pp.rollback_reasons(_health(load=0.12, previous_load=0.12), p) == []
+    assert pp.rollback_reasons(_health(load=0.12, previous_load=0.115), p) == []
+
+
+def test_carico_oltre_il_tetto_e_peggio_della_precedente_toglie() -> None:
+    p = pp.policy()
+    assert pp.rollback_reasons(_health(load=0.12, previous_load=0.09), p)
+    # Senza carico della precedente misurabile vale il solo tetto.
+    assert pp.rollback_reasons(_health(load=0.12, previous_load=None), p)
+
+
+def test_prima_dei_giorni_minimi_non_si_controlla() -> None:
+    p = pp.policy()
+    few = p.rollback.min_days - 1
+    assert pp.rollback_reasons(_health(load=0.5, previous_load=0.0, days=few), p) == []
+    assert pp.rollback_reasons(_health(lead_recall=0.0, days=few), p) == []
+    assert pp.rollback_reasons(_health(load=0.5, previous_load=0.0, days=p.rollback.min_days), p)
 
 
 def test_cutoff_dentro_i_limiti_passa_e_opzionale() -> None:

@@ -122,6 +122,9 @@ async def test_load_over_cap_rolls_back_with_audit(
     assert info["restored"] == previous_id
     active = await params_repo.active("landslide", "alert_rule")
     assert active is not None and active.id == previous_id
+    # La finestra di conferma della ripristinata riparte da adesso (R22).
+    assert active.activated_at is not None
+    assert active.activated_at > datetime.combine(START, time.min, tzinfo=comune_alerts_repo.ROME)
     [entry] = [
         a
         for a in await params_repo.audit()

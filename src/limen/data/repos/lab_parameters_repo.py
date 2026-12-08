@@ -251,7 +251,8 @@ async def rollback(
     Senza versione attiva non fa niente e ritorna ``None``. Con
     ``expected_active_id`` è un compare-and-swap: se l'attiva è un'altra (una
     nuova attivazione è arrivata dopo la misura) :class:`ActiveVersionChangedError`
-    e niente cambia."""
+    e niente cambia. La precedente riparte con ``activated_at`` a adesso: la
+    sua finestra di conferma ricomincia, non si rimisura sulle righe vecchie."""
     async with acquire() as conn, conn.transaction():
         await _lock(conn, hazard, kind)
         r = await conn.fetchrow(
@@ -260,12 +261,13 @@ async def rollback(
             hazard,
             kind,
         )
+        if expected_active_id is not None and (r is None or r["id"] != expected_active_id):
+            raise ActiveVersionChangedError(
+                f"attiva {None if r is None else r['id']}, attesa {expected_active_id}:"
+                " nessun rollback"
+            )
         if r is None:
             return None
-        if expected_active_id is not None and r["id"] != expected_active_id:
-            raise ActiveVersionChangedError(
-                f"attiva {r['id']}, attesa {expected_active_id}: nessun rollback"
-            )
         await conn.execute(
             "UPDATE lab_parameter_versions SET status = 'rolled_back', ended_at = now()"
             " WHERE id = $1",
@@ -274,8 +276,8 @@ async def rollback(
         restored: int | None = None
         if r["previous_id"] is not None:
             restored = await conn.fetchval(
-                "UPDATE lab_parameter_versions SET status = 'active', ended_at = NULL"
-                " WHERE id = $1 AND status = 'retired' RETURNING id",
+                "UPDATE lab_parameter_versions SET status = 'active', ended_at = NULL,"
+                " activated_at = now() WHERE id = $1 AND status = 'retired' RETURNING id",
                 r["previous_id"],
             )
         await _audit(

@@ -38,8 +38,15 @@ prospective:
 # `lead_recall_drop` di recall con anticipo rispetto alla versione precedente.
 # Lo chiamerà l'ombra prospettica (#876); fino ad allora il rollback è il
 # comando dell'operatore `limen lab params rollback`.
+#
+# `min_days`: giorni misurati dopo l'attivazione prima di controllare. Con uno
+# o due giorni un temporale che sovraccarica entrambe le regole basterebbe a
+# togliere una versione buona: prima di allora la versione è «in osservazione».
+# Il carico oltre il tetto toglie la versione solo se è anche peggiore di quello
+# della precedente sugli stessi comuni-giorno (oltre `prospective.load_tolerance`).
 rollback:
   lead_recall_drop: 0.05
+  min_days: 7
 
 hazards:
   landslide:

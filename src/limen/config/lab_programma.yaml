@@ -385,6 +385,36 @@ issue:
         priorita: 10
         parametri:
           LIMEN_ACTIVE_HEALTH_HAZARD: landslide
+      # Come per le frane: una versione attiva può esistere per ogni pericolo.
+      - nome: "#876 Prova prospettica in ombra · alluvioni"
+        comando: prospective-shadow
+        pericolo: flood
+        every: week
+        priorita: 10
+        parametri:
+          LIMEN_PROSPECTIVE_HAZARD: flood
+      - nome: "#884 Conferma della regola attiva · alluvioni"
+        comando: active-health
+        pericolo: flood
+        every: day
+        priorita: 10
+        parametri:
+          LIMEN_ACTIVE_HEALTH_HAZARD: flood
+      # Come per le frane: una versione attiva può esistere per ogni pericolo.
+      - nome: "#876 Prova prospettica in ombra · incendi"
+        comando: prospective-shadow
+        pericolo: wildfire
+        every: week
+        priorita: 10
+        parametri:
+          LIMEN_PROSPECTIVE_HAZARD: wildfire
+      - nome: "#884 Conferma della regola attiva · incendi"
+        comando: active-health
+        pericolo: wildfire
+        every: day
+        priorita: 10
+        parametri:
+          LIMEN_ACTIVE_HEALTH_HAZARD: wildfire
 
   - numero: 832
     titolo: "Failure Intelligence — diagnosi verificabile di errori e mancati allarmi"

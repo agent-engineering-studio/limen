@@ -190,6 +190,8 @@ def active_health(
         lead_recall=ars.RuleReading({}, None, now, 0).lead_recall,
         previous_lead_recall=ars.RuleReading({}, None, before, 0).lead_recall,
         load=now.carico,
+        previous_load=before.carico,
+        days=len({d for per_day in live.values() for d, v in per_day.items() if v is not None}),
     )
 
 
