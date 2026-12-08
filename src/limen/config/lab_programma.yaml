@@ -27,6 +27,15 @@ issue:
         comando: catalogo-verita
         priorita: 20
 
+  - numero: 874
+    titolo: "Ground Truth Intelligence — indipendenza e qualità della verità"
+    corse:
+      # Quanta parte della prova poggia su fonti su cui il motore è stato tarato
+      # (`config/truth_quality.yaml`): il numero da leggere prima di un benchmark.
+      - nome: "#874 Audit d'indipendenza della verità, per pericolo e periodo"
+        comando: truth-audit
+        priorita: 20
+
   - numero: 833
     titolo: "ML Readiness — riproducibilità, feature store, MLflow e shadow mode"
     pericolo: landslide
