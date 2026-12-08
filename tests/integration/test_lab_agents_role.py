@@ -20,7 +20,16 @@ _SCRIVE_TABELLA = {
     ("candidati_eventi", "UPDATE"),
     ("lab_planner_sessions", "INSERT"),
 }
-_SOLO_COLONNE = {"job_runs", "spesa_llm", "lab_proposte", "esperimenti"}
+_SOLO_COLONNE = {
+    "job_runs",
+    "spesa_llm",
+    "lab_proposte",
+    "esperimenti",
+    # Il decisore AI (131): le decisioni, il registro delle azioni, l'audit dei parametri.
+    "lab_ai_decisions",
+    "lab_actions",
+    "lab_parameter_audit",
+}
 
 _SCRITTURE = """
 SELECT c.relname, p.priv
@@ -75,7 +84,22 @@ async def test_agents_write_only_the_columns_the_repos_write(pg_pool: object) ->
     }
     assert "stato" not in await _colonne("lab_proposte", "INSERT")
     assert "stato" not in await _colonne("esperimenti", "INSERT")
-    assert await _colonne("esperimenti", "UPDATE") == set()
+    # GO/NO-GO del decisore AI (131), con la revisione che `lab decide` riscrive.
+    assert await _colonne("esperimenti", "UPDATE") == {
+        "decisione",
+        "decisione_nota",
+        "decisione_at",
+        "review",
+    }
+    assert await _colonne("lab_actions", "INSERT") == {"actor", "action", "target", "detail"}
+    assert await _colonne("lab_ai_decisions", "UPDATE") == {
+        "executed",
+        "outcome",
+        "outcome_at",
+        "outcome_note",
+        "outcome_self_assessed",
+    }
+    assert "outcome" not in await _colonne("lab_ai_decisions", "INSERT")
 
 
 async def test_agents_cannot_write_scoring_alerts_or_the_lab_queue(pg_pool: object) -> None:

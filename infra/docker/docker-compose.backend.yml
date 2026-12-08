@@ -239,6 +239,8 @@ x-api-env: &api-env
   LLM__MODELS__EVENTI: ${LLM__MODELS__EVENTI:-}
   # Il planner del laboratorio (#870), a mano: `limen lab plan`.
   LLM__MODELS__PLANNER: ${LLM__MODELS__PLANNER:-chat}
+  # Il decisore AI del laboratorio (migrazione 131), solo in lab-agents.
+  LLM__MODELS__DECIDER: ${LLM__MODELS__DECIDER:-chat}
   LLM__EVENTI_ORA_UTC: ${LLM__EVENTI_ORA_UTC:-6}
   LLM__EVENTI_GIORNI: ${LLM__EVENTI_GIORNI:-3}
   # Champion/challenger: shadow runs the ML model in parallel (writes
@@ -551,6 +553,9 @@ services:
       DB__COMMAND_TIMEOUT_SECONDS: ${LIMEN_WORKER_DB_TIMEOUT_SECONDS:-120}
       LAB__PLANNER_ALLOWED: "true"
       LAB__PLANNER_ENQUEUE: ${LAB__PLANNER_ENQUEUE:-false}
+      # Il decisore AI attiva una versione di parametri solo con l'interruttore acceso.
+      LAB__APPLY: ${LAB__APPLY:-false}
+      LAB__DECIDER_INTERVAL_MINUTES: ${LAB__DECIDER_INTERVAL_MINUTES:-60}
       # Niente posta, installazione, tile né sensori dei cittadini.
       INSTALLAZIONE__TOKEN: ""
       NOTIFICATIONS__EMAIL__PASSWORD: ""

@@ -826,6 +826,17 @@ async def run(args: Any) -> int:
         from limen.cli import lab_review
 
         return await lab_review.run(args)
+    if args.azione == "decisions":
+        from limen.lab_api import letture
+
+        decisions = await _con_pool(letture.ai_decisions(args.limit))
+        if args.json:
+            sys.stdout.write(json.dumps(decisions, ensure_ascii=False, indent=2) + "\n")
+        else:
+            sys.stdout.write(
+                "".join(_ai_decision_line(d) for d in decisions) or "Nessuna decisione.\n"
+            )
+        return 0
     if args.azione == "decide":
         from limen.cli import lab_azioni
 
@@ -841,6 +852,17 @@ async def run(args: Any) -> int:
             )
         )
     return 2
+
+
+def _ai_decision_line(d: dict[str, Any]) -> str:
+    gate = {True: "gate ok", False: "gate no", None: "no gate"}[d["gate_passed"]]
+    return (
+        f"{d['id']:>5}  {str(d['decided_at'])[:16]}  {d['subject_kind']:<17} "
+        f"{d['subject_id']:>5}  {d['decision']:<8} {d['outcome']:<9} {gate:<7} "
+        f"{d['model'] or 'gate'}  {d['subject_label']}\n"
+        f"       {d['rationale_it']}\n"
+        + (f"       esito: {d['outcome_note']}\n" if d["outcome_note"] else "")
+    )
 
 
 def aggiungi_parser(sub: Any) -> None:
@@ -895,7 +917,11 @@ def aggiungi_parser(sub: Any) -> None:
     ann.add_argument("id", type=int)
     rip = azioni.add_parser("retry", help="rimette in coda una corsa fallita o annullata")
     rip.add_argument("id", type=int)
-    dec = azioni.add_parser("decide", help="la decisione umana su un esperimento finito")
+    dec = azioni.add_parser(
+        "decide",
+        help="GO/NO-GO su un esperimento finito: lo prende il decisore AI, una persona può"
+        " sempre intervenire",
+    )
     dec.add_argument("id", type=int)
     dec.add_argument("decisione", choices=list(repo.DECISIONI))
     dec.add_argument("--note", dest="nota")
@@ -904,6 +930,12 @@ def aggiungi_parser(sub: Any) -> None:
         action="store_true",
         help="registra anche con voci bloccanti fallite nella revisione (#877)",
     )
+    dcs = azioni.add_parser(
+        "decisions",
+        help="le decisioni del decisore AI, con il perché e l'esito (migrazione 131)",
+    )
+    dcs.add_argument("--limit", type=int, default=50, help="quante, al più 200")
+    dcs.add_argument("--json", action="store_true", help="in JSON, come l'API")
     azioni.add_parser("run", help="il ciclo del container limen-lab")
     pau = azioni.add_parser(
         "pause",

@@ -2,9 +2,9 @@
 
 Il core (`limen worker`) non ha chiavi LLM: raccoglie, calcola e allerta, sempre
 con testo deterministico. Qui girano la narrativa delle regioni, il revisore
-di fedeltà, la raccolta degli eventi dalla stampa, la qualità dei dati e il
-planner. Gli id dei job sono quelli di prima, così la storia in `job_runs`
-continua. Un job che esce con ``BudgetSuperatoError`` ripiega sul testo
+di fedeltà, la raccolta degli eventi dalla stampa, la qualità dei dati, il
+planner e il decisore AI del laboratorio. Gli id dei job sono quelli di prima,
+così la storia in `job_runs` continua. Un job che esce con ``BudgetSuperatoError`` ripiega sul testo
 deterministico, come prima: il tetto mensile lo applica `llm_factory/budget.py`.
 
 Una replica sola, come il worker: `briefing_enrichment` ha un lock di processo.
@@ -24,6 +24,7 @@ from limen.api.jobs.fedelta_racconti import run_fedelta_racconti
 from limen.api.jobs.ids import (
     JOB_BRIEFING_ENRICHMENT,
     JOB_FEDELTA_RACCONTI,
+    JOB_LAB_DECIDER,
     JOB_LAB_PLANNER,
     JOB_QUALITA_DATI,
     JOB_RACCOLTA_EVENTI,
@@ -32,6 +33,7 @@ from limen.api.jobs.raccolta_eventi import run_raccolta_eventi
 from limen.api.jobs.registration import _deferred_interval
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
+from limen.lab_agents.decider import run_lab_decider
 from limen.lab_agents.dependencies import LabAgentsDependencies
 
 log = get_logger(__name__)
@@ -145,6 +147,19 @@ async def register_ai_jobs(scheduler: AsyncScheduler, deps: LabAgentsDependencie
     )
     registered.append(JOB_LAB_PLANNER)
     log.info("scheduler.registered", job=JOB_LAB_PLANNER, hour_utc=planner_hour)
+
+    # Il decisore: ogni ora (di default) decide quello che aspetta, anche le
+    # proposte della sessione del planner, e chiude gli esiti delle decisioni passate.
+    decider_minutes = deps.settings.lab.decider_interval_minutes
+    await scheduler.add_schedule(
+        track_job(JOB_LAB_DECIDER)(run_lab_decider),
+        args=(deps,),
+        trigger=_deferred_interval(minutes=decider_minutes),
+        id=JOB_LAB_DECIDER,
+        conflict_policy=ConflictPolicy.replace,
+    )
+    registered.append(JOB_LAB_DECIDER)
+    log.info("scheduler.registered", job=JOB_LAB_DECIDER, interval_minutes=decider_minutes)
     return registered
 
 

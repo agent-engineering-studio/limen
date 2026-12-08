@@ -35,6 +35,8 @@ alluvioni e incendi, e i parametri che ne vengono.
   impronte, la salute del laboratorio (allarmi se una corsa supera il tempo o
   smette di battere) e il planner di oggi contro i tetti giornalieri;
   `lab_storia` le corse di un'issue o di un'impronta, con le decisioni GO/NO-GO.
+- `lab_ai_decisions` dà le decisioni del decisore AI, che decide dentro i gate
+  deterministici, con il perché e l'esito (`confirmed`, `reverted`, `pending`).
 
 Sono stime di un sistema di ricerca, non allerte ufficiali: quelle sono del
 Dipartimento della Protezione Civile e delle Regioni.
@@ -104,6 +106,15 @@ async def lab_storia(issue: int | None = None, impronta: str | None = None) -> l
     return await letture.storia(issue=issue, impronta=impronta)
 
 
+async def lab_ai_decisions(limit: int = 50) -> list[dict[str, Any]]:
+    """Le decisioni del decisore AI (accept/reject, GO/NO-GO, activate), dalla più recente.
+
+    Ognuna con il perché in italiano, se il gate deterministico è passato, il
+    modello (vuoto = decisa dal gate, senza modello) e l'esito: `pending`,
+    `confirmed` (ha retto), `reverted` (rollback o esperimento NO-GO). Al più 200."""
+    return await letture.ai_decisions(limit)
+
+
 STRUMENTI = (
     lab_esperimenti,
     lab_esperimento,
@@ -114,6 +125,7 @@ STRUMENTI = (
     lab_applicazioni,
     lab_stato,
     lab_storia,
+    lab_ai_decisions,
 )
 
 

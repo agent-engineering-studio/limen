@@ -32,6 +32,8 @@ JOB_VERIFICA_EEA = "limen-verifica-eea"
 JOB_QUALITA_DATI = "limen-qualita-dati"
 #: Una sessione al giorno del planner del laboratorio, dentro i tetti di `lab_planner.yaml`.
 JOB_LAB_PLANNER = "limen-lab-planner"
+#: Il decisore AI del laboratorio: decide dentro i gate e chiude gli esiti (migrazione 131).
+JOB_LAB_DECIDER = "limen-lab-decider"
 #: Il battito del servizio `lab-agents` (`limen lab agents`), separato da quello del worker.
 JOB_LAB_AGENTS_HEARTBEAT = "limen-lab-agents-heartbeat"
 #: Il battito del worker (`limen worker`): porta anche lo spazio su disco (#408).
@@ -57,6 +59,7 @@ __all__ = [
     "JOB_IOT_PARTITION_ROLLOVER",
     "JOB_IOT_ROLLUP",
     "JOB_LAB_AGENTS_HEARTBEAT",
+    "JOB_LAB_DECIDER",
     "JOB_LAB_PLANNER",
     "JOB_NIGHTLY",
     "JOB_NOWCAST_MONITORING",

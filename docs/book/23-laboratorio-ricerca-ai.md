@@ -345,7 +345,7 @@ flowchart LR
     P["Proposta del laboratorio:<br/>regola e soglia"] --> L["Limiti scritti:<br/>tipi e intervalli"]
     L --> G["Esame sul periodo sigillato:<br/>GO"]
     G --> S["Prova in ombra<br/>sui giorni nuovi"]
-    S --> A["Autorizzazione:<br/>una persona o l'interruttore"]
+    S --> A["Autorizzazione:<br/>l'interruttore e il decisore AI"]
     A --> V["Versione attiva:<br/>stato del comune"]
     V --> H["Controllo ogni giorno"]
     H -->|"peggiora"| R["Ritorno automatico<br/>alla regola di prima"]
@@ -369,8 +369,9 @@ Una proposta diventa attiva solo se passa tutti i controlli:
   meno allerte, a un carico che non supera di oltre il 10 % quello della
   regola in vigore;
 - **l'autorizzazione**: un interruttore generale, spento per default.
-  Spento, ogni decisione è solo registrata come prova a secco; una persona
-  può comunque approvare una proposta dal terminale.
+  Spento, ogni decisione è solo registrata come prova a secco. Acceso, una
+  proposta che ha passato tutto il resto la attiva il decisore AI (qui
+  sotto); una persona può comunque approvarla dal terminale.
 
 **L'attivazione sta nel database.** L'ultimo controllo non lo fa il
 programma del laboratorio ma l'archivio stesso: il ruolo con cui il
@@ -392,6 +393,45 @@ precedente, anche con l'interruttore generale spento: tornare indietro è la
 direzione sicura. Un temporale che sovraccarica tutte e due le regole non
 basta. La versione ripristinata riparte da zero, così non viene giudicata
 sui giorni vecchi e non rimbalza avanti e indietro.
+
+### Chi decide, quando non c'è nessuno
+
+La mappa non ha utenti, e quindi nemmeno qualcuno a cui chiedere «accetti
+questa proposta?», «è un GO?», «attiviamo questa regola?». Dall'8 dicembre
+2026 queste decisioni le prende il **decisore AI** del laboratorio, un
+lavoro che gira ogni ora accanto al pianificatore. Ma decide solo dentro i
+controlli che già esistono, e sempre in quest'ordine:
+
+1. **prima il controllo deterministico**: per una proposta, che i parametri
+   siano ancora validi, che non tocchi il periodo sigillato e che il tetto
+   giornaliero non sia pieno; per un esperimento che dichiara un esame, la
+   revisione scientifica con la decisione GO (una misura senza esame non
+   chiede né GO né NO-GO); per una regola, la stessa politica di prima e
+   l'interruttore generale. Se il controllo dice no, il decisore rifiuta da
+   solo, con il controllo come motivo, **senza chiamare il modello**;
+2. **poi il modello**, solo dove il controllo passa: sceglie fra le due
+   strade ammesse e scrive il perché in italiano. Se è poco sicuro, non
+   rifiuta: **aspetta** (non cambia niente, e ci ripensa fra qualche
+   giorno). Non vede chi ha proposto la misura, così il confronto fra il
+   pianificatore AI e quello senza AI resta onesto;
+3. **infine l'esecuzione**, con gli stessi comandi che usava una persona,
+   firmata `ai-decider` con il nome del modello che ha risposto davvero. Se
+   nel frattempo una persona ha deciso, il decisore non tocca niente.
+
+Il modello non tocca mai i punteggi né gli avvisi, e la regola di base
+resta il ripiego. Ogni decisione resta in un registro con il suo perché e,
+più tardi, con il suo **esito**: confermata se la regola attivata regge tre
+settimane o se la misura accettata finisce con un GO (o, se non ha un
+esame, semplicemente finisce), smentita se torna indietro o se l'esame
+dichiarato dice NO-GO. Una misura fallita per un guasto non insegna niente
+sulla scelta, e resta in attesa. Un GO o un NO-GO del decisore è smentito se
+una persona poi decide diversamente; se nessuno lo contraddice per due
+settimane è confermato, ma con un segno: è un esito che il decisore dà a sé
+stesso, e pesa meno. Nello stesso registro finiscono anche le decisioni
+automatiche del laboratorio sulle regole, prese senza modello. Nel prompt della decisione successiva il
+modello rilegge le decisioni più simili (stesso tipo, pericolo, regione) e
+le ultime con un esito noto: è così che ricorda e impara, senza addestrare
+niente. Una persona può sempre intervenire dal terminale.
 
 ### Correggere i fatti senza riscriverli
 
@@ -418,7 +458,8 @@ comandi `limen lab`, o da un assistente collegato al server MCP del
 laboratorio, i cui strumenti di scrittura chiedono una parola d'ordine
 dedicata. Le azioni sono le stesse:
 
-- aggiungere, annullare o rifare una misura, e decidere GO o NO-GO;
+- aggiungere, annullare o rifare una misura, e decidere GO o NO-GO al
+  posto del decisore AI;
 - approvare una versione della regola, o **tornare a quella di prima** con
   un comando: è l'interruttore d'emergenza;
 - correggere un evento del catalogo;
@@ -467,6 +508,14 @@ caso del comune «non misurato adesso».
       `lab_params_approve`, `lab_params_rollback`, `lab_pause`,
       `lab_resume`, `lab_correct_event`) dietro `LAB__ADMIN_TOKEN`, mai
       `MCP_ADMIN_TOKEN`; ogni azione è una riga di `lab_actions`.
+    - Decisore AI: job `limen-lab-decider` (`limen.lab_agents.decider`,
+      ogni `LAB__DECIDER_INTERVAL_MINUTES`), parte pura in
+      `core/lab_decider.py` con `config/lab_decider.yaml` (prompt, tetto di
+      chiamate, confidenza minima, memoria, finestra di conferma 21 giorni);
+      ruolo LLM `Decider` (`LLM__MODELS__DECIDER`), dentro il tetto mensile.
+      Registro `lab_ai_decisions` (migrazione 131), letto da
+      `GET /api/lab/ai-decisions`, dallo strumento MCP `lab_ai_decisions` e
+      da `limen lab decisions`.
     - Container: `limen-lab` (coda, `limen lab run`), `limen-lab-agents`
       (i lavori con un modello e il pianificatore, `limen lab agents`, unico
       con le chiavi dei modelli), `limen-lab-api` (REST `/api/lab/*` e MCP,

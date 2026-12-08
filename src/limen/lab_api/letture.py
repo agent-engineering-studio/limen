@@ -156,3 +156,16 @@ async def stato(adesso: datetime | None = None) -> dict[str, Any]:
 async def storia(*, issue: int | None = None, impronta: str | None = None) -> list[dict[str, Any]]:
     """La memoria del laboratorio per un'issue o un'impronta: `limen lab history` (#871)."""
     return await esperimenti_repo.history(issue=issue, key=impronta)
+
+
+#: Al più tante decisioni del decisore AI in una lettura.
+AI_DECISIONS_MAX = 200
+
+
+async def ai_decisions(limit: int = 50) -> list[dict[str, Any]]:
+    """Le ultime decisioni del decisore AI, con il perché e l'esito (migrazione 131).
+
+    Solo i campi pubblici: niente prove grezze, niente spesa."""
+    from limen.data.repos import lab_ai_decisions_repo
+
+    return await lab_ai_decisions_repo.recent(max(1, min(limit, AI_DECISIONS_MAX)))
