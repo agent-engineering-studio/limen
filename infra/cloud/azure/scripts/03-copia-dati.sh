@@ -12,7 +12,7 @@
 #              LIMEN_DEM_TILES_DIR) → la loro sottocartella di `dati`
 #   $DATA_ROOT/.limen-azure/export  → share backup, sotto migrazione/
 #
-# `azcopy sync` gira in un container con i volumi del worker (e del
+# `azcopy sync` gira in un container con i volumi del core (e del
 # frontend, per il rilievo): legge volumi Docker e bind mount negli stessi
 # percorsi che vede l'app. Rieseguibile e incrementale: la seconda volta
 # copia solo ciò che è cambiato, ed è il passo da ripetere al passaggio.
@@ -23,8 +23,8 @@ carica_config
 QUI="${LIMEN_AZ_DATA_ROOT}/.limen-azure"
 WEB="${LIMEN_AZ_WEB_CONTAINER:-limen-frontend-static}"
 
-docker inspect "$WORKER" >/dev/null 2>&1 || muori "manca il container ${WORKER}: lancia lo script sul server di origine"
-chiave="$(docker run --rm --volumes-from "${WORKER}:ro" alpine:3.20 cat "${QUI}/ULTIMO" 2>/dev/null || true)"
+docker inspect "$CORE" >/dev/null 2>&1 || muori "manca il container ${CORE}: lancia lo script sul server di origine"
+chiave="$(docker run --rm --volumes-from "${CORE}:ro" alpine:3.20 cat "${QUI}/ULTIMO" 2>/dev/null || true)"
 [ -n "$chiave" ] || muori "manca l'export in ${QUI}: prima ./scripts/01-esporta.sh"
 
 st="$(output storageAccount)"
@@ -38,7 +38,7 @@ url() { printf 'https://%s.file.core.windows.net/%s?%s' "$1" "$2" "$3"; }
 # Un mount che sta già dentro DATA_ROOT, nella sottocartella giusta, viaggia
 # con DATA_ROOT e si salta; uno altrove va nella sottocartella che Azure
 # monta allo stesso percorso.
-copie="$( { docker inspect "$WORKER"; docker inspect "$WEB" 2>/dev/null || echo '[]'; } \
+copie="$( { docker inspect "$CORE"; docker inspect "$WEB" 2>/dev/null || echo '[]'; } \
   | python3 -I -c '
 import json, sys
 dec, testo, oggetti = json.JSONDecoder(), sys.stdin.read(), []
@@ -49,20 +49,20 @@ while i < len(testo):
         continue
     o, i = dec.raw_decode(testo, i)
     oggetti += o
-worker, *web = oggetti
+core, *web = oggetti
 def norm(p):
     # Docker Desktop scrive le cartelle dell host con /host_mnt davanti.
     return p.removeprefix("/host_mnt")
 def montati(c):
     return {m["Destination"]: norm(m.get("Source", "")) for m in c["Mounts"]}
 data_root = sys.argv[1]
-m = montati(worker)
-radice = m.get(data_root) or sys.exit(f"DATA_ROOT {data_root} non è montata nel worker")
-print(worker["Name"].lstrip("/"), "/var/lib/limen/objects", "oggetti", "-")
-print(worker["Name"].lstrip("/"), data_root, "dati", "-")
-fuori = [(worker, "/var/lib/limen/datasets", "datasets"), (worker, "/var/lib/limen/reports", "reports"),
-         (worker, "/var/lib/limen/egms", "egms-client"), (worker, "/data", "geoserver"),
-         (worker, "/var/lib/limen/mlruns", "mlruns")]
+m = montati(core)
+radice = m.get(data_root) or sys.exit(f"DATA_ROOT {data_root} non è montata nel core")
+print(core["Name"].lstrip("/"), "/var/lib/limen/objects", "oggetti", "-")
+print(core["Name"].lstrip("/"), data_root, "dati", "-")
+fuori = [(core, "/var/lib/limen/datasets", "datasets"), (core, "/var/lib/limen/reports", "reports"),
+         (core, "/var/lib/limen/egms", "egms-client"), (core, "/data", "geoserver"),
+         (core, "/var/lib/limen/mlruns", "mlruns")]
 fuori += [(w, "/usr/share/nginx/html/rilievo", "tiles") for w in web]
 for c, dest, sotto in fuori:
     sorgente = montati(c).get(dest)
@@ -82,7 +82,7 @@ msg "dump ${chiave} → ${bk}/backup/migrazione/"
 # Sotto migrazione/ e non backup/: il backup notturno di Azure confronta le
 # sue righe con l'ultimo backup sano, e uno completo lo farebbe sembrare
 # crollato per sempre (`soglia_crollo`).
-azcopy_da "$WORKER" copy "${QUI}/export/backup" "$(url "$bk" backup/migrazione/ "$sas_bk")" \
+azcopy_da "$CORE" copy "${QUI}/export/backup" "$(url "$bk" backup/migrazione/ "$sas_bk")" \
   --recursive --overwrite ifSourceNewer --output-level essential --log-level WARNING
 
 msg "dati copiati"

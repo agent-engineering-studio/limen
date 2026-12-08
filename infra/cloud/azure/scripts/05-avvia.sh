@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Le app: proxy, web, api, tile, worker (e MCP). L'API applica le
-# migrazioni al boot e il worker le aspetta. Con LIMEN_AZ_DOMINIO lega il
-# dominio con un certificato gestito.
+# Le app: proxy, web, api, tile, core, lab-agents (e MCP). limen-core applica
+# le migrazioni al boot (e la password dei ruoli ristretti); API e lab-agents
+# aspettano lo schema. Con LIMEN_AZ_DOMINIO lega il dominio con un
+# certificato gestito.
 #
 #   ./scripts/05-avvia.sh
 . "$(dirname "$0")/_comune.sh"

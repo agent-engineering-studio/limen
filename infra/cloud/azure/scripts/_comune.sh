@@ -11,29 +11,29 @@ SEGRETI="${AZURE_DIR}/.segreti.env"
 msg() { printf '[azure] %s\n' "$*" >&2; }
 muori() { printf '[azure] ERRORE: %s\n' "$*" >&2; exit 1; }
 
-# Una variabile d'ambiente del worker di origine (vuota se manca).
-env_worker() {
-  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "${WORKER:-limen-worker}" 2>/dev/null \
+# Una variabile d'ambiente del core di origine (vuota se manca).
+env_core() {
+  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "${CORE:-limen-core}" 2>/dev/null \
     | sed -n "s/^$1=//p" | tail -1
 }
 
-# Un comando con l'ambiente, la rete e i volumi del worker di origine:
+# Un comando con l'ambiente, la rete e i volumi del core di origine:
 # `docker exec` se gira, altrimenti un container usa e getta dalla sua stessa
-# immagine. Al passaggio il worker è fermo, e riavviarlo farebbe ripartire lo
-# scheduler. Uso: nel_worker [opzioni di docker] -- comando …
-nel_worker() {
+# immagine. Al passaggio il core è fermo, e riavviarlo farebbe ripartire lo
+# scheduler. Uso: nel_core [opzioni di docker] -- comando …
+nel_core() {
   local opzioni=() env_file rete
   while [ "$1" != -- ]; do opzioni+=("$1"); shift; done
   shift
-  if [ "$(docker inspect -f '{{.State.Running}}' "$WORKER")" = true ]; then
-    docker exec ${opzioni[@]+"${opzioni[@]}"} "$WORKER" "$@"
+  if [ "$(docker inspect -f '{{.State.Running}}' "$CORE")" = true ]; then
+    docker exec ${opzioni[@]+"${opzioni[@]}"} "$CORE" "$@"
     return
   fi
   env_file="$(mktemp)"
-  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$WORKER" > "$env_file"
-  rete="$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{println $k}}{{end}}' "$WORKER" | head -1)"
+  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$CORE" > "$env_file"
+  rete="$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{println $k}}{{end}}' "$CORE" | head -1)"
   docker run --rm ${opzioni[@]+"${opzioni[@]}"} --env-file "$env_file" --network "$rete" \
-    --volumes-from "$WORKER" "$(docker inspect -f '{{.Config.Image}}' "$WORKER")" "$@" \
+    --volumes-from "$CORE" "$(docker inspect -f '{{.Config.Image}}' "$CORE")" "$@" \
     || { rm -f "$env_file"; return 1; }
   rm -f "$env_file"
 }
@@ -48,17 +48,17 @@ carica_config() {
   : "${AZ_LOCATION:?manca in config.env}"
   : "${AZ_RESOURCE_GROUP:?manca in config.env}"
   LIMEN_AZ_NOME="${LIMEN_AZ_NOME:-limen}"
-  WORKER="${LIMEN_AZ_WORKER_CONTAINER:-limen-worker}"
-  # Tag e DATA_ROOT dal worker di origine: gli script girano sul suo host.
+  CORE="${LIMEN_AZ_CORE_CONTAINER:-limen-core}"
+  # Tag e DATA_ROOT dal core di origine: gli script girano sul suo host.
   # `inspect` legge anche un container fermo, cioè dopo il passaggio.
   if [ -z "${LIMEN_AZ_IMAGE_TAG:-}" ]; then
-    LIMEN_AZ_IMAGE_TAG="$(docker inspect -f '{{.Config.Image}}' "$WORKER" 2>/dev/null | sed -n 's/.*:\(sha-[0-9a-f]*\)$/\1/p')"
+    LIMEN_AZ_IMAGE_TAG="$(docker inspect -f '{{.Config.Image}}' "$CORE" 2>/dev/null | sed -n 's/.*:\(sha-[0-9a-f]*\)$/\1/p')"
   fi
   if [ -z "${LIMEN_AZ_DATA_ROOT:-}" ]; then
-    LIMEN_AZ_DATA_ROOT="$(env_worker DATA_ROOT)"
+    LIMEN_AZ_DATA_ROOT="$(env_core DATA_ROOT)"
   fi
-  : "${LIMEN_AZ_IMAGE_TAG:?vuoto in config.env e non leggibile dal container ${WORKER}}"
-  : "${LIMEN_AZ_DATA_ROOT:?vuota in config.env e non leggibile dal container ${WORKER}}"
+  : "${LIMEN_AZ_IMAGE_TAG:?vuoto in config.env e non leggibile dal container ${CORE}}"
+  : "${LIMEN_AZ_DATA_ROOT:?vuota in config.env e non leggibile dal container ${CORE}}"
   [ "$LIMEN_AZ_IMAGE_TAG" != latest ] || muori "LIMEN_AZ_IMAGE_TAG=latest: serve il tag del commit (sha-…)"
   az account set --subscription "$AZ_SUBSCRIPTION"
 }
@@ -76,6 +76,10 @@ carica_segreti() {
   if [ -z "${LIMEN_AZ_TILES_PASSWORD:-}" ]; then
     LIMEN_AZ_TILES_PASSWORD="$(openssl rand -base64 36 | tr -dc 'A-Za-z0-9' | head -c 32)"
     printf 'LIMEN_AZ_TILES_PASSWORD=%s\n' "$LIMEN_AZ_TILES_PASSWORD" >> "$SEGRETI"
+  fi
+  if [ -z "${LIMEN_AZ_LAB_AGENTS_PASSWORD:-}" ]; then
+    LIMEN_AZ_LAB_AGENTS_PASSWORD="$(openssl rand -base64 36 | tr -dc 'A-Za-z0-9' | head -c 32)"
+    printf 'LIMEN_AZ_LAB_AGENTS_PASSWORD=%s\n' "$LIMEN_AZ_LAB_AGENTS_PASSWORD" >> "$SEGRETI"
   fi
   if [ "${LIMEN_AZ_MCP:-false}" = true ] && [ -z "${LIMEN_AZ_MCP_ADMIN_TOKEN:-}" ]; then
     LIMEN_AZ_MCP_ADMIN_TOKEN="$(openssl rand -hex 32)"
@@ -98,7 +102,8 @@ extra_env_json() {
 import json, re, sys
 
 RISERVATE = {
-    "DB__CONNECTION_STRING", "DB__TILES_PASSWORD", "DB__COMMAND_TIMEOUT_SECONDS",
+    "DB__CONNECTION_STRING", "DB__TILES_PASSWORD", "DB__LAB_AGENTS_PASSWORD",
+    "LLM__PROVIDER", "LAB__PLANNER_ALLOWED", "DB__COMMAND_TIMEOUT_SECONDS",
     "SCORING__MLFLOW_TRACKING_URI", "SCORING__MLFLOW_ARTIFACT_ROOT",
     "INSTALLAZIONE__TOKEN", "OBJECT_STORE__BACKEND", "OBJECT_STORE__ROOT",
     "SCHEDULER__CACHE_CLEANUP", "SCHEDULER__ENABLED", "API__HOST",
@@ -148,13 +153,14 @@ deploy() {
       pgStorageGb="${LIMEN_AZ_PG_STORAGE_GB:-256}" \
       pgAdminPassword="$LIMEN_AZ_PG_ADMIN_PASSWORD" \
       tilesPassword="$LIMEN_AZ_TILES_PASSWORD" \
+      labAgentsPassword="$LIMEN_AZ_LAB_AGENTS_PASSWORD" \
       installazioneToken="$LIMEN_AZ_INSTALLAZIONE_TOKEN" \
       dataRoot="$LIMEN_AZ_DATA_ROOT" \
       datiQuotaGb="${LIMEN_AZ_DATI_GB:-4096}" \
       deployMcp="${LIMEN_AZ_MCP:-false}" \
       mcpAdminToken="${LIMEN_AZ_MCP_ADMIN_TOKEN:-}" \
-      workerCpu="${LIMEN_AZ_WORKER_CPU:-4.0}" \
-      workerMemory="${LIMEN_AZ_WORKER_MEMORY:-8Gi}" \
+      coreCpu="${LIMEN_AZ_CORE_CPU:-4.0}" \
+      coreMemory="${LIMEN_AZ_CORE_MEMORY:-8Gi}" \
       logDailyCapGb="${LIMEN_AZ_LOG_GB_GIORNO:-1}" \
       extraEnvJson="$extra" \
     --query properties.outputs --output json
@@ -167,7 +173,7 @@ output() {
 }
 
 # Esegue una riga di shell nel job `limen-cli` (immagine dell'API, stessi env e
-# volumi del worker) e aspetta che finisca; ritorna 1 se fallisce.
+# volumi del core) e aspetta che finisca; ritorna 1 se fallisce.
 # Uso: esegui_job "limen restore --conferma"
 # La riga passa come unico argomento di `sh -c`: un argomento che comincia con
 # `-` l'az CLI lo leggerebbe come una sua opzione.
@@ -204,7 +210,7 @@ sas_file() {
 # legge volumi Docker con nome e bind mount allo stesso modo, senza root
 # sull'host e senza installare azcopy. L'immagine `limen-azcopy` si costruisce
 # una volta: il binario ufficiale è collegato alla glibc, da qui gcompat.
-# Uso: azcopy_da limen-worker sync /var/lib/limen/objects "https://…?sas" …
+# Uso: azcopy_da limen-core sync /var/lib/limen/objects "https://…?sas" …
 azcopy_da() {
   local da="$1"
   shift
