@@ -294,7 +294,7 @@ Come si leggono:
       `frontend/src/lib/risk-colors.ts`.
     - Le prove sugli eventi passati: `limen backtest`, `limen backtest-flood`,
       `limen backtest-wildfire`; la verifica sulla cronaca:
-      `limen verifiche-report`.
+      `limen verifications-report`.
     - Le figure di questo capitolo: `scripts/libro/cap01_regioni.py`,
       `cap01_mappa_frana.py` (letture in sola lettura su `aoi`,
       `grid_cells`, `latest_risk`), `cap01_misure.py` (numeri con la fonte in

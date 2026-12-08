@@ -213,7 +213,7 @@ praticamente zero. Limen la scrive per ogni cella (`crop_burning_share`; vuota
 dove non è mai bruciato, perché lì non c'è terra *sotto un fuoco* da
 descrivere) per rispondere a una domanda aperta: al Nord, dove l'indice di
 pericolo meteo a «moderato» prende in Lombardia un incendio su cinque, i roghi
-agricoli sono il segnale che manca? La misura (`limen misura-coltivi`) dice
+agricoli sono il segnale che manca? La misura (`limen measure-crop-burning`) dice
 di no. La quota si ricalcola con i soli fuochi fino al 2023 e si confronta con
 le aree che EFFIS dà bruciate nel 2024-2026, sulle otto regioni del Nord. Delle
 470 celle bruciate, solo 135 avevano già avuto un fuoco, cioè una quota: le
@@ -580,7 +580,7 @@ queste librerie, cosa misurano e con quale licenza si possono usare.
     5. `src/limen/api/`, `frontend/`, `src/limen/notifications/`,
        `src/limen/mcp/`, `src/limen/a2a/`.
 
-    La verità per le prove: `limen backtest*`, `limen verifiche-report`.
+    La verità per le prove: `limen backtest*`, `limen verifications-report`.
 
 ## Dalle librerie all'architettura evolutiva
 

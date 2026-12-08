@@ -74,7 +74,7 @@ personali](https://www.garanteprivacy.it).
   `contributi.*` non contengono né email né IP.
 - **Sensori**: tabelle `sensori_registranti` (email) e `sensori_richieste`
   (posizione, migrazione 077); i log `sensori.registrazione.*` portano solo
-  identificativi. Cancellazione: `limen sensore cancella-registrante <email>`.
+  identificativi. Cancellazione: `limen sensor delete-registrant <email>`.
 - **Registri**: con il proxy Caddy del compose non c'è un registro degli
   accessi; con nginx sull'host (`infra/nginx/limen.conf.template`) il registro
   `limen.access.log` ruota con il logrotate del pacchetto (14 giorni su

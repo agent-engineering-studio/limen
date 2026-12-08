@@ -16,11 +16,11 @@ a model: model promotion stays the manual MLflow transition described below.
 | Service (container) | ML work | Cadence |
 |---|---|---|
 | `core` (`limen-core`, `limen worker`) | `shadow_ml` (challenger scores into `model_runs`), `drift_monitor`, `retrain`, partitions and retention of `model_runs` | nightly (`limen-nightly`, `api/jobs/nightly.py`) |
-| `lab` (`limen-lab`, `limen lab esegui`) | `shadow-report` (champion vs challenger on real events), the benchmark, backtests (never with `LIMEN_BACKTEST_SFIDANTE`: it writes the MLflow `promoted` tag, so the lab refuses it), `prospective-shadow` and `active-health` for the lab's **alert-rule** versions (not ML models) | queued runs; periodic ones are `every:` entries of `config/lab_programma.yaml` |
+| `lab` (`limen-lab`, `limen lab run`) | `shadow-report` (champion vs challenger on real events), the benchmark, backtests (never with `LIMEN_BACKTEST_CHALLENGER`: it writes the MLflow `promoted` tag, so the lab refuses it), `prospective-shadow` and `active-health` for the lab's **alert-rule** versions (not ML models) | queued runs; periodic ones are `every:` entries of `config/lab_programma.yaml` |
 | `lab-agents` (`limen-lab-agents`) | none: the planner proposes runs from numeric evidence only, it does not train | daily planner |
 | `api` (`limen-api`) | reads `model_runs` for `/api/shadow/*` | on request |
 
-`limen train` and the promotion backtest (`LIMEN_BACKTEST_SFIDANTE`) are run
+`limen train` and the promotion backtest (`LIMEN_BACKTEST_CHALLENGER`) are run
 by hand, from the CLI in `limen-core`. A lab measurement's subprocess has no
 LLM, so its fingerprint gives the same number on every repetition.
 
@@ -131,7 +131,7 @@ fisso a 0 contro 18 h: `promoted` era sempre `False`.
 `hit_rate_at_0_5` / `far_at_0_5` restano fra le metriche del run, ma sono del
 campione caso-controllo e non entrano nel gate.
 
-**`limen backtest` con `LIMEN_BACKTEST_SFIDANTE=<versione>`** — `gate_backtest`.
+**`limen backtest` con `LIMEN_BACKTEST_CHALLENGER=<versione>`** — `gate_backtest`.
 La versione registrata si carica in qualunque stage
 (`MLScoringEngine.da_versione`); ogni AOI si rigioca prima con la V1, poi con lo
 sfidante sugli stessi eventi, la stessa pioggia e gli stessi antecedenti, e lo
@@ -276,21 +276,21 @@ A threshold breach OR enough new IFFI events triggers
 **only signals**; operators still run `limen train` and re-apply the
 promotion gate manually.
 
-## Offline measurements (`limen misura`, #480)
+## Offline measurements (`limen measure`, #480)
 
 Before a new per-cell signal enters an engine or the feature set, measure
 whether it separates events at all — read-only, with one command:
 
 ```bash
-uv run limen misura --pericolo wildfire --feature slope_deg \
-    --stima 2021-2023 --verifica 2024-2026
-uv run limen misura --pericolo flood --feature quota_sul_fondo_m \
-    --stima 2023-2024 --verifica 2025-2026
+uv run limen measure --hazard wildfire --feature slope_deg \
+    --estimate 2021-2023 --verify 2024-2026
+uv run limen measure --hazard flood --feature quota_sul_fondo_m \
+    --estimate 2023-2024 --verify 2025-2026
 ```
 
 - **Truth**: wildfire = cells covered ≥ 25 % by EFFIS perimeters in the period;
   flood = cells covered ≥ 1 % by Copernicus EMS flooded areas, over the cells
-  inside an EMS observation mask only (outside nobody looked). `--copertura`
+  inside an EMS observation mask only (outside nobody looked). `--coverage`
   overrides.
 - **Strata**: 0.25° weather node × elevation band (200 / 500 / 1000 m). The
   AUC is computed inside each stratum with both classes and averaged with the
@@ -311,7 +311,7 @@ are gone — re-measure with this command rather than trust their numbers.
 ## Report provenance and reference reports (#481)
 
 Every measurement command (`backtest`, `backtest-flood`, `backtest-wildfire`,
-`backtest-cosismico`, `calibrate`, `verifiche-report`, `shadow-report`,
+`backtest-coseismic`, `calibrate`, `verifications-report`, `shadow-report`,
 `misura`) writes its report through `limen.cli.provenienza.scrivi_report`: a
 closing **Provenienza** section and a sibling `<report>.provenienza.json` with
 the commit (`LIMEN_COMMIT`, set by the CI image build; the checkout's
@@ -321,7 +321,7 @@ of the three hazards, the command line and the `LIMEN_*` / `SCORING__*` /
 shown as `<percorso locale>`.
 
 ```bash
-uv run limen archivia-report reports/backtest_wildfire_it-sicilia_2024-06-01_2024-09-30.md
+uv run limen archive-report reports/backtest_wildfire_it-sicilia_2024-06-01_2024-09-30.md
 ```
 
 copies report and provenance into `docs/misure/` and rewrites its index

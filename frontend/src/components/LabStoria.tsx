@@ -1,7 +1,7 @@
 // La storia del laboratorio (#871, #879): le corse di un'issue o di
 // un'impronta, con i tentativi, le risorse e le decisioni GO/NO-GO con la
-// nota di chi ha deciso. È `limen lab storia` in pagina. In sola lettura: la
-// decisione si scrive con `limen lab decidi`.
+// nota di chi ha deciso. È `limen lab history` in pagina. In sola lettura: la
+// decisione si scrive con `limen lab decide`.
 
 import { useEffect, useState } from "react";
 import type { FormEvent, JSX } from "react";

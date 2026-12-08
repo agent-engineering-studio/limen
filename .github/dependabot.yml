@@ -25,7 +25,7 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # 0.32 va in IndexError nel protocollo su `carica-vettori` (CI di #564).
+      # 0.32 va in IndexError nel protocollo su `load-vectors` (CI di #564).
       - dependency-name: "asyncpg"
         # Un intervallo, non "0.32.x": per uv Dependabot non accetta i jolly.
         versions: [">=0.32, <0.33"]

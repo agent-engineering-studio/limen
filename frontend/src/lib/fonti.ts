@@ -607,8 +607,8 @@ export const FONTI: readonly Fonte[] = [
       "The same FWI chain Limen computes, computed by Copernicus on ERA5 from 1940 to a few days ago.",
     ),
     accesso: t(
-      "Early Warning Data Store di Copernicus, dataset cems-fire-historical-v1: API con la stessa chiave gratuita del GloFAS, NetCDF a 0,25° ritagliato sull'Italia; comando limen fwi-confronto.",
-      "Copernicus Early Warning Data Store, dataset cems-fire-historical-v1: API with the same free key as GloFAS, NetCDF at 0.25° clipped to Italy; command limen fwi-confronto.",
+      "Early Warning Data Store di Copernicus, dataset cems-fire-historical-v1: API con la stessa chiave gratuita del GloFAS, NetCDF a 0,25° ritagliato sull'Italia; comando limen fwi-compare.",
+      "Copernicus Early Warning Data Store, dataset cems-fire-historical-v1: API with the same free key as GloFAS, NetCDF at 0.25° clipped to Italy; command limen fwi-compare.",
     ),
     interpretazione: t(
       "Per ogni nodo e giorno fuori dall'avvio della catena: scarto medio, errore e correlazione per FWI, FFMC, DMC, DC, ISI, BUI, e quanti giorni cadono nella stessa classe di pericolo. Dice se la nostra catena deriva; non cambia il punteggio.",
@@ -633,8 +633,8 @@ export const FONTI: readonly Fonte[] = [
       "FWI and components for past days, today and the next two.",
     ),
     accesso: t(
-      "Servizio WMS pubblico di EFFIS (layer mf010.fwi e componenti), chiesto come GeoTIFF con i valori numerici a 0,05°; comando limen fwi-confronto. Oltre dopodomani EFFIS risponde con un raster vuoto, che Limen legge come assenza del dato, non come giorno calmo.",
-      "Public EFFIS WMS service (layer mf010.fwi and components), requested as a GeoTIFF with numeric values at 0.05°; command limen fwi-confronto. Beyond the day after tomorrow EFFIS answers with an empty raster, which Limen reads as missing data, not as a calm day.",
+      "Servizio WMS pubblico di EFFIS (layer mf010.fwi e componenti), chiesto come GeoTIFF con i valori numerici a 0,05°; comando limen fwi-compare. Oltre dopodomani EFFIS risponde con un raster vuoto, che Limen legge come assenza del dato, non come giorno calmo.",
+      "Public EFFIS WMS service (layer mf010.fwi and components), requested as a GeoTIFF with numeric values at 0.05°; command limen fwi-compare. Beyond the day after tomorrow EFFIS answers with an empty raster, which Limen reads as missing data, not as a calm day.",
     ),
     interpretazione: t(
       "Lo stesso confronto della riga sopra, con un secondo modello meteo: se due calcoli ufficiali concordano fra loro e non con Limen, lo scarto è nostro.",
@@ -658,8 +658,8 @@ export const FONTI: readonly Fonte[] = [
       "River level at about 270 stations, since 2006.",
     ),
     accesso: t(
-      "Archivio mensile aperto di Arpae SIMC, senza credenziali; comando limen idrometri-misura.",
-      "Arpae SIMC open monthly archive, no credentials; command limen idrometri-misura.",
+      "Archivio mensile aperto di Arpae SIMC, senza credenziali; comando limen measure-river-gauges.",
+      "Arpae SIMC open monthly archive, no credentials; command limen measure-river-gauges.",
     ),
     interpretazione: t(
       "Per ora solo una misura: se il livello di ogni stazione, letto rispetto alla sua stessa storia, distingue i giorni in cui il satellite ha visto l'acqua uscire. Non entra nel punteggio prima di un backtest.",
@@ -830,8 +830,8 @@ export const FONTI: readonly Fonte[] = [
       "The burnt areas the Regions record, day by day, down to one hectare: Basilicata from 2004, Sardinia from 2005, Emilia-Romagna from 2003.",
     ),
     accesso: t(
-      "WFS della Basilicata e file scaricabili di Sardegna ed Emilia-Romagna, con limen catasti-incendi (anche in make static-data).",
-      "The Basilicata WFS and the downloadable files of Sardinia and Emilia-Romagna, with limen catasti-incendi (also in make static-data).",
+      "WFS della Basilicata e file scaricabili di Sardegna ed Emilia-Romagna, con limen fire-registries (anche in make static-data).",
+      "The Basilicata WFS and the downloadable files of Sardinia and Emilia-Romagna, with limen fire-registries (also in make static-data).",
     ),
     interpretazione: t(
       "EFFIS mappa gli incendi grandi; i catasti hanno anche quelli piccoli, in interfaccia urbano-bosco. Servono solo al backtest incendio, con la sorgente catasti: il punteggio legge solo EFFIS.",

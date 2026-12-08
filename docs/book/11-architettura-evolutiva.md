@@ -37,7 +37,7 @@ Il *recall*, o quota di eventi intercettati, è il rapporto fra eventi
 anticipati ed eventi verificabili. Nel protocollo della #345 un evento
 è anticipato se il suo comune supera la classe Moderato (o è in Moderato)
 nelle 72 ore precedenti, distinguendosi dal proprio sfondo secondo
-`verifiche-report`. Nel codice di `limen_core.verification.event_outcome`,
+`verifications-report`. Nel codice di `limen_core.verification.event_outcome`,
 il preavviso minimo predefinito per il verdetto `ahead` è 6 ore;
 il chiamante seleziona le corse pertinenti. Non si può attribuire un
 anticipo certo a un evento conosciuto soltanto al giorno: l'uso del
@@ -234,7 +234,7 @@ di quelle calcolate quando il modello lavora. Un modello in ombra
 L'esecuzione stabile in ombra non è ancora una prova di superiorità.
 
 ??? note "Per chi sviluppa"
-    - Riusare `verifiche_eventi`, `verifiche-report`, i backtest di
+    - Riusare `verifiche_eventi`, `verifications-report`, i backtest di
       Limen, `limen_core.backtest` e la pipeline ML/MLflow.
     - Le attività sono l'audit #345, Ground Truth #825, Benchmark
       Framework #826 e ML Readiness #833.

@@ -19,7 +19,7 @@ classifiers = [
 ]
 dependencies = [
     # La 0.32 va in IndexError dentro `copy_records_to_table` su
-    # `carica-vettori` (CI di #564 e di #705). L'`ignore` di Dependabot non
+    # `load-vectors` (CI di #564 e di #705). L'`ignore` di Dependabot non
     # basta: l'aggiornamento di gruppo la rimette nel lock.
     "asyncpg>=0.30,!=0.32.*",
     "geoalchemy2>=0.15",

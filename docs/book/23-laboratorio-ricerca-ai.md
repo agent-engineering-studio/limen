@@ -189,7 +189,7 @@ SQL, shell, URL arbitrari o accesso alle credenziali.
 
 ### Il registro della ricerca
 
-Il ruolo Knowledge ha oggi una base deterministica: `limen lab libro`
+Il ruolo Knowledge ha oggi una base deterministica: `limen lab book`
 legge il registro degli esperimenti e scrive l'appendice
 [F. Registro della ricerca](registro/index.md). Per ogni esperimento
 deciso riporta l'ipotesi, il comando con i parametri, l'impronta, il
@@ -467,7 +467,7 @@ caso del comune «non misurato adesso».
       `lab_params_approve`, `lab_params_rollback`, `lab_pause`,
       `lab_resume`, `lab_correct_event`) dietro `LAB__ADMIN_TOKEN`, mai
       `MCP_ADMIN_TOKEN`; ogni azione è una riga di `lab_actions`.
-    - Container: `limen-lab` (coda, `limen lab esegui`), `limen-lab-agents`
+    - Container: `limen-lab` (coda, `limen lab run`), `limen-lab-agents`
       (i lavori con un modello e il pianificatore, `limen lab agents`, unico
       con le chiavi dei modelli), `limen-lab-api` (REST `/api/lab/*` e MCP,
       porta 8770 sul loopback).

@@ -142,14 +142,14 @@ the same day. The personal data you send us is handled as explained on the
 
 ## For the maintainers
 
-An authority's file enters with `limen importa-eventi FILE --ente "Name"
---licenza "CC BY 4.0"`: it checks every row and ISTAT code first, and if one is
+An authority's file enters with `limen import-events FILE --authority "Name"
+--license "CC BY 4.0"`: it checks every row and ISTAT code first, and if one is
 wrong it writes nothing; then it measures each event like the press
 collection. Running it again is safe: the same file is not read twice, and of
 a growing file only the new rows enter.
 
 An accepted report becomes a fact-check file and then a row of the register
-with `limen registra-verifica FILE`. The fields of the «Report an event» form
+with `limen record-verification FILE`. The fields of the «Report an event» form
 map to those of the file:
 
 | Form | Fact-check file |

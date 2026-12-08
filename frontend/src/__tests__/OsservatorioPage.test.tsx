@@ -132,7 +132,7 @@ const DATI: Osservatorio = {
       id: 8,
       name: "in coda",
       hazard: null,
-      command: "verifiche-report",
+      command: "verifications-report",
       issue: null,
       status: "in_coda",
       finished_at: null,

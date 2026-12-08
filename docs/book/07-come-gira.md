@@ -133,7 +133,7 @@ coprire tutta Italia.
       (21 UTC), `limen-qualita-dati` (ora della notte + 3 h) e il planner li
       registra `limen.lab_agents.jobs.register_ai_jobs` nel container
       `limen-lab-agents` (`limen lab agents`), con gli stessi id, così lo
-      storico di `job_runs` continua. Le misure (`verifiche-report`,
+      storico di `job_runs` continua. Le misure (`verifications-report`,
       `shadow-report`, benchmark, `prospective-shadow`, `active-health`) sono
       voci periodiche (`every:`) di `config/lab_programma.yaml`, accodate dal
       container `limen-lab` come esperimenti normali.
@@ -248,7 +248,7 @@ Le stanze, una per una:
     - Compose: `infra/docker/docker-compose.demo.yml` è il punto d'ingresso
       (`make up-stack`) e include due file. `docker-compose.backend.yml`:
       `postgres`, `core` (container `limen-core`, comando `limen worker`),
-      `lab` (`limen-lab`, `limen lab esegui`), `lab-agents`
+      `lab` (`limen-lab`, `limen lab run`), `lab-agents`
       (`limen-lab-agents`, `limen lab agents`), `lab-api` (`limen-lab-api`,
       `limen lab serve`, porta 8770), `lab-updater`, `mcp`, `mosquitto`.
       `docker-compose.frontend.yml`: `api` (`limen-api`), `pg_tileserv`,
@@ -638,7 +638,7 @@ pagina Installazione non lo propone (issue #406).
 ??? note "Per chi sviluppa"
     - Installazione: `scripts/installa.sh`, `scripts/nuovo_host.sh`
       (`LIMEN_PACCHETTO_URL` per il pacchetto rapido, PR #464); dati:
-      `limen dati scarica --tutte` in `limen-core`, poi
+      `limen data download --all` in `limen-core`, poi
       `scripts/load_static_data.sh` (l'unico percorso per i dati statici).
     - Il documento di passaggio è `docs/HANDOFF.md`; i runbook in
       `docs/runbook.md` e `docs/deployment.md`.

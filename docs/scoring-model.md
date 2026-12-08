@@ -178,7 +178,7 @@ I sotto-pesi di default sono `(0.45, 0.30, 0.25)`.
 * **Cumulata relativa al nodo (`cumulata`, opzionale, #243)** — un innesco
   alternativo a Caine: la pioggia delle ultime `window_hours` ore divisa per
   `saturazione` volte la pioggia di riferimento del nodo
-  (`pioggia_riferimento_mm`, da `limen clima-pioggia`). Con `modo:
+  (`pioggia_riferimento_mm`, da `limen rain-accumulation-climatology`). Con `modo:
   sostituisce` prende il posto di Caine, con `massimo` vale il più alto dei
   due; una cella senza riferimento resta su Caine. **Dalla
   `limen-deterministic-v1.1` è l'innesco di produzione** (`sostituisce`, 24 h,

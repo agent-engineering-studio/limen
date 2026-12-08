@@ -143,14 +143,14 @@ pagina [Dati personali](#/privacy).
 
 ## Per chi cura il progetto
 
-Il file di un ente entra con `limen importa-eventi FILE --ente «Nome» --licenza
+Il file di un ente entra con `limen import-events FILE --authority «Nome» --license
 «CC BY 4.0»`: controlla prima tutte le righe e i codici ISTAT, e se una è
 sbagliata non scrive niente; poi misura ogni evento come la raccolta della
 stampa. Rilanciarlo è sicuro: lo stesso file non si rilegge, e di un file che
 cresce entrano solo le righe nuove.
 
 Una segnalazione accettata diventa un file del fact-check e poi una riga del
-registro con `limen registra-verifica FILE`. I campi del modulo «Segnala un
+registro con `limen record-verification FILE`. I campi del modulo «Segnala un
 evento» corrispondono a quelli del file:
 
 | Modulo | File del fact-check |

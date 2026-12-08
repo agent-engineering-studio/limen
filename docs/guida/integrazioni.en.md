@@ -331,7 +331,7 @@ laboratory's):
 
 | Tool | What it does |
 |---|---|
-| `lab_add`, `lab_cancel`, `lab_retry` | Queues, cancels or re-runs a measurement (like `limen lab aggiungi`, `annulla`, `riprova`). |
+| `lab_add`, `lab_cancel`, `lab_retry` | Queues, cancels or re-runs a measurement (like `limen lab add`, `annulla`, `riprova`). |
 | `lab_decide` | Records the GO or NO-GO decision on a measurement, with a note. |
 | `lab_params_approve` | Approves a version of the alert rule: it becomes active only if it passes the checks in the database. |
 | `lab_params_rollback` | Goes back to the previous version of the rule: the emergency switch. |

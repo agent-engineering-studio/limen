@@ -254,8 +254,8 @@ file sbagliato.
       (funzione pura) e `src/limen/data/repos/dati_di_base_repo.py`; esposti
       in `GET /api/cell/{cell_id}/breakdown` (campo `dati_di_base`) e nello
       strumento MCP `cell_breakdown`.
-    - Pacchetto (#406, PR #464): `limen static-snapshot pacchetto --uscita DIR`
-      e `limen static-snapshot import --da-url <manifest.json>`; verifica dello
+    - Pacchetto (#406, PR #464): `limen static-snapshot package --output DIR`
+      e `limen static-snapshot import --from-url <manifest.json>`; verifica dello
       sha256 di ogni file, import in una transazione.
 
 ## Rifare un numero: la riproducibilità
@@ -351,7 +351,7 @@ dei gap qui sotto.
       dato); `--force` o `LIMEN_BOOTSTRAP_FORCE=1` per ricalcolare.
     - Misure: `limen backtest`, `limen backtest-flood`
       (`LIMEN_BACKTEST_FLOOD_MODE=issued|observed|both`),
-      `limen backtest-wildfire`, `limen verifiche-report`; finestre e AOI
+      `limen backtest-wildfire`, `limen verifications-report`; finestre e AOI
       con le variabili d'ambiente documentate in ciascun comando.
     - Il controllo prima di ogni modifica: `make check` (stile, tipi,
       test, copertura ≥ 80 %).
@@ -439,7 +439,7 @@ automatici.
       `src/limen/config/settings.py`; controllo in
       `src/limen/agents/llm_factory/budget.py`, che solleva
       `BudgetSuperatoError`; ogni chiamata scrive una riga in `spesa_llm`
-      (migrazione 083). `limen llm-spesa` per i dollari, solo da terminale.
+      (migrazione 083). `limen llm-spend` per i dollari, solo da terminale.
     - Tutte le chiamate ai modelli passano dal gateway LiteLLM; il suo
       `max_budget` **non** è applicato (manca un database dietro il
       gateway): il tetto vero è quello di Limen.
@@ -527,7 +527,7 @@ quella, e una prova automatica ferma ogni modifica che riaprisse una porta.
       `src/limen/core/contributi.py` (inviati per mail, non salvati; limite
       di invii per indirizzo). Sensori: `docs/guida/sensori.md`, sezione
       «Dati personali»; cancellazione con
-      `limen sensore cancella-registrante <email>`.
+      `limen sensor delete-registrant <email>`.
     - Modello delle minacce: `SECURITY.md` e `.oss-scanner/threat_model.md`.
       Le vulnerabilità si segnalano per email, non con una issue pubblica.
 

@@ -147,8 +147,8 @@ const T = testi(
       <>
         Le righe si aggiornano da sole ogni 30 secondi. Il programma è{" "}
         <code>config/lab_programma.yaml</code>; una misura in più si mette in
-        coda con <code>limen lab aggiungi</code> e si decide con{" "}
-        <code>limen lab decidi</code>.
+        coda con <code>limen lab add</code> e si decide con{" "}
+        <code>limen lab decide</code>.
       </>
     ),
   },
@@ -221,8 +221,8 @@ const T = testi(
       <>
         Rows refresh by themselves every 30 seconds. The programme is{" "}
         <code>config/lab_programma.yaml</code>; one more measurement is queued
-        with <code>limen lab aggiungi</code> and decided with{" "}
-        <code>limen lab decidi</code>.
+        with <code>limen lab add</code> and decided with{" "}
+        <code>limen lab decide</code>.
       </>
     ),
   },

@@ -313,7 +313,7 @@ abita, ma tutti sanno in che comune.
       di `limen-core` lo leggono: aggiungere un dato è una voce lì.
     - Le integrazioni: `src/limen/integrations/idrogeo/` (IFFI, PAI, mosaico
       idraulico; i vettori ISPRA si caricano nello schema `sorgenti` con
-      `limen carica-vettori`, #426), `dem/` (pendenza, esposizione,
+      `limen load-vectors`, #426), `dem/` (pendenza, esposizione,
       curvatura; tile del rilievo con `limen dem-tiles`, lanciato dall'init e servito su `/rilievo/`, #615), `corine/`,
       `imperviousness/`, `geological/` (pesi in `landslide.yaml`, `static.lithology`),
       `osm/`.
@@ -554,10 +554,10 @@ Due dettagli fanno la differenza fra una misura onesta e una che si illude.
     Tabelle: `landslide_events` (e-ITALICA, 6.312 righe), `flood_events` e
     `flood_observation_masks` (Copernicus EMS, libreria `copernicus-ems`),
     `fire_perimeters` (EFFIS, `effis-client`), `verifiche_eventi` e
-    `candidati_eventi` (cronaca, `limen raccolta-eventi`, #347; vuote su
+    `candidati_eventi` (cronaca, `limen collect-events`, #347; vuote su
     questa installazione, perché la raccolta usa Claude e la chiave è stata
     rifiutata). I backtest: `limen backtest`, `backtest-flood`,
-    `backtest-wildfire`, `verifiche-report`.
+    `backtest-wildfire`, `verifications-report`.
 
 ## Le licenze: cosa si può ridistribuire, e come
 
@@ -602,14 +602,14 @@ e la licenza accanto[^422].
 
 ??? note "Per chi sviluppa"
     - Il pacchetto: `src/limen/data/pacchetto_statico.py`, comandi
-      `limen static-snapshot pacchetto --uscita DIR` e
-      `limen static-snapshot import --da-url <manifest.json>` (PR #464).
+      `limen static-snapshot package --output DIR` e
+      `limen static-snapshot import --from-url <manifest.json>` (PR #464).
       Formato CSV compresso da `COPY`, un `manifest.json` con versioni,
       `STEP_VERSION`, impronte e licenze, e un file `ATTRIBUZIONI-<risorsa>`
       generato da `dati.yaml`. Una colonna nuova senza licenza assegnata
       ferma l'export. Con il pacchetto esce `catalogo-dcat-ap_it.ttl`, i
       metadati per i cataloghi di dati (#504, `src/limen/data/dcat.py`);
-      `--url-base <URL della release>` vi aggiunge gli indirizzi di download.
+      `--base-url <URL della release>` vi aggiunge gli indirizzi di download.
     - Le attribuzioni Copernicus sulla mappa: `frontend/src/lib/attribuzioni.ts`;
       nel PDF delle regioni: `src/limen/report/regioni_pdf.py`.
 

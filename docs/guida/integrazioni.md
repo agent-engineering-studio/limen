@@ -338,7 +338,7 @@ quelli del laboratorio):
 
 | Strumento | Cosa fa |
 |---|---|
-| `lab_add`, `lab_cancel`, `lab_retry` | Accoda, annulla o rifà una misura (come `limen lab aggiungi`, `annulla`, `riprova`). |
+| `lab_add`, `lab_cancel`, `lab_retry` | Accoda, annulla o rifà una misura (come `limen lab add`, `annulla`, `riprova`). |
 | `lab_decide` | Registra la decisione GO o NO-GO su una misura, con una nota. |
 | `lab_params_approve` | Approva una versione della regola d'allerta: diventa attiva solo se passa i controlli nel database. |
 | `lab_params_rollback` | Torna alla versione precedente della regola: l'interruttore d'emergenza. |

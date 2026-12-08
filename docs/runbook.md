@@ -156,8 +156,8 @@ aggiorna con le righe che scrive. Il `PersistResultExecutor` chiama poi
 `mv_comune_risk`, al massimo una volta ogni cinque minuti.
 
 I vettori ISPRA (IFFI, mosaici PAI e idraulico) e i confini dei comuni
-stanno nel database di Limen, schema `sorgenti`: `limen geodati-sync` li
-scarica, `limen carica-vettori` li carica (#426), `limen geoserver-sync` ne
+stanno nel database di Limen, schema `sorgenti`: `limen geodata-sync` li
+scarica, `limen load-vectors` li carica (#426), `limen geoserver-sync` ne
 riempie `iffi_landslides` e `pai_hazard` (con `GEOSERVER_SOURCE__DB_DSN`
 al database di Limen e `GEOSERVER_SOURCE__SCHEMA_NAME=sorgenti`).
 GeoServer è facoltativo: serve solo a chi vuole pubblicare gli strati come
@@ -244,7 +244,7 @@ make restore CONFERMA=1 CHIAVE=backup/2026-10-24T02-05-00Z/
 
 `make restore` ferma prima API, core, MCP e pg_tileserv: il ripristino si
 rifiuta se altri client sono connessi, o se il database è a una migrazione
-diversa da quella del backup (`--forza` per farlo comunque). Sovrascrive il
+diversa da quella del backup (`--force` per farlo comunque). Sovrascrive il
 database (`pg_restore --clean --if-exists`): prima i ruoli, poi le tabelle,
 poi riconta le righe di ogni tabella salvata contro il manifest, e se non
 tornano esce con 1. Poi dimentica in `dataset_versions` le versioni degli
@@ -493,12 +493,12 @@ layer e nessuna tabella grezza.
 
 1. Non c'è più un sync settimanale: il WFS di IdroGEO risponde 401 a un
    utente anonimo. I dati arrivano dai download open data, che
-   `limen geodati-sync` scarica in `GEOSERVER_SHAPEFILE_DIR` (passo 3/7 di
+   `limen geodata-sync` scarica in `GEOSERVER_SHAPEFILE_DIR` (passo 3/7 di
    `make init` / `make up` / `make static-data`).
-2. `limen carica-vettori` li carica nel database di Limen, schema
+2. `limen load-vectors` li carica nel database di Limen, schema
    `sorgenti` (#426), e `limen geoserver-sync` ne riempie `iffi_landslides` e
    `pai_hazard`. Salta gli shapefile non cambiati: per ricaricarli,
-   `LIMEN_VETTORI_FORZA=1` o `--forza`. GeoServer non serve; chi lo tiene per
+   `LIMEN_VECTORS_FORCE=1` o `--force`. GeoServer non serve; chi lo tiene per
    pubblicare gli strati li ricarica nel suo PostGIS con
    `GEO_INIT_FORCE=true make geoserver-init`.
 3. Un file che non è arrivato lo dice il log `geodati.file_fallito` (o
@@ -506,8 +506,8 @@ layer e nessuna tabella grezza.
 4. Una tabella attesa che manca in `sorgenti` (#665) non ferma
    `geoserver-sync`, ma lo dicono il log `geoserver_source.tabelle_mancanti`,
    la riga `geoserver` / `tabelle_mancanti:<aoi>` di `dataset_versions` e il
-   riepilogo `limen qualita-dati`. Con `--rigoroso`
-   (`LIMEN_GEOSERVER_SYNC_RIGOROSO=1`) il comando esce con 1. Una tabella
+   riepilogo `limen data-quality`. Con `--strict`
+   (`LIMEN_GEOSERVER_SYNC_STRICT=1`) il comando esce con 1. Una tabella
    vuota invece è normale: per un layer che IdroGEO non ha, ispra-idrogeo
    scarica un file vuoto.
 
@@ -562,8 +562,8 @@ un file scaricato dal link; la pioggia caduta chiede qual è l'ultimo per ogni
 area e scarica solo i fotogrammi nuovi. I bollettini non passano da questo
 servizio: si leggono da GitHub.
 
-`limen misura-radar` rifà il conto con la configurazione in uso
-(`LIMEN_RADAR_AREE` per il numero di aree) e lo scrive nel report. Prima di
+`limen measure-radar` rifà il conto con la configurazione in uso
+(`LIMEN_RADAR_AREAS` per il numero di aree) e lo scrive nel report. Prima di
 abbassare l'intervallo della sveglia o del giro orario, o di aggiungere aree
 oltre le 20, rifare il conto: se supera il tetto, la scelta va scritta qui.
 I file scaricati si contano nei log (`dpc.radar.fetched`, `dpc.archivio.done`).
@@ -582,14 +582,14 @@ solo se il DPC ne ha pubblicato uno nuovo: a regime il conto non cambia. Il
 nowcast dell'alluvione, quando sarà acceso, legge la stessa serie, tenuta
 quattro minuti per tutte le regioni dello sweep. Fuori dal conto, perché
 a domanda: gli strumenti radar del server MCP (`tool_radar_*`, con i
-fotogrammi in memoria), `limen resoconto-radar` (33 richieste per evento,
+fotogrammi in memoria), `limen radar-event-report` (33 richieste per evento,
 nessuna se l'archivio ha quel giorno) e la misura una tantum
-`LIMEN_RADAR_MISURE=adozione limen misura-radar` (circa 300 richieste).
-`LIMEN_RADAR_MISURE=rarita limen misura-radar` non chiede niente al DPC: legge
+`LIMEN_RADAR_MEASURES=adozione limen measure-radar` (circa 300 richieste).
+`LIMEN_RADAR_MEASURES=rarita limen measure-radar` non chiede niente al DPC: legge
 dal database lo sweep orario dell'alluvione e dice quanti comuni-giorno, e
 quanti eventi verificati, stavano a ≥ Moderato solo grazie alla rarità
 (forchetta fra suolo asciutto e saturo). Il carico previsionale di
-`limen verifiche-report` la rarità non lo tocca: la previsione per cella non
+`limen verifications-report` la rarità non lo tocca: la previsione per cella non
 porta la pioggia osservata.
 
 ## Osservabilità
@@ -757,13 +757,13 @@ Si decide **dall'host, dalla radice del repo**: firmare passa da
 `scripts/sensori_ca.sh`, e la chiave della CA non entra in nessun container.
 
 ```sh
-uv run limen sensore richieste                     # le richieste in attesa
-uv run limen sensore approva 42                    # firma, crea al livello 0, manda il cert
-uv run limen sensore respingi 42
-uv run limen sensore revoca pluvio-matera-01       # CRL + quarantena
-uv run limen sensore quarantena pluvio-matera-01
-uv run limen sensore quarantena --registrante maker@example.org
-uv run limen sensore cancella-registrante maker@example.org   # GDPR
+uv run limen sensor requests                     # le richieste in attesa
+uv run limen sensor approve 42                    # firma, crea al livello 0, manda il cert
+uv run limen sensor reject 42
+uv run limen sensor revoke pluvio-matera-01       # CRL + quarantena
+uv run limen sensor quarantine pluvio-matera-01
+uv run limen sensor quarantine --registrant maker@example.org
+uv run limen sensor delete-registrant maker@example.org   # GDPR
 ```
 
 - `approva` su una richiesta già approvata **rimanda** la mail con lo stesso
@@ -771,12 +771,12 @@ uv run limen sensore cancella-registrante maker@example.org   # GDPR
   Il certificato si salva appena firmato, quindi anche un `approva` fallito a
   metà, rilanciato, non ne firma un secondo. Un dispositivo in quarantena non
   riceve più niente.
-- Dopo ogni `approva`, `revoca` o `cancella-registrante` la CA è cambiata, e
+- Dopo ogni `approve`, `revoke` o `delete-registrant` la CA è cambiata, e
   la CLI la salva da sola, cifrata, sul bucket del backup (#304). Se nei log
   compare `sensore.ca_senza_backup`, mancano `BACKUP__BUCKET` o
   `BACKUP__PASSPHRASE_CA`: allora resta la copia a mano
   (`cp -a $LIMEN_SENSORI_DIR/ca /srv/backup/limen-sensori/`).
-- `cancella-registrante` revoca e mette in quarantena i dispositivi, poi
+- `delete-registrant` revoca e mette in quarantena i dispositivi, poi
   cancella la mail e le richieste: i dispositivi restano senza registrante,
   le misure restano.
 - La quota (`MAX_DISPOSITIVI_PER_REGISTRANTE`) conta anche i dispositivi

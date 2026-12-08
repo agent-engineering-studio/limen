@@ -1,6 +1,6 @@
 // Quanti token hanno consumato questo mese le spiegazioni dell'AI, per
 // modello. Pubblico come il resto della diagnostica, ma solo token e
-// richieste: la spesa in dollari resta a `limen llm-spesa`.
+// richieste: la spesa in dollari resta a `limen llm-spend`.
 
 import { useEffect, useState } from "react";
 import type { JSX } from "react";
