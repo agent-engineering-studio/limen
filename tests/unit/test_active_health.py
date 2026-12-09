@@ -285,6 +285,8 @@ async def test_no_active_version_is_a_noop(monkeypatch: pytest.MonkeyPatch, tmp_
     monkeypatch.setattr(cmd, "REPORTS_DIR", tmp_path)
     assert await cmd.run() == 0
     assert calls.rollbacks == []
+    # Il laboratorio conta come fallita una corsa senza report.
+    assert "Nessuna versione attiva" in next(tmp_path.glob("*.md")).read_text()
 
 
 async def test_activated_today_has_no_concluded_day(monkeypatch: pytest.MonkeyPatch) -> None:
