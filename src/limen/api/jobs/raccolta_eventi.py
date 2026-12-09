@@ -268,7 +268,7 @@ async def _verifica(
         comuni=comuni,
         hazard=hazard,
         evento_at=evento_at,
-        tolleranza_ore=24 if precisione == "T3" else 12,
+        tolleranza_ore=anticipo_repo.tolleranza_per(precisione),
     )
     risultato, motivo = esito(misura)
     v = VerificaEvento(

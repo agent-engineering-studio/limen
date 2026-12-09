@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from limen.core import lab_evidence, lab_maturity
+from limen.core import lab_evidence
 
 ROME = ZoneInfo("Europe/Rome")
 
@@ -43,6 +43,24 @@ class OutageRule(_Strict):
     min_share: float = Field(gt=0, le=1)
 
 
+class NamedWindow(_Strict):
+    """Una finestra con un nome: la ufficiale di #712 e la breve di #891 non sono la stessa."""
+
+    label: str
+    start: datetime
+    end: datetime
+    #: I giorni civili interi (Europe/Rome) da mostrare a parte vicino alla soglia.
+    full_days: tuple[date, date] | None = None
+
+
+class FaultyRun(_Strict):
+    """Un'emissione provatamente guasta, da confrontare con e senza (sensibilità)."""
+
+    started_at: datetime
+    tolerance_minutes: int = Field(ge=0, le=120)
+    reason: str
+
+
 class ProductionCheck(_Strict):
     default_days: int = Field(ge=1, le=60)
     hit_window_hours: float = Field(gt=0)
@@ -51,6 +69,10 @@ class ProductionCheck(_Strict):
     min_days: int = Field(ge=1)
     outage: dict[str, OutageRule] = Field(default_factory=dict)
     alert_level_days: int = Field(ge=1, le=30)
+    windows: dict[str, NamedWindow] = Field(default_factory=dict)
+    faulty_runs: tuple[FaultyRun, ...] = ()
+    near_margin: float = Field(default=0.0, ge=0, le=1)
+    alert_level_start: datetime | None = None
 
 
 class PlannerReport(_Strict):
@@ -126,34 +148,211 @@ def target_days(started_at: datetime, horizons: Iterable[int] = (24, 48, 72)) ->
     return {(started_at + timedelta(hours=h)).astimezone(ROME).date() for h in horizons}
 
 
+PairStatus = Literal["hit", "miss", "unverifiable"]
+ComuneStatus = Literal["hit", "miss", "ambiguous", "unverifiable"]
+
+
 @dataclass(frozen=True, slots=True)
-class ComuneOutcome:
-    """Un comune con almeno un evento verificabile nella finestra."""
+class PairEvidence:
+    """Un evento in uno dei suoi comuni, misurato sulle sole celle di quel comune.
+
+    ``lead_hours`` è l'anticipo sopra lo sfondo, non arrotondato; ``None`` se
+    nessuna corsa ha superato il fondo. ``reason`` dice perché una coppia non
+    è verificabile."""
+
+    slug: str
+    istat_code: str
+    esito: str
+    lead_hours: float | None
+    reason: str = ""
+
+
+def pair_status(p: PairEvidence, hit_window_hours: float) -> PairStatus:
+    """Preso, mancato o non verificabile, dalla sola evidenza locale.
+
+    Preso = anticipato sopra lo sfondo entro la finestra. Una previsione ≥
+    Moderato che non supera il fondo non è un anticipo; un «anticipata» senza
+    un anticipo misurabile non si conta né preso né mancato."""
+    if p.esito == "non_verificabile":
+        return "unverifiable"
+    if p.esito == "anticipata":
+        if p.lead_hours is None:
+            return "unverifiable"
+        return "hit" if p.lead_hours <= hit_window_hours else "miss"
+    return "miss"
+
+
+@dataclass(frozen=True, slots=True)
+class ComuneSummary:
+    """Un comune, una volta sola, con gli eventi che ci sono caduti."""
 
     istat_code: str
-    anticipated: bool
+    status: ComuneStatus
+    events: tuple[str, ...]
 
 
-def comuni_outcomes(
-    events: Iterable[tuple[Sequence[str], str, float | None]], hit_window_hours: float
-) -> tuple[list[ComuneOutcome], int]:
-    """(comuni verificabili con l'esito, eventi non verificabili).
+def comune_summaries(pairs: Iterable[PairEvidence], hit_window_hours: float) -> list[ComuneSummary]:
+    """Le coppie raccolte per comune.
 
-    Un evento è ``(comuni, esito, anticipo sopra lo sfondo)``. Un comune è
-    «preso» se almeno un suo evento è anticipato entro la finestra
-    (``lab_maturity.is_hit``); un evento ``non_verificabile`` non entra nel
-    denominatore, come in ``limen verifications-report``."""
-    cfg = lab_maturity.MaturityConfig(hit_window_hours=hit_window_hours, levels=())
-    presi: dict[str, bool] = {}
-    non_verificabili = 0
-    for comuni, esito, anticipo in events:
-        if esito == "non_verificabile":
-            non_verificabili += 1
-            continue
-        hit = lab_maturity.is_hit(lab_maturity.Outcome(esito, anticipo, None), cfg)
-        for c in comuni:
-            presi[c] = presi.get(c, False) or hit
-    return [ComuneOutcome(c, presi[c]) for c in sorted(presi)], non_verificabili
+    Un comune è preso se ogni suo evento verificabile è preso, mancato se
+    ogni suo evento verificabile è mancato, **ambiguo** se le prove
+    discordano; senza eventi verificabili è non verificabile."""
+    stati: dict[str, set[PairStatus]] = {}
+    eventi: dict[str, list[str]] = {}
+    for p in pairs:
+        stati.setdefault(p.istat_code, set()).add(pair_status(p, hit_window_hours))
+        eventi.setdefault(p.istat_code, []).append(p.slug)
+    out: list[ComuneSummary] = []
+    for c in sorted(stati):
+        noti = stati[c] - {"unverifiable"}
+        status: ComuneStatus
+        if not noti:
+            status = "unverifiable"
+        elif noti == {"hit"}:
+            status = "hit"
+        elif noti == {"miss"}:
+            status = "miss"
+        else:
+            status = "ambiguous"
+        out.append(ComuneSummary(c, status, tuple(sorted(set(eventi[c])))))
+    return out
+
+
+@dataclass(frozen=True, slots=True)
+class AnticipatedSummary:
+    """La quota dei comuni presi, esatta, con l'intervallo dell'ambiguità.
+
+    ``share`` = presi / (presi + mancati), senza i comuni ambigui; ``low`` li
+    conta tutti mancati, ``high`` tutti presi: sono le due ipotesi estreme."""
+
+    hits: int
+    misses: int
+    ambiguous: int
+    unverifiable_comuni: int
+    unattributable_events: int
+
+    @property
+    def denominator(self) -> int:
+        return self.hits + self.misses + self.ambiguous
+
+    @property
+    def share(self) -> float | None:
+        return _share(self.hits, self.hits + self.misses)
+
+    @property
+    def low(self) -> float | None:
+        return _share(self.hits, self.denominator)
+
+    @property
+    def high(self) -> float | None:
+        return _share(self.hits + self.ambiguous, self.denominator)
+
+
+def anticipated_summary(
+    comuni: Sequence[ComuneSummary], unattributable_events: int
+) -> AnticipatedSummary:
+    return AnticipatedSummary(
+        hits=sum(c.status == "hit" for c in comuni),
+        misses=sum(c.status == "miss" for c in comuni),
+        ambiguous=sum(c.status == "ambiguous" for c in comuni),
+        unverifiable_comuni=sum(c.status == "unverifiable" for c in comuni),
+        unattributable_events=unattributable_events,
+    )
+
+
+def anticipated_criterion(a: AnticipatedSummary, cfg: ProductionCheck) -> lab_evidence.Criterion:
+    """≥ soglia dei comuni presi, sui conti esatti e con l'intervallo dell'ambiguità.
+
+    GO se anche l'ipotesi peggiore la supera, NO-GO se nemmeno la migliore ci
+    arriva; altrimenti l'ambiguità può cambiare il verdetto: ``inconclusive``."""
+    thr = cfg.gate.min_anticipated_share
+    if a.denominator < cfg.min_verifiable_comuni or a.low is None or a.high is None:
+        return lab_evidence.Criterion(
+            "anticipated",
+            "inconclusive",
+            f"{a.denominator} comuni verificabili (ne servono {cfg.min_verifiable_comuni})",
+        )
+    if a.low >= thr:
+        return lab_evidence.Criterion("anticipated", "GO")
+    if a.high < thr:
+        return lab_evidence.Criterion(
+            "anticipated",
+            "NO-GO",
+            f"presi {a.hits} su {a.denominator} ({a.high:.1%} anche con gli ambigui presi), "
+            f"sotto l'{thr:.0%}",
+        )
+    return lab_evidence.Criterion(
+        "anticipated",
+        "inconclusive",
+        f"{a.ambiguous} comuni ambigui: la quota sta fra {a.low:.1%} e {a.high:.1%}, "
+        f"a cavallo dell'{thr:.0%}",
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class LoadCount:
+    """Comuni-giorno ≥ Moderato su un insieme di giorni valutati, a un orizzonte."""
+
+    horizon: int
+    numerator: int
+    denominator: int
+    days: tuple[date, ...]
+
+    @property
+    def share(self) -> float | None:
+        return _share(self.numerator, self.denominator)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "horizon": "all" if self.horizon == 0 else f"+{self.horizon}h",
+            "numerator": self.numerator,
+            "denominator": self.denominator,
+            "days": len(self.days),
+            "share": self.share,
+        }
+
+
+#: L'orizzonte che il gate legge: 0 è l'unione degli orizzonti.
+GATE_HORIZON = {"plus24": 24, "all": 0}
+#: Gli orizzonti di `limen-forecast-history`, oltre all'unione.
+HORIZONS = (0, 24, 48, 72)
+
+
+def load_on(
+    comuni: int, per_day: Mapping[date, int], horizon: int, days: Iterable[date] | None = None
+) -> LoadCount:
+    """Il carico sui giorni valutati di ``per_day`` (tutti, o solo quelli in ``days``)."""
+    scelti = sorted(per_day if days is None else set(per_day) & set(days))
+    return LoadCount(
+        horizon=horizon,
+        numerator=sum(per_day[d] for d in scelti),
+        denominator=comuni * len(scelti),
+        days=tuple(scelti),
+    )
+
+
+def load_criterion(load: LoadCount, cfg: ProductionCheck) -> lab_evidence.Criterion:
+    g = cfg.gate
+    share = load.share
+    if share is None or len(load.days) < cfg.min_days:
+        return lab_evidence.Criterion(
+            "load",
+            "inconclusive",
+            f"carico su {len(load.days)} giorni misurati (ne servono {cfg.min_days})",
+        )
+    if share > g.max_load_share:
+        return lab_evidence.Criterion(
+            "load",
+            "NO-GO",
+            f"carico {load.numerator}/{load.denominator} ({share:.1%}) "
+            f"oltre il {g.max_load_share:.0%}",
+        )
+    return lab_evidence.Criterion("load", "GO")
+
+
+def matches_faulty(started_at: datetime, rule: FaultyRun) -> bool:
+    """La corsa è quella provatamente guasta del registro (entro la tolleranza)."""
+    return abs(started_at - rule.started_at) <= timedelta(minutes=rule.tolerance_minutes)
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,28 +361,13 @@ class Verdict:
     reasons: tuple[str, ...] = field(default_factory=tuple)
 
 
-def production_outcome(
-    *,
-    anticipated: int,
-    verifiable: int,
-    load_numerator: int,
-    load_denominator: int,
-    load_days: int,
-    cfg: ProductionCheck,
-) -> Verdict:
-    """Il cancello di #712 sui numeri della produzione.
+def production_outcome(criteria: Sequence[lab_evidence.Criterion]) -> Verdict:
+    """Il cancello di #712: i due criteri indipendenti, combinati.
 
     Un carico sopra il tetto su abbastanza giorni è NO-GO anche con pochi
-    eventi; una quota presa sotto la soglia lo è solo con abbastanza comuni.
-    Quello che non si misura rende l'esito ``inconclusive``."""
-    criteria = production_criteria(
-        anticipated=anticipated,
-        verifiable=verifiable,
-        load_numerator=load_numerator,
-        load_denominator=load_denominator,
-        load_days=load_days,
-        cfg=cfg,
-    )
+    eventi; una quota presa sotto la soglia lo è solo con abbastanza comuni e
+    se nemmeno l'ipotesi migliore sugli ambigui la salva. Quello che non si
+    misura rende l'esito ``inconclusive``."""
     outcome, _ = lab_evidence.combine(criteria)
     # I motivi senza il nome del criterio, nell'ordine di sempre: NO-GO prima.
     falliti = [c.reason for c in criteria if c.outcome == "NO-GO"]
@@ -191,46 +375,54 @@ def production_outcome(
     return Verdict(outcome, tuple(falliti + ignoti) if outcome != "GO" else ())
 
 
-def production_criteria(
-    *,
-    anticipated: int,
-    verifiable: int,
-    load_numerator: int,
-    load_denominator: int,
-    load_days: int,
-    cfg: ProductionCheck,
-) -> list[lab_evidence.Criterion]:
-    """I due criteri indipendenti del cancello di #712, ciascuno con il suo esito."""
-    g = cfg.gate
-    load = _share(load_numerator, load_denominator)
-    if load is None or load_days < cfg.min_days:
-        carico = lab_evidence.Criterion(
-            "load",
-            "inconclusive",
-            f"carico su {load_days} giorni misurati (ne servono {cfg.min_days})",
-        )
-    elif load > g.max_load_share:
-        carico = lab_evidence.Criterion(
-            "load", "NO-GO", f"carico {load:.1%} oltre il {g.max_load_share:.0%}"
-        )
-    else:
-        carico = lab_evidence.Criterion("load", "GO")
-    share = _share(anticipated, verifiable)
-    if share is None or verifiable < cfg.min_verifiable_comuni:
-        presi = lab_evidence.Criterion(
-            "anticipated",
-            "inconclusive",
-            f"{verifiable} comuni verificabili (ne servono {cfg.min_verifiable_comuni})",
-        )
-    elif share < g.min_anticipated_share:
-        presi = lab_evidence.Criterion(
-            "anticipated",
-            "NO-GO",
-            f"presi {share:.1%} sotto l'{g.min_anticipated_share:.0%}",
-        )
-    else:
-        presi = lab_evidence.Criterion("anticipated", "GO")
-    return [carico, presi]
+@dataclass(frozen=True, slots=True)
+class AlertDay:
+    """Un giorno del confronto per comune / per cella, all'orizzonte zero."""
+
+    day: date
+    measured: int
+    comune_alerts: int
+    cell_alerts: int
+
+
+def alert_level_summary(
+    days: Sequence[AlertDay], start_day: date | None, cfg: ProductionCheck
+) -> dict[str, Any]:
+    """Il confronto osservato fra allerta per comune e per cella (`ALERT__LEVEL`).
+
+    Separato dal carico previsto: orizzonte zero, dagli stessi comuni-giorno
+    misurati, dal primo giorno civile intero dopo il primo sweep valido
+    (``start_day``, il giorno parziale prima della prova resta fuori). Servono
+    ``alert_level_days`` giorni davvero misurati; sotto, l'esito è
+    ``inconclusive`` e la raccomandazione «non misurato». Le notifiche del
+    primo giro sono una stima, non si spedisce niente: i comuni in allerta
+    nell'ultimo giorno misurato."""
+    # I primi `alert_level_days` giorni misurati della prova, sempre gli stessi:
+    # un giorno dopo un eventuale cambio di `ALERT__LEVEL` non entra.
+    validi = [d for d in days if d.measured > 0 and (start_day is None or d.day >= start_day)][
+        : cfg.alert_level_days
+    ]
+    measured = sum(d.measured for d in validi)
+    comune = _share(sum(d.comune_alerts for d in validi), measured)
+    cella = _share(sum(d.cell_alerts for d in validi), measured)
+    enough = len(validi) >= cfg.alert_level_days
+    return {
+        "start_day": None if start_day is None else start_day.isoformat(),
+        "days": len(validi),
+        "days_required": cfg.alert_level_days,
+        "measured": measured,
+        "comune_alerts": sum(d.comune_alerts for d in validi),
+        "cell_alerts": sum(d.cell_alerts for d in validi),
+        "comune_share": comune,
+        "cell_share": cella,
+        "first_round_notifications": validi[-1].comune_alerts if validi else None,
+        # Non un GO: dice solo se i giorni misurati bastano per il confronto.
+        "status": "measured" if enough else "inconclusive",
+        "recommendation": alert_level_recommendation(
+            comune if enough else None, cfg.gate.max_load_share
+        ),
+        "authorised_change": False,
+    }
 
 
 def alert_level_recommendation(comune_load: float | None, max_load: float) -> str:
@@ -426,23 +618,37 @@ def campaign_comparisons(
 
 __all__ = [
     "EARLY_STOPS",
+    "GATE_HORIZON",
+    "HORIZONS",
     "ROME",
+    "AlertDay",
+    "AnticipatedSummary",
     "CampaignFacts",
     "ChecksConfig",
-    "ComuneOutcome",
+    "ComuneSummary",
+    "FaultyRun",
     "ForecastRun",
+    "LoadCount",
+    "NamedWindow",
     "OutageRule",
     "Outcome",
+    "PairEvidence",
     "Verdict",
     "alert_level_recommendation",
+    "alert_level_summary",
+    "anticipated_criterion",
+    "anticipated_summary",
     "campaign_comparisons",
     "campaign_summary",
-    "comuni_outcomes",
+    "comune_summaries",
     "config",
     "default_window",
     "is_outage",
+    "load_criterion",
+    "load_on",
+    "matches_faulty",
+    "pair_status",
     "planner_summary",
-    "production_criteria",
     "production_outcome",
     "target_days",
     "window_days",

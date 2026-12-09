@@ -185,6 +185,37 @@ Il decisore scrive `INCONCLUSIVE` da solo, senza modello, quando nessun gate
 dice no ma la revisione blocca il GO. Una persona può scriverlo con `limen lab
 decide ID INCONCLUSIVE --note …`.
 
+### La verifica di produzione delle frane (`production-check`, #891, #978)
+
+Il cancello dell'epica #712 (≥ 80 % dei comuni con una frana presi entro
+72 h, carico ≤ 10 % di comuni-giorno ≥ Moderato a +24 h) si misura così:
+
+- **presi per comune ISTAT**: ogni coppia evento-comune ha il suo anticipo
+  sopra lo sfondo, letto sulle sole celle di quel comune; un comune conta una
+  volta, ed è *ambiguo* se i suoi eventi discordano. Il report dà la quota
+  esatta (senza gli ambigui) e l'intervallo fra «ambigui tutti mancati» e
+  «ambigui tutti presi»: se l'80 % ci cade dentro, l'esito è
+  `INCONCLUSIVE`. Un evento senza codice ISTAT è *non attribuibile* e resta
+  fuori, elencato;
+- **carico per orizzonte** (+24, +48, +72 h e l'unione), con numeratore,
+  denominatore e giorni: il cancello legge solo +24 h, gli altri si mostrano;
+- **finestre con nome** (`config/lab_checks.yaml`, `LIMEN_PRODUCTION_CHECK_WINDOW`):
+  `official_712` (27/11 14:00 – 11/12 14:00 UTC) e `short_891` (5/12 00:00 –
+  11/12 14:00 UTC) non sono la stessa misura, e il report dice quale ha letto;
+- **la corsa guasta del 4/12 08:20 UTC** (`faulty_runs`) esce dal carico, e il
+  report confronta le stesse date con e senza; se il carico sta entro
+  `near_margin` dal tetto, mostra a parte i 13 giorni civili interi
+  28/11-10/12. Il 39,6 % del rollout non è un riferimento per la v1.1;
+- **`ALERT__LEVEL`**: un confronto osservato all'orizzonte zero, dal primo
+  giorno intero dopo il primo sweep valido da `alert_level_start`, su tre
+  giorni misurati, con le notifiche stimate del primo giro. È solo una
+  raccomandazione: il cambio resta nel `.env` di produzione.
+
+```bash
+docker exec limen-lab limen lab add "#712 ufficiale" --command production-check \
+  -p LIMEN_PRODUCTION_CHECK_WINDOW=official_712
+```
+
 ```bash
 # Le decisioni, con il perché, il gate e l'esito (confirmed / reverted / pending)
 docker exec limen-lab-agents limen lab decisions --limit 20

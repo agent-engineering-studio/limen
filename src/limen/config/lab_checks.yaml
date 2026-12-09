@@ -38,6 +38,36 @@ production_check:
   # sugli ultimi N giorni conclusi: solo una raccomandazione, il cambio resta
   # nel `.env` di produzione.
   alert_level_days: 3
+  # La prova di `ALERT__LEVEL` (#978): dal primo sweep valido dopo questo
+  # istante, e dal primo giorno civile intero dopo di lui (il giorno parziale
+  # resta fuori). Vuoto: gli ultimi `alert_level_days` giorni conclusi.
+  alert_level_start: "2026-12-11T00:00:00Z"
+  # Le finestre con un nome (`LIMEN_PRODUCTION_CHECK_WINDOW`), da non
+  # confondere: l'ufficiale dell'epica #712 e la breve del job #891. Il
+  # report scrive quale ha usato. `full_days`: i giorni civili interi da
+  # mostrare a parte se il carico sta vicino al tetto.
+  windows:
+    official_712:
+      label: "finestra ufficiale #712"
+      start: "2026-11-27T14:00:00Z"
+      end: "2026-12-11T14:00:00Z"
+      full_days: ["2026-11-28", "2026-12-10"]
+    short_891:
+      label: "finestra breve del job #891"
+      start: "2026-12-05T00:00:00Z"
+      end: "2026-12-11T14:00:00Z"
+  # Le emissioni provatamente guaste: il report confronta il carico sulle
+  # stesse date con e senza ciascuna, togliendone le righe a ogni orizzonte
+  # prima di sommare. Restano fuori dal cancello anche senza la regola
+  # `outage`. Il 4/12 alle 08:20 UTC Open-Meteo era spento: pioggia neutra e
+  # `measured` NULL su 321 288 righe della sola S.
+  faulty_runs:
+    - started_at: "2026-12-04T08:20:00Z"
+      tolerance_minutes: 15
+      reason: "Open-Meteo spento: pioggia neutra e measured NULL (4/12 08:20 UTC)"
+  # Entro questa distanza dal tetto del carico il report mostra a parte i
+  # giorni civili interi della finestra (`full_days`).
+  near_margin: 0.02
 
 # `limen planner-report` (#870): il planner AI contro la baseline senza AI.
 planner_report:

@@ -8,12 +8,19 @@
 --              puntava lì» (12 = la stessa mezza giornata)
 -- $5 job:      l'id del job orario in `job_runs` (`JOB_HOURLY_MONITORING`)
 -- $6 prev:     l'id del job della previsione per cella (`JOB_FORECAST_HISTORY`)
+-- $7 escluse:  id di `job_runs` delle corse previsionali da non contare (la
+--              verifica di produzione, #978: le stesse tolte dal carico)
 --
 -- Ogni filtro su risk_assessments porta computed_at: è partizionata per
 -- giorno, e senza la finestra la query attraversa tutte le partizioni (su
 -- questo disco: minuti invece di secondi).
 WITH ev AS (
     SELECT $3::timestamptz AS t, make_interval(hours => $4::int) AS tol
+),
+escluse AS (
+    SELECT x.started_at AS dal, coalesce(x.finished_at, ev.t) AS al
+    FROM job_runs x, ev
+    WHERE x.id = ANY (coalesce($7::bigint[], ARRAY[]::bigint[]))
 ),
 celle AS (
     SELECT DISTINCT cell_id FROM cell_comune_tutte
@@ -36,6 +43,7 @@ tutte_previste AS (
       AND ra.cell_id IN (SELECT cell_id FROM celle)
       AND ra.computed_at + make_interval(hours => ltrim(rtrim(ra.horizon, 'h'), '+')::int)
           BETWEEN ev.t - ev.tol AND ev.t + ev.tol
+      AND NOT EXISTS (SELECT 1 FROM escluse e WHERE ra.computed_at BETWEEN e.dal AND e.al)
 ),
 previste AS (
     SELECT run_at, horizon_h, cell_id, score, class, factors
@@ -176,7 +184,8 @@ SELECT json_build_object(
                                        AND coalesce(jr.finished_at, ev.t))))
           AND jr.started_at BETWEEN ev.t - interval '80 hours' - ev.tol AND ev.t
           AND jr.started_at + make_interval(hours => h)
-              BETWEEN ev.t - ev.tol AND ev.t + ev.tol)
+              BETWEEN ev.t - ev.tol AND ev.t + ev.tol
+          AND NOT EXISTS (SELECT 1 FROM escluse e WHERE jr.started_at BETWEEN e.dal AND e.al))
         AND NOT (EXISTS (SELECT 1 FROM tutte_previste WHERE NOT misurata)
                  AND NOT EXISTS (SELECT 1 FROM previste)),
     -- Né le partizioni (`partizioni_dal`) dicono se il fondo è stato misurato:

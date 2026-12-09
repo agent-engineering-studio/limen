@@ -418,6 +418,14 @@ controlli che già esistono, e sempre in quest'ordine:
    ma non il caso: la misura successiva, su dati nuovi, lo rivaluta, e
    intanto non autorizza niente in servizio. Il modello non lo vede, e
    quindi non può trasformarlo in un GO;
+
+   La verifica di produzione delle frane mostra perché serve il terzo esito.
+   Conta i comuni, non gli eventi, e ogni comune è giudicato sulle sue celle:
+   una frana su due comuni può essere presa in uno e mancata nell'altro, e un
+   comune con due frane discordi è *ambiguo*. La quota si confronta con
+   l'80 % sui conti esatti, insieme all'intervallo che va da «ambigui tutti
+   mancati» ad «ambigui tutti presi». Se la soglia cade dentro l'intervallo,
+   sono gli ambigui a decidere, e l'esito onesto è INCONCLUSIVE;
 2. **poi il modello**, solo dove il controllo passa: sceglie fra le due
    strade ammesse e scrive il perché in italiano. Se è poco sicuro, non
    rifiuta: **aspetta** (non cambia niente, e ci ripensa fra qualche

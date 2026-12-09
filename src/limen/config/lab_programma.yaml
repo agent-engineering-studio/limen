@@ -441,8 +441,31 @@ issue:
         priorita: 20
         parametri:
           LIMEN_PRODUCTION_CHECK_HAZARD: landslide
-          LIMEN_PRODUCTION_CHECK_FROM: "2026-12-05T00:00Z"
-          LIMEN_PRODUCTION_CHECK_TO: "2026-12-11T14:00Z"
+          LIMEN_PRODUCTION_CHECK_WINDOW: short_891
+      # La finestra ufficiale dell'epica #712 (27/11 14:00 – 11/12 14:00 UTC,
+      # #978): non è la breve qui sopra, e il report dice quale ha letto. Con
+      # la corsa guasta del 4/12 sulle stesse date con e senza, e i 13 giorni
+      # civili interi se il carico sta vicino al tetto.
+      - nome: "#712 Cancello frane v1.1 · finestra ufficiale"
+        comando: production-check
+        pericolo: landslide
+        not_before: "2026-12-11T14:00:00Z"
+        priorita: 20
+        parametri:
+          LIMEN_PRODUCTION_CHECK_HAZARD: landslide
+          LIMEN_PRODUCTION_CHECK_WINDOW: official_712
+      # Il confronto osservato per comune / per cella (`ALERT__LEVEL`, #978)
+      # chiede tre giorni civili interi misurati dopo il primo sweep valido
+      # dall'11/12: il primo giorno intero è il 12/12, il terzo finisce il
+      # 14/12 a mezzanotte di Roma. Prima i due checkpoint qui sopra lo danno
+      # inconcludente. Solo una raccomandazione: nessun cambio di livello.
+      - nome: "#978 ALERT__LEVEL osservato · tre giorni dall'11/12"
+        comando: production-check
+        pericolo: landslide
+        not_before: "2026-12-14T23:30:00Z"
+        priorita: 20
+        parametri:
+          LIMEN_PRODUCTION_CHECK_HAZARD: landslide
 
   - numero: 870
     titolo: "Planner AI del laboratorio contro la baseline senza AI"

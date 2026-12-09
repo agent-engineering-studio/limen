@@ -211,6 +211,8 @@ commands:
     variables:
       LIMEN_PRODUCTION_CHECK_HAZARD:
         {type: enum, values: [landslide, flood, wildfire], allow_empty: true}
+      LIMEN_PRODUCTION_CHECK_WINDOW:
+        {type: enum, values: [official_712, short_891], allow_empty: true}
       LIMEN_PRODUCTION_CHECK_FROM: {type: datetime}
       LIMEN_PRODUCTION_CHECK_TO: {type: datetime}
       LIMEN_PRODUCTION_CHECK_EXCLUDE_RUNS:

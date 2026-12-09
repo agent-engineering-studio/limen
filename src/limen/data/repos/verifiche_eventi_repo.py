@@ -149,6 +149,8 @@ class RigaVerifica:
     anticipo_sopra_fondo_ore: int | None = None
     #: I codici ISTAT dei comuni dell'evento (#891: il cancello conta comuni).
     comuni: tuple[str, ...] = ()
+    #: T1-T3: quanto è nota l'ora (la tolleranza della misura per comune, #978).
+    precisione_ora: str | None = None
 
 
 def _sopra(misura: dict[str, Any]) -> int | None:
@@ -166,7 +168,7 @@ async def elenca(*, dal: datetime | None = None, al: datetime | None = None) -> 
             SELECT slug, hazard_type::text AS hazard, esito, evento_at, luogo,
                    anticipo_ore_moderato, anticipo_ore_alto, classe_prevista_max,
                    fondo_classe_max, (misura->>'fondo_giorni_moderato')::int AS fondo_giorni,
-                   misura, comuni
+                   misura, comuni, precisione_ora
             FROM verifiche_eventi
             WHERE ($1::timestamptz IS NULL OR evento_at >= $1)
               AND ($2::timestamptz IS NULL OR evento_at <= $2)
@@ -189,6 +191,7 @@ async def elenca(*, dal: datetime | None = None, al: datetime | None = None) -> 
             fondo_giorni_moderato=r["fondo_giorni"],
             anticipo_sopra_fondo_ore=_sopra(json.loads(r["misura"])),
             comuni=tuple(r["comuni"] or ()),
+            precisione_ora=r["precisione_ora"],
         )
         for r in rows
     ]
