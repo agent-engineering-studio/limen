@@ -3193,6 +3193,12 @@ h3 {
   color: var(--warn);
   background: var(--warn-bg);
 }
+/* Evidenza insufficiente: né superato né violato (#978). */
+.lab-inconclusive {
+  color: var(--text);
+  background: transparent;
+  outline: 1px dashed currentColor;
+}
 .lab-programma {
   list-style: none;
   padding: 0;

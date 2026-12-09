@@ -19,7 +19,7 @@ from limen.core.lab_fingerprint import PastRun
 from limen.data.db import acquire
 
 STATI = ("in_coda", "in_corso", "finito", "fallito", "annullato")
-DECISIONI = ("GO", "NO-GO")
+DECISIONI = ("GO", "NO-GO", "INCONCLUSIVE")
 
 
 @dataclass(frozen=True, slots=True)

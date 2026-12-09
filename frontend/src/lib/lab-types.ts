@@ -194,7 +194,14 @@ export interface LabAiDecision {
   subject_kind: "planner_proposal" | "experiment" | "parameter_version";
   subject_id: number;
   subject_label: string;
-  decision: "accept" | "reject" | "go" | "no_go" | "activate" | "rollback";
+  decision:
+    | "accept"
+    | "reject"
+    | "go"
+    | "no_go"
+    | "inconclusive"
+    | "activate"
+    | "rollback";
   rationale_it: string;
   gate_passed: boolean | null;
   model: string | null;

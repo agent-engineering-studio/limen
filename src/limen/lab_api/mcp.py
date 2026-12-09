@@ -193,7 +193,9 @@ async def lab_retry(admin_token: str, esperimento_id: int) -> dict[str, Any]:
 async def lab_decide(
     admin_token: str, esperimento_id: int, decisione: str, nota: str = "", force: bool = False
 ) -> dict[str, Any]:
-    """La decisione GO / NO-GO su un esperimento finito (`limen lab decide`)."""
+    """La decisione GO / NO-GO / INCONCLUSIVE su un esperimento finito (`limen lab decide`).
+
+    INCONCLUSIVE: l'evidenza non basta per GO né per NO-GO (#978)."""
     return await _azione(
         admin_token,
         lambda: lab_azioni.decidi(

@@ -350,3 +350,26 @@ async def test_the_lab_runner_records_only_through_its_function(
             "SELECT lab_ai_decisions_runner($1, 'activate', 'x', '{}'::jsonb, true)", vid
         )
     assert first is not None and second is None
+
+
+async def test_inconclusive_is_a_decision_of_its_own(reset_db: None, pg_pool: object) -> None:
+    """Migrazione 133: il terzo esito si scrive in tutte e due le tabelle (#978)."""
+    eid = await esperimenti_repo.aggiungi(
+        esperimenti_repo.Nuova(nome="e", hazard="landslide", comando="benchmark", parametri={})
+    )
+    async with acquire() as conn:
+        await conn.execute(
+            "UPDATE esperimenti SET stato = 'finito', finito_at = now() WHERE id = $1", eid
+        )
+    assert await repo.record(
+        _decision(subject_id=eid, decision="inconclusive", gate_passed=False, model=None)
+    )
+    assert await esperimenti_repo.decidi(eid, "INCONCLUSIVE", "evidenza insufficiente")
+    e = await esperimenti_repo.dettaglio(eid)
+    assert e is not None and e.decisione == "INCONCLUSIVE"
+    # La riga si chiude come eseguita: la decisione dell'esperimento è la sua.
+    assert await repo.reconcile_interrupted() == 1
+    async with acquire() as conn, pytest.raises(asyncpg.CheckViolationError):
+        await conn.execute(
+            "UPDATE esperimenti SET decisione = 'FORSE', decisione_at = now() WHERE id = $1", eid
+        )

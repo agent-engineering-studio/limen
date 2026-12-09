@@ -123,7 +123,7 @@ async def reconcile_interrupted() -> int:
                                                      ELSE 'rifiutata' END
                     FROM lab_proposte p WHERE p.id = d.subject_id)
                 WHEN 'experiment' THEN (
-                    SELECT e.decisione = CASE d.decision WHEN 'go' THEN 'GO' ELSE 'NO-GO' END
+                    SELECT e.decisione = upper(replace(d.decision, '_', '-'))
                     FROM esperimenti e WHERE e.id = d.subject_id)
                 WHEN 'parameter_version' THEN (
                     SELECT CASE d.decision WHEN 'activate'
@@ -257,8 +257,7 @@ async def pending_outcomes() -> list[PendingOutcome]:
                    EXISTS (SELECT 1 FROM lab_ai_decisions x
                             WHERE x.subject_kind = 'experiment' AND x.subject_id = e.id
                               AND x.executed AND x.model IS NOT NULL
-                              AND x.decision = CASE e.decisione WHEN 'GO' THEN 'go'
-                                                                ELSE 'no_go' END)
+                              AND x.decision = lower(replace(e.decisione, '-', '_')))
                        AS experiment_decided_by_model,
                    (SELECT a.detail ->> 'decisione' FROM lab_actions a
                      WHERE d.subject_kind = 'experiment' AND a.action = 'lab_decide'
@@ -266,7 +265,7 @@ async def pending_outcomes() -> list[PendingOutcome]:
                        AND a.actor NOT LIKE 'ai-decider:%'
                        AND a.detail ->> 'code' = '0'
                        AND a.detail ->> 'decisione' IS DISTINCT FROM
-                           CASE d.decision WHEN 'go' THEN 'GO' ELSE 'NO-GO' END
+                           upper(replace(d.decision, '_', '-'))
                      ORDER BY a.at DESC LIMIT 1) AS human_decision
             FROM lab_ai_decisions d
             LEFT JOIN lab_parameter_versions v
@@ -277,7 +276,8 @@ async def pending_outcomes() -> list[PendingOutcome]:
             WHERE d.outcome = 'pending' AND d.executed
               AND (d.subject_kind, d.decision) IN
                   (('parameter_version', 'activate'), ('planner_proposal', 'accept'),
-                   ('experiment', 'go'), ('experiment', 'no_go'))
+                   ('experiment', 'go'), ('experiment', 'no_go'),
+                   ('experiment', 'inconclusive'))
             ORDER BY d.id
             """
         )

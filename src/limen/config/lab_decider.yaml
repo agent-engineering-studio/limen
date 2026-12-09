@@ -8,7 +8,9 @@
 #   validi, finestra fuori dal periodo sigillato) e il tetto giornaliero di
 #   `config/lab_planner.yaml` (`max_enqueued_per_day`);
 # - esperimento con un gate dichiarato: la revisione di `config/lab_review.yaml`
-#   con la decisione GO; una voce bloccante fallita è un NO-GO automatico;
+#   con la decisione GO; una voce bloccante fallita è un NO-GO automatico se
+#   un gate dichiarato dice no, altrimenti INCONCLUSIVE (evidenza che manca,
+#   #978); un GO del modello sotto `min_confidence` è INCONCLUSIVE, mai NO-GO;
 # - versione di parametri: `core/parameter_promotion.decide` e l'interruttore
 #   LAB__APPLY; `reject` della policy è un rifiuto automatico, `hold` aspetta.
 #
