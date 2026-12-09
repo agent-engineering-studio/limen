@@ -5,6 +5,7 @@
 // decide il decisore AI; la pagina lo mostra e basta. Un esito che il report
 // non scrive è «—», mai un GO.
 
+import { useState } from "react";
 import type { JSX } from "react";
 import { Table } from "@mantine/core";
 
@@ -23,7 +24,9 @@ const T = testi(
       string
     >,
     nonPrima: "non prima del",
-    dopo: "dopo",
+    dopo: (n: number) => `dopo ${n} ${n === 1 ? "corsa" : "corse"}`,
+    riepilogo: (n: number, falliti: number, ritardo: number) =>
+      `${n} controlli · ${falliti} falliti all'ultima corsa · ${ritardo} in ritardo`,
     inRitardo: "in ritardo",
     alProssimoGiro: "al prossimo giro del laboratorio",
     fatto: "fatto",
@@ -36,11 +39,13 @@ const T = testi(
     stati: {
       in_corso: "in corso",
       in_coda: "in coda",
-      finito: "finita",
-      fallito: "fallita",
-      annullato: "annullata",
+      finito: "finito",
+      fallito: "fallito",
+      annullato: "annullato",
     } as Record<string, string>,
     vuoto: "Nessun controllo programmato.",
+    mostraTutti: (n: number) => `Mostra tutti (${n})`,
+    mostraMeno: "Mostra meno",
   },
   {
     controllo: "Check",
@@ -53,7 +58,9 @@ const T = testi(
       string
     >,
     nonPrima: "not before",
-    dopo: "after",
+    dopo: (n: number) => `after ${n} ${n === 1 ? "run" : "runs"}`,
+    riepilogo: (n: number, falliti: number, ritardo: number) =>
+      `${n} checks · ${falliti} failed on the last run · ${ritardo} overdue`,
     inRitardo: "overdue",
     alProssimoGiro: "on the laboratory's next round",
     fatto: "done",
@@ -71,6 +78,8 @@ const T = testi(
       annullato: "cancelled",
     } as Record<string, string>,
     vuoto: "No scheduled check.",
+    mostraTutti: (n: number) => `Show all (${n})`,
+    mostraMeno: "Show less",
   },
 );
 
@@ -80,6 +89,18 @@ const TONO: Record<LabCheckOutcome, string> = {
   inconclusive: "is-wait",
 };
 
+/** Il tono della pillola di una corsa. */
+export const STATO_TONO: Record<string, string> = {
+  in_coda: "is-wait",
+  in_corso: "is-run",
+  finito: "is-ok",
+  fallito: "is-ko",
+  annullato: "is-wait",
+};
+
+/** Quanti controlli si vedono prima di «mostra tutti». */
+const VISIBILI = 8;
+
 export function LabScheduledChecks({
   checks,
   now = new Date(),
@@ -88,74 +109,98 @@ export function LabScheduledChecks({
   now?: Date;
 }): JSX.Element {
   const t = useTesti(T);
+  const [tutti, setTutti] = useState(false);
   const loc = useLocale();
   const data = (iso: string | null): string =>
     iso ? new Date(iso).toLocaleString(loc, { dateStyle: "short", timeStyle: "short" }) : "—";
   if (checks.length === 0) return <p className="lab-state">{t.vuoto}</p>;
+  const falliti = checks.filter((c) => c.last_run?.state === "fallito").length;
+  const ritardo = checks.filter((c) => c.overdue).length;
   return (
-    <div className="lab-table-box">
-      <Table className="lab-table">
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>{t.controllo}</Table.Th>
-            <Table.Th>{t.cadenza}</Table.Th>
-            <Table.Th>{t.prossima}</Table.Th>
-            <Table.Th>{t.ultima}</Table.Th>
-            <Table.Th>{t.esito}</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {checks.map((c) => {
-            const futura = c.not_before !== null && new Date(c.not_before) > now;
-            const esito = c.last_run?.outcome ?? null;
-            return (
-              <Table.Tr key={c.name}>
-                <Table.Td>
-                  <div className="lab-strong">{c.name}</div>
-                  <div className="lab-muted">{`#${c.issue} · ${c.command}`}</div>
-                  {c.prerequisites.length ? (
-                    <div className="lab-note">{`${t.dopo}: ${c.prerequisites.join(", ")}`}</div>
-                  ) : null}
-                </Table.Td>
-                <Table.Td>
-                  {t.cadenze[c.cadence]}
-                  {futura ? (
-                    <div className="lab-muted">{`${t.nonPrima} ${data(c.not_before)}`}</div>
-                  ) : null}
-                </Table.Td>
-                <Table.Td>
-                  {c.next_due
-                    ? `${c.overdue ? `${t.inRitardo} · ` : ""}${data(c.next_due)}`
-                    : c.last_run && c.cadence === "once"
-                      ? t.fatto
-                      : t.alProssimoGiro}
-                </Table.Td>
-                <Table.Td className="lab-muted">
-                  {c.last_run ? (
-                    <>
-                      <div>{t.stati[c.last_run.state] ?? c.last_run.state}</div>
-                      <div>{data(c.last_run.finished_at)}</div>
-                    </>
-                  ) : (
-                    t.mai
-                  )}
-                </Table.Td>
-                <Table.Td>
-                  {esito ? (
-                    <span className={`lab-badge ${TONO[esito]}`}>{t.esiti[esito]}</span>
-                  ) : (
-                    <span className="lab-muted">—</span>
-                  )}
-                  {c.last_run?.decision ? (
-                    <div className="lab-muted">{`${t.decisione} ${c.last_run.decision}`}</div>
-                  ) : null}
-                </Table.Td>
-              </Table.Tr>
-            );
-          })}
-        </Table.Tbody>
-      </Table>
-    </div>
+    <>
+      <p className="lab-note">{t.riepilogo(checks.length, falliti, ritardo)}</p>
+      <div className="lab-table-box">
+        <Table className="lab-table lab-table-compact lab-table-stack" verticalSpacing={6}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>{t.controllo}</Table.Th>
+              <Table.Th>{t.cadenza}</Table.Th>
+              <Table.Th>{t.prossima}</Table.Th>
+              <Table.Th>{t.ultima}</Table.Th>
+              <Table.Th>{t.esito}</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {(tutti ? checks : checks.slice(0, VISIBILI)).map((c) => {
+              const futura = c.not_before !== null && new Date(c.not_before) > now;
+              const esito = c.last_run?.outcome ?? null;
+              return (
+                <Table.Tr key={c.name}>
+                  <Table.Td className="lab-cell-main">
+                    <div className="lab-row">
+                      <span className="lab-strong">{c.name}</span>
+                      <span className="lab-muted">{c.command}</span>
+                      {c.prerequisites.length ? (
+                        <details className="lab-more">
+                          <summary>{t.dopo(c.prerequisites.length)}</summary>
+                          <ul>
+                            {c.prerequisites.map((p) => (
+                              <li key={p}>{p}</li>
+                            ))}
+                          </ul>
+                        </details>
+                      ) : null}
+                    </div>
+                  </Table.Td>
+                  <Table.Td>
+                    {t.cadenze[c.cadence]}
+                    {futura ? (
+                      <div className="lab-muted">{`${t.nonPrima} ${data(c.not_before)}`}</div>
+                    ) : null}
+                  </Table.Td>
+                  <Table.Td className={c.overdue ? "lab-nowrap lab-warn" : "lab-nowrap"}>
+                    {c.next_due
+                      ? `${c.overdue ? `${t.inRitardo} · ` : ""}${data(c.next_due)}`
+                      : c.last_run && c.cadence === "once"
+                        ? t.fatto
+                        : t.alProssimoGiro}
+                  </Table.Td>
+                  <Table.Td className="lab-nowrap">
+                    {c.last_run ? (
+                      <>
+                        <span className={`lab-badge ${STATO_TONO[c.last_run.state] ?? "is-wait"}`}>
+                          {t.stati[c.last_run.state] ?? c.last_run.state}
+                        </span>
+                        {c.last_run.finished_at ? (
+                          <span className="lab-muted">{` ${data(c.last_run.finished_at)}`}</span>
+                        ) : null}
+                      </>
+                    ) : (
+                      <span className="lab-muted">{t.mai}</span>
+                    )}
+                  </Table.Td>
+                  <Table.Td>
+                    {esito ? (
+                      <span className={`lab-badge ${TONO[esito]}`}>{t.esiti[esito]}</span>
+                    ) : (
+                      <span className="lab-muted">—</span>
+                    )}
+                    {c.last_run?.decision ? (
+                      <div className="lab-muted">{`${t.decisione} ${c.last_run.decision}`}</div>
+                    ) : null}
+                  </Table.Td>
+                </Table.Tr>
+              );
+            })}
+          </Table.Tbody>
+        </Table>
+      </div>
+      {checks.length > VISIBILI ? (
+        <button type="button" className="lab-link" aria-expanded={tutti} onClick={() => setTutti(!tutti)}>
+          {tutti ? t.mostraMeno : t.mostraTutti(checks.length)}
+        </button>
+      ) : null}
+    </>
   );
 }
 

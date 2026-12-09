@@ -115,30 +115,68 @@ export function stackByDay(activity: LabAiActivity): {
   return { days, roles, values, max };
 }
 
-export interface GanttBar {
-  run: LabTimelineRun;
-  /** Inizio e fine come quota 0-1 della finestra. */
-  from: number;
-  to: number;
+/** Gli stati di una corsa, nell'ordine in cui si leggono. */
+export const RUN_STATES = ["in_corso", "in_coda", "finito", "fallito", "annullato"] as const;
+
+/** Pure: quante corse per stato. */
+export function runCounts(runs: readonly { state: string }[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of runs) out[r.state] = (out[r.state] ?? 0) + 1;
+  return out;
 }
 
-/** Pure: le corse come barre in una finestra di `days` giorni che finisce `now`.
- *  Una corsa in coda va dalla creazione a adesso; una in corso da quando è partita. */
-export function ganttBars(runs: readonly LabTimelineRun[], now: Date, days: number): GanttBar[] {
-  const end = now.getTime();
-  const start = end - days * 86_400_000;
-  const span = end - start;
-  const clamp = (t: number): number => Math.min(1, Math.max(0, (t - start) / span));
-  return runs
-    .map((run) => {
-      const a = Date.parse(run.started_at ?? run.created_at ?? "");
-      const b = run.finished_at ? Date.parse(run.finished_at) : end;
-      if (Number.isNaN(a)) return null;
-      const from = clamp(a);
-      const to = Math.max(clamp(b), from + 0.004);
-      return { run, from, to };
-    })
-    .filter((b): b is GanttBar => b !== null);
+/** Pure: le corse per giorno (UTC) e per stato, negli ultimi `days` giorni
+ *  fino a `now`. Una corsa conta nel giorno in cui è finita, o in cui è
+ *  partita, o in cui è entrata in coda; i giorni senza corse ci sono, a zero. */
+export function runsByDay(
+  runs: readonly LabTimelineRun[],
+  now: Date,
+  days: number,
+): { days: string[]; values: Record<string, Record<string, number>>; max: number } {
+  const giorni: string[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    giorni.push(new Date(now.getTime() - i * 86_400_000).toISOString().slice(0, 10));
+  }
+  const values: Record<string, Record<string, number>> = {};
+  for (const r of runs) {
+    const quando = r.finished_at ?? r.started_at ?? r.created_at;
+    if (!quando) continue;
+    const d = new Date(quando).toISOString().slice(0, 10);
+    if (!giorni.includes(d)) continue;
+    values[d] ??= {};
+    values[d]![r.state] = (values[d]![r.state] ?? 0) + 1;
+  }
+  const max = Math.max(
+    0,
+    ...giorni.map((d) => Object.values(values[d] ?? {}).reduce((a, b) => a + b, 0)),
+  );
+  return { days: giorni, values, max };
+}
+
+/** Pure: le decisioni prese negli ultimi `days` giorni fino a `now`. */
+export function decisionsSince(
+  decisions: readonly LabAiDecision[],
+  now: Date,
+  days: number,
+): LabAiDecision[] {
+  const da = now.getTime() - days * 86_400_000;
+  return decisions.filter((d) => Date.parse(d.decided_at) >= da);
+}
+
+/** Il tono di una decisione: verde quando fa passare, rosso quando ferma. */
+export function decisionTone(decision: LabAiDecision["decision"]): "is-ok" | "is-ko" | "is-wait" {
+  if (decision === "go" || decision === "accept" || decision === "activate") return "is-ok";
+  if (decision === "no_go" || decision === "reject" || decision === "rollback") return "is-ko";
+  return "is-wait";
+}
+
+/** Pure: un numero di token compatto, «1,05 M», «362 k». */
+export function compactTokens(n: number, locale: string): string {
+  const f = (v: number, d: number): string =>
+    v.toLocaleString(locale, { maximumFractionDigits: d, minimumFractionDigits: 0 });
+  if (n >= 1_000_000) return `${f(n / 1_000_000, 2)} M`;
+  if (n >= 10_000) return `${f(n / 1000, 0)} k`;
+  return f(n, 0);
 }
 
 /** Pure: confermate e annullate, la «memoria» dell'AI. */

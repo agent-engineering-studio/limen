@@ -15,6 +15,11 @@ import type { LabRegion } from "../../lib/lab-types";
 
 const SOURCE = "lab-regioni";
 const LAYER = "lab-regioni-fill";
+/** L'Italia intera, isole comprese: la mappa la inquadra a ogni larghezza. */
+const ITALIA: [[number, number], [number, number]] = [
+  [6.6, 36.6],
+  [18.6, 47.1],
+];
 
 function fillColor(regions: readonly LabRegion[]): maplibregl.ExpressionSpecification | string {
   if (regions.length === 0) return UNMEASURED_COLOR;
@@ -67,12 +72,18 @@ export function LabMaturityMap({
           },
         ],
       },
-      center: [12.5, 41.9],
-      zoom: 4.4,
+      bounds: ITALIA,
+      fitBoundsOptions: { padding: 8 },
       attributionControl: { compact: true },
     });
+    const ridimensiona = new ResizeObserver(() => {
+      m.resize();
+      m.fitBounds(ITALIA, { padding: 8, animate: false });
+    });
+    ridimensiona.observe(box.current);
     map.current = m;
     return () => {
+      ridimensiona.disconnect();
       m.remove();
       map.current = null;
     };

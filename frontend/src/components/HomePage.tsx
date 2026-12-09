@@ -154,7 +154,7 @@ const T = testi(
       "aggiornato ogni ora su una griglia di 1 km² che copre tutto il " +
       "territorio nazionale. Deterministico e spiegabile: ogni numero si " +
       "scompone fino alla fonte che lo ha prodotto.",
-    apriDashboard: "Apri la dashboard",
+    apriDashboard: "Vai alla mappa",
     cosaE: "Cos'è Limen",
     celleMonitorate: "celle monitorate",
     regioniCoperte: "regioni coperte",
@@ -176,7 +176,7 @@ const T = testi(
     ctaTesto:
       "Limen affianca e non sostituisce l'allertamento della " +
       "Protezione Civile. Segui sempre le indicazioni del tuo Comune.",
-    ctaBottone: "Apri la dashboard →",
+    ctaBottone: "Vai alla mappa →",
     crediti:
       "Dati: ISPRA IdroGEO (CC BY-SA 4.0) · e-ITALICA e HR-DTM CNR-IRPI (CC BY 4.0) · " +
       "Open-Meteo (CC BY 4.0) · GloFAS e CEMS Fire · INGV (CC BY 4.0) · " +
@@ -300,7 +300,7 @@ const T = testi(
       "into a risk score for landslides, floods and wildfires, updated every " +
       "hour on a 1 km² grid covering the whole of Italy. Deterministic and " +
       "explainable: every number breaks down to the source that produced it.",
-    apriDashboard: "Open the dashboard",
+    apriDashboard: "Go to the map",
     cosaE: "What Limen is",
     celleMonitorate: "cells monitored",
     regioniCoperte: "regions covered",
@@ -322,7 +322,7 @@ const T = testi(
     ctaTesto:
       "Limen supports, and does not replace, the warnings issued by Civil " +
       "Protection. Always follow the instructions of your municipality.",
-    ctaBottone: "Open the dashboard →",
+    ctaBottone: "Go to the map →",
     crediti:
       "Data: ISPRA IdroGEO (CC BY-SA 4.0) · e-ITALICA and HR-DTM CNR-IRPI (CC BY 4.0) · " +
       "Open-Meteo (CC BY 4.0) · GloFAS and CEMS Fire · INGV (CC BY 4.0) · " +
