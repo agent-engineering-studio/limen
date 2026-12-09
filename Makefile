@@ -32,7 +32,12 @@ COMPOSE_IRENE := infra/docker/docker-compose.irene.yml
 # Con il broker dei sensori configurato, il worker monta il certificato
 # dell'ingestore v2 (#252); senza, l'overlay non c'è.
 COMPOSE_SENSORI_WORKER := $(if $(shell grep -s '^LIMEN_SENSORI_DIR=.' .env),-f infra/docker/docker-compose.sensori-worker.yml)
-COMPOSE_ALL  := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_DEMO) -f $(COMPOSE_GEOSERVER) $(COMPOSE_SENSORI_WORKER) -p limen
+# Meteo e IRENE sono servizi dello stesso progetto e della stessa rete: i loro
+# file stanno in ogni comando sul progetto `limen`, perché un
+# `up --remove-orphans` senza un file ne cancella i container (un profilo
+# spento invece no). Si accendono con i profili `meteo` e `irene`.
+COMPOSE_STACK := -f $(COMPOSE_DEMO) -f $(COMPOSE_GEOSERVER) -f $(COMPOSE_METEO) -f $(COMPOSE_IRENE)
+COMPOSE_ALL  := $(if $(wildcard .env),--env-file .env) $(COMPOSE_STACK) $(COMPOSE_SENSORI_WORKER) -p limen
 # Il solo stack GeoServer, con lo stesso progetto e lo stesso .env dello stack
 # completo. Entrambi servono: `-p limen` perché i container hanno un
 # `container_name` fisso e senza progetto compose ne creerebbe di nuovi con lo
@@ -40,20 +45,12 @@ COMPOSE_ALL  := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_DEMO) -f $(C
 # `infra/docker/.env`, che non esiste, e GEOSERVER_SHAPEFILE_DIR resta al
 # default — che punta a una directory vuota.
 COMPOSE_GS   := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_GEOSERVER) -p limen
-# L'istanza Open-Meteo propria: fuori da `make up`, perche'
-# scarica decine di GB e un deployment che non la vuole non deve pagarli.
-# Progetto suo, non `-p limen`: non condivide la rete con lo stack operativo
-# e i container la raggiungono su `host.docker.internal:8085`, come il
-# gateway LiteLLM. Con `-p limen` compose chiamerebbe orfani tutti gli altri.
-COMPOSE_MT   := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_METEO)
 COMPOSE_BK   := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_BACKUP)
 COMPOSE_SN   := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_SENSORI)
-# IRENE, il nowcast appreso di FBK (dpc-radar#55). Progetto suo, sulla rete
-# dello stack operativo. Parte con `make up`, alla fine; la prima volta scarica
-# 770 MB di pesi e chiede 7 GB di memoria, quindi un host che non li ha lo
-# spegne con LIMEN_IRENE=0 nel .env. Se non parte, `make up` lo dice e va
-# avanti: lo stack non dipende da lui.
-COMPOSE_IR   := $(if $(wildcard .env),--env-file .env) -f $(COMPOSE_IRENE)
+# IRENE, il nowcast appreso di FBK (dpc-radar#55). Parte con `make up`, alla
+# fine; la prima volta scarica 770 MB di pesi e chiede 7 GB di memoria, quindi
+# un host che non li ha lo spegne con LIMEN_IRENE=0 nel .env. Se non parte,
+# `make up` lo dice e va avanti: lo stack non dipende da lui.
 IRENE_IN_UP  := $(if $(shell grep -s '^LIMEN_IRENE=0' .env),,1)
 
 # Il bootstrap GeoServer legge una directory di dataset montata dall'host. Chi
@@ -76,7 +73,7 @@ DOMINIO := $(shell grep -s '^LIMEN_DOMINIO=.' .env)
 # differenza fra uno stack che parte e uno che va in swap.
 GEOSERVER := $(shell grep -s '^LIMEN_GEOSERVER=1' .env)
 AGENTI := $(shell grep -s '^LIMEN_AGENTI=1' .env)
-UP_PROFILES  := $(if $(GEOSERVER),--profile geoserver )--profile $(if $(or $(REGISTRO),$(DOMINIO)),frontend-static,frontend)$(if $(DOMINIO), --profile proxy)$(if $(AGENTI), --profile agenti)$(if $(and $(REGISTRO),$(shell grep -s '^LIMEN_LAB_IMAGE_TAG=.' .env)), --profile lab-follows-main)
+UP_PROFILES  := --profile meteo $(if $(GEOSERVER),--profile geoserver )--profile $(if $(or $(REGISTRO),$(DOMINIO)),frontend-static,frontend)$(if $(DOMINIO), --profile proxy)$(if $(AGENTI), --profile agenti)$(if $(and $(REGISTRO),$(shell grep -s '^LIMEN_LAB_IMAGE_TAG=.' .env)), --profile lab-follows-main)
 # Il servizio lab-updater monta il repository allo stesso percorso (#866).
 export LIMEN_REPO_DIR := $(CURDIR)
 # Senza registro le immagini sono costruite sul posto: il laboratorio usa il
@@ -120,7 +117,7 @@ BUILD_PROFILES ?= --profile geoserver --profile frontend
         geoserver-up geoserver-down geoserver-init geoserver-logs geoserver-sync dtm-vrt osm-data radar-data \
         meteo-up meteo-down meteo-sync meteo-check meteo-logs \
         weather-profile weather-autonomous weather-public \
-        irene-up irene-down irene-check irene-logs \
+        irene-up irene-down irene-check irene-logs legacy-projects \
         sensori-ca-init sensori-up sensori-down sensori-logs sensori-check sensori-crl \
         test test-unit test-integration test-frontend \
         lint format typecheck check clean deploy
@@ -212,6 +209,16 @@ gs-volumes:
 	@docker volume create limen-copernicus-ems-cache >/dev/null
 	@mkdir -p "$(DATA_ROOT)/copernicus-ems"   # i dati di copernicus-ems-mcp, sotto la radice comune
 
+# Fino al 9/12/2026 meteo e IRENE erano progetti compose a parte (`limen-meteo`,
+# `limen-irene`): i loro container, con lo stesso container_name, impedirebbero
+# a quelli del progetto `limen` di nascere. Si tolgono solo i container; i
+# volumi hanno nomi fissi e restano.
+legacy-projects:
+	@for p in limen-meteo limen-irene; do \
+	  ids=$$(docker ps -aq --filter label=com.docker.compose.project=$$p); \
+	  [ -z "$$ids" ] || { echo "[up] tolgo i container del vecchio progetto $$p"; docker rm -f $$ids >/dev/null; }; \
+	done
+
 up: up-stack
 	@echo ""
 	@echo "[up] sorgenti + fattori statici, sull'HOST (che legge i raster e .env)."
@@ -225,17 +232,17 @@ up: up-stack
 
 # Lo stack senza i dati statici: avvio, attesa dell'API, seed. È la parte
 # obbligatoria per nuovo_host.sh (#306), che i dati statici li tratta a parte.
-up-stack: gs-volumes
+up-stack: gs-volumes legacy-projects
 	@grep -qs '^DB__TILES_PASSWORD=[0-9a-f]\{32,\}$$' .env || { \
 	  echo "[up] manca DB__TILES_PASSWORD nel .env: senza, pg_tileserv non entra e la mappa resta senza tile (#269)."; \
 	  echo "     echo DB__TILES_PASSWORD=\$$(openssl rand -hex 24) >> .env"; exit 1; }
 	$(if $(REGISTRO),@$(MAKE) --no-print-directory pull)
 	# --remove-orphans: il vecchio `limen-worker` non è più un servizio, e due
 	# scheduler farebbero girare ogni job due volte.
+	# Il profilo `meteo` è in UP_PROFILES: senza l'istanza meteo propria ogni
+	# sweep degrada, pioggia «non misurata» per le frane e nessuna catena FWI
+	# per gli incendi (2026-12-04).
 	docker compose $(COMPOSE_ALL) $(UP_PROFILES) up -d --remove-orphans $(UP_BUILD)
-	@# Senza l'istanza meteo propria ogni sweep degrada: pioggia «non misurata»
-	@# per le frane, nessuna catena FWI per gli incendi (2026-12-04).
-	@$(MAKE) --no-print-directory meteo-up || echo "[up] Open-Meteo non è partito: gli sweep girano senza pioggia (make meteo-logs, make meteo-check)"
 	@echo "[up] waiting for the API to become ready…"
 	@for i in $$(seq 1 40); do \
 	  docker compose $(COMPOSE_ALL) exec -T api python -c \
@@ -274,8 +281,7 @@ DEPLOY_SERVICES ?= core api mcp lab-agents
 # macOS è la 3.81) legge `#` dentro $(shell …) come un commento, e il Makefile
 # intero non si caricava più.
 ORIGIN_HTTPS := $(shell git remote get-url origin 2>/dev/null | sed -E 's|^git@github.com:|https://github.com/|')
-COMPOSE_DEPLOY := --env-file $(CURDIR)/.env -f infra/docker/docker-compose.demo.yml \
-  -f infra/docker/docker-compose.geoserver.yml \
+COMPOSE_DEPLOY := --env-file $(CURDIR)/.env $(COMPOSE_STACK) \
   $(if $(COMPOSE_SENSORI_WORKER),-f infra/docker/docker-compose.sensori-worker.yml) \
   $(if $(wildcard $(DEPLOY_DIR)/infra/docker/mlruns-override.yml),-f infra/docker/mlruns-override.yml) -p limen
 
@@ -315,8 +321,7 @@ deploy:
 	echo "[deploy] $$a in produzione"
 
 down:
-	docker compose $(COMPOSE_ALL) $(UP_PROFILES) down
-	-@docker compose $(COMPOSE_IR) --profile irene down 2>/dev/null
+	docker compose $(COMPOSE_ALL) $(UP_PROFILES) --profile irene down
 
 # Bring EVERY image in the stack up to date (native arch, local testing).
 # Two steps, because the stack has two kinds of image:
@@ -593,14 +598,17 @@ inference-check:  ## Quali modelli risponde il gateway in container
 # ---------------------------------------------------------------------------
 # GeoServer vector-data layer (opt-in — mcp-geo-server integration)
 # ---------------------------------------------------------------------------
-meteo-up:
-	docker compose $(COMPOSE_MT) --profile meteo up -d
+# Solo i servizi meteo: `up`/`down` senza nomi toccherebbero tutto il progetto.
+METEO_SERVICES := openmeteo openmeteo-sync-ifs openmeteo-sync-icon
+
+meteo-up: legacy-projects
+	docker compose $(COMPOSE_ALL) --profile meteo up -d --no-deps $(METEO_SERVICES)
 
 meteo-down:
-	docker compose $(COMPOSE_MT) --profile meteo down
+	docker compose $(COMPOSE_ALL) --profile meteo rm -sf $(METEO_SERVICES)
 
 meteo-logs:
-	docker compose $(COMPOSE_MT) --profile meteo logs -f openmeteo
+	docker compose $(COMPOSE_ALL) --profile meteo logs -f openmeteo
 
 # Primo avvio e cron giornaliero sono lo stesso comando: `sync` scarica solo
 # cio' che manca.
@@ -634,14 +642,16 @@ weather-public:
 
 # IRENE (dpc-radar#55). La prima volta scarica i pesi da Hugging Face e li
 # verifica (sha256); ogni avvio li riverifica.
-irene-up:
-	docker compose $(COMPOSE_IR) --profile irene up -d --build
+# L'immagine si costruisce qui (la CI non la pubblica); `up irene` porta con sé
+# solo `irene-pesi`, la sua dipendenza.
+irene-up: legacy-projects
+	docker compose $(COMPOSE_ALL) --profile irene up -d --build irene
 
 irene-down:
-	docker compose $(COMPOSE_IR) --profile irene down
+	docker compose $(COMPOSE_ALL) --profile irene rm -sf irene irene-pesi
 
 irene-logs:
-	docker compose $(COMPOSE_IR) --profile irene logs -f irene
+	docker compose $(COMPOSE_ALL) --profile irene logs -f irene
 
 irene-check:
 	@curl -sf http://127.0.0.1:8086/health && echo && curl -sf http://127.0.0.1:8086/model/info && echo

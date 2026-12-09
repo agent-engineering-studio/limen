@@ -1,8 +1,8 @@
 # Limen — IRENE, il nowcast appreso di FBK per l'ARCO Data Hub (dpc-radar#55).
 #
-# Parte con `make up`, alla fine, dopo lo stack operativo: si attacca alla
-# rete `limen_default`, che è `make up` a creare. LIMEN_IRENE=0 nel .env lo
-# toglie da `make up`; se non parte, `make up` va avanti senza.
+# Fa parte del progetto compose `limen` e della sua rete. `make up` lo accende
+# alla fine, dopo lo stack operativo; LIMEN_IRENE=0 nel .env lo toglie da
+# `make up`, e se non parte `make up` va avanti senza.
 #
 #   make irene-up        scarica i pesi (la prima volta), li verifica e avvia
 #   make irene-check     /health e /model/info
@@ -27,8 +27,6 @@
 # per due ore. Con 3 membri e un'ora, l'uso deciso, circa 30 secondi.
 # Memoria: oltre 6 GB al caricamento con 3 membri per richiesta; 10 membri
 # in una richiesta sola esauriscono 7 GB.
-
-name: limen-irene
 
 x-irene-commit: &irene-commit 6a37e54cebe0b5bb876490e88d4facc13197666e
 
@@ -82,9 +80,6 @@ services:
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
     mem_limit: "${IRENE_MEMORIA:-7g}"
-    networks:
-      # Dagli altri container: `irene:8000`.
-      - limen
     ports:
       # Solo per l'host, come ogni altra porta pubblicata (vedi meteo).
       - "${LIMEN_IRENE_BIND:-127.0.0.1}:8086:8000"
@@ -95,11 +90,6 @@ services:
       retries: 5
       # Il caricamento dei pesi richiede qualche decina di secondi.
       start_period: 120s
-
-networks:
-  limen:
-    name: limen_default
-    external: true
 
 volumes:
   irene-pesi:
