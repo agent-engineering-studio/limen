@@ -61,6 +61,11 @@ class Flood(_Rigido):
 class Canary(_Rigido):
     area: tuple[float, float, float, float]
     node: tuple[float, float]
+    #: Il passaggio a GloFAS v5: una corsa prima di questo giorno non prova v5.
+    cutover: date | None = None
+    #: Per forma, i segni della versione nei file (attributo → testo contenuto):
+    #: vuoto, la versione dei dati non si accerta (#978).
+    version_markers: dict[str, dict[str, str]] = Field(default_factory=dict)
 
 
 class SkillConfig(_Rigido):
@@ -359,6 +364,9 @@ _CLASSI = {"large": "grande", "medium": "medio", "small": "piccolo", "all": "tut
 _TIPI = {"long": "di fiume", "flash": "improvvise"}
 
 
+_MISTI = " **Frammenti misti**: la skill non è di nessuna versione."
+
+
 def report_markdown(doc: Mapping[str, Any]) -> str:
     p = doc["progress"]
     lines = [
@@ -384,6 +392,14 @@ def report_markdown(doc: Mapping[str, Any]) -> str:
             "Da riprovare: "
             + ", ".join(f"{k} ({v} volte)" for k, v in sorted(doc["failures"].items()))
             + ".",
+        ]
+    prov = doc.get("provenance")
+    if prov:
+        lines += [
+            "",
+            f"**Provenienza**: versione dichiarata `{prov['declared_version']}`, versioni dei "
+            f"frammenti {prov['versions'] or '—'}; {prov['with_provenance']} con provenienza, "
+            f"{prov['without_provenance']} senza (scritti prima di #978)." + _MISTI * prov["mixed"],
         ]
     if doc["outcome"] == "inconclusive":
         lines += [

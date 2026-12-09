@@ -56,16 +56,67 @@ log = get_logger(__name__)
 SUBFOLDER = "reforecast-skill"
 OFFERED = "offered-days.json"
 FAILURES = "failures.json"
+#: Per frammento: dataset, versione chiesta, forma e libreria (#978).
+PROVENANCE = "provenance.json"
+#: La versione dei frammenti scritti prima di #978, senza provenienza: la
+#: sola che glofas-ewds chiedeva allora. Restano nella cartella di sempre;
+#: un'altra versione ha la sua sottocartella, e i frammenti non si mescolano.
+LEGACY_VERSION = "version_4_0"
 
 
 def reports_dir() -> Path:
     return Path(os.getenv("LIMEN_REPORTS_DIR", "reports"))
 
 
-def data_folder() -> Path:
+def data_folder(version: str = glofas_ewds.GLOFAS_VERSION) -> Path:
+    """La cartella dei frammenti di ``version``: una per versione dei dati."""
     from glofas_ewds.local import data_folder as library_folder
 
-    return library_folder() / SUBFOLDER
+    root = library_folder() / SUBFOLDER
+    return root if version == LEGACY_VERSION else root / version
+
+
+def shard_provenance(form: ewds_glofas.FormaRichiesta, at: datetime) -> dict[str, Any]:
+    """Pure: da dove viene un frammento. La forma si applica solo ai dataset che elenca."""
+    return {
+        "datasets": {
+            d: {
+                "system_version": glofas_ewds.GLOFAS_VERSION,
+                "form_applied": d in form.dataset,
+            }
+            for d in (glofas_ewds.REFORECAST_DATASET, glofas_ewds.HISTORICAL_DATASET)
+        },
+        "form": form.nome,
+        "glofas_ewds": glofas_ewds.__version__,
+        "fetched_at": at.isoformat(),
+    }
+
+
+def provenance_summary(done: set[str], manifest: dict[str, Any]) -> dict[str, Any]:
+    """Pure: quante versioni ci sono fra i frammenti fatti, e quanti senza provenienza.
+
+    Un frammento senza provenienza nella cartella di sempre è un v4 di prima
+    di #978; fuori da lì non ce n'è. Più di una versione = frammenti misti."""
+    versions: set[str] = set()
+    without = 0
+    for name in done:
+        entry = manifest.get(name)
+        if entry is None:
+            without += 1
+            continue
+        versions |= {d["system_version"] for d in entry["datasets"].values()}
+    declared = glofas_ewds.GLOFAS_VERSION
+    legacy = without > 0 and declared == LEGACY_VERSION
+    mixed = len(versions | ({LEGACY_VERSION} if legacy else set())) > 1 or (
+        without > 0 and not legacy
+    )
+    return {
+        "declared_version": declared,
+        "versions": sorted(versions | ({LEGACY_VERSION} if legacy else set())),
+        "with_provenance": len(done) - without,
+        "without_provenance": without,
+        "mixed": mixed,
+    }
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -144,6 +195,7 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
         return 2
     folder = data_folder()
     folder.mkdir(parents=True, exist_ok=True)
+    manifest = _read_json(folder / PROVENANCE)
     planned = gs.plan(years, cfg.floods)
     failures: dict[str, int] = {k: int(v) for k, v in _read_json(folder / FAILURES).items()}
     pending = gs.todo(planned, gs.shard_names(folder), failures)[:per_run]
@@ -185,6 +237,8 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
             log.warning("glofas_skill.frammento_fallito", shard=s.name, error=error["text"])
             break
         _write_json(folder / f"{s.name}.json", part)
+        manifest[s.name] = shard_provenance(form, datetime.now(UTC))
+        _write_json(folder / PROVENANCE, manifest)
         if failures.pop(s.name, None) is not None:
             _write_json(folder / FAILURES, failures)
         fetched.append(s.name)
@@ -193,10 +247,13 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
     done = gs.shard_names(folder) & {s.name for s in planned}
     data = gs.load(folder, planned)
     complete = len(done) == len(planned)
+    prov = provenance_summary(done, manifest)
     doc: dict[str, Any] = {
         "protocol": cfg.version,
         "config_sha256": hashlib.sha256(gs.config_text().encode("utf-8")).hexdigest(),
-        "outcome": "complete" if complete else "inconclusive",
+        # Una skill su frammenti di versioni diverse non è di nessuna versione.
+        "outcome": "complete" if complete and not prov["mixed"] else "inconclusive",
+        "provenance": prov,
         "progress": {
             "done": len(done),
             "total": len(planned),

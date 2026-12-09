@@ -25,10 +25,11 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from glofas_ewds import (
     FORECAST_DATASET,
     GLOFAS_VERSION,
@@ -150,17 +151,102 @@ def con_forma(client: Retriever, forma: FormaRichiesta) -> Retriever:
 _CODA_PIENA = re.compile(r"queued requests|too many (queued )?requests|\b429\b", re.IGNORECASE)
 #: Errori che non dicono niente sulla forma della richiesta.
 _TRANSITORIO = re.compile(r"\b50[234]\b|timed? ?out|connection|temporar|unavailable", re.IGNORECASE)
+#: La corsa chiesta non c'è ancora: l'EWDS pubblica la corsa delle 00 UTC
+#: qualche ora dopo. Non dice niente sulla forma (#978).
+_NON_PUBBLICATA = re.compile(
+    r"no data (is )?available|not (yet )?(been )?(published|available)|no matching data",
+    re.IGNORECASE,
+)
 
 
 def coda_piena(exc: BaseException) -> bool:
     return bool(_CODA_PIENA.search(str(exc)))
 
 
+def non_pubblicata(exc: BaseException) -> bool:
+    return bool(_NON_PUBBLICATA.search(str(exc)))
+
+
 def transitorio(exc: BaseException) -> bool:
-    """Coda piena, rete o servizio giù: un errore che non dice se la forma è cambiata."""
+    """Coda piena, rete, servizio giù o corsa non ancora pubblicata: un errore
+    che non dice se la forma è cambiata."""
     if isinstance(exc, (TimeoutError, ConnectionError)):
         return True
-    return coda_piena(exc) or bool(_TRANSITORIO.search(str(exc)))
+    return coda_piena(exc) or non_pubblicata(exc) or bool(_TRANSITORIO.search(str(exc)))
+
+
+#: Gli attributi di un file che possono dire la versione dei dati; gli altri
+#: (coordinate, unità) non entrano nella provenienza.
+_ATTRIBUTI_VERSIONE = re.compile(r"version|system|model|institution|source|history|GRIB_", re.I)
+#: Le variabili di tempo che dicono l'emissione della corsa (``glofas_ewds``).
+_EMISSIONE = ("forecast_reference_time", "time")
+_ANTICIPO = ("forecast_period", "step", "leadtime")
+
+
+@dataclass(frozen=True, slots=True)
+class FattiFile:
+    """Ciò che un NetCDF restituito dall'EWDS dice di sé (#978).
+
+    ``emissione`` è l'istante UTC della corsa scritto nel file (``None`` se il
+    file non lo dice), ``anticipi_ore`` gli anticipi presenti, ``attributi``
+    solo quelli che possono dire la versione, testo troncato."""
+
+    variabili: tuple[str, ...]
+    emissione: datetime | None
+    anticipi_ore: tuple[float, ...]
+    attributi: Mapping[str, str]
+
+    def come_dict(self) -> dict[str, Any]:
+        return {
+            "variables": list(self.variabili),
+            "issued_utc": None if self.emissione is None else self.emissione.isoformat(),
+            "leads_hours": list(self.anticipi_ore),
+            "attributes": dict(self.attributi),
+        }
+
+
+def _in_ore(var: Any) -> list[float]:
+    valori = np.atleast_1d(np.asarray(var[:], dtype=float))
+    unita = str(getattr(var, "units", "hours")).lower()
+    fattore = 24.0 if unita.startswith("day") else 1.0 / 3600 if unita.startswith("s") else 1.0
+    return [round(float(v) * fattore, 3) for v in valori]
+
+
+def fatti_file(path: Path) -> FattiFile:
+    """Legge variabili, emissione, anticipi e attributi di versione di ``path``."""
+    import netCDF4  # gruppo `copernicus`, come glofas-ewds[netcdf]
+
+    with netCDF4.Dataset(path) as ds:
+        attributi: dict[str, str] = {
+            f"global:{k}": str(ds.getncattr(k))[:200]
+            for k in ds.ncattrs()
+            if _ATTRIBUTI_VERSIONE.search(k)
+        }
+        for nome, var in ds.variables.items():
+            for k in var.ncattrs():
+                if _ATTRIBUTI_VERSIONE.search(k):
+                    attributi[f"{nome}:{k}"] = str(var.getncattr(k))[:200]
+        emissione: datetime | None = None
+        nome_t = next((n for n in _EMISSIONE if n in ds.variables), None)
+        if nome_t is not None and hasattr(ds.variables[nome_t], "units"):
+            t = ds.variables[nome_t]
+            convertiti: Any = netCDF4.num2date(t[:], t.units, only_use_cftime_datetimes=False)
+            primo = np.atleast_1d(convertiti)[0]
+            emissione = datetime(
+                primo.year, primo.month, primo.day, primo.hour, primo.minute, tzinfo=UTC
+            )
+        nome_a = next((n for n in _ANTICIPO if n in ds.variables), None)
+        anticipi = tuple(_in_ore(ds.variables[nome_a])) if nome_a is not None else ()
+        return FattiFile(tuple(sorted(ds.variables)), emissione, anticipi, attributi)
+
+
+def versione_accertata(fatti: FattiFile, segni: Mapping[str, str]) -> bool:
+    """La versione si accerta solo se **ogni** segno atteso (attributo → testo
+    contenuto) c'è nel file. Nessun segno configurato: non si accerta."""
+    return bool(segni) and all(
+        atteso.lower() in fatti.attributi.get(chiave, "").lower()
+        for chiave, atteso in segni.items()
+    )
 
 
 _VINCOLI = "{url}/retrieve/v1/processes/{dataset}/constraints"
@@ -230,13 +316,16 @@ __all__ = [
     "FONTE",
     "FORME",
     "LATENZA_STORICO_GIORNI",
+    "FattiFile",
     "FormaRichiesta",
     "Nodo",
     "coda_piena",
     "con_forma",
+    "fatti_file",
     "giorni_dei_picchi",
     "giorni_offerti",
     "giorno_del_picco",
+    "non_pubblicata",
     "nuovo_client",
     "picchi_per_nodo",
     "riferimenti",
@@ -244,4 +333,5 @@ __all__ = [
     "scarica_previsione",
     "serie_per_nodo",
     "transitorio",
+    "versione_accertata",
 ]

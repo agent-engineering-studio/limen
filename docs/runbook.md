@@ -234,6 +234,39 @@ Tetti, confidenza minima, raffreddamento e finestre di conferma stanno in
 planner (`max_enqueued_per_day`), uno per tutti e due; senza
 `LLM__MODELS__DECIDER` il ruolo usa il modello di default del gateway.
 
+## GloFAS v5: il controllo della forma e della versione (#808, #978)
+
+`limen glofas-canary` fa una richiesta piccola all'EWDS, una alla volta,
+sull'account condiviso con la produzione. Risponde a due domande distinte:
+
+- **compatibilità della richiesta**: la richiesta è accettata, il file si
+  legge con il lettore della produzione e ci sono valori finiti a ogni
+  anticipo atteso;
+- **versione dei dati**: l'emissione scritta nel file è quella chiesta, e
+  ci sono i segni di `canary.version_markers` (`config/glofas_skill.yaml`).
+
+| Esito | Quando |
+|---|---|
+| `GO` | tutti i criteri verificati; con `v5` è `v5_proven` |
+| `NO-GO` | richiesta rifiutata, file illeggibile, anticipo mancante, valori non finiti su una corsa che ne ha |
+| `INCONCLUSIVE` | coda piena, corsa non pubblicata o antecedente il 10/12, nessun valore nella cella, picco nullo, emissione diversa, versione non accertata |
+
+Un `INCONCLUSIVE` si riprova alla corsa successiva del programma, mai subito.
+Previsione (`forecast`), ri-previsione (`reforecast`) e storico
+(`historical`) si provano a parte (`LIMEN_GLOFAS_CANARY_DATASET`): la forma
+`v5` adatta solo la previsione.
+
+I segni di versione sono vuoti finché non si legge un vero file v5. Il primo
+report della prova v5 elenca gli attributi del file (`file.attributes`); da
+lì si scelgono i segni e li si scrive nello YAML con una PR. Finché quella PR
+non c'è, la prova v5 resta `INCONCLUSIVE` anche se la richiesta passa: è
+giusto così, perché una richiesta accettata non prova la versione dei dati.
+
+I frammenti della skill (`glofas-skill`) hanno una cartella per versione dei
+dati e un `provenance.json` per frammento. Quelli scritti prima di #978 sono
+v4, senza provenienza. Una skill su frammenti di versioni diverse è
+`inconclusive`.
+
 ## La dashboard del laboratorio (`#/lab`)
 
 La pagina `#/lab` è la vista del laboratorio e dell'AI, a tutta pagina come la

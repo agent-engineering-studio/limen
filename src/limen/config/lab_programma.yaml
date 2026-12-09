@@ -557,3 +557,34 @@ issue:
         pericolo: flood
         every: day
         priorita: 10
+      # La prova di v5 (#978): la forma nuova su una corsa sicuramente dopo il
+      # passaggio, con l'emissione e i segni di versione del file. Senza segni
+      # in `canary.version_markers` resta INCONCLUSIVE: la richiesta può
+      # passare, la versione dei dati no. Una richiesta al giorno, in coda
+      # come le altre: mai due insieme sull'account della produzione.
+      - nome: "#978 GloFAS v5 · previsione"
+        comando: glofas-canary
+        pericolo: flood
+        every: day
+        not_before: "2026-12-11T06:00:00Z"
+        priorita: 10
+        parametri:
+          LIMEN_GLOFAS_CANARY_FORM: v5
+      # Ri-previsione e storico si verificano a parte: l'adattatore della
+      # previsione non si applica a loro.
+      - nome: "#978 GloFAS · ri-previsione"
+        comando: glofas-canary
+        pericolo: flood
+        every: week
+        not_before: "2026-12-11T06:00:00Z"
+        priorita: 5
+        parametri:
+          LIMEN_GLOFAS_CANARY_DATASET: reforecast
+      - nome: "#978 GloFAS · storico"
+        comando: glofas-canary
+        pericolo: flood
+        every: week
+        not_before: "2026-12-11T06:00:00Z"
+        priorita: 5
+        parametri:
+          LIMEN_GLOFAS_CANARY_DATASET: historical
