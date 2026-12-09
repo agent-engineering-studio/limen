@@ -1,0 +1,76 @@
+# La skill delle previsioni GloFAS per anticipo (#808): il protocollo del
+# benchmark `benchmarks/skill.py` di glofas-ewds, portato nel laboratorio.
+#
+# Sulle celle fluviali delle piene note (sotto), ogni ri-previsione di GloFAS 4
+# (`cems-glofas-reforecast`: due volte a settimana dal 2003 al 2023, 11 membri)
+# dà per ogni giorno d'anticipo la quota di membri sopra la portata biennale
+# ufficiale della cella; la si confronta con la rianalisi dello stesso giorno.
+# «Accaduto» è la rianalisi che arriva alla soglia: il fiume del modello, non
+# un idrometro. Misura quanto la previsione anticipa il modello, il massimo
+# che può fare. `limen glofas-skill` misura soltanto: non tocca il motore.
+version: "glofas-skill-v1"
+
+# Da quale probabilità una previsione conta come allerta, e le fasce del
+# diagramma di affidabilità (gli stessi default della libreria).
+warn_at: 0.5
+bins: 10
+
+# Gli anni delle ri-previsioni (tutti quelli di GloFAS 4) e quanti mesi
+# chiede una corsa del laboratorio: tre richieste EWDS per mese (corsa di
+# controllo, membri perturbati, rianalisi), una alla volta. Tre mesi sono
+# nove richieste, circa un'ora e mezza di coda EWDS.
+years: [2003, 2023]
+months_per_run: 3
+
+# Il controllo di compatibilità (`limen glofas-canary`): la stessa richiesta
+# della previsione per nodo di produzione (corsa di controllo, sette giorni),
+# su un riquadro piccolo intorno al Po a Pontelagoscuro, e il nodo da leggere.
+canary:
+  area: [45.0, 11.5, 44.75, 11.75]
+  node: [11.575, 44.875]
+
+# Le piene note del benchmark (`benchmarks/floods.json` di glofas-ewds 0.6.0):
+# la cella fluviale e le soglie ufficiali GloFAS v4 (ECMWF, CEMS auxiliary
+# data) a 2, 5 e 20 anni, in m³/s. `kind`: `long` (piena di fiume) o `flash`.
+floods:
+  - {id: po-2000, kind: long, start: "2000-10-14", end: "2000-10-23", river_cell: [11.625, 44.875], thresholds_m3s: {"2": 5211.36, "5": 6968.55, "20": 9247.94}}
+  - {id: po-2009, kind: long, start: "2009-04-28", end: "2009-05-05", river_cell: [11.625, 44.875], thresholds_m3s: {"2": 5211.36, "5": 6968.55, "20": 9247.94}}
+  - {id: po-2014, kind: long, start: "2014-11-13", end: "2014-11-22", river_cell: [11.625, 44.875], thresholds_m3s: {"2": 5211.36, "5": 6968.55, "20": 9247.94}}
+  - {id: po-2019, kind: long, start: "2019-11-24", end: "2019-11-30", river_cell: [11.625, 44.875], thresholds_m3s: {"2": 5211.36, "5": 6968.55, "20": 9247.94}}
+  - {id: dora-baltea-2000, kind: long, start: "2000-10-13", end: "2000-10-17", river_cell: [7.875, 45.475], thresholds_m3s: {"2": 440.83, "5": 589.93, "20": 783.34}}
+  - {id: tanaro-2016, kind: long, start: "2016-11-23", end: "2016-11-27", river_cell: [8.625, 44.925], thresholds_m3s: {"2": 422.09, "5": 647.98, "20": 941.0}}
+  - {id: tevere-2008, kind: long, start: "2008-12-10", end: "2008-12-15", river_cell: [12.475, 41.875], thresholds_m3s: {"2": 2612.22, "5": 3389.5, "20": 4397.78}}
+  - {id: tevere-2012, kind: long, start: "2012-11-12", end: "2012-11-16", river_cell: [12.475, 41.875], thresholds_m3s: {"2": 2612.22, "5": 3389.5, "20": 4397.78}}
+  - {id: arno-2014, kind: long, start: "2014-01-30", end: "2014-02-02", river_cell: [10.425, 43.725], thresholds_m3s: {"2": 663.12, "5": 939.78, "20": 1298.67}}
+  - {id: arno-2019, kind: long, start: "2019-11-16", end: "2019-11-19", river_cell: [10.425, 43.725], thresholds_m3s: {"2": 663.12, "5": 939.78, "20": 1298.67}}
+  - {id: ombrone-2012, kind: long, start: "2012-11-11", end: "2012-11-14", river_cell: [11.175, 42.775], thresholds_m3s: {"2": 494.29, "5": 687.3, "20": 937.68}}
+  - {id: serchio-2009, kind: long, start: "2009-12-23", end: "2009-12-27", river_cell: [10.375, 43.775], thresholds_m3s: {"2": 240.11, "5": 322.79, "20": 430.05}}
+  - {id: adige-2018, kind: long, start: "2018-10-28", end: "2018-10-31", river_cell: [11.125, 46.075], thresholds_m3s: {"2": 417.44, "5": 519.98, "20": 653.0}}
+  - {id: piave-2018, kind: long, start: "2018-10-28", end: "2018-10-31", river_cell: [12.475, 45.725], thresholds_m3s: {"2": 334.79, "5": 407.48, "20": 501.76}}
+  - {id: brenta-2018, kind: long, start: "2018-10-28", end: "2018-10-31", river_cell: [11.725, 45.775], thresholds_m3s: {"2": 314.02, "5": 415.85, "20": 547.95}}
+  - {id: tagliamento-2018, kind: long, start: "2018-10-28", end: "2018-10-31", river_cell: [13.025, 45.775], thresholds_m3s: {"2": 736.16, "5": 952.31, "20": 1232.69}}
+  - {id: bacchiglione-2010, kind: long, start: "2010-10-31", end: "2010-11-03", river_cell: [11.575, 45.525], thresholds_m3s: {"2": 111.35, "5": 141.02, "20": 179.51}}
+  - {id: toce-2020, kind: long, start: "2020-10-02", end: "2020-10-05", river_cell: [8.425, 45.975], thresholds_m3s: {"2": 404.49, "5": 536.35, "20": 707.38}}
+  - {id: sesia-2020, kind: long, start: "2020-10-02", end: "2020-10-05", river_cell: [8.425, 45.325], thresholds_m3s: {"2": 511.63, "5": 725.08, "20": 1001.97}}
+  - {id: secchia-2014, kind: long, start: "2014-01-17", end: "2014-01-21", river_cell: [10.975, 44.725], thresholds_m3s: {"2": 152.95, "5": 197.22, "20": 254.64}}
+  - {id: panaro-2020, kind: long, start: "2020-12-05", end: "2020-12-08", river_cell: [11.025, 44.675], thresholds_m3s: {"2": 117.03, "5": 159.0, "20": 213.45}}
+  - {id: reno-2019, kind: long, start: "2019-02-01", end: "2019-02-04", river_cell: [11.275, 44.475], thresholds_m3s: {"2": 97.21, "5": 133.62, "20": 180.86}}
+  - {id: pescara-2013, kind: long, start: "2013-12-01", end: "2013-12-04", river_cell: [14.225, 42.475], thresholds_m3s: {"2": 178.46, "5": 279.39, "20": 410.32}}
+  - {id: bradano-2011, kind: long, start: "2011-03-01", end: "2011-03-04", river_cell: [16.825, 40.425], thresholds_m3s: {"2": 322.5, "5": 540.75, "20": 823.87}}
+  - {id: lamone-2023-05-02, kind: long, start: "2023-05-02", end: "2023-05-04", river_cell: [11.875, 44.275], thresholds_m3s: {"2": 49.16, "5": 76.56, "20": 112.1}}
+  - {id: lamone-2023-05-16, kind: long, start: "2023-05-16", end: "2023-05-18", river_cell: [11.875, 44.275], thresholds_m3s: {"2": 49.16, "5": 76.56, "20": 112.1}}
+  - {id: lamone-2024, kind: long, start: "2024-09-18", end: "2024-09-20", river_cell: [11.875, 44.275], thresholds_m3s: {"2": 49.16, "5": 76.56, "20": 112.1}}
+  - {id: savio-2023, kind: long, start: "2023-05-16", end: "2023-05-18", river_cell: [12.225, 44.125], thresholds_m3s: {"2": 56.24, "5": 83.97, "20": 119.95}}
+  - {id: calore-2015, kind: flash, start: "2015-10-14", end: "2015-10-17", river_cell: [14.775, 41.125], thresholds_m3s: {"2": 479.74, "5": 630.64, "20": 826.39}}
+  - {id: idice-2024, kind: flash, start: "2024-10-19", end: "2024-10-21", river_cell: [11.525, 44.525], thresholds_m3s: {"2": 43.23, "5": 61.84, "20": 85.97}}
+  - {id: misa-2014, kind: flash, start: "2014-05-03", end: "2014-05-04", river_cell: [13.175, 43.725], thresholds_m3s: {"2": 33.35, "5": 53.72, "20": 80.15}}
+  - {id: misa-2022, kind: flash, start: "2022-09-15", end: "2022-09-17", river_cell: [13.175, 43.725], thresholds_m3s: {"2": 33.35, "5": 53.72, "20": 80.15}}
+  - {id: magra-2011, kind: flash, start: "2011-10-25", end: "2011-10-26", river_cell: [9.975, 44.225], thresholds_m3s: {"2": 113.34, "5": 163.34, "20": 228.21}}
+  - {id: entella-2014, kind: flash, start: "2014-11-10", end: "2014-11-11", river_cell: [9.325, 44.325], thresholds_m3s: {"2": 41.68, "5": 57.9, "20": 78.94}}
+  - {id: bisagno-2011, kind: flash, start: "2011-11-04", end: "2011-11-05", river_cell: [8.975, 44.425], thresholds_m3s: {"2": 13.4, "5": 19.8, "20": 28.11}}
+  - {id: bisagno-2014, kind: flash, start: "2014-10-09", end: "2014-10-11", river_cell: [8.975, 44.425], thresholds_m3s: {"2": 13.4, "5": 19.8, "20": 28.11}}
+  - {id: baganza-2014, kind: flash, start: "2014-10-13", end: "2014-10-14", river_cell: [10.325, 44.825], thresholds_m3s: {"2": 69.93, "5": 91.74, "20": 120.02}}
+  - {id: bisenzio-2023, kind: flash, start: "2023-11-02", end: "2023-11-04", river_cell: [11.125, 43.825], thresholds_m3s: {"2": 32.43, "5": 45.38, "20": 62.17}}
+  - {id: seveso-2014, kind: flash, start: "2014-07-08", end: "2014-07-09", river_cell: [9.175, 45.525], thresholds_m3s: {"2": 75.87, "5": 97.49, "20": 125.54}}
+  - {id: cedrino-2013, kind: flash, start: "2013-11-18", end: "2013-11-20", river_cell: [9.625, 40.375], thresholds_m3s: {"2": 91.26, "5": 170.5, "20": 273.29}}
+  - {id: livorno-2017, kind: flash, start: "2017-09-09", end: "2017-09-11", river_cell: [10.325, 43.525], thresholds_m3s: {"2": 4.54, "5": 5.68, "20": 7.16}}

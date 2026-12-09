@@ -244,3 +244,15 @@ commands:
       LIMEN_WEATHER_SKILL_API_NODES: {type: int, low: 0, high: 300, unit: nodi}
     rules:
       - {order: [LIMEN_WEATHER_SKILL_START, LIMEN_WEATHER_SKILL_END]}
+
+  # La skill GloFAS per anticipo (#808). I mesi per corsa tengono gentile la
+  # coda EWDS, condivisa con la produzione: tre richieste per mese.
+  glofas-skill:
+    variables:
+      LIMEN_GLOFAS_SKILL_YEARS: {type: pattern, regex: "^20(0[3-9]|1[0-9]|2[0-3])(-20(0[3-9]|1[0-9]|2[0-3]))?$", allow_empty: true}
+      LIMEN_GLOFAS_SKILL_MONTHS: {type: int, low: 0, high: 6, unit: mesi, allow_empty: true}
+      LIMEN_GLOFAS_SKILL_FORM: {type: enum, values: [v4, v5], allow_empty: true}
+
+  glofas-canary:
+    variables:
+      LIMEN_GLOFAS_CANARY_FORM: {type: enum, values: [v4, v5], allow_empty: true}
