@@ -182,10 +182,18 @@ async def run() -> int:
     truth_filters = TruthFilters.from_env()
     async with lifespan_pool():
         reasons, info = await check_active(hazard, truth_filters=truth_filters)
-    if info.get("active") is None:
-        log.info("active_health.no_active", hazard=hazard.value)
-        return 0
     metrics: dict[str, Any] = {"hazard": hazard.value, **info}
+    if info.get("active") is None:
+        # Un report anche qui: il laboratorio conta come fallita una corsa senza
+        # report, e «nessuna regola attiva» è un esito, non un errore.
+        log.info("active_health.no_active", hazard=hazard.value)
+        metrics["active"] = None
+        body = (
+            f"# Conferma della regola attiva · {hazard.value}\n\n"
+            "Nessuna versione attiva: niente da confermare.\n"
+        )
+    else:
+        body = report_body(hazard, info)
     if truth_filters.active:
         metrics["truth_filters"] = truth_filters.as_dict()
     name = f"active_health_{hazard.value}_{_stamp(comune_alerts_repo.rome_today())}"
@@ -193,7 +201,7 @@ async def run() -> int:
     (REPORTS_DIR / f"{name}.metriche.json").write_text(
         json.dumps(metrics, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8"
     )
-    report = provenienza.scrivi_report(REPORTS_DIR / f"{name}.md", report_body(hazard, info))
+    report = provenienza.scrivi_report(REPORTS_DIR / f"{name}.md", body)
     log.info("active_health.done", report=str(report), rolled_back=bool(reasons))
     return 0
 
