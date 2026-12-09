@@ -391,6 +391,23 @@ async def elabora_dati() -> None:
         )
 
 
+async def statici_all_avvio() -> None:
+    """I fattori per cella all'avvio del worker, al posto di `make up` sull'host.
+
+    Lo stesso script, senza rete (i download restano a `make init`, `make
+    static-data` e alla pagina di installazione): salta i passi la cui sorgente
+    non è cambiata, quindi di solito costa pochi minuti e nessun raster. Fuori
+    dall'immagine lo script non c'è, e non si fa niente.
+    """
+    if not Path(_SCRIPT_STATICI).is_file():
+        log.info("dati_statici.avvio_saltato", motivo="script assente")
+        return
+    bash = shutil.which("bash") or "bash"
+    ambiente = os.environ | {"LIMEN_STATICI": "qui", "LIMEN_STATICI_SCARICA": "0"}
+    fallito = await _esegui_passo("fattori per cella", bash, _SCRIPT_STATICI, ambiente=ambiente)
+    log.info("dati_statici.avvio_finito", riuscito=fallito is None)
+
+
 class ConsumatoreDownload:
     """Il task del worker che esegue la coda dei download."""
 
@@ -401,6 +418,7 @@ class ConsumatoreDownload:
         da_procurare: dict[str, Procuratore] | None = None,
         intervallo_s: float = INTERVALLO_AVANZAMENTO_S,
         elabora: Callable[[], Awaitable[None]] = elabora_dati,
+        all_avvio: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         # Caricati al primo uso, dentro il ciclo protetto: un `dati.yaml`
         # malformato deve spegnere i download, non il worker e lo sweep orario.
@@ -408,10 +426,25 @@ class ConsumatoreDownload:
         self._procuratori = da_procurare
         self._intervallo_s = intervallo_s
         self._elabora = elabora
+        self._all_avvio = all_avvio
         self._task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
         self._task = asyncio.create_task(self._ciclo())
+
+    async def _avvio(self) -> None:
+        # Nello stesso task della coda e prima di lei: un'elaborazione chiesta
+        # dalla pagina di installazione non gira mai insieme a questa.
+        if self._all_avvio is None:
+            return
+        try:
+            await self._all_avvio()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            log.warning(
+                "dati_statici.avvio_fallito", error=str(exc)[:300], error_type=type(exc).__name__
+            )
 
     async def stop(self) -> None:
         if self._task is not None:
@@ -420,6 +453,7 @@ class ConsumatoreDownload:
                 await self._task
 
     async def _ciclo(self) -> None:
+        await self._avvio()
         while True:
             try:
                 if self._catalogo is None:
@@ -609,4 +643,5 @@ __all__ = [
     "messaggio",
     "misura_byte",
     "procuratori",
+    "statici_all_avvio",
 ]

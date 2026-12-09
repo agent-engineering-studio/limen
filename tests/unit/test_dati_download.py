@@ -438,3 +438,71 @@ def test_le_aree_iffi_seguono_le_regioni_e_il_trentino_ha_due_province() -> None
 
     assert aree_iffi([16, 4]) == ("puglia", "bolzano", "trento")
     assert set(aree_iffi(range(1, 21))) == set(AREE)
+
+
+async def test_i_dati_statici_entrano_prima_della_coda(monkeypatch: pytest.MonkeyPatch) -> None:
+    """All'avvio il worker porta nelle celle i dati su disco, poi ascolta la coda:
+    nello stesso task, così non gira mai insieme a un'elaborazione della pagina."""
+    ordine: list[str] = []
+
+    async def all_avvio() -> None:
+        ordine.append("statici")
+
+    async def riaccoda() -> int:
+        ordine.append("coda")
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(dd.repo, "riaccoda_interrotte", riaccoda)
+    consumatore = dd.ConsumatoreDownload(
+        catalogo=carica_catalogo(), da_procurare={}, all_avvio=all_avvio
+    )
+    with pytest.raises(asyncio.CancelledError):
+        await consumatore._ciclo()
+    assert ordine == ["statici", "coda"]
+
+
+async def test_un_avvio_fallito_non_ferma_la_coda(monkeypatch: pytest.MonkeyPatch) -> None:
+    ordine: list[str] = []
+
+    async def all_avvio() -> None:
+        raise RuntimeError("script rotto")
+
+    async def riaccoda() -> int:
+        ordine.append("coda")
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(dd.repo, "riaccoda_interrotte", riaccoda)
+    consumatore = dd.ConsumatoreDownload(
+        catalogo=carica_catalogo(), da_procurare={}, all_avvio=all_avvio
+    )
+    with pytest.raises(asyncio.CancelledError):
+        await consumatore._ciclo()
+    assert ordine == ["coda"]
+
+
+async def test_fuori_dall_immagine_lo_script_non_parte(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    async def non_deve_partire(*_: object, **__: object) -> None:
+        raise AssertionError("non doveva partire")
+
+    monkeypatch.setattr(dd, "_SCRIPT_STATICI", str(tmp_path / "manca.sh"))
+    monkeypatch.setattr(dd, "_esegui_passo", non_deve_partire)
+    await dd.statici_all_avvio()
+
+
+async def test_all_avvio_lo_script_gira_senza_rete(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    script = tmp_path / "load_static_data.sh"
+    script.write_text("#!/bin/sh\n")
+    chiamate: list[dict[str, str]] = []
+
+    async def esegui(_nome: str, *_comando: str, ambiente: dict[str, str]) -> None:
+        chiamate.append(ambiente)
+
+    monkeypatch.setattr(dd, "_SCRIPT_STATICI", str(script))
+    monkeypatch.setattr(dd, "_esegui_passo", esegui)
+    await dd.statici_all_avvio()
+    assert chiamate[0]["LIMEN_STATICI"] == "qui"
+    assert chiamate[0]["LIMEN_STATICI_SCARICA"] == "0"

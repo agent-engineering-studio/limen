@@ -389,12 +389,14 @@ async def run(*, check_health: bool = False) -> int:
             log.info("worker.iot.v2.started")
 
         # I download dei dati statici (#402): partono quando qualcuno li chiede,
-        # quindi non sono uno schedule — il consumatore ascolta la coda.
+        # quindi non sono uno schedule — il consumatore ascolta la coda. Prima
+        # della coda porta nelle celle i dati statici già su disco, che `make up`
+        # non fa più sull'host.
         scaricamenti: Any = None
         try:
-            from limen.api.jobs.dati_download import ConsumatoreDownload
+            from limen.api.jobs.dati_download import ConsumatoreDownload, statici_all_avvio
 
-            scaricamenti = ConsumatoreDownload()
+            scaricamenti = ConsumatoreDownload(all_avvio=statici_all_avvio)
             await scaricamenti.start()
         except Exception as exc:  # i download non valgono lo sweep orario
             log.warning(
