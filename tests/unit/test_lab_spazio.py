@@ -97,6 +97,8 @@ def test_ogni_variabile_letta_dai_comandi_e_nello_spazio() -> None:
         "susceptibility-validate": ["susceptibility_validate.py"],
         "glofas-skill": ["glofas_skill.py"],
         "glofas-canary": ["glofas_canary.py"],
+        "production-check": ["production_check.py"],
+        "planner-report": ["planner_report.py"],
     }
     from limen.core.lab import COMANDI
 

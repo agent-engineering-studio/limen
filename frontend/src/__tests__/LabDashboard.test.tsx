@@ -242,6 +242,7 @@ function mockApi(over: Partial<Metodi> = {}): void {
       ],
     }),
     getLabAiDecisions: async () => DECISIONS,
+    getLabScheduledChecks: async () => ({ generated_at: ORA, checks: [] }),
   };
   for (const [nome, fn] of Object.entries({ ...base, ...over })) {
     vi.spyOn(labApi as unknown as Metodi, nome).mockImplementation(fn!);

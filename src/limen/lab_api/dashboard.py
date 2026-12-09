@@ -22,6 +22,7 @@ from typing import Any
 from limen.api.jobs.ids import JOB_LAB_AGENTS_HEARTBEAT
 from limen.config.settings import get_settings
 from limen.core import lab_maturity
+from limen.core.lab import Corsa, cadence, next_due, programma
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.data.repos import (
@@ -366,6 +367,59 @@ async def timeline(giorni: int = 30) -> dict[str, Any]:
     }
 
 
+def scheduled_entries() -> list[tuple[int, Corsa]]:
+    """Le corse del programma che sono controlli programmati: `every`, `not_before` o `dopo`."""
+    return [
+        (issue.numero, c)
+        for issue in programma().issue
+        for c in issue.corse
+        if c.every is not None or c.not_before is not None or c.dopo
+    ]
+
+
+def scheduled_check(
+    issue: int, c: Corsa, last: dict[str, Any] | None, adesso: datetime
+) -> dict[str, Any]:
+    """Pure: una riga di «Controlli programmati», dalla corsa e dalla sua ultima esecuzione.
+
+    ``last`` è la riga di ``esperimenti_repo.latest_by_names``. L'esito è quello
+    scritto nelle metriche del report (``GO``, ``NO-GO``, ``inconclusive``);
+    ``None`` se il comando non lo scrive."""
+    due = next_due(c, None if last is None else str(last["nome"]), adesso)
+    return {
+        "name": c.nome,
+        "issue": issue,
+        "command": c.comando,
+        "hazard": c.pericolo.value if c.pericolo else None,
+        "cadence": cadence(c),
+        "not_before": _iso(c.not_before),
+        "prerequisites": list(c.dopo),
+        "next_due": _iso(due),
+        "overdue": due is not None and due < adesso,
+        "last_run": None
+        if last is None
+        else {
+            "id": last["id"],
+            "name": last["nome"],
+            "state": last["stato"],
+            "finished_at": _iso(last["finito_at"]),
+            "outcome": last["outcome"],
+            "decision": last["decisione"],
+        },
+    }
+
+
+async def scheduled_checks(adesso: datetime | None = None) -> dict[str, Any]:
+    """I controlli programmati del laboratorio: cadenza, prossima scadenza, ultima corsa."""
+    ora = adesso or datetime.now(UTC)
+    voci = scheduled_entries()
+    ultime = await esperimenti_repo.latest_by_names([c.nome for _, c in voci])
+    return {
+        "generated_at": ora.isoformat(),
+        "checks": [scheduled_check(i, c, ultime.get(c.nome), ora) for i, c in voci],
+    }
+
+
 __all__ = [
     "ai_activity",
     "ai_jobs",
@@ -377,6 +431,9 @@ __all__ = [
     "overview",
     "planner_sessions",
     "public_text",
+    "scheduled_check",
+    "scheduled_checks",
+    "scheduled_entries",
     "territory",
     "timeline",
 ]

@@ -1,0 +1,56 @@
+# I controlli programmati del laboratorio (#891, #870, #876): misure che
+# prima aspettavano una persona e ora le corre `limen-lab` da solo, a
+# cadenza (`config/lab_programma.yaml`), con il GO / NO-GO deciso dal
+# decisore AI dentro questi cancelli. Nessun controllo cambia una soglia o
+# un'impostazione: leggono, confrontano con i numeri qui sotto, scrivono un
+# report con l'esito (`GO`, `NO-GO`, `inconclusive`).
+version: 1
+
+# `limen production-check` (#891): la produzione frane contro il cancello
+# dell'epica #712 (≥ 80 % dei comuni con una frana presi entro 72 h, con
+# ≤ 10 % di comuni-giorno ≥ Moderato).
+production_check:
+  # La finestra di default: gli ultimi N giorni civili interi (Europe/Rome),
+  # fino alla mezzanotte di oggi.
+  default_days: 7
+  # «Preso»: anticipato sopra lo sfondo entro queste ore (`lab_maturity`).
+  hit_window_hours: 72
+  gate:
+    min_anticipated_share: 0.80
+    max_load_share: 0.10
+    # Il carico che il cancello legge: `plus24` (il solo orizzonte +24 h, il
+    # metro del backtest) o `all` (l'unione degli orizzonti, la mappa).
+    load_horizon: plus24
+  # Sotto questi numeri l'esito è `inconclusive`, non GO né NO-GO.
+  min_verifiable_comuni: 5
+  min_days: 3
+  # Una corsa previsionale «cieca»: le righe del pericolo scritte con la
+  # pioggia neutra (`caine_norm`), il suolo al suo neutro e `measured` NULL
+  # (4/12/2026 08:20 UTC, Open-Meteo spento: 321 288 righe sulla sola S).
+  # Se la quota di righe così è almeno `min_share`, la corsa esce dal carico.
+  # Un pericolo senza voce qui non ha questo controllo.
+  outage:
+    landslide:
+      caine_norm: 0.0
+      soil_factor: 0.5
+      min_share: 0.95
+  # Il confronto fra l'allerta per comune e quella per cella (`ALERT__LEVEL`),
+  # sugli ultimi N giorni conclusi: solo una raccomandazione, il cambio resta
+  # nel `.env` di produzione.
+  alert_level_days: 3
+
+# `limen planner-report` (#870): il planner AI contro la baseline senza AI.
+planner_report:
+  # Sotto questo numero di sessioni del modello con esito `ok` l'esito è
+  # `inconclusive`.
+  min_ok_sessions: 3
+  # La quota di sessioni fuori contratto (`fallback`) oltre la quale il
+  # planner è NO-GO anche se le sue proposte sono accettate.
+  max_violation_share: 0.25
+
+# `limen campaign-report` (#876): successive halving contro ricerca casuale
+# allo stesso budget, sulla stessa manopola.
+campaign_report:
+  # Halving è GO se il candidato scelto vale almeno quello della ricerca
+  # casuale meno questa tolleranza (stessa metrica, sullo stesso gradino).
+  quality_tolerance: 0.02

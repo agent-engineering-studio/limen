@@ -363,6 +363,10 @@ async def test_canary_go(reports: Path) -> None:
     assert request["area"] == [45.0, 11.5, 44.75, 11.75]
     m = _metrics(reports)
     assert m["outcome"] == "GO"
+    # Il decisore AI legge l'esito sotto `gate`.
+    from limen.core.lab_review import declares_gate
+
+    assert m["gate"] == {"outcome": "GO"} and declares_gate(m)
     assert m["members_leads"] == [1, 7]
     assert m["peak_m3s"] == 16.0
 

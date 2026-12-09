@@ -15,7 +15,7 @@ from typing import Any
 
 from limen.cli import lab_azioni
 from limen.core import lab_control
-from limen.lab_api import letture
+from limen.lab_api import dashboard, letture
 
 SERVER_NAME = "limen-lab"
 
@@ -115,6 +115,11 @@ async def lab_ai_decisions(limit: int = 50) -> list[dict[str, Any]]:
     return await letture.ai_decisions(limit)
 
 
+async def lab_scheduled_checks() -> dict[str, Any]:
+    """I controlli programmati: cadenza, prossima scadenza, ultima corsa ed esito (GO/NO-GO)."""
+    return await dashboard.scheduled_checks()
+
+
 STRUMENTI = (
     lab_esperimenti,
     lab_esperimento,
@@ -126,6 +131,7 @@ STRUMENTI = (
     lab_stato,
     lab_storia,
     lab_ai_decisions,
+    lab_scheduled_checks,
 )
 
 

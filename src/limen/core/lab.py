@@ -19,7 +19,7 @@ import hashlib
 import json
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from functools import cache
 from importlib import resources
 from typing import Literal, Self
@@ -153,6 +153,13 @@ _COMANDI: dict[str, Comando] = {
     # Il controllo quotidiano della forma delle richieste EWDS (#808): una
     # richiesta minima come quella della produzione, GO o NO-GO.
     "glofas-canary": Comando(("LIMEN_GLOFAS_CANARY_",)),
+    # I controlli programmati (#891, #870, #876): leggono la produzione e il
+    # registro del laboratorio fino a oggi, non scelgono niente e non cambiano
+    # soglie né impostazioni. Nessuna `window`: non sono tentativi su un
+    # periodo, e il periodo sigillato è proprio quello che la produzione vive.
+    "production-check": Comando(("LIMEN_PRODUCTION_CHECK_",)),
+    "planner-report": Comando(("LIMEN_PLANNER_REPORT_",)),
+    "campaign-report": Comando(()),
 }
 
 
@@ -326,9 +333,14 @@ class Corsa(_Rigido):
     #: Una misura che si ripete: il nome della corsa porta il giorno o la
     #: settimana ISO (`periodic_name`), così il registro ne accoda una per periodo.
     every: Literal["day", "week"] | None = None
+    #: Prima di questo istante la corsa non va in coda: un controllo che ha
+    #: senso solo a dati raccolti (il checkpoint di una settimana di produzione).
+    not_before: datetime | None = None
 
     @model_validator(mode="after")
     def _eseguibile(self) -> Self:
+        if self.not_before is not None and self.not_before.utcoffset() is None:
+            raise ValueError(f"«{self.nome}»: `not_before` vuole il fuso (…Z o +01:00)")
         valida(self.comando, self.parametri, self.argomenti)
         if not self.dopo and any(prerequisite_inputs(self.parametri)):
             raise ValueError(f"«{self.nome}»: `dopo:` nei parametri senza corse in `dopo`")
@@ -391,6 +403,59 @@ def periodic_name(nome: str, every: str, today: date) -> str:
         iso = today.isocalendar()
         return f"{nome} · {iso.year}-W{iso.week:02d}"
     raise ValueError(f"every non ammesso: {every}")
+
+
+def due_now(corsa: Corsa, adesso: datetime) -> bool:
+    """Pure: la corsa può andare in coda adesso (nessun `not_before` nel futuro)."""
+    return corsa.not_before is None or corsa.not_before <= adesso
+
+
+def next_not_before(prog: Programma, adesso: datetime) -> datetime | None:
+    """Pure: il primo `not_before` ancora nel futuro; il runner rilegge il programma lì."""
+    futuri = [
+        c.not_before
+        for i in prog.issue
+        for c in i.corse
+        if c.not_before is not None and c.not_before > adesso
+    ]
+    return min(futuri, default=None)
+
+
+Cadence = Literal["day", "week", "once"]
+
+
+def cadence(corsa: Corsa) -> Cadence:
+    return corsa.every or "once"
+
+
+def _period_start(every: str, giorno: date) -> datetime:
+    if every == "week":
+        giorno = giorno - timedelta(days=giorno.weekday())
+    return datetime.combine(giorno, time.min, tzinfo=UTC)
+
+
+def next_due(corsa: Corsa, last_name: str | None, adesso: datetime) -> datetime | None:
+    """Pure: quando la corsa va in coda la prossima volta (#891).
+
+    Periodica: l'inizio del periodo UTC in corso se il suo nome di periodo non
+    è ancora nel registro, se no quello del periodo dopo. Una volta sola:
+    ``not_before`` finché non ha corso, poi ``None``; senza ``not_before`` il
+    primo giro del runner (``None``: dipende solo dai prerequisiti). Mai prima
+    di ``not_before``. ``last_name`` è il nome dell'ultima corsa registrata.
+    """
+    if corsa.every is None:
+        if last_name is not None:
+            return None
+        return corsa.not_before
+    oggi = adesso.astimezone(UTC).date()
+    inizio = _period_start(corsa.every, oggi)
+    if last_name == periodic_name(corsa.nome, corsa.every, oggi):
+        inizio = _period_start(
+            corsa.every, oggi + timedelta(days=7 if corsa.every == "week" else 1)
+        )
+    if corsa.not_before is not None and corsa.not_before > inizio:
+        return corsa.not_before
+    return inizio
 
 
 def series_missing(comando: str, parametri: Mapping[str, str]) -> str | None:
@@ -503,17 +568,22 @@ __all__ = [
     "COMANDI",
     "CREDENZIALI_DI_MISURA",
     "PREFISSI_DI_MISURA",
+    "Cadence",
     "Comando",
     "Corsa",
     "ExposureWindow",
     "IssueLab",
     "ParametriNonValidiError",
     "Programma",
+    "cadence",
     "command_hazard",
     "credenziale_esclusa",
+    "due_now",
     "exposure_window",
     "identita",
     "leggi_programma",
+    "next_due",
+    "next_not_before",
     "overlaps",
     "periodic_name",
     "programma",

@@ -37,6 +37,7 @@ import type {
 import type { HazardType } from "../../types";
 import { FlowBars, Gantt, LearningCurve, Legend, StackedBars } from "./LabCharts";
 import { LabMaturityMap } from "./LabMaturityMap";
+import { LabScheduledChecks } from "./LabScheduledChecks";
 
 const T = testi(
   {
@@ -174,6 +175,8 @@ const T = testi(
       confirmed: "confermata",
       reverted: "annullata",
     } as Record<LabAiDecision["outcome"], string>,
+    controlliTitolo: "Controlli programmati",
+    controlliLede: "Le verifiche che prima aspettavano una persona: il laboratorio le corre da solo, a cadenza, e il decisore AI ne legge l'esito.",
     esperimentiTitolo: "Esperimenti",
     esperimentiVuoti: "Nessuna corsa in corso o in coda.",
     tutteLeCorse: "Tutte le corse, i report e la storia",
@@ -325,6 +328,8 @@ const T = testi(
       confirmed: "confirmed",
       reverted: "reverted",
     } as Record<LabAiDecision["outcome"], string>,
+    controlliTitolo: "Scheduled checks",
+    controlliLede: "The checks that used to wait for a person: the laboratory runs them by itself, on a cadence, and the AI decider reads their outcome.",
     esperimentiTitolo: "Experiments",
     esperimentiVuoti: "No run in progress or queued.",
     tutteLeCorse: "All runs, reports and history",
@@ -648,6 +653,7 @@ export function LabDashboardPage(): JSX.Element {
   const timeline = useLoad("timeline", (s) => labApi.getLabTimeline(30, s), LAB_REFRESH_MS);
   const sessions = useLoad("sessions", (s) => labApi.getLabPlannerSessions(8, s));
   const decisions = useLoad("decisions", (s) => labApi.getLabAiDecisions(50, s));
+  const checks = useLoad("checks", (s) => labApi.getLabScheduledChecks(s), LAB_REFRESH_MS);
 
   const prossimo = jobs.data ? nextAiJob(jobs.data.jobs) : null;
   const paused = stato.data?.control?.paused;
@@ -863,6 +869,12 @@ export function LabDashboardPage(): JSX.Element {
           </Stato>
         </Sezione>
       </div>
+
+      <Sezione id="lab-controlli" titolo={t.controlliTitolo} lede={t.controlliLede} attiva={false}>
+        <Stato l={checks} t={t}>
+          {(d) => <LabScheduledChecks checks={d.checks} />}
+        </Stato>
+      </Sezione>
 
       <Sezione
         id="lab-esperimenti"

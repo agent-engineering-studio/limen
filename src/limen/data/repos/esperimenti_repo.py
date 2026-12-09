@@ -1036,6 +1036,27 @@ async def timeline(giorni: int, limite: int = 300) -> list[dict[str, Any]]:
     return [dict(r) for r in righe]
 
 
+async def latest_by_names(nomi: list[str]) -> dict[str, dict[str, Any]]:
+    """L'ultima corsa di ogni nome del programma, anche periodica (``nome · periodo``).
+
+    Per i controlli programmati della dashboard (#891): nome, stato, fine,
+    l'esito scritto nelle metriche (``outcome``) e la decisione GO/NO-GO."""
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            """
+            SELECT DISTINCT ON (b.base)
+                   b.base, e.id, e.nome, e.stato, e.creato_at, e.finito_at, e.decisione,
+                   e.metriche ->> 'outcome' AS outcome
+            FROM unnest($1::text[]) AS b(base)
+            JOIN esperimenti e
+              ON e.nome = b.base OR starts_with(e.nome, b.base || ' · ')
+            ORDER BY b.base, e.creato_at DESC, e.id DESC
+            """,
+            nomi,
+        )
+    return {str(r["base"]): dict(r) for r in righe}
+
+
 async def conti() -> dict[str, int]:
     """Quante corse in tutto e quante create nel mese UTC in corso."""
     async with acquire() as conn:
@@ -1076,6 +1097,7 @@ __all__ = [
     "history",
     "inserisci",
     "interrotti",
+    "latest_by_names",
     "lista",
     "osservabilita",
     "picchi_gb",

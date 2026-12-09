@@ -166,6 +166,15 @@ async def campaigns(response: Response, limite: int = Query(20, ge=1, le=100)) -
     return {"campaigns": await dashboard.campaigns(limite)}
 
 
+@router.get("/api/lab/scheduled-checks")
+async def scheduled_checks(response: Response) -> dict[str, Any]:
+    """I controlli programmati del laboratorio (#891, #870, #876): le corse del
+    programma con `every`, `not_before` o prerequisiti, la prossima scadenza e
+    l'ultima corsa con il suo esito (GO, NO-GO, inconclusive)."""
+    response.headers["Cache-Control"] = "no-store"
+    return await dashboard.scheduled_checks()
+
+
 @router.get("/api/lab/overview")
 async def overview(response: Response) -> dict[str, Any]:
     """I conti del ciclo: eventi verificati e confrontati, proposte, corse, parametri attivi."""

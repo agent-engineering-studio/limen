@@ -57,7 +57,9 @@ from limen.core.lab import (
     ParametriNonValidiError,
     command_hazard,
     credenziale_esclusa,
+    due_now,
     exposure_window,
+    next_not_before,
     periodic_name,
     prerequisite_inputs,
     programma,
@@ -463,13 +465,15 @@ async def esegui_uno(esperimento: repo.Esperimento, cfg: LabSettings, *, runner:
     return "finito"
 
 
-async def accoda_programma(oggi: date | None = None) -> int:
+async def accoda_programma(oggi: date | None = None, *, adesso: datetime | None = None) -> int:
     """Le corse del programma che il registro non conosce ancora. Ritorna quante.
 
     Una corsa con `every` ha il nome del periodo di `oggi` (UTC): una per giorno
-    o per settimana, e la dedup per nome del registro la tiene una sola.
+    o per settimana, e la dedup per nome del registro la tiene una sola. Una
+    corsa con `not_before` nel futuro aspetta (#891).
     """
-    oggi = oggi or datetime.now(UTC).date()
+    adesso = adesso or datetime.now(UTC)
+    oggi = oggi or adesso.date()
     return await repo.accoda_se_nuove(
         [
             repo.Nuova(
@@ -486,6 +490,7 @@ async def accoda_programma(oggi: date | None = None) -> int:
             )
             for issue in programma().issue
             for corsa in issue.corse
+            if due_now(corsa, adesso)
         ]
     )
 
@@ -523,7 +528,16 @@ def _oggi_utc() -> date:
     return datetime.now(UTC).date()
 
 
-async def _ciclo(cfg: LabSettings, runner: str, oggi: Callable[[], date] = _oggi_utc) -> int:
+def _adesso_utc() -> datetime:
+    return datetime.now(UTC)
+
+
+async def _ciclo(
+    cfg: LabSettings,
+    runner: str,
+    oggi: Callable[[], date] = _oggi_utc,
+    adesso: Callable[[], datetime] = _adesso_utc,
+) -> int:
     log.info("lab.avviato", cartella=str(cfg.cartella), runner=runner)
     from limen.data.db import acquire
     from limen.data.migrate import migrazioni_mancanti
@@ -531,6 +545,10 @@ async def _ciclo(cfg: LabSettings, runner: str, oggi: Callable[[], date] = _oggi
     # Il giorno UTC in cui il programma è stato messo in coda l'ultima volta:
     # a ogni cambio di giorno si rilegge, per le corse `every`.
     programma_del: date | None = None
+    # Il prossimo `not_before` del programma: passato quello si rilegge anche
+    # senza cambio di giorno, perché il checkpoint delle 14 UTC non aspetti
+    # la mezzanotte (#891).
+    rileggi_alle: datetime | None = None
     era_in_pausa = False
     while True:
         # Il laboratorio segue main da solo, l'API no: con una migrazione che
@@ -543,16 +561,18 @@ async def _ciclo(cfg: LabSettings, runner: str, oggi: Callable[[], date] = _oggi
             await asyncio.sleep(cfg.intervallo_secondi)
             continue
         giorno = oggi()
-        if programma_del != giorno:
+        ora = adesso()
+        if programma_del != giorno or (rileggi_alle is not None and ora >= rileggi_alle):
             # Prima l'identità delle righe di prima della 108: senza, il
             # programma non riconoscerebbe una misura già corsa sotto un altro nome.
             senza = await repo.completa_identita()
             if senza:
                 log.info("lab.identita.completate", esperimenti=senza)
-            nuove = await accoda_programma(giorno)
+            nuove = await accoda_programma(giorno, adesso=ora)
             if nuove:
                 log.info("lab.programma.in_coda", corse=nuove)
             programma_del = giorno
+            rileggi_alle = next_not_before(programma(), ora)
         await _controlla_interrotti(runner, cfg, includi_propri=True)
         # A ogni giro, anche a coda vuota: una corsa finita, fallita o
         # annullata a mano può chiudere una valutazione di una campagna, e una
