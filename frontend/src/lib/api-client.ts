@@ -65,6 +65,7 @@ import type {
   LabChampion,
   LabOverview,
   LabPlannerSession,
+  LabScheduledChecks,
   LabTerritory,
   LabTimeline,
 } from "./lab-types";
@@ -432,6 +433,10 @@ export class ApiClient {
 
   getLabTimeline(days = 30, signal?: AbortSignal): Promise<LabTimeline> {
     return this.request<LabTimeline>(`/api/lab/timeline?giorni=${days}`, {}, signal);
+  }
+
+  getLabScheduledChecks(signal?: AbortSignal): Promise<LabScheduledChecks> {
+    return this.request<LabScheduledChecks>("/api/lab/scheduled-checks", {}, signal);
   }
 
   getLabPlannerSessions(

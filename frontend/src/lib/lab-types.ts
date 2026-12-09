@@ -139,6 +139,35 @@ export interface LabTimeline {
   runs: LabTimelineRun[];
 }
 
+/** L'esito che un controllo programmato scrive nelle metriche del suo report. */
+export type LabCheckOutcome = "GO" | "NO-GO" | "inconclusive";
+
+/** Una riga di `GET /api/lab/scheduled-checks` (#891, #870, #876). */
+export interface LabScheduledCheck {
+  name: string;
+  issue: number;
+  command: string;
+  hazard: string | null;
+  cadence: "day" | "week" | "once";
+  not_before: string | null;
+  prerequisites: string[];
+  next_due: string | null;
+  overdue: boolean;
+  last_run: {
+    id: number;
+    name: string;
+    state: string;
+    finished_at: string | null;
+    outcome: LabCheckOutcome | null;
+    decision: string | null;
+  } | null;
+}
+
+export interface LabScheduledChecks {
+  generated_at: string;
+  checks: LabScheduledCheck[];
+}
+
 export interface LabPlannerSession {
   id: number;
   hazard: string;
