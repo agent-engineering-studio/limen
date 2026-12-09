@@ -38,6 +38,7 @@ from limen.config.percorsi import cartella_geoserver, radice_dati
 from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 from limen.data.db import acquire
+from limen.data.repos import cell_static_factors_repo
 from limen.data.repos import dati_download_repo as repo
 from limen.integrations.openmeteo.profile import on_instance
 
@@ -392,15 +393,22 @@ async def elabora_dati() -> None:
 
 
 async def statici_all_avvio() -> None:
-    """I fattori per cella all'avvio del worker, al posto di `make up` sull'host.
+    """I fattori per cella all'avvio del worker, al posto di `make up` sull'host,
+    **solo se mancano** (un'installazione nuova).
 
     Lo stesso script, senza rete (i download restano a `make init`, `make
-    static-data` e alla pagina di installazione): salta i passi la cui sorgente
-    non è cambiata, quindi di solito costa pochi minuti e nessun raster. Fuori
-    dall'immagine lo script non c'è, e non si fa niente.
+    static-data` e alla pagina di installazione). Gira nel container del
+    worker e ne divide la memoria: il 9/12/2026, su una VM di 8 GB con i
+    fattori già caricati, la geoserver-sync lì dentro è finita OOMKilled, e il
+    kernel poteva scegliere il worker. Con i fattori già presenti quindi non
+    parte: un layer nuovo resta a `make static-data`. Fuori dall'immagine lo
+    script non c'è, e non si fa niente.
     """
     if not Path(_SCRIPT_STATICI).is_file():
         log.info("dati_statici.avvio_saltato", motivo="script assente")
+        return
+    if await cell_static_factors_repo.any_factors():
+        log.info("dati_statici.avvio_saltato", motivo="fattori già caricati")
         return
     bash = shutil.which("bash") or "bash"
     ambiente = os.environ | {"LIMEN_STATICI": "qui", "LIMEN_STATICI_SCARICA": "0"}
