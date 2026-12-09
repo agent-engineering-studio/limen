@@ -54,7 +54,7 @@ async def run(args: Any) -> int:
     from limen.data.repos import job_runs_repo
     from limen.integrations._http import SharedHttpClient
     from limen.lab_agents.dependencies import LabAgentsDependencies
-    from limen.lab_agents.jobs import register_ai_jobs
+    from limen.lab_agents.jobs import catch_up_missed, register_ai_jobs
 
     settings = get_settings()
     await init_pool(settings.db)
@@ -81,6 +81,7 @@ async def run(args: Any) -> int:
         async with AsyncScheduler() as scheduler:
             registered = await register_ai_jobs(scheduler, deps)
             await scheduler.start_in_background()
+            await catch_up_missed(scheduler, deps)
             log.info("lab_agents.started", jobs=len(registered))
             sentinella = worker.Sentinella(worker._watchdog_seconds())
             sentinella.avvia()

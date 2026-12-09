@@ -489,3 +489,43 @@ def test_lab_agents_dependencies_resolve_the_factory_and_the_kg() -> None:
     )
     assert acceso.llm_factory is stub
     assert acceso.grounding_service is not None
+
+
+async def test_catch_up_runs_only_the_daily_jobs_missed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Dopo un riavvio si recupera la corsa giornaliera persa, non quella già fatta."""
+    from limen.data.repos import job_runs_repo
+
+    settings = Settings.model_validate({"lab": {"planner_hour_utc": 7}})
+    now = datetime(2026, 12, 9, 8, 45, tzinfo=UTC)
+    started = {JOB_LAB_PLANNER: datetime(2026, 12, 8, 7, 0, tzinfo=UTC)}
+    started |= {j.job_id: now for j in jobs.ai_jobs(settings) if j.job_id != JOB_LAB_PLANNER}
+
+    async def _latest(job_id: str) -> Any:
+        return SimpleNamespace(started_at=started[job_id])
+
+    monkeypatch.setattr(job_runs_repo, "latest_global", _latest)
+    added: list[Any] = []
+
+    class _S:
+        async def add_job(self, fn: Any, **kw: Any) -> None:
+            added.append(fn)
+
+    deps: Any = SimpleNamespace(settings=settings)
+    assert await jobs.catch_up_missed(_S(), deps, now=now) == [JOB_LAB_PLANNER]  # type: ignore[arg-type]
+    assert len(added) == 1
+
+    started[JOB_LAB_PLANNER] = datetime(2026, 12, 9, 7, 0, 2, tzinfo=UTC)
+    assert await jobs.catch_up_missed(_S(), deps, now=now) == []  # type: ignore[arg-type]
+
+
+def test_last_due_is_today_after_the_hour_and_yesterday_before() -> None:
+    settings = Settings.model_validate({"lab": {"planner_hour_utc": 7}})
+    planner = next(j for j in jobs.ai_jobs(settings) if j.job_id == JOB_LAB_PLANNER)
+    today = datetime(2026, 12, 9, 7, 0, tzinfo=UTC)
+    assert planner.last_due(datetime(2026, 12, 9, 8, 45, tzinfo=UTC)) == today
+    assert planner.last_due(today) == today
+    assert planner.last_due(datetime(2026, 12, 9, 6, 59, tzinfo=UTC)) == datetime(
+        2026, 12, 8, 7, 0, tzinfo=UTC
+    )
+    decider = next(j for j in jobs.ai_jobs(settings) if j.job_id == JOB_LAB_DECIDER)
+    assert decider.last_due(today) is None
