@@ -24,3 +24,17 @@ def test_up_stack_toglie_gli_orfani() -> None:
 
 def test_deploy_toglie_gli_orfani() -> None:
     assert "--remove-orphans" in _ricetta("deploy")
+
+
+def test_meteo_e_irene_stanno_nel_progetto_limen() -> None:
+    """Un `up --remove-orphans` senza i loro file cancellerebbe i loro container."""
+    righe = {r.split(":=")[0].strip(): r for r in MAKEFILE.splitlines() if ":=" in r}
+    assert "$(COMPOSE_METEO)" in righe["COMPOSE_STACK"]
+    assert "$(COMPOSE_IRENE)" in righe["COMPOSE_STACK"]
+    assert "$(COMPOSE_STACK)" in righe["COMPOSE_ALL"]
+    assert "$(COMPOSE_STACK)" in righe["COMPOSE_DEPLOY"]
+    radice = Path(__file__).resolve().parents[2] / "infra/docker"
+    for nome in ("docker-compose.meteo.yml", "docker-compose.irene.yml"):
+        testo = (radice / nome).read_text(encoding="utf-8")
+        assert not re.search(r"^name:", testo, re.M), nome
+        assert "external: true" not in testo, nome

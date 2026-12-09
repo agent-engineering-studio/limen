@@ -1,13 +1,11 @@
 # Limen — istanza Open-Meteo propria (#142).
 #
-# Opt-in: si attiva solo con il profilo `meteo`, quindi `make up` non la
-# tocca. Un deployment che non la accende continua a parlare con l'API
-# pubblica e non deve configurare niente.
+# Fa parte del progetto compose `limen` e della sua rete, come ogni altro
+# servizio: `make up` la accende con il profilo `meteo` e `make down` la
+# spegne. Il Makefile la include in COMPOSE_ALL e COMPOSE_DEPLOY: un
+# `up --remove-orphans` sul progetto senza questo file la cancellerebbe.
 #
-# Va avviata DOPO lo stack operativo: si attacca alla rete `limen_default`,
-# che e' `make up` a creare.
-#
-#   make meteo-up        avvia l'istanza e i due sync continui (#306)
+#   make meteo-up        solo l'istanza e i due sync continui (#306)
 #   make meteo-check     il canary: ogni consumatore riceve serie non nulle?
 #   make meteo-sync      un sync a mano (con --archive anche ERA5-Land)
 #   make weather-autonomous  canary, poi OPENMETEO__PROFILE=autonomous (#862)
@@ -45,8 +43,6 @@
 # resta sull'API pubblica. Non si sincronizzano in anticipo: senza rete verso
 # il bucket degradano come l'archivio.
 
-name: limen-meteo
-
 # L'immagine, scritta una volta sola: istanza, sincronizzatori e
 # `scripts/openmeteo_sync.sh` (che la legge da qui) devono parlare lo stesso
 # formato sul volume (#862). Una versione, non `latest` (#303): un host nuovo
@@ -66,14 +62,6 @@ services:
       CACHE_SIZE: "${OPENMETEO_CACHE_SIZE:-8GB}"
     volumes:
       - openmeteo-data:/app/data
-    networks:
-      # La rete dello stack operativo, che esiste già: api e worker la
-      # raggiungono come `openmeteo:8080`, senza passare dall'host. Non è un
-      # dettaglio di comodità — una porta pubblicata su 127.0.0.1 NON è
-      # raggiungibile da un altro container via `host.docker.internal`, che
-      # risolve al gateway, non al loopback dell'host. Misurato: connection
-      # refused.
-      - limen
     ports:
       # Solo per l'host: `make meteo-check` e una curl a mano. Stessa regola
       # di ogni altra porta pubblicata — Docker scrive le sue catene iptables
@@ -129,13 +117,6 @@ services:
       - "${OPENMETEO_PAST_DAYS:-7}"
       - --repeat-interval
       - "${OPENMETEO_SYNC_INTERVAL_MINUTES:-${OPENMETEO_SYNC_MINUTI:-60}}"
-
-networks:
-  limen:
-    # Creata dallo stack operativo (`make up`). Esterna perché è sua, non di
-    # questo file: questo profilo ci si attacca e basta.
-    name: limen_default
-    external: true
 
 volumes:
   openmeteo-data:

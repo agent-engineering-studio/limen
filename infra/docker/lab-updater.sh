@@ -19,6 +19,7 @@ while true; do
       if [ "$occupato" = "0" ]; then
         echo "lab-updater: nuova immagine $img, ricreo il laboratorio"
         docker compose --env-file .env -f infra/docker/docker-compose.demo.yml -f infra/docker/docker-compose.geoserver.yml \
+          -f infra/docker/docker-compose.meteo.yml -f infra/docker/docker-compose.irene.yml \
           -p limen up -d --no-deps lab lab-api
       else
         echo "lab-updater: nuova immagine $img, il laboratorio è occupato ($occupato): al prossimo giro"
