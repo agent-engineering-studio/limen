@@ -221,6 +221,19 @@ async def test_una_previsione_senza_pioggia_non_e_una_previsione(
         m = await misura()
         assert m["classe_prevista_max"] == "Moderate"
         assert m["previsione_valutata"] is True
+        # La stessa corsa esclusa (#978, la corsa guasta della verifica di
+        # produzione): né le sue righe né la corsa contano più.
+        async with acquire() as conn:
+            corsa = await conn.fetchval("SELECT id FROM job_runs WHERE host = 'test'")
+        m = await anticipo_repo.misura(
+            comuni=["099001"],
+            hazard=HazardType.LANDSLIDE,
+            evento_at=evento,
+            tolleranza_ore=12,
+            escluse=[corsa],
+        )
+        assert m["classe_prevista_max"] is None
+        assert m["previsione_valutata"] is False
     finally:
         async with acquire() as conn:
             await conn.execute("DELETE FROM job_runs WHERE host = 'test'")

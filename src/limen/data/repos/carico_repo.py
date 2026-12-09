@@ -87,6 +87,38 @@ async def misura(
     }
 
 
+@dataclass(frozen=True, slots=True)
+class CaricoGiorni:
+    """Il carico di un pericolo giorno per giorno (``carico_giorni.sql``, #978).
+
+    ``sopra[orizzonte][giorno]`` sono i comuni previsti ≥ Moderato quel giorno;
+    le chiavi sono **solo** i giorni valutati. Orizzonte 0 = una corsa qualunque."""
+
+    comuni: int
+    sopra: dict[int, dict[date, int]]
+
+
+async def per_giorno(
+    hazard: HazardType, *, dal: datetime | None, al: datetime | None, escluse: Sequence[int] = ()
+) -> CaricoGiorni:
+    """Il carico di ``hazard`` per orizzonte e giorno valutato, senza le corse ``escluse``."""
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            _sql("carico_giorni.sql"),
+            dal,
+            al,
+            JOB_FORECAST_HISTORY,
+            list(escluse),
+            hazard.value,
+            timeout=ATTESA_CARICO_S,
+        )
+        comuni = await conn.fetchval("SELECT count(DISTINCT istat_code) FROM cell_comune_tutte")
+    sopra: dict[int, dict[date, int]] = defaultdict(dict)
+    for r in rows:
+        sopra[int(r["orizzonte"])][r["giorno"]] = int(r["sopra"])
+    return CaricoGiorni(comuni=int(comuni or 0), sopra=dict(sopra))
+
+
 async def forecast_runs(
     hazard: HazardType,
     *,

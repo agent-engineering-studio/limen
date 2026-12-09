@@ -585,11 +585,12 @@ async def compute_and_store_safe(
         return 0
 
 
-#: Il carico delle due allerte sugli stessi comuni-giorno misurati (#891):
-#: quella per comune (`comune_alerts`, orizzonte 0, `alert` vero) e quella per
-#: cella che si spedisce oggi (`alert_dispatches` senza `istat_code`, la cella
-#: riportata al suo comune). Il denominatore è uno: i comuni-giorno con
-#: `alert` non NULL, perché un comune non misurato non è un comune calmo.
+#: Il carico delle due allerte sugli stessi comuni-giorno misurati (#891),
+#: giorno per giorno (#978): quella per comune (`comune_alerts`, orizzonte 0,
+#: `alert` vero) e quella per cella che si spedisce oggi (`alert_dispatches`
+#: senza `istat_code`, la cella riportata al suo comune). Il denominatore è
+#: uno: i comuni-giorno con `alert` non NULL, perché un comune non misurato
+#: non è un comune calmo.
 _LOAD_COMPARISON_SQL = """
 WITH c AS (
     SELECT istat_code, day, alert
@@ -604,22 +605,47 @@ celle AS (
     WHERE ad.hazard_type = $1::hazard_type AND ad.istat_code IS NULL
       AND ad.dispatched_at >= $4 AND ad.dispatched_at < $5
 )
-SELECT (SELECT count(*) FROM c)::int AS measured,
-       (SELECT count(*) FROM c WHERE alert)::int AS comune_alerts,
-       (SELECT count(DISTINCT day) FROM c)::int AS days,
-       (SELECT count(*) FROM c JOIN celle USING (istat_code, day))::int AS cell_alerts
+SELECT c.day,
+       count(*)::int AS measured,
+       count(*) FILTER (WHERE c.alert)::int AS comune_alerts,
+       count(celle.istat_code)::int AS cell_alerts
+FROM c LEFT JOIN celle USING (istat_code, day)
+GROUP BY c.day
+ORDER BY c.day
 """
 
 
-async def load_comparison(hazard: HazardType, start: date, end: date) -> dict[str, int]:
-    """Comuni-giorno misurati in ``[start, end)``, in allerta per comune e per cella."""
+async def load_comparison(
+    hazard: HazardType, start: date, end: date
+) -> list[tuple[date, int, int, int]]:
+    """``(giorno, misurati, in allerta per comune, per cella)`` per ogni giorno di ``[start, end)``
+    con comuni misurati."""
     lo, _ = day_bounds(start)
     hi, _ = day_bounds(end)
     async with acquire() as conn:
-        r = await conn.fetchrow(_LOAD_COMPARISON_SQL, hazard.value, start, end, lo, hi)
-    return {
-        "measured": int(r["measured"]),
-        "comune_alerts": int(r["comune_alerts"]),
-        "cell_alerts": int(r["cell_alerts"]),
-        "days": int(r["days"]),
-    }
+        rows = await conn.fetch(_LOAD_COMPARISON_SQL, hazard.value, start, end, lo, hi)
+    return [
+        (r["day"], int(r["measured"]), int(r["comune_alerts"]), int(r["cell_alerts"])) for r in rows
+    ]
+
+
+async def first_run_after(job_id: str, hazard: HazardType, at: datetime) -> datetime | None:
+    """L'inizio della prima corsa di ``job_id`` da ``at`` in poi riuscita **per
+    ``hazard``** (#978): la riga del pericolo, o quella della corsa intera solo
+    senza righe per pericolo, la stessa regola di `carico.sql`."""
+    async with acquire() as conn:
+        started: datetime | None = await conn.fetchval(
+            """
+            SELECT min(jr.started_at) FROM job_runs jr
+            WHERE jr.job_id = $1 AND jr.status = 'ok' AND jr.started_at >= $3
+              AND (jr.scope = $2 OR (jr.scope IS NULL AND NOT EXISTS (
+                    SELECT 1 FROM job_runs p
+                    WHERE p.job_id = jr.job_id AND p.scope IS NOT NULL
+                      AND p.started_at BETWEEN jr.started_at
+                                           AND coalesce(jr.finished_at, now()))))
+            """,
+            job_id,
+            hazard.value,
+            at,
+        )
+    return started

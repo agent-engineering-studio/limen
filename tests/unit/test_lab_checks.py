@@ -29,8 +29,6 @@ from limen.core.lab import (
 )
 from limen.core.models.hazard import HazardType
 from limen.data.repos import esperimenti_repo
-from limen.data.repos.carico_repo import Carico
-from limen.data.repos.verifiche_eventi_repo import RigaVerifica
 from limen.lab_api import dashboard
 from limen.lab_api.rest import router
 
@@ -120,7 +118,10 @@ def test_program_has_the_scheduled_checks() -> None:
     assert (settimanale.comando, settimanale.every) == ("production-check", "week")
     ckpt = corse[_CKPT]
     assert ckpt.not_before == datetime(2026, 12, 11, 14, tzinfo=UTC)
-    assert ckpt.parametri["LIMEN_PRODUCTION_CHECK_TO"] == "2026-12-11T14:00Z"
+    assert ckpt.parametri["LIMEN_PRODUCTION_CHECK_WINDOW"] == "short_891"
+    ufficiale = corse["#712 Cancello frane v1.1 · finestra ufficiale"]
+    assert ufficiale.parametri["LIMEN_PRODUCTION_CHECK_WINDOW"] == "official_712"
+    assert ufficiale.not_before == ckpt.not_before
     assert corse["#870 Report del planner"].comando == "planner-report"
     assert corse["#876 Report delle campagne"].comando == "campaign-report"
 
@@ -147,31 +148,54 @@ def test_production_check_parameters_are_checked() -> None:
 _P = _CFG.production_check
 
 
+def _sintesi(presi: int, mancati: int, ambigui: int = 0) -> lc.AnticipatedSummary:
+    return lc.AnticipatedSummary(presi, mancati, ambigui, 0, 0)
+
+
+def _carico(num: int, comuni: int, giorni: int) -> lc.LoadCount:
+    d = tuple(date(2026, 12, 1) + timedelta(days=i) for i in range(giorni))
+    return lc.LoadCount(24, num, comuni * giorni, d)
+
+
 @pytest.mark.parametrize(
-    ("presi", "verificabili", "num", "den", "giorni", "esito"),
+    ("presi", "mancati", "ambigui", "num", "comuni", "giorni", "esito"),
     [
-        (9, 10, 5, 100, 7, "GO"),
-        (7, 10, 5, 100, 7, "NO-GO"),
-        (9, 10, 20, 100, 7, "NO-GO"),
-        (1, 2, 20, 100, 7, "NO-GO"),
-        (1, 2, 5, 100, 7, "inconclusive"),
-        (9, 10, 0, 0, 0, "inconclusive"),
-        (9, 10, 5, 100, 2, "inconclusive"),
+        (9, 1, 0, 35, 100, 7, "GO"),
+        (7, 3, 0, 35, 100, 7, "NO-GO"),
+        (9, 1, 0, 140, 100, 7, "NO-GO"),
+        (1, 1, 0, 140, 100, 7, "NO-GO"),
+        (1, 1, 0, 35, 100, 7, "inconclusive"),
+        (9, 1, 0, 0, 100, 0, "inconclusive"),
+        (9, 1, 0, 10, 100, 2, "inconclusive"),
+        # Gli ambigui possono spostare la quota da 7/10 a 9/10: inconcludente.
+        (7, 1, 2, 35, 100, 7, "inconclusive"),
+        # Anche con tutti gli ambigui presi resta sotto l'80 %: NO-GO.
+        (5, 4, 1, 35, 100, 7, "NO-GO"),
+        # Anche con tutti gli ambigui mancati supera l'80 %: GO.
+        (17, 2, 1, 35, 100, 7, "GO"),
     ],
 )
 def test_production_outcome(
-    presi: int, verificabili: int, num: int, den: int, giorni: int, esito: str
+    presi: int, mancati: int, ambigui: int, num: int, comuni: int, giorni: int, esito: str
 ) -> None:
-    v = lc.production_outcome(
-        anticipated=presi,
-        verifiable=verificabili,
-        load_numerator=num,
-        load_denominator=den,
-        load_days=giorni,
-        cfg=_P,
-    )
+    criteri = [
+        lc.load_criterion(_carico(num, comuni, giorni), _P),
+        lc.anticipated_criterion(_sintesi(presi, mancati, ambigui), _P),
+    ]
+    v = lc.production_outcome(criteri)
     assert v.outcome == esito
     assert bool(v.reasons) == (esito != "GO")
+
+
+def test_exact_counts_not_rounded_shares() -> None:
+    # 79,99 % non è l'80 %: il confronto è sui conti, non su una quota arrotondata.
+    assert lc.anticipated_criterion(_sintesi(7999, 2001), _P).outcome == "NO-GO"
+    assert lc.anticipated_criterion(_sintesi(8, 2), _P).outcome == "GO"
+    # Il carico al 10,01 % è oltre il tetto.
+    assert (
+        lc.load_criterion(lc.LoadCount(24, 1001, 10000, (date(2026, 12, 1),) * 3), _P).outcome
+        == "NO-GO"
+    )
 
 
 def test_outage_rule() -> None:
@@ -183,22 +207,82 @@ def test_outage_rule() -> None:
     assert not lc.is_outage(corsa, None)
 
 
-def test_comuni_outcomes_count_comuni_once_and_drop_unverifiable() -> None:
-    comuni, non_verificabili = lc.comuni_outcomes(
-        [
-            (("A",), "anticipata", 30.0),
-            (("A",), "mancata", None),
-            (("B", "C"), "anticipata", 90.0),
-            (("D",), "non_verificabile", None),
-        ],
-        72,
-    )
-    assert [(c.istat_code, c.anticipated) for c in comuni] == [
-        ("A", True),
-        ("B", False),
-        ("C", False),
+def _coppia(slug: str, istat: str, esito: str, ore: float | None) -> lc.PairEvidence:
+    return lc.PairEvidence(slug, istat, esito, ore)
+
+
+def test_pairs_count_each_comune_once_with_its_own_lead() -> None:
+    coppie = [
+        # Un evento su due comuni: preso in uno, mancato nell'altro.
+        _coppia("e1", "A", "anticipata", 30.0),
+        _coppia("e1", "B", "mancata", None),
+        # Lo stesso comune, due eventi discordi: ambiguo.
+        _coppia("e2", "C", "anticipata", 10.0),
+        _coppia("e3", "C", "mancata", None),
+        # Oltre la finestra di 72 h non è preso.
+        _coppia("e4", "D", "anticipata", 72.5),
+        # Anticipata senza un anticipo misurabile: né presa né mancata.
+        _coppia("e5", "E", "anticipata", None),
+        _coppia("e6", "F", "non_verificabile", None),
+        # Contemporanea: sopra il fondo solo all'ora dell'evento, mancata.
+        _coppia("e7", "G", "contemporanea", None),
     ]
-    assert non_verificabili == 1
+    stati = {c.istat_code: c.status for c in lc.comune_summaries(coppie, 72)}
+    assert stati == {
+        "A": "hit",
+        "B": "miss",
+        "C": "ambiguous",
+        "D": "miss",
+        "E": "unverifiable",
+        "F": "unverifiable",
+        "G": "miss",
+    }
+    a = lc.anticipated_summary(lc.comune_summaries(coppie, 72), unattributable_events=2)
+    assert (a.hits, a.misses, a.ambiguous, a.unverifiable_comuni) == (1, 3, 1, 2)
+    assert a.denominator == 5
+    assert a.share == 0.25
+    assert (a.low, a.high) == (0.2, 0.4)
+    assert a.unattributable_events == 2
+
+
+def test_load_on_a_day_subset() -> None:
+    per_giorno = {date(2026, 12, 1): 10, date(2026, 12, 2): 30, date(2026, 12, 3): 0}
+    tutto = lc.load_on(100, per_giorno, 24)
+    assert (tutto.numerator, tutto.denominator, len(tutto.days)) == (40, 300, 3)
+    # Un giorno non valutato richiesto resta fuori dal denominatore.
+    parte = lc.load_on(100, per_giorno, 48, [date(2026, 12, 2), date(2026, 12, 9)])
+    assert (parte.numerator, parte.denominator, parte.days) == (30, 100, (date(2026, 12, 2),))
+    assert parte.as_dict()["horizon"] == "+48h"
+    assert lc.load_on(100, {}, 0).as_dict() == {
+        "horizon": "all",
+        "numerator": 0,
+        "denominator": 0,
+        "days": 0,
+        "share": None,
+    }
+
+
+def test_faulty_run_is_matched_within_tolerance() -> None:
+    f = _P.faulty_runs[0]
+    assert f.started_at == datetime(2026, 12, 4, 8, 20, tzinfo=UTC)
+    assert lc.matches_faulty(datetime(2026, 12, 4, 8, 24, tzinfo=UTC), f)
+    assert not lc.matches_faulty(datetime(2026, 12, 4, 14, 20, tzinfo=UTC), f)
+
+
+def test_named_windows_are_distinct() -> None:
+    w = _P.windows
+    assert w["official_712"].start == datetime(2026, 11, 27, 14, tzinfo=UTC)
+    assert w["official_712"].end == datetime(2026, 12, 11, 14, tzinfo=UTC)
+    assert w["official_712"].full_days == (date(2026, 11, 28), date(2026, 12, 10))
+    assert w["short_891"].start == datetime(2026, 12, 5, tzinfo=UTC)
+    assert w["short_891"].end == w["official_712"].end
+    # Lo spazio del laboratorio accetta esattamente le finestre della configurazione.
+    spazio = valida("production-check", {"LIMEN_PRODUCTION_CHECK_WINDOW": "official_712"}, [])
+    assert spazio
+    for nome in w:
+        valida("production-check", {"LIMEN_PRODUCTION_CHECK_WINDOW": nome}, [])
+    with pytest.raises(ValueError):
+        valida("production-check", {"LIMEN_PRODUCTION_CHECK_WINDOW": "altra"}, [])
 
 
 def test_default_window_is_seven_full_rome_days() -> None:
@@ -212,7 +296,8 @@ def test_default_window_is_seven_full_rome_days() -> None:
 def test_window_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LIMEN_PRODUCTION_CHECK_FROM", "2026-12-05T00:00Z")
     monkeypatch.setenv("LIMEN_PRODUCTION_CHECK_TO", "2026-12-11T14:00Z")
-    inizio, fine = production_check.window_from_env(_ORA, _P)
+    inizio, fine, nome = production_check.window_from_env(_ORA, _P)
+    assert nome is None
     assert (inizio, fine) == (
         datetime(2026, 12, 5, tzinfo=UTC),
         datetime(2026, 12, 11, 14, tzinfo=UTC),
@@ -220,70 +305,104 @@ def test_window_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert lc.window_days(inizio, fine)[-1] == date(2026, 12, 11)
     monkeypatch.setenv("LIMEN_PRODUCTION_CHECK_EXCLUDE_RUNS", "7, 3,7")
     assert production_check.excluded_from_env() == [3, 7]
-
-
-def _riga(slug: str, esito: str, anticipo: int | None, comuni: tuple[str, ...]) -> RigaVerifica:
-    return RigaVerifica(
-        slug=slug,
-        hazard=HazardType.LANDSLIDE,
-        esito=esito,
-        evento_at=_ORA,
-        luogo=slug,
-        anticipo_ore_moderato=anticipo,
-        anticipo_ore_alto=None,
-        classe_prevista_max=None,
-        fondo_classe_max=None,
-        fondo_giorni_moderato=None,
-        anticipo_sopra_fondo_ore=anticipo,
-        comuni=comuni,
+    # La finestra con nome vince sulle date.
+    monkeypatch.setenv("LIMEN_PRODUCTION_CHECK_WINDOW", "official_712")
+    assert production_check.window_from_env(_ORA, _P) == (
+        datetime(2026, 11, 27, 14, tzinfo=UTC),
+        datetime(2026, 12, 11, 14, tzinfo=UTC),
+        "official_712",
     )
+
+
+def _giorni(dal: date, n: int, valore: int) -> dict[date, int]:
+    return {dal + timedelta(days=i): valore for i in range(n)}
 
 
 def test_production_measure_and_report() -> None:
     inizio, fine = datetime(2026, 12, 4, 23, tzinfo=UTC), datetime(2026, 12, 7, 23, tzinfo=UTC)
-    carico = Carico(
-        hazard=HazardType.LANDSLIDE,
-        comuni_giorno_sopra=40,
-        comuni=100,
-        giorni=2,
-        dal_giorno=date(2026, 12, 5),
-        al_giorno=date(2026, 12, 7),
-        comuni_giorno_sopra_24h=8,
-        giorni_24h=2,
-        elenco_giorni=(date(2026, 12, 5), date(2026, 12, 7)),
-        elenco_giorni_24h=(date(2026, 12, 5), date(2026, 12, 7)),
-    )
+    d5, d7 = date(2026, 12, 5), date(2026, 12, 7)
+    # Il 6/12 non è valutato a nessun orizzonte: la corsa 99 è uscita.
+    gate = {
+        0: {d5: 20, d7: 20},
+        24: {d5: 4, d7: 4},
+        48: {d5: 10, d7: 12},
+        72: {d5: 15, d7: 15},
+    }
+    con_guasta = {
+        0: {d5: 90, date(2026, 12, 6): 90, d7: 20},
+        24: {d5: 4, d7: 4},
+        48: {d5: 60, d7: 12},
+        72: {d5: 15, d7: 15},
+    }
     cieca = lc.ForecastRun(99, datetime(2026, 12, 4, 8, 20, tzinfo=UTC), None, "ok", 10, 10)
-    righe = [_riga(f"e{i}", "anticipata", 20, (f"0{i}",)) for i in range(6)]
-    righe.append(_riga("x", "non_verificabile", None, ("09",)))
+    coppie = [_coppia(f"e{i}", f"0{i}", "anticipata", 20.0) for i in range(6)]
+    coppie.append(_coppia("x", "09", "non_verificabile", None))
+    allerte = [
+        lc.AlertDay(date(2026, 12, 11), 100, 9, 50),
+        lc.AlertDay(date(2026, 12, 12), 100, 5, 30),
+        lc.AlertDay(date(2026, 12, 13), 100, 4, 20),
+        lc.AlertDay(date(2026, 12, 14), 100, 6, 25),
+    ]
     m = production_check.measure(
         hazard=HazardType.LANDSLIDE,
         start=inizio,
         end=fine,
-        righe=righe,
-        carico=carico,
+        pairs=coppie,
+        unattributable=["senza-comune"],
+        comuni=100,
+        load_gate=gate,
+        load_with_faulty=con_guasta,
         runs=[cieca],
-        excluded={99: "pioggia neutra"},
-        alert_load={"measured": 300, "comune_alerts": 15, "cell_alerts": 90, "days": 3},
+        excluded={99: "emissione guasta"},
+        faulty={99: "Open-Meteo spento"},
+        alert_days=allerte,
+        alert_start_day=date(2026, 12, 12),
         cfg=_P,
+        window_name="short_891",
     )
-    assert m["anticipated"]["comuni_anticipated"] == 6
-    assert m["anticipated"]["events_unverifiable"] == 1
+    a = m["anticipated"]
+    assert a["comuni_anticipated"] == 6
+    assert a["events_unverifiable"] == 1
+    assert a["events_unattributable"] == ["senza-comune"]
     assert m["load"]["all_horizons"] == {
+        "horizon": "all",
         "numerator": 40,
         "denominator": 200,
         "days": 2,
         "share": 0.2,
     }
     assert m["load"]["plus24"]["share"] == 0.04
+    assert [x["horizon"] for x in m["load"]["horizons"]] == ["all", "+24h", "+48h", "+72h"]
+    assert m["load"]["horizons"][2]["numerator"] == 22
+    # Stesse date con e senza la corsa: il 6/12 esiste solo con la corsa, resta fuori.
+    s48 = m["sensitivity"]["horizons"][2]
+    assert s48["same_days"] == ["2026-12-05", "2026-12-07"]
+    assert (s48["without_faulty"]["numerator"], s48["with_faulty"]["numerator"]) == (22, 72)
+    tutti = m["sensitivity"]["horizons"][0]
+    assert tutti["same_days"] == ["2026-12-05", "2026-12-07"]
+    assert tutti["with_faulty"]["numerator"] == 110
     # Due giorni misurati su tre: sotto `min_days` il carico non decide.
     assert m["outcome"] == "inconclusive"
+    assert m["window"]["name"] == "short_891"
     cov = m["coverage"]
     assert cov["days_in_window"] == 3
     assert cov["days_evaluated"] == 2
     assert cov["days_excluded"][0]["day"] == "2026-12-06"
     assert "corsa 99" in cov["days_excluded"][0]["reason"]
-    assert m["alert_level"]["recommendation"] == "comune"
+    # Il giorno parziale prima della prova (11/12) resta fuori.
+    al = m["alert_level"]
+    assert al["days"] == 3
+    assert al["measured"] == 300
+    assert al["comune_alerts"] == 15
+    assert al["recommendation"] == "comune"
+    assert al["first_round_notifications"] == 6
+    assert al["authorised_change"] is False
+    ev = m["evidence"]
+    assert ev["outcome"] == "inconclusive"
+    assert ev["counts"]["load_horizon"] == "plus24"
+    assert {"kind": "event", "slug": "senza-comune", "reason": "senza codice ISTAT"} in ev[
+        "exclusions"
+    ]
     # Il decisore AI legge il gate dalle metriche: inconcludente non è un GO.
     assert lab_review.declares_gate(m)
     assert lab_review.gate_readings(m) == {"indeterminate"}
@@ -291,6 +410,54 @@ def test_production_measure_and_report() -> None:
     assert "inconcludente" in testo
     assert "corsa 99" in testo
     assert "ALERT__LEVEL" in testo
+    assert "finestra breve del job #891" in testo
+    assert "+72h" in testo
+    assert "senza la corsa" in testo
+
+
+def test_full_civil_days_shown_near_the_ceiling() -> None:
+    w = _P.windows["official_712"]
+    # 10 % esatto sui giorni valutati: dentro il margine, si mostrano i giorni interi.
+    gate = {h: _giorni(date(2026, 11, 27), 15, 10) for h in lc.HORIZONS}
+    m = production_check.measure(
+        hazard=HazardType.LANDSLIDE,
+        start=w.start,
+        end=w.end,
+        pairs=[],
+        unattributable=[],
+        comuni=100,
+        load_gate=gate,
+        load_with_faulty=None,
+        runs=[],
+        excluded={},
+        faulty={},
+        alert_days=None,
+        alert_start_day=None,
+        cfg=_P,
+        window_name="official_712",
+    )
+    fd = m["full_days"]
+    assert (fd["from"], fd["to"], fd["days_in_range"]) == ("2026-11-28", "2026-12-10", 13)
+    assert fd["horizons"][1]["days"] == 13
+    assert m["sensitivity"] is None
+    assert "alert_level" not in m
+    assert "Giorni civili interi" in production_check.report_body(m)
+
+
+def test_alert_start_day_skips_the_partial_day() -> None:
+    assert production_check.alert_start_day(None) is None
+    # 23:30 UTC dell'11/12 è già il 12/12 a Roma: il primo giorno intero è il 13.
+    assert production_check.alert_start_day(datetime(2026, 12, 11, 23, 30, tzinfo=UTC)) == date(
+        2026, 12, 13
+    )
+
+
+def test_alert_level_needs_enough_measured_days() -> None:
+    giorni = [lc.AlertDay(date(2026, 12, 12), 100, 5, 30), lc.AlertDay(date(2026, 12, 13), 0, 0, 0)]
+    al = lc.alert_level_summary(giorni, None, _P)
+    assert al["days"] == 1
+    assert al["status"] == "inconclusive"
+    assert al["recommendation"] == "non misurato"
 
 
 def test_alert_level_recommendation() -> None:

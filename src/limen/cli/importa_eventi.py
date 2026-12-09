@@ -264,7 +264,7 @@ async def run(path: str, *, ente: str, licenza: str) -> int:
                 comuni=r.comuni,
                 hazard=r.pericolo,
                 evento_at=evento_at,
-                tolleranza_ore=24 if precisione == "T3" else 12,
+                tolleranza_ore=anticipo_repo.tolleranza_per(precisione),
             )
             v = verifica_da_riga(r, ente=ente, licenza=licenza, misura=misura)
             luogo = await verifiche_eventi_repo.upsert(v)
