@@ -362,14 +362,18 @@ async def test_inconclusive_is_a_decision_of_its_own(reset_db: None, pg_pool: ob
             "UPDATE esperimenti SET stato = 'finito', finito_at = now() WHERE id = $1", eid
         )
     assert await repo.record(
-        _decision(subject_id=eid, decision="inconclusive", gate_passed=False, model=None)
+        _decision(
+            subject_id=eid, decision="inconclusive", gate_passed=False, model=None, executed=None
+        )
     )
     assert await esperimenti_repo.decidi(eid, "INCONCLUSIVE", "evidenza insufficiente")
     e = await esperimenti_repo.dettaglio(eid)
     assert e is not None and e.decisione == "INCONCLUSIVE"
     # La riga si chiude come eseguita: la decisione dell'esperimento è la sua.
     assert await repo.reconcile_interrupted() == 1
-    async with acquire() as conn, pytest.raises(asyncpg.CheckViolationError):
-        await conn.execute(
-            "UPDATE esperimenti SET decisione = 'FORSE', decisione_at = now() WHERE id = $1", eid
-        )
+    async with acquire() as conn:
+        with pytest.raises(asyncpg.CheckViolationError):
+            await conn.execute(
+                "UPDATE esperimenti SET decisione = 'FORSE', decisione_at = now() WHERE id = $1",
+                eid,
+            )
