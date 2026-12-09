@@ -108,6 +108,8 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
         "dataset": FORECAST_DATASET,
         "request": request,
         "glofas_ewds": glofas_ewds.__version__,
+        # Sotto `gate`: l'esito lo decide il decisore AI (`lab_review.declares_gate`).
+        "gate": {"outcome": result["outcome"]},
     }
     verdict = {
         "GO": "la richiesta della produzione è accettata e il file si legge",
