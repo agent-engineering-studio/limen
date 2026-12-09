@@ -8,14 +8,13 @@ from __future__ import annotations
 
 from limen.config.settings import get_settings
 from limen.data.db import lifespan_pool
-from limen.data.migrate import run_migrations
 from limen.data.repos import spesa_llm_repo
 
 
 async def run() -> int:
     budget = get_settings().llm.anthropic_budget_mensile_usd
+    # Solo lettura, niente migrazioni: gira anche in lab-agents, il cui ruolo non migra.
     async with lifespan_pool():
-        await run_migrations()
         spesa = await spesa_llm_repo.spesa_del_mese()
         per_origine = await spesa_llm_repo.consumi_del_mese("origine")
         per_modello = await spesa_llm_repo.consumi_del_mese("modello")
