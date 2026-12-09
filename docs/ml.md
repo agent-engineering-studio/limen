@@ -231,8 +231,8 @@ ONNX, and served via `onnxruntime` (in the `ml` group) by
 
 ## Drift monitoring + retraining trigger
 
-`enable_drift_monitoring=true` schedules `JOB_DRIFT_MONITOR` every
-`MONITORING__DRIFT_CHECK_HOURS` (default 24h). One tick computes:
+`enable_drift_monitoring=true` runs the drift step once a night, inside the
+`limen-nightly` job (#78). One run computes:
 
 * **PSI** between the training distribution and recent live values;
 * **KS** distance between the same;
