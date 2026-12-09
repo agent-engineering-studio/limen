@@ -75,7 +75,9 @@ EGMS_SERVICE_KEY="${EGMS_SERVICE_KEY:-${EGMS__SERVICE_KEY:-}}"
 EGMS_SERVICE_KEY_FILE="${EGMS_SERVICE_KEY_FILE:-${EGMS__SERVICE_KEY_FILE:-}}"
 # Le cartelle di prima del 2026-11-25 nella disposizione nuova, prima che
 # qualunque comando le cerchi (scripts/migra_cartelle.sh, rieseguibile).
-RADICE="$RADICE" ./scripts/migra_cartelle.sh || exit 1
+# Accanto a questo script, non in ./scripts: nel container (#977) la cartella
+# di lavoro è /app, ma qui conta dove sta lo script.
+RADICE="$RADICE" "$(dirname "$0")/migra_cartelle.sh" || exit 1
 # Le tile del rilievo (#318) stanno sotto la radice: il compose le monta nel
 # frontend su /rilievo/, nginx le serve da lì sul server (attiva-limen.sh).
 export LIMEN_DEM_TILES_DIR="${LIMEN_DEM_TILES_DIR:-$RADICE/tiles}"

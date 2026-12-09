@@ -506,3 +506,25 @@ async def test_all_avvio_lo_script_gira_senza_rete(
     await dd.statici_all_avvio()
     assert chiamate[0]["LIMEN_STATICI"] == "qui"
     assert chiamate[0]["LIMEN_STATICI_SCARICA"] == "0"
+
+
+def test_gli_script_chiamati_dai_dati_statici_sono_nell_immagine() -> None:
+    """#977: limen-core lancia `load_static_data.sh` da /app; ogni script che
+    chiama deve stare nell'immagine e va cercato accanto a lui, non in ./scripts."""
+    import re
+
+    radice = Path(__file__).resolve().parents[2]
+    script = (radice / "scripts" / "load_static_data.sh").read_text(encoding="utf-8")
+    dockerfile = (radice / "infra" / "docker" / "Dockerfile.api").read_text(encoding="utf-8")
+    chiamati = set(re.findall(r"([a-z_]+\.sh)", script)) - {"load_static_data.sh"}
+    copiati = {
+        nome
+        for riga in dockerfile.splitlines()
+        if riga.startswith("COPY scripts/")
+        for nome in re.findall(r"scripts/([a-z_]+\.sh)", riga)
+    }
+    eseguiti = set(re.findall(r'"\$\(dirname "\$0"\)/([a-z_]+\.sh)"', script))
+    assert eseguiti, "nessuno script chiamato accanto a load_static_data.sh"
+    assert eseguiti <= copiati
+    assert "./scripts/" not in script
+    assert chiamati >= eseguiti
