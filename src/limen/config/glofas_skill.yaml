@@ -28,6 +28,19 @@ months_per_run: 3
 canary:
   area: [45.0, 11.5, 44.75, 11.75]
   node: [11.575, 44.875]
+  # Il passaggio a GloFAS v5 annunciato dall'EWDS (#808, #978): la prova
+  # della forma v5 chiede solo corse da questo giorno in poi; prima è
+  # `INCONCLUSIVE` senza chiamare l'EWDS.
+  cutover: "2026-12-10"
+  # I segni che accertano la versione dei dati restituiti, per forma: un
+  # attributo del file (`global:<nome>` o `<variabile>:<nome>`, come li scrive
+  # il report in `file.attributes`) e il testo che deve contenere. Vuoto: la
+  # versione non si accerta, e una prova v5 resta `INCONCLUSIVE` anche con la
+  # richiesta accettata. Si riempie dagli attributi del primo file v5 letto
+  # davvero, non da un annuncio.
+  version_markers:
+    v4: {}
+    v5: {}
 
 # Le piene note del benchmark (`benchmarks/floods.json` di glofas-ewds 0.6.0):
 # la cella fluviale e le soglie ufficiali GloFAS v4 (ECMWF, CEMS auxiliary

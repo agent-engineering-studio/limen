@@ -274,3 +274,5 @@ commands:
   glofas-canary:
     variables:
       LIMEN_GLOFAS_CANARY_FORM: {type: enum, values: [v4, v5], allow_empty: true}
+      LIMEN_GLOFAS_CANARY_DATASET:
+        {type: enum, values: [forecast, reforecast, historical], allow_empty: true}
