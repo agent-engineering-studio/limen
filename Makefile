@@ -219,16 +219,12 @@ legacy-projects:
 	  [ -z "$$ids" ] || { echo "[up] tolgo i container del vecchio progetto $$p"; docker rm -f $$ids >/dev/null; }; \
 	done
 
+# I fattori statici per cella non si caricano più qui: li porta nelle celle
+# limen-core all'avvio, con lo stesso script e senza rete, mentre lo stack è
+# già su. I download restano a `make static-data` e `make init`.
 up: up-stack
-	@echo ""
-	@echo "[up] sorgenti + fattori statici, sull'HOST (che legge i raster e .env)."
-	@echo "     geoserver-sync sta qui e non nel container: lo script e' l'unica"
-	@echo "     descrizione della sequenza, e farlo due volte costava due volte."
-	@echo "     Idempotente sul COSTO (#101): salta i passi la cui sorgente non è"
-	@echo "     cambiata. La PRIMA esecuzione però paga tutto — misurato sul DTM 5 m,"
-	@echo "     ~2m45s ogni 11k celle, cioè ~1.5-2h sulle 312k delle 20 regioni."
-	@echo "     Forzare il ricalcolo:  LIMEN_BOOTSTRAP_FORCE=1 make bootstrap-static"
-	@LIMEN_COMPOSE="$(COMPOSE_ALL)" bash scripts/load_static_data.sh
+	@echo "[up] i fattori statici li carica limen-core in background: make logs-core"
+	@echo "     download e caricamento sull'host, a mano:  make static-data"
 
 # Lo stack senza i dati statici: avvio, attesa dell'API, seed. È la parte
 # obbligatoria per nuovo_host.sh (#306), che i dati statici li tratta a parte.
@@ -243,6 +239,8 @@ up-stack: gs-volumes legacy-projects
 	# sweep degrada, pioggia «non misurata» per le frane e nessuna catena FWI
 	# per gli incendi (2026-12-04).
 	docker compose $(COMPOSE_ALL) $(UP_PROFILES) up -d --remove-orphans $(UP_BUILD)
+	@# A parte perché l'immagine si costruisce qui e non c'è nel registro.
+	$(if $(IRENE_IN_UP),@$(MAKE) --no-print-directory irene-up || echo "[up] IRENE non è partito: lo stack va avanti senza (make irene-logs; LIMEN_IRENE=0 nel .env per non avviarlo)")
 	@echo "[up] waiting for the API to become ready…"
 	@for i in $$(seq 1 40); do \
 	  docker compose $(COMPOSE_ALL) exec -T api python -c \
@@ -252,7 +250,6 @@ up-stack: gs-volumes legacy-projects
 	done
 	@echo "[up] seed (AOIs + griglia) nel container"
 	docker compose $(COMPOSE_ALL) exec -T api limen seed
-	$(if $(IRENE_IN_UP),@$(MAKE) --no-print-directory irene-up || echo "[up] IRENE non è partito: lo stack va avanti senza (make irene-logs; LIMEN_IRENE=0 nel .env per non avviarlo)")
 	@echo ""
 	@echo "[up] Stack ready:"
 	@echo "   API      http://localhost:8080/docs      Frontend  http://localhost:5173"
