@@ -154,6 +154,26 @@ async def recent(limit: int = 50) -> list[dict[str, Any]]:
     ]
 
 
+async def proposal_decisions(since: datetime | None = None) -> dict[tuple[str, str], int]:
+    """Le decisioni eseguite sulle proposte del planner, per (proponente, decisione) (#870).
+
+    Il proponente è ``baseline`` o ``model``, come in ``lab_planner_sessions_repo.compare``."""
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT CASE WHEN p.modello = 'baseline' THEN 'baseline' ELSE 'model' END AS proposer,
+                   d.decision, count(*)::int AS n
+            FROM lab_ai_decisions d
+            JOIN lab_proposte p ON p.id = d.subject_id
+            WHERE d.subject_kind = 'planner_proposal' AND d.executed
+              AND ($1::timestamptz IS NULL OR d.decided_at >= $1)
+            GROUP BY 1, 2
+            """,
+            since,
+        )
+    return {(str(r["proposer"]), str(r["decision"])): int(r["n"]) for r in rows}
+
+
 async def memory_pool(limit: int) -> list[PastDecision]:
     """Le ultime ``limit`` decisioni eseguite, materia della memoria del decisore."""
     async with acquire() as conn:
@@ -342,6 +362,7 @@ __all__ = [
     "memory_pool",
     "pending_experiments",
     "pending_outcomes",
+    "proposal_decisions",
     "recent",
     "reconcile_interrupted",
     "record",

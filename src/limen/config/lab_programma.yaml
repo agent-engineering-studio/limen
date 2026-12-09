@@ -416,6 +416,50 @@ issue:
         parametri:
           LIMEN_ACTIVE_HEALTH_HAZARD: wildfire
 
+  # I controlli programmati (#891, #870, #876): misure che prima aspettavano
+  # una persona e ora corrono da sole a cadenza, con il GO / NO-GO deciso dal
+  # decisore AI sulle soglie di `config/lab_checks.yaml`. `not_before` tiene
+  # fuori dalla coda una corsa finché i suoi dati non ci sono. La dashboard
+  # `#/lab` li mostra in «Controlli programmati».
+  - numero: 891
+    titolo: "Frane v1.1 in produzione contro il cancello di #712"
+    pericolo: landslide
+    corse:
+      - nome: "#891 Verifica di produzione · frane"
+        comando: production-check
+        pericolo: landslide
+        every: week
+        priorita: 15
+        parametri:
+          LIMEN_PRODUCTION_CHECK_HAZARD: landslide
+      # La settimana dopo il rilascio della v1.1; la corsa del 4/12 08:20 UTC
+      # (Open-Meteo spento) esce da sola, come ogni corsa cieca.
+      - nome: "#891 Checkpoint produzione frane v1.1 · 5/12–11/12"
+        comando: production-check
+        pericolo: landslide
+        not_before: "2026-12-11T14:00:00Z"
+        priorita: 20
+        parametri:
+          LIMEN_PRODUCTION_CHECK_HAZARD: landslide
+          LIMEN_PRODUCTION_CHECK_FROM: "2026-12-05T00:00Z"
+          LIMEN_PRODUCTION_CHECK_TO: "2026-12-11T14:00Z"
+
+  - numero: 870
+    titolo: "Planner AI del laboratorio contro la baseline senza AI"
+    corse:
+      - nome: "#870 Report del planner"
+        comando: planner-report
+        every: week
+        priorita: 10
+
+  - numero: 876
+    titolo: "Campagne a più fedeltà: halving contro ricerca casuale"
+    corse:
+      - nome: "#876 Report delle campagne"
+        comando: campaign-report
+        every: week
+        priorita: 10
+
   - numero: 832
     titolo: "Failure Intelligence — diagnosi verificabile di errori e mancati allarmi"
     bloccata: >-

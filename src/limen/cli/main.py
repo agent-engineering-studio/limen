@@ -108,6 +108,7 @@ from limen.cli.bootstrap_static import run as _run_bootstrap_static
 from limen.cli.build_graph import build_subparser as _build_graph_subparser
 from limen.cli.build_graph import run as _run_build_graph
 from limen.cli.calibrate import run as _run_calibrate
+from limen.cli.campaign_report import run as _run_campaign_report
 from limen.cli.carica_vettori import FORZA_ENV as VETTORI_FORZA_ENV
 from limen.cli.carica_vettori import run as _run_carica_vettori
 from limen.cli.catalogo_verita import run as _run_catalogo_verita
@@ -166,6 +167,8 @@ from limen.cli.misura_soglia_radar import run as _run_misura_soglia_radar
 from limen.cli.misura_swi import run as _run_misura_swi
 from limen.cli.monitor_once import run as _run_monitor_once
 from limen.cli.partitions import run as _run_partitions
+from limen.cli.planner_report import run as _run_planner_report
+from limen.cli.production_check import run as _run_production_check
 from limen.cli.prospective_shadow import run as _run_prospective_shadow
 from limen.cli.qualita_dati import run as _run_qualita_dati
 from limen.cli.raccolta_eventi import run as _run_raccolta_eventi
@@ -606,6 +609,23 @@ def _build_parser() -> argparse.ArgumentParser:
         "se è peggiore della precedente, anche con LAB__APPLY=false "
         "(env: LIMEN_ACTIVE_HEALTH_HAZARD) (#884)",
     )
+    # I controlli programmati del laboratorio (#891, #870, #876): sola lettura.
+    sub.add_parser(
+        "production-check",
+        help="la produzione contro il cancello di #712: presi entro 72 h, carico per comune, "
+        "copertura, corse cieche escluse; GO / NO-GO / inconcludente "
+        "(env: LIMEN_PRODUCTION_CHECK_HAZARD / _FROM / _TO / _EXCLUDE_RUNS) (#891)",
+    )
+    sub.add_parser(
+        "planner-report",
+        help="il planner AI contro la baseline: sessioni, proposte, decisioni dell'AI, "
+        "solo token (env: LIMEN_PLANNER_REPORT_DAYS) (#870)",
+    )
+    sub.add_parser(
+        "campaign-report",
+        help="le campagne a più fedeltà: budget, candidati, scelto; halving contro random "
+        "allo stesso budget (#876)",
+    )
     sub.add_parser(
         "shadow-report",
         help="champion vs ML-challenger comparison report (LIMEN_SHADOW_SINCE / _AOI)",
@@ -875,6 +895,9 @@ def main(argv: list[str] | None = None) -> int:
         "tune-alert-rule": _run_tune_alert_rule,
         "prospective-shadow": _run_prospective_shadow,
         "active-health": _run_active_health,
+        "production-check": _run_production_check,
+        "planner-report": _run_planner_report,
+        "campaign-report": _run_campaign_report,
         "weather-skill": _run_weather_skill,
         "susceptibility-validate": _run_susceptibility_validate,
         "glofas-thresholds": _run_glofas_soglie,

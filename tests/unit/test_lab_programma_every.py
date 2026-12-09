@@ -220,7 +220,7 @@ async def test_ciclo_requeues_programme_on_utc_day_change(
     async def _mancanti(_c: object) -> list[str]:
         return []
 
-    async def _accoda(oggi: date | None = None) -> int:
+    async def _accoda(oggi: date | None = None, **_k: object) -> int:
         assert oggi is not None
         chiamate.append(oggi)
         return 0

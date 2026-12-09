@@ -6,6 +6,11 @@
 -- $1 dal:  inizio della finestra (NULL = da quando c'è lo storico)
 -- $2 al:   fine della finestra (NULL = adesso)
 -- $3 job:  l'id del job della previsione per cella (`JOB_FORECAST_HISTORY`)
+-- $4 escluse: id di `job_runs` delle corse da togliere (vuoto = nessuna; #891).
+--          Le righe scritte fra inizio e fine di una corsa esclusa, e le
+--          corse riuscite partite in quell'intervallo (le righe per pericolo),
+--          non contano: i giorni che solo loro guardavano escono anche dal
+--          denominatore, come un giorno senza corsa.
 --
 -- Stessa definizione dell'evento colto (`anticipo.sql`): una corsa
 -- previsionale che punta a quel giorno, su una cella del comune. Lo storico
@@ -35,6 +40,11 @@
 WITH finestra AS (
     SELECT $1::timestamptz AS dal, coalesce($2::timestamptz, now()) AS al
 ),
+escluse AS (
+    SELECT x.started_at AS dal, coalesce(x.finished_at, f.al) AS al
+    FROM job_runs x CROSS JOIN finestra f
+    WHERE x.id = ANY(coalesce($4::bigint[], ARRAY[]::bigint[]))
+),
 righe AS (
     SELECT DISTINCT
            ra.hazard_type AS hazard,
@@ -51,6 +61,7 @@ righe AS (
       AND ra.class IN ('Moderate', 'High', 'VeryHigh')
       AND ra.computed_at <= f.al
       AND (f.dal IS NULL OR ra.computed_at >= f.dal - interval '80 hours')
+      AND NOT EXISTS (SELECT 1 FROM escluse e WHERE ra.computed_at BETWEEN e.dal AND e.al)
 ),
 sopra AS (
     SELECT hazard, istat_code, a_24h, giorno FROM righe WHERE misurata
@@ -77,6 +88,7 @@ corse AS (
       AND jr.status = 'ok'
       AND jr.started_at <= f.al
       AND (f.dal IS NULL OR jr.started_at >= f.dal - interval '80 hours')
+      AND NOT EXISTS (SELECT 1 FROM escluse e WHERE jr.started_at BETWEEN e.dal AND e.al)
       AND (jr.scope IS NOT NULL OR NOT EXISTS (
             SELECT 1 FROM job_runs p
             WHERE p.job_id = jr.job_id
@@ -125,6 +137,9 @@ nella_finestra_24h AS (
 )
 SELECT n.hazard::text AS hazard,
        count(*)::int AS giorni,
+       array_agg(n.giorno ORDER BY n.giorno) AS elenco_giorni,
+       (SELECT array_agg(x.giorno ORDER BY x.giorno)
+        FROM nella_finestra_24h x WHERE x.hazard = n.hazard) AS elenco_giorni_24h,
        min(n.giorno) AS dal_giorno,
        max(n.giorno) AS al_giorno,
        (SELECT count(DISTINCT istat_code) FROM cell_comune_tutte)::int AS comuni,

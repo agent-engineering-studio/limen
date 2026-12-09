@@ -108,6 +108,7 @@ async def test_gli_strumenti_mcp_leggono_le_stesse_letture() -> None:
         "lab_stato",
         "lab_storia",
         "lab_ai_decisions",
+        "lab_scheduled_checks",
     }
 
 

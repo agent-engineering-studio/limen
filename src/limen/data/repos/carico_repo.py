@@ -7,6 +7,7 @@ alla quota di eventi colti di ``limen verifications-report``.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cache
@@ -37,6 +38,9 @@ class Carico:
     #: ha guardato: il metro del backtest.
     comuni_giorno_sopra_24h: int = 0
     giorni_24h: int = 0
+    #: I giorni valutati, uno per uno (#891: la copertura del controllo).
+    elenco_giorni: tuple[date, ...] = ()
+    elenco_giorni_24h: tuple[date, ...] = ()
 
     @property
     def quota(self) -> float | None:
@@ -55,10 +59,17 @@ def _sql(nome: str = "carico.sql") -> str:
     return resources.files(__package__).joinpath(nome).read_text(encoding="utf-8")
 
 
-async def misura(*, dal: datetime | None, al: datetime | None) -> dict[HazardType, Carico]:
-    """Un pericolo senza giorni valutati nella finestra non c'è nel risultato."""
+async def misura(
+    *, dal: datetime | None, al: datetime | None, escluse: Sequence[int] = ()
+) -> dict[HazardType, Carico]:
+    """Un pericolo senza giorni valutati nella finestra non c'è nel risultato.
+
+    ``escluse``: id di ``job_runs`` delle corse previsionali da togliere (#891),
+    per tutti i pericoli."""
     async with acquire() as conn:
-        rows = await conn.fetch(_sql(), dal, al, JOB_FORECAST_HISTORY, timeout=ATTESA_CARICO_S)
+        rows = await conn.fetch(
+            _sql(), dal, al, JOB_FORECAST_HISTORY, list(escluse), timeout=ATTESA_CARICO_S
+        )
     return {
         HazardType(r["hazard"]): Carico(
             hazard=HazardType(r["hazard"]),
@@ -69,9 +80,49 @@ async def misura(*, dal: datetime | None, al: datetime | None) -> dict[HazardTyp
             al_giorno=r["al_giorno"],
             comuni_giorno_sopra_24h=int(r["comuni_giorno_sopra_24h"]),
             giorni_24h=int(r["giorni_24h"]),
+            elenco_giorni=tuple(r["elenco_giorni"] or ()),
+            elenco_giorni_24h=tuple(r["elenco_giorni_24h"] or ()),
         )
         for r in rows
     }
+
+
+async def forecast_runs(
+    hazard: HazardType,
+    *,
+    dal: datetime,
+    al: datetime,
+    caine_norm: float | None,
+    soil_factor: float | None,
+) -> list[tuple[int, datetime, datetime | None, str, int, int]]:
+    """Le corse di ``limen-forecast-history`` che guardano la finestra (#891).
+
+    ``(id, inizio, fine, stato, righe, righe neutre)`` per la riga della corsa
+    (``scope`` NULL), con le righe previsionali del pericolo scritte fra inizio
+    e fine. Neutre: ``measured`` NULL con la pioggia e il suolo al loro valore
+    neutro; senza i due valori (un pericolo senza regola) sono 0."""
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            _sql("corse_previsionali.sql"),
+            hazard.value,
+            dal,
+            al,
+            JOB_FORECAST_HISTORY,
+            caine_norm,
+            soil_factor,
+            timeout=ATTESA_CARICO_S,
+        )
+    return [
+        (
+            int(r["id"]),
+            r["started_at"],
+            r["finished_at"],
+            str(r["status"]),
+            int(r["righe"]),
+            int(r["neutre"]),
+        )
+        for r in rows
+    ]
 
 
 async def centroidi() -> list[tuple[str, float, float]]:

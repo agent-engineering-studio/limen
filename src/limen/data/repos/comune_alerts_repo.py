@@ -583,3 +583,43 @@ async def compute_and_store_safe(
             error_type=type(exc).__name__,
         )
         return 0
+
+
+#: Il carico delle due allerte sugli stessi comuni-giorno misurati (#891):
+#: quella per comune (`comune_alerts`, orizzonte 0, `alert` vero) e quella per
+#: cella che si spedisce oggi (`alert_dispatches` senza `istat_code`, la cella
+#: riportata al suo comune). Il denominatore è uno: i comuni-giorno con
+#: `alert` non NULL, perché un comune non misurato non è un comune calmo.
+_LOAD_COMPARISON_SQL = """
+WITH c AS (
+    SELECT istat_code, day, alert
+    FROM comune_alerts
+    WHERE hazard_type = $1::hazard_type AND horizon_h = 0
+      AND day >= $2::date AND day < $3::date AND alert IS NOT NULL
+),
+celle AS (
+    SELECT DISTINCT cc.istat_code, (ad.dispatched_at AT TIME ZONE 'Europe/Rome')::date AS day
+    FROM alert_dispatches ad
+    JOIN cell_comune_tutte cc ON cc.cell_id = ad.cell_id
+    WHERE ad.hazard_type = $1::hazard_type AND ad.istat_code IS NULL
+      AND ad.dispatched_at >= $4 AND ad.dispatched_at < $5
+)
+SELECT (SELECT count(*) FROM c)::int AS measured,
+       (SELECT count(*) FROM c WHERE alert)::int AS comune_alerts,
+       (SELECT count(DISTINCT day) FROM c)::int AS days,
+       (SELECT count(*) FROM c JOIN celle USING (istat_code, day))::int AS cell_alerts
+"""
+
+
+async def load_comparison(hazard: HazardType, start: date, end: date) -> dict[str, int]:
+    """Comuni-giorno misurati in ``[start, end)``, in allerta per comune e per cella."""
+    lo, _ = day_bounds(start)
+    hi, _ = day_bounds(end)
+    async with acquire() as conn:
+        r = await conn.fetchrow(_LOAD_COMPARISON_SQL, hazard.value, start, end, lo, hi)
+    return {
+        "measured": int(r["measured"]),
+        "comune_alerts": int(r["comune_alerts"]),
+        "cell_alerts": int(r["cell_alerts"]),
+        "days": int(r["days"]),
+    }
