@@ -54,9 +54,13 @@ def actor(model: str | None) -> str:
 
 
 def doubtful(kind: str) -> str:
-    """La scelta al posto di una positiva poco sicura: ``hold`` dove c'è, se no il rifiuto.
+    """La scelta al posto di una positiva poco sicura: ``hold`` dove c'è.
 
-    Un esperimento non ha l'attesa: il suo NO-GO non cambia niente in servizio."""
+    Un esperimento non ha l'attesa: un GO dubbio è ``inconclusive``, non un
+    NO-GO, che vorrebbe dire una violazione dimostrata (#978). Il modello non
+    può sceglierlo da sé: ``CHOICES`` resta GO/NO-GO."""
+    if kind == "experiment":
+        return "inconclusive"
     choices = CHOICES[kind]
     return "hold" if "hold" in choices else choices[1]
 
@@ -300,7 +304,7 @@ def outcome_of(item: OutcomeInput, *, now: datetime, cfg: DeciderConfig) -> Outc
       d'infrastruttura (provenienza, tasso di base) ⇒ resta in attesa: un
       ``lab retry`` può ancora chiuderla. Una misura senza gate finita ⇒
       ``confirmed``;
-    - GO/NO-GO del decisore: una persona che poi decide diversamente ⇒
+    - GO/NO-GO/INCONCLUSIVE del decisore: una persona che poi decide diversamente ⇒
       ``reverted``; nessuna smentita per ``experiment_window_days`` ⇒
       ``confirmed``, valutato da sé.
     """
@@ -328,10 +332,12 @@ def outcome_of(item: OutcomeInput, *, now: datetime, cfg: DeciderConfig) -> Outc
             if item.experiment_gate_failed:
                 return OutcomeResult("reverted", f"{run}: NO-GO, il gate dichiarato dice no", False)
             return None
+        # INCONCLUSIVE: la scelta non è né confermata né smentita, resta in
+        # attesa come un NO-GO d'infrastruttura (#978).
         if item.experiment_state == "finito" and not item.experiment_has_gate:
             return OutcomeResult("confirmed", f"{run}: misura finita, senza gate", False)
         return None
-    if item.kind == "experiment" and item.decision in ("go", "no_go"):
+    if item.kind == "experiment" and item.decision in ("go", "no_go", "inconclusive"):
         if item.human_decision is not None:
             return OutcomeResult(
                 "reverted", f"una persona ha deciso {item.human_decision} dopo", False

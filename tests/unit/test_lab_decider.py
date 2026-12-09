@@ -80,7 +80,7 @@ def test_an_unreadable_verdict_is_refused(answer: str) -> None:
     [
         ("parameter_version", "activate", "hold"),
         ("planner_proposal", "accept", "hold"),
-        ("experiment", "go", "no_go"),
+        ("experiment", "go", "inconclusive"),
     ],
 )
 def test_a_doubtful_positive_choice_is_not_terminal(
@@ -367,12 +367,49 @@ def experiment(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 async def test_a_failed_gate_is_a_no_go_without_calling_the_model(
     log: _Log, experiment: dict[str, Any]
 ) -> None:
+    experiment["exp"] = replace(_EXP, metriche={"gate": {"outcome": "NO-GO"}})
     experiment["blocking"] = ["decision_consistency"]
     client = _Client(_answer("go"))
     await decider.Decider(_deps(client), _CFG).experiments()
     assert client.calls == []
     assert experiment["decided"] == [(7, "NO-GO", True, ld.GATE_ACTOR)]
     assert _decisions(log) == [("no_go", False, None)]
+
+
+@pytest.mark.parametrize(
+    "metriche",
+    [
+        # Il gate non sa: evidenza insufficiente (#978).
+        {"gate": {"outcome": "inconclusive"}},
+        {"gate": {"outcome": "INCONCLUSIVE"}},
+        # Il gate dice GO, ma una voce d'infrastruttura blocca (provenienza).
+        {"gate": {"outcome": "GO"}},
+    ],
+)
+async def test_missing_evidence_is_inconclusive_never_a_no_go(
+    log: _Log, experiment: dict[str, Any], metriche: dict[str, Any]
+) -> None:
+    experiment["exp"] = replace(_EXP, metriche=metriche)
+    experiment["blocking"] = ["decision_consistency"]
+    client = _Client(_answer("go"))
+    await decider.Decider(_deps(client), _CFG).experiments()
+    # Nessun modello: un suggerimento AI non può farne un GO.
+    assert client.calls == []
+    assert experiment["decided"] == [(7, "INCONCLUSIVE", True, ld.GATE_ACTOR)]
+    assert _decisions(log) == [("inconclusive", False, None)]
+
+
+async def test_one_proven_failure_stays_no_go_even_if_another_gate_is_unknown(
+    log: _Log, experiment: dict[str, Any]
+) -> None:
+    experiment["exp"] = replace(
+        _EXP,
+        metriche={"gate": {"outcome": "inconclusive"}, "gate_on_test": {"outcome": "NO-GO"}},
+    )
+    experiment["blocking"] = ["decision_consistency"]
+    client = _Client(_answer("go"))
+    await decider.Decider(_deps(client), _CFG).experiments()
+    assert experiment["decided"] == [(7, "NO-GO", True, ld.GATE_ACTOR)]
 
 
 async def test_a_measure_without_a_declared_gate_is_left_alone(
@@ -783,3 +820,12 @@ async def test_the_job_skips_when_paused_or_not_allowed(monkeypatch: pytest.Monk
     deps = _deps(_Client(_answer("go")))
     deps.settings.lab.planner_allowed = False
     assert (await decider.run_lab_decider(deps))["reason"] == "LAB__PLANNER_ALLOWED=false"
+
+
+async def test_a_doubtful_go_is_inconclusive_not_a_no_go(
+    log: _Log, experiment: dict[str, Any]
+) -> None:
+    client = _Client(_answer("go", confidence=0.1))
+    await decider.Decider(_deps(client), _CFG).experiments()
+    assert experiment["decided"][0][1] == "INCONCLUSIVE"
+    assert _decisions(log)[0][0] == "inconclusive"

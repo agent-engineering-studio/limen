@@ -130,7 +130,7 @@ def test_solo_gli_esperimenti_decisi_hanno_una_sezione() -> None:
 
     assert "indeciso" not in pagina
     assert pagina.index("Esperimento 43") < pagina.index("Esperimento 41")
-    assert "Esperimenti decisi: 2 (1 GO, 1 NO-GO)." in pagina
+    assert "Esperimenti decisi: 2 (1 GO, 1 NO-GO, 0 INCONCLUSIVE)." in pagina
 
 
 def test_metriche_lunghe_si_troncano_e_lo_dicono() -> None:
@@ -148,8 +148,8 @@ def test_indice_delle_misure_decise_aperte_e_bloccate() -> None:
     )
     indice = core.render_index(runs, _programma())
 
-    assert "| [#712](issue-712.md) | Frana entro 72 h | decisa | 0 | 1 | 0 | 0 | 0 |" in indice
-    assert f"| [#826]({core.REPO_URL}/issues/826) |  | aperta | 0 | 0 | 0 | 1 | 0 |" in indice
+    assert "| [#712](issue-712.md) | Frana entro 72 h | decisa | 0 | 1 | 0 | 0 | 0 | 0 |" in indice
+    assert f"| [#826]({core.REPO_URL}/issues/826) |  | aperta | 0 | 0 | 0 | 0 | 1 | 0 |" in indice
     assert "bloccata: Non c'è ancora un comando di misura." in indice
     assert "| [—](senza-issue.md) | senza issue | decisa |" in indice
     assert "Ultima decisione registrata: 2026-12-02." in indice

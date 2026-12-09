@@ -408,7 +408,16 @@ controlli che già esistono, e sempre in quest'ordine:
    revisione scientifica con la decisione GO (una misura senza esame non
    chiede né GO né NO-GO); per una regola, la stessa politica di prima e
    l'interruttore generale. Se il controllo dice no, il decisore rifiuta da
-   solo, con il controllo come motivo, **senza chiamare il modello**;
+   solo, con il controllo come motivo, **senza chiamare il modello**. Per un
+   esperimento «no» vuol dire due cose diverse, e il decisore non le
+   confonde: un esame che dimostra una violazione è un **NO-GO**; un esame
+   che non si può fare per mancanza di evidenza (pochi eventi, giorni
+   misurati sotto il minimo, una versione dei dati non accertata, una
+   provenienza che manca) è **INCONCLUSIVE**. Un criterio violato resta
+   NO-GO anche se un altro non si può misurare. INCONCLUSIVE chiude la corsa
+   ma non il caso: la misura successiva, su dati nuovi, lo rivaluta, e
+   intanto non autorizza niente in servizio. Il modello non lo vede, e
+   quindi non può trasformarlo in un GO;
 2. **poi il modello**, solo dove il controllo passa: sceglie fra le due
    strade ammesse e scrive il perché in italiano. Se è poco sicuro, non
    rifiuta: **aspetta** (non cambia niente, e ci ripensa fra qualche
@@ -424,7 +433,7 @@ più tardi, con il suo **esito**: confermata se la regola attivata regge tre
 settimane o se la misura accettata finisce con un GO (o, se non ha un
 esame, semplicemente finisce), smentita se torna indietro o se l'esame
 dichiarato dice NO-GO. Una misura fallita per un guasto non insegna niente
-sulla scelta, e resta in attesa. Un GO o un NO-GO del decisore è smentito se
+sulla scelta, e resta in attesa. Un GO, un NO-GO o un INCONCLUSIVE del decisore è smentito se
 una persona poi decide diversamente; se nessuno lo contraddice per due
 settimane è confermato, ma con un segno: è un esito che il decisore dà a sé
 stesso, e pesa meno. Nello stesso registro finiscono anche le decisioni

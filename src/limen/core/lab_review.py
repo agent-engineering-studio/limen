@@ -386,6 +386,21 @@ def declared_gates(m: Material, r: RuleConfig) -> list[tuple[str, GateReading]]:
     return gates_in(m.metrics, r)
 
 
+_CHECK_OUTCOME: dict[GateReading, str] = {
+    "go": "GO",
+    "no_go": "NO-GO",
+    "indeterminate": "inconclusive",
+}
+
+
+def check_outcome(value: Any) -> str | None:
+    """L'esito di un controllo in una grafia sola: ``GO``, ``NO-GO``, ``inconclusive``.
+
+    I report lo scrivono in grafie diverse (il canary GloFAS ``INCONCLUSIVE``,
+    i controlli di produzione ``inconclusive``); ``None`` se non lo scrivono."""
+    return None if value is None else _CHECK_OUTCOME[_normalise_outcome(value)]
+
+
 def gate_readings(metrics: Mapping[str, Any] | None) -> set[GateReading]:
     """Gli esiti dei gate che le metriche dichiarano (regola ``decision_consistency``)."""
     return {g for _, g in gates_in(metrics, checklist().rules["decision_consistency"])}
@@ -432,6 +447,12 @@ def rule_decision_consistency(m: Material, r: RuleConfig, decision: str | None) 
     gates = declared_gates(m, r)
     evidence = tuple(p for p, _ in gates)
     readings = {g for _, g in gates}
+    if decision == "INCONCLUSIVE":
+        # Un gate che dice no è una violazione dimostrata, anche se un altro non
+        # si può misurare: resta NO-GO.
+        if "no_go" in readings:
+            return "fail", evidence, "INCONCLUSIVE con un gate non superato: è un NO-GO"
+        return "pass", evidence, ""
     if decision == "NO-GO":
         if readings == {"go"}:
             return "pass", evidence, "NO-GO con il gate superato: l'operatore è più severo"
@@ -580,6 +601,7 @@ __all__ = [
     "NotReviewableError",
     "RuleConfig",
     "blocking_failures",
+    "check_outcome",
     "checklist",
     "checklist_sha256",
     "critique_payload",

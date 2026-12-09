@@ -21,7 +21,7 @@ from typing import Any
 
 from limen.api.jobs.ids import JOB_LAB_AGENTS_HEARTBEAT
 from limen.config.settings import get_settings
-from limen.core import lab_maturity
+from limen.core import lab_maturity, lab_review
 from limen.core.lab import Corsa, cadence, next_due, programma
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
@@ -403,7 +403,7 @@ def scheduled_check(
             "name": last["nome"],
             "state": last["stato"],
             "finished_at": _iso(last["finito_at"]),
-            "outcome": last["outcome"],
+            "outcome": lab_review.check_outcome(last["outcome"]),
             "decision": last["decisione"],
         },
     }

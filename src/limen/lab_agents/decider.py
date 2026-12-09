@@ -51,6 +51,11 @@ ROLE = "Decider"
 STEPS = ("parameter_versions", "experiments", "proposals")
 
 
+def upper_label(decision: str) -> str:
+    """``go`` → ``GO``, ``no_go`` → ``NO-GO``, ``inconclusive`` → ``INCONCLUSIVE``."""
+    return decision.upper().replace("_", "-")
+
+
 class _StopRoundError(Exception):
     """Il giro si ferma: tetto mensile raggiunto o laboratorio in pausa."""
 
@@ -401,21 +406,31 @@ class Decider:
         failing = set(doc["blocking_failures"])
         if failing:
             notes = "; ".join(f"{i['id']}: {i['note']}" for i in items if i["id"] in failing)
-            why = f"Gate della revisione non superato per un GO ({notes})."
-            # Un NO-GO non cambia niente: si registra anche con voci bloccanti fallite.
+            # NO-GO solo se un gate dichiarato dice no: è una violazione
+            # dimostrata. Un gate indeterminato o una voce d'infrastruttura
+            # (provenienza, tasso di base) dicono che l'evidenza non basta:
+            # INCONCLUSIVE, senza modello, che non può farne un GO (#978).
+            if "no_go" in lab_review.gate_readings(e.metriche):
+                decision, label = "no_go", "NO-GO"
+                why = f"Un gate dichiarato non è superato ({notes})."
+            else:
+                decision, label = "inconclusive", "INCONCLUSIVE"
+                why = f"Evidenza insufficiente per un GO o un NO-GO ({notes})."
+            # Né NO-GO né INCONCLUSIVE cambiano qualcosa in servizio: si
+            # registrano anche con voci bloccanti fallite.
             await self._decide(
                 subject,
-                "no_go",
+                decision,
                 why,
                 gate_passed=False,
-                action=_write("NO-GO", why, ld.GATE_ACTOR, force=True),
+                action=_write(label, why, ld.GATE_ACTOR, force=True),
             )
             return
         asked = await self._ask(subject)
         if asked is None:
             return
         v = asked.verdict
-        label = "GO" if v.decision == "go" else "NO-GO"
+        label = upper_label(v.decision)
         await self._decide(
             subject,
             v.decision,

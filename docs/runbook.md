@@ -171,6 +171,20 @@ parametri) le prende ogni ora il job `limen-lab-decider` di `lab-agents`,
 dentro i gate deterministici: un gate fallito è un rifiuto senza modello.
 Le versioni di parametri si attivano solo con `LAB__APPLY=true`.
 
+Un esperimento finisce con uno di tre esiti (#978), scritti nel blocco
+`evidence` delle metriche (`core/lab_evidence.py`, schema
+`limen.lab-evidence` versione 1) e in `esperimenti.decisione`:
+
+| Esito | Significa | Cosa fa |
+|---|---|---|
+| `GO` | criterio verificato e superato | può autorizzare il passo successivo dentro i gate |
+| `NO-GO` | violazione dimostrata di un criterio | si registra senza modello; vince su un criterio non misurabile |
+| `INCONCLUSIVE` | evidenza insufficiente, esito non risolto o versione dei dati non accertata | chiude la corsa, non il caso: la prossima misura lo rivaluta; non autorizza niente |
+
+Il decisore scrive `INCONCLUSIVE` da solo, senza modello, quando nessun gate
+dice no ma la revisione blocca il GO. Una persona può scriverlo con `limen lab
+decide ID INCONCLUSIVE --note …`.
+
 ```bash
 # Le decisioni, con il perché, il gate e l'esito (confirmed / reverted / pending)
 docker exec limen-lab-agents limen lab decisions --limit 20

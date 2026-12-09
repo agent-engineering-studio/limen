@@ -38,6 +38,7 @@ from typing import Any
 from limen.cli import provenienza
 from limen.cli.benchmark import REPORTS_DIR
 from limen.core import lab_checks as lc
+from limen.core import lab_evidence
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.data.db import lifespan_pool
@@ -123,8 +124,12 @@ def measure(
     excluded: dict[int, str],
     alert_load: dict[str, int] | None,
     cfg: lc.ProductionCheck,
+    release: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Pure: dai conti letti alle metriche del report, esito compreso."""
+    """Pure: dai conti letti alle metriche del report, esito compreso.
+
+    ``evidence`` è il contratto versionato di #978 (``core/lab_evidence.py``);
+    i campi di prima restano per i lettori dei report vecchi."""
     comuni, non_verificabili = lc.comuni_outcomes(
         (
             (r.comuni or (r.slug,), r.esito, r.anticipo_sopra_fondo_ore)
@@ -190,6 +195,40 @@ def measure(
             ],
         },
     }
+    cov = metrics["coverage"]
+    metrics["evidence"] = lab_evidence.evidence(
+        check=f"production-check:{hazard.value}",
+        window_from=start,
+        window_to=end,
+        civil_days="Europe/Rome",
+        config=lab_evidence.config_version([lc.config_path()]),
+        release=release or {},
+        data={
+            "events": "verifiche_eventi",
+            "load": "risk_assessments (orizzonti +24/+48/+72 h, corse riuscite)",
+            "model_versions": (release or {}).get("model_versions", {}),
+        },
+        counts={
+            "comuni_anticipated": presi,
+            "comuni_verifiable": len(comuni),
+            "events_unverifiable": non_verificabili,
+            "load_numerator": gated["numerator"],
+            "load_denominator": gated["denominator"],
+            "load_days": gated["days"],
+            "load_horizon": cfg.gate.load_horizon,
+        },
+        coverage={k: cov[k] for k in ("first_day", "last_day", "days_in_window", "days_evaluated")},
+        exclusions=[{"kind": "day", **d} for d in cov["days_excluded"]]
+        + [{"kind": "forecast_run", **r} for r in metrics["runs"]["excluded"]],
+        criteria=lc.production_criteria(
+            anticipated=presi,
+            verifiable=len(comuni),
+            load_numerator=gated["numerator"],
+            load_denominator=gated["denominator"],
+            load_days=gated["days"],
+            cfg=cfg,
+        ),
+    )
     if alert_load is not None:
         comune = _share(alert_load["comune_alerts"], alert_load["measured"])
         cella = _share(alert_load["cell_alerts"], alert_load["measured"])
@@ -267,6 +306,12 @@ def report_body(m: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def release() -> dict[str, Any]:
+    """La release che ha misurato: versione, commit e ``model_version`` per pericolo."""
+    p = provenienza.provenienza()
+    return {"limen": p["limen"], "commit": p["commit"], "model_versions": p["versioni"]}
+
+
 async def run() -> int:
     cfg = lc.config().production_check
     hazard = HazardType(os.getenv("LIMEN_PRODUCTION_CHECK_HAZARD", "").strip() or "landslide")
@@ -310,6 +355,7 @@ async def run() -> int:
         excluded=excluded,
         alert_load=alert_load,
         cfg=cfg,
+        release=release(),
     )
     name = f"production_check_{hazard.value}_{start:%Y%m%d}_{end:%Y%m%d}"
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -327,4 +373,12 @@ async def run() -> int:
     return 0
 
 
-__all__ = ["coverage", "excluded_from_env", "measure", "report_body", "run", "window_from_env"]
+__all__ = [
+    "coverage",
+    "excluded_from_env",
+    "measure",
+    "release",
+    "report_body",
+    "run",
+    "window_from_env",
+]

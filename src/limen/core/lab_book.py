@@ -353,8 +353,10 @@ def render_issue_page(
         righe += ["    " + line if line else "" for line in summary.strip().splitlines()]
         righe += [""]
     go = sum(1 for r in decisi if r.decision == "GO")
+    no_go = sum(1 for r in decisi if r.decision == "NO-GO")
     righe += [
-        f"Esperimenti decisi: {len(decisi)} ({go} GO, {len(decisi) - go} NO-GO).",
+        f"Esperimenti decisi: {len(decisi)} ({go} GO, {no_go} NO-GO, "
+        f"{len(decisi) - go - no_go} INCONCLUSIVE).",
         "",
     ]
     for run in decisi:
@@ -372,13 +374,23 @@ class IssueStatus:
     pending: int
     failed: int
     blocked: str | None
+    #: Corse chiuse per evidenza insufficiente: chiudono la corsa, non il caso (#978).
+    inconclusive: int = 0
 
     @property
     def state(self) -> str:
-        if self.blocked and not (self.go or self.no_go or self.undecided or self.pending):
+        if self.blocked and not (
+            self.go or self.no_go or self.inconclusive or self.undecided or self.pending
+        ):
             return "bloccata"
         if self.go or self.no_go:
             return "decisa" if not (self.undecided or self.pending) else "decisa, misure aperte"
+        if self.inconclusive:
+            return (
+                "inconcludente"
+                if not (self.undecided or self.pending)
+                else ("inconcludente, misure aperte")
+            )
         return "aperta"
 
 
@@ -396,6 +408,7 @@ def issue_statuses(runs: Sequence[Run], program: Sequence[IssueLab] = ()) -> lis
                 title=titoli.get(issue, "") if issue is not None else "senza issue",
                 go=sum(1 for r in sue if r.decision == "GO"),
                 no_go=sum(1 for r in sue if r.decision == "NO-GO"),
+                inconclusive=sum(1 for r in sue if r.decision == "INCONCLUSIVE"),
                 undecided=sum(1 for r in sue if r.state == "finito" and not r.decision),
                 pending=sum(1 for r in sue if r.state in ("in_coda", "in_corso")),
                 failed=sum(1 for r in sue if r.state == "fallito"),
@@ -434,12 +447,12 @@ def render_index(runs: Sequence[Run], program: Sequence[IssueLab] = ()) -> str:
         ]
     righe += [
         "",
-        "| issue | titolo | stato | GO | NO-GO | finite senza decisione | in coda o in corso"
-        " | fallite |",
-        "|---|---|---|---|---|---|---|---|",
+        "| issue | titolo | stato | GO | NO-GO | INCONCLUSIVE | finite senza decisione"
+        " | in coda o in corso | fallite |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for s in stati:
-        if s.go or s.no_go:
+        if s.go or s.no_go or s.inconclusive:
             nome = "#" + str(s.issue) if s.issue is not None else "—"
             etichetta = f"[{nome}]({page_name(s.issue)})"
         elif s.issue is not None:
@@ -449,7 +462,7 @@ def render_index(runs: Sequence[Run], program: Sequence[IssueLab] = ()) -> str:
         stato = s.state if s.state != "bloccata" else f"bloccata: {_cella(s.blocked or '')}"
         righe.append(
             f"| {etichetta} | {_cella(s.title)} | {stato} | {s.go} | {s.no_go}"
-            f" | {s.undecided} | {s.pending} | {s.failed} |"
+            f" | {s.inconclusive} | {s.undecided} | {s.pending} | {s.failed} |"
         )
     return "\n".join(righe).rstrip() + "\n"
 

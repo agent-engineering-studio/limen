@@ -1257,7 +1257,7 @@ export interface Esperimento {
   metriche: MetricheEsperimento | null;
   provenienza: { commit?: string; versioni?: Record<string, string> } | null;
   errore: string | null;
-  decisione: "GO" | "NO-GO" | null;
+  decisione: "GO" | "NO-GO" | "INCONCLUSIVE" | null;
   decisione_nota: string | null;
   decisione_at: string | null;
   report: string | null;
@@ -1542,7 +1542,7 @@ export interface EsperimentoStoriaLab {
   finished_at: string | null;
   metrics: Record<string, unknown> | null;
   error: string | null;
-  decision: "GO" | "NO-GO" | null;
+  decision: "GO" | "NO-GO" | "INCONCLUSIVE" | null;
   decision_note: string | null;
   decided_at: string | null;
   attempts: TentativoStoriaLab[];

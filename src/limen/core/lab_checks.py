@@ -13,17 +13,18 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cache
 from importlib import resources
+from pathlib import Path
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from limen.core import lab_maturity
+from limen.core import lab_evidence, lab_maturity
 
 ROME = ZoneInfo("Europe/Rome")
 
-Outcome = Literal["GO", "NO-GO", "inconclusive"]
+Outcome = lab_evidence.Outcome
 
 
 class _Strict(BaseModel):
@@ -66,6 +67,11 @@ class ChecksConfig(_Strict):
     production_check: ProductionCheck
     planner_report: PlannerReport
     campaign_report: CampaignReport
+
+
+def config_path() -> Path:
+    """Il file della configurazione, per la sua versione nel blocco ``evidence``."""
+    return Path(str(resources.files("limen.config").joinpath("lab_checks.yaml")))
 
 
 @cache
@@ -170,24 +176,61 @@ def production_outcome(
     Un carico sopra il tetto su abbastanza giorni è NO-GO anche con pochi
     eventi; una quota presa sotto la soglia lo è solo con abbastanza comuni.
     Quello che non si misura rende l'esito ``inconclusive``."""
+    criteria = production_criteria(
+        anticipated=anticipated,
+        verifiable=verifiable,
+        load_numerator=load_numerator,
+        load_denominator=load_denominator,
+        load_days=load_days,
+        cfg=cfg,
+    )
+    outcome, _ = lab_evidence.combine(criteria)
+    # I motivi senza il nome del criterio, nell'ordine di sempre: NO-GO prima.
+    falliti = [c.reason for c in criteria if c.outcome == "NO-GO"]
+    ignoti = [c.reason for c in criteria if c.outcome == "inconclusive"]
+    return Verdict(outcome, tuple(falliti + ignoti) if outcome != "GO" else ())
+
+
+def production_criteria(
+    *,
+    anticipated: int,
+    verifiable: int,
+    load_numerator: int,
+    load_denominator: int,
+    load_days: int,
+    cfg: ProductionCheck,
+) -> list[lab_evidence.Criterion]:
+    """I due criteri indipendenti del cancello di #712, ciascuno con il suo esito."""
     g = cfg.gate
-    falliti: list[str] = []
-    ignoti: list[str] = []
     load = _share(load_numerator, load_denominator)
     if load is None or load_days < cfg.min_days:
-        ignoti.append(f"carico su {load_days} giorni misurati (ne servono {cfg.min_days})")
+        carico = lab_evidence.Criterion(
+            "load",
+            "inconclusive",
+            f"carico su {load_days} giorni misurati (ne servono {cfg.min_days})",
+        )
     elif load > g.max_load_share:
-        falliti.append(f"carico {load:.1%} oltre il {g.max_load_share:.0%}")
+        carico = lab_evidence.Criterion(
+            "load", "NO-GO", f"carico {load:.1%} oltre il {g.max_load_share:.0%}"
+        )
+    else:
+        carico = lab_evidence.Criterion("load", "GO")
     share = _share(anticipated, verifiable)
     if share is None or verifiable < cfg.min_verifiable_comuni:
-        ignoti.append(f"{verifiable} comuni verificabili (ne servono {cfg.min_verifiable_comuni})")
+        presi = lab_evidence.Criterion(
+            "anticipated",
+            "inconclusive",
+            f"{verifiable} comuni verificabili (ne servono {cfg.min_verifiable_comuni})",
+        )
     elif share < g.min_anticipated_share:
-        falliti.append(f"presi {share:.1%} sotto l'{g.min_anticipated_share:.0%}")
-    if falliti:
-        return Verdict("NO-GO", tuple(falliti + ignoti))
-    if ignoti:
-        return Verdict("inconclusive", tuple(ignoti))
-    return Verdict("GO")
+        presi = lab_evidence.Criterion(
+            "anticipated",
+            "NO-GO",
+            f"presi {share:.1%} sotto l'{g.min_anticipated_share:.0%}",
+        )
+    else:
+        presi = lab_evidence.Criterion("anticipated", "GO")
+    return [carico, presi]
 
 
 def alert_level_recommendation(comune_load: float | None, max_load: float) -> str:
@@ -399,6 +442,7 @@ __all__ = [
     "default_window",
     "is_outage",
     "planner_summary",
+    "production_criteria",
     "production_outcome",
     "target_days",
     "window_days",
