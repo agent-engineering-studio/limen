@@ -82,11 +82,8 @@ async def run_lab_planner(deps: LabAgentsDependencies) -> dict[str, Any]:
     return await lab_plan.session(planner_hazard(datetime.now(UTC)), baseline=False)
 
 
-async def register_ai_jobs(scheduler: AsyncScheduler, deps: LabAgentsDependencies) -> list[str]:
-    """Schedula i job AI con gli orari di :func:`limen.lab_agents.schedule.ai_jobs`.
-
-    Ritorna gli id registrati. La dashboard ``#/lab`` legge gli stessi orari."""
-    runners: dict[str, Any] = {
+def _runners() -> dict[str, Any]:
+    return {
         # La narrativa, dopo lo sweep (#78): registrata sempre, la condizione vera
         # («questo sweep è uscito senza narrativa») la conosce solo il job.
         JOB_BRIEFING_ENRICHMENT: track_job(JOB_BRIEFING_ENRICHMENT)(run_briefing_enrichment),
@@ -97,6 +94,13 @@ async def register_ai_jobs(scheduler: AsyncScheduler, deps: LabAgentsDependencie
         JOB_LAB_PLANNER: track_job(JOB_LAB_PLANNER)(run_lab_planner),
         JOB_LAB_DECIDER: track_job(JOB_LAB_DECIDER)(run_lab_decider),
     }
+
+
+async def register_ai_jobs(scheduler: AsyncScheduler, deps: LabAgentsDependencies) -> list[str]:
+    """Schedula i job AI con gli orari di :func:`limen.lab_agents.schedule.ai_jobs`.
+
+    Ritorna gli id registrati. La dashboard ``#/lab`` legge gli stessi orari."""
+    runners = _runners()
     registered: list[str] = []
     for job in ai_jobs(deps.settings):
         trigger: Any = (
@@ -123,4 +127,39 @@ async def register_ai_jobs(scheduler: AsyncScheduler, deps: LabAgentsDependencie
     return registered
 
 
-__all__ = ["planner_hazard", "register_ai_jobs", "run_lab_planner", "run_qualita_dati"]
+async def catch_up_missed(
+    scheduler: AsyncScheduler, deps: LabAgentsDependencies, *, now: datetime | None = None
+) -> list[str]:
+    """Lancia una volta i job giornalieri la cui ultima corsa è saltata.
+
+    Lo scheduler vive in memoria: dopo un riavvio (l'host in sospensione, la
+    sentinella, un deploy) un ``CronTrigger`` riparte dalla corsa *successiva*,
+    e la sessione delle 07 persa col Mac chiuso non torna più. Si recupera solo
+    l'ultima corsa dovuta, e solo se da allora il job non è mai partito: un
+    deploy a metà giornata non la ripete.
+    """
+    from limen.data.repos import job_runs_repo
+
+    now = now or datetime.now(UTC)
+    runners = _runners()
+    launched: list[str] = []
+    for job in ai_jobs(deps.settings):
+        due = job.last_due(now)
+        if due is None:
+            continue
+        last = await job_runs_repo.latest_global(job.job_id)
+        if last is not None and last.started_at >= due:
+            continue
+        await scheduler.add_job(runners[job.job_id], args=(deps,))
+        launched.append(job.job_id)
+        log.info("scheduler.catch_up", job=job.job_id, due=due.isoformat())
+    return launched
+
+
+__all__ = [
+    "catch_up_missed",
+    "planner_hazard",
+    "register_ai_jobs",
+    "run_lab_planner",
+    "run_qualita_dati",
+]

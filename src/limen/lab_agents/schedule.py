@@ -59,6 +59,15 @@ class AiJob:
         candidate = now.replace(hour=self.hour_utc, minute=self.minute, second=0, microsecond=0)
         return candidate if candidate > now else candidate + timedelta(days=1)
 
+    def last_due(self, now: datetime) -> datetime | None:
+        """L'ultima corsa giornaliera che il trigger avrebbe fatto entro ``now``;
+        ``None`` per i job a intervallo, che dopo un riavvio ripartono da soli."""
+        if self.interval_minutes is not None:
+            return None
+        assert self.hour_utc is not None
+        candidate = now.replace(hour=self.hour_utc, minute=self.minute, second=0, microsecond=0)
+        return candidate if candidate <= now else candidate - timedelta(days=1)
+
 
 def ai_jobs(settings: Settings) -> list[AiJob]:
     """I job con un modello, nell'ordine in cui `lab-agents` li registra."""
