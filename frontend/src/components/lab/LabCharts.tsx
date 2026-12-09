@@ -1,17 +1,18 @@
 // I grafici della dashboard `#/lab`, in SVG senza librerie: la SPA non ne ha
-// una, e quattro forme semplici non valgono una dipendenza. Ogni serie ha la
+// una, e poche forme semplici non valgono una dipendenza. Ogni serie ha la
 // sua etichetta in legenda e un tratto o una luminosità propri, così il
 // colore non è mai l'unico segno; la scala del rischio non si usa qui.
 
-import type { JSX } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { JSX, KeyboardEvent, RefObject } from "react";
 
-import { SERIES_COLORS, stackByDay, type GanttBar } from "../../lib/lab-dashboard";
-import type { LabAiActivity } from "../../lib/lab-types";
+import { runsByDay, SERIES_COLORS, stackByDay } from "../../lib/lab-dashboard";
+import type { LabAiActivity, LabTimelineRun } from "../../lib/lab-types";
 
 export function Legend({
   items,
 }: {
-  items: { label: string; color: string; dashed?: boolean }[];
+  items: { label: string; color: string; dashed?: boolean; value?: string | number }[];
 }): JSX.Element {
   return (
     <ul className="lab-legend">
@@ -22,16 +23,33 @@ export function Legend({
             style={{ background: i.dashed ? undefined : i.color, borderColor: i.color }}
             aria-hidden="true"
           />
-          {i.label}
+          <span>{i.label}</span>
+          {i.value !== undefined ? <strong className="lab-legend-value">{i.value}</strong> : null}
         </li>
       ))}
     </ul>
   );
 }
 
-const W = 560;
-const H = 200;
-const PAD = { l: 40, r: 12, t: 12, b: 28 };
+const PAD = { l: 44, r: 12, t: 10, b: 24 };
+
+/** La larghezza vera del grafico in pixel, così il testo resta a 11 px sul
+ *  telefono come sullo schermo largo; `fallback` finché non si misura. */
+function useLarghezza(fallback: number): [RefObject<HTMLElement | null>, number] {
+  const ref = useRef<HTMLElement | null>(null);
+  const [w, setW] = useState(fallback);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => {
+      const nuova = Math.round(e?.contentRect.width ?? 0);
+      if (nuova > 0) setW(nuova);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w];
+}
 
 /** Due linee 0-100 %: la quota presa e il caso, mese per mese. */
 export function LearningCurve({
@@ -45,6 +63,8 @@ export function LearningCurve({
   baseLabel: string;
   title: string;
 }): JSX.Element {
+  const [ref, W] = useLarghezza(480);
+  const H = 130;
   const iw = W - PAD.l - PAD.r;
   const ih = H - PAD.t - PAD.b;
   const x = (i: number): number =>
@@ -61,9 +81,9 @@ export function LearningCurve({
     ? `${title}: ${hitLabel} ${Math.round((ultimo.hit_rate ?? 0) * 100)} %, ${baseLabel} ${Math.round((ultimo.base_rate ?? 0) * 100)} % a ${ultimo.month}`
     : title;
   return (
-    <figure className="lab-chart">
+    <figure className="lab-chart" ref={ref as RefObject<HTMLElement>}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={descr}>
-        {[0, 0.25, 0.5, 0.75, 1].map((v) => (
+        {[0, 0.5, 1].map((v) => (
           <g key={v}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} className="lab-grid" />
             <text x={PAD.l - 6} y={y(v) + 4} textAnchor="end" className="lab-axis">
@@ -73,7 +93,13 @@ export function LearningCurve({
         ))}
         {points.map((p, i) =>
           i === 0 || i === points.length - 1 || points.length <= 8 ? (
-            <text key={p.month} x={x(i)} y={H - 8} textAnchor="middle" className="lab-axis">
+            <text
+              key={p.month}
+              x={x(i)}
+              y={H - 6}
+              textAnchor={points.length > 1 && i === 0 ? "start" : points.length > 1 && i === points.length - 1 ? "end" : "middle"}
+              className="lab-axis"
+            >
               {p.month}
             </text>
           ) : null,
@@ -82,7 +108,7 @@ export function LearningCurve({
         <path d={path("hit_rate")} fill="none" stroke={SERIES_COLORS[1]} strokeWidth={2.5} />
         {points.map((p, i) =>
           p.hit_rate == null ? null : (
-            <circle key={p.month} cx={x(i)} cy={y(p.hit_rate)} r={3} fill={SERIES_COLORS[1]} />
+            <circle key={p.month} cx={x(i)} cy={y(p.hit_rate)} r={3.5} fill={SERIES_COLORS[1]} />
           ),
         )}
       </svg>
@@ -96,32 +122,182 @@ export function LearningCurve({
   );
 }
 
-/** Il ciclo come imbuto: una barra per fase, larga quanto il suo conto. */
-export function FlowBars({
+export interface CycleStage {
+  name: string;
+  what: string;
+  count: number | null;
+  /** La fase della decisione ha il colore delle decisioni. */
+  decision?: boolean;
+}
+
+/** Il ciclo dell'apprendimento come diagramma: sei nodi collegati da frecce
+ *  e il ritorno dalla produzione agli eventi. Due disposizioni: in riga sullo
+ *  schermo largo, in colonna sul telefono; il CSS ne mostra una. Ogni nodo è
+ *  un bottone che porta alla sezione che ne parla. */
+export function CycleDiagram({
   stages,
-  unmeasured,
+  active,
+  onPick,
+  title,
+  loopLabel,
+  stageLabel,
 }: {
-  stages: { label: string; count: number | null; active: boolean }[];
-  unmeasured: string;
+  stages: CycleStage[];
+  active: number | null;
+  onPick: (i: number) => void;
+  title: string;
+  loopLabel: string;
+  stageLabel: (i: number) => string;
 }): JSX.Element {
-  const max = Math.max(1, ...stages.map((s) => s.count ?? 0));
-  return (
-    <ol className="lab-flow">
-      {stages.map((s) => (
-        <li key={s.label} className={s.active ? "is-active" : undefined}>
-          <span className="lab-flow-label">{s.label}</span>
-          <span className="lab-flow-track">
-            <span
-              className="lab-flow-bar"
-              style={{ width: s.count ? `${Math.max(2, (Math.sqrt(s.count) / Math.sqrt(max)) * 100)}%` : 0 }}
-            />
-          </span>
-          <span className="lab-flow-count">{s.count ?? unmeasured}</span>
-        </li>
+  const tasto = (i: number) => (e: KeyboardEvent<SVGGElement>) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onPick(i);
+    }
+  };
+  const nodo = (
+    s: CycleStage,
+    i: number,
+    cx: number,
+    cy: number,
+    r: number,
+    testo: JSX.Element,
+  ): JSX.Element => (
+    <g
+      key={s.name}
+      role="button"
+      tabIndex={0}
+      aria-pressed={active === i}
+      aria-label={`${stageLabel(i)}: ${s.name}, ${s.count ?? "—"}. ${s.what}`}
+      className={`lab-node${active === i ? " is-active" : ""}${s.decision ? " is-decision" : ""}${s.count ? "" : " is-empty"}`}
+      onClick={() => onPick(i)}
+      onKeyDown={tasto(i)}
+    >
+      <title>{s.what}</title>
+      <circle cx={cx} cy={cy} r={r + 7} className="lab-node-halo" />
+      <circle cx={cx} cy={cy} r={r} className="lab-node-disc" />
+      <text x={cx} y={cy + 7} textAnchor="middle" className="lab-node-count">
+        {s.count ?? "—"}
+      </text>
+      {testo}
+    </g>
+  );
+
+  const n = stages.length;
+
+  // In riga: 1000 × 232.
+  const passo = 860 / (n - 1);
+  const xs = stages.map((_, i) => 70 + i * passo);
+  const yR = 78;
+  const r = 34;
+  const xFirst = xs[0]!;
+  const xLast = xs[n - 1]!;
+  const riga = (
+    <svg viewBox="0 0 1000 238" className="lab-cycle lab-cycle-h" role="group" aria-label={title}>
+      <defs>
+        <marker id="lab-arrow-h" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" className="lab-arrow-head" />
+        </marker>
+      </defs>
+      {xs.slice(0, -1).map((x, i) => (
+        <line
+          key={i}
+          x1={x + r + 10}
+          x2={(xs[i + 1] ?? x) - r - 12}
+          y1={yR}
+          y2={yR}
+          className="lab-edge"
+          markerEnd="url(#lab-arrow-h)"
+        />
       ))}
-    </ol>
+      <path
+        d={`M${xLast},${yR + r + 40} C${xLast},${yR + r + 96} ${xFirst},${yR + r + 96} ${xFirst},${yR + r + 42}`}
+        className="lab-edge is-loop"
+        markerEnd="url(#lab-arrow-h)"
+      />
+      <text x={500} y={yR + r + 122} textAnchor="middle" className="lab-loop-label">
+        {loopLabel}
+      </text>
+      {stages.map((s, i) =>
+        nodo(
+          s,
+          i,
+          xs[i] ?? 0,
+          yR,
+          r,
+          <>
+            <text x={xs[i]} y={yR - r - 16} textAnchor="middle" className="lab-node-step">
+              {stageLabel(i)}
+            </text>
+            <text x={xs[i]} y={yR + r + 28} textAnchor="middle" className="lab-node-name">
+              {s.name}
+            </text>
+          </>,
+        ),
+      )}
+    </svg>
+  );
+
+  // In colonna: 360 × (n · 74 + 6).
+  const passoV = 74;
+  const ys = stages.map((_, i) => 40 + i * passoV);
+  const rv = 26;
+  const xv = 74;
+  const yFirst = ys[0]!;
+  const yLast = ys[n - 1]!;
+  const colonna = (
+    <svg viewBox={`0 0 360 ${yLast + 40}`} className="lab-cycle lab-cycle-v" role="group" aria-label={title}>
+      <defs>
+        <marker id="lab-arrow-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" className="lab-arrow-head" />
+        </marker>
+      </defs>
+      {ys.slice(0, -1).map((y, i) => (
+        <line
+          key={i}
+          x1={xv}
+          x2={xv}
+          y1={y + rv + 8}
+          y2={(ys[i + 1] ?? y) - rv - 10}
+          className="lab-edge"
+          markerEnd="url(#lab-arrow-v)"
+        />
+      ))}
+      <path
+        d={`M${xv - rv - 8},${yLast} C6,${yLast} 6,${yFirst} ${xv - rv - 10},${yFirst}`}
+        className="lab-edge is-loop"
+        markerEnd="url(#lab-arrow-v)"
+      />
+      {stages.map((s, i) =>
+        nodo(
+          s,
+          i,
+          xv,
+          ys[i] ?? 0,
+          rv,
+          <>
+            <text x={xv + rv + 18} y={(ys[i] ?? 0) - 3} className="lab-node-name">
+              {s.name}
+            </text>
+            <text x={xv + rv + 18} y={(ys[i] ?? 0) + 16} className="lab-node-step">
+              {stageLabel(i)}
+            </text>
+          </>,
+        ),
+      )}
+    </svg>
+  );
+
+  return (
+    <div className="lab-cycle-box">
+      {riga}
+      {colonna}
+    </div>
   );
 }
+
+const fmtTok = (n: number): string =>
+  n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`;
 
 /** Token per giorno, impilati per ruolo. Solo token. */
 export function StackedBars({
@@ -133,21 +309,22 @@ export function StackedBars({
   roleLabel: (role: string) => string;
   title: string;
 }): JSX.Element {
+  const [ref, W] = useLarghezza(720);
+  const H = 170;
   const { days, roles, values, max } = stackByDay(activity);
   const iw = W - PAD.l - PAD.r;
   const ih = H - PAD.t - PAD.b;
   const bw = days.length ? iw / days.length : iw;
   const color = (i: number): string => SERIES_COLORS[i % SERIES_COLORS.length]!;
-  const fmt = (n: number): string =>
-    n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`;
+  const totali = roles.map((r) => days.reduce((a, d) => a + (values[d]?.[r] ?? 0), 0));
   return (
-    <figure className="lab-chart">
+    <figure className="lab-chart" ref={ref as RefObject<HTMLElement>}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title}>
         {[0, 0.5, 1].map((v) => (
           <g key={v}>
             <line x1={PAD.l} x2={W - PAD.r} y1={PAD.t + (1 - v) * ih} y2={PAD.t + (1 - v) * ih} className="lab-grid" />
             <text x={PAD.l - 6} y={PAD.t + (1 - v) * ih + 4} textAnchor="end" className="lab-axis">
-              {fmt(Math.round(max * v))}
+              {fmtTok(Math.round(max * v))}
             </text>
           </g>
         ))}
@@ -164,9 +341,9 @@ export function StackedBars({
                 return (
                   <rect
                     key={r}
-                    x={PAD.l + i * bw + 1}
+                    x={PAD.l + i * bw + 1.5}
                     y={PAD.t + ih - acc}
-                    width={Math.max(1, bw - 2)}
+                    width={Math.max(1, Math.min(28, bw - 3))}
                     height={h}
                     fill={color(j)}
                   />
@@ -177,17 +354,19 @@ export function StackedBars({
         })}
         {days.length ? (
           <>
-            <text x={PAD.l} y={H - 8} className="lab-axis">{days[0]}</text>
-            <text x={W - PAD.r} y={H - 8} textAnchor="end" className="lab-axis">{days[days.length - 1]}</text>
+            <text x={PAD.l} y={H - 6} className="lab-axis">{days[0]}</text>
+            <text x={W - PAD.r} y={H - 6} textAnchor="end" className="lab-axis">{days[days.length - 1]}</text>
           </>
         ) : null}
       </svg>
-      <Legend items={roles.map((r, j) => ({ label: roleLabel(r), color: color(j) }))} />
+      <Legend
+        items={roles.map((r, j) => ({ label: roleLabel(r), color: color(j), value: fmtTok(totali[j] ?? 0) }))}
+      />
     </figure>
   );
 }
 
-export const GANTT_STATES: Record<string, string> = {
+export const RUN_STATE_COLORS: Record<string, string> = {
   in_corso: SERIES_COLORS[1]!,
   in_coda: SERIES_COLORS[5]!,
   finito: SERIES_COLORS[0]!,
@@ -195,49 +374,106 @@ export const GANTT_STATES: Record<string, string> = {
   annullato: SERIES_COLORS[4]!,
 };
 
-/** Le corse degli ultimi giorni come una striscia: una riga per corsa. */
-export function Gantt({
-  bars,
-  stateLabel,
+/** Una barra orizzontale divisa per stato: quante corse in ognuno. */
+export function StateBar({
+  counts,
+  order,
+  label,
   title,
-  startLabel,
-  endLabel,
 }: {
-  bars: GanttBar[];
-  stateLabel: (state: string) => string;
+  counts: Record<string, number>;
+  order: readonly string[];
+  label: (s: string) => string;
   title: string;
-  startLabel: string;
-  endLabel: string;
 }): JSX.Element {
-  const row = 14;
-  const h = Math.max(row, bars.length * row) + 22;
-  const states = [...new Set(bars.map((b) => b.run.state))];
+  const presenti = order.filter((s) => counts[s]);
   return (
-    <figure className="lab-chart">
-      <svg viewBox={`0 0 ${W} ${h}`} role="img" aria-label={title}>
-        {bars.map((b, i) => (
-          <rect
-            key={b.run.id}
-            x={b.from * W}
-            y={i * row + 2}
-            width={(b.to - b.from) * W}
-            height={row - 4}
-            rx={2}
-            fill={GANTT_STATES[b.run.state] ?? SERIES_COLORS[4]}
-            stroke={b.run.state === "in_coda" ? SERIES_COLORS[4] : "none"}
-          >
-            <title>{`${b.run.name} · ${stateLabel(b.run.state)}`}</title>
-          </rect>
+    <div className="lab-statebar-box">
+      <div
+        className="lab-statebar"
+        role="img"
+        aria-label={`${title}: ${presenti.map((s) => `${label(s)} ${counts[s]}`).join(", ")}`}
+      >
+        {presenti.map((s) => (
+          <span
+            key={s}
+            style={{ flexGrow: counts[s], background: RUN_STATE_COLORS[s] ?? SERIES_COLORS[4] }}
+            title={`${label(s)}: ${counts[s]}`}
+          />
         ))}
-        <text x={0} y={h - 6} className="lab-axis">{startLabel}</text>
-        <text x={W} y={h - 6} textAnchor="end" className="lab-axis">{endLabel}</text>
-      </svg>
+      </div>
       <Legend
-        items={states.map((s) => ({
-          label: stateLabel(s),
-          color: GANTT_STATES[s] ?? SERIES_COLORS[4]!,
+        items={order.map((s) => ({
+          label: label(s),
+          color: RUN_STATE_COLORS[s] ?? SERIES_COLORS[4]!,
+          value: counts[s] ?? 0,
         }))}
       />
+    </div>
+  );
+}
+
+/** Le corse per giorno, impilate per stato, negli ultimi `days` giorni. */
+export function RunsPerDay({
+  runs,
+  days,
+  now,
+  order,
+  stateLabel,
+  title,
+}: {
+  runs: readonly LabTimelineRun[];
+  days: number;
+  now: Date;
+  order: readonly string[];
+  stateLabel: (s: string) => string;
+  title: string;
+}): JSX.Element {
+  const [ref, W] = useLarghezza(720);
+  const H = 120;
+  const { days: giorni, values, max } = runsByDay(runs, now, days);
+  const iw = W - PAD.l - PAD.r;
+  const ih = H - PAD.t - PAD.b;
+  const bw = iw / Math.max(1, giorni.length);
+  return (
+    <figure className="lab-chart" ref={ref as RefObject<HTMLElement>}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title}>
+        {[0, 1].map((v) => (
+          <g key={v}>
+            <line x1={PAD.l} x2={W - PAD.r} y1={PAD.t + (1 - v) * ih} y2={PAD.t + (1 - v) * ih} className="lab-grid" />
+            <text x={PAD.l - 6} y={PAD.t + (1 - v) * ih + 4} textAnchor="end" className="lab-axis">
+              {Math.round(max * v)}
+            </text>
+          </g>
+        ))}
+        {giorni.map((d, i) => {
+          let acc = 0;
+          return (
+            <g key={d}>
+              {order.map((s) => {
+                const v = values[d]?.[s] ?? 0;
+                if (!v || !max) return null;
+                const h = (v / max) * ih;
+                acc += h;
+                return (
+                  <rect
+                    key={s}
+                    x={PAD.l + i * bw + 1.5}
+                    y={PAD.t + ih - acc}
+                    width={Math.max(1, bw - 3)}
+                    height={h}
+                    fill={RUN_STATE_COLORS[s] ?? SERIES_COLORS[4]}
+                  >
+                    <title>{`${d} · ${stateLabel(s)}: ${v}`}</title>
+                  </rect>
+                );
+              })}
+            </g>
+          );
+        })}
+        <text x={PAD.l} y={H - 6} className="lab-axis">{giorni[0]}</text>
+        <text x={W - PAD.r} y={H - 6} textAnchor="end" className="lab-axis">{giorni[giorni.length - 1]}</text>
+      </svg>
     </figure>
   );
 }

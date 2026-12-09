@@ -3,11 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LabDashboardPage } from "../components/lab/LabDashboardPage";
 import { ApiClient } from "../lib/api-client";
 import {
-  ganttBars,
+  compactTokens,
+  decisionsSince,
+  decisionTone,
   labApi,
   lessons,
   nextAiJob,
   percent,
+  runCounts,
+  runsByDay,
   stackByDay,
 } from "../lib/lab-dashboard";
 import type {
@@ -257,17 +261,22 @@ describe("la dashboard #/lab", () => {
     mockApi();
     render(<LabDashboardPage />);
     expect((await screen.findAllByText("312")).length).toBeGreaterThan(0);
-    expect(screen.getByText("6 %")).toBeInTheDocument();
+    expect(screen.getByText("90 % dei verificati")).toBeInTheDocument();
+    expect(screen.getByText("6 % del tetto mensile")).toBeInTheDocument();
+    expect(screen.getByText(/^1[.,]?500$/)).toBeInTheDocument();
     expect(screen.getByText("Laboratorio attivo")).toBeInTheDocument();
-    // Le fasi del ciclo con i conti, la quinta è la decisione dell'AI.
-    const fasi = screen.getAllByRole("button", { pressed: false });
-    expect(fasi.some((b) => b.textContent?.includes("Decisione AI"))).toBe(true);
+    // Le fasi del ciclo sono nodi del diagramma, la quinta è la decisione dell'AI.
+    const quinta = screen.getAllByLabelText(/^Fase 5: Decisione AI, 2\./);
+    expect(quinta[0]).toHaveAttribute("role", "button");
+    expect(quinta[0]).toHaveAttribute("aria-pressed", "false");
     await screen.findByText("Liguria");
     expect(screen.getByText("60 %")).toBeInTheDocument();
     expect(screen.getAllByText(/non ancora misurato/).length).toBeGreaterThan(0);
     expect(screen.getByText(/Molise/)).toBeInTheDocument();
-    expect(await screen.findByText("ML v7")).toBeInTheDocument();
-    expect(screen.getAllByText("non misurato").length).toBeGreaterThanOrEqual(2);
+    expect((await screen.findAllByText("ML v7")).length).toBeGreaterThan(0);
+    // Un cancello senza misura è «non misurato», non un «non superato».
+    expect(screen.getAllByLabelText(/non misurato/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByLabelText("Frane, Backtest: eventi presi: non superato 50 %")).toBeInTheDocument();
     expect((await screen.findAllByText("Planner")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Decisore AI").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Decisore").length).toBeGreaterThan(0);
@@ -281,7 +290,8 @@ describe("la dashboard #/lab", () => {
     expect(lezioni.textContent).toContain("1 annullate");
     expect(lezioni.textContent).toContain("0 in attesa");
     expect(await screen.findByText("Benchmark frane · settimana 50")).toBeInTheDocument();
-    expect(screen.getByText("avanzamento non noto")).toBeInTheDocument();
+    expect(screen.getByLabelText("Benchmark frane · settimana 50: 40 %")).toBeInTheDocument();
+    expect(screen.getByText("Halving · Liguria")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\$|USD|dollar/i);
   });
 
@@ -318,7 +328,8 @@ describe("la dashboard #/lab", () => {
     mockApi();
     render(<LabDashboardPage />, { lingua: "en" });
     expect(await screen.findByText("The AI's decisions")).toBeInTheDocument();
-    expect(screen.getByText("AI cap used")).toBeInTheDocument();
+    expect(screen.getByText("Tokens this month")).toBeInTheDocument();
+    expect(screen.getByText("6 % of the monthly cap")).toBeInTheDocument();
   });
 });
 
@@ -365,10 +376,32 @@ describe("le funzioni pure", () => {
     expect(s.max).toBe(2000);
   });
 
-  it("mette le corse nella finestra", () => {
-    const [b] = ganttBars(TIMELINE.runs, new Date("2026-12-31T00:00:00Z"), 30);
-    expect(b!.from).toBeGreaterThan(0);
-    expect(b!.to).toBeGreaterThan(b!.from);
+  it("conta le corse per giorno e per stato, con i giorni vuoti a zero", () => {
+    const r = runsByDay(TIMELINE.runs, new Date("2026-12-10T12:00:00Z"), 30);
+    expect(r.days).toHaveLength(30);
+    expect(r.days[r.days.length - 1]).toBe("2026-12-10");
+    expect(r.values["2026-12-01"]).toEqual({ finito: 1 });
+    expect(r.max).toBe(1);
+    // Fuori dalla finestra non conta.
+    expect(runsByDay(TIMELINE.runs, new Date("2027-02-01T00:00:00Z"), 30).max).toBe(0);
+    expect(runCounts([{ state: "finito" }, { state: "finito" }, { state: "in_coda" }])).toEqual({
+      finito: 2,
+      in_coda: 1,
+    });
+  });
+
+  it("le decisioni della settimana e il loro tono", () => {
+    const vecchia = { ...DECISIONS[0]!, id: 9, decided_at: "2026-11-01T00:00:00+00:00" };
+    expect(decisionsSince([...DECISIONS, vecchia], new Date("2026-12-09T00:00:00Z"), 7)).toHaveLength(2);
+    expect(decisionTone("go")).toBe("is-ok");
+    expect(decisionTone("no_go")).toBe("is-ko");
+    expect(decisionTone("inconclusive")).toBe("is-wait");
+  });
+
+  it("i token in forma compatta, mai in dollari", () => {
+    expect(compactTokens(1_047_634, "it-IT")).toBe("1,05 M");
+    expect(compactTokens(361_225, "en")).toBe("361 k");
+    expect(compactTokens(950, "it-IT")).toBe("950");
   });
 
   it("conta le lezioni", () => {

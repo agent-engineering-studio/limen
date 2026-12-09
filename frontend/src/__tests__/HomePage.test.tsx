@@ -23,13 +23,13 @@ import { useLingua } from "../lib/i18n";
 import { fireEvent, render as renderConLingua } from "../test-utils";
 
 describe("HomePage", () => {
-  it("renders the pitch, the dashboard CTA and live stats", async () => {
+  it("renders the pitch, the map CTA and live stats", async () => {
     render(<HomePage />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       /Il rischio del territorio/,
     );
-    // Nessun login: la dashboard è pubblica (#71).
-    expect(screen.getByText("Apri la dashboard")).toBeInTheDocument();
+    // Nessun login: la mappa è pubblica (#71).
+    expect(screen.getByText("Vai alla mappa")).toBeInTheDocument();
     expect(screen.getByText("Cos'è Limen")).toBeInTheDocument();
     // Static fallback first, live numbers after the fetch resolves.
     await waitFor(() =>
@@ -58,7 +58,7 @@ describe("HomePage", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "Territorial risk, cell by cell.",
     );
-    expect(screen.getByText("Open the dashboard")).toBeInTheDocument();
+    expect(screen.getByText("Go to the map")).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByText("312,550")).toBeInTheDocument(),
     );
@@ -72,7 +72,7 @@ describe("HomePage", () => {
     expect(testo).toContain(
       "ECMWF does not accept any liability whatsoever for any error or omission in the data",
     );
-    expect(testo).not.toContain("Apri la dashboard");
+    expect(testo).not.toContain("Vai alla mappa");
   });
 
   it("cambia lingua senza ricaricare", async () => {

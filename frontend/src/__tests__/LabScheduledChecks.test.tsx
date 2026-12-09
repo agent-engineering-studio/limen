@@ -80,6 +80,7 @@ describe("i controlli programmati", () => {
     render(<LabScheduledChecks checks={CHECKS} now={ORA} />);
     const righe = screen.getAllByRole("row");
     expect(righe).toHaveLength(5);
+    expect(screen.getByText(/4 controlli · 0 falliti all'ultima corsa · 1 in ritardo/)).toBeInTheDocument();
     const settimanale = within(righe[1]!);
     expect(settimanale.getByText("ogni settimana")).toBeInTheDocument();
     expect(settimanale.getByText("NO-GO")).toHaveClass("is-ko");
@@ -92,7 +93,10 @@ describe("i controlli programmati", () => {
     expect(planner.getByText(/in ritardo/)).toBeInTheDocument();
     expect(planner.getByText("decisione GO")).toBeInTheDocument();
     const dopo = within(righe[4]!);
-    expect(dopo.getByText("dopo: #876 Serie A")).toBeInTheDocument();
+    // I prerequisiti si contano, l'elenco si apre a richiesta.
+    expect(dopo.getByText("dopo 1 corsa")).toBeInTheDocument();
+    expect(dopo.getByText("#876 Serie A")).toBeInTheDocument();
+    expect(dopo.getByText("finito")).toHaveClass("is-ok");
     expect(dopo.getByText("fatto")).toBeInTheDocument();
     // Un esito che il report non scrive non è un GO.
     expect(dopo.getByText("—")).toBeInTheDocument();
