@@ -354,7 +354,7 @@ All of these are **free**. None is needed to start.
 | `LLM__MODELS__<ROLE>` | Claude id | Role → model map. `LLM__MODELS__FEDELTA` is a Claude id sent as a Message Batch. See [`docs/inference.md`](./docs/inference.md). |
 | `LLM__LLAMACPP_TIMEOUT_SECONDS` | `120` | Ceiling for roles without an override; `LLM__LLAMACPP_ROLE_TIMEOUT_SECONDS` (JSON) per role. |
 | `LLM__OLLAMA_BASE_URL` / `LLM__OLLAMA_MODEL` | `http://localhost:11434` / `qwen3.6:latest` | Ollama host and model (needs `LLM__PROVIDER=ollama`). |
-| `REPORT__HTML_ENABLED` | `true` | Static HTML report; `__HTML_INTERVAL_HOURS` (1), `__HTML_MIN_LEVEL` (High), `__HTML_PUBLISH` (false). |
+| `REPORT__HTML_ENABLED` | `true` | Static HTML report; `__HTML_INTERVAL_HOURS` (1), `__HTML_MIN_LEVEL` (High). |
 | `NOTIFICATIONS__WEBHOOK__URL` / `__TOKEN` | _empty_ | Agent gateway (e.g. OpenClaw `/hooks`) and bearer token. |
 | `LIMEN_ITALICA_CSV` | _empty_ | Local e-ITALICA CSV; if absent, auto-download from Zenodo. |
 | `LIMEN_IMAGE_PREFIX` / `LIMEN_IMAGE_TAG` | _empty_ | Pull images from GHCR instead of building them ([below](#images-built-here-or-pulled-from-ghcr)). |
