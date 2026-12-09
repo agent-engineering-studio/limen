@@ -98,7 +98,7 @@ COPY --from=builder /app/src /app/src
 COPY --from=builder /app/pyproject.toml /app/pyproject.toml
 # Il worker lo lancia dopo i download della pagina di installazione (#405): la
 # sequenza dei dati statici resta scritta in un posto solo.
-COPY scripts/load_static_data.sh /app/scripts/load_static_data.sh
+COPY scripts/load_static_data.sh scripts/migra_cartelle.sh /app/scripts/
 
 # Lo sha del commit, per la provenienza dei report di misura (#481). In fondo,
 # perché un ARG che cambia a ogni commit invalida i layer che lo seguono.
