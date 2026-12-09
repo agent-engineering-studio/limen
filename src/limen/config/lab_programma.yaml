@@ -469,3 +469,24 @@ issue:
   - numero: 831
     titolo: "Geo-Spatial Graph Intelligence — connettività idrologica e territoriale"
     bloccata: "Non c'è ancora un comando di misura."
+
+  - numero: 808
+    titolo: "GloFAS: quanto vale la previsione di portata a ogni anticipo"
+    pericolo: flood
+    # La skill si fa a pezzi: un frammento di qualche mese al giorno, una
+    # richiesta EWDS alla volta, perché l'account è quello della previsione di
+    # produzione (l'8/12/2026 tre richieste in coda l'hanno fatta rifiutare).
+    # Il report dice a che punto è; la tabella è completa con tutti i frammenti.
+    corse:
+      - nome: "#808 Skill GloFAS per lead time"
+        comando: glofas-skill
+        pericolo: flood
+        every: day
+        priorita: 0
+      # Dal 10/12/2026 GloFAS v5 cambia la forma delle richieste: il controllo
+      # dice il giorno in cui quella della produzione non passa più.
+      - nome: "#808 Compatibilità GloFAS (forma delle richieste EWDS)"
+        comando: glofas-canary
+        pericolo: flood
+        every: day
+        priorita: 10

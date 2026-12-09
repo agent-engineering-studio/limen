@@ -144,6 +144,15 @@ _COMANDI: dict[str, Comando] = {
         ("LIMEN_WEATHER_SKILL_",),
         vietate=frozenset({"LIMEN_WEATHER_SKILL_CONFIG"}),
     ),
+    # La skill delle previsioni GloFAS per anticipo (#808): ri-previsioni
+    # 2003-2023 e rianalisi dall'EWDS, un frammento mensile per volta, sul
+    # conto condiviso con la previsione di produzione. Non legge gli eventi
+    # veri né il periodo sigillato: le piene sono quelle del benchmark della
+    # libreria, e la «verità» è la rianalisi.
+    "glofas-skill": Comando(("LIMEN_GLOFAS_SKILL_",)),
+    # Il controllo quotidiano della forma delle richieste EWDS (#808): una
+    # richiesta minima come quella della produzione, GO o NO-GO.
+    "glofas-canary": Comando(("LIMEN_GLOFAS_CANARY_",)),
 }
 
 

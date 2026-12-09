@@ -26,6 +26,8 @@ Usage:
     limen failure-report     Perché un evento è stato mancato, dal breakdown; sola lettura (#832).
     limen data-quality       Job fermi o falliti e celle non misurate, in parole (#421).
     limen glofas-thresholds  Soglie GloFAS dei periodi di ritorno per nodo (#522).
+    limen glofas-skill       Skill delle previsioni GloFAS per anticipo, a frammenti EWDS (#808).
+    limen glofas-canary      L'EWDS accetta ancora la richiesta GloFAS della produzione? (#808)
     limen collect-events     Gli eventi della stampa, dai titoli al registro (#347).
     limen import-events      Gli eventi datati di un ente (CSV o GeoJSON) nel registro (#509).
     limen lead-time          Quanto prima Limen ha visto un evento, in JSON.
@@ -134,8 +136,10 @@ from limen.cli.fwi_pioggia import run as _run_fwi_pioggia
 from limen.cli.geodati_sync import run as _run_geodati_sync
 from limen.cli.geoserver_sync import RIGOROSO_ENV as GEOSERVER_SYNC_RIGOROSO_ENV
 from limen.cli.geoserver_sync import run as _run_geoserver_sync
+from limen.cli.glofas_canary import run as _run_glofas_canary
 from limen.cli.glofas_ewds import run as _run_glofas_ewds
 from limen.cli.glofas_riferimenti import run as _run_glofas_riferimenti
+from limen.cli.glofas_skill import run as _run_glofas_skill
 from limen.cli.glofas_soglie import run as _run_glofas_soglie
 from limen.cli.idrometri_misura import run as _run_idrometri_misura
 from limen.cli.imperviousness_fetch import run as _run_imperviousness_fetch
@@ -534,6 +538,18 @@ def _build_parser() -> argparse.ArgumentParser:
         "della cella alluvione (#522; scarica ~500 MB una volta)",
     )
     sub.add_parser(
+        "glofas-skill",
+        help="skill delle ri-previsioni GloFAS 4 per anticipo e classe di fiume sulle piene "
+        "note, un frammento mensile EWDS alla volta, ripresa a ogni corsa; misura soltanto "
+        "(env: LIMEN_GLOFAS_SKILL_YEARS / _MONTHS / _FORM) (#808)",
+    )
+    sub.add_parser(
+        "glofas-canary",
+        help="una richiesta EWDS minima come quella della previsione GloFAS di produzione: "
+        "GO se accettata e leggibile, NO-GO se la forma è cambiata "
+        "(env: LIMEN_GLOFAS_CANARY_FORM) (#808)",
+    )
+    sub.add_parser(
         "data-quality",
         help="job fermi o falliti e celle non misurate, in parole (#421; anche ogni notte)",
     )
@@ -862,6 +878,8 @@ def main(argv: list[str] | None = None) -> int:
         "weather-skill": _run_weather_skill,
         "susceptibility-validate": _run_susceptibility_validate,
         "glofas-thresholds": _run_glofas_soglie,
+        "glofas-skill": _run_glofas_skill,
+        "glofas-canary": _run_glofas_canary,
         "data-quality": _run_qualita_dati,
         "radar-archive": _run_radar_archivio,
         "fwi-rain": _run_fwi_pioggia,
