@@ -35,7 +35,7 @@ from limen.core.models.hazard import HazardType
 from limen.data.caching.postgres_cache import DistributedCache
 from limen.data.repos import esperimenti_repo
 from limen.data.repos.esperimenti_repo import Esperimento
-from limen.data.repos.verifiche_eventi_repo import RigaVerifica, elenca
+from limen.data.repos.verifiche_eventi_repo import RigaVerifica, elenca_corrette
 
 if TYPE_CHECKING:
     from limen.cli.verifiche_report import Riepilogo
@@ -400,7 +400,7 @@ async def load(*, engine: str, mode: str, now: datetime | None = None) -> dict[s
     righe: list[RigaVerifica] = []
     esperimenti: list[Esperimento] = []
     try:
-        righe = await elenca()
+        righe = await elenca_corrette()
     except Exception as exc:
         log.warning("integration.degraded", label="observatory.verifiche", error=str(exc))
         degraded.append("verifiche")

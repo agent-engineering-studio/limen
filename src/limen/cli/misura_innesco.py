@@ -63,6 +63,7 @@ from limen.core.logging import get_logger
 from limen.core.scoring.regional_thresholds import RegionalThresholds, load_regional_thresholds
 from limen.data.db import acquire, lifespan_pool
 from limen.data.repos.aoi_repo import get_aoi
+from limen.data.repos.catalogo_verita_repo import LandslideOverlay, landslide_overlay, overlaid
 from limen.integrations._http import SharedHttpClient
 from limen.integrations.openmeteo.client import OpenMeteoHttpClient
 from limen.integrations.openmeteo.grid import build_rain_nodes
@@ -223,20 +224,28 @@ def fine_finestra_frana(frana: Frana) -> datetime:
     return istante_frana(frana.istante, frana.precisione_data not in _SENZA_ORA)
 
 
-async def _frane(f: Finestra, sorgenti: list[str]) -> list[Frana]:
+_FRANE_SQL = """
+SELECT DISTINCT ST_X(e.geom) AS lon, ST_Y(e.geom) AS lat, e.event_time,
+       e.temporal_accuracy, e.geographic_accuracy
+FROM landslide_events e
+JOIN aoi a ON a.id = $1 AND ST_Intersects(a.geom, e.geom)
+WHERE e.event_time >= $2 AND e.event_time < $3 AND e.source = ANY($4)
+"""
+
+
+async def _frane(
+    f: Finestra, sorgenti: list[str], overlay: LandslideOverlay | None = None
+) -> list[Frana]:
+    """Le frane della finestra, attraverso ``event_corrections`` con ``overlay``."""
+    sql, extra = overlaid(_FRANE_SQL, overlay, 5)
     async with acquire() as conn:
         righe = await conn.fetch(
-            """
-            SELECT DISTINCT ST_X(e.geom) AS lon, ST_Y(e.geom) AS lat, e.event_time,
-                   e.temporal_accuracy, e.geographic_accuracy
-            FROM landslide_events e
-            JOIN aoi a ON a.id = $1 AND ST_Intersects(a.geom, e.geom)
-            WHERE e.event_time >= $2 AND e.event_time < $3 AND e.source = ANY($4)
-            """,
+            sql,
             f.aoi_id,
             datetime(f.dal.year, f.dal.month, f.dal.day, tzinfo=UTC),
             datetime(f.al.year, f.al.month, f.al.day, tzinfo=UTC) + timedelta(days=1),
             sorgenti,
+            *extra,
         )
     return [
         Frana(
@@ -277,6 +286,7 @@ async def misura_finestra(
     clima: dict[str, Any],
     sorgenti: list[str],
     client: OpenMeteoHttpClient,
+    overlay: LandslideOverlay | None = None,
 ) -> Misurata | None:
     aoi = await get_aoi(f.aoi_id)
     if aoi is None:
@@ -351,7 +361,7 @@ async def misura_finestra(
             for nome in LETTURE:
                 ordinarie[nome].append(valori[nome])
 
-    frane = await _frane(f, sorgenti)
+    frane = await _frane(f, sorgenti, overlay)
     posizione = {nodo: k for k, nodo in enumerate(usati)}
     for frana in frane:
         frana.nodo = nodo_piu_vicino(nodi, usati, frana.lon, frana.lat)
@@ -582,9 +592,15 @@ async def run() -> int:
     misurate: list[Misurata] = []
     try:
         async with lifespan_pool():
+            overlay = await landslide_overlay()
             for f in elenco:
                 m = await misura_finestra(
-                    f, soglie=soglie, clima=clima, sorgenti=sorgenti, client=client
+                    f,
+                    soglie=soglie,
+                    clima=clima,
+                    sorgenti=sorgenti,
+                    client=client,
+                    overlay=overlay,
                 )
                 if m is None:
                     return 1

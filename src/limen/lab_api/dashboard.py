@@ -230,7 +230,7 @@ async def territory(hazard: HazardType) -> dict[str, Any]:
 
     Una regione senza eventi ha ``maturity`` ``None``: non ancora misurata, non 0."""
     cfg = lab_maturity.config()
-    righe = await verifiche_eventi_repo.per_territorio(hazard)
+    righe = await verifiche_eventi_repo.per_territorio_corrette(hazard)
 
     def esito(r: verifiche_eventi_repo.RigaTerritorio) -> lab_maturity.Outcome:
         return lab_maturity.Outcome(r.esito, r.anticipo_sopra_fondo_ore, r.fondo_classe_max)

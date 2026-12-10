@@ -19,6 +19,7 @@ from datetime import UTC, date, datetime, time, timedelta
 
 from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
+from limen.data.repos.catalogo_verita_repo import LandslideOverlay, overlaid
 
 #: Le misure su 312.000 celle escono dal timeout di default del pool.
 _TIMEOUT_S = 1800.0
@@ -177,16 +178,28 @@ class CellaVerita:
 
 
 async def verita_aoi(
-    hazard: HazardType, aoi_id: str, *, dal: date, al: date, copertura: float
+    hazard: HazardType,
+    aoi_id: str,
+    *,
+    dal: date,
+    al: date,
+    copertura: float,
+    overlay: LandslideOverlay | None = None,
 ) -> list[CellaVerita]:
     """Le celle del dominio di ``aoi_id`` con la loro verità nel periodo.
 
     Per AOI e cella per cella: il test spaziale di ogni cella passa
     dall'indice della tabella degli eventi (``&&``) e tocca solo i poligoni
     che la toccano. Nessuna unione, nessuna geometria costruita su più celle.
+
+    ``overlay``: le frane attraverso ``event_corrections`` (doppioni, date,
+    comuni), lette una volta da chi misura più AOI; assente o vuoto, la
+    lettura di sempre.
     """
+    extra: list[object] = []
     if hazard is HazardType.LANDSLIDE:
-        positiva, dominio = f"({_FRANA})", "TRUE"
+        frana, extra = overlaid(_FRANA, overlay, 4)
+        positiva, dominio = f"({frana})", "TRUE"
     elif hazard in _VERITA:
         positiva = f"(LEAST(1.0, {_VERITA[hazard]} / ST_Area(ST_Transform(g.geom, 3035))) >= $4)"
         dominio = _DOMINIO[hazard]
@@ -200,7 +213,9 @@ async def verita_aoi(
          WHERE g.aoi_id = $3 AND {dominio}
     """
     args: list[object] = [dal, al, aoi_id]
-    if hazard is not HazardType.LANDSLIDE:
+    if hazard is HazardType.LANDSLIDE:
+        args += extra
+    else:
         args.append(copertura)
     async with acquire() as conn:
         rows = await conn.fetch(sql, *args, timeout=_TIMEOUT_S)

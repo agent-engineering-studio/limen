@@ -263,7 +263,7 @@ async def test_territory_unmeasured_region_is_none_not_zero(
     async def _regioni() -> list[tuple[str, str]]:
         return [("it-liguria", "Liguria"), ("it-molise", "Molise")]
 
-    monkeypatch.setattr(verifiche_eventi_repo, "per_territorio", _per)
+    monkeypatch.setattr(verifiche_eventi_repo, "per_territorio_corrette", _per)
     monkeypatch.setattr(verifiche_eventi_repo, "regioni", _regioni)
     out = await dashboard.territory(HazardType.LANDSLIDE)
     liguria, molise = out["regions"]

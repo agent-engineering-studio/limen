@@ -22,6 +22,7 @@ from typing import Any, Protocol
 from limen_core.verification import ReliabilityBin, reliability_bins
 
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
+from limen.data.repos.catalogo_verita_repo import LandslideOverlay, overlaid
 
 # Rows before this instant carry rain features frozen at zero (fixed in
 # 7d19fe4) — judging them would smear the verdict.
@@ -298,20 +299,26 @@ async def collect_reliability(
     radius_m: float,
     min_positives: int = MIN_RELIABILITY_POSITIVES,
     hazard: HazardType = DEFAULT_HAZARD,
+    overlay: LandslideOverlay | None = None,
 ) -> ReliabilitySummary:
     """Reliability (calibration) of the ML challenger over the window.
 
     Gated: with fewer than ``min_positives`` real landslide outcomes the diagram
     is noise, so we return ``sufficient=False`` without the expensive per-cell
     scan (#30). No promotion here — diagnostics only.
+
+    ``overlay``: le frane lette attraverso ``event_corrections`` (doppioni,
+    date, comuni); assente o vuoto, la lettura di sempre.
     """
-    count_rows = await conn.fetch(_EVENT_COUNT_SQL, since, aoi_filter)
+    count_sql, count_extra = overlaid(_EVENT_COUNT_SQL, overlay, 3)
+    count_rows = await conn.fetch(count_sql, since, aoi_filter, *count_extra)
     n_pos = int(count_rows[0]["n"]) if count_rows else 0
     if n_pos < min_positives:
         return ReliabilitySummary(
             sufficient=False, n_positives=n_pos, min_positives=min_positives, bins=[]
         )
-    rows = await conn.fetch(_RELIABILITY_PAIRS_SQL, since, aoi_filter, radius_m, hazard.value)
+    pairs_sql, pairs_extra = overlaid(_RELIABILITY_PAIRS_SQL, overlay, 5)
+    rows = await conn.fetch(pairs_sql, since, aoi_filter, radius_m, hazard.value, *pairs_extra)
     pairs = [(float(r["predicted"]), bool(r["observed"])) for r in rows]
     return ReliabilitySummary(
         sufficient=True,
@@ -328,14 +335,19 @@ async def collect_shadow_summary(
     aoi_filter: str | None,
     with_top: bool = False,
     hazard: HazardType = DEFAULT_HAZARD,
+    overlay: LandslideOverlay | None = None,
 ) -> ShadowSummary:
     """Aggregate the post-fix shadow window per AOI from an open connection.
 
     ``with_top`` runs a second LATERAL scan for the top-10 divergent cells per
     AOI (the CLI report); the API leaves it off to answer in a single scan.
+    ``overlay``: le frane vere lette attraverso ``event_corrections``.
     """
     stat_rows = await conn.fetch(_STATS_SQL, since, aoi_filter, hazard.value)
-    truth_rows = [dict(r) for r in await conn.fetch(_TRUTH_SQL, since, aoi_filter, hazard.value)]
+    truth_sql, truth_extra = overlaid(_TRUTH_SQL, overlay, 4)
+    truth_rows = [
+        dict(r) for r in await conn.fetch(truth_sql, since, aoi_filter, hazard.value, *truth_extra)
+    ]
     versions = await conn.fetch(_VERSIONS_SQL, since, aoi_filter, hazard.value)
 
     top_by_aoi: dict[str, list[tuple[str, float, float, float]]] = {}

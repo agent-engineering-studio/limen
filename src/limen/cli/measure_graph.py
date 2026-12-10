@@ -49,6 +49,7 @@ from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.data.db import lifespan_pool
 from limen.data.repos import flow_graph_repo, misure_repo
+from limen.data.repos.catalogo_verita_repo import landslide_overlay
 from limen.ml.misure import Campione, auc_stratificata, strato
 
 log = get_logger(__name__)
@@ -230,6 +231,7 @@ async def run(args: argparse.Namespace) -> int:
             log.error("measure_graph.no_graph", aoi=aois, hint="limen build-graph")
             return 1
         counts = await flow_graph_repo.upstream_cells(aois)
+        overlay = await landslide_overlay() if hazard is HazardType.LANDSLIDE else None
         statici: dict[str, float] = {}
         if args.value != SCORE:
             try:
@@ -245,7 +247,7 @@ async def run(args: argparse.Namespace) -> int:
                 valori = {}
             for aoi in aois:
                 truth += await misure_repo.verita_aoi(
-                    hazard, aoi, dal=dal, al=al, copertura=coverage or 0.0
+                    hazard, aoi, dal=dal, al=al, copertura=coverage or 0.0, overlay=overlay
                 )
                 if args.value == SCORE:
                     valori.update(await misure_repo.punteggi_massimi(hazard, aoi, dal=dal, al=al))

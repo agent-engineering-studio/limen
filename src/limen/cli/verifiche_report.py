@@ -19,6 +19,11 @@ con una previsione ≥ Moderato nella stessa finestra, finché lo storico la
 tiene. Prevedere Moderato ovunque coglie ogni evento; il carico è quello che
 costa.
 
+Le verifiche si leggono attraverso ``event_corrections`` (#866): un doppione
+non conta due volte, e una verifica con data o comune corretti esce dal conto
+come non verificabile, perché la sua misura guardava un altro giorno o un
+altro comune.
+
 Env knobs: ``LIMEN_VERIFICHE_DAL`` / ``LIMEN_VERIFICHE_AL`` (ISO; default
 tutto il registro).
 """
@@ -38,7 +43,7 @@ from limen.data.db import lifespan_pool
 from limen.data.migrate import run_migrations
 from limen.data.repos import carico_repo
 from limen.data.repos.carico_repo import Carico
-from limen.data.repos.verifiche_eventi_repo import RigaVerifica, elenca
+from limen.data.repos.verifiche_eventi_repo import RigaVerifica, elenca_corrette
 
 log = get_logger(__name__)
 
@@ -201,7 +206,7 @@ async def run() -> int:
     al = _parse_dt("LIMEN_VERIFICHE_AL")
     async with lifespan_pool():
         await run_migrations()
-        righe = await elenca(dal=dal, al=al)
+        righe = await elenca_corrette(dal=dal, al=al)
         carichi = await carico_repo.misura(dal=dal, al=al) if righe else {}
     riepiloghi = riepiloga(righe, carichi)
     if not riepiloghi:

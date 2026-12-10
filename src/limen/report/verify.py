@@ -22,6 +22,7 @@ from typing import Any
 
 from limen.core.logging import get_logger
 from limen.data.db import acquire
+from limen.data.repos.catalogo_verita_repo import LandslideOverlay, landslide_overlay, overlaid
 
 log = get_logger(__name__)
 
@@ -146,9 +147,13 @@ async def verify_build(
     grace_h: int,
     radius_m: float,
     now: datetime,
+    overlay: LandslideOverlay | None = None,
 ) -> BuildOutcome | None:
     """Verify one archived build. Returns None when skipped (idempotent / too
-    early / unreadable)."""
+    early / unreadable).
+
+    ``overlay``: le frane lette attraverso ``event_corrections`` (doppioni,
+    date, comuni); assente o vuoto, la lettura di sempre."""
     out_path = build_dir / "verification.json"
     if out_path.exists():
         return None  # already verified — idempotent
@@ -169,6 +174,8 @@ async def verify_build(
     clusters = list(manifest.get("clusters", []))
     aoi_ids = sorted({str(c["aoi_id"]) for c in clusters})
 
+    zone_sql, zone_extra = overlaid(_ZONE_MATCH_SQL, overlay, 5)
+    aoi_sql, aoi_extra = overlaid(_AOI_EVENTS_SQL, overlay, 4)
     matched_by_cluster: dict[int, list[str]] = {}
     min_dist_by_cluster: dict[int, float] = {}
     lead_hours_by_event: dict[str, float] = {}
@@ -177,7 +184,7 @@ async def verify_build(
         cell_ids = list(c.get("cell_ids", []))
         if not cell_ids:
             continue
-        rows = await conn.fetch(_ZONE_MATCH_SQL, cell_ids, t0, window_end, radius_m)
+        rows = await conn.fetch(zone_sql, cell_ids, t0, window_end, radius_m, *zone_extra)
         ids = [str(r["event_id"]) for r in rows]
         if ids:
             matched_by_cluster[cid] = ids
@@ -187,7 +194,7 @@ async def verify_build(
                 r["event_time"] - t0
             ).total_seconds() / 3600.0
 
-    aoi_rows = await conn.fetch(_AOI_EVENTS_SQL, aoi_ids, t0, window_end)
+    aoi_rows = await conn.fetch(aoi_sql, aoi_ids, t0, window_end, *aoi_extra)
     aoi_event_ids = {str(r["event_id"]) for r in aoi_rows}
 
     outcome = summarize_build(
@@ -259,6 +266,7 @@ async def run() -> int:
     outcomes: list[BuildOutcome] = []
     async with lifespan_pool():
         await run_migrations()
+        overlay = await landslide_overlay()
         async with acquire() as conn:
             for build_dir in sorted(p for p in archive.iterdir() if p.is_dir()):
                 res = await verify_build(
@@ -268,6 +276,7 @@ async def run() -> int:
                     grace_h=cfg.grace_hours,
                     radius_m=cfg.match_radius_m,
                     now=now,
+                    overlay=overlay,
                 )
                 if res is not None:
                     outcomes.append(res)
