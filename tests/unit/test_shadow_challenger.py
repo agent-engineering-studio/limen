@@ -14,6 +14,7 @@ from limen.core.models.risk import (
     CellFeatureBundle,
     ComponentBreakdown,
     MeteoBreakdown,
+    RainfallSample,
     RiskLevel,
     RiskScore,
     StaticBreakdown,
@@ -97,6 +98,11 @@ async def test_shadow_does_not_mutate_cell_results(monkeypatch: pytest.MonkeyPat
         valuation_time=datetime(2026, 1, 1, tzinfo=UTC),
         cell_ids=("c-1",),
         cell_results=initial_records,
+        # Una pioggia letta: senza, il campione direbbe «non misurato» e lo
+        # sfidante salterebbe la cella (#712).
+        meteo_samples=(
+            RainfallSample(timestamp=datetime(2026, 1, 1, tzinfo=UTC), precipitation_mm=0.0),
+        ),
     )
 
     out = await executor.run(ctx)
