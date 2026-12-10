@@ -12,6 +12,7 @@ un carattere fuori da quella tabella si sostituisce invece di sparire.
 from __future__ import annotations
 
 import io
+from collections.abc import Callable
 from datetime import datetime
 from importlib import resources
 from typing import Any
@@ -229,13 +230,13 @@ def _sezione(r: dict[str, Any], posizione: int, stili: dict[str, ParagraphStyle]
     return blocchi
 
 
-def rapporto_pdf(regioni: list[dict[str, Any]], *, generato: datetime) -> bytes:
-    """Il PDF delle regioni passate, nell'ordine dato."""
-    stili = _stili()
-    buffer = io.BytesIO()
+def piede_pagina(
+    etichetta: str, generato: datetime, *, destra: str | None, copernicus: bool
+) -> Callable[[Any, Any], None]:
+    """Il piè di pagina dei PDF di Limen: etichetta, ora, pagina e, se il
+    documento mostra l'alluvione, l'attribuzione Copernicus."""
     quando = generato.astimezone(_ROMA).strftime("%d/%m/%Y alle %H:%M")
     anno = generato.astimezone(_ROMA).year
-    limen = resources.files("limen.report").joinpath("assets/limen-logo.png").read_bytes()
 
     def pagina(canvas: Any, doc: Any) -> None:
         canvas.saveState()
@@ -247,43 +248,63 @@ def rapporto_pdf(regioni: list[dict[str, Any]], *, generato: datetime) -> bytes:
         canvas.drawString(
             18 * mm,
             11 * mm,
-            _t(f"Limen · Regioni da monitorare · {quando} · pagina {doc.page}").replace(
-                "&amp;", "&"
-            ),
+            _t(f"Limen · {etichetta} · {quando} · pagina {doc.page}").replace("&amp;", "&"),
         )
-        canvas.drawRightString(
-            larghezza - 18 * mm, 11 * mm, "Racconti scritti con Claude, il modello di Anthropic"
-        )
-        # Licenza CEMS-Floods: l'alluvione è calcolata dalla portata GloFAS.
-        canvas.drawString(18 * mm, 7 * mm, attribuzione_copernicus(anno))
+        if destra:
+            canvas.drawRightString(larghezza - 18 * mm, 11 * mm, destra)
+        if copernicus:
+            # Licenza CEMS-Floods: l'alluvione è calcolata dalla portata GloFAS.
+            canvas.drawString(18 * mm, 7 * mm, attribuzione_copernicus(anno))
         canvas.restoreState()
 
-    doc = SimpleDocTemplate(
+    return pagina
+
+
+def documento(buffer: io.BytesIO, titolo: str) -> SimpleDocTemplate:
+    """Il foglio A4 con i margini comuni ai PDF di Limen."""
+    return SimpleDocTemplate(
         buffer,
         pagesize=A4,
         leftMargin=18 * mm,
         rightMargin=18 * mm,
         topMargin=16 * mm,
         bottomMargin=22 * mm,
-        title="Limen · Regioni da monitorare",
+        title=f"Limen · {titolo}",
         author="Limen",
     )
-    intestazione = Table(
+
+
+def intestazione(titolo: str, sotto: str, stili: dict[str, ParagraphStyle]) -> Table:
+    """Il logo con il titolo e la riga sotto."""
+    limen = resources.files("limen.report").joinpath("assets/limen-logo.png").read_bytes()
+    testa = Table(
         [
             [
                 _immagine(limen, 14 * mm),
-                [
-                    Paragraph("Regioni da monitorare", stili["titolo"]),
-                    Paragraph(_t(f"Rapporto Limen del {quando}"), stili["sotto"]),
-                ],
+                [Paragraph(_t(titolo), stili["titolo"]), Paragraph(_t(sotto), stili["sotto"])],
             ]
         ],
         colWidths=[18 * mm, None],
         hAlign="LEFT",
     )
-    intestazione.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+    testa.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+    return testa
+
+
+def rapporto_pdf(regioni: list[dict[str, Any]], *, generato: datetime) -> bytes:
+    """Il PDF delle regioni passate, nell'ordine dato."""
+    stili = _stili()
+    buffer = io.BytesIO()
+    quando = generato.astimezone(_ROMA).strftime("%d/%m/%Y alle %H:%M")
+    pagina = piede_pagina(
+        "Regioni da monitorare",
+        generato,
+        destra="Racconti scritti con Claude, il modello di Anthropic",
+        copernicus=True,
+    )
+    doc = documento(buffer, "Regioni da monitorare")
     storia: list[Any] = [
-        intestazione,
+        intestazione("Regioni da monitorare", f"Rapporto Limen del {quando}", stili),
         Spacer(1, 6),
         Paragraph(
             _t(
@@ -310,4 +331,11 @@ def _immagine(dati: bytes, lato: float) -> Any:
     return Image(io.BytesIO(dati), width=lato, height=lato * altezza / larghezza)
 
 
-__all__ = ["NOME_PERICOLO", "rapporto_pdf"]
+__all__ = [
+    "NOME_PERICOLO",
+    "attribuzione_copernicus",
+    "documento",
+    "intestazione",
+    "piede_pagina",
+    "rapporto_pdf",
+]

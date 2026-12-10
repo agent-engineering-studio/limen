@@ -130,6 +130,14 @@ describe("la pagina del workspace", () => {
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe("072006,999999");
   });
 
+  it("il dossier PDF dell'insieme viene dal server, con tutti i comuni fissati", async () => {
+    window.history.replaceState(null, "", "#/workspace?comuni=072006,999999");
+    render(<WorkspacePage />);
+    const pdf = await screen.findByRole("link", { name: "Scarica il dossier PDF dei comuni" });
+    expect(pdf.getAttribute("href")).toMatch(/\/api\/workspace\/dossier\.pdf\?istat=072006,999999$/);
+    expect(pdf).toHaveAttribute("download");
+  });
+
   it("togliere un comune aggiorna storage e link", async () => {
     window.localStorage.setItem(STORAGE_KEY, "072006");
     window.history.replaceState(null, "", "#/workspace");
@@ -235,6 +243,16 @@ describe("il dossier", () => {
     expect(screen.getAllByText(/Contiene informazioni modificate del Copernicus/).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Stampa o salva in PDF" }));
     expect(stampa).toHaveBeenCalled();
+  });
+
+  it("offre il PDF del server, e la stampa del browser resta", async () => {
+    window.history.replaceState(null, "", "#/workspace/dossier/072006");
+    render(<WorkspacePage />, { lingua: "en" });
+    await screen.findByRole("heading", { name: "Dossier · Bari" });
+    const pdf = screen.getByRole("link", { name: "Download PDF" });
+    expect(pdf.getAttribute("href")).toMatch(/\/api\/workspace\/dossier\.pdf\?istat=072006$/);
+    expect(pdf).toHaveAttribute("download");
+    expect(screen.getByRole("button", { name: "Print or save as PDF" })).toBeInTheDocument();
   });
 
   it("disegna il confine e porta al laboratorio; OpenDecision solo se configurato", async () => {

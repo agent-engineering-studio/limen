@@ -62,6 +62,11 @@ export function dossierHash(istat: string): string {
   return `${WORKSPACE_ROUTE}/dossier/${istat}`;
 }
 
+/** Il dossier PDF generato dal server per un insieme di comuni (#848). */
+export function dossierPdfUrl(apiUrl: string, pins: readonly string[]): string {
+  return `${apiUrl.replace(/\/+$/, "")}/api/workspace/dossier.pdf?istat=${pins.join(",")}`;
+}
+
 export function loadPins(): string[] {
   try {
     return parseIstatList(window.localStorage.getItem(STORAGE_KEY));

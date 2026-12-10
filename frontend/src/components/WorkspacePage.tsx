@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent, JSX } from "react";
 
 import { defaultApiClient } from "../lib/api-client";
+import { config } from "../lib/env";
 import { NOMI_PERICOLO } from "../lib/hazard";
 import { locale, testi, useLingua, useTesti } from "../lib/i18n";
 import { RISK_COLOR_BY_LEVEL, RISK_LABEL_BY_LEVEL } from "../lib/risk-colors";
@@ -25,6 +26,7 @@ import {
   buildGeoJson,
   buildProvenance,
   dossierHash,
+  dossierPdfUrl,
   download,
   eventsFor,
   exportFileName,
@@ -121,6 +123,9 @@ const T = testi(
     // dossier
     torna: "Torna al workspace",
     stampa: "Stampa o salva in PDF",
+    scaricaPdf: "Scarica PDF",
+    scaricaPdfInsieme: "Scarica il dossier PDF dei comuni",
+    pdfNota: "Il PDF lo genera il server, con classi, scadenze e copertura dei dati; la stampa del browser resta per questa pagina.",
     dossierDi: (n: string) => `Dossier · ${n}`,
     generato: (q: string) => `Generato ${q}`,
     situazione: "Situazione",
@@ -212,6 +217,9 @@ const T = testi(
     avvertenza: "Disclaimer",
     torna: "Back to the workspace",
     stampa: "Print or save as PDF",
+    scaricaPdf: "Download PDF",
+    scaricaPdfInsieme: "Download the municipalities' PDF dossier",
+    pdfNota: "The server generates the PDF, with classes, forecast steps and data coverage; the browser print stays for this page.",
     dossierDi: (n: string) => `Dossier · ${n}`,
     generato: (q: string) => `Generated ${q}`,
     situazione: "Situation",
@@ -814,6 +822,9 @@ function Elenco({ shared, t }: { shared: string[] | null; t: Testi }): JSX.Eleme
               >
                 {t.esportaGeojson}
               </button>
+              <a href={dossierPdfUrl(config.apiUrl, pins)} download>
+                {t.scaricaPdfInsieme}
+              </a>
             </div>
             {esclusi > 0 && <p className="ws-muto">{t.esclusi(esclusi)}</p>}
             {partial && <p className="ws-muto">{t.provenienzaParziale}</p>}
@@ -930,6 +941,9 @@ function Dossier({ istat, t }: { istat: string; t: Testi }): JSX.Element {
     <article className="ws-dossier" aria-labelledby="ws-dossier-titolo">
       <nav className="ws-azioni ws-non-stampa">
         <a href={WORKSPACE_ROUTE}>← {t.torna}</a>
+        <a href={dossierPdfUrl(config.apiUrl, [istat])} download title={t.pdfNota}>
+          {t.scaricaPdf}
+        </a>
         <button type="button" onClick={() => window.print()}>
           {t.stampa}
         </button>
