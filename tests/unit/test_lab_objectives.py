@@ -47,7 +47,7 @@ def _pc(
     return _run(
         rid,
         "production-check",
-        {"anticipated": {"share": share}, "load": {"plus24": {"share": load}}},
+        {"anticipated": {"share_gated": share}, "load": {"plus24": {"share_gated": load}}},
         {"LIMEN_PRODUCTION_CHECK_HAZARD": hazard},
         hazard,
         days,
@@ -115,7 +115,7 @@ def test_thresholds_agree_with_the_gates_they_mirror() -> None:
         "recall_72h": gate.min_anticipated_share,
         "load_comune_days": gate.max_load_share,
     }
-    assert gate.load_horizon == "plus24"  # la chiave letta è load.plus24.share
+    assert gate.load_horizon == "plus24"  # la chiave letta è load.plus24.share_gated
     hazards = yaml.safe_load(
         resources.files("limen.config.hazards").joinpath("landslide.yaml").read_text("utf-8")
     )
@@ -155,11 +155,28 @@ def test_every_objective_has_a_programme_entry_that_measures_it() -> None:
     for o in lo.config().objectives:
         for s in o.stages:
             m = s.measurement
-            assert any(
-                c.comando == m.command
-                and all(c.parametri.get(k) == v for k, v in m.parameters.items())
+            # Una voce del programma che conta davvero: per un rigioco, con
+            # esattamente le variabili della tappa e tutta dentro la prova.
+            runs = [
+                lo.Run(
+                    0,
+                    None if c.pericolo is None else c.pericolo.value,
+                    c.comando,
+                    c.parametri,
+                    c.argomenti,
+                    None,
+                    None,
+                )
                 for c in corse
-            ), (o.id, s.id)
+            ]
+            assert any(lo.official(s, r, TODAY) for r in runs), (o.id, s.id)
+            if m.window == "test":
+                # Ogni regione ammessa ha la sua voce.
+                for k, v in m.parameters.items():
+                    for alt in (v,) if isinstance(v, str) else v:
+                        assert any(
+                            lo.official(s, r, TODAY) and r.parameters[k] == alt for r in runs
+                        ), (o.id, s.id, alt)
     production = {
         c.parametri.get("LIMEN_PRODUCTION_CHECK_HAZARD")
         for c in corse
@@ -270,6 +287,85 @@ def test_equivalence_and_the_relative_fallback() -> None:
     assert p.stages[1].status == "not_measured"
 
 
+def _er_test(rid: int, **extra: str) -> lo.Run:
+    params = {
+        "LIMEN_BACKTEST_FLOOD_AOI": "it-emilia-romagna",
+        "LIMEN_BACKTEST_FLOOD_START": "2024-07-01T00:00+00:00",
+        "LIMEN_BACKTEST_FLOOD_END": "2025-06-30T23:00+00:00",
+        "LIMEN_BACKTEST_FLOOD_PORTATE": "ewds",
+        "LIMEN_BACKTEST_FLOOD_MODE": "observed",
+    }
+    metrics = {
+        "per_modalita": {"observed": {"far": 0.1, "hit_rate": 0.9, "anticipo_medio_ore": 30}}
+    }
+    return _run(rid, "backtest-flood", metrics, {**params, **extra}, "flood")
+
+
+def test_a_planner_run_never_becomes_official() -> None:
+    [stage, *_] = lo.config().by_id("flood_713").stages
+    assert lo.official(stage, _er_test(1), TODAY)
+    # Una manopola del planner, un'altra regione, una finestra più corta
+    # dentro la prova: tutte fuori dal numero ufficiale.
+    knob = _er_test(2, LIMEN_BACKTEST_FLOOD_NODE_DEG="0.2")
+    region = _er_test(3, LIMEN_BACKTEST_FLOOD_AOI="it-lombardia")
+    window = _er_test(4, LIMEN_BACKTEST_FLOOD_END="2025-03-31T23:00+00:00")
+    for r in (knob, region, window):
+        assert not lo.official(stage, r, TODAY), r.parameters
+    p = _by_id(lo.progress([knob, region, window], TODAY), "flood_713")
+    assert p.stages[0].status == "not_measured"
+
+
+def test_an_inconclusive_equivalence_is_not_measured() -> None:
+    def eq(rid: int, outcome: str) -> lo.Run:
+        return _run(
+            rid,
+            "weather-equivalence",
+            {"verdict": {"outcome": outcome}},
+            {
+                "LIMEN_WEATHER_EQUIVALENCE_COMPARE": "public-instance",
+                "LIMEN_WEATHER_EQUIVALENCE_EXIT": "report",
+            },
+            days=rid,
+        )
+
+    p = _by_id(lo.progress([eq(1, "INCONCLUSIVE")], TODAY), "weather_850")
+    assert p.stages[0].status == "not_measured"
+    assert p.stages[0].criteria[0].latest is None and p.stages[0].criteria[0].met is None
+    # L'ultimo esito misurato resta quello che conta: INCONCLUSIVE non lo copre.
+    p = _by_id(lo.progress([eq(1, "GO"), eq(2, "INCONCLUSIVE")], TODAY), "weather_850")
+    assert p.stages[0].status == "reached"
+    with pytest.raises(ValueError, match="equals"):
+        lo.Criterion.model_validate(
+            {"id": "x", "key": "a", "direction": "at_least", "target": 1.0, "unmeasured": ["X"]}
+        )
+
+
+def test_the_fallback_reference_is_pinned_to_the_v1_series() -> None:
+    base = {
+        "LIMEN_BACKTEST_AOI": "it-liguria",
+        "LIMEN_BACKTEST_START": "2024-01-01T00:00Z",
+        "LIMEN_BACKTEST_END": "2024-12-31T23:00Z",
+    }
+
+    def bt(rid: int, colti: int, extra: dict[str, str]) -> lo.Run:
+        metrics = {"per_comune": {"colti_carico": colti, "eventi": 100, "soglia_carico": 0.4}}
+        return _run(rid, "backtest", metrics, {**base, **extra}, "landslide", days=rid)
+
+    gfs = bt(1, 68, {"LIMEN_BACKTEST_RAIN_MODEL": "ncep_gfs025"})
+    era5 = bt(2, 40, {"LIMEN_BACKTEST_RAIN_MODEL": "era5", "LIMEN_BACKTEST_SERIE": "V1-era5"})
+    measured = bt(
+        3, 40, {"LIMEN_BACKTEST_RAIN_MODEL": "era5", "LIMEN_BACKTEST_SERIE": "V1-era5-misurato"}
+    )
+    no_series = bt(4, 40, {})
+    other = bt(5, 40, {"LIMEN_BACKTEST_SERIE": "V1", "LIMEN_BACKTEST_RAIN_NODE_DEG": "0.2"})
+    # Nessuna di queste è «#712 Frane · Liguria 2024 · V1»: niente differenza.
+    p = _by_id(lo.progress([gfs, era5, measured, no_series, other], TODAY), "weather_850")
+    assert p.stages[1].status == "not_measured"
+    v1 = bt(6, 70, {"LIMEN_BACKTEST_SERIE": "V1"})
+    p = _by_id(lo.progress([gfs, era5, measured, no_series, other, v1], TODAY), "weather_850")
+    assert p.stages[1].criteria[0].latest == pytest.approx(-0.02)
+
+
 # --- planner e decisore -----------------------------------------------------
 
 
@@ -320,27 +416,51 @@ def test_planner_never_sees_a_sealed_period_production_value() -> None:
 
 
 def test_planner_gap_comes_from_runs_before_the_seal() -> None:
-    def fire(rid: int, end: str, hit: float) -> lo.Run:
+    def fire(rid: int, hit: float) -> lo.Run:
         return _run(
             rid,
             "backtest-wildfire",
             {"per_cella": {"hit_rate": hit, "carico_celle": 0.09}},
             {
-                "LIMEN_BACKTEST_WILDFIRE_AOI": "it-sardegna",
-                "LIMEN_BACKTEST_WILDFIRE_START": "2025-06-01T00:00Z",
-                "LIMEN_BACKTEST_WILDFIRE_END": end,
+                "LIMEN_BACKTEST_WILDFIRE_AOI": "it-liguria",
+                "LIMEN_BACKTEST_WILDFIRE_START": "2025-01-01",
+                "LIMEN_BACKTEST_WILDFIRE_END": "2025-12-31",
+                "LIMEN_BACKTEST_WILDFIRE_LEVEL": "Moderate",
             },
             "wildfire",
         )
 
-    before = fire(1, "2025-09-30T23:00Z", 0.61)
+    before = fire(1, 0.61)
     ev = lab_planner.with_objectives({}, [before], "wildfire", sealed_from=SEALED, today=TODAY)
     data = json.loads(ev["objective:wildfire_714"])
     assert data["stage"] == "load_75" and data["status"] == "below"
     assert data["criteria"][0]["current"] == 0.61
     assert data["criteria"][0]["gap"] == pytest.approx(0.14)
-    # Senza sigillo (`sealed_from` None) conta tutto; il sigillo non si sposta da qui.
-    assert lab_planner.visible_to_planner([before], sealed_from=None, today=TODAY) == [before]
+
+
+def test_runs_without_a_replayed_window_never_reach_the_planner() -> None:
+    # Sigillo o no: produzione ed equivalenza leggono fino a oggi.
+    production = _pc(1, 0.95, 0.05)
+    equivalence = _run(
+        2,
+        "weather-equivalence",
+        {"verdict": {"outcome": "GO"}},
+        {
+            "LIMEN_WEATHER_EQUIVALENCE_COMPARE": "public-instance",
+            "LIMEN_WEATHER_EQUIVALENCE_EXIT": "report",
+        },
+    )
+    replay = _er_test(3)
+    for sealed in (None, SEALED):
+        seen = lab_planner.visible_to_planner(
+            [production, equivalence, replay], sealed_from=sealed, today=TODAY
+        )
+        assert seen == [replay]
+    ev = lab_planner.with_objectives(
+        {}, [production, equivalence], "landslide", sealed_from=None, today=TODAY
+    )
+    assert "0.95" not in "".join(ev.values())
+    assert json.loads(ev["objective:landslide_712"])["status"] == "not_measured"
 
 
 def test_the_planner_question_carries_the_objective() -> None:
@@ -394,7 +514,10 @@ def test_the_objectives_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
                 iniziato_at=_T0,
                 finito_at=_T0,
                 avanzamento=None,
-                metriche={"anticipated": {"share": 0.74}, "load": {"plus24": {"share": 0.097}}},
+                metriche={
+                    "anticipated": {"share_gated": 0.74},
+                    "load": {"plus24": {"share_gated": 0.097}},
+                },
                 provenienza=None,
                 errore=None,
                 decisione=None,

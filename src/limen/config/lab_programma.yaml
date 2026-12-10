@@ -103,8 +103,13 @@ issue:
           LIMEN_BACKTEST_FLOOD_MODE: observed
       # Il numero ufficiale della prima tappa dell'obiettivo #713 (falsi
       # allarmi): solo un rigioco tutto dentro il periodo di prova del
-      # catalogo (dal 1/7/2024). Le due corse qui sopra toccano la
-      # calibrazione: restano misure, non il numero ufficiale.
+      # catalogo (dal 1/7/2024), con esattamente queste variabili
+      # (config/lab_objectives.yaml). Le due corse qui sopra toccano la
+      # calibrazione: restano misure, non il numero ufficiale. Una sola
+      # regione: un secondo rigioco Lombardia dal 1/7/2024 avrebbe quasi
+      # duplicato quello EMS (due mesi in meno) per lo stesso numero, e
+      # accorciare quello EMS ne cambierebbe impronta e significato (gli
+      # eventi EMS di maggio-giugno 2024).
       - nome: "#713 Alluvioni · Emilia-Romagna 2024-25 · prova"
         comando: backtest-flood
         pericolo: flood
@@ -113,16 +118,6 @@ issue:
           LIMEN_BACKTEST_FLOOD_AOI: it-emilia-romagna
           LIMEN_BACKTEST_FLOOD_START: "2024-07-01T00:00+00:00"
           LIMEN_BACKTEST_FLOOD_END: "2025-06-30T23:00+00:00"
-          LIMEN_BACKTEST_FLOOD_PORTATE: ewds
-          LIMEN_BACKTEST_FLOOD_MODE: observed
-      - nome: "#713 Alluvioni · Lombardia 2024-25 · prova"
-        comando: backtest-flood
-        pericolo: flood
-        priorita: 10
-        parametri:
-          LIMEN_BACKTEST_FLOOD_AOI: it-lombardia
-          LIMEN_BACKTEST_FLOOD_START: "2024-07-01T00:00+00:00"
-          LIMEN_BACKTEST_FLOOD_END: "2025-09-25T23:00+00:00"
           LIMEN_BACKTEST_FLOOD_PORTATE: ewds
           LIMEN_BACKTEST_FLOOD_MODE: observed
 

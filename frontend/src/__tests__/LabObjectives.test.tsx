@@ -8,7 +8,7 @@ import { render, screen, within } from "../test-utils";
 
 const crit = (over: Partial<LabObjectiveCriterion>): LabObjectiveCriterion => ({
   id: "recall_72h",
-  metric: "anticipated.share",
+  metric: "anticipated.share_gated",
   relative: false,
   direction: "at_least",
   target: 0.8,
@@ -42,7 +42,7 @@ const FRANA: LabObjective = {
         crit({}),
         crit({
           id: "load_comune_days",
-          metric: "load.plus24.share",
+          metric: "load.plus24.share_gated",
           direction: "at_most",
           target: 0.1,
           latest: 0.097,
@@ -143,6 +143,9 @@ describe("gli obiettivi del laboratorio", () => {
     expect(achieved(crit({ latest: null }))).toBeNull();
     expect(achieved(crit({ latest: 0.4, target: 0.8 }))).toBe(50);
     expect(achieved(crit({ direction: "at_most", target: 0.1, latest: 0.2 }))).toBe(50);
+    // Un esito testuale non ha barra, né raggiunto né mancato.
+    expect(achieved(crit({ direction: "equals", target: "GO", latest: "NO-GO", met: false }))).toBeNull();
+    expect(achieved(crit({ direction: "equals", target: "GO", latest: "GO", met: true }))).toBeNull();
   });
 
   it("parla inglese", () => {

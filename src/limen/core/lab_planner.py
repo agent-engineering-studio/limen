@@ -129,21 +129,21 @@ def question_for(hazard: str, p: PlannerPolicy) -> str:
 
 
 def visible_to_planner(runs: Iterable[Run], *, sealed_from: date | None, today: date) -> list[Run]:
-    """Le corse che il planner può vedere: finite entro il giorno prima del sigillo.
+    """Le corse che il planner può vedere: rigiochi finiti entro il giorno prima del sigillo.
 
-    Lo stesso taglio di :func:`evidence_of`. La verifica di produzione finisce
-    oggi, quindi resta fuori: il suo valore va al cruscotto, all'API e al
+    Lo stesso taglio di :func:`evidence_of`. Una corsa senza finestra rigiocata
+    (verifica di produzione, equivalenza meteo: leggono fino a oggi) resta
+    **sempre** fuori, sigillo o no: il suo valore va al cruscotto, all'API e al
     decisore, mai al planner, nemmeno aggregato."""
     out: list[Run] = []
     for r in runs:
-        if sealed_from is None:
-            out.append(r)
-            continue
         try:
             finestra = exposure_window(r.command, r.parameters, r.arguments, today)
-        except ValueError:
+        except (KeyError, ValueError):
             continue
-        if finestra.ends_on <= last_day_before(sealed_from):
+        if not finestra.tuning:
+            continue
+        if sealed_from is None or finestra.ends_on <= last_day_before(sealed_from):
             out.append(r)
     return out
 

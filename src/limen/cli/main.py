@@ -493,7 +493,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "--compare",
         default=None,
         choices=_WE_COMPARES,
-        help="obbligatorio; senza, LIMEN_WEATHER_EQUIVALENCE_COMPARE (il laboratorio)",
+        help="obbligatorio; senza, LIMEN_WEATHER_EQUIVALENCE_COMPARE (il laboratorio, "
+        "dove LIMEN_WEATHER_EQUIVALENCE_EXIT=report fa uscire con 0 anche NO-GO e "
+        "INCONCLUSIVE; con --compare quella variabile è ignorata)",
     )
     weather_eq.add_argument(
         "--aoi",
@@ -1012,7 +1014,9 @@ def main(argv: list[str] | None = None) -> int:
                 config_path=args.config,
             )
         )
-        return _we_exit(codice, os.environ)
+        # EXIT=report solo per la corsa del laboratorio, che passa tutto
+        # dall'ambiente: con `--compare` a mano i codici d'uscita restano 0/1/3.
+        return codice if args.compare is not None else _we_exit(codice, os.environ)
     if args.command == "lab":
         try:
             return asyncio.run(_run_lab(args))

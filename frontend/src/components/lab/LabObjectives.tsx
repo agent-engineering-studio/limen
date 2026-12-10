@@ -132,12 +132,14 @@ export function formatGap(c: Pick<LabObjectiveCriterion, "id" | "gap">, loc: str
   return `${(c.gap * 100).toLocaleString(loc, { maximumFractionDigits: 1 })} pt`;
 }
 
-/** Quanto della strada verso la soglia è fatto, in percento; null se non misurato. */
+/**
+ * Quanto della strada verso la soglia è fatto, in percento; null se non
+ * misurato o se il valore è un esito (GO/NO-GO): un esito non ha una barra.
+ */
 export function achieved(c: LabObjectiveCriterion): number | null {
   const v = c.latest;
-  if (v === null) return null;
+  if (v === null || typeof v === "string" || typeof c.target === "string") return null;
   if (c.met) return 100;
-  if (typeof v === "string" || typeof c.target === "string") return 0;
   if (c.direction === "at_least") return c.target > 0 ? Math.max(0, Math.min(100, (v / c.target) * 100)) : 0;
   return v > 0 ? Math.max(0, Math.min(100, (c.target / v) * 100)) : 100;
 }

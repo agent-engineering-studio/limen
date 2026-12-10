@@ -129,7 +129,9 @@ def lab_exit(code: int, env: Mapping[str, str]) -> int:
     """Con ``LIMEN_WEATHER_EQUIVALENCE_EXIT=report`` un verdetto scritto esce con 0.
 
     Nel laboratorio NO-GO (1) e INCONCLUSIVE (3) sono esiti nelle metriche,
-    non corse fallite; un errore di configurazione (2) resta un errore."""
+    non corse fallite; un errore di configurazione (2) resta un errore. Vale
+    solo per la corsa del laboratorio (tutto dall'ambiente, senza ``--compare``):
+    a mano i codici restano 0/1/3, anche con la variabile esportata nella shell."""
     if env.get("LIMEN_WEATHER_EQUIVALENCE_EXIT", "").strip() == "report" and code in (1, 3):
         return 0
     return code

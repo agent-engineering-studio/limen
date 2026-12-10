@@ -38,7 +38,7 @@ class ProductionGate(_Strict):
     load_horizon: Literal["plus24", "all"]
     # I pericoli per cui questo cancello esiste (#712 è delle frane): per gli
     # altri la verifica è una misura pura, senza GO/NO-GO.
-    hazards: tuple[str, ...] = ()
+    hazards: tuple[str, ...]
 
 
 class OutageRule(_Strict):

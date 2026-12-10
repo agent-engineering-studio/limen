@@ -70,6 +70,13 @@ class Criterion(_Strict):
     #: Un confronto con una corsa di riferimento: le stesse variabili salvo
     #: queste, e senza i parametri della tappa. Il valore è la differenza.
     reference_drops: tuple[str, ...] = ()
+    #: Le variabili che la corsa di riferimento deve avere al posto di quelle
+    #: tolte: il riferimento è esattamente le variabili della corsa, senza
+    #: ``reference_drops``, più queste. Nessun'altra corsa fa da metro.
+    reference_parameters: dict[str, str] = Field(default_factory=dict)
+    #: Per ``equals``: gli esiti che dicono «non misurato» (un INCONCLUSIVE
+    #: non è un NO-GO), letti come ``None``.
+    unmeasured: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def _well_formed(self) -> Self:
@@ -83,8 +90,16 @@ class Criterion(_Strict):
         if self.direction == "equals":
             if not isinstance(self.target, str) or ratio or self.reference_drops:
                 raise ValueError(f"{self.id}: `equals` vuole un testo su una `key`")
+            if self.target in self.unmeasured:
+                raise ValueError(f"{self.id}: il traguardo non può essere «non misurato»")
         elif isinstance(self.target, str) or not math.isfinite(self.target):
             raise ValueError(f"{self.id}: `{self.direction}` vuole un numero finito")
+        elif self.unmeasured:
+            raise ValueError(f"{self.id}: `unmeasured` è solo per `equals`")
+        if not set(self.reference_parameters) <= set(self.reference_drops):
+            raise ValueError(
+                f"{self.id}: `reference_parameters` sostituisce solo `reference_drops`"
+            )
         return self
 
 
@@ -92,8 +107,11 @@ class Measurement(_Strict):
     """Il comando del laboratorio che dà il numero ufficiale, e su quali corse."""
 
     command: str
-    #: Le variabili che una corsa deve avere, con questo valore.
-    parameters: dict[str, str] = Field(default_factory=dict)
+    #: Le variabili che una corsa deve avere, con questo valore (o uno di
+    #: questi). Per ``window: test`` sono **tutte** le sue variabili: una corsa
+    #: con una variabile in più (una manopola del planner, un'altra soglia)
+    #: non è ufficiale.
+    parameters: dict[str, str | tuple[str, ...]] = Field(default_factory=dict)
     window: Window
 
     @model_validator(mode="after")
@@ -102,9 +120,17 @@ class Measurement(_Strict):
 
         if self.command not in COMANDI or canonical_command(self.command) != self.command:
             raise ValueError(f"{self.command}: non è un comando del laboratorio")
-        errors = controlla(self.command, self.parameters)
+        first = {k: v if isinstance(v, str) else v[0] for k, v in self.parameters.items()}
+        errors: list[str] = []
+        for k, v in self.parameters.items():
+            for alt in (v,) if isinstance(v, str) else v:
+                errors += controlla(self.command, {**first, k: alt})
         if errors:
-            raise ValueError(f"{self.command}: " + "; ".join(errors))
+            raise ValueError(f"{self.command}: " + "; ".join(dict.fromkeys(errors)))
+        if self.window == "test":
+            rule = COMANDI[self.command]
+            if rule.window is None or not set(rule.window) <= set(self.parameters):
+                raise ValueError(f"{self.command}: una tappa `test` fissa la finestra rigiocata")
         return self
 
 
@@ -214,7 +240,7 @@ def raw_value(criterion: Criterion, metrics: Mapping[str, Any] | None) -> float 
     if criterion.key is not None:
         v = _path(metrics, criterion.key)
         if criterion.direction == "equals":
-            return v if isinstance(v, str) else None
+            return v if isinstance(v, str) and v not in criterion.unmeasured else None
         return _number(v)
     assert criterion.numerator is not None and criterion.denominator is not None
     num = _number(_path(metrics, criterion.numerator))
@@ -228,15 +254,25 @@ def matches(stage: Stage, run: Run) -> bool:
     """La corsa è del comando della tappa e ha le sue variabili."""
     if canonical_command(run.command) != stage.measurement.command:
         return False
-    return all(run.parameters.get(k) == v for k, v in stage.measurement.parameters.items())
+    return all(
+        run.parameters.get(k) == v if isinstance(v, str) else run.parameters.get(k) in v
+        for k, v in stage.measurement.parameters.items()
+    )
 
 
 def official(stage: Stage, run: Run, today: date) -> bool:
-    """La corsa conta per il numero ufficiale: comando, variabili e periodo giusti."""
+    """La corsa conta per il numero ufficiale: comando, variabili e periodo giusti.
+
+    Per un rigioco (``test``) le variabili sono **esattamente** quelle della
+    tappa, cioè quelle della voce del programma: una corsa del planner (una
+    manopola ``planner: true``, un'altra regione o finestra) non diventa mai
+    il numero ufficiale."""
     if not matches(stage, run):
         return False
     if stage.measurement.window == "operation":
         return True
+    if set(run.parameters) != set(stage.measurement.parameters):
+        return False
     from limen.core.catalogo_verita import configurazione
     from limen.core.models.hazard import HazardType
 
@@ -252,18 +288,19 @@ def official(stage: Stage, run: Run, today: date) -> bool:
 
 
 def _reference(stage: Stage, criterion: Criterion, run: Run, runs: Sequence[Run]) -> Run | None:
-    """La corsa di riferimento più recente per un criterio relativo."""
+    """La corsa di riferimento più recente per un criterio relativo.
 
-    def strip(p: Mapping[str, str]) -> dict[str, str]:
-        return {k: v for k, v in p.items() if k not in criterion.reference_drops}
-
-    target = strip(run.parameters)
+    Ha esattamente le variabili della corsa senza ``reference_drops``, più
+    ``reference_parameters``: un'altra serie (ERA5, «solo misurati») non è il metro."""
+    target = {
+        **{k: v for k, v in run.parameters.items() if k not in criterion.reference_drops},
+        **criterion.reference_parameters,
+    }
     for r in runs:
         if r.id == run.id or canonical_command(r.command) != stage.measurement.command:
             continue
-        if matches(stage, r) or strip(r.parameters) != target:
-            continue
-        return r
+        if dict(r.parameters) == target:
+            return r
     return None
 
 

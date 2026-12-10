@@ -841,8 +841,8 @@ async def test_the_prompt_carries_the_objectives_and_the_run_effect(
 
     metrics = {
         "gate": {"outcome": "GO"},
-        "anticipated": {"share": 0.82},
-        "load": {"plus24": {"share": 0.095}},
+        "anticipated": {"share_gated": 0.82},
+        "load": {"plus24": {"share_gated": 0.095}},
     }
     experiment["exp"] = replace(
         _EXP,
@@ -856,7 +856,7 @@ async def test_the_prompt_carries_the_objectives_and_the_run_effect(
         "production-check",
         {"LIMEN_PRODUCTION_CHECK_HAZARD": "landslide"},
         [],
-        {"anticipated": {"share": 0.74}, "load": {"plus24": {"share": 0.097}}},
+        {"anticipated": {"share_gated": 0.74}, "load": {"plus24": {"share_gated": 0.097}}},
         _NOW - timedelta(days=7),
     )
 

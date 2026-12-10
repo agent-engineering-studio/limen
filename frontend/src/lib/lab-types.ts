@@ -190,7 +190,7 @@ export interface LabObjectiveStage {
   id: string;
   title: string;
   command: string;
-  parameters: Record<string, string>;
+  parameters: Record<string, string | string[]>;
   window: "operation" | "test";
   status: LabObjectiveStatus;
   run_id: number | null;

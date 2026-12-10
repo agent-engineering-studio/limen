@@ -226,6 +226,16 @@ def measure(
     horizons = {h: lc.load_on(comuni, _window_days(load_gate, h, days), h) for h in lc.HORIZONS}
     gated = horizons[lc.GATE_HORIZON[cfg.gate.load_horizon]]
     criteria = [lc.load_criterion(gated, cfg), lc.anticipated_criterion(a, cfg)]
+    # Le quote che gli obiettivi leggono (`config/lab_objectives.yaml`): `None`
+    # dove il criterio stesso è inconcludente (pochi comuni, ambigui a cavallo,
+    # pochi giorni), e per i presi l'ipotesi peggiore sugli ambigui. Un campione
+    # che il controllo non sa giudicare non diventa mai «raggiunto».
+    anticipated_gated = None if criteria[1].outcome == "inconclusive" else a.low
+    plus24_gated = (
+        None
+        if lc.load_criterion(horizons[24], cfg).outcome == "inconclusive"
+        else horizons[24].share
+    )
     verdict = lc.production_outcome(criteria)
     excluded_runs = [
         {"id": r.id, "started_at": r.started_at.isoformat(), "reason": excluded[r.id]}
@@ -258,9 +268,11 @@ def measure(
             "share": a.share,
             "share_low": a.low,
             "share_high": a.high,
+            "share_gated": anticipated_gated,
             "assumptions": (
                 "share: presi / (presi + mancati), senza gli ambigui; share_low: "
-                "ambigui mancati; share_high: ambigui presi"
+                "ambigui mancati; share_high: ambigui presi; share_gated: share_low, "
+                "None se il criterio è inconcludente"
             ),
             "events_unattributable": list(unattributable),
             "events_unverifiable": _events_unverifiable(pairs, cfg.hit_window_hours),
@@ -285,7 +297,7 @@ def measure(
         "load": {
             "gate_horizon": cfg.gate.load_horizon,
             "all_horizons": horizons[0].as_dict(),
-            "plus24": horizons[24].as_dict(),
+            "plus24": {**horizons[24].as_dict(), "share_gated": plus24_gated},
             "horizons": [horizons[h].as_dict() for h in lc.HORIZONS],
         },
         "sensitivity": None

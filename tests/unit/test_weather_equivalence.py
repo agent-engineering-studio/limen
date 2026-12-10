@@ -452,6 +452,22 @@ def test_in_the_lab_a_verdict_is_an_outcome_not_a_failure() -> None:
     assert [cli.lab_exit(c, {}) for c in (0, 1, 2, 3)] == [0, 1, 2, 3]
 
 
+def test_report_exit_only_without_compare_on_the_command_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Una EXIT=report rimasta esportata nella shell non cambia i codici a mano.
+    from limen.cli import main as entry
+
+    async def no_go(**_: Any) -> int:
+        return 1
+
+    monkeypatch.setattr(entry, "_run_weather_equivalence", no_go)
+    monkeypatch.setenv("LIMEN_WEATHER_EQUIVALENCE_EXIT", "report")
+    monkeypatch.setenv("LIMEN_WEATHER_EQUIVALENCE_COMPARE", "public-instance")
+    assert entry.main(["weather-equivalence", "--compare", "public-instance"]) == 1
+    assert entry.main(["weather-equivalence"]) == 0
+
+
 def test_the_lab_command_requires_the_report_exit() -> None:
     from limen.core.lab import ParametriNonValidiError, valida
 

@@ -13,11 +13,16 @@
 #                nessuna corsa del planner rigioca (production-check,
 #                weather-equivalence);
 #     test       un rigioco TUTTO dentro il periodo di prova del catalogo della
-#                verità (config/catalogo_verita.yaml), mai la calibrazione;
+#                verità (config/catalogo_verita.yaml), mai la calibrazione, con
+#                ESATTAMENTE le variabili della tappa (quelle della voce del
+#                programma: regione, finestra, modo). Una corsa del planner,
+#                con una manopola o un'altra regione, non è mai ufficiale;
 # - `criteria`: chiavi delle metriche che quel comando scrive davvero nel suo
 #   `.metriche.json` (`key`, o `numerator`/`denominator`), con la soglia e la
 #   direzione. `reference_drops`: il valore è la differenza con la corsa di
-#   riferimento (le stesse variabili salvo queste, senza quelle della tappa).
+#   riferimento, che ha esattamente le variabili della corsa senza queste più
+#   `reference_parameters`. `unmeasured` (solo `equals`): gli esiti che
+#   valgono «non misurato».
 #
 # Una tappa senza una corsa ufficiale che misuri tutti i suoi criteri è «non
 # misurata», mai zero. Niente qui allenta un gate, un tetto o il periodo
@@ -43,8 +48,8 @@ objectives:
           parameters: {LIMEN_PRODUCTION_CHECK_HAZARD: landslide}
           window: operation
         criteria:
-          - {id: recall_72h, key: anticipated.share, direction: at_least, target: 0.90}
-          - {id: load_comune_days, key: load.plus24.share, direction: at_most, target: 0.10}
+          - {id: recall_72h, key: anticipated.share_gated, direction: at_least, target: 0.90}
+          - {id: load_comune_days, key: load.plus24.share_gated, direction: at_most, target: 0.10}
 
   - id: limen90_flood
     epic: 345
@@ -58,8 +63,8 @@ objectives:
           parameters: {LIMEN_PRODUCTION_CHECK_HAZARD: flood}
           window: operation
         criteria:
-          - {id: recall_72h, key: anticipated.share, direction: at_least, target: 0.90}
-          - {id: load_comune_days, key: load.plus24.share, direction: at_most, target: 0.10}
+          - {id: recall_72h, key: anticipated.share_gated, direction: at_least, target: 0.90}
+          - {id: load_comune_days, key: load.plus24.share_gated, direction: at_most, target: 0.10}
 
   - id: limen90_wildfire
     epic: 345
@@ -73,8 +78,8 @@ objectives:
           parameters: {LIMEN_PRODUCTION_CHECK_HAZARD: wildfire}
           window: operation
         criteria:
-          - {id: recall_72h, key: anticipated.share, direction: at_least, target: 0.90}
-          - {id: load_comune_days, key: load.plus24.share, direction: at_most, target: 0.10}
+          - {id: recall_72h, key: anticipated.share_gated, direction: at_least, target: 0.90}
+          - {id: load_comune_days, key: load.plus24.share_gated, direction: at_most, target: 0.10}
 
   # --- #712: frana ------------------------------------------------------------
   - id: landslide_712
@@ -97,8 +102,8 @@ objectives:
           parameters: {LIMEN_PRODUCTION_CHECK_HAZARD: landslide}
           window: operation
         criteria:
-          - {id: recall_72h, key: anticipated.share, direction: at_least, target: 0.80}
-          - {id: load_comune_days, key: load.plus24.share, direction: at_most, target: 0.10}
+          - {id: recall_72h, key: anticipated.share_gated, direction: at_least, target: 0.80}
+          - {id: load_comune_days, key: load.plus24.share_gated, direction: at_most, target: 0.10}
 
   # --- #713: alluvione, in tre tappe -----------------------------------------
   - id: flood_713
@@ -114,8 +119,17 @@ objectives:
     stages:
       - id: false_alarms
         title: "Rigioco sul periodo di prova: falsi allarmi, colti e preavviso"
+        # Le variabili sono TUTTE quelle della voce «#713 Alluvioni ·
+        # Emilia-Romagna 2024-25 · prova» di lab_programma.yaml: regione,
+        # finestra e modo fissati, nessuna manopola del planner.
         measurement:
           command: backtest-flood
+          parameters:
+            LIMEN_BACKTEST_FLOOD_AOI: it-emilia-romagna
+            LIMEN_BACKTEST_FLOOD_START: "2024-07-01T00:00+00:00"
+            LIMEN_BACKTEST_FLOOD_END: "2025-06-30T23:00+00:00"
+            LIMEN_BACKTEST_FLOOD_PORTATE: ewds
+            LIMEN_BACKTEST_FLOOD_MODE: observed
           window: test
         criteria:
           - {id: far, key: per_modalita.observed.far, direction: at_most, target: 0.30}
@@ -128,7 +142,7 @@ objectives:
           parameters: {LIMEN_PRODUCTION_CHECK_HAZARD: flood}
           window: operation
         criteria:
-          - {id: load_comune_days, key: load.plus24.share, direction: at_most, target: 0.10}
+          - {id: load_comune_days, key: load.plus24.share_gated, direction: at_most, target: 0.10}
       - id: target
         title: "In produzione: comuni presi entro 72 h con il carico al 10 %"
         measurement:
@@ -136,8 +150,8 @@ objectives:
           parameters: {LIMEN_PRODUCTION_CHECK_HAZARD: flood}
           window: operation
         criteria:
-          - {id: recall_72h, key: anticipated.share, direction: at_least, target: 0.90}
-          - {id: load_comune_days, key: load.plus24.share, direction: at_most, target: 0.10}
+          - {id: recall_72h, key: anticipated.share_gated, direction: at_least, target: 0.90}
+          - {id: load_comune_days, key: load.plus24.share_gated, direction: at_most, target: 0.10}
 
   # --- #714: incendio, sulle celle bruciate e sul territorio -----------------
   - id: wildfire_714
@@ -152,17 +166,22 @@ objectives:
     stages:
       - id: load_75
         title: "Rigioco sul periodo di prova: 75 % delle celle bruciate al 10 % del territorio"
-        measurement:
+        # Le variabili delle voci «#714 Incendi · Liguria/Lombardia 2025 · da
+        # Moderato» di lab_programma.yaml, e nessun'altra.
+        measurement: &wildfire_2025
           command: backtest-wildfire
+          parameters:
+            LIMEN_BACKTEST_WILDFIRE_AOI: [it-liguria, it-lombardia]
+            LIMEN_BACKTEST_WILDFIRE_START: "2025-01-01"
+            LIMEN_BACKTEST_WILDFIRE_END: "2025-12-31"
+            LIMEN_BACKTEST_WILDFIRE_LEVEL: Moderate
           window: test
         criteria:
           - {id: hit_rate, key: per_cella.hit_rate, direction: at_least, target: 0.75}
           - {id: load_cell_days, key: per_cella.carico_celle, direction: at_most, target: 0.10}
       - id: target_90
         title: "Rigioco sul periodo di prova: 90 % delle celle bruciate al 10 % del territorio"
-        measurement:
-          command: backtest-wildfire
-          window: test
+        measurement: *wildfire_2025
         criteria:
           - {id: hit_rate, key: per_cella.hit_rate, direction: at_least, target: 0.90}
           - {id: load_cell_days, key: per_cella.carico_celle, direction: at_most, target: 0.10}
@@ -183,15 +202,23 @@ objectives:
           parameters: {LIMEN_WEATHER_EQUIVALENCE_COMPARE: public-instance}
           window: operation
         criteria:
-          - {id: equivalence, key: verdict.outcome, direction: equals, target: GO}
+          # INCONCLUSIVE (campione troppo piccolo) è «non misurato», non un NO-GO.
+          - {id: equivalence, key: verdict.outcome, direction: equals, target: GO, unmeasured: [INCONCLUSIVE]}
       # Il ripiego GFS (#859): i comuni presi a pari carico con la pioggia del
       # modello di ripiego, meno quelli con la pioggia di sempre, sulla stessa
-      # regione e finestra. Non peggiore: la differenza non è negativa.
+      # regione e finestra. Non peggiore: la differenza non è negativa. Il
+      # riferimento è fissato: le stesse variabili senza RAIN_MODEL e con
+      # SERIE=V1, cioè «#712 Frane · Liguria 2024 · V1» (non le serie ERA5 o
+      # «solo misurati», che hanno altre variabili).
       - id: fallback_model
         title: "Rigioco frane con la pioggia di ripiego (GFS): non peggiore della V1"
         measurement:
           command: backtest
-          parameters: {LIMEN_BACKTEST_RAIN_MODEL: ncep_gfs025}
+          parameters:
+            LIMEN_BACKTEST_AOI: it-liguria
+            LIMEN_BACKTEST_START: "2024-01-01T00:00Z"
+            LIMEN_BACKTEST_END: "2024-12-31T23:00Z"
+            LIMEN_BACKTEST_RAIN_MODEL: ncep_gfs025
           window: test
         criteria:
           - id: recall_at_load_delta
@@ -201,3 +228,4 @@ objectives:
             direction: at_least
             target: 0.0
             reference_drops: [LIMEN_BACKTEST_RAIN_MODEL, LIMEN_BACKTEST_SERIE]
+            reference_parameters: {LIMEN_BACKTEST_SERIE: V1}
