@@ -181,6 +181,7 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
         "grid_cells",
         "aoi",
         "iffi_landslides",
+        "landslide_events",
         "pai_hazard",
         "seismic_events",
         "fire_perimeters",
