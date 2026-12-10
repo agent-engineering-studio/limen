@@ -11,6 +11,14 @@ from limen.cli import lab_params
 from limen.data.repos import esperimenti_repo as repo
 
 
+@pytest.fixture(autouse=True)
+def _limiti_allineati(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _yes() -> bool:
+        return True
+
+    monkeypatch.setattr(lab_params, "limits_aligned", _yes)
+
+
 def _esperimento(comando: str, metriche: dict[str, Any] | None, hazard: str | None) -> Any:
     return repo.Esperimento(
         id=1,
@@ -118,6 +126,58 @@ async def test_attivazione_rifiutata_dal_database_lascia_una_riga_di_audit(
     assert "rifiutata dal database" in decision.reasons[0]
 
 
+async def test_fuori_dai_limiti_del_database_non_aggiunge_un_hold(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """La 135 ha già chiuso la proposta col suo audit: niente «hold», il runner ricorda «reject»."""
+    from limen.core import parameter_promotion as pp
+    from limen.data.repos import lab_parameters_repo as params_repo
+
+    version = params_repo.ParameterVersion(
+        id=7,
+        hazard="landslide",
+        kind="alert_rule",
+        params={"aggregation": "day", "window_days": 9, "decay": 0.5},
+        params_sha256="x",
+        status="proposed",
+        source_experiment_id=1,
+        gate={"outcome": "GO"},
+        previous_id=None,
+        created_at=datetime.now(UTC),
+        activated_at=None,
+        ended_at=None,
+    )
+    recorded: list[Any] = []
+    remembered: list[str] = []
+
+    async def _none(*_: Any, **__: Any) -> None:
+        return None
+
+    async def _reject(*_: Any, **__: Any) -> None:
+        raise params_repo.ActivationRejectedError("window_days 9 fuori da [1, 5]")
+
+    async def _record(*a: Any, **__: Any) -> None:
+        recorded.append(a)
+
+    async def _remember(_v: Any, choice: str, *_a: Any, **__: Any) -> None:
+        remembered.append(choice)
+
+    monkeypatch.setattr(params_repo, "active", _none)
+    monkeypatch.setattr(params_repo, "last_change_at", _none)
+    monkeypatch.setattr(params_repo, "activate", _reject)
+    monkeypatch.setattr(params_repo, "record", _record)
+    monkeypatch.setattr(lab_params, "_remember", _remember)
+    monkeypatch.setattr(pp, "decide", lambda *_a, **_k: pp.Decision("activate", (), dry_run=False))
+
+    with pytest.raises(params_repo.ActivationRejectedError):
+        await lab_params._decide_and_apply(
+            version, apply_switch=True, actor=lab_params.RUNNER, evidence=None
+        )
+
+    assert recorded == []
+    assert remembered == ["reject"]
+
+
 @pytest.mark.parametrize(
     ("action", "apply_switch", "expected"),
     [
@@ -187,3 +247,54 @@ async def test_the_runner_decisions_reach_the_ai_decision_log(
         version, apply_switch=apply_switch, actor="op", evidence=None
     )
     assert rows == []
+
+
+async def test_limiti_del_database_non_allineati_tengono_in_attesa(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Uno YAML diverso dai limiti del database: niente attivazione, che la 135 chiuderebbe."""
+    from limen.core import parameter_promotion as pp
+    from limen.data.repos import lab_parameters_repo as params_repo
+
+    version = params_repo.ParameterVersion(
+        id=8,
+        hazard="landslide",
+        kind="alert_rule",
+        params={"aggregation": "day", "window_days": 2, "decay": 0.5},
+        params_sha256="x",
+        status="proposed",
+        source_experiment_id=1,
+        gate={"outcome": "GO"},
+        previous_id=None,
+        created_at=datetime.now(UTC),
+        activated_at=None,
+        ended_at=None,
+    )
+    recorded: list[pp.Decision] = []
+
+    async def _none(*_: Any, **__: Any) -> None:
+        return None
+
+    async def _never(*_: Any, **__: Any) -> None:
+        raise AssertionError("non deve attivare")
+
+    async def _record(_v: Any, decision: pp.Decision, *, actor: str) -> None:
+        recorded.append(decision)
+
+    async def _db_limits() -> list[pp.LimitRow]:
+        return pp.limit_rows(pp.policy())[:-1]
+
+    monkeypatch.undo()
+    monkeypatch.setattr(params_repo, "limits", _db_limits)
+    monkeypatch.setattr(params_repo, "active", _none)
+    monkeypatch.setattr(params_repo, "last_change_at", _none)
+    monkeypatch.setattr(params_repo, "activate", _never)
+    monkeypatch.setattr(params_repo, "record", _record)
+    monkeypatch.setattr(pp, "decide", lambda *_a, **_k: pp.Decision("activate", (), dry_run=False))
+
+    decision = await lab_params._decide_and_apply(
+        version, apply_switch=True, actor="op", evidence=None
+    )
+    assert decision.action == "hold"
+    assert [d.action for d in recorded] == ["hold"]
+    assert "non allineati" in recorded[0].reasons[0]

@@ -184,6 +184,26 @@ async def run_migrations(only: Iterable[str] | None = None) -> list[str]:
     return applied_now
 
 
+async def sync_parameter_limits() -> None:
+    """Riallinea ``lab_parameter_limits`` (135) ai limiti di ``parameter_promotion.yaml``.
+
+    Solo da ``limen migrate`` e dall'avvio di ``limen-core``, cioè dal codice
+    distribuito: un comando qualunque lanciato da un altro checkout non deve
+    riscrivere i limiti con il suo YAML. Non ferma mai l'avvio: se fallisce
+    (ruolo senza scrittura, YAML invalido, database) restano i limiti di
+    prima, o nessuno, e allora l'attivazione è rifiutata; il laboratorio vede
+    lo sfasamento e tiene le proposte in attesa."""
+    from limen.core import parameter_promotion as pp
+    from limen.data.repos import lab_parameters_repo
+
+    try:
+        n = await lab_parameters_repo.sync_limits(pp.limit_rows(pp.policy()))
+    except Exception as exc:
+        log.error("migrate.lab_limits_failed", error_type=type(exc).__name__, error=str(exc))
+        return
+    log.info("migrate.lab_limits_synced", rows=n)
+
+
 # Finisce dentro un URL (pg_tileserv, il DSN dell'ingestore): un `@` o un `/`
 # lo romperebbe, e l'unico segno sarebbe un servizio che non entra.
 _PASSWORD_ESADECIMALE = re.compile(r"[0-9a-f]{32,}")

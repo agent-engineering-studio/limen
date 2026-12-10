@@ -20,7 +20,7 @@ pytestmark = pytest.mark.integration
 H = HazardType.LANDSLIDE
 A = "999401"
 B = "999402"
-LOUD = {"aggregation": "day", "window_days": 1, "decay": 0.5, "cutoff": 0.05}
+LOUD = {"aggregation": "day", "window_days": 1, "decay": 0.5, "cutoff": 0.36}
 CALM = {"aggregation": "day", "window_days": 1, "decay": 0.5, "cutoff": 0.9}
 START = date(2031, 3, 1)
 END = START + timedelta(days=12)
@@ -111,20 +111,20 @@ async def _rows(version_id: int, other_id: int) -> None:
     async with acquire() as conn:
         await conn.executemany(
             "INSERT INTO comune_alerts (istat_code, hazard_type, day, horizon_h, value, cutoff,"
-            " alert, params_version_id) VALUES ($1, 'landslide', $2, 0, $3, 0.05, $4, $5)",
+            " alert, params_version_id) VALUES ($1, 'landslide', $2, 0, $3, 0.36, $4, $5)",
             rows,
         )
 
 
 async def _loud_rows(version_id: int, days: int) -> None:
-    """Valori grezzi 0,4 su due comuni: la LOUD (soglia 0,05) li accende, la CALM (0,9) no."""
+    """Valori grezzi 0,4 su due comuni: la LOUD (soglia 0,36) li accende, la CALM (0,9) no."""
     rows = [
         (c, START + timedelta(days=k), 0.4, True, version_id) for k in range(days) for c in (A, B)
     ]
     async with acquire() as conn:
         await conn.executemany(
             "INSERT INTO comune_alerts (istat_code, hazard_type, day, horizon_h, value, cutoff,"
-            " alert, params_version_id) VALUES ($1, 'landslide', $2, 0, $3, 0.05, $4, $5)",
+            " alert, params_version_id) VALUES ($1, 'landslide', $2, 0, $3, 0.36, $4, $5)",
             rows,
         )
 

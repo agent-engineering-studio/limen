@@ -177,6 +177,59 @@ def check_limits(
 
 
 @dataclass(frozen=True, slots=True)
+class LimitRow:
+    """Un limite tipizzato effettivo, come lo legge ``lab_params_activate`` (migrazione 135)."""
+
+    hazard: str
+    kind: str
+    key: str
+    value_type: Literal["integer", "number", "choice"]
+    low: float | None
+    high: float | None
+    choices: tuple[str, ...] | None
+    required: bool
+
+
+def limit_rows(p: Policy) -> list[LimitRow]:
+    """I limiti dello YAML per ogni pericolo e tipo ammesso, già risolti per pericolo.
+
+    Gli stessi di :func:`check_limits`: il database li ricontrolla
+    all'attivazione, così un client che salta il Python non attiva niente
+    fuori da qui. Il pavimento della soglia è :func:`cutoff_floor`."""
+    lim = p.kinds.alert_rule
+    choices = tuple(a for a in lim.aggregation if a in PUBLIC_AGGREGATIONS)
+    out: list[LimitRow] = []
+    for hazard, hz in sorted(p.hazards.items()):
+        for kind in hz.kinds:
+            h = hazard.value
+            out += [
+                LimitRow(h, kind, "aggregation", "choice", None, None, choices, True),
+                LimitRow(
+                    h,
+                    kind,
+                    "window_days",
+                    "integer",
+                    lim.window_days.low,
+                    lim.window_days.high,
+                    None,
+                    True,
+                ),
+                LimitRow(h, kind, "decay", "number", lim.decay.low, lim.decay.high, None, True),
+                LimitRow(
+                    h,
+                    kind,
+                    "cutoff",
+                    "number",
+                    cutoff_floor(hazard, p),
+                    lim.cutoff.high,
+                    None,
+                    False,
+                ),
+            ]
+    return out
+
+
+@dataclass(frozen=True, slots=True)
 class Proposal:
     hazard: str
     kind: str
@@ -340,6 +393,7 @@ __all__ = [
     "Action",
     "Decision",
     "Health",
+    "LimitRow",
     "Policy",
     "Proposal",
     "ProspectiveEvidence",
@@ -347,6 +401,7 @@ __all__ = [
     "check_limits",
     "cutoff_floor",
     "decide",
+    "limit_rows",
     "params_sha256",
     "policy",
     "rollback_reasons",

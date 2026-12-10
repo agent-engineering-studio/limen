@@ -171,14 +171,16 @@ async def test_un_rifiuto_in_prova_chiude_la_proposta_e_resta_nell_audit(
 async def test_il_database_rifiuta_un_aggregazione_non_servita(
     reset_db: None, pg_pool: object
 ) -> None:
-    """R36: la funzione 130 attiva una `alert_rule` solo con l'aggregazione `day`,
-    anche se il controllo in Python è stato saltato."""
+    """R36: la funzione attiva una `alert_rule` solo con l'aggregazione `day`,
+    anche se il controllo in Python è stato saltato; dalla 135 la chiude con il suo audit."""
     v = await _proposta("a", {**RULE, "aggregation": "max"})
     await _prova(v, None)
-    with pytest.raises(reg.ActivationRefusedError, match="solo day"):
+    with pytest.raises(reg.ActivationRejectedError):
         await reg.activate(v, expected_active_id=None, actor="lab")
     assert await reg.active("landslide", "alert_rule") is None
-    assert [a["action"] for a in await reg.audit()] == ["propose"]
+    [rifiuto, _] = await reg.audit()
+    assert rifiuto["action"] == "reject"
+    assert any("solo day" in r for r in rifiuto["reasons"])
 
 
 async def test_il_rifiuto_scrive_attore_motivi_e_controlli(reset_db: None, pg_pool: object) -> None:
