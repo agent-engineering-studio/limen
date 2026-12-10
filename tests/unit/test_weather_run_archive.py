@@ -221,6 +221,32 @@ async def test_rilanciato_non_chiede_niente(tmp_path: Path) -> None:
     ]
     assert [o.status for o in second] == ["complete", "complete", "unavailable"]
     assert len(instance.requests) == calls + 1
+    # I byte scritti sono la dimensione della corsa riscritta.
+    assert (
+        first[0].bytes_written == ra.run_path(tmp_path, "ecmwf_ifs025", first[0].run).stat().st_size
+    )
+    assert first[2].bytes_written == 0
+    counts = weather_archive.archive_counts([*first, *second])
+    assert counts["runs_archived"] == 2
+    assert counts["runs_skipped"] == 2
+    assert counts["runs_unavailable"] == 2
+    assert counts["runs_failed"] == 0
+    assert counts["nodes_added"] == 12
+    assert counts["bytes_written"] == first[0].bytes_written + first[1].bytes_written > 0
+    assert counts["failures_by_model"] == {}
+
+
+def test_i_fallimenti_si_contano_per_modello() -> None:
+    outcomes = [
+        ra.RunOutcome("ecmwf_ifs025", RUN, "degraded"),
+        ra.RunOutcome("ecmwf_ifs025", RUN, "degraded"),
+        ra.RunOutcome("icon_d2", RUN, "degraded"),
+        ra.RunOutcome("icon_d2", RUN, "archived", 3, 100),
+    ]
+    counts = weather_archive.archive_counts(outcomes)
+    assert counts["runs_failed"] == 3
+    assert counts["failures_by_model"] == {"ecmwf_ifs025": 2, "icon_d2": 1}
+    assert counts["bytes_written"] == 100
 
 
 def test_gli_url_delle_corse_passate_sono_impostazioni(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -261,3 +287,17 @@ async def test_retention_zero_tiene_tutto(monkeypatch: pytest.MonkeyPatch, tmp_p
     _write(tmp_path, {(16.75, 41.0): [0.0]})
     assert await weather_archive.run(prune=True) == 0
     assert ra.read_run(tmp_path, "ecmwf_ifs025", RUN) is not None
+    assert weather_archive.prune_runs()["status"] == "skipped"
+
+
+def test_la_potatura_conta_le_corse_per_modello(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("OPENMETEO__RUN_ARCHIVE_DIR", str(tmp_path))
+    monkeypatch.setenv("OPENMETEO__RUN_ARCHIVE_RETENTION_DAYS", "1")
+    monkeypatch.setenv("OPENMETEO__RUN_ARCHIVE_MODELS", "ecmwf_ifs025,icon_d2")
+    get_settings.cache_clear()
+    _write(tmp_path, {(16.75, 41.0): [0.0]})
+    out = weather_archive.prune_runs()
+    assert out == {"runs_pruned": 1, "pruned_by_model": {"ecmwf_ifs025": 1, "icon_d2": 0}}
+    assert ra.read_run(tmp_path, "ecmwf_ifs025", RUN) is None
