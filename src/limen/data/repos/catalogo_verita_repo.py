@@ -16,17 +16,26 @@ data diversa.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import asyncpg
 
-from limen.core.catalogo_verita import Segnalazione
-from limen.core.event_corrections import Correction
+from limen.core.catalogo_verita import Segnalazione, configurazione
+from limen.core.event_corrections import (
+    CellPlace,
+    Correction,
+    ReportOverlay,
+    corrections_digest,
+    report_id,
+    report_overlays,
+)
+from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
 
-_SQL = """
-WITH frane AS (
+log = get_logger(__name__)
+
+_SQL_FRANE = """
     SELECT 'landslide' AS hazard, l.source AS fonte, l.id AS chiave, l.event_time AS quando,
            c.istat_code, c.aoi_id, l.temporal_accuracy AS p_ora,
            l.geographic_accuracy AS p_luogo, 1 AS outlets, false AS authority
@@ -35,7 +44,10 @@ WITH frane AS (
         SELECT istat_code, aoi_id FROM comuni c
         WHERE ST_Intersects(c.geom, l.geom) ORDER BY istat_code LIMIT 1
     ) c ON true
-),
+"""
+
+_SQL = f"""
+WITH frane AS ({_SQL_FRANE}),
 allagamenti AS (
     SELECT 'flood' AS hazard, 'ems' AS fonte,
            coalesce(f.activation_code, f.id) || ':' || c.istat_code AS chiave,
@@ -123,9 +135,7 @@ class Lettura:
     invalid_corrections: tuple[int, ...] = ()
 
 
-async def segnalazioni(conn: asyncpg.Connection) -> list[Segnalazione]:
-    """Le segnalazioni, sulla connessione (e nella transazione) di chi chiama."""
-    righe = await conn.fetch(_SQL)
+def _reports(righe: list[asyncpg.Record]) -> list[Segnalazione]:
     return [
         Segnalazione(
             hazard=HazardType(r["hazard"]),
@@ -141,6 +151,79 @@ async def segnalazioni(conn: asyncpg.Connection) -> list[Segnalazione]:
         )
         for r in righe
     ]
+
+
+async def segnalazioni(conn: asyncpg.Connection) -> list[Segnalazione]:
+    """Le segnalazioni, sulla connessione (e nella transazione) di chi chiama."""
+    return _reports(await conn.fetch(_SQL))
+
+
+@dataclass(frozen=True, slots=True)
+class LandslideOverlay:
+    """Le correzioni del catalogo sulle righe di ``landslide_events``, per id.
+
+    ``overlays``: le righe il cui evento ha una correzione di data, comune o
+    doppione; ``relocated``: per ogni evento col comune corretto, la cella del
+    comune nuovo più vicina al punto della fonte (assente se il comune nuovo
+    non ha celle). Vuoto: nessuna correzione, le righe valgono com'erano."""
+
+    overlays: dict[str, ReportOverlay] = field(default_factory=dict)
+    relocated: dict[str, CellPlace] = field(default_factory=dict)
+    #: SHA-256 delle correzioni sulle frane in vigore, per la provenienza.
+    digest: str | None = None
+
+    @property
+    def touched(self) -> list[str]:
+        """Gli id delle righe toccate: chi filtra in SQL per finestra o AOI
+        le legge comunque, perché una correzione può portarle dentro."""
+        return sorted(self.overlays)
+
+
+_SQL_RELOCATE = """
+SELECT u.id, g.id AS cell_id, g.aoi_id,
+       ST_X(ST_Centroid(g.geom)) AS lon, ST_Y(ST_Centroid(g.geom)) AS lat
+FROM unnest($1::text[], $2::text[]) AS u(id, istat)
+JOIN landslide_events e ON e.id = u.id
+JOIN comuni c ON c.istat_code = u.istat
+CROSS JOIN LATERAL (
+    SELECT g.id, g.aoi_id, g.geom FROM grid_cells g
+    WHERE ST_Intersects(g.geom, c.geom)
+    ORDER BY g.geom <-> e.geom, g.id LIMIT 1
+) g
+"""
+
+
+async def landslide_overlay() -> LandslideOverlay:
+    """Le correzioni sulle frane delle fonti, in una transazione di sola lettura.
+
+    Senza correzioni di data, comune o doppione sulle frane torna vuoto senza
+    leggere le segnalazioni."""
+    from limen.data.repos import event_corrections_repo
+
+    async with acquire() as conn, conn.transaction(readonly=True):
+        corrections, invalid = await event_corrections_repo.load(conn)
+        if invalid:
+            log.warning("catalogo_verita.corrections_invalid", ids=invalid)
+        mine = [
+            c for c in corrections if c.hazard is HazardType.LANDSLIDE and c.field != "independent"
+        ]
+        if not mine:
+            return LandslideOverlay()
+        reports = _reports(await conn.fetch(_SQL_FRANE))
+        by_report = report_overlays(reports, configurazione(), mine, HazardType.LANDSLIDE)
+        overlays = {r.chiave: by_report[report_id(r)] for r in reports if report_id(r) in by_report}
+        moves = {k: ov.istat for k, ov in overlays.items() if ov.istat is not None}
+        relocated: dict[str, CellPlace] = {}
+        if moves:
+            ids = sorted(moves)
+            for r in await conn.fetch(_SQL_RELOCATE, ids, [moves[i] for i in ids]):
+                relocated[r["id"]] = CellPlace(
+                    cell_id=str(r["cell_id"]),
+                    aoi_id=str(r["aoi_id"]),
+                    lon=float(r["lon"]),
+                    lat=float(r["lat"]),
+                )
+    return LandslideOverlay(overlays, relocated, corrections_digest(mine))
 
 
 async def leggi() -> Lettura:
@@ -159,4 +242,4 @@ async def leggi() -> Lettura:
     )
 
 
-__all__ = ["Lettura", "leggi", "segnalazioni"]
+__all__ = ["LandslideOverlay", "Lettura", "landslide_overlay", "leggi", "segnalazioni"]
