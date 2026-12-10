@@ -647,6 +647,18 @@ async def bootstrap_static_for_aoi(aoi_id: str, *, force: bool = False) -> Boots
     if await gate.needs("flow_graph", dem_fp):
         edges = await compute_flow_graph_for_aoi(aoi_id)
         await gate.done("flow_graph", edges=edges)
+    # TWI (#712): stessa sorgente, più i parametri di `config/twi.yaml`, che
+    # fanno parte dell'impronta come i pesi litologici del passo geologico.
+    from limen.integrations.dem.twi import load_twi_config, sync_twi_for_aois
+
+    twi_fp = dem_fp
+    if dem_fp.available:
+        twi_fp = replace(
+            dem_fp, parts=(*dem_fp.parts, f"config={load_twi_config().model_dump_json()}")
+        )
+    if await gate.needs("twi", twi_fp):
+        twi_written = await sync_twi_for_aois(aoi_ids=[aoi_id])
+        await gate.done("twi", rows_written=twi_written, **dem_fp.details)
     # CORINE Land Cover — runs when LIMEN_CORINE_RASTER points at a
     # categorical GeoTIFF (e.g. CLC2018 100 m mosaic).
     from limen.integrations.corine import sync_corine_for_aois

@@ -24,9 +24,8 @@ ingest land):
 * ``lithology`` / ``litho_weight`` / ``dist_faults_m`` — ISPRA Carta
   Geologica vettoriale; ``dist_faults_m`` only with ``LIMEN_FAULTS_SHAPEFILE``.
 
-``twi`` has no step (#466): it is a feature of the ML challenger, read as 0
-when NULL, and computing it from the DTM waits for a measurement of its
-signal (AUC on landslides and flooded cells) before it costs a bootstrap.
+``twi`` — topographic wetness index from the same DTM (#712), D8 on the
+filled DEM, parameters in ``config/twi.yaml``; no scoring engine reads it yet.
 """
 
 from limen.integrations.static_bootstrap.orchestrator import bootstrap_static_for_aoi
