@@ -18,6 +18,7 @@ The same assembler feeds the V2 ML engine (`Limen_Project_Document.md`
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from datetime import datetime, timedelta
 from typing import Any
 
 from limen.core.models.context import MonitoringContext
@@ -28,6 +29,7 @@ from limen.core.models.risk import (
     RainfallSeries,
     StaticFactors,
 )
+from limen.core.scoring.regional_thresholds import HazardThresholds, RegionalThresholds
 from limen.integrations.openmeteo.grid import nearest_node
 
 
@@ -57,11 +59,36 @@ def _to_series(samples_in: Iterable[Any]) -> RainfallSeries:
     return RainfallSeries(samples=tuple(samples))
 
 
+def trigger_window_hours(thresholds: HazardThresholds) -> int | None:
+    """Le ore della cumulata d'innesco più lunga, ``None`` se il pericolo non ne ha.
+
+    Solo le frane hanno una cumulata d'innesco (``cumulata`` in
+    ``landslide.yaml``): per gli altri pericoli il bundle resta com'era.
+    """
+    if not isinstance(thresholds, RegionalThresholds) or thresholds.cumulata is None:
+        return None
+    return max([thresholds.cumulata.window_hours, *thresholds.cumulata.durate_lunghe])
+
+
+def _gap_in_window(series: RainfallSeries, valuation_time: datetime, hours: int) -> bool:
+    start = valuation_time - timedelta(hours=hours)
+    return any(
+        start < s.timestamp <= valuation_time and s.precipitation_mm is None for s in series.samples
+    )
+
+
+def _not_read(series: RainfallSeries) -> RainfallSeries:
+    return RainfallSeries(
+        samples=tuple(s.model_copy(update={"precipitation_mm": None}) for s in series.samples)
+    )
+
+
 def assemble_bundles(
     ctx: MonitoringContext,
     *,
     # None = la deduce il motore dall'AOI (#122); una stringa la impone.
     macroregion: str | None = None,
+    trigger_window: int | None = None,
 ) -> Sequence[CellFeatureBundle]:
     """Return one :class:`CellFeatureBundle` per cell in the context.
 
@@ -69,6 +96,16 @@ def assemble_bundles(
     fields on the bundle, and the deterministic engine treats those as
     neutral (0 for normalised factors, sigmoid midpoint for the
     soil/API sigmoids).
+
+    ``trigger_window`` (da :func:`trigger_window_hours`) sono le ore che la
+    cumulata d'innesco somma fino a ``valuation_time``. Un'ora non misurata lì
+    dentro, in una cella che ha il riferimento della cumulata, rende non letta
+    tutta la pioggia della cella (#712): limen-core sommerebbe le sole ore
+    presenti, e la coda oltre l'orizzonte del modello farebbe di una cumulata
+    parziale un innesco basso che chiude il cancello, l'errore in direzione
+    rassicurante. Così la cumulata è ``None``, il cancello non si applica e
+    ``measured()`` dice «non misurato». Con tutte le ore presenti nella
+    finestra il bundle è identico a prima.
     """
     fallback = _to_series(ctx.meteo_samples)
     nodes = [(float(lon), float(lat)) for lon, lat in ctx.rain_nodes]
@@ -127,6 +164,12 @@ def assemble_bundles(
                     flood_head = ctx.flood_rain_head_by_node[i]
 
         sf = ctx.static_by_cell.get(cell_id) or StaticFactors(cell_id=cell_id)
+        if (
+            trigger_window is not None
+            and sf.pioggia_riferimento_mm is not None
+            and _gap_in_window(rainfall, ctx.valuation_time, trigger_window)
+        ):
+            rainfall = _not_read(rainfall)
         dyn = DynamicInputs(
             valuation_time=ctx.valuation_time,
             rainfall=rainfall,

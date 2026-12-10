@@ -12,7 +12,7 @@ from collections import Counter
 from datetime import UTC, datetime
 
 from limen.agents.workflow_runtime.executor import Executor, handler
-from limen.core.features.assembler import assemble_bundles
+from limen.core.features.assembler import assemble_bundles, trigger_window_hours
 from limen.core.logging import get_logger
 from limen.core.models.context import (
     AggregateAssessment,
@@ -91,7 +91,11 @@ class RiskScoringExecutor(Executor):
         312k cells inline blocked the event loop for minutes and every
         HTTP request during a sweep timed out.
         """
-        bundles = assemble_bundles(ctx, macroregion=self._macroregion)
+        bundles = assemble_bundles(
+            ctx,
+            macroregion=self._macroregion,
+            trigger_window=trigger_window_hours(self._thresholds),
+        )
         # `score_many` e non un ciclo di `score`: per il V1 è lo stesso ciclo
         # (misurato: 83 µs a cella, 0,86 s per la Basilicata), per un motore
         # vettoriale è una `predict` sola invece di 60.000. Il chiamante non

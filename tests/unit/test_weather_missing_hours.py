@@ -18,13 +18,24 @@ import httpx
 import pytest
 
 from limen.agents.executors.meteo_fetch import MeteoFetchExecutor
+from limen.agents.executors.risk_scoring import RiskScoringExecutor
 from limen.config.settings import get_settings
 from limen.core.features import assembler
-from limen.core.features.assembler import assemble_bundles
+from limen.core.features.assembler import assemble_bundles, trigger_window_hours
 from limen.core.models.context import MonitoringContext
-from limen.core.models.risk import RainfallSample, RainfallSeries, StaticFactors
+from limen.core.models.hazard import HazardType
+from limen.core.models.risk import (
+    ComponentBreakdown,
+    RainfallSample,
+    RainfallSeries,
+    RiskScore,
+    StaticFactors,
+)
 from limen.core.scoring.engine import MultiFactorScoringEngine
-from limen.core.scoring.regional_thresholds import load_regional_thresholds
+from limen.core.scoring.regional_thresholds import (
+    load_hazard_thresholds,
+    load_regional_thresholds,
+)
 from limen.integrations.openmeteo import client as meteo_client
 from limen.integrations.openmeteo.client import _parse_hourly
 from limen.integrations.openmeteo.dtos import MeteoSnapshot, WeatherSample
@@ -325,3 +336,84 @@ async def test_meteo_fetch_scrive_la_provenienza_nelle_note(
     assert out.notes["meteo"]["provider"] == "open-meteo"
     assert out.api_30_mm == 42.0
     assert out.rain_nodes and client.grid_calls[0]["use_archive"] is False
+
+
+# ---------------------------------------------------------------------------
+# Un'ora non misurata dentro la finestra della cumulata (#712)
+# ---------------------------------------------------------------------------
+def _finestra() -> int:
+    ore = trigger_window_hours(load_regional_thresholds())
+    assert ore is not None
+    return ore
+
+
+def _bundle_e_punteggi(
+    ctx: MonitoringContext, finestra: int | None
+) -> tuple[list[str], dict[str, RiskScore[ComponentBreakdown]]]:
+    engine = MultiFactorScoringEngine()
+    bundles = assemble_bundles(ctx, trigger_window=finestra)
+    return [b.model_dump_json() for b in bundles], {b.cell_id: engine.score(b) for b in bundles}
+
+
+@pytest.mark.parametrize("scenario", _scenari())
+def test_con_dati_completi_la_finestra_d_innesco_non_cambia_nulla(
+    scenario: list[list[float | None]],
+) -> None:
+    ctx = _ctx([_parse_hourly(_payload(valori)) for valori in scenario])
+    bundle_prima, punteggi_prima = _bundle_e_punteggi(ctx, None)
+    bundle_dopo, punteggi_dopo = _bundle_e_punteggi(ctx, _finestra())
+    assert bundle_dopo == bundle_prima
+    assert {c: r.model_dump_json() for c, r in punteggi_dopo.items()} == {
+        c: r.model_dump_json() for c, r in punteggi_prima.items()
+    }
+
+
+@pytest.mark.parametrize("ora_mancante", [_ORE, _ORE - 10, _ORE + 1 - _finestra()])
+def test_un_ora_mancante_nella_finestra_rende_la_cumulata_non_misurata(
+    ora_mancante: int,
+) -> None:
+    """La coda oltre l'orizzonte del modello: una cumulata parziale non è un innesco basso."""
+    valori: list[float | None] = [0.5] * (_ORE + 1)
+    valori[ora_mancante] = None
+    ctx = _ctx([_parse_hourly(_payload(valori)) for _ in _NODI])
+
+    _, prima = _bundle_e_punteggi(ctx, None)
+    _, dopo = _bundle_e_punteggi(ctx, _finestra())
+
+    # Prima: la cumulata delle ore presenti, misurata, e il cancello chiuso.
+    assert prima["c-ovest"].breakdown.meteo_terms.cumulata_norm is not None
+    assert prima["c-ovest"].breakdown.measured()
+    # Dopo: la cumulata non è letta e la cella è «non misurato», mai asciutta.
+    for cella in ("c-ovest", "c-est"):
+        assert dopo[cella].breakdown.meteo_terms.cumulata_norm is None
+        assert not dopo[cella].breakdown.measured()
+    # Una cella senza riferimento resta su Caine, che tiene già l'ora mancante.
+    assert dopo["c-senza-rif"].model_dump_json() == prima["c-senza-rif"].model_dump_json()
+
+
+def test_un_ora_mancante_fuori_dalla_finestra_non_cambia_nulla() -> None:
+    valori: list[float | None] = [0.5] * (_ORE + 1)
+    valori[_ORE - _finestra()] = None
+    ctx = _ctx([_parse_hourly(_payload(valori)) for _ in _NODI])
+    bundle_prima, prima = _bundle_e_punteggi(ctx, None)
+    bundle_dopo, dopo = _bundle_e_punteggi(ctx, _finestra())
+    assert bundle_dopo == bundle_prima
+    assert {c: r.model_dump_json() for c, r in dopo.items()} == {
+        c: r.model_dump_json() for c, r in prima.items()
+    }
+    assert dopo["c-ovest"].breakdown.meteo_terms.cumulata_norm is not None
+    assert dopo["c-ovest"].breakdown.measured()
+
+
+@pytest.mark.parametrize("pericolo", [HazardType.FLOOD, HazardType.WILDFIRE])
+def test_gli_altri_pericoli_non_hanno_finestra_d_innesco(pericolo: HazardType) -> None:
+    assert trigger_window_hours(load_hazard_thresholds(pericolo)) is None
+
+
+def test_lo_sweep_frane_segna_non_misurata_la_cella_con_la_coda_mancante() -> None:
+    valori: list[float | None] = [0.5] * (_ORE + 1)
+    valori[_ORE] = None
+    ctx = _ctx([_parse_hourly(_payload(valori)) for _ in _NODI])
+    records = {r.cell_id: r for r in RiskScoringExecutor()._score_all(ctx)}
+    assert not records["c-ovest"].breakdown.measured()
+    assert records["c-senza-rif"].breakdown.measured()
