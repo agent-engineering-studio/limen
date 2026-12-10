@@ -13,7 +13,8 @@ from limen.api import dependencies
 from limen.api.endpoints import layers as ep
 from limen.config.catalogo_dati import carica_catalogo
 from limen.core import layer_catalogue
-from limen.data.repos.copertura_repo import Copertura
+from limen.data.repos import copertura_repo
+from limen.data.repos.copertura_repo import ComuneCoverage, Copertura, StepLoad
 from limen.data.repos.layers_repo import HazardFreshness
 
 _NOW = datetime(2026, 12, 7, 10, tzinfo=UTC)
@@ -133,3 +134,152 @@ def test_the_endpoint_is_public_and_read_only(monkeypatch: pytest.MonkeyPatch) -
     assert body["total_cells"] == 200
     assert {s["id"] for s in body["static"]} >= {"iffi", "pai_frana", "idraulica", "dtm"}
     assert c.post("/api/layers/coverage").status_code == 405
+
+
+# --- copertura per comune (#848) -------------------------------------------------
+
+
+class _Conn:
+    def __init__(self, riga: dict[str, Any] | None, giri: list[dict[str, Any]]) -> None:
+        self.riga = riga
+        self.giri = giri
+        self.sql: list[tuple[str, tuple[Any, ...]]] = []
+
+    async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any] | None:
+        self.sql.append((sql, args))
+        return self.riga
+
+    async def fetch(self, sql: str, *args: Any) -> list[dict[str, Any]]:
+        self.sql.append((sql, args))
+        return self.giri
+
+
+class _Acq:
+    def __init__(self, conn: _Conn) -> None:
+        self.conn = conn
+
+    async def __aenter__(self) -> _Conn:
+        return self.conn
+
+    async def __aexit__(self, *_: object) -> None:
+        return None
+
+
+def test_every_bootstrap_step_of_the_catalogue_exists() -> None:
+    from limen.integrations.static_bootstrap.fingerprint import STEP_VERSION
+
+    steps = {v.bootstrap_step for v in carica_catalogo().voci if v.bootstrap_step}
+    assert steps <= set(STEP_VERSION)
+    # Ogni dato della scheda del comune ha una data di caricamento da leggere.
+    assert all(v.bootstrap_step for v in copertura_repo.comune_layers(carica_catalogo()))
+
+
+def _riga_comune(cells: int, dtm: int) -> dict[str, Any]:
+    riga: dict[str, Any] = {"name": "Potenza", "aoi_id": "it-basilicata", "cells": cells}
+    riga.update(dict.fromkeys((v.id for v in copertura_repo.comune_layers(carica_catalogo())), 0))
+    riga["dtm"] = dtm
+    return riga
+
+
+async def test_the_repo_filters_on_the_comune_and_reads_bootstrap_steps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    giri = [{"dataset": "dem:it-basilicata", "version": "a" * 64, "fetched_at": _NOW}]
+    conn = _Conn(_riga_comune(200, 150), giri)
+    monkeypatch.setattr(copertura_repo, "acquire", lambda: _Acq(conn))
+    cov = await copertura_repo.comune_coverage(carica_catalogo(), "076063")
+    assert cov is not None
+    assert (cov.cells, cov.with_value["dtm"], cov.aoi_id) == (200, 150, "it-basilicata")
+    assert cov.steps["dem"].loaded_at == _NOW
+    sql, args = conn.sql[0]
+    # Il filtro sul codice dentro il join: niente scansione nazionale.
+    assert "cell_comune_tutte t ON t.istat_code = $1" in sql and args == ("076063",)
+    assert "near_urban" not in sql  # booleana: non dice copertura
+    _, (datasets,) = conn.sql[1]
+    assert "dem:it-basilicata" in datasets and "geological:it-basilicata" in datasets
+
+
+async def test_the_repo_returns_none_for_an_unknown_comune(monkeypatch: pytest.MonkeyPatch) -> None:
+    conn = _Conn(None, [])
+    monkeypatch.setattr(copertura_repo, "acquire", lambda: _Acq(conn))
+    assert await copertura_repo.comune_coverage(carica_catalogo(), "999999") is None
+    assert len(conn.sql) == 1
+
+
+def _coverage(cells: int = 200) -> ComuneCoverage:
+    voci = copertura_repo.comune_layers(carica_catalogo())
+    with_value = dict.fromkeys((v.id for v in voci), 0)
+    with_value["dtm"] = 150
+    return ComuneCoverage(
+        istat_code="076063",
+        name="Potenza",
+        aoi_id="it-basilicata",
+        cells=cells,
+        with_value=with_value,
+        steps={"dem": StepLoad(version="b" * 64, loaded_at=_NOW)},
+    )
+
+
+def test_comune_coverage_is_a_share_with_the_load_date() -> None:
+    report = layer_catalogue.build_comune(carica_catalogo(), _coverage(), "076063", now=_NOW)
+    dtm = next(x for x in report["layers"] if x["id"] == "dtm")
+    assert dtm["coverage"] == 0.75
+    assert (dtm["version"], dtm["loaded_at"]) == ("b" * 12, _NOW.isoformat())
+    corine = next(x for x in report["layers"] if x["id"] == "corine")
+    # Zero celle con il dato è un dato (0); un passo mai registrato è «non so».
+    assert (corine["coverage"], corine["loaded_at"]) == (0.0, None)
+    assert "vicinanza" not in {x["id"] for x in report["layers"]}
+
+
+def test_a_comune_without_cells_is_unknown_not_zero() -> None:
+    report = layer_catalogue.build_comune(carica_catalogo(), _coverage(0), "076063", now=_NOW)
+    assert all(x["coverage"] is None for x in report["layers"])
+
+
+async def test_a_degraded_comune_read_is_unknown_and_not_cached(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def _giu(*_: object) -> None:
+        raise RuntimeError("db giù")
+
+    monkeypatch.setattr(layer_catalogue.copertura_repo, "comune_coverage", _giu)
+    cache = _Cache()
+    report = await layer_catalogue.cached_comune(cache, "076063")  # type: ignore[arg-type]  # finto DistributedCache
+    assert report is not None and report["cells"] is None
+    assert all(x["coverage"] is None and x["loaded_at"] is None for x in report["layers"])
+    assert cache.store == {}
+
+
+def _finto_comune(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    chiamate: list[str] = []
+
+    async def _leggi(_: object, istat: str) -> ComuneCoverage | None:
+        chiamate.append(istat)
+        return _coverage() if istat == "076063" else None
+
+    monkeypatch.setattr(layer_catalogue.copertura_repo, "comune_coverage", _leggi)
+    return chiamate
+
+
+async def test_the_comune_coverage_is_cached_per_comune(monkeypatch: pytest.MonkeyPatch) -> None:
+    chiamate = _finto_comune(monkeypatch)
+    cache = _Cache()
+    await layer_catalogue.cached_comune(cache, "076063")  # type: ignore[arg-type]  # finto DistributedCache
+    await layer_catalogue.cached_comune(cache, "076063")  # type: ignore[arg-type]  # finto DistributedCache
+    assert chiamate == ["076063"]
+    assert f"{layer_catalogue.COMUNE_CACHE_KEY}:076063" in cache.store
+
+
+def test_the_endpoint_serves_one_comune(monkeypatch: pytest.MonkeyPatch) -> None:
+    _finto_comune(monkeypatch)
+    app = FastAPI()
+    app.include_router(ep.router)
+    app.dependency_overrides[dependencies._get_cache] = _Cache
+    c = TestClient(app)
+    r = c.get("/api/layers/coverage", params={"istat": "076063"})
+    assert r.status_code == 200
+    body = r.json()
+    assert (body["istat_code"], body["cells"]) == ("076063", 200)
+    assert next(x for x in body["layers"] if x["id"] == "dtm")["coverage"] == 0.75
+    assert c.get("/api/layers/coverage", params={"istat": "999999"}).status_code == 404
+    assert c.get("/api/layers/coverage", params={"istat": "abc"}).status_code == 422

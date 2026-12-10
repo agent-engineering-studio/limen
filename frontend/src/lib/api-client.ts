@@ -12,6 +12,7 @@ import type {
   SourcesHealthResponse,
   TelegramNotificationsResponse,
   LayersCoverageResponse,
+  ComuneLayersCoverageResponse,
   WeatherStatusResponse,
   EventsAtlasResponse,
   ForecastSchedule,
@@ -581,6 +582,18 @@ export class ApiClient {
   /** Copertura dei dati statici e freschezza per pericolo (#844): pubblico. */
   getLayersCoverage(signal?: AbortSignal): Promise<LayersCoverageResponse> {
     return this.request<LayersCoverageResponse>("/api/layers/coverage", {}, signal);
+  }
+
+  /** La copertura dei dati statici di un comune (#848): pubblico, in cache 15 min. */
+  getComuneLayersCoverage(
+    istatCode: string,
+    signal?: AbortSignal,
+  ): Promise<ComuneLayersCoverageResponse> {
+    return this.request<ComuneLayersCoverageResponse>(
+      `/api/layers/coverage?istat=${encodeURIComponent(istatCode)}`,
+      {},
+      signal,
+    );
   }
 
   /** Modelli, corse, endpoint e consumatori del meteo (#861): pubblico. */

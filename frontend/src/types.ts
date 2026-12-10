@@ -1197,6 +1197,28 @@ export interface LayersCoverageResponse {
   hazards: HazardLayerFreshness[];
 }
 
+/** La copertura dei dati di un comune (#848): `/api/layers/coverage?istat=`. */
+export interface ComuneLayerCoverage {
+  id: string;
+  name: string;
+  hazards: HazardType[];
+  level: "essenziale" | "consigliato" | "avanzato";
+  source: string;
+  /** Quota 0–1 delle celle del comune; `null` = non so, mai 0. */
+  coverage: number | null;
+  version: string | null;
+  loaded_at: string | null;
+}
+
+export interface ComuneLayersCoverageResponse {
+  generated_at: string;
+  istat_code: string;
+  name: string | null;
+  aoi_id: string | null;
+  cells: number | null;
+  layers: ComuneLayerCoverage[];
+}
+
 /** Il laboratorio degli esperimenti (#834): `/api/lab/esperimenti`. */
 export type StatoEsperimento = "in_coda" | "in_corso" | "finito" | "fallito" | "annullato";
 
