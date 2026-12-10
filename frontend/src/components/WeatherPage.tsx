@@ -25,6 +25,7 @@ import type {
   WeatherModelStatus,
   WeatherStatusResponse,
 } from "../types";
+import { ConceptHint } from "./ConceptHint";
 import { tempoFa } from "./SourceHealthPanel";
 
 const AGGIORNA_OGNI_MS = 5 * 60_000;
@@ -209,7 +210,9 @@ export default function WeatherPage(): JSX.Element {
     <div className="explainer sci" aria-label={t.pagina}>
       <header>
         <p className="exp-eyebrow">{t.occhiello}</p>
-        <h2>{t.titolo}</h2>
+        <h2>
+          {t.titolo} <ConceptHint id="weatherRun" />
+        </h2>
         <p className="exp-lede">{t.lede}</p>
       </header>
       {errore && (

@@ -395,6 +395,24 @@ export const CONCEPTS = {
     guide: "come-si-misura-una-previsione-di-disastri",
     book: { chapter: "05-misurare", anchor: "lindovino-che-non-sbaglia-mai" },
   },
+  eventsAtlas: {
+    title: { it: "Atlante degli eventi", en: "Events atlas" },
+    short: {
+      it: "Ogni evento vero del registro, colto o mancato, con le sue fonti e il denominatore. Un caso dice luogo, periodo, fonti disponibili prima della previsione ed esito; un archivio di casi non è da solo un campione rappresentativo.",
+      en: "Every real event in the register, caught or missed, with its sources and the denominator. A case states place, period, sources available before the forecast and outcome; an archive of cases is not by itself a representative sample.",
+    },
+    guide: "i-dati-di-verita-per-sapere-se-funziona",
+    book: { chapter: "18-atlante-eventi", anchor: "come-si-legge-un-caso" },
+  },
+  weatherRun: {
+    title: { it: "Corsa di un modello meteo", en: "Weather model run" },
+    short: {
+      it: "Ogni modello riparte più volte al giorno da una fotografia dell'atmosfera: ogni partenza è una corsa, che arriva ore dopo la sua inizializzazione. Una corsa che non arriva più è un modello fermo, non «niente pioggia».",
+      en: "Each model restarts several times a day from a snapshot of the atmosphere: each start is a run, which arrives hours after its initialisation. A run that stops arriving is a stalled model, not «no rain».",
+    },
+    guide: "i-dati-veloci-cosa-sta-succedendo",
+    book: { chapter: "22-meteo-autonomo", anchor: "la-corsa" },
+  },
 } as const satisfies Record<string, Concept>;
 
 export type ConceptId = keyof typeof CONCEPTS;
