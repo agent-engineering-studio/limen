@@ -193,4 +193,17 @@ describe("pagina Meteo", () => {
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
+
+  it("il «?» del titolo apre il capitolo del libro sulla corsa", async () => {
+    vi.spyOn(defaultApiClient, "getWeatherStatus").mockResolvedValue(risposta());
+    render(<WeatherPage />, { lingua: "en" });
+    fireEvent.click(screen.getByRole("button", { name: "What is it: Weather model run" }));
+    const nota = screen.getByRole("note");
+    expect(
+      within(nota).getByRole("link", { name: "The book, chapter 22 (in Italian)" }),
+    ).toHaveAttribute("href", expect.stringMatching(/22-meteo-autonomo\/#la-corsa$/));
+    await waitFor(() =>
+      expect(document.querySelector('[data-modello="dwd_icon_eu"]')).not.toBeNull(),
+    );
+  });
 });

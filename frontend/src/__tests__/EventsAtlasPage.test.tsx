@@ -188,4 +188,16 @@ describe("l'atlante degli eventi", () => {
     fireEvent.change(screen.getByLabelText(/Periodo/), { target: { value: "30" } });
     await waitFor(() => expect(spia).toHaveBeenLastCalledWith(30, expect.anything()));
   });
+
+  it("il «?» del titolo apre il capitolo del libro sui casi", async () => {
+    vi.spyOn(defaultApiClient, "getEventsAtlas").mockResolvedValue(risposta());
+    render(<EventsAtlasPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Che cos'è: Atlante degli eventi" }));
+    const nota = screen.getByRole("note");
+    expect(within(nota).getByRole("link", { name: "Il libro, capitolo 18" })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/18-atlante-eventi\/#come-si-legge-un-caso$/),
+    );
+    await screen.findByRole("heading", { name: "Quanti, su quanti" });
+  });
 });

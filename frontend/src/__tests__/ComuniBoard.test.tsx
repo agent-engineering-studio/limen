@@ -436,3 +436,22 @@ describe("ComuniBoard in inglese", () => {
     expect(await screen.findByText("No municipality above the threshold")).toBeInTheDocument();
   });
 });
+
+describe("il «?» dell'indice di attenzione", () => {
+  it("si apre sotto la testata della lista, con il capitolo del libro", async () => {
+    getTopComuni.mockResolvedValue({ comuni: [] });
+    const { container } = render(<ComuniBoard />);
+    fireEvent.click(screen.getByRole("button", { name: "Che cos'è: Indice di attenzione" }));
+    const nota = screen.getByRole("note");
+    expect(nota.previousElementSibling).toBe(container.querySelector(".rail-testa"));
+    expect(screen.getByRole("link", { name: "Come funziona" })).toHaveAttribute(
+      "href",
+      "#/come-funziona/la-lista-dei-comuni",
+    );
+    expect(screen.getByRole("link", { name: "Il libro, capitolo 4" })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/04-i-motori\/#un-numero-per-comune-lindice-di-attenzione$/),
+    );
+    expect(await screen.findByText("Nessun comune sopra la soglia")).toBeInTheDocument();
+  });
+});
