@@ -1,9 +1,11 @@
 // La colonna dei comuni che si chiude in una barra (#848).
 
+import type { JSX } from "react";
 import type * as maplibregl from "maplibre-gl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import MapSidePanel, { SIDE_PANEL_ID } from "../components/MapSidePanel";
+import { STACK_HEIGHT_VAR, useTopStackHeight } from "../lib/map-stack";
 import { defaultApiClient } from "../lib/api-client";
 import { HazardProvider } from "../lib/hazard";
 import {
@@ -13,7 +15,7 @@ import {
   STATO_INIZIALE,
   statoDaHash,
 } from "../lib/map-state";
-import { fireEvent, render, screen, waitFor } from "../test-utils";
+import { act, fireEvent, render, screen, waitFor } from "../test-utils";
 import type { HazardsResponse } from "../types";
 
 const UNO: HazardsResponse = {
@@ -38,18 +40,23 @@ function schermo(telefono: boolean): void {
   );
 }
 
-function monta(): { resize: ReturnType<typeof vi.fn> } {
+/** Monta la colonna e aspetta `/api/hazards` dentro `act`: la risposta
+ *  aggiorna `HazardProvider`, e fuori da `act` React se ne lamenta. */
+async function monta(): Promise<{ resize: ReturnType<typeof vi.fn> }> {
   const resize = vi.fn();
   const mapRef = { current: { resize } as unknown as maplibregl.Map };
-  render(
-    <HazardProvider>
-      <MapStateProvider>
-        <MapSidePanel mapRef={mapRef}>
-          <section>Comuni</section>
-        </MapSidePanel>
-      </MapStateProvider>
-    </HazardProvider>,
-  );
+  await act(async () => {
+    render(
+      <HazardProvider>
+        <MapStateProvider>
+          <MapSidePanel mapRef={mapRef}>
+            <section>Comuni</section>
+          </MapSidePanel>
+        </MapStateProvider>
+      </HazardProvider>,
+    );
+    await new Promise((fatto) => setTimeout(fatto, 0));
+  });
   return { resize };
 }
 
@@ -67,10 +74,10 @@ afterEach(() => {
 });
 
 describe("pannello dei comuni", () => {
-  it("sul desktop parte aperto, con aria-expanded e aria-controls sulla colonna", () => {
+  it("sul desktop parte aperto, con aria-expanded e aria-controls sulla colonna", async () => {
     schermo(false);
     window.history.replaceState(null, "", "/#/dashboard");
-    monta();
+    await monta();
     const b = maniglia();
     expect(b.tagName).toBe("BUTTON");
     expect(b).toHaveAttribute("type", "button");
@@ -86,7 +93,7 @@ describe("pannello dei comuni", () => {
   it("si chiude e si riapre, lo scrive nell'hash e ridimensiona la mappa", async () => {
     schermo(false);
     window.history.replaceState(null, "", "/#/dashboard?livelli=dpc");
-    const { resize } = monta();
+    const { resize } = await monta();
     await waitFor(() => expect(resize).toHaveBeenCalled());
     resize.mockClear();
 
@@ -110,17 +117,17 @@ describe("pannello dei comuni", () => {
     expect(window.location.hash).toContain("livelli=dpc");
   });
 
-  it("un link con panel=0 apre la mappa con la colonna chiusa", () => {
+  it("un link con panel=0 apre la mappa con la colonna chiusa", async () => {
     schermo(false);
     window.history.replaceState(null, "", "/#/mappa?panel=0");
-    monta();
+    await monta();
     expect(maniglia()).toHaveAttribute("aria-expanded", "false");
   });
 
   it("sul telefono parte chiuso, e aperto lo scrive nell'hash", async () => {
     schermo(true);
     window.history.replaceState(null, "", "/#/dashboard");
-    monta();
+    await monta();
     expect(maniglia()).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("complementary")).not.toHaveClass("is-aperto");
     expect(window.location.hash).not.toContain("panel");
@@ -130,10 +137,10 @@ describe("pannello dei comuni", () => {
     await waitFor(() => expect(statoDaHash(window.location.hash).panel).toBe(true));
   });
 
-  it("si comanda da tastiera: è un bottone nell'ordine di tabulazione", () => {
+  it("si comanda da tastiera: è un bottone nell'ordine di tabulazione", async () => {
     schermo(false);
     window.history.replaceState(null, "", "/#/dashboard");
-    monta();
+    await monta();
     const b = maniglia();
     b.focus();
     expect(document.activeElement).toBe(b);
@@ -148,5 +155,63 @@ describe("panel nell'hash", () => {
     expect(statoDaHash("#/mappa?panel=x").panel).toBeUndefined();
     expect(hashDaStato("#/mappa", { ...STATO_INIZIALE, panel: false }, "multi")).toBe("#/mappa?panel=0");
     expect(hashDaStato("#/mappa?panel=0", STATO_INIZIALE, "multi")).toBe("#/mappa");
+  });
+});
+
+/** La mappa con la pila in alto e l'ispettore nell'angolo, come in `App`. */
+function MappaConIspettore(): JSX.Element {
+  const pila = useTopStackHeight();
+  return (
+    <div className="map-area" data-testid="mappa" style={pila.style}>
+      <div ref={pila.ref} className="map-pila map-pila-alto" data-testid="pila" />
+      <div className="ispettore is-angolo" />
+    </div>
+  );
+}
+
+describe("ispettore sotto la pila degli strumenti", () => {
+  it("la mappa porta l'altezza misurata della pila, e la segue", () => {
+    let altezza = 104;
+    let avvisa: () => void = () => {};
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      () => ({ height: altezza }) as DOMRect,
+    );
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          avvisa = cb;
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    try {
+      render(<MappaConIspettore />);
+      const mappa = screen.getByTestId("mappa");
+      expect(mappa.style.getPropertyValue(STACK_HEIGHT_VAR)).toBe("104px");
+      // Sul telefono gli strumenti vanno a capo: la pila cresce.
+      altezza = 151.5;
+      act(() => avvisa());
+      expect(mappa.style.getPropertyValue(STACK_HEIGHT_VAR)).toBe("152px");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("l'ispettore nell'angolo parte sotto la pila, sul desktop e sul telefono", async () => {
+    type Fs = { readFileSync: (path: string, encoding: "utf8") => string };
+    const modulo = "node:fs";
+    const fs = (await import(/* @vite-ignore */ modulo)) as Fs;
+    const foglio = fs.readFileSync("src/styles.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const offset = /--ispettore-top:\s*calc\(([^;]+)\);/.exec(foglio)?.[1] ?? "";
+    expect(offset).toContain("var(--map-margine)");
+    expect(offset).toContain(`var(${STACK_HEIGHT_VAR}`);
+    expect(offset).toContain("var(--map-spazio)");
+    // L'ultima regola dell'angolo vince: deve usare l'offset, non un numero.
+    const regole = [...foglio.matchAll(/\.ispettore\.is-angolo\s*\{([^}]*)\}/g)].map((m) => m[1] ?? "");
+    const ultima = regole.at(-1) ?? "";
+    expect(ultima).toMatch(/top:\s*var\(--ispettore-top\)/);
+    expect(ultima).not.toMatch(/top:\s*\d+px/);
   });
 });

@@ -8057,6 +8057,15 @@ html[lang="en"] .app-nav a {
 .map-zoom .maplibregl-ctrl-group {
   margin: 0;
 }
+/* L'ispettore nell'angolo sta sotto la pila, non sopra lo zoom: l'altezza
+   della pila la misura `useTopStackHeight` (lib/map-stack.ts). */
+.map-area {
+  --ispettore-top: calc(var(--map-margine) + var(--map-pila-alto-h, 0px) + var(--map-spazio));
+}
+.ispettore.is-angolo {
+  top: var(--ispettore-top);
+  max-height: calc(100% - var(--ispettore-top) - var(--map-margine));
+}
 
 /* --- La colonna dei comuni si chiude in una barra (#848), solo sul desktop:
    sotto i 900 px è il foglio in basso. --- */
@@ -8125,10 +8134,18 @@ html[lang="en"] .app-nav a {
   .pannello-freccia {
     display: none;
   }
+  .map-area {
+    --map-margine: 8px;
+  }
   .map-pila-alto {
-    left: 8px;
-    right: 8px;
-    top: 8px;
+    left: var(--map-margine);
+    right: var(--map-margine);
+    top: var(--map-margine);
+  }
+  .ispettore,
+  .ispettore.is-angolo {
+    top: var(--ispettore-top) !important;
+    max-height: calc(100% - var(--ispettore-top) - 64px) !important;
   }
   .map-pila-alto > .map-strumenti {
     align-self: stretch;

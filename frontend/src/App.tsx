@@ -47,6 +47,7 @@ import ShadowPanel from "./components/ShadowPanel";
 import VerifichePage from "./components/VerifichePage";
 import { useForecastSchedule } from "./lib/forecast-schedule";
 import { useBuyMeACoffee } from "./lib/buymeacoffee";
+import { useTopStackHeight } from "./lib/map-stack";
 import { MOBILE_PANEL_QUERY, useMapState, type CellaPrevista } from "./lib/map-state";
 import { pageFromHash, redirectOf, type Page } from "./lib/navigation";
 import { useHazard, useNomePericolo } from "./lib/hazard";
@@ -267,6 +268,7 @@ export function App(): JSX.Element {
   const livelloAllerta = useLivelloAllerta();
   const mapRef = useRef<maplibregl.Map | null>(null);
   const zoomSlotRef = useRef<HTMLDivElement | null>(null);
+  const pilaAlta = useTopStackHeight();
   // Nello stato condiviso e non qui (#317): la mappa si ricostruisce a ogni
   // cambio di pericolo, e una seconda vista deve leggere le stesse scelte.
   const {
@@ -447,11 +449,11 @@ export function App(): JSX.Element {
         />
         <ShadowPanel />
       </MapSidePanel>
-      <div className="map-area">
+      <div className="map-area" style={pilaAlta.style}>
         <RiskMap mapRef={mapRef} zoomSlotRef={zoomSlotRef} />
         <LivelloAttivo orizzonte={orizzonte} />
         {/* In alto a destra la navigazione: vista, soglia, livelli, zoom. */}
-        <div className="map-pila map-pila-alto">
+        <div ref={pilaAlta.ref} className="map-pila map-pila-alto">
           <div className="map-strumenti">
             <SelettoreVista />
             <UnstyledButton
