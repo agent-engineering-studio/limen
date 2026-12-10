@@ -85,6 +85,15 @@ async def get_aoi(aoi_id: str) -> AOI | None:
     )
 
 
+async def aoi_names(aoi_ids: list[str]) -> dict[str, str]:
+    """Il nome di ogni AOI chiesta, senza leggerne la geometria."""
+    if not aoi_ids:
+        return {}
+    async with acquire() as conn:
+        rows = await conn.fetch("SELECT id, name FROM aoi WHERE id = ANY($1::text[])", aoi_ids)
+    return {str(r["id"]): str(r["name"]) for r in rows}
+
+
 async def list_aoi_ids() -> list[str]:
     async with acquire() as conn:
         rows = await conn.fetch("SELECT id FROM aoi ORDER BY id")

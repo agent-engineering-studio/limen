@@ -35,6 +35,7 @@ from limen.api.endpoints import (
     susceptibility,
     tiles,
     weather,
+    workspace,
 )
 
 
@@ -66,6 +67,7 @@ def all_routers() -> Iterable[APIRouter]:
         susceptibility.router,
         observatory.router,
         notifications.router,
+        workspace.router,
     )
 
 
