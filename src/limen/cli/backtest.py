@@ -175,6 +175,7 @@ from limen.cli.clima_pioggia import (
 from limen.cli.clima_pioggia import leggi as leggi_clima
 from limen.config.percorsi import radice_dati
 from limen.core.benchmark import serie_csv_gz, serie_da_orario
+from limen.core.event_corrections import EventCell, overlay_event_cells
 from limen.core.logging import get_logger
 from limen.core.models.risk import (
     CellFeatureBundle,
@@ -200,6 +201,7 @@ from limen.core.scoring.regional_thresholds import (
 from limen.data.db import acquire, lifespan_pool
 from limen.data.migrate import run_migrations
 from limen.data.repos.aoi_repo import get_aoi, list_aoi_ids
+from limen.data.repos.catalogo_verita_repo import LandslideOverlay, landslide_overlay
 from limen.data.repos.cell_static_factors_repo import fattori_aoi
 from limen.integrations._http import SharedHttpClient
 from limen.integrations.openmeteo.client import OpenMeteoHttpClient
@@ -289,23 +291,7 @@ class _BacktestMetrics:
 # ---------------------------------------------------------------------------
 # Data fetchers
 # ---------------------------------------------------------------------------
-async def _fetch_truth_events(
-    aoi_id: str,
-    *,
-    start: datetime,
-    end: datetime,
-    precisioni: list[str] | None = None,
-    sorgenti: list[str] | None = None,
-    precisioni_data: list[str] | None = None,
-) -> tuple[dict[str, datetime], set[str]]:
-    """Return ``{cell_id: first_event_time}`` from the dated landslide-event
-    catalogue (ITALICA / e-ITALICA, plus the fact check's ``stampa`` rows) for
-    events in ``[start, end]`` inside ``aoi_id``, and the cells whose first
-    event has no hour (``T3`` or undeclared). Times are UTC; the earliest
-    event per cell is the anchor. ``None`` on a filter means no filter."""
-    async with acquire() as conn:
-        rows = await conn.fetch(
-            """
+_TRUTH_SQL = """
             SELECT g.id AS cell_id, MIN(e.event_time) AS first_event,
                    (array_agg(e.temporal_accuracy ORDER BY e.event_time))[1] AS precisione_data
             FROM landslide_events e
@@ -318,18 +304,87 @@ async def _fetch_truth_events(
               AND ($5::text[] IS NULL OR e.source = ANY($5))
               AND ($6::text[] IS NULL OR e.temporal_accuracy = ANY($6))
             GROUP BY g.id
-            """,
-            aoi_id,
-            start,
-            end,
-            precisioni,
-            sorgenti,
-            precisioni_data,
-        )
+            """
+
+# Le righe evento-cella, per applicare le correzioni prima di aggregare: le
+# righe toccate ($7) si leggono anche fuori finestra e fuori AOI, perché una
+# data o un comune corretti possono portarle dentro.
+_TRUTH_ROWS_SQL = """
+            SELECT e.id AS event_id, g.id AS cell_id, g.aoi_id, e.event_time,
+                   e.temporal_accuracy
+            FROM landslide_events e
+            JOIN grid_cells g
+              ON ST_Intersects(g.geom, e.geom)
+            WHERE (g.aoi_id = $1 OR e.id = ANY($7::text[]))
+              AND ((e.event_time >= $2 AND e.event_time <= $3) OR e.id = ANY($7::text[]))
+              AND ($4::text[] IS NULL OR e.geographic_accuracy = ANY($4))
+              AND ($5::text[] IS NULL OR e.source = ANY($5))
+              AND ($6::text[] IS NULL OR e.temporal_accuracy = ANY($6))
+            ORDER BY e.event_time, e.id, g.id
+            """
+
+
+def truth_from_event_cells(
+    rows: Sequence[EventCell], aoi_id: str, *, start: datetime, end: datetime
+) -> tuple[dict[str, datetime], set[str]]:
+    """Pure: l'aggregazione di :data:`_TRUTH_SQL` sulle righe già corrette.
+
+    Il primo evento per cella nella finestra e nell'AOI è l'ancora; la cella è
+    «senza ora» se quel primo evento non ha l'ora (``T3`` o non dichiarata)."""
+    first: dict[str, EventCell] = {}
+    for r in rows:
+        if r.aoi_id != aoi_id or not start <= r.occurred_at <= end:
+            continue
+        cur = first.get(r.cell_id)
+        if cur is None or (r.occurred_at, r.event_id) < (cur.occurred_at, cur.event_id):
+            first[r.cell_id] = r
     return (
-        {str(r["cell_id"]): r["first_event"] for r in rows},
-        {str(r["cell_id"]) for r in rows if r["precisione_data"] in _SENZA_ORA},
+        {c: r.occurred_at for c, r in first.items()},
+        {c for c, r in first.items() if r.temporal_accuracy in _SENZA_ORA},
     )
+
+
+async def _fetch_truth_events(
+    aoi_id: str,
+    *,
+    start: datetime,
+    end: datetime,
+    precisioni: list[str] | None = None,
+    sorgenti: list[str] | None = None,
+    precisioni_data: list[str] | None = None,
+    overlay: LandslideOverlay | None = None,
+) -> tuple[dict[str, datetime], set[str]]:
+    """Return ``{cell_id: first_event_time}`` from the dated landslide-event
+    catalogue (ITALICA / e-ITALICA, plus the fact check's ``stampa`` rows) for
+    events in ``[start, end]`` inside ``aoi_id``, and the cells whose first
+    event has no hour (``T3`` or undeclared). Times are UTC; the earliest
+    event per cell is the anchor. ``None`` on a filter means no filter.
+
+    ``overlay``: le correzioni di ``event_corrections`` (data, comune,
+    doppione), applicate alle righe prima di aggregare. Vuoto o assente, la
+    query è quella di sempre."""
+    args = (aoi_id, start, end, precisioni, sorgenti, precisioni_data)
+    if overlay is None or not overlay.overlays:
+        async with acquire() as conn:
+            rows = await conn.fetch(_TRUTH_SQL, *args)
+        return (
+            {str(r["cell_id"]): r["first_event"] for r in rows},
+            {str(r["cell_id"]) for r in rows if r["precisione_data"] in _SENZA_ORA},
+        )
+    async with acquire() as conn:
+        raw = await conn.fetch(_TRUTH_ROWS_SQL, *args, overlay.touched)
+    cells = [
+        EventCell(
+            event_id=str(r["event_id"]),
+            cell_id=str(r["cell_id"]),
+            aoi_id=str(r["aoi_id"]),
+            occurred_at=r["event_time"],
+            temporal_accuracy=r["temporal_accuracy"],
+        )
+        for r in raw
+    ]
+    corrected = overlay_event_cells(cells, overlay.overlays, overlay.relocated)
+    return truth_from_event_cells(corrected, aoi_id, start=start, end=end)
 
 
 # ---------------------------------------------------------------------------
@@ -1519,6 +1574,13 @@ def descrivi_verita(
     return "; ".join(parti)
 
 
+def descrivi_correzioni(overlay: LandslideOverlay) -> str:
+    """Le correzioni del catalogo applicate alla verità, per la provenienza."""
+    eventi = len(overlay.overlays)
+    impronta = (overlay.digest or "")[:12]
+    return f"{eventi} righe di frana corrette da event_corrections (impronta {impronta})"
+
+
 def soglia_pioggia_da_env(raw: str) -> SogliaPioggiaSismica | Literal["yaml"] | None:
     """``LIMEN_BACKTEST_SOGLIA_SISMICA``: vuota = YAML, ``no`` = senza,
     ``riduzione_max,memoria_giorni`` = quella, letta per ``3·memoria`` giorni.
@@ -1841,6 +1903,9 @@ async def run() -> int:
             if not aois:
                 log.warning("backtest.no_aois", note="run `limen seed` first")
                 return 0
+            correzioni = await landslide_overlay()
+            if correzioni.overlays:
+                configurazione += f"; {descrivi_correzioni(correzioni)}"
 
             for aoi_id in aois:
                 aoi = await get_aoi(aoi_id)
@@ -1881,6 +1946,7 @@ async def run() -> int:
                     precisioni=precisioni,
                     sorgenti=sorgenti,
                     precisioni_data=precisioni_data,
+                    overlay=correzioni,
                 )
                 tolleranza = dict.fromkeys(senza_ora, tolleranza_ore) if tolleranza_ore else None
                 nodes = build_rain_nodes(bbox, spacing=node_deg)

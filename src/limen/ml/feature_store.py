@@ -17,16 +17,18 @@ from __future__ import annotations
 
 import hashlib
 import random
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import structlog
 from limen_ml.folds import SpatialBlockGrid, spatial_block_folds
+from shapely.geometry import Point
 from shapely.geometry.base import BaseGeometry
 
 from limen.config.settings import Settings, get_settings
+from limen.core.event_corrections import EventCell, overlay_event_cells
 from limen.core.logging import get_logger
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.core.models.risk import (
@@ -48,6 +50,7 @@ from limen.data.repos import (
     cell_static_factors_repo,
     training_samples_repo,
 )
+from limen.data.repos.catalogo_verita_repo import LandslideOverlay, landslide_overlay
 from limen.data.repos.seismic_repo import scosse_per_cella
 from limen.data.repos.training_samples_repo import LabelSource, TrainingSample
 
@@ -69,16 +72,7 @@ class _PositiveEvent:
     geom: BaseGeometry
 
 
-async def _load_positives(*, min_occurrence: datetime) -> list[_PositiveEvent]:
-    """Join dated landslide events (e-ITALICA) to their containing cells.
-
-    The IFFI inventory carries no dates (occurrence_date is NULL across the
-    GeoServer opendata), so labels come from ``landslide_events`` — the
-    catalogue the §2.5 backtest validates against.
-    """
-    async with acquire() as conn:
-        rows = await conn.fetch(
-            """
+_POSITIVES_SQL = """
             SELECT e.id AS event_id,
                    g.id AS cell_id,
                    g.aoi_id,
@@ -89,24 +83,80 @@ async def _load_positives(*, min_occurrence: datetime) -> list[_PositiveEvent]:
             FROM landslide_events e
             JOIN grid_cells g
               ON ST_Intersects(g.geom, e.geom)
-            WHERE e.event_time >= $1
+            WHERE e.event_time >= $1 OR e.id = ANY($2::text[])
             ORDER BY e.event_time
-            """,
-            min_occurrence,
+            """
+
+
+def corrected_positives(
+    positives: Sequence[_PositiveEvent], overlay: LandslideOverlay, *, min_occurrence: datetime
+) -> list[_PositiveEvent]:
+    """Pure: le etichette positive attraverso le correzioni di ``event_corrections``.
+
+    Un doppione esce, una data corretta sposta l'ancora (e il filtro
+    ``min_occurrence`` vale sulla data corretta), un comune corretto porta
+    l'etichetta nella cella del comune nuovo più vicina al punto della fonte,
+    col suo centroide: il blocco spaziale si calcola poi come sempre. Senza
+    correzioni le etichette sono quelle di prima, nello stesso ordine."""
+    if not overlay.overlays:
+        return [p for p in positives if p.occurrence_date >= min_occurrence]
+    by_row = {(p.iffi_id, p.cell_id): p for p in positives}
+    rows = [
+        EventCell(
+            event_id=p.iffi_id,
+            cell_id=p.cell_id,
+            aoi_id=p.aoi_id,
+            occurred_at=p.occurrence_date,
+            lon=p.centroid_lonlat[0],
+            lat=p.centroid_lonlat[1],
         )
+        for p in positives
+    ]
     out: list[_PositiveEvent] = []
-    for r in rows:
+    for r in overlay_event_cells(rows, overlay.overlays, overlay.relocated):
+        if r.occurred_at < min_occurrence:
+            continue
+        original = by_row.get((r.event_id, r.cell_id))
+        lon = r.lon if r.lon is not None else 0.0
+        lat = r.lat if r.lat is not None else 0.0
         out.append(
             _PositiveEvent(
-                iffi_id=str(r["event_id"]),
-                cell_id=str(r["cell_id"]),
-                aoi_id=str(r["aoi_id"]),
-                occurrence_date=r["event_time"],
-                centroid_lonlat=(float(r["lon"]), float(r["lat"])),
-                geom=r["geom"],
+                iffi_id=r.event_id,
+                cell_id=r.cell_id,
+                aoi_id=r.aoi_id,
+                occurrence_date=r.occurred_at,
+                centroid_lonlat=(lon, lat),
+                geom=original.geom if original is not None else Point(lon, lat),
             )
         )
+    out.sort(key=lambda p: p.occurrence_date)
     return out
+
+
+async def _load_positives(*, min_occurrence: datetime) -> list[_PositiveEvent]:
+    """Join dated landslide events (e-ITALICA) to their containing cells.
+
+    The IFFI inventory carries no dates (occurrence_date is NULL across the
+    GeoServer opendata), so labels come from ``landslide_events`` — the
+    catalogue the §2.5 backtest validates against — read through the
+    ``event_corrections`` overlay, like the backtest. A correction reaches
+    ``training_samples`` only at the next extraction.
+    """
+    overlay = await landslide_overlay()
+    async with acquire() as conn:
+        rows = await conn.fetch(_POSITIVES_SQL, min_occurrence, overlay.touched)
+    positives = [
+        _PositiveEvent(
+            iffi_id=str(r["event_id"]),
+            cell_id=str(r["cell_id"]),
+            aoi_id=str(r["aoi_id"]),
+            occurrence_date=r["event_time"],
+            centroid_lonlat=(float(r["lon"]), float(r["lat"])),
+            geom=r["geom"],
+        )
+        for r in rows
+    ]
+    return corrected_positives(positives, overlay, min_occurrence=min_occurrence)
 
 
 async def _load_flood_positives(*, min_occurrence: datetime) -> list[_PositiveEvent]:

@@ -388,6 +388,135 @@ def corrected_events(
     )
 
 
+# --- le stesse correzioni, sulle righe delle fonti --------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ReportOverlay:
+    """Cosa le correzioni fanno a una segnalazione, attraverso il suo evento.
+
+    Per chi misura sulle righe delle fonti (una frana nella sua cella) e non
+    sugli eventi del catalogo: ``limen backtest``, le etichette del feature
+    store. ``merged``: l'evento è doppione di un altro e non conta da sé."""
+
+    occurred_at: datetime | None = None
+    istat: str | None = None
+    region: str | None = None
+    merged: bool = False
+
+
+def report_overlays(
+    reports: Sequence[Segnalazione],
+    cfg: Configurazione,
+    corrections: Sequence[Correction],
+    hazard: HazardType,
+) -> dict[str, ReportOverlay]:
+    """Per ``<fonte>:<chiave>``, l'effetto delle correzioni in vigore sulle
+    segnalazioni di ``hazard`` il cui evento ne ha almeno una.
+
+    Le stesse regole di :func:`corrected_events`: l'ultima correzione per
+    evento e campo, da qualunque segnalazione del gruppo; ogni segnalazione del
+    gruppo prende data e comune corretti dell'evento; un doppione con la
+    destinazione presente (e senza giri in tondo) si fonde, e allora data e
+    comune non contano; un comune senza regione è orfano. Non c'è la
+    deduplica automatica del catalogo né ``independent``: chi legge le righe
+    tiene il proprio insieme di verità, e senza correzioni non cambia niente."""
+    in_force = [c for c in corrections if c.hazard is hazard and c.field != "independent"]
+    if not in_force:
+        return {}
+    groups = _groups([r for r in reports if r.hazard is hazard], cfg)
+    resolved = _resolve(in_force, groups.members)
+    dup: dict[EventKey, EventKey] = {}
+    for (key, f), c in resolved.items():
+        if f == "duplicate_of" and isinstance(c.value, str):
+            target = groups.members.get((hazard, c.value))
+            if target is not None and target != key:
+                dup[key] = target
+    out: dict[str, ReportOverlay] = {}
+    for key, members in groups.reports.items():
+        if key in dup and _root(key, dup) is not None:
+            overlay = ReportOverlay(merged=True)
+        else:
+            t = resolved.get((key, "occurred_at"))
+            ic = resolved.get((key, "istat_code"))
+            when = t.value if t is not None and isinstance(t.value, datetime) else None
+            istat: str | None = None
+            region: str | None = None
+            if ic is not None and isinstance(ic.value, str) and ic.region is not None:
+                istat, region = ic.value, ic.region
+            if when is None and istat is None:
+                continue
+            overlay = ReportOverlay(occurred_at=when, istat=istat, region=region)
+        for r in members:
+            out[report_id(r)] = overlay
+    return out
+
+
+@dataclass(frozen=True, slots=True)
+class EventCell:
+    """Un evento di una fonte nella sua cella della griglia."""
+
+    event_id: str
+    cell_id: str
+    aoi_id: str
+    occurred_at: datetime
+    temporal_accuracy: str | None = None
+    #: Il centroide della cella, per chi ne ha bisogno (il blocco spaziale).
+    lon: float | None = None
+    lat: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CellPlace:
+    """La cella in cui finisce un evento col comune corretto."""
+
+    cell_id: str
+    aoi_id: str
+    lon: float | None = None
+    lat: float | None = None
+
+
+def overlay_event_cells(
+    rows: Iterable[EventCell],
+    overlays: Mapping[str, ReportOverlay],
+    relocated: Mapping[str, CellPlace],
+) -> list[EventCell]:
+    """Le righe evento-cella con le correzioni, per id dell'evento.
+
+    Un doppione esce; una data corretta sostituisce quella della fonte; un
+    evento con il comune corretto lascia le sue celle per la sola cella di
+    ``relocated`` (la cella del comune nuovo più vicina al punto della fonte),
+    o esce se il comune nuovo non ha celle. Le righe senza correzioni passano
+    tali e quali, nell'ordine dato."""
+    out: list[EventCell] = []
+    moved_done: set[str] = set()
+    for row in rows:
+        ov = overlays.get(row.event_id)
+        if ov is None:
+            out.append(row)
+            continue
+        if ov.merged:
+            continue
+        if ov.istat is not None:
+            if row.event_id in moved_done:
+                continue
+            moved_done.add(row.event_id)
+            target = relocated.get(row.event_id)
+            if target is None:
+                continue
+            row = replace(
+                row,
+                cell_id=target.cell_id,
+                aoi_id=target.aoi_id,
+                lon=target.lon,
+                lat=target.lat,
+            )
+        if ov.occurred_at is not None:
+            row = replace(row, occurred_at=ov.occurred_at)
+        out.append(row)
+    return out
+
+
 # --- validazione -----------------------------------------------------------
 
 
@@ -605,12 +734,15 @@ def plan_correction(
 __all__ = [
     "AI_PREFIX",
     "FIELDS",
+    "CellPlace",
     "Correction",
     "CorrectionField",
     "CorrectionRejectedError",
     "CorrectionReport",
     "CorrectionValue",
+    "EventCell",
     "PlannedCorrection",
+    "ReportOverlay",
     "allowed_comuni",
     "as_field",
     "corrected_events",
@@ -618,8 +750,10 @@ __all__ = [
     "effective",
     "event_id",
     "independence_overrides",
+    "overlay_event_cells",
     "parse_value",
     "plan_correction",
     "report_id",
+    "report_overlays",
     "to_json",
 ]
