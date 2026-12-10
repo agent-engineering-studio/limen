@@ -8005,3 +8005,140 @@ html[lang="en"] .app-nav a {
   margin-top: 6px;
   font-size: 11px;
 }
+
+/* --- Strumenti della mappa in due pile (#848) ---
+   In alto a destra la navigazione (vista, soglia, livelli, zoom), in basso
+   ciò che si legge (legenda a sinistra, tempo a destra), con lo stesso
+   margine e lo stesso passo. */
+.map-area {
+  --map-margine: 16px;
+  --map-spazio: 8px;
+}
+.map-pila {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  gap: var(--map-spazio);
+  pointer-events: none;
+}
+.map-pila > * {
+  pointer-events: auto;
+}
+.map-pila > .map-strumenti,
+.map-pila > .map-legenda,
+.map-pila > .timeline {
+  position: static;
+}
+.map-pila-alto {
+  top: var(--map-margine);
+  right: var(--map-margine);
+  flex-direction: column;
+  align-items: flex-end;
+}
+/* Sopra l'attribuzione di MapLibre, che sta nell'angolo in basso. */
+.map-pila-basso {
+  left: var(--map-margine);
+  right: var(--map-margine);
+  bottom: calc(var(--map-margine) * 2);
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.map-pila-basso > .map-legenda {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.map-pila-basso > .timeline {
+  flex: none;
+  margin-left: auto;
+}
+.map-zoom:empty {
+  display: none;
+}
+.map-zoom .maplibregl-ctrl-group {
+  margin: 0;
+}
+
+/* --- La colonna dei comuni si chiude in una barra (#848), solo sul desktop:
+   sotto i 900 px è il foglio in basso. --- */
+@media (min-width: 901px) {
+  .app-shell:not(.is-home) > .app-main.is-dashboard {
+    grid-template-columns: auto 1fr;
+  }
+  .app-main.is-dashboard > .sidebar {
+    width: max(460px, min(34vw, 600px));
+    transition: width 200ms ease;
+  }
+  .app-main.is-dashboard > .sidebar.is-chiuso {
+    width: 44px;
+    overflow: hidden;
+  }
+  .sidebar.is-chiuso > :not(.foglio-maniglia) {
+    display: none;
+  }
+  .sidebar > .foglio-maniglia {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 12px;
+    border: 0;
+    border-bottom: 1px solid var(--panel-border);
+    background: var(--panel);
+    color: var(--muted);
+    font: 600 12px var(--font-ui);
+    cursor: pointer;
+  }
+  .sidebar > .foglio-maniglia:hover {
+    color: var(--ink);
+    background: var(--hover);
+  }
+  .sidebar > .foglio-maniglia .foglio-tacca {
+    display: none;
+  }
+  .sidebar.is-chiuso > .foglio-maniglia {
+    flex-direction: column;
+    justify-content: flex-start;
+    height: 100%;
+    padding: 12px 0;
+    border-bottom: 0;
+  }
+  .sidebar.is-chiuso .pannello-testo {
+    writing-mode: vertical-rl;
+  }
+  .pannello-freccia {
+    font-size: 16px;
+    line-height: 1;
+  }
+}
+@media (min-width: 901px) and (prefers-reduced-motion: reduce) {
+  .app-main.is-dashboard > .sidebar {
+    transition: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .pannello-freccia {
+    display: none;
+  }
+  .map-pila-alto {
+    left: 8px;
+    right: 8px;
+    top: 8px;
+  }
+  .map-pila-alto > .map-strumenti {
+    align-self: stretch;
+  }
+  /* Sul telefono legenda e tempo tengono i posti attorno al foglio. */
+  .map-pila-basso {
+    display: contents;
+  }
+  .map-pila-basso > .map-legenda,
+  .map-pila-basso > .timeline {
+    position: absolute;
+  }
+}

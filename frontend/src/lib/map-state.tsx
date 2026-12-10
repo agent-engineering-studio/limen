@@ -13,6 +13,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -66,6 +67,17 @@ export interface StatoMappa {
   comune: ComuneGeometry | null;
   /** `null` è la vista di partenza della mappa. */
   area: Area | null;
+  /** Il pannello dei comuni aperto o chiuso; `null` è il default del
+   *  dispositivo (aperto sul desktop, chiuso sul telefono). */
+  panel: boolean | null;
+}
+
+/** Fino a questa larghezza il pannello dei comuni parte chiuso. */
+export const MOBILE_PANEL_QUERY = "(max-width: 768px)";
+
+/** Il default del pannello per la finestra di adesso. */
+export function panelOpenByDefault(): boolean {
+  return !window.matchMedia(MOBILE_PANEL_QUERY).matches;
 }
 
 export const STATO_INIZIALE: StatoMappa = {
@@ -80,6 +92,7 @@ export const STATO_INIZIALE: StatoMappa = {
   cella: null,
   comune: null,
   area: null,
+  panel: null,
 };
 
 /** Ciò che un link dice dello stato. Un campo assente non dice niente. */
@@ -91,6 +104,7 @@ export interface StatoDaLink {
   soloSoglia?: boolean;
   overlayAttivi?: ReadonlySet<string>;
   opacitaOverlay?: ReadonlyMap<string, number>;
+  panel?: boolean;
   area: Area | null;
 }
 
@@ -129,6 +143,8 @@ export function statoDaHash(hash: string): StatoDaLink {
         .filter(([id, v]) => noti.has(id) && Number.isInteger(v) && v >= 0 && v < 100),
     );
   }
+  const panel = p.get("panel");
+  if (panel === "0" || panel === "1") out.panel = panel === "1";
   const [lon, lat] = (p.get("centro") ?? "").split(",").map(Number);
   const zoom = Number(p.get("z") ?? "");
   // MapLibre lancia su una latitudine fuori scala, e al primo caricamento
@@ -145,7 +161,7 @@ export function statoDaHash(hash: string): StatoDaLink {
   return out;
 }
 
-const CHIAVI = ["vista", "esag", "hazard", "h", "soglia", "livelli", "opacita", "centro", "z"];
+const CHIAVI = ["vista", "esag", "hazard", "h", "soglia", "livelli", "opacita", "panel", "centro", "z"];
 
 /** L'hash con lo stato dentro. Solo i campi lontani dal default, così la
  *  mappa di chi non tocca niente resta `#/dashboard`; gli altri parametri
@@ -170,6 +186,7 @@ export function hashDaStato(hash: string, stato: StatoMappa, pericolo: HazardVie
         .join(","),
     );
   }
+  if (stato.panel !== null) p.set("panel", stato.panel ? "1" : "0");
   if (stato.area) {
     p.set("centro", `${stato.area.lon.toFixed(4)},${stato.area.lat.toFixed(4)}`);
     p.set("z", stato.area.zoom.toFixed(2));
@@ -191,6 +208,7 @@ type Azione =
   | { tipo: "clic"; cellId: string; lngLat?: { lng: number; lat: number }; proprieta?: Record<string, unknown> }
   | { tipo: "comune"; comune: ComuneGeometry | null }
   | { tipo: "area"; area: Area | null }
+  | { tipo: "panel"; valore: boolean | null }
   | { tipo: "link"; link: StatoDaLink };
 
 export function riduci(stato: StatoMappa, a: Azione): StatoMappa {
@@ -241,6 +259,8 @@ export function riduci(stato: StatoMappa, a: Azione): StatoMappa {
       return { ...stato, comune: a.comune };
     case "area":
       return { ...stato, area: a.area };
+    case "panel":
+      return { ...stato, panel: a.valore };
     case "link": {
       // Un campo che il link non nomina resta com'è: tornando dalla guida a
       // `#/dashboard` pericolo e orizzonte erano quelli lasciati, e devono
@@ -255,6 +275,7 @@ export function riduci(stato: StatoMappa, a: Azione): StatoMappa {
         soloSoglia: l.soloSoglia ?? stato.soloSoglia,
         overlayAttivi: l.overlayAttivi ?? stato.overlayAttivi,
         opacitaOverlay: l.opacitaOverlay ?? stato.opacitaOverlay,
+        panel: l.panel ?? stato.panel,
         area: l.area,
       };
     }
@@ -296,6 +317,9 @@ export interface MapStateValue extends StatoMappa {
   ) => void;
   evidenziaComune: (c: ComuneGeometry | null) => void;
   impostaArea: (a: Area | null) => void;
+  /** Il pannello dei comuni com'è adesso, default del dispositivo compreso. */
+  panelOpen: boolean;
+  setPanelOpen: (open: boolean) => void;
 }
 
 const MapStateContext = createContext<MapStateValue | null>(null);
@@ -322,6 +346,14 @@ export function MapStateProvider({ children }: { children: ReactNode }): JSX.Ele
   // altrimenti mappa e pannelli chiederebbero dati che non esistono, e con
   // un pericolo solo non ci sarebbe nemmeno il selettore per tornare indietro.
   const [pericoloChiesto, setPericoloChiesto] = useState<HazardView | null>(null);
+  const [panelDefault, setPanelDefault] = useState(panelOpenByDefault);
+
+  useEffect(() => {
+    const mq = window.matchMedia(MOBILE_PANEL_QUERY);
+    const onChange = (): void => setPanelDefault(!mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     const onHash = (): void => {
@@ -377,6 +409,12 @@ export function MapStateProvider({ children }: { children: ReactNode }): JSX.Ele
     }),
     [],
   );
+  // Una scelta uguale al default del dispositivo non si scrive nel link:
+  // chi lo apre su un altro schermo ritrova il default del suo.
+  const setPanelOpen = useCallback(
+    (open: boolean) => dispatch({ tipo: "panel", valore: open === panelDefault ? null : open }),
+    [panelDefault],
+  );
   const value = useMemo(
     () => ({
       ...stato,
@@ -385,8 +423,10 @@ export function MapStateProvider({ children }: { children: ReactNode }): JSX.Ele
       impostaPericolo: select,
       link,
       geolocalizza: !link.cella && !link.area,
+      panelOpen: stato.panel ?? panelDefault,
+      setPanelOpen,
     }),
-    [stato, azioni, view, select, link],
+    [stato, azioni, view, select, link, panelDefault, setPanelOpen],
   );
   return <MapStateContext.Provider value={value}>{children}</MapStateContext.Provider>;
 }

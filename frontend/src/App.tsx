@@ -32,6 +32,7 @@ import NationalStrip from "./components/NationalStrip";
 import OverlayControl from "./components/OverlayControl";
 import PrevisioneTesta from "./components/PrevisioneTesta";
 import RicercaComune, { eCodiceIstat } from "./components/RicercaComune";
+import MapSidePanel from "./components/MapSidePanel";
 import RiskMap from "./components/RiskMap";
 import SelettoreVista from "./components/SelettoreVista";
 import SituationBar from "./components/SituationBar";
@@ -46,7 +47,7 @@ import ShadowPanel from "./components/ShadowPanel";
 import VerifichePage from "./components/VerifichePage";
 import { useForecastSchedule } from "./lib/forecast-schedule";
 import { useBuyMeACoffee } from "./lib/buymeacoffee";
-import { useMapState, type CellaPrevista } from "./lib/map-state";
+import { MOBILE_PANEL_QUERY, useMapState, type CellaPrevista } from "./lib/map-state";
 import { pageFromHash, redirectOf, type Page } from "./lib/navigation";
 import { useHazard, useNomePericolo } from "./lib/hazard";
 import { config } from "./lib/env";
@@ -70,7 +71,6 @@ const T = testi(
     notaFlood: "calcolata sulla pioggia prevista, non su quella che cade ora",
     previsto: (h: number, quando: string) => `Previsto a +${h} h · ${quando}`,
     valoriAdesso: "Qui sotto i valori di adesso.",
-    pannello: "Pannello laterale",
     soloSoglia: "Solo sopra soglia",
     livelliContesto: "Livelli di contesto",
     livelli: "Livelli",
@@ -82,8 +82,6 @@ const T = testi(
     nomeLingua: { it: "Italiano", en: "English" },
     soloItaliano: "",
     saltaAlContenuto: "Salta al contenuto",
-    apriPannello: "Mostra comuni e quadro nazionale",
-    chiudiPannello: "Nascondi il pannello",
     trovato: (nome: string) => `Mappa su ${nome}`,
     trovatoCodice: (nome: string, codice: string) => `Mappa su ${nome} (codice ISTAT ${codice})`,
     nessunComune: (q: string) => `Nessun comune trovato per «${q}»`,
@@ -106,7 +104,6 @@ const T = testi(
     notaFlood: "computed on the forecast rain, not on the rain falling now",
     previsto: (h: number, quando: string) => `Forecast at +${h} h · ${quando}`,
     valoriAdesso: "Below, the values for now.",
-    pannello: "Side panel",
     soloSoglia: "Above threshold only",
     livelliContesto: "Context layers",
     livelli: "Layers",
@@ -119,8 +116,6 @@ const T = testi(
     soloItaliano:
       "This page is available in Italian only for now. The English version is on its way.",
     saltaAlContenuto: "Skip to content",
-    apriPannello: "Show municipalities and national overview",
-    chiudiPannello: "Hide the panel",
     trovato: (nome: string) => `Map on ${nome}`,
     trovatoCodice: (nome: string, codice: string) => `Map on ${nome} (ISTAT code ${codice})`,
     nessunComune: (q: string) => `No municipality found for “${q}”`,
@@ -271,6 +266,7 @@ export function App(): JSX.Element {
   const { lingua } = useLingua();
   const livelloAllerta = useLivelloAllerta();
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const zoomSlotRef = useRef<HTMLDivElement | null>(null);
   // Nello stato condiviso e non qui (#317): la mappa si ricostruisce a ogni
   // cambio di pericolo, e una seconda vista deve leggere le stesse scelte.
   const {
@@ -288,11 +284,11 @@ export function App(): JSX.Element {
     impostaOrizzonte: setOrizzonte,
     link,
     area,
+    setPanelOpen,
   } = useMapState();
   const [page, setPage] = useState<Page>(() => pageFromHash());
   const [cerca, setCerca] = useState("");
   const [esitoRicerca, setEsitoRicerca] = useState<string | null>(null);
-  const [foglioAperto, setFoglioAperto] = useState(false);
   const [puntoIspettore, setPuntoIspettore] = useState<{
     left: number;
     top: number;
@@ -308,13 +304,15 @@ export function App(): JSX.Element {
       const nuovo = redirectOf();
       if (nuovo) window.location.replace(nuovo);
       setPage(pageFromHash());
-      setFoglioAperto(false);
+      // Sul telefono il foglio si richiude a ogni cambio di pagina; un link
+      // che dice `panel=1` lo riapre subito dopo (MapStateProvider).
+      if (window.matchMedia(MOBILE_PANEL_QUERY).matches) setPanelOpen(false);
     };
     const iniziale = redirectOf();
     if (iniziale) window.location.replace(iniziale);
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  }, [setPanelOpen]);
 
   // L'ispettore segue la cella mentre la mappa si muove: aperto in un
   // angolo fisso, il numero restava lontano dal posto di cui parlava.
@@ -439,23 +437,7 @@ export function App(): JSX.Element {
 
   const dashboard = (
     <>
-      <aside
-        id="foglio-pannello"
-        className={`sidebar ${foglioAperto ? "is-aperto" : ""}`}
-        aria-label={t.pannello}
-      >
-        {/* Solo sotto i 900 px: la colonna diventa un foglio in basso,
-            chiuso di default perché la mappa resti la prima cosa. */}
-        <button
-          type="button"
-          className="foglio-maniglia"
-          aria-expanded={foglioAperto}
-          aria-controls="foglio-pannello"
-          onClick={() => setFoglioAperto((a) => !a)}
-        >
-          <span className="foglio-tacca" aria-hidden />
-          {foglioAperto ? t.chiudiPannello : t.apriPannello}
-        </button>
+      <MapSidePanel mapRef={mapRef}>
         <NationalStrip />
         <PrevisioneTesta />
         <ComuniBoard
@@ -464,73 +446,76 @@ export function App(): JSX.Element {
           cerca={cerca}
         />
         <ShadowPanel />
-      </aside>
+      </MapSidePanel>
       <div className="map-area">
-        <RiskMap mapRef={mapRef} />
+        <RiskMap mapRef={mapRef} zoomSlotRef={zoomSlotRef} />
         <LivelloAttivo orizzonte={orizzonte} />
-        <Timeline orizzonte={orizzonte} onCambia={setOrizzonte} />
-        <div className="map-strumenti">
-          <SelettoreVista />
-          <UnstyledButton
-            className="map-bottone"
-            onClick={() => impostaSoloSoglia(!soloSoglia)}
-            aria-pressed={soloSoglia}
-          >
-            <Switch
-              size="xs"
-              checked={soloSoglia}
-              readOnly
-              tabIndex={-1}
-              aria-hidden
-              styles={{ root: { pointerEvents: "none" } }}
-            />
-            {t.soloSoglia}
-          </UnstyledButton>
-          <Popover
-            position="bottom-end"
-            width={300}
-            shadow="md"
-            withinPortal={false}
-          >
-            <Popover.Target>
-              <UnstyledButton
-                className="map-bottone"
-                aria-label={t.livelliContesto}
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  aria-hidden
-                >
-                  <path
-                    d="M12 3l9 5-9 5-9-5 9-5z"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  />
-                  <path
-                    d="M3 13l9 5 9-5"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  />
-                </svg>
-                {t.livelli}
-                <span className="map-conta mono">
-                  {attiviNomi.length === 0 ? t.nessuno : attiviNomi.length}
-                </span>
-              </UnstyledButton>
-            </Popover.Target>
-            <Popover.Dropdown className="map-livelli">
-              <OverlayControl
-                attivi={overlayAttivi}
-                onToggle={toggleOverlay}
-                opacita={opacitaOverlay}
-                onOpacita={impostaOpacita}
-                zoom={area?.zoom ?? config.defaultZoom}
+        {/* In alto a destra la navigazione: vista, soglia, livelli, zoom. */}
+        <div className="map-pila map-pila-alto">
+          <div className="map-strumenti">
+            <SelettoreVista />
+            <UnstyledButton
+              className="map-bottone"
+              onClick={() => impostaSoloSoglia(!soloSoglia)}
+              aria-pressed={soloSoglia}
+            >
+              <Switch
+                size="xs"
+                checked={soloSoglia}
+                readOnly
+                tabIndex={-1}
+                aria-hidden
+                styles={{ root: { pointerEvents: "none" } }}
               />
-            </Popover.Dropdown>
-          </Popover>
+              {t.soloSoglia}
+            </UnstyledButton>
+            <Popover
+              position="bottom-end"
+              width={300}
+              shadow="md"
+              withinPortal={false}
+            >
+              <Popover.Target>
+                <UnstyledButton
+                  className="map-bottone"
+                  aria-label={t.livelliContesto}
+                >
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    aria-hidden
+                  >
+                    <path
+                      d="M12 3l9 5-9 5-9-5 9-5z"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    />
+                    <path
+                      d="M3 13l9 5 9-5"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    />
+                  </svg>
+                  {t.livelli}
+                  <span className="map-conta mono">
+                    {attiviNomi.length === 0 ? t.nessuno : attiviNomi.length}
+                  </span>
+                </UnstyledButton>
+              </Popover.Target>
+              <Popover.Dropdown className="map-livelli">
+                <OverlayControl
+                  attivi={overlayAttivi}
+                  onToggle={toggleOverlay}
+                  opacita={opacitaOverlay}
+                  onOpacita={impostaOpacita}
+                  zoom={area?.zoom ?? config.defaultZoom}
+                />
+              </Popover.Dropdown>
+            </Popover>
+          </div>
+          <div ref={zoomSlotRef} className="map-zoom" />
         </div>
         {evidenziato ? (
           <div className="comune-chip" role="status">
@@ -547,8 +532,12 @@ export function App(): JSX.Element {
             </button>
           </div>
         ) : null}
-        <div className="map-legenda">
-          <LegendPanel />
+        {/* In basso ciò che si legge: la legenda a sinistra, il tempo a destra. */}
+        <div className="map-pila map-pila-basso">
+          <div className="map-legenda">
+            <LegendPanel />
+          </div>
+          <Timeline orizzonte={orizzonte} onCambia={setOrizzonte} />
         </div>
         {selected ? (
           <div
