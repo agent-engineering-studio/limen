@@ -30,6 +30,22 @@ limit_req_zone $binary_remote_addr zone=limen_sensori_http:10m rate=30r/m;
 limit_req_zone $http_authorization zone=limen_sensori_ttn:10m rate=30r/m;
 limit_req_zone $binary_remote_addr zone=limen_sensori_ttn_ip:10m rate=600r/m;
 
+# La cache delle tile, come nel Caddy di docker-compose.frontend.yml. Il
+# rischio e la previsione cambiano a ogni giro orario: 5 minuti, il default per
+# ogni percorso non elencato. La pericolosità idraulica è statica (6 ore),
+# alluvioni osservate e aree bruciate cambiano con una sincronizzazione (1 ora).
+# `expires` vale solo per le risposte riuscite: un 500 non resta in cache.
+map $uri $limen_tiles_expires {
+    ~^/tiles/public\.flood_hazard_subdiv/                     6h;
+    ~^/tiles/public\.(flood_events|v_fire_perimeters)/        1h;
+    default                                                   5m;
+}
+# GeoServer risponde 200 anche a un errore (XML): in cache solo le immagini.
+map $upstream_http_content_type $limen_wms_expires {
+    ~^image/    6h;
+    default     off;
+}
+
 server {
     listen 80;
     listen [::]:80;
@@ -115,6 +131,7 @@ server {
         include /etc/nginx/snippets/limen-proxy.conf;
         proxy_read_timeout 60s;
         proxy_buffering on;
+        expires $limen_tiles_expires;
     }
 
     # Le sovrapposizioni PAI e IFFI della mappa. Solo il WMS e solo in
@@ -126,6 +143,7 @@ server {
         proxy_pass http://127.0.0.1:8081;
         include /etc/nginx/snippets/limen-proxy.conf;
         proxy_read_timeout 60s;
+        expires $limen_wms_expires;
     }
 
     # Le tile del rilievo (#318): un file PMTiles letto a pezzi con le Range

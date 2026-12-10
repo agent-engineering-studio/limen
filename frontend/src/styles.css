@@ -4025,6 +4025,12 @@ h3 {
 .overlay-zoom {
   color: var(--muted);
 }
+.overlay-avvicinati {
+  display: block;
+  font-size: 0.85em;
+  color: var(--muted);
+  font-style: italic;
+}
 .overlay-classi {
   display: flex;
   gap: 8px;

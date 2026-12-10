@@ -582,8 +582,33 @@ configs:
         }
 
         # pg_tileserv vuole i percorsi senza /tiles.
+        #
+        # Cache-Control solo sulle risposte 2xx, con `handle_response` (il
+        # `match` dentro `header` arriva con Caddy 2.9: qui la 2.8 lo legge
+        # come un header di nome «match»): un 500 di un tile server in
+        # timeout non deve restare nella cache del browser. Il rischio e la
+        # previsione (v_risk_tiles, v_region_tiles, v_comune_tiles, risk_at,
+        # forecast_at, …) cambiano a ogni giro orario e il rollup per comune
+        # si rinfresca ogni 5 minuti: 300 secondi, mai di più — il default per
+        # ogni percorso non elencato. La pericolosità idraulica (PGRA) cambia
+        # solo quando si ricarica la fonte: 6 ore. Alluvioni osservate e aree
+        # bruciate cambiano con una sincronizzazione: 1 ora. Le allerte DPC
+        # sono «oggi»: restano a 300.
         handle_path /tiles/* {
-          reverse_proxy pg_tileserv:7800
+          @tiles_static path /public.flood_hazard_subdiv/*
+          @tiles_sync path /public.flood_events/* /public.v_fire_perimeters/*
+          vars tiles_cache "public, max-age=300"
+          vars @tiles_static tiles_cache "public, max-age=21600"
+          vars @tiles_sync tiles_cache "public, max-age=3600"
+          reverse_proxy pg_tileserv:7800 {
+            # Quello dell'upstream si toglie, o ne uscirebbero due.
+            header_down -Cache-Control
+            @tile_ok status 2xx
+            handle_response @tile_ok {
+              header Cache-Control {vars.tiles_cache}
+              copy_response
+            }
+          }
         }
 
         # Solo il WMS, in lettura: il resto di /geoserver/ è il pannello di
@@ -593,7 +618,19 @@ configs:
           method GET
         }
         handle @wms {
-          reverse_proxy geoserver:8080
+          # PAI e IFFI sono statici: 6 ore. Solo le immagini: GeoServer
+          # risponde 200 anche a un errore, con un XML di ServiceException.
+          reverse_proxy geoserver:8080 {
+            header_down -Cache-Control
+            @wms_img {
+              status 2xx
+              header Content-Type image/*
+            }
+            handle_response @wms_img {
+              header Cache-Control "public, max-age=21600"
+              copy_response
+            }
+          }
         }
 
         # Ingresso HTTP dei sensori (#265) e webhook TTN (#266): risponde solo

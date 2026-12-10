@@ -69,3 +69,64 @@ describe("pericolosità idraulica sulla mappa", () => {
     expect(valore("P2")).toBeGreaterThan(valore("P1"));
   });
 });
+
+describe("zoom minimo dei livelli", () => {
+  it("acceso sotto il suo zoom, il pannello dice di avvicinarsi", () => {
+    // Una casella spuntata su una mappa che non cambia sembra un guasto: la
+    // sorgente, sotto lo zoom minimo, non chiede nemmeno le tile.
+    render(
+      <OverlayControl attivi={new Set(["idraulica"])} onToggle={() => undefined} zoom={7} />,
+    );
+    expect(screen.getByTestId("avvicinati-idraulica")).toHaveTextContent(
+      "Avvicinati per vedere questo livello (da zoom 10)",
+    );
+  });
+
+  it("niente avviso da vicino, né per un livello spento o senza zoom minimo", () => {
+    const { rerender } = render(
+      <OverlayControl attivi={new Set(["idraulica", "dpc"])} onToggle={() => undefined} zoom={10} />,
+    );
+    expect(screen.queryByTestId("avvicinati-idraulica")).toBeNull();
+    rerender(<OverlayControl attivi={new Set(["dpc"])} onToggle={() => undefined} zoom={5} />);
+    expect(screen.queryByTestId("avvicinati-idraulica")).toBeNull();
+    expect(screen.queryByTestId("avvicinati-dpc")).toBeNull();
+  });
+
+  it("i livelli pesanti hanno uno zoom minimo", () => {
+    const zoom = (id: string): number | undefined => OVERLAYS.find((o) => o.id === id)?.minzoom;
+    for (const id of ["pai", "iffi", "pai-pmtiles", "iffi-pmtiles", "alluvioni"]) {
+      expect(zoom(id)).toBe(8);
+    }
+    expect(zoom("idraulica")).toBe(10);
+  });
+
+  it("la mappa applica gli zoom di OVERLAYS a sorgenti e livelli", async () => {
+    const maplibre = await import("maplibre-gl");
+    const { default: RiskMap } = await import("../components/RiskMap");
+    render(<RiskMap />);
+    const stile = (
+      maplibre.Map as unknown as {
+        ultimeOpzioni: {
+          style: {
+            sources: Record<string, { minzoom?: number; maxzoom?: number }>;
+            layers: { id: string; minzoom?: number }[];
+          };
+        };
+      }
+    ).ultimeOpzioni.style;
+    expect(stile.sources["ovl-idraulica"]).toMatchObject({ minzoom: 10, maxzoom: 14 });
+    expect(stile.sources["ovl-alluvioni"]).toMatchObject({ minzoom: 8, maxzoom: 14 });
+    expect(stile.sources["ovl-bruciate"]).toMatchObject({ minzoom: 6, maxzoom: 14 });
+    expect(stile.sources["ovl-dpc"]).toMatchObject({ maxzoom: 10 });
+    expect(stile.sources["ovl-dpc"]?.minzoom).toBeUndefined();
+    expect(stile.sources["wms-pai"]).toMatchObject({ minzoom: 8 });
+    expect(stile.sources["wms-iffi"]).toMatchObject({ minzoom: 8 });
+    for (const o of OVERLAYS) {
+      for (const id of o.layerIds) {
+        const livello = stile.layers.find((l) => l.id === id);
+        if (!livello || o.minzoom === undefined) continue;
+        expect(livello.minzoom, id).toBe(o.minzoom);
+      }
+    }
+  });
+});

@@ -34,6 +34,8 @@ import {
   IFFI_PMTILES_LAYER_ID,
   OVERLAYS,
   PAI_PMTILES_LAYER_ID,
+  zoomLivello,
+  zoomSorgente,
 } from "../lib/overlays";
 import {
   applicaOpacita,
@@ -592,7 +594,8 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         tiles: [
           `${tileserv}/public.flood_hazard_subdiv/{z}/{x}/{y}.pbf?properties=hazard_class`,
         ],
-        minzoom: 10,
+        // Gli zoom stanno in OVERLAYS, insieme al pannello che li dice.
+        ...zoomSorgente("idraulica"),
         attribution: t.fonteIdraulica,
       },
       "ovl-alluvioni": {
@@ -600,7 +603,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         tiles: [
           `${tileserv}/public.flood_events/{z}/{x}/{y}.pbf?properties=event_time,source`,
         ],
-        minzoom: 8,
+        ...zoomSorgente("alluvioni"),
         attribution: "Copernicus EMS",
       },
       // Le allerte ufficiali di oggi (migrazione 063): 187 zone, leggere.
@@ -609,6 +612,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         tiles: [
           `${tileserv}/public.v_dpc_allerte_oggi/{z}/{x}/{y}.pbf?properties=zona,livello`,
         ],
+        ...zoomSorgente("dpc"),
         attribution: t.fonteDpc,
       },
       "ovl-bruciate": {
@@ -616,7 +620,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         tiles: [
           `${tileserv}/public.v_fire_perimeters/{z}/{x}/{y}.pbf?properties=fire_date,area_ha`,
         ],
-        minzoom: 6,
+        ...zoomSorgente("bruciate"),
         attribution: "EFFIS",
       },
       // Le stazioni dei sensori (#255): poche centinaia di punti, dall'API,
@@ -640,12 +644,14 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         type: "raster",
         tiles: [wmsTileUrl(config.geoserverWmsUrl, WMS_PAI_LAYER)],
         tileSize: 256,
+        ...zoomSorgente("pai"),
         attribution: "ISPRA PAI (CC BY 4.0)",
       },
       "wms-iffi": {
         type: "raster",
         tiles: [wmsTileUrl(config.geoserverWmsUrl, WMS_IFFI_LAYERS)],
         tileSize: 256,
+        ...zoomSorgente("iffi"),
         attribution: "ISPRA IFFI (CC BY-SA 4.0)",
       },
     };
@@ -684,6 +690,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         : []),
       {
         id: "wms-pai-layer",
+        ...zoomLivello("wms-pai-layer"),
         type: "raster",
         source: "wms-pai",
         paint: { "raster-opacity": 0.6 },
@@ -691,6 +698,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       },
       {
         id: "wms-iffi-layer",
+        ...zoomLivello("wms-iffi-layer"),
         type: "raster",
         source: "wms-iffi",
         paint: { "raster-opacity": 0.7 },
@@ -839,6 +847,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       // il confine del comune resta comunque in cima.
       {
         id: "ovl-idraulica-fill",
+        ...zoomLivello("ovl-idraulica-fill"),
         type: "fill",
         source: "ovl-idraulica",
         "source-layer": "public.flood_hazard_subdiv",
@@ -878,6 +887,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       },
       {
         id: "ovl-idraulica-line",
+        ...zoomLivello("ovl-idraulica-line"),
         type: "line",
         source: "ovl-idraulica",
         "source-layer": "public.flood_hazard_subdiv",
@@ -890,6 +900,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       },
       {
         id: "ovl-alluvioni-fill",
+        ...zoomLivello("ovl-alluvioni-fill"),
         type: "fill",
         source: "ovl-alluvioni",
         "source-layer": "public.flood_events",
@@ -898,6 +909,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       },
       {
         id: "ovl-alluvioni-line",
+        ...zoomLivello("ovl-alluvioni-line"),
         type: "line",
         source: "ovl-alluvioni",
         "source-layer": "public.flood_events",
@@ -906,6 +918,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       },
       {
         id: "ovl-bruciate-fill",
+        ...zoomLivello("ovl-bruciate-fill"),
         type: "fill",
         source: "ovl-bruciate",
         "source-layer": "public.v_fire_perimeters",
@@ -948,6 +961,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       },
       {
         id: "ovl-bruciate-line",
+        ...zoomLivello("ovl-bruciate-line"),
         type: "line",
         source: "ovl-bruciate",
         "source-layer": "public.v_fire_perimeters",
@@ -1093,11 +1107,14 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         url: `pmtiles://${config.paiPmtilesUrl}`,
         attribution: "ISPRA IdroGEO — PAI mosaic (CC BY 4.0)",
       };
+      // Solo il livello: le tile di un PMTiles non costano al server, e lo
+      // zoom della sorgente lo dice l'archivio.
       layers.push({
         id: PAI_LAYER_ID,
         type: "fill",
         source: PAI_SOURCE_ID,
         "source-layer": "pai",
+        ...zoomLivello(PAI_LAYER_ID),
         paint: {
           "fill-color": PAI_FILL_COLOR,
           "fill-opacity": 0.25,
@@ -1118,7 +1135,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         type: "circle",
         source: IFFI_SOURCE_ID,
         "source-layer": "iffi",
-        minzoom: 8,
+        ...zoomLivello(IFFI_LAYER_ID),
         paint: {
           "circle-radius": 3,
           "circle-color": "#c6a8ff",
