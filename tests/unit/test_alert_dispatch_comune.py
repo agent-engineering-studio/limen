@@ -10,14 +10,14 @@ from typing import Any, Literal
 import pytest
 
 from limen.agents.executors import alert_dispatch as ad
-from limen.agents.executors.risk_scoring import RiskScoringExecutor
+from limen.agents.executors.risk_scoring import RiskScoringExecutor, alertable
 from limen.agents.workflows.forecast import ForecastRun
 from limen.api.jobs import forecast_monitoring as fm
 from limen.api.jobs import hourly_monitoring as hm
 from limen.config.settings import AlertSettings, Settings, get_settings
 from limen.core.models.context import AggregateAssessment, CellRiskRecord, MonitoringContext
 from limen.core.models.hazard import HazardType
-from limen.core.models.risk import HazardBreakdown, RiskLevel, RiskScore
+from limen.core.models.risk import FloodBreakdown, HazardBreakdown, RiskLevel, RiskScore
 from limen.data.repos import comune_alerts_repo
 from limen.data.repos.alert_dispatches_repo import AlertDispatchRow
 from limen.data.repos.comune_alerts_repo import ComuneAlertRow
@@ -1054,3 +1054,31 @@ async def test_l_aggregato_non_conta_le_celle_non_misurate() -> None:
     assert [c.cell_id for c in out.assessment.top_cells] == ["c-alta"]
     # Le celle restano tutte nei risultati: si persistono, in grigio.
     assert {r.cell_id for r in out.cell_results} == {"c-grigia", "c-alta"}
+
+
+def _flood_record(cell_id: str, *, rain_mm: float | None) -> CellRiskRecord:
+    return CellRiskRecord(
+        cell_id=cell_id,
+        hazard_type=HazardType.FLOOD,
+        score=0.8,
+        level=RiskLevel.High,
+        breakdown=FloodBreakdown(
+            susceptibility=0.8, pluvial=1.0, fluvial=0.0, rain_mm=rain_mm, discharge_ratio=None
+        ),
+    )
+
+
+async def test_una_cella_alluvione_non_misurata_non_allerta(ledger: _Ledger) -> None:
+    """`alertable` non guarda il pericolo: chiede al breakdown, e una cella
+    d'alluvione senza pioggia né portata (un buco nella finestra, #713) resta
+    fuori dalle allerte come quella di frana."""
+    grigia = _flood_record("f1", rain_mm=None)
+    assert not alertable(grigia)
+    capture = _Capture()
+    await _executor(capture, "cell").run(_ctx_con([grigia]))
+    assert capture.received == []
+
+    misurata = _flood_record("f1", rain_mm=150.0)
+    assert alertable(misurata)
+    await _executor(capture, "cell").run(_ctx_con([misurata]))
+    assert len(capture.received) == 1

@@ -476,3 +476,133 @@ async def test_una_cache_irraggiungibile_non_ferma_gli_scalari(
     _get_contato(monkeypatch, c, {"hourly": {"wave_height": [2.0]}})
 
     assert await c._coastal(16.0, 41.0) == pytest.approx(0.5)
+
+
+# ---------------------------------------------------------------------------
+# Un'ora mancante nella finestra pluviale non è un'ora asciutta (#713)
+# ---------------------------------------------------------------------------
+_GAP_STAMPS = [(_T0 + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M") for h in range(80)]
+
+
+def _pluvial_series(
+    monkeypatch: pytest.MonkeyPatch, values: list[float | None], stamps: list[str] | None = None
+) -> None:
+    async def _fetch_grid(
+        _self: Any, _url: str, nodes: list[Any], _params: dict[str, Any], label: str
+    ) -> list[dict[str, Any]]:
+        hourly: dict[str, Any] = {"precipitation": values}
+        if stamps is not None:
+            hourly["time"] = stamps
+        return [{"hourly": hourly} for _ in nodes]
+
+    monkeypatch.setattr(OpenMeteoFloodClient, "fetch_grid", _fetch_grid)
+
+
+def _rain(h: int) -> float:
+    return 0.25 * (h % 7)
+
+
+async def _by_node() -> tuple[list[float | None], list[float | None]]:
+    return await OpenMeteoFloodClient()._pluvial_by_node([(16.0, 40.0)], _T0, 72, head_hours=48)
+
+
+def _summed(hours: range) -> float:
+    total = 0.0
+    for h in hours:
+        total += _rain(h)
+    return total
+
+
+async def test_serie_completa_somma_identica(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con tutte le ore presenti la cumulata è quella di prima, al bit."""
+    _pluvial_series(monkeypatch, [_rain(h) for h in range(80)], _GAP_STAMPS)
+    totale, resto = await _by_node()
+    assert totale == [_summed(range(73))]
+    assert resto == [_summed(range(49))]
+
+
+async def test_un_ora_mancante_nella_finestra_rende_il_nodo_non_misurato(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Prima l'ora nulla spariva dalla somma (e la serie, disallineata dagli
+    orari, si sommava a giorni interi): una pioggia più bassa del vero."""
+    values: list[float | None] = [_rain(h) for h in range(80)]
+    values[30] = None
+    _pluvial_series(monkeypatch, values, _GAP_STAMPS)
+    assert await _by_node() == ([None], [None])
+
+
+async def test_un_ora_mancante_dopo_il_resto_lascia_misurato_il_resto(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Il resto (le ore dopo quelle del radar) non contiene l'ora mancante: la
+    misurata più il resto ricompone la finestra senza il buco."""
+    values: list[float | None] = [_rain(h) for h in range(80)]
+    values[60] = None
+    _pluvial_series(monkeypatch, values, _GAP_STAMPS)
+    totale, resto = await _by_node()
+    assert totale == [None]
+    assert resto == [_summed(range(49))]
+
+
+async def test_un_ora_mancante_fuori_dalla_finestra_non_cambia_nulla(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    completa: list[float | None] = [_rain(h) for h in range(80)]
+    _pluvial_series(monkeypatch, completa, _GAP_STAMPS)
+    attesa = await _by_node()
+
+    con_buco = list(completa)
+    con_buco[76] = None
+    _pluvial_series(monkeypatch, con_buco, _GAP_STAMPS)
+    assert await _by_node() == attesa
+
+
+async def test_senza_orari_un_ora_mancante_non_e_una_somma(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _pluvial_series(monkeypatch, [1.0, 2.0, 3.0])
+    assert await _by_node() == ([6.0], [None])
+    _pluvial_series(monkeypatch, [1.0, None, 3.0])
+    assert await _by_node() == ([None], [None])
+
+
+async def test_il_nodo_non_misurato_arriva_al_breakdown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Dal client al motore: senza pioggia e senza fiume la cella è «non
+    misurato»; con il fiume misurato resta misurata a metà, come già diceva
+    `FloodBreakdown.measured()` (la pioggia esce da `segnali()`)."""
+    from limen.core.models.hazard import HazardType
+    from limen.core.models.risk import CellFeatureBundle, DynamicInputs, StaticFactors
+    from limen.core.scoring.flood import FloodScoringEngine
+    from limen.core.scoring.regional_thresholds import FloodThresholds, load_hazard_thresholds
+
+    values: list[float | None] = [_rain(h) for h in range(80)]
+    values[10] = None
+    _pluvial_series(monkeypatch, values, _GAP_STAMPS)
+    (rain,), _ = await _by_node()
+    assert rain is None
+
+    t = load_hazard_thresholds(HazardType.FLOOD)
+    assert isinstance(t, FloodThresholds)
+    engine = FloodScoringEngine(t)
+
+    def _score(ratio: float | None) -> Any:
+        return engine.score(
+            CellFeatureBundle(
+                aoi_id="aoi",
+                cell_id="cell",
+                static=StaticFactors(cell_id="cell", flood_hazard_norm=0.8),
+                dynamic=DynamicInputs(
+                    valuation_time=_T0,
+                    flood_forecast_rain_72h_mm=rain,
+                    river_discharge_ratio=ratio,
+                ),
+            )
+        )
+
+    assert not _score(None).breakdown.measured()
+    mezza = _score(2.0).breakdown
+    assert mezza.measured()
+    assert mezza.segnali()["pioggia"] is False

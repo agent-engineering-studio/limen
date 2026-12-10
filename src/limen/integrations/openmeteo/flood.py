@@ -292,6 +292,18 @@ def _floats(values: Any) -> list[float]:
     return [float(v) for v in values if v is not None]
 
 
+def _hours(values: Any) -> list[float | None]:
+    """La serie oraria con i buchi al loro posto, allineata a ``time``.
+
+    Diversamente da :func:`_floats` un'ora ``null`` resta ``None``: toglierla
+    farebbe scorrere le ore successive sugli orari sbagliati, e sommare le sole
+    presenti abbasserebbe la pioggia prevista, l'errore che rassicura.
+    """
+    if not isinstance(values, list):
+        return []
+    return [None if v is None else float(v) for v in values]
+
+
 def _fluvial_key(nodes: list[tuple[float, float]]) -> str:
     fingerprint = ";".join(f"{lon:.4f},{lat:.4f}" for lon, lat in nodes)
     return f"flood:fluvial_forecast:{sha256(fingerprint.encode()).hexdigest()[:32]}"
@@ -611,24 +623,37 @@ class OpenMeteoFloodClient:
         for point in results:
             hourly = point.get("hourly") or {}
             stamps = hourly.get("time") if isinstance(hourly.get("time"), list) else []
-            values = _floats(hourly.get("precipitation"))
+            values = _hours(hourly.get("precipitation"))
             if not stamps or len(values) != len(stamps):
-                out.append(sum(values) if values else None)
+                # Senza orari la finestra non si ritaglia: un'ora mancante
+                # potrebbe cadere dentro, quindi la somma non è una misura.
+                present = [v for v in values if v is not None]
+                complete = bool(present) and len(present) == len(values)
+                out.append(sum(present) if complete else None)
                 heads.append(None)
                 continue
             total = head = 0.0
             seen = False
+            gap = gap_head = False
             for stamp, mm in zip(stamps, values, strict=False):
                 when = datetime.fromisoformat(str(stamp))
                 if when.tzinfo is None:
                     when = when.replace(tzinfo=UTC)
                 if t0 <= when <= end:
-                    total += mm
                     seen = True
-                    if when <= end_head:
+                    in_head = when <= end_head
+                    # Un'ora mancante nella finestra non è un'ora asciutta: la
+                    # cumulata del nodo diventa «non misurata», come per le
+                    # frane (#988). Fuori dalla finestra non conta.
+                    if mm is None:
+                        gap = True
+                        gap_head = gap_head or in_head
+                        continue
+                    total += mm
+                    if in_head:
                         head += mm
-            out.append(total if seen else None)
-            heads.append(head if seen else None)
+            out.append(total if seen and not gap else None)
+            heads.append(head if seen and not gap_head else None)
         return out, heads
 
     async def _cached_reference(
