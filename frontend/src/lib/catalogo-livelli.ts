@@ -18,7 +18,7 @@ import type {
 import { copernicusModificato } from "./attribuzioni";
 import { NOMI_PERICOLO } from "./hazard";
 import { testi, type Lingua } from "./i18n";
-import { OVERLAYS, overlayDisponibile, testoOverlay, type Overlay } from "./overlays";
+import { OVERLAYS, overlayDisponibile, schedaOverlay, testoOverlay, type Overlay } from "./overlays";
 
 export type GruppoCatalogo = "rischio" | "previsione" | "predisposizione" | "contesto" | "rilievo";
 
@@ -61,6 +61,8 @@ export interface VoceCatalogo {
   aggiornatoIl?: string | null;
   /** Più vecchio della sua cadenza: lo si dice invece di tacerlo. */
   vecchio?: boolean;
+  /** Unità, risoluzione e CRS di un livello di contesto, «—» dove non si sa. */
+  scheda?: { unita: string; risoluzione: string; crs: string };
   azione: AzioneLivello;
   pericoli: readonly HazardType[];
 }
@@ -223,6 +225,7 @@ function voceOverlay(
     stato: !overlayDisponibile(o) ? "non_caricato" : dato ? statoStatico(dato) : "ignoto",
     copertura: dato ? coperturaStatica(dato, totale, lingua) : undefined,
     aggiornatoIl: ultimo ? ultimo.last_ok : undefined,
+    scheda: schedaOverlay(o, lingua),
     azione: overlayDisponibile(o) ? { tipo: "overlay", id: o.id } : null,
     pericoli,
   };

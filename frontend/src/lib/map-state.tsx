@@ -60,6 +60,8 @@ export interface StatoMappa {
   orizzonte: number;
   soloSoglia: boolean;
   overlayAttivi: ReadonlySet<string>;
+  /** Opacità per livello di contesto, in percento: solo quelle sotto il 100. */
+  opacitaOverlay: ReadonlyMap<string, number>;
   cella: CellaScelta | null;
   comune: ComuneGeometry | null;
   /** `null` è la vista di partenza della mappa. */
@@ -74,6 +76,7 @@ export const STATO_INIZIALE: StatoMappa = {
   // bassa la mappa era una coperta, e si cercava il moderato sotto di essa.
   soloSoglia: true,
   overlayAttivi: new Set(),
+  opacitaOverlay: new Map(),
   cella: null,
   comune: null,
   area: null,
@@ -87,6 +90,7 @@ export interface StatoDaLink {
   orizzonte?: number;
   soloSoglia?: boolean;
   overlayAttivi?: ReadonlySet<string>;
+  opacitaOverlay?: ReadonlyMap<string, number>;
   area: Area | null;
 }
 
@@ -114,6 +118,17 @@ export function statoDaHash(hash: string): StatoDaLink {
     const noti = new Set(OVERLAYS.map((o) => o.id));
     out.overlayAttivi = new Set(livelli.split(",").filter((id) => noti.has(id)));
   }
+  const opacita = p.get("opacita");
+  if (opacita !== null) {
+    const noti = new Set(OVERLAYS.map((o) => o.id));
+    out.opacitaOverlay = new Map(
+      opacita
+        .split(",")
+        .map((c) => c.split(":"))
+        .map(([id, v]) => [id ?? "", Number(v ?? "")] as const)
+        .filter(([id, v]) => noti.has(id) && Number.isInteger(v) && v >= 0 && v < 100),
+    );
+  }
   const [lon, lat] = (p.get("centro") ?? "").split(",").map(Number);
   const zoom = Number(p.get("z") ?? "");
   // MapLibre lancia su una latitudine fuori scala, e al primo caricamento
@@ -130,7 +145,7 @@ export function statoDaHash(hash: string): StatoDaLink {
   return out;
 }
 
-const CHIAVI = ["vista", "esag", "hazard", "h", "soglia", "livelli", "centro", "z"];
+const CHIAVI = ["vista", "esag", "hazard", "h", "soglia", "livelli", "opacita", "centro", "z"];
 
 /** L'hash con lo stato dentro. Solo i campi lontani dal default, così la
  *  mappa di chi non tocca niente resta `#/dashboard`; gli altri parametri
@@ -147,12 +162,21 @@ export function hashDaStato(hash: string, stato: StatoMappa, pericolo: HazardVie
   if (stato.overlayAttivi.size > 0) {
     p.set("livelli", OVERLAYS.filter((o) => stato.overlayAttivi.has(o.id)).map((o) => o.id).join(","));
   }
+  if (stato.opacitaOverlay.size > 0) {
+    p.set(
+      "opacita",
+      OVERLAYS.filter((o) => stato.opacitaOverlay.has(o.id))
+        .map((o) => `${o.id}:${stato.opacitaOverlay.get(o.id)}`)
+        .join(","),
+    );
+  }
   if (stato.area) {
     p.set("centro", `${stato.area.lon.toFixed(4)},${stato.area.lat.toFixed(4)}`);
     p.set("z", stato.area.zoom.toFixed(2));
   }
-  // La virgola è lecita in un frammento: `%2C` renderebbe il link illeggibile.
-  const q = p.toString().replace(/%2C/gi, ",");
+  // Virgola e due punti sono leciti in un frammento: `%2C` e `%3A` renderebbero
+  // il link illeggibile.
+  const q = p.toString().replace(/%2C/gi, ",").replace(/%3A/gi, ":");
   return q ? `${rotta}?${q}` : rotta;
 }
 
@@ -162,6 +186,7 @@ type Azione =
   | { tipo: "orizzonte"; orizzonte: number }
   | { tipo: "soloSoglia"; valore: boolean }
   | { tipo: "overlay"; id: string }
+  | { tipo: "opacita"; id: string; valore: number }
   | { tipo: "cella"; cella: CellaScelta | null }
   | { tipo: "clic"; cellId: string; lngLat?: { lng: number; lat: number }; proprieta?: Record<string, unknown> }
   | { tipo: "comune"; comune: ComuneGeometry | null }
@@ -183,6 +208,13 @@ export function riduci(stato: StatoMappa, a: Azione): StatoMappa {
       if (dopo.has(a.id)) dopo.delete(a.id);
       else dopo.add(a.id);
       return { ...stato, overlayAttivi: dopo };
+    }
+    case "opacita": {
+      const dopo = new Map(stato.opacitaOverlay);
+      // Il 100 è il livello com'è disegnato: non si scrive, né nello stato né nel link.
+      if (a.valore >= 100) dopo.delete(a.id);
+      else dopo.set(a.id, Math.max(0, Math.round(a.valore)));
+      return { ...stato, opacitaOverlay: dopo };
     }
     case "cella":
       return { ...stato, cella: a.cella };
@@ -222,6 +254,7 @@ export function riduci(stato: StatoMappa, a: Azione): StatoMappa {
         orizzonte: l.orizzonte ?? stato.orizzonte,
         soloSoglia: l.soloSoglia ?? stato.soloSoglia,
         overlayAttivi: l.overlayAttivi ?? stato.overlayAttivi,
+        opacitaOverlay: l.opacitaOverlay ?? stato.opacitaOverlay,
         area: l.area,
       };
     }
@@ -254,6 +287,7 @@ export interface MapStateValue extends StatoMappa {
   impostaOrizzonte: (h: number) => void;
   impostaSoloSoglia: (v: boolean) => void;
   commutaOverlay: (id: string) => void;
+  impostaOpacita: (id: string, valore: number) => void;
   selezionaCella: (c: CellaScelta | null) => void;
   cliccaCella: (
     cellId: string,
@@ -331,6 +365,7 @@ export function MapStateProvider({ children }: { children: ReactNode }): JSX.Ele
       impostaOrizzonte: (orizzonte: number) => dispatch({ tipo: "orizzonte", orizzonte }),
       impostaSoloSoglia: (valore: boolean) => dispatch({ tipo: "soloSoglia", valore }),
       commutaOverlay: (id: string) => dispatch({ tipo: "overlay", id }),
+      impostaOpacita: (id: string, valore: number) => dispatch({ tipo: "opacita", id, valore }),
       selezionaCella: (cella: CellaScelta | null) => dispatch({ tipo: "cella", cella }),
       cliccaCella: (
         cellId: string,

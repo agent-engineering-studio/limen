@@ -60,6 +60,7 @@ const T = testi(
     fonte: "Fonte",
     licenza: "Licenza",
     cadenza: "Aggiornamento",
+    scheda: "Unità · risoluzione · CRS",
     copertura: "Copertura",
     aggiornato: "Ultimo aggiornamento",
     mai: "mai",
@@ -102,6 +103,7 @@ const T = testi(
     fonte: "Source",
     licenza: "Licence",
     cadenza: "Update",
+    scheda: "Unit · resolution · CRS",
     copertura: "Coverage",
     aggiornato: "Last update",
     mai: "never",
@@ -194,6 +196,15 @@ function Voce({ voce }: { voce: VoceCatalogo }): JSX.Element {
         ) : null}
         <dt>{t.cadenza}</dt>
         <dd>{voce.cadenza}</dd>
+        {voce.scheda ? (
+          <>
+            <dt>{t.scheda}</dt>
+            <dd>
+              {voce.scheda.unita} · {voce.scheda.risoluzione} ·{" "}
+              <span className="mono">{voce.scheda.crs}</span>
+            </dd>
+          </>
+        ) : null}
         {voce.copertura ? (
           <>
             <dt>{t.copertura}</dt>

@@ -278,6 +278,8 @@ export function App(): JSX.Element {
     evidenziaComune: setEvidenziato,
     overlayAttivi,
     commutaOverlay: toggleOverlay,
+    opacitaOverlay,
+    impostaOpacita,
     soloSoglia,
     impostaSoloSoglia,
     orizzonte,
@@ -517,7 +519,12 @@ export function App(): JSX.Element {
               </UnstyledButton>
             </Popover.Target>
             <Popover.Dropdown className="map-livelli">
-              <OverlayControl attivi={overlayAttivi} onToggle={toggleOverlay} />
+              <OverlayControl
+                attivi={overlayAttivi}
+                onToggle={toggleOverlay}
+                opacita={opacitaOverlay}
+                onOpacita={impostaOpacita}
+              />
             </Popover.Dropdown>
           </Popover>
         </div>
