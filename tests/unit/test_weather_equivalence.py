@@ -320,7 +320,7 @@ class _Fake:
 async def test_misura_con_fonti_finte_e_report() -> None:
     hours = _hours(96)
     node = (16.75, 41.0)
-    metrics, changes, verdict = await cli.measure(
+    m = await cli.measure(
         source_a=_Fake("A", 0.0),
         source_b=_Fake("B", 0.5),
         nodes=[node],
@@ -332,6 +332,7 @@ async def test_misura_con_fonti_finte_e_report() -> None:
         cells={node: [StaticFactors(cell_id="c1"), StaticFactors(cell_id="c2")]},
         engines={HazardType.FLOOD: _RainEngine()},
     )
+    metrics, changes, verdict = m.metrics, m.changes, m.verdict
     assert metrics["rain_1h"].bias == pytest.approx(0.5)
     # 72 h per 0,5 mm = 36 mm contro 0: le due celle passano da Low a High.
     assert [(c.hazard, c.changed) for c in changes] == [(HazardType.FLOOD, 2)]
@@ -484,3 +485,239 @@ def test_the_lab_command_requires_the_report_exit() -> None:
             {**ok, "LIMEN_WEATHER_EQUIVALENCE_COMPARE": "instance-cds"},
             [],
         )
+
+
+# ---------------------------------------------------------------------------
+# Ripartizioni, skill contro le osservazioni, intervallo (residui #860)
+# ---------------------------------------------------------------------------
+SUD: we.Node = (16.75, 41.0)
+NORD: we.Node = (9.0, 45.0)
+
+
+def _aligned(rain: float, hours: Sequence[datetime]) -> we.Aligned:
+    return we.align([WeatherSample(timestamp=h, precipitation_mm=rain) for h in hours], hours)
+
+
+def _header() -> dict[str, Any]:
+    return {
+        "mode": "instance-archive",
+        "label_a": "run-archive",
+        "label_b": "instance",
+        "window": {"start": "s", "end": "e", "valuation": "v"},
+        "nodes": 1,
+        "seed": 860,
+        "aoi": None,
+        "config_version": "v",
+        "config_sha256": "0" * 64,
+    }
+
+
+def test_le_ripartizioni_per_regione_stagione_e_anticipo() -> None:
+    hours = _hours(96)
+    bd = we.breakdowns(
+        [SUD, NORD],
+        [_aligned(0.0, hours), _aligned(0.0, hours)],
+        [_aligned(0.5, hours), _aligned(0.5, hours)],
+        hours,
+        we.load_config(),
+        noon_hour=12,
+        lead_origin=hours[23],
+    )
+    region, season, lead = bd["region"], bd["season"], bd["lead_hours"]
+    assert region is not None and season is not None and lead is not None
+    assert set(region) == {"sud", "nord"}
+    sud = region["sud"]["rain_1h"]
+    assert sud is not None and sud.pairs == 96 and sud.bias == pytest.approx(0.5)
+    assert set(season) == {"SON"}
+    assert list(lead) == ["0-24", "24-48", "48-72"]
+    first = lead["0-24"]["rain_1h"]
+    assert first is not None and first.pairs == 48
+    # Le 72 ore dopo la corsa finiscono a hours[95]: la terza fascia è piena.
+    third = lead["48-72"]["rain_1h"]
+    assert third is not None and third.pairs == 48
+    acc = lead["0-24"]["rain_24h"]
+    assert acc is not None and acc.pairs == 48
+
+
+def test_una_cella_con_poche_coppie_e_null_mai_zero() -> None:
+    hours = _hours(96)
+    cfg = we.load_config()
+    strict = cfg.model_copy(
+        update={"breakdowns": cfg.breakdowns.model_copy(update={"min_pairs": 10_000})}
+    )
+    bd = we.breakdowns(
+        [SUD],
+        [_aligned(0.0, hours)],
+        [_aligned(0.5, hours)],
+        hours,
+        strict,
+        noon_hour=12,
+        lead_origin=None,
+    )
+    assert bd["lead_hours"] is None
+    region = bd["region"]
+    assert region is not None
+    assert region["sud"] == {"rain_1h": None, "rain_24h": None}
+    doc = we.report_json(
+        header=_header(),
+        metrics={},
+        downstream=[],
+        verdict=we.Verdict("GO", (), ()),
+        breakdown=bd,
+    )
+    assert doc["breakdowns"]["region"]["sud"]["rain_1h"] is None
+    assert doc["breakdowns"]["lead_hours"] is None
+    md = we.report_markdown(doc)
+    assert "| sud | rain_1h | — |" in md
+    assert "Non ripartibile" in md
+
+
+def test_il_verdetto_globale_non_cambia_con_le_ripartizioni() -> None:
+    hours = _hours(96)
+    cfg = we.load_config()
+    a, b = [_aligned(0.0, hours)], [_aligned(0.5, hours)]
+    metrics = we.compare(a, b, hours, cfg, noon_hour=12)
+    verdict = we.evaluate(metrics, [], cfg)
+    plain = we.report_json(header=_header(), metrics=metrics, downstream=[], verdict=verdict)
+    n, diff = we.difference_interval(a, b, hours, cfg, noon_hour=12)
+    rich = we.report_json(
+        header=_header(),
+        metrics=metrics,
+        downstream=[],
+        verdict=verdict,
+        breakdown=we.breakdowns([SUD], a, b, hours, cfg, noon_hour=12, lead_origin=hours[0]),
+        interval=we.interval_doc(n, diff, cfg.interval),
+    )
+    assert rich["verdict"] == plain["verdict"]
+    assert rich["variables"] == plain["variables"]
+    assert rich["difference_interval"]["variable"] == "rain_1h"
+    assert "## Intervallo della differenza" in we.report_markdown(rich)
+
+
+def test_l_intervallo_della_differenza_a_cluster_per_giorno() -> None:
+    hours = _hours(96)
+    cfg = we.load_config()
+    n, i = we.difference_interval(
+        [_aligned(0.0, hours)], [_aligned(0.5, hours)], hours, cfg, noon_hour=12
+    )
+    assert n == 96
+    assert (i.stima, i.basso, i.alto) == pytest.approx((0.5, 0.5, 0.5))
+    empty = we.align([], hours)
+    n, i = we.difference_interval([empty], [_aligned(0.5, hours)], hours, cfg, noon_hour=12)
+    assert n == 0 and i.stima is None and i.basso is None
+
+
+def test_lo_yaml_delle_ripartizioni_si_valida(tmp_path: Path) -> None:
+    raw = yaml.safe_load(we.config_text())
+    for patch in (
+        {"interval": {"variable": "fwi_temperature_c"}},
+        {"breakdowns": {"lead_bands_hours": [48, 24]}},
+        {"breakdowns": {"variables": ["fwi_wind_speed_kmh"]}},
+        {"observations": {"fss_window_nodes": 2}},
+    ):
+        path = tmp_path / "eq.yaml"
+        path.write_text(yaml.safe_dump({**raw, **patch}), "utf-8")
+        with pytest.raises(ValueError):
+            we.load_config(path)
+
+
+def test_le_finestre_osservabili() -> None:
+    hours = _hours(96)
+    cfg = we.load_config()
+    later = T0 + timedelta(days=30)
+    # Una corsa passata: una finestra per fascia, che finisce alla fine della fascia.
+    assert cli.observation_windows(hours, T0, cfg, now=later) == {
+        "0-24": (24, 24, [T0 + timedelta(hours=24)]),
+        "24-48": (24, 48, [T0 + timedelta(hours=48)]),
+        "48-72": (24, 72, [T0 + timedelta(hours=72)]),
+    }
+    # Una previsione guarda avanti: niente è ancora caduto.
+    assert all(not ends for *_, ends in cli.observation_windows(hours, T0, cfg, now=T0).values())
+    # Una rianalisi: le finestre di 24 ore che finiscono alle 00 UTC.
+    assert cli.observation_windows(hours, None, cfg, now=later) == {
+        "analysis": (24, 0, [T0 + timedelta(days=d) for d in (1, 2, 3)])
+    }
+
+
+_LATTICE: list[we.Node] = [(16.0 + 0.25 * i, 40.5 + 0.25 * j) for i in range(4) for j in range(3)]
+
+
+def _reader(value: float | None) -> cli.ObservationReader:
+    def read(
+        nodes: Sequence[we.Node], ends: Sequence[datetime], hours: int
+    ) -> tuple[dict[datetime, list[float | None]], dict[str, Any]]:
+        return {e: [value] * len(nodes) for e in ends}, {"blocks": len(ends) * hours // 3}
+
+    return read
+
+
+def test_la_skill_contro_le_osservazioni_per_fascia() -> None:
+    hours = _hours(96)
+    obs = cli.observed_skill(
+        nodes=_LATTICE,
+        hours=hours,
+        aligned_a=[_aligned(1.0, hours) for _ in _LATTICE],
+        aligned_b=[_aligned(0.0, hours) for _ in _LATTICE],
+        lead_origin=T0,
+        config=we.load_config(),
+        now=T0 + timedelta(days=30),
+        reader=_reader(24.0),
+    )
+    assert obs["available"] is True and obs["reason"] is None
+    assert obs["source"] == "dpc-merging"
+    band = obs["bands"]["24-48"]
+    # A: 24 mm previsti e 24 caduti; B: niente previsto.
+    assert band["a"] == {"pairs": 12, "csi": 1.0, "fss": 1.0, "brier": 0.0}
+    assert band["b"] == {"pairs": 12, "csi": 0.0, "fss": 0.0, "brier": 1.0}
+    doc = we.report_json(
+        header=_header(),
+        metrics={},
+        downstream=[],
+        verdict=we.Verdict("GO", (), ()),
+        observations=obs,
+    )
+    md = we.report_markdown(doc)
+    assert "## Skill contro le osservazioni" in md
+    assert "| 24-48 | run-archive | 12 | 1.000 | 1.000 | 0.000 |" in md
+
+
+def test_senza_osservazioni_le_chiavi_sono_nulle_e_il_report_dice_perche(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hours = _hours(96)
+    later = T0 + timedelta(days=30)
+    common: dict[str, Any] = {
+        "nodes": _LATTICE,
+        "hours": hours,
+        "aligned_a": [_aligned(1.0, hours) for _ in _LATTICE],
+        "aligned_b": [_aligned(1.0, hours) for _ in _LATTICE],
+        "config": we.load_config(),
+        "lead_origin": T0,
+    }
+    # Previsione: le finestre sono nel futuro.
+    future = cli.observed_skill(**common, now=T0, reader=_reader(1.0))
+    assert future["available"] is False and future["bands"] is None
+    assert "nessuna finestra" in future["reason"]
+    # Archivio radar non configurato.
+    monkeypatch.setenv("RADAR_ARCHIVE__CARTELLA", "")
+    get_settings.cache_clear()
+    unset = cli.observed_skill(**common, now=later)
+    assert unset["bands"] is None and "RADAR_ARCHIVE__CARTELLA" in unset["reason"]
+
+    # Una lettura che si rompe degrada, non fa fallire la corsa.
+    def broken(*_: Any) -> tuple[dict[datetime, list[float | None]], dict[str, Any]]:
+        raise OSError("disco")
+
+    bad = cli.observed_skill(**common, now=later, reader=broken)
+    assert bad["bands"] is None and "OSError" in bad["reason"]
+    # Il radar non ha misurato: coppie insufficienti, mai degli zeri.
+    blind = cli.observed_skill(**common, now=later, reader=_reader(None))
+    assert blind["bands"] is None and "coppie" in blind["reason"]
+    doc = we.report_json(
+        header=_header(),
+        metrics={},
+        downstream=[],
+        verdict=we.Verdict("GO", (), ()),
+        observations=blind,
+    )
+    assert "Non misurata (degradata)" in we.report_markdown(doc)

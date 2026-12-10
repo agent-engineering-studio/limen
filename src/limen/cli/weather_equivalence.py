@@ -21,6 +21,12 @@ allerta, nessun profilo commutato. Le uniche scritture sono il report in
 ``LIMEN_REPORTS_DIR``: ``weather_equivalence_<confronto>_<ora>.md`` (con la
 provenienza, per ``limen archive-report``) e ``.metriche.json``.
 
+Accanto al verdetto globale, che non leggono: le stesse metriche per macro-area,
+stagione e fascia d'anticipo; CSI, FSS e Brier delle due fonti contro le
+cumulate DPC «Merging» dell'archivio locale (nulli, con il motivo, se non ci
+sono); l'intervallo bootstrap per giorno della differenza principale. Tutto
+in ``config/weather_equivalence.yaml``.
+
 Il tetto dell'API pubblica (10.000 chiamate al giorno): un nodo costa
 un'ora di dati, cento nodi una chiamata; il campione di default è piccolo
 (``sampling.nodes`` nello YAML) e oltre ``sampling.max_public_nodes`` il
@@ -34,13 +40,15 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
 import httpx
+from dpc_radar import DpcRadarError
+from rasterio.errors import RasterioError
 from tenacity import RetryError
 
 from limen.cli import provenienza
@@ -52,6 +60,7 @@ from limen.core.models.risk import CellFeatureBundle, FireWeatherState, StaticFa
 from limen.core.scoring.base import ScoringEngine
 from limen.core.scoring.regional_thresholds import WildfireThresholds, load_hazard_thresholds
 from limen.integrations._http import SharedHttpClient
+from limen.integrations.dpc.skill_reference import BLOCK_HOURS, merging_windows
 from limen.integrations.openmeteo import run_archive
 from limen.integrations.openmeteo.client import _parse_hourly, timed_get
 from limen.integrations.openmeteo.dtos import MeteoSnapshot, WeatherSample
@@ -379,6 +388,15 @@ def downstream(
     ]
 
 
+@dataclass(frozen=True, slots=True)
+class Measurement:
+    metrics: dict[str, we.VariableMetrics]
+    changes: list[we.ClassChange]
+    verdict: we.Verdict
+    aligned_a: list[we.Aligned]
+    aligned_b: list[we.Aligned]
+
+
 async def measure(
     *,
     source_a: HourlySource,
@@ -391,7 +409,7 @@ async def measure(
     aoi_id: str | None = None,
     cells: dict[we.Node, list[StaticFactors]] | None = None,
     engines: dict[HazardType, ScoringEngine[Any]] | None = None,
-) -> tuple[dict[str, we.VariableMetrics], list[we.ClassChange], we.Verdict]:
+) -> Measurement:
     """Le due fonti, le metriche, l'effetto a valle e il verdetto. Niente scritture."""
     raw_a = await source_a.hourly(nodes, hours[0], hours[-1])
     raw_b = await source_b.hourly(nodes, hours[0], hours[-1])
@@ -415,7 +433,156 @@ async def measure(
             wildfire=wildfire,
             engines=engines,
         )
-    return metrics, changes, we.evaluate(metrics, changes, config)
+    return Measurement(
+        metrics, changes, we.evaluate(metrics, changes, config), aligned_a, aligned_b
+    )
+
+
+# ---------------------------------------------------------------------------
+# Osservazioni
+# ---------------------------------------------------------------------------
+#: Le cumulate osservate: (nodi, fini finestra, ore) → ({fine: valore per
+#: nodo}, conteggi di qualità). Di default l'archivio «Merging» su disco.
+ObservationReader = Callable[
+    [Sequence[we.Node], Sequence[datetime], int],
+    tuple[dict[datetime, list[float | None]], dict[str, Any]],
+]
+
+
+def observation_windows(
+    hours: Sequence[datetime],
+    lead_origin: datetime | None,
+    config: we.EquivalenceConfig,
+    *,
+    now: datetime,
+) -> dict[str, tuple[int, int, list[datetime]]]:
+    """Per fascia: (ore della finestra, fine della fascia, fini già osservate).
+
+    Con una corsa d'origine, una finestra per fascia d'anticipo, quella che
+    finisce alla fine della fascia; senza (rianalisi) una fascia ``analysis``
+    con le finestre di ``analysis_window_hours`` ore alle ``valid_hours_utc``.
+    Una fine nel futuro, o non ancora pubblicata, non è osservata.
+    """
+    obs = config.observations
+    latest = now - timedelta(hours=obs.publication_lag_hours)
+    first, last = hours[0], hours[-1]
+
+    def observable(end: datetime, width: int) -> bool:
+        return (
+            width % BLOCK_HOURS == 0
+            and end.hour % BLOCK_HOURS == 0
+            and end - timedelta(hours=width - 1) >= first
+            and end <= min(last, latest)
+        )
+
+    if lead_origin is None:
+        w = obs.analysis_window_hours
+        ends = [h for h in hours if h.hour in obs.valid_hours_utc and observable(h, w)]
+        return {"analysis": (w, 0, ends)}
+    out: dict[str, tuple[int, int, list[datetime]]] = {}
+    for lo, hi in we.lead_bands(config.breakdowns.lead_bands_hours):
+        end = lead_origin + timedelta(hours=hi)
+        out[we.band_label(lo, hi)] = (hi - lo, hi, [end] if observable(end, hi - lo) else [])
+    return out
+
+
+def merging_reader(folder: Path, obs: we.Observations) -> ObservationReader:
+    """Le cumulate DPC «Merging» dell'archivio locale, con i controlli della skill (#827)."""
+    from limen.integrations.dpc.merging_archive import MergingArchive
+
+    archive = MergingArchive(folder)
+
+    def read(
+        nodes: Sequence[we.Node], ends: Sequence[datetime], hours: int
+    ) -> tuple[dict[datetime, list[float | None]], dict[str, Any]]:
+        values, counts = merging_windows(
+            archive.leggi,
+            nodes,
+            ends,
+            hours=hours,
+            max_step=obs.max_step_mm,
+            half_deg=obs.box_half_deg,
+            min_valid_share=obs.min_valid_share,
+        )
+        return values, counts.as_dict()
+
+    return read
+
+
+def observed_skill(
+    *,
+    nodes: Sequence[we.Node],
+    hours: Sequence[datetime],
+    aligned_a: Sequence[we.Aligned],
+    aligned_b: Sequence[we.Aligned],
+    lead_origin: datetime | None,
+    config: we.EquivalenceConfig,
+    now: datetime,
+    reader: ObservationReader | None = None,
+) -> dict[str, Any]:
+    """CSI, FSS e Brier delle due fonti contro le osservazioni, per fascia d'anticipo.
+
+    Non fallisce mai la corsa: senza archivio, senza finestre osservate o con
+    una lettura che si rompe il blocco dice perché, e le metriche sono nulle.
+    """
+
+    obs = config.observations
+    windows = observation_windows(hours, lead_origin, config, now=now)
+    if not any(ends for _, _, ends in windows.values()):
+        return we.observations_doc(
+            obs,
+            reason="nessuna finestra già osservata nel confronto (una previsione guarda "
+            "avanti, o la finestra è più corta di un blocco CUM3)",
+        )
+    if reader is None:
+        radar = get_settings().radar_archive
+        if not radar.attivo:
+            return we.observations_doc(
+                obs, reason="archivio DPC «Merging» non configurato (RADAR_ARCHIVE__CARTELLA)"
+            )
+        reader = merging_reader(Path(radar.cartella), obs)
+    regions = config.breakdowns.regions
+    bands: dict[str, dict[str, we.ObservedSkill | None]] = {}
+    quality: dict[str, Any] = {}
+    try:
+        for band, (width, band_end, ends) in windows.items():
+            if not ends:
+                bands[band] = {"a": None, "b": None}
+                continue
+            observed, quality[band] = reader(nodes, ends, width)
+            bands[band] = {
+                side: we.observed_skill(
+                    we.observation_pairs(
+                        side,
+                        nodes,
+                        aligned,
+                        hours,
+                        width_hours=width,
+                        band_hours=band_end,
+                        observed=observed,
+                        regions=regions,
+                    ),
+                    obs,
+                )
+                for side, aligned in (("a", aligned_a), ("b", aligned_b))
+            }
+    except (DpcRadarError, RasterioError, OSError, ValueError) as exc:
+        log.warning(
+            "integration.degraded",
+            label="weather_equivalence.observations",
+            error=str(exc)[:300],
+            error_type=type(exc).__name__,
+        )
+        return we.observations_doc(
+            obs, reason=f"lettura dell'archivio radar fallita ({type(exc).__name__})"
+        )
+    if all(s is None for skills in bands.values() for s in skills.values()):
+        return we.observations_doc(
+            obs,
+            reason=f"meno di {obs.min_pairs} coppie osservate in ogni fascia",
+            quality=quality,
+        )
+    return we.observations_doc(obs, reason=None, quality=quality, bands=bands)
 
 
 def production_engines() -> dict[HazardType, ScoringEngine[Any]]:
@@ -466,6 +633,9 @@ class Plan:
     hours: list[datetime]
     valuation: int
     candidates: list[we.Node] | None = None
+    #: L'ora da cui si contano gli anticipi: la valutazione per la previsione,
+    #: la corsa per l'archivio delle corse; ``None`` per una rianalisi.
+    lead_origin: datetime | None = None
 
 
 def plan(
@@ -511,7 +681,8 @@ def plan(
                 current - timedelta(days=w.lookback_days),
                 current + timedelta(hours=w.horizon_hours),
             )
-            return Plan(a, b, hours, we.valuation_index(len(hours), w.horizon_hours))
+            valuation = we.valuation_index(len(hours), w.horizon_hours)
+            return Plan(a, b, hours, valuation, lead_origin=hours[valuation])
         hours = hour_range(t_start, t_end)
         return Plan(a, b, hours, we.valuation_index(len(hours), 0))
 
@@ -533,7 +704,14 @@ def plan(
             "instance", url_b, chosen, fire_weather=False, run=archived.run, batch_size=batch
         )
         candidates = [(float(k.split(",")[0]), float(k.split(",")[1])) for k in archived.nodes]
-        return Plan(a_src, b, hours, we.valuation_index(len(hours), 0), candidates)
+        return Plan(
+            a_src,
+            b,
+            hours,
+            we.valuation_index(len(hours), 0),
+            candidates,
+            lead_origin=archived.run.astimezone(UTC),
+        )
 
     url_b = _instance_url(instance_url, "archive")
     if url_b is None:
@@ -618,7 +796,7 @@ async def run(
         if aoi_cells
         else None
     )
-    metrics, changes, verdict = await measure(
+    m = await measure(
         source_a=p.source_a,
         source_b=p.source_b,
         nodes=picked,
@@ -648,7 +826,35 @@ async def run(
         "config_version": config.version,
         "config_sha256": config_sha,
     }
-    doc = we.report_json(header=header, metrics=metrics, downstream=changes, verdict=verdict)
+    noon = wildfire.fwi.ora_osservazione_utc
+    breakdown = we.breakdowns(
+        picked,
+        m.aligned_a,
+        m.aligned_b,
+        p.hours,
+        config,
+        noon_hour=noon,
+        lead_origin=p.lead_origin,
+    )
+    n_diff, diff = we.difference_interval(m.aligned_a, m.aligned_b, p.hours, config, noon_hour=noon)
+    observations = observed_skill(
+        nodes=picked,
+        hours=p.hours,
+        aligned_a=m.aligned_a,
+        aligned_b=m.aligned_b,
+        lead_origin=p.lead_origin,
+        config=config,
+        now=now,
+    )
+    doc = we.report_json(
+        header=header,
+        metrics=m.metrics,
+        downstream=m.changes,
+        verdict=m.verdict,
+        breakdown=breakdown,
+        observations=observations,
+        interval=we.interval_doc(n_diff, diff, config.interval),
+    )
     out = reports_dir()
     out.mkdir(parents=True, exist_ok=True)
     name = f"weather_equivalence_{compare}_{now:%Y%m%dT%H%MZ}"
@@ -658,9 +864,10 @@ async def run(
     report = provenienza.scrivi_report(out / f"{name}.md", we.report_markdown(doc))
     log.info(
         "weather_equivalence.done",
-        outcome=verdict.outcome,
+        outcome=m.verdict.outcome,
         report=str(report),
         nodes=len(picked),
-        reasons=list(verdict.reasons),
+        reasons=list(m.verdict.reasons),
+        observations=observations["available"],
     )
-    return {"GO": 0, "NO-GO": 1, "INCONCLUSIVE": 3}[verdict.outcome]
+    return {"GO": 0, "NO-GO": 1, "INCONCLUSIVE": 3}[m.verdict.outcome]
