@@ -1,0 +1,32 @@
+# Indice topografico di umidità (TWI) per cella, dal DTM (#712, residuo di #815).
+#
+# TWI = ln(a / tan β): `a` è l'area contribuente specifica (D8 sul DTM
+# riempito), β la pendenza. Lo calcola il passo `twi` del bootstrap statico
+# (`integrations/dem/twi.py`); nessun motore di punteggio lo legge ancora.
+# Cambiare un valore qui cambia l'impronta del passo: si ricalcola da solo.
+
+# Risoluzione di lavoro in metri. Il DTM a 5 m si media a blocchi interi di
+# pixel (fattore = round(resolution_m / pixel nativo), mai sotto 1): a 5 m una
+# regione sono centinaia di milioni di pixel, a 25 m il TWI resta quello della
+# letteratura sulle frane (10-30 m) e un riquadro sta in poche centinaia di MB.
+resolution_m: 25.0
+
+# Lato del nucleo di un riquadro, in pixel di lavoro.
+tile_px: 1024
+
+# Bordo per lato attorno al nucleo, in pixel di lavoro (128 × 25 m = 3,2 km).
+# Il bacino a monte che esce dal riquadro più il bordo non conta: oltre, l'area
+# contribuente è troncata. La memoria cresce con (tile_px + 2·halo_px)² pixel:
+# con 1024 e 128 il picco misurato è ~260 MB, interprete compreso.
+halo_px: 128
+
+# Pendenza minima in gradi: sulle piane tan β non va mai a zero.
+min_slope_deg: 0.1
+
+# Come i pixel diventano la cella: `median` (robusta ai pochi pixel d'alveo,
+# dove l'accumulo esplode) oppure `mean`.
+aggregate: median
+
+# Sotto questo numero di pixel validi la cella resta NULL: non misurata.
+# A 25 m una cella di 1 km ne ha ~1600.
+min_pixels: 100

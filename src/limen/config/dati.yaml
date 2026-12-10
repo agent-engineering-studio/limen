@@ -145,6 +145,22 @@ voci:
     licenza: come il DTM
     peso_gb: 0
 
+  - id: twi
+    nome: indice topografico di umidità (TWI)
+    a_cosa_serve: >-
+      Quanta acqua tende a raccogliersi in una cella: grande dove l'area che
+      drena a monte è ampia e il terreno è poco inclinato, piccolo sui
+      crinali. Si calcola dal modello del terreno; oggi non cambia nessun
+      punteggio, serve alle misure di suscettibilità (#815).
+    pericoli: [landslide]
+    livello: avanzato
+    misura: {colonna: twi}
+    bootstrap_step: twi
+    deriva_da: dtm
+    fonte: calcolata da Limen sul modello del terreno (DTM)
+    licenza: come il DTM
+    peso_gb: 0
+
   - id: corine
     nome: copertura del suolo (CORINE)
     a_cosa_serve: >-
