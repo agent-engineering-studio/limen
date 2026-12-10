@@ -21,7 +21,11 @@ from limen.agents.executors.meteo_fetch import MeteoFetchExecutor
 from limen.agents.executors.risk_scoring import RiskScoringExecutor
 from limen.config.settings import get_settings
 from limen.core.features import assembler
-from limen.core.features.assembler import assemble_bundles, trigger_window_hours
+from limen.core.features.assembler import (
+    assemble_bundles,
+    trigger_cumulata,
+    trigger_window_hours,
+)
 from limen.core.models.context import MonitoringContext
 from limen.core.models.hazard import HazardType
 from limen.core.models.risk import (
@@ -33,6 +37,7 @@ from limen.core.models.risk import (
 )
 from limen.core.scoring.engine import MultiFactorScoringEngine
 from limen.core.scoring.regional_thresholds import (
+    CumulataBlock,
     load_hazard_thresholds,
     load_regional_thresholds,
 )
@@ -341,17 +346,22 @@ async def test_meteo_fetch_scrive_la_provenienza_nelle_note(
 # ---------------------------------------------------------------------------
 # Un'ora non misurata dentro la finestra della cumulata (#712)
 # ---------------------------------------------------------------------------
+def _cumulata() -> CumulataBlock:
+    cumulata = trigger_cumulata(load_regional_thresholds())
+    assert cumulata is not None
+    return cumulata
+
+
 def _finestra() -> int:
-    ore = trigger_window_hours(load_regional_thresholds())
-    assert ore is not None
-    return ore
+    # Le celle di prova non hanno riferimenti delle durate lunghe.
+    return _cumulata().window_hours
 
 
 def _bundle_e_punteggi(
-    ctx: MonitoringContext, finestra: int | None
+    ctx: MonitoringContext, cumulata: CumulataBlock | None
 ) -> tuple[list[str], dict[str, RiskScore[ComponentBreakdown]]]:
     engine = MultiFactorScoringEngine()
-    bundles = assemble_bundles(ctx, trigger_window=finestra)
+    bundles = assemble_bundles(ctx, trigger=cumulata)
     return [b.model_dump_json() for b in bundles], {b.cell_id: engine.score(b) for b in bundles}
 
 
@@ -361,7 +371,7 @@ def test_con_dati_completi_la_finestra_d_innesco_non_cambia_nulla(
 ) -> None:
     ctx = _ctx([_parse_hourly(_payload(valori)) for valori in scenario])
     bundle_prima, punteggi_prima = _bundle_e_punteggi(ctx, None)
-    bundle_dopo, punteggi_dopo = _bundle_e_punteggi(ctx, _finestra())
+    bundle_dopo, punteggi_dopo = _bundle_e_punteggi(ctx, _cumulata())
     assert bundle_dopo == bundle_prima
     assert {c: r.model_dump_json() for c, r in punteggi_dopo.items()} == {
         c: r.model_dump_json() for c, r in punteggi_prima.items()
@@ -378,7 +388,7 @@ def test_un_ora_mancante_nella_finestra_rende_la_cumulata_non_misurata(
     ctx = _ctx([_parse_hourly(_payload(valori)) for _ in _NODI])
 
     _, prima = _bundle_e_punteggi(ctx, None)
-    _, dopo = _bundle_e_punteggi(ctx, _finestra())
+    _, dopo = _bundle_e_punteggi(ctx, _cumulata())
 
     # Prima: la cumulata delle ore presenti, misurata, e il cancello chiuso.
     assert prima["c-ovest"].breakdown.meteo_terms.cumulata_norm is not None
@@ -396,7 +406,7 @@ def test_un_ora_mancante_fuori_dalla_finestra_non_cambia_nulla() -> None:
     valori[_ORE - _finestra()] = None
     ctx = _ctx([_parse_hourly(_payload(valori)) for _ in _NODI])
     bundle_prima, prima = _bundle_e_punteggi(ctx, None)
-    bundle_dopo, dopo = _bundle_e_punteggi(ctx, _finestra())
+    bundle_dopo, dopo = _bundle_e_punteggi(ctx, _cumulata())
     assert bundle_dopo == bundle_prima
     assert {c: r.model_dump_json() for c, r in dopo.items()} == {
         c: r.model_dump_json() for c, r in prima.items()
@@ -407,7 +417,30 @@ def test_un_ora_mancante_fuori_dalla_finestra_non_cambia_nulla() -> None:
 
 @pytest.mark.parametrize("pericolo", [HazardType.FLOOD, HazardType.WILDFIRE])
 def test_gli_altri_pericoli_non_hanno_finestra_d_innesco(pericolo: HazardType) -> None:
-    assert trigger_window_hours(load_hazard_thresholds(pericolo)) is None
+    assert trigger_cumulata(load_hazard_thresholds(pericolo)) is None
+
+
+def test_una_durata_lunga_conta_solo_dove_la_cella_ha_il_suo_riferimento() -> None:
+    cumulata = _cumulata().model_copy(update={"window_hours": 24, "durate_lunghe": [48]})
+    senza = StaticFactors(cell_id="a", pioggia_riferimento_mm=40.0)
+    con = senza.model_copy(update={"pioggia_riferimento_lunghe_mm": {48: 80.0}})
+    assert trigger_window_hours(cumulata, senza) == 24
+    assert trigger_window_hours(cumulata, con) == 48
+    assert trigger_window_hours(cumulata, StaticFactors(cell_id="b")) is None
+
+    # Un'ora mancante a 38 ore: dentro le 48 della cella che le usa, fuori dalle 24.
+    valori: list[float | None] = [0.5] * (_ORE + 1)
+    valori[_ORE - 38] = None
+    ctx = _ctx([_parse_hourly(_payload(valori)) for _ in _NODI])
+    statici = dict(ctx.static_by_cell)
+    statici["c-est"] = statici["c-est"].model_copy(
+        update={"pioggia_riferimento_lunghe_mm": {48: 80.0}}
+    )
+    ctx = ctx.with_update(static_by_cell=statici)
+    _, prima = _bundle_e_punteggi(ctx, None)
+    _, dopo = _bundle_e_punteggi(ctx, cumulata)
+    assert dopo["c-ovest"].model_dump_json() == prima["c-ovest"].model_dump_json()
+    assert not dopo["c-est"].breakdown.measured()
 
 
 def test_lo_sweep_frane_segna_non_misurata_la_cella_con_la_coda_mancante() -> None:

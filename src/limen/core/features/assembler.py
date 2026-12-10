@@ -29,7 +29,11 @@ from limen.core.models.risk import (
     RainfallSeries,
     StaticFactors,
 )
-from limen.core.scoring.regional_thresholds import HazardThresholds, RegionalThresholds
+from limen.core.scoring.regional_thresholds import (
+    CumulataBlock,
+    HazardThresholds,
+    RegionalThresholds,
+)
 from limen.integrations.openmeteo.grid import nearest_node
 
 
@@ -59,15 +63,28 @@ def _to_series(samples_in: Iterable[Any]) -> RainfallSeries:
     return RainfallSeries(samples=tuple(samples))
 
 
-def trigger_window_hours(thresholds: HazardThresholds) -> int | None:
-    """Le ore della cumulata d'innesco più lunga, ``None`` se il pericolo non ne ha.
+def trigger_cumulata(thresholds: HazardThresholds) -> CumulataBlock | None:
+    """La cumulata d'innesco del pericolo, ``None`` se non ne ha.
 
     Solo le frane hanno una cumulata d'innesco (``cumulata`` in
     ``landslide.yaml``): per gli altri pericoli il bundle resta com'era.
     """
-    if not isinstance(thresholds, RegionalThresholds) or thresholds.cumulata is None:
+    if not isinstance(thresholds, RegionalThresholds):
         return None
-    return max([thresholds.cumulata.window_hours, *thresholds.cumulata.durate_lunghe])
+    return thresholds.cumulata
+
+
+def trigger_window_hours(cumulata: CumulataBlock, static: StaticFactors) -> int | None:
+    """Le ore che la cumulata somma per questa cella, ``None`` se non la usa.
+
+    Come il motore: senza ``pioggia_riferimento_mm`` la cella resta su Caine,
+    e una durata lunga conta solo se la cella ha il riferimento di quella
+    durata.
+    """
+    if static.pioggia_riferimento_mm is None:
+        return None
+    lunghe = [d for d in cumulata.durate_lunghe if d in static.pioggia_riferimento_lunghe_mm]
+    return max([cumulata.window_hours, *lunghe])
 
 
 def _gap_in_window(series: RainfallSeries, valuation_time: datetime, hours: int) -> bool:
@@ -88,7 +105,7 @@ def assemble_bundles(
     *,
     # None = la deduce il motore dall'AOI (#122); una stringa la impone.
     macroregion: str | None = None,
-    trigger_window: int | None = None,
+    trigger: CumulataBlock | None = None,
 ) -> Sequence[CellFeatureBundle]:
     """Return one :class:`CellFeatureBundle` per cell in the context.
 
@@ -97,9 +114,9 @@ def assemble_bundles(
     neutral (0 for normalised factors, sigmoid midpoint for the
     soil/API sigmoids).
 
-    ``trigger_window`` (da :func:`trigger_window_hours`) sono le ore che la
-    cumulata d'innesco somma fino a ``valuation_time``. Un'ora non misurata lì
-    dentro, in una cella che ha il riferimento della cumulata, rende non letta
+    ``trigger`` (da :func:`trigger_cumulata`) è la cumulata d'innesco; le ore
+    che somma fino a ``valuation_time`` le dà :func:`trigger_window_hours`
+    cella per cella. Un'ora non misurata lì dentro rende non letta
     tutta la pioggia della cella (#712): limen-core sommerebbe le sole ore
     presenti, e la coda oltre l'orizzonte del modello farebbe di una cumulata
     parziale un innesco basso che chiude il cancello, l'errore in direzione
@@ -126,6 +143,11 @@ def assemble_bundles(
         and len(ctx.flood_rain_by_node) == len(flood_nodes)
         and len(ctx.flood_river_ratio_by_node) == len(flood_nodes)
     )
+
+    # Le celle sono decine di migliaia e le serie poche (una per nodo): il
+    # controllo e la serie svuotata si calcolano una volta per serie e finestra.
+    gaps: dict[tuple[int, int], bool] = {}
+    not_read: dict[int, RainfallSeries] = {}
 
     bundles: list[CellFeatureBundle] = []
     for cell_id in ctx.cell_ids:
@@ -164,12 +186,15 @@ def assemble_bundles(
                     flood_head = ctx.flood_rain_head_by_node[i]
 
         sf = ctx.static_by_cell.get(cell_id) or StaticFactors(cell_id=cell_id)
-        if (
-            trigger_window is not None
-            and sf.pioggia_riferimento_mm is not None
-            and _gap_in_window(rainfall, ctx.valuation_time, trigger_window)
-        ):
-            rainfall = _not_read(rainfall)
+        hours = None if trigger is None else trigger_window_hours(trigger, sf)
+        if hours is not None:
+            key = (id(rainfall), hours)
+            if key not in gaps:
+                gaps[key] = _gap_in_window(rainfall, ctx.valuation_time, hours)
+            if gaps[key]:
+                if id(rainfall) not in not_read:
+                    not_read[id(rainfall)] = _not_read(rainfall)
+                rainfall = not_read[id(rainfall)]
         dyn = DynamicInputs(
             valuation_time=ctx.valuation_time,
             rainfall=rainfall,
