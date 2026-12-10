@@ -165,7 +165,93 @@ AI_DECISIONS_MAX = 200
 async def ai_decisions(limit: int = 50) -> list[dict[str, Any]]:
     """Le ultime decisioni del decisore AI, con il perché e l'esito (migrazione 131).
 
-    Solo i campi pubblici: niente prove grezze, niente spesa."""
+    Solo i campi pubblici: niente prove grezze, niente spesa. ``summary`` è la
+    proiezione per la vista «Oggi» (#993): i numeri «prima e dopo» da chiavi
+    note, i controlli noti, la confidenza in tre livelli."""
+    from limen.core import lab_decider, lab_today
     from limen.data.repos import lab_ai_decisions_repo
 
-    return await lab_ai_decisions_repo.recent(max(1, min(limit, AI_DECISIONS_MAX)))
+    min_confidence = lab_decider.config().min_confidence
+    rows = await lab_ai_decisions_repo.recent(max(1, min(limit, AI_DECISIONS_MAX)), evidence=True)
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        evidence = r.pop("evidence")
+        r["summary"] = lab_today.decision_summary(
+            r["subject_kind"], evidence, r["confidence"], min_confidence
+        )
+        out.append(r)
+    return out
+
+
+#: I mesi della serie «come sono andate le allerte».
+TODAY_MONTHS = 12
+
+
+async def today(adesso: datetime | None = None) -> dict[str, Any]:
+    """La vista «Oggi» (#993): per pericolo la regola in servizio e i conti,
+    i passaggi di una modifica, la serie mensile degli eventi avvisati in anticipo.
+
+    Nessun parametro, nessun testo libero: solo stati e conteggi.
+
+    La serie mensile legge ``verifiche_eventi`` com'è, come ``/api/lab/territory``:
+    le correzioni di ``event_corrections`` (doppioni, date, comuni) non ci sono,
+    perché ``build_catalogue`` dà eventi senza l'esito del confronto con la
+    previsione e ricongiungerli alle verifiche non è un passo semplice."""
+    from limen.core import lab_maturity, lab_today
+    from limen.core import parameter_promotion as pp
+    from limen.data.repos import lab_parameters_repo, lab_proposte_repo, verifiche_eventi_repo
+
+    ora = adesso or datetime.now(UTC)
+    hazards = [h.value for h in HazardType]
+    versions = [v.to_dict() for v in await lab_parameters_repo.versions(500)]
+    proposals = [
+        {"hazard": p.hazard, "state": p.stato} for p in await lab_proposte_repo.lista(1000)
+    ]
+    from limen.config.settings import get_settings
+    from limen.core import lab_osservabilita as oss
+
+    lab_cfg = get_settings().lab
+    runs = [
+        {
+            k: c[k]
+            for k in ("id", "hazard", "command", "state", "progress", "queued_at", "started_at")
+        }
+        for c in (
+            oss.corsa(
+                r,
+                adesso=ora,
+                durata_massima_ore=lab_cfg.durata_massima_ore,
+                lease_secondi=lab_cfg.lease_secondi,
+            )
+            for r in await esperimenti_repo.osservabilita(falliti_ore=0.0, limite=CODA_MAX)
+        )
+        if c["state"] in ("in_coda", "in_corso")
+    ]
+    cfg = lab_maturity.config()
+    months = lab_today.last_months(ora, TODAY_MONTHS)
+    monthly: dict[str, Any] = {}
+    for h in HazardType:
+        righe = await verifiche_eventi_repo.per_territorio(h)
+        monthly[h.value] = lab_today.monthly_hits(
+            (
+                (
+                    r.evento_at,
+                    lab_maturity.Outcome(r.esito, r.anticipo_sopra_fondo_ore, r.fondo_classe_max),
+                )
+                for r in righe
+            ),
+            months,
+            cfg,
+        )
+    observation_days = pp.policy().rollback.min_days
+    return {
+        "generated_at": ora.isoformat(),
+        "observation_days": observation_days,
+        "hazards": lab_today.hazard_states(hazards, versions, proposals, runs),
+        "pipeline": lab_today.pipeline(
+            versions, proposals, runs, observation_days=observation_days, now=ora
+        ),
+        "runs": runs,
+        "hit_window_hours": cfg.hit_window_hours,
+        "monthly": monthly,
+    }

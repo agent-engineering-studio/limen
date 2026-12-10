@@ -49,6 +49,7 @@ import { LabScheduledChecks, STATO_TONO } from "./LabScheduledChecks";
 
 const T = testi(
   {
+    tornaOggi: "← Torna a «Oggi»",
     occhiello: "Geo intelligence · laboratorio",
     titolo: "Ogni evento misurato rende Limen più esperto",
     lede: "Frane, alluvioni e incendi raccolti dalla cronaca e dagli enti vengono confrontati con quello che Limen aveva previsto. Gli errori diventano esperimenti, e l'AI decide a orario, da sola, che cosa entra in produzione.",
@@ -220,6 +221,7 @@ const T = testi(
     } as Record<string, string>,
   },
   {
+    tornaOggi: "← Back to «Today»",
     occhiello: "Geo intelligence · laboratory",
     titolo: "Every measured event makes Limen more expert",
     lede: "Landslides, floods and wildfires collected from the news and from agencies are compared with what Limen had forecast. Errors become experiments, and the AI decides on a schedule, by itself, what reaches production.",
@@ -939,6 +941,7 @@ export function LabDashboardPage(): JSX.Element {
   return (
     <div className="lab-page">
       <div className="lab-statusbar">
+        <a href="#/lab" className="lab-pill">{t.tornaOggi}</a>
         <span className="lab-pill">
           <span
             className={`lab-dot ${paused === undefined ? "is-wait" : paused ? "is-ko" : "is-ok"}`}

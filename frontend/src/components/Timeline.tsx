@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
-import { UnstyledButton } from "@mantine/core";
-import { useInterval } from "@mantine/hooks";
+import { Tooltip, UnstyledButton } from "@mantine/core";
+import { useInterval, useReducedMotion } from "@mantine/hooks";
 
 import { useForecastSchedule } from "../lib/forecast-schedule";
 import { useHazard, useNomePericolo } from "../lib/hazard";
@@ -35,6 +35,17 @@ const T = testi(
       `${nome}: corsa ${q} fallita${mostrata ? `, mostrata quella ${mostrata}` : ""}`,
     senzaCorsaBreve: (nome: string) => `${nome}: corsa mancante`,
     valida: (q: string, h: number) => `valida per ${q}, ${h} h dopo la corsa`,
+    fermoPerMovimento: "Scorrimento automatico spento: il sistema chiede meno movimento",
+    scorciatoie: "Scorciatoie da tastiera",
+    tasti: [
+      "← → scadenza precedente o successiva",
+      "Home adesso",
+      "Fine +72 h",
+      "Spazio avvia o ferma lo scorrimento",
+    ],
+    copiaLink: "Copia link",
+    linkCopiato: "Link copiato",
+    copiaFallita: "Copia non riuscita: copia l'indirizzo dalla barra del browser",
   },
   {
     gruppo: "Time shown on the map",
@@ -54,8 +65,28 @@ const T = testi(
       `${nome}: run ${q} failed${mostrata ? `, showing ${mostrata}` : ""}`,
     senzaCorsaBreve: (nome: string) => `${nome}: run missing`,
     valida: (q: string, h: number) => `valid for ${q}, ${h} h after the run`,
+    fermoPerMovimento: "Autoplay off: the system asks for reduced motion",
+    scorciatoie: "Keyboard shortcuts",
+    tasti: [
+      "← → previous or next forecast time",
+      "Home now",
+      "End +72 h",
+      "Space play or stop",
+    ],
+    copiaLink: "Copy link",
+    linkCopiato: "Link copied",
+    copiaFallita: "Copy failed: copy the address from the browser bar",
   },
 );
+
+/** Dove un tasto appartiene a chi scrive o regola qualcosa, non alla timeline. */
+const CAMPI =
+  "input, textarea, select, [contenteditable=''], [contenteditable='true'], " +
+  "[role='slider'], [role='textbox'], [role='combobox'], [role='listbox'], [role='menu']";
+
+function inUnCampo(el: EventTarget | null): boolean {
+  return el instanceof Element && el.closest(CAMPI) !== null;
+}
 
 /** «sab 8 dic 08:20 CET»: il momento con il fuso, per chi lo legge a voce. */
 function quandoPieno(ms: number, loc: string): string {
@@ -90,6 +121,11 @@ export function Timeline({
   const nomePericolo = useNomePericolo();
   const { lingua } = useLingua();
   const [gira, setGira] = useState(false);
+  // Chi chiede meno movimento non si vede la mappa cambiare da sola ogni
+  // 2,5 secondi: le scadenze si scelgono a mano, con i tasti o i pulsanti.
+  const fermo = useReducedMotion();
+  const radice = useRef<HTMLDivElement>(null);
+  const [copia, setCopia] = useState<"ok" | "fallita" | null>(null);
   const corse = schedule?.cells.last_run_by_hazard ?? {};
   // Il pericolo scelto ha una corsa previsionale? Se c'è stata, una cella
   // senza riga è prevista sotto Moderato; se non c'è stata, non si sa —
@@ -123,6 +159,12 @@ export function Timeline({
     if (orizzonte > 0) onCambia(0);
   }, [schedule, previsto, orizzonte, onCambia, scorre]);
 
+  useEffect(() => {
+    if (!fermo) return;
+    scorre.stop();
+    setGira(false);
+  }, [fermo, scorre]);
+
   const avvia = (): void => {
     if (gira) {
       scorre.stop();
@@ -131,6 +173,66 @@ export function Timeline({
       scorre.start();
       setGira(true);
     }
+  };
+
+  const vaiA = (h: number): void => {
+    scorre.stop();
+    setGira(false);
+    onCambia(h);
+  };
+
+  // I tasti valgono ovunque nell'area della mappa, canvas compreso, tranne
+  // dentro un campo. In cattura e fermati lì: MapLibre ascolta i tasti sul
+  // proprio contenitore, e ← → sposterebbero la mappa insieme alla scadenza.
+  // Dove la timeline non ha niente da fare (nessuna previsione, già al bordo)
+  // il tasto torna a MapLibre.
+  const tastoRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  const tasto = (e: KeyboardEvent): void => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || inUnCampo(e.target)) return;
+    const scelte: readonly number[] = previsto ? ORIZZONTI : [0];
+    const i = Math.max(0, scelte.indexOf(orizzonte));
+    let verso: number | null = null;
+    if (e.key === "ArrowLeft") verso = scelte[i - 1] ?? null;
+    else if (e.key === "ArrowRight") verso = scelte[i + 1] ?? null;
+    else if (e.key === "Home") verso = 0;
+    else if (e.key === "End") verso = scelte[scelte.length - 1] ?? 0;
+    else if (e.key === " ") {
+      // Su un pulsante lo spazio lo preme, come sempre.
+      if (!previsto || fermo || (e.target instanceof Element && e.target.closest("button, a"))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      avvia();
+      return;
+    } else return;
+    if (verso === null || verso === orizzonte) return;
+    e.preventDefault();
+    e.stopPropagation();
+    vaiA(verso);
+  };
+  useEffect(() => {
+    tastoRef.current = tasto;
+  });
+  useEffect(() => {
+    const el = radice.current;
+    const area = el?.closest(".map-area") ?? el;
+    if (!area) return;
+    const ascolta = (e: Event): void => tastoRef.current(e as KeyboardEvent);
+    area.addEventListener("keydown", ascolta, true);
+    return () => area.removeEventListener("keydown", ascolta, true);
+  }, []);
+
+  // L'hash ha già l'orizzonte (`h=`, `lib/map-state`): l'URL corrente è il link.
+  const copiaLink = (): void => {
+    const url = window.location.href;
+    const scritto = navigator.clipboard?.writeText(url);
+    if (!scritto) {
+      setCopia("fallita");
+      return;
+    }
+    scritto.then(
+      () => setCopia("ok"),
+      () => setCopia("fallita"),
+    );
   };
 
   // Ogni pericolo con l'esito della sua ultima corsa, dal registro dello
@@ -152,7 +254,13 @@ export function Timeline({
   });
 
   return (
-    <div className="timeline" role="group" aria-label={t.gruppo}>
+    <div
+      ref={radice}
+      className="timeline"
+      role="group"
+      aria-label={t.gruppo}
+      aria-keyshortcuts="ArrowLeft ArrowRight Home End Space"
+    >
       <div className="timeline-corsa">
         <span className="timeline-corsa-ora">
           {ultima > 0 ? t.corsa(quandoPieno(ultima, loc)) : t.nessunaCorsa}
@@ -166,9 +274,12 @@ export function Timeline({
       <UnstyledButton
         className="timeline-play"
         onClick={avvia}
-        disabled={!previsto}
+        disabled={!previsto || fermo}
         aria-label={gira ? t.ferma : t.scorri}
-        title={previsto ? undefined : t.senzaCorsa(nome.toLowerCase())}
+        aria-keyshortcuts="Space"
+        title={
+          !previsto ? t.senzaCorsa(nome.toLowerCase()) : fermo ? t.fermoPerMovimento : undefined
+        }
       >
         {gira ? (
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -204,17 +315,40 @@ export function Timeline({
                 : undefined
             }
             disabled={h > 0 && !previsto}
-            onClick={() => {
-              scorre.stop();
-              setGira(false);
-              onCambia(h);
-            }}
+            onClick={() => vaiA(h)}
           >
             <span className="timeline-etichetta mono">{h === 0 ? t.ora : `+${h} h`}</span>
             <span className="timeline-sotto">{sotto}</span>
           </UnstyledButton>
         );
       })}
+      <div className="timeline-azioni">
+        <Tooltip
+          label={
+            <ul className="timeline-tasti">
+              {t.tasti.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          }
+          events={{ hover: true, focus: true, touch: true }}
+          transitionProps={{ duration: fermo ? 0 : 150 }}
+          withinPortal={false}
+        >
+          <UnstyledButton
+            className="timeline-aiuto"
+            aria-label={`${t.scorciatoie}: ${t.tasti.join("; ")}`}
+          >
+            ?
+          </UnstyledButton>
+        </Tooltip>
+        <UnstyledButton className="timeline-copia" onClick={copiaLink}>
+          {t.copiaLink}
+        </UnstyledButton>
+        <span className="timeline-esito" role="status" aria-live="polite">
+          {copia === "ok" ? t.linkCopiato : copia === "fallita" ? t.copiaFallita : ""}
+        </span>
+      </div>
     </div>
   );
 }

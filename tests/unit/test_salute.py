@@ -119,6 +119,25 @@ def test_i_passi_del_notturno_si_leggono_senza_segreti() -> None:
     )
 
 
+def test_un_passo_col_tetto_dice_la_durata_e_i_conteggi() -> None:
+    m = {
+        "timeout_s": 3600.0,
+        "duration_s": 12.5,
+        "runs_archived": 4,
+        "runs_skipped": 10,
+        "runs_failed": 0,
+        "bytes_written": 2048,
+    }
+    assert regole.passo(_run("ok", m)) == (
+        "ok",
+        "12.5 s su 3600 s; 4 corse archiviate; 10 già presenti; 0 fallite; 2048 byte scritti",
+    )
+    assert regole.passo(_run("ok", {"timeout_s": 300.0, "duration_s": 3.0, "avviso": True})) == (
+        "avviso",
+        "3 s su 300 s",
+    )
+
+
 def test_l_endpoint_dice_la_fonte_guasta_e_il_pericolo_che_ne_risente(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

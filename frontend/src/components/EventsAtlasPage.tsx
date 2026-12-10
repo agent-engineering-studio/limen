@@ -28,6 +28,7 @@ import type {
   HazardType,
   RiskLevel,
 } from "../types";
+import { ConceptHint } from "./ConceptHint";
 import { tempoFa } from "./SourceHealthPanel";
 import { anticipo } from "./VerifichePage";
 
@@ -398,7 +399,9 @@ export default function EventsAtlasPage(): JSX.Element {
     <div className="explainer sci atlante" aria-label={t.pagina}>
       <header>
         <p className="exp-eyebrow">{t.occhiello}</p>
-        <h2>{t.titolo}</h2>
+        <h2>
+          {t.titolo} <ConceptHint id="eventsAtlas" />
+        </h2>
         <p className="exp-lede">{t.lede}</p>
         <p className="installazione-nota">{t.fontiNota}</p>
       </header>

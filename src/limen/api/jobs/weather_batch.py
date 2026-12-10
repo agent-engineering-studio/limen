@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -62,6 +63,7 @@ async def run_batch(
     out: dict[str, dict[str, Any]] = {}
     for task in tasks:
         remaining = budget_s - (clock() - started)
+        task_started = time.perf_counter()
         async with tracked(JOB_NIGHTLY, scope=f"{SCOPE_PREFIX}{task.name}") as metrics:
             metrics["timeout_s"] = task.timeout_s
             metrics["budget_remaining_s"] = round(max(remaining, 0.0), 3)
@@ -86,14 +88,51 @@ async def run_batch(
                     metrics["status"] = "error"
                     metrics["error_type"] = type(exc).__name__
             # `tracked` toglie `status` dalle metriche all'uscita: si copia prima.
-            out[task.name] = {"status": "ok", **metrics}
+            # La durata la riscrive `tracked` sulla riga; qui serve al riepilogo.
+            out[task.name] = {
+                "status": "ok",
+                **metrics,
+                "duration_s": round(time.perf_counter() - task_started, 3),
+            }
     return out
 
 
+#: Le metriche dei compiti che salgono anche sulla riga del passo notturno.
+SUMMARY_COUNTS = (
+    "runs_archived",
+    "runs_skipped",
+    "runs_failed",
+    "runs_pruned",
+    "bytes_written",
+)
+
+
 def summarize(results: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """Il riepilogo per la riga del passo notturno: ``error`` se un compito è fallito."""
+    """Il riepilogo per la riga del passo notturno: ``error`` se un compito è fallito.
+
+    Ogni compito porta la durata accanto al suo tetto, così i tetti si
+    tarano sulle durate vere; i conteggi dell'archivio e della potatura
+    salgono al livello del passo, i fallimenti per modello e per endpoint
+    sotto il nome del compito.
+    """
     failed = [name for name, r in results.items() if r["status"] == "error"]
-    summary: dict[str, Any] = {"tasks": {name: r["status"] for name, r in results.items()}}
+    summary: dict[str, Any] = {
+        "tasks": {name: r["status"] for name, r in results.items()},
+        "durations_s": {
+            name: {"duration_s": r.get("duration_s"), "timeout_s": r.get("timeout_s")}
+            for name, r in results.items()
+        },
+    }
+    for r in results.values():
+        summary.update({k: r[k] for k in SUMMARY_COUNTS if k in r})
+    failures = {
+        f"{name}.{key}": r[key]
+        for name, r in results.items()
+        for key in ("failures_by_model", "failures_by_endpoint")
+        if r.get(key)
+    }
+    if failures:
+        summary["failures"] = failures
     if failed:
         summary["failed"] = failed
         summary["status"] = "error"
@@ -102,13 +141,16 @@ def summarize(results: dict[str, dict[str, Any]]) -> dict[str, Any]:
 
 async def _archive(settings: Settings) -> dict[str, Any]:
     """Senza istanza propria si salta: l'API pubblica non è un ripiego (ADR 0001)."""
-    from limen.cli.weather_archive import run
     from limen.integrations.openmeteo.profile import on_instance
 
     if not on_instance("forecast", settings.openmeteo):
         return {"status": "skipped", "reason": "previsione sull'API pubblica (OPENMETEO__PROFILE)"}
-    code = await run()
-    return {"exit_code": code, **({"status": "error"} if code else {})}
+    from limen.cli.weather_archive import archive
+
+    counts = await archive()
+    if counts is None:
+        return {"status": "error", "reason": "OPENMETEO__FORECAST_URL vuota"}
+    return {**counts, **({"status": "error"} if counts["runs_failed"] else {})}
 
 
 async def _canary() -> dict[str, Any]:
@@ -127,8 +169,14 @@ async def _canary() -> dict[str, Any]:
         await run_probe(probe, urls[probe.endpoint], client)
         for probe in build_probes(datetime.now(UTC))
     ]
-    failing = [r.probe.name for r in results if not r.ok]
-    out: dict[str, Any] = {"probes": len(results), "failing": failing}
+    failed = [r.probe for r in results if not r.ok]
+    failing = [p.name for p in failed]
+    out: dict[str, Any] = {
+        "probes": len(results),
+        "failing": failing,
+        "failures_by_endpoint": dict(sorted(Counter(p.endpoint for p in failed).items())),
+        "failures_by_model": dict(sorted(Counter(m for p in failed for m in p.models).items())),
+    }
     if any(r.probe.required for r in results if not r.ok):
         out["status"] = "error"
     elif failing:
@@ -137,9 +185,9 @@ async def _canary() -> dict[str, Any]:
 
 
 async def _prune() -> dict[str, Any]:
-    from limen.cli.weather_archive import run
+    from limen.cli.weather_archive import prune_runs
 
-    return {"exit_code": await run(prune=True)}
+    return prune_runs()
 
 
 def build_tasks(settings: Settings) -> list[WeatherTask]:
@@ -153,8 +201,9 @@ def build_tasks(settings: Settings) -> list[WeatherTask]:
 
 async def run_weather_batch(settings: Settings) -> dict[str, Any]:
     """Il passo ``weather_batch`` del notturno."""
-    results = await run_batch(build_tasks(settings), budget_s=settings.weather_batch.budget_seconds)
-    return summarize(results)
+    budget = settings.weather_batch.budget_seconds
+    results = await run_batch(build_tasks(settings), budget_s=budget)
+    return {**summarize(results), "budget_s": budget}
 
 
 __all__ = [

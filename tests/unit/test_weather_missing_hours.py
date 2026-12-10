@@ -8,39 +8,47 @@ mai asciutta: una finestra tutta mancante non chiude più il cancello.
 
 from __future__ import annotations
 
+import json
 import random
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 import pytest
 
+from limen.agents.executors import shadow_challenger as shadow_mod
 from limen.agents.executors.meteo_fetch import MeteoFetchExecutor
 from limen.agents.executors.risk_scoring import RiskScoringExecutor
+from limen.agents.workflows.forecast import challenger_scores
 from limen.config.settings import get_settings
 from limen.core.features import assembler
 from limen.core.features.assembler import (
     assemble_bundles,
+    rain_not_read,
     trigger_cumulata,
     trigger_window_hours,
 )
 from limen.core.models.context import MonitoringContext
 from limen.core.models.hazard import HazardType
 from limen.core.models.risk import (
+    CellFeatureBundle,
     ComponentBreakdown,
     RainfallSample,
     RainfallSeries,
     RiskScore,
     StaticFactors,
 )
+from limen.core.scoring.base import ScoringEngine
 from limen.core.scoring.engine import MultiFactorScoringEngine
 from limen.core.scoring.regional_thresholds import (
     CumulataBlock,
     load_hazard_thresholds,
     load_regional_thresholds,
 )
+from limen.data.repos.model_runs_repo import ModelRunRow
 from limen.integrations.openmeteo import client as meteo_client
 from limen.integrations.openmeteo.client import _parse_hourly
 from limen.integrations.openmeteo.dtos import MeteoSnapshot, WeatherSample
@@ -450,3 +458,116 @@ def test_lo_sweep_frane_segna_non_misurata_la_cella_con_la_coda_mancante() -> No
     records = {r.cell_id: r for r in RiskScoringExecutor()._score_all(ctx)}
     assert not records["c-ovest"].breakdown.measured()
     assert records["c-senza-rif"].breakdown.measured()
+
+
+# ---------------------------------------------------------------------------
+# Gli sfidanti leggono le ore non misurate come il campione (#712)
+# ---------------------------------------------------------------------------
+class _SfidanteFinto(ScoringEngine[ComponentBreakdown]):
+    """Il V1 come sfidante, con la riga di feature che lo shadow persiste."""
+
+    model_uri = "test://sfidante"
+    model_version = "v0"
+
+    def __init__(self) -> None:
+        self._v1 = MultiFactorScoringEngine()
+
+    def score(self, bundle: CellFeatureBundle) -> RiskScore[ComponentBreakdown]:
+        return self._v1.score(bundle)
+
+    def feature_row(self, bundle: CellFeatureBundle) -> dict[str, float | None]:
+        return {"rain.total_mm": bundle.dynamic.rainfall.total_mm}
+
+
+async def _righe_shadow(
+    monkeypatch: pytest.MonkeyPatch,
+    ctx: MonitoringContext,
+    *,
+    regola: bool,
+    hazard: HazardType = HazardType.LANDSLIDE,
+) -> dict[str, str]:
+    scritte: list[ModelRunRow] = []
+
+    async def _insert_many(rows: list[ModelRunRow]) -> int:
+        scritte.extend(rows)
+        return len(rows)
+
+    monkeypatch.setattr(shadow_mod, "insert_model_runs", _insert_many)
+    executor = shadow_mod.ShadowChallengerExecutor(_SfidanteFinto(), hazard=hazard)
+    if not regola:
+        # Lo shadow di prima: nessuna cumulata d'innesco.
+        executor._trigger = None
+    await executor.run(ctx)
+    return {r.cell_id: json.dumps(asdict(r), default=str, sort_keys=True) for r in scritte}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scenario", _scenari())
+async def test_con_dati_completi_lo_shadow_scrive_le_stesse_righe(
+    monkeypatch: pytest.MonkeyPatch, scenario: list[list[float | None]]
+) -> None:
+    ctx = _ctx([_parse_hourly(_payload(valori)) for valori in scenario])
+    prima = await _righe_shadow(monkeypatch, ctx, regola=False)
+    dopo = await _righe_shadow(monkeypatch, ctx, regola=True)
+    assert set(dopo) == set(_CELLE)
+    assert dopo == prima
+
+
+@pytest.mark.asyncio
+async def test_lo_shadow_salta_la_cella_che_il_campione_dice_non_misurata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Niente riga in `model_runs`: né confronto col campione né deriva sugli zeri."""
+    valori: list[float | None] = [0.5] * (_ORE + 1)
+    valori[_ORE] = None
+    ctx = _ctx([_parse_hourly(_payload(valori)) for _ in _NODI])
+    campione = {r.cell_id: r for r in RiskScoringExecutor()._score_all(ctx)}
+
+    righe = await _righe_shadow(monkeypatch, ctx, regola=True)
+
+    assert set(righe) == {c for c, r in campione.items() if r.breakdown.measured()}
+    assert set(righe) == {"c-senza-rif"}
+    # La cella su Caine resta identica a prima.
+    prima = await _righe_shadow(monkeypatch, ctx, regola=False)
+    assert righe["c-senza-rif"] == prima["c-senza-rif"]
+
+
+@pytest.mark.asyncio
+async def test_lo_shadow_degli_altri_pericoli_non_salta_nulla(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx = _ctx([[] for _ in _NODI])
+    righe = await _righe_shadow(monkeypatch, ctx, regola=True, hazard=HazardType.WILDFIRE)
+    assert set(righe) == set(_CELLE)
+
+
+@pytest.mark.parametrize("scenario", _scenari())
+def test_con_dati_completi_lo_sfidante_della_previsione_non_cambia(
+    scenario: list[list[float | None]],
+) -> None:
+    ctx = _ctx([_parse_hourly(_payload(valori)) for valori in scenario])
+    sfidante = _SfidanteFinto()
+    prima = {b.cell_id: sfidante.score(b).score for b in assemble_bundles(ctx)}
+    assert challenger_scores(ctx, sfidante, HazardType.LANDSLIDE) == prima
+
+
+def test_lo_sfidante_della_previsione_salta_la_cella_non_misurata() -> None:
+    valori: list[float | None] = [0.5] * (_ORE + 1)
+    valori[_ORE] = None
+    ctx = _ctx([_parse_hourly(_payload(valori)) for _ in _NODI])
+    punteggi = challenger_scores(ctx, _SfidanteFinto(), HazardType.LANDSLIDE)
+    assert set(punteggi) == {"c-senza-rif"}
+
+
+def test_il_motore_ml_non_solleva_sulla_serie_svuotata_ma_legge_zero() -> None:
+    """Perché lo sfidante salta la cella: il motore ML non dice «non misurato»."""
+    from limen.core.scoring.ml_engine import _bundle_to_feature_row
+
+    valori: list[float | None] = [0.5] * (_ORE + 1)
+    valori[_ORE] = None
+    ctx = _ctx([_parse_hourly(_payload(valori)) for _ in _NODI])
+    bundle = {b.cell_id: b for b in assemble_bundles(ctx, trigger=_cumulata())}["c-ovest"]
+    assert not bundle.dynamic.rainfall.measured
+    assert rain_not_read(bundle, _cumulata())
+    nomi = ["rain.rain_24h_mm", "rain.rain_72h_mm", "rain.max_i_24h_mmh"]
+    assert _bundle_to_feature_row(bundle, names=nomi) == [0.0, 0.0, 0.0]

@@ -290,6 +290,8 @@ const CELL_MIN_ZOOM_PREVISIONE = 7;
 
 const NESSUN_OVERLAY: ReadonlySet<string> = new Set();
 const NESSUNA_OPACITA: ReadonlyMap<string, number> = new Map();
+/** Il default di MapLibre per dissolvenze e transizioni di stile. */
+const DISSOLVENZA_MS = 300;
 
 /** Le classi che restano con «solo sopra soglia». */
 const SOPRA_SOGLIA = ["Moderate", "High", "VeryHigh"];
@@ -1158,6 +1160,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         // `text-field`, e senza `glyphs` MapLibre rifiuta lo stile intero —
         // niente celle, niente regioni, nemmeno lo sfondo.
         glyphs: config.mapGlyphsUrl,
+        transition: { duration: durataCamera(DISSOLVENZA_MS), delay: 0 },
         sources,
         layers: layersConOpacita,
         ...(rilievoRef.current
@@ -1177,6 +1180,8 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
           ? [areaLink.lon, areaLink.lat]
           : [config.defaultLon, config.defaultLat]),
       zoom: cameraRef.current?.zoom ?? areaLink?.zoom ?? config.defaultZoom,
+      // Con meno movimento, una scadenza nuova si vede subito, senza dissolvenza.
+      fadeDuration: durataCamera(DISSOLVENZA_MS),
     });
 
     mappaRef.current = map;

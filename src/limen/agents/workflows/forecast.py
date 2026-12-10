@@ -23,10 +23,13 @@ from limen.agents.executors import (
 from limen.agents.workflow_runtime.builder import WorkflowBuilder
 from limen.agents.workflows.main_workflow import _flood_signals_step
 from limen.config.settings import Settings, get_settings
-from limen.core.features.assembler import assemble_bundles
+from limen.core.features.assembler import assemble_bundles, rain_not_read, trigger_cumulata
 from limen.core.logging import get_logger
 from limen.core.models.context import CellRiskRecord, MonitoringContext
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
+from limen.core.models.risk import HazardBreakdown
+from limen.core.scoring.base import ScoringEngine
+from limen.core.scoring.regional_thresholds import load_hazard_thresholds
 from limen.core.scoring.resolver import resolve_challenger, resolve_scoring_engine
 from limen.data.caching.cached_openmeteo import CachedOpenMeteoClient
 
@@ -66,6 +69,25 @@ class ForecastRun:
         for c in self.cell_results:
             out[c.level.value] = out.get(c.level.value, 0) + 1
         return out
+
+
+def challenger_scores(
+    ctx: MonitoringContext,
+    challenger: ScoringEngine[HazardBreakdown],
+    hazard: HazardType,
+) -> dict[str, float]:
+    """Il punteggio dello sfidante per cella, con la regola del campione.
+
+    Stessa cumulata d'innesco del campione (#712): una cella che il campione
+    dice «non misurato» resta fuori, invece di una probabilità calcolata
+    sulla pioggia a zero.
+    """
+    trigger = trigger_cumulata(load_hazard_thresholds(hazard))
+    return {
+        bundle.cell_id: challenger.score(bundle).score
+        for bundle in assemble_bundles(ctx, trigger=trigger)
+        if not rain_not_read(bundle, trigger)
+    }
 
 
 async def run_forecast(
@@ -115,8 +137,7 @@ async def run_forecast(
 
     ml_by_cell: dict[str, float] = {}
     if challenger is not None and out.cell_results:
-        for bundle in assemble_bundles(out):
-            ml_by_cell[bundle.cell_id] = challenger.score(bundle).score
+        ml_by_cell = challenger_scores(out, challenger, hazard)
 
     return ForecastRun(
         aoi_id=aoi_id,
@@ -127,4 +148,4 @@ async def run_forecast(
     )
 
 
-__all__ = ["ClampedApiClient", "ForecastRun", "run_forecast"]
+__all__ = ["ClampedApiClient", "ForecastRun", "challenger_scores", "run_forecast"]
