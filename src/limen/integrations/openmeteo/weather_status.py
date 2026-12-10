@@ -28,7 +28,16 @@ from tenacity import RetryError
 from limen.config.settings import get_settings
 from limen.core import weather_intelligence as rules
 from limen.core.logging import get_logger
-from limen.core.weather_canary import Probe, ProbeResult, build_probes, count_series
+from limen.core.weather_canary import (
+    BEST_MATCH,
+    ChainLink,
+    Probe,
+    ProbeResult,
+    build_probes,
+    chain_probe,
+    chain_state,
+    count_series,
+)
 from limen.data.caching.postgres_cache import DistributedCache
 from limen.integrations._http import SharedHttpClient, fetch_with_retry
 from limen.integrations.openmeteo.client import archive_url, forecast_url, weather_model
@@ -85,6 +94,26 @@ async def run_probe(probe: Probe, url: str, client: httpx.AsyncClient) -> ProbeR
         result.error = f"{type(exc).__name__}: {exc}"
     result.seconds = time.monotonic() - started
     return result
+
+
+async def chain_link(
+    model: str | None, url: str, client: httpx.AsyncClient, now: datetime
+) -> ChainLink:
+    """Lo stato di un modello della catena dello sweep (#859); mai un'eccezione."""
+    probe = chain_probe(model)
+    name = model or BEST_MATCH
+    try:
+        resp = await fetch_with_retry(
+            "GET", url, client=client, params=probe.query(), max_attempts=_TENTATIVI
+        )
+        if resp.status_code >= 400:
+            return ChainLink(name, "error", error=f"HTTP {resp.status_code}")
+        state, until = chain_state(resp.json(), now)
+    except httpx.HTTPStatusError as exc:
+        return ChainLink(name, "error", error=f"HTTP {exc.response.status_code}")
+    except _ERRORS as exc:
+        return ChainLink(name, "error", error=type(exc).__name__)
+    return ChainLink(name, state, data_until=until)
 
 
 async def fetch_run_meta(domain: str, client: httpx.AsyncClient) -> rules.RunMeta | None:

@@ -35,6 +35,7 @@ from limen.integrations.openmeteo.redundancy import (
     SkippedModel,
     SkipReason,
     default_health,
+    sweep_chain,
     window_problem,
 )
 
@@ -264,8 +265,8 @@ class OpenMeteoWeatherSource:
         window_start: datetime,
         window_end: datetime,
     ) -> ForecastWindow:
-        primary = weather_model()
-        fallbacks = [m for m in get_settings().openmeteo.sweep_fallback if m != primary]
+        chain = sweep_chain()
+        primary = chain[0]
 
         async def read(
             model: str | None,
@@ -279,13 +280,12 @@ class OpenMeteoWeatherSource:
                 model=model,
             )
 
-        if not fallbacks:
+        if len(chain) == 1:
             snapshot, grid = await read(None)
             return ForecastWindow(
                 snapshot, grid, dict(self.provenance(endpoint="forecast").as_dict())
             )
 
-        chain: list[str | None] = [primary, *fallbacks]
         stalled = await self._health.stalled_models(
             [m for m in chain if m is not None], datetime.now(UTC)
         )

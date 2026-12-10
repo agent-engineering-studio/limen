@@ -23,25 +23,32 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import httpx
+
 from limen.core import weather_canary
 from limen.core.weather_canary import (
+    ChainLink,
     Probe,
     ProbeResult,
     SeriesCount,
+    chain_choice,
     count_series,
     exit_code,
+    render_chain,
 )
 from limen.integrations._http import SharedHttpClient
 from limen.integrations.openmeteo.client import weather_model
 from limen.integrations.openmeteo.profile import PUBLIC_ONLY
 from limen.integrations.openmeteo.profile import current as current_profile
-from limen.integrations.openmeteo.weather_status import resolve_urls, run_probe
+from limen.integrations.openmeteo.redundancy import RunHealth, default_health, sweep_chain
+from limen.integrations.openmeteo.weather_status import chain_link, resolve_urls, run_probe
 
 __all__ = [
     "Probe",
     "ProbeResult",
     "SeriesCount",
     "build_probes",
+    "check_chain",
     "count_series",
     "exit_code",
     "profile_header",
@@ -55,6 +62,24 @@ __all__ = [
 def build_probes(today: datetime) -> list[Probe]:
     """Le richieste dei consumatori, con il modello operativo configurato."""
     return weather_canary.build_probes(today, weather_model())
+
+
+async def check_chain(
+    url: str, client: httpx.AsyncClient, now: datetime, health: RunHealth
+) -> list[ChainLink]:
+    """Lo stato di ogni modello della catena, con le regole dello sweep.
+
+    Un modello dalla corsa ferma si salta senza chiederlo, come fa lo sweep.
+    """
+    chain = sweep_chain()
+    stalled = await health.stalled_models([m for m in chain if m is not None], now)
+    links: list[ChainLink] = []
+    for model in chain:
+        if model is not None and model in stalled:
+            links.append(ChainLink(model, "stalled_run"))
+        else:
+            links.append(await chain_link(model, url, client, now))
+    return links
 
 
 def render(result: ProbeResult) -> list[str]:
@@ -105,12 +130,18 @@ async def run(base_url: str | None = None) -> int:
             result = await run_probe(probe, urls[probe.endpoint], client)
             results.append(result)
             print("\n".join(render(result)))
+        print()
+        links = await check_chain(urls["forecast"], client, datetime.now(UTC), default_health())
+        print("\n".join(render_chain(links)))
     finally:
         await SharedHttpClient.aclose()
     vuote = sum(1 for r in results if not r.ok)
     print()
     if vuote:
         print(f"{vuote}/{len(results)} consumatori senza dato: serie vuote o richieste fallite.")
-        return exit_code(results)
-    print(f"tutti i {len(results)} consumatori ricevono dati non nulli.")
+    else:
+        print(f"tutti i {len(results)} consumatori ricevono dati non nulli.")
+    if chain_choice(links) is None:
+        print("nessun modello della catena risponde: lo sweep resterebbe senza pioggia.")
+        return 1
     return exit_code(results)

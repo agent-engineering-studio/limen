@@ -151,6 +151,11 @@ def sweep_metrics(result: Any, *, cells: int) -> dict[str, Any]:
         # (`briefing_min_level`), e senza i conteggi dovrebbe rileggersi le
         # righe di ogni regione per scoprire che non c'è niente da raccontare.
         out["cells_by_level"] = dict(assessment.cells_by_level)
+    # Il modello meteo che ha risposto davvero, il primario e i saltati
+    # (#859): `/api/provenienza` lo legge da qui, l'ultima corsa per regione.
+    meteo = ctx.notes.get("meteo")
+    if isinstance(meteo, dict):
+        out["meteo"] = meteo
     for node in result.nodes:
         out[f"{node.name.lower()}_s"] = round(node.duration_seconds, 3)
     return out

@@ -178,7 +178,9 @@ class _Workflow:
             raise RuntimeError("open-meteo giù")
         self.ran.append(ctx.aoi_id)
         return SimpleNamespace(
-            context=SimpleNamespace(cell_results=[1, 2, 3], assessment_id=9, assessment=None),
+            context=SimpleNamespace(
+                cell_results=[1, 2, 3], assessment_id=9, assessment=None, notes={}
+            ),
             nodes=[],
         )
 

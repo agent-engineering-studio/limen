@@ -11,8 +11,10 @@ pagina «Meteo» (#861), che fa le stesse richieste con la stessa logica.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from limen.integrations.openmeteo.client import HOURLY_VARS
 from limen.integrations.openmeteo.previous_runs import MODELLI as MODELLI_PIOGGIA
@@ -232,3 +234,103 @@ def build_probes(today: datetime, operational_model: str | None) -> list[Probe]:
             params={"latitude": "41.25", "longitude": "16.95", "forecast_days": "3"},
         ),
     ]
+
+
+#: Lo stato di un modello della catena dello sweep (#859), come lo legge
+#: ``weather-check``: gli stessi motivi di salto dello sweep, più ``error``
+#: per una richiesta che non ha risposto.
+ChainState = Literal["ok", "stalled_run", "empty", "stale_data", "error"]
+
+#: Il nome del primario quando non lo si nomina: l'API pubblica sceglie da sé.
+BEST_MATCH = "best_match"
+
+
+@dataclass(frozen=True, slots=True)
+class ChainLink:
+    """Un modello della catena dello sweep e il suo stato, adesso."""
+
+    model: str
+    state: ChainState
+    #: L'ultima ora con un valore di pioggia, se la risposta ne ha una.
+    data_until: datetime | None = None
+    #: Il tipo d'errore di una richiesta fallita (``HTTP 503``, ``ConnectError``).
+    error: str | None = None
+
+
+def chain_probe(model: str | None) -> Probe:
+    """La pioggia che lo sweep chiede a un modello della catena.
+
+    ``model`` ``None`` è il primario non nominato: la stessa richiesta dello
+    sweep senza ``OPENMETEO__MODELS``.
+    """
+    return Probe(
+        name=f"chain:{model or BEST_MATCH}",
+        consumer="catena dei modelli dello sweep (#859)",
+        endpoint="forecast",
+        block="hourly",
+        variables=("precipitation",),
+        params={
+            "latitude": "41.1",
+            "longitude": "16.8",
+            "past_days": "1",
+            "forecast_days": "2",
+            "timeformat": "unixtime",
+        },
+        models=(model,) if model else (),
+        required=True,
+    )
+
+
+def chain_state(payload: object, now: datetime) -> tuple[ChainState, datetime | None]:
+    """Lo stato di un modello dalla sua risposta, con la regola dello sweep.
+
+    ``empty``: nessuna ora con un valore; ``stale_data``: l'ultima ora con un
+    valore viene prima dell'ora di adesso (``window_problem`` dello sweep).
+    """
+    hourly = payload.get("hourly") if isinstance(payload, dict) else None
+    times = hourly.get("time") if isinstance(hourly, dict) else None
+    values = hourly.get("precipitation") if isinstance(hourly, dict) else None
+    last: datetime | None = None
+    if isinstance(times, list) and isinstance(values, list):
+        for t, v in zip(times, values, strict=False):
+            if v is not None and isinstance(t, int | float):
+                ts = datetime.fromtimestamp(t, UTC)
+                if last is None or ts > last:
+                    last = ts
+    if last is None:
+        return "empty", None
+    if last < now.replace(minute=0, second=0, microsecond=0):
+        return "stale_data", last
+    return "ok", last
+
+
+def chain_choice(links: Iterable[ChainLink]) -> str | None:
+    """Il modello che lo sweep userebbe: il primo ``ok`` della catena.
+
+    ``None`` è catena esaurita: nessuna pioggia, «non misurato».
+    """
+    return next((link.model for link in links if link.state == "ok"), None)
+
+
+def render_chain(links: Sequence[ChainLink]) -> list[str]:
+    """La catena per ``weather-check``: ogni modello in ordine, lo stato, la scelta."""
+    if not links:
+        return []
+    righe = ["catena dei modelli dello sweep (OPENMETEO__MODELS, poi i ripieghi):"]
+    largo = max(len(link.model) for link in links)
+    for i, link in enumerate(links, start=1):
+        ruolo = "primario" if i == 1 else "ripiego "
+        riga = f"  {i}. {link.model:<{largo}}  {ruolo}  {link.state}"
+        if link.data_until is not None:
+            riga += f"  (dati fino a {link.data_until:%Y-%m-%d %H:%M} UTC)"
+        if link.error is not None:
+            riga += f"  — {link.error}"
+        righe.append(riga)
+    scelto = chain_choice(links)
+    if scelto is None:
+        righe.append("  → nessun modello risponde: catena esaurita, lo sweep non misura la pioggia")
+    elif scelto == links[0].model:
+        righe.append(f"  → lo sweep userebbe {scelto} (il primario)")
+    else:
+        righe.append(f"  → lo sweep userebbe {scelto}: ripiego, il primario è saltato")
+    return righe
