@@ -13,13 +13,16 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Path, Query
 
 from limen.api.jobs.ids import JOB_NIGHTLY
 from limen.api.jobs.weather_batch import SCOPE_PREFIX
 from limen.api.schemas import (
     CanaryConsumersItem,
     HazardCoverageItem,
+    SourceHealthDay,
+    SourceHealthError,
+    SourceHealthHistoryResponse,
     SourceHealthItem,
     SourcesHealthResponse,
 )
@@ -47,4 +50,22 @@ async def health(
         sources=[SourceHealthItem.model_validate(asdict(s)) for s in sources],
         coverage=[HazardCoverageItem.model_validate(asdict(c)) for c in coverage],
         weather_consumers=(CanaryConsumersItem.model_validate(asdict(canary)) if canary else None),
+    )
+
+
+@router.get("/health/{source}/history", response_model=SourceHealthHistoryResponse)
+async def history(
+    source: Annotated[str, Path(max_length=64, pattern=r"^[a-z0-9_]+$")],
+    days: Annotated[int, Query(ge=1, le=30)] = 7,
+) -> SourceHealthHistoryResponse:
+    if not rules.fonte_nota(source):
+        raise HTTPException(status_code=404, detail="fonte sconosciuta")
+    storico = await salute_repo.storico(source, days)
+    return SourceHealthHistoryResponse(
+        source=source,
+        days=[SourceHealthDay(day=g.giorno, ok=g.ok, errors=g.errori) for g in storico.giorni],
+        recent_errors=[
+            SourceHealthError(at=e.quando, http_status=e.stato_http, detail=e.dettaglio)
+            for e in storico.errori
+        ],
     )

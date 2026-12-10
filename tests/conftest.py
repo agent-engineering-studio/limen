@@ -246,6 +246,8 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
         # I comuni senza celle (067): la vista cell_comune_tutte li unisce.
         "cell_comune_extra",
         "job_runs",
+        # Storico delle chiamate alle fonti (134): i test contano gli esiti per giorno.
+        "source_health_events",
     ]
     async with acquire() as conn:
         with contextlib.suppress(Exception):

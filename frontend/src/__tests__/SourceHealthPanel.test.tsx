@@ -1,7 +1,7 @@
 // «Salute delle sorgenti» (#842): stato per fonte, cosa alimenta, celle non
 // misurate per causa probabile. Fixture solo qui, nei test.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import SourceHealthPanel, {
   contaStati,
@@ -89,6 +89,13 @@ function risposta(): SourcesHealthResponse {
   };
 }
 
+beforeEach(() => {
+  vi.spyOn(defaultApiClient, "getSourceHealthHistory").mockResolvedValue({
+    source: "x",
+    days: [{ day: "2026-12-07", ok: 0, errors: 3 }],
+    recent_errors: [],
+  });
+});
 afterEach(() => vi.restoreAllMocks());
 
 describe("regole pure", () => {
@@ -123,6 +130,9 @@ describe("pannello", () => {
       return riga!;
     });
     expect(within(om).getByText("In errore")).toBeInTheDocument();
+    expect(
+      await within(om).findByRole("list", { name: "Ultimi 7 giorni" }),
+    ).toBeInTheDocument();
     expect(within(om).getByText(/HTTP 429/)).toBeInTheDocument();
     expect(within(om).getByText(/Quota esaurita/)).toBeInTheDocument();
     expect(within(om).getByText(/Incendio · FWI, meteo/)).toBeInTheDocument();

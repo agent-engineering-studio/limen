@@ -36,6 +36,7 @@ from limen.core.logging import get_logger
 from limen.core.models.context import MonitoringContext
 from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
+from limen.data.repos import salute_repo
 
 log = get_logger(__name__)
 
@@ -492,6 +493,11 @@ async def _retention(deps: AppDependencies) -> dict[str, Any]:
         from limen.data.repos.telegram_subscriptions_repo import purge
 
         out["telegram_outbox_rows"] = await purge(timedelta(days=7))
+    # Lo storico delle chiamate alle fonti (migrazione 134): non dipende dalla
+    # cache, quindi prima del ritorno sotto pg_cron.
+    out["source_health_rows"] = await salute_repo.purga_storico(
+        deps.settings.scheduler.source_health_retention_days
+    )
     if deps.settings.scheduler.cache_cleanup is not SchedulerBackend.APSCHEDULER:
         return {**out, "status": "skipped", "reason": "cache cleanup runs under pg_cron"}
     return {**out, "cache_rows": await run_cache_cleanup_job(deps)}

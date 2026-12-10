@@ -30,6 +30,11 @@ def in_errore(ultimo_ok: datetime | None, ultimo_errore: datetime | None) -> boo
     return ultimo_errore is not None and (ultimo_ok is None or ultimo_errore > ultimo_ok)
 
 
+def fonte_nota(fonte: str) -> bool:
+    """Una fonte che la pagina conosce: le altre non hanno storico."""
+    return fonte in FONTI
+
+
 def cause(pericolo: HazardType, fonti_in_errore: Iterable[str]) -> list[str]:
     """Le fonti in errore da cui dipende il pericolo, per nome: le dinamiche sole."""
     return [

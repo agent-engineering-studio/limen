@@ -9,6 +9,9 @@
 // errore e non è «—». I filtri: il pericolo filtra qui, la regione chiede
 // all'API i conteggi di quella regione (lo stato delle fonti è nazionale).
 //
+// Accanto a ogni fonte, lo storico dei suoi ultimi sette giorni (migrazione
+// 134): quali giorni ha dato dati, quali solo errori.
+//
 // Una fonte che nessun processo ha ancora chiamato si scrive «—», mai «ok»:
 // nessuno l'ha vista rispondere. Lo stato è una parola, non solo un colore, e
 // non usa la scala del rischio — una fonte giù non è un pericolo alto.
@@ -31,6 +34,7 @@ import type {
   SourcesHealthResponse,
   UnmeasuredCount,
 } from "../types";
+import SourceHistoryTimeline, { GIORNI_STORICO } from "./SourceHistoryTimeline";
 import { SEMAFORO, SourceStatusBadge } from "./SourceStatusBadge";
 
 const PERICOLI: HazardType[] = ["landslide", "flood", "wildfire"];
@@ -109,6 +113,7 @@ const T = testi(
     stato: "Stato",
     ultimoOk: "Ultimo dato",
     ultimoErrore: "Ultimo errore",
+    storico: (n: number) => `Ultimi ${n} giorni`,
     alimenta: "Alimenta",
     impatto: "Non misurate per causa sua",
     statica: "dato statico",
@@ -159,6 +164,7 @@ const T = testi(
     stato: "Status",
     ultimoOk: "Last data",
     ultimoErrore: "Last error",
+    storico: (n: number) => `Last ${n} days`,
     alimenta: "Feeds",
     impatto: "Unmeasured because of it",
     statica: "static data",
@@ -377,6 +383,7 @@ export default function SourceHealthPanel(): JSX.Element {
               <th scope="col">{t.stato}</th>
               <th scope="col">{t.ultimoOk}</th>
               <th scope="col">{t.ultimoErrore}</th>
+              <th scope="col">{t.storico(GIORNI_STORICO)}</th>
               <th scope="col">{t.alimenta}</th>
               <th scope="col">{t.impatto}</th>
             </tr>
@@ -501,6 +508,9 @@ function RigaFonte({
         {s.last_error && s.error && (
           <div className="installazione-nota">{s.error}</div>
         )}
+      </td>
+      <td>
+        <SourceHistoryTimeline source={s.id} />
       </td>
       <td>
         <ul className="salute-alimenta">
