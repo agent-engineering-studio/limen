@@ -249,12 +249,6 @@ def measure(
         },
         "outcome": verdict.outcome,
         "reasons": list(verdict.reasons),
-        # `gate.outcome`: il gate che il decisore AI legge (`lab_review.declares_gate`).
-        "gate": {
-            **cfg.gate.model_dump(),
-            "outcome": verdict.outcome,
-            "reasons": list(verdict.reasons),
-        },
         "anticipated": {
             "comuni_anticipated": a.hits,
             "comuni_missed": a.misses,
@@ -306,6 +300,13 @@ def measure(
     }
     if alert_days is not None:
         metrics["alert_level"] = lc.alert_level_summary(alert_days, alert_start_day, cfg)
+    if hazard.value in cfg.gate.hazards:
+        # `gate.outcome`: il gate che il decisore AI legge (`lab_review.declares_gate`).
+        metrics["gate"] = {
+            **cfg.gate.model_dump(exclude={"hazards"}),
+            "outcome": verdict.outcome,
+            "reasons": list(verdict.reasons),
+        }
     metrics["evidence"] = lab_evidence.evidence(
         check=f"production-check:{hazard.value}",
         window_from=start,
@@ -359,8 +360,24 @@ def _load_rows(rows: Sequence[Mapping[str, Any]]) -> list[str]:
 
 
 def report_body(m: dict[str, Any]) -> str:
-    a, lo, cov, g = m["anticipated"], m["load"], m["coverage"], m["gate"]
+    a, lo, cov, g = m["anticipated"], m["load"], m["coverage"], m.get("gate")
     w = m["window"]
+    if g is None:
+        cancello = [
+            "Misura pura: il cancello di #712 è delle frane, qui nessun GO/NO-GO "
+            f"(contro le stesse soglie sarebbe {_ESITO[m['outcome']]}).",
+            "",
+        ]
+    else:
+        cancello = [
+            f"Esito contro il cancello di #712: {_ESITO[m['outcome']]}"
+            + (f" — {'; '.join(m['reasons'])}" if m["reasons"] else ""),
+            "",
+            f"Cancello: presi ≥ {g['min_anticipated_share']:.0%} entro "
+            f"{a['hit_window_hours']:g} h, carico ≤ {g['max_load_share']:.0%} "
+            f"({'solo +24 h' if g['load_horizon'] == 'plus24' else 'tutti gli orizzonti'}).",
+            "",
+        ]
     lines = [
         f"# Verifica di produzione · {m['hazard']}",
         "",
@@ -368,13 +385,7 @@ def report_body(m: dict[str, Any]) -> str:
         "La finestra ufficiale di #712 e quella breve del job #891 non sono "
         "equivalenti. In sola lettura: nessuna soglia né impostazione cambia.",
         "",
-        f"Esito contro il cancello di #712: {_ESITO[m['outcome']]}"
-        + (f" — {'; '.join(m['reasons'])}" if m["reasons"] else ""),
-        "",
-        f"Cancello: presi ≥ {g['min_anticipated_share']:.0%} entro "
-        f"{a['hit_window_hours']:g} h, carico ≤ {g['max_load_share']:.0%} "
-        f"({'solo +24 h' if g['load_horizon'] == 'plus24' else 'tutti gli orizzonti'}).",
-        "",
+        *cancello,
         "## Presi (per comune ISTAT)",
         "",
         f"- Presi **{a['comuni_anticipated']}**, mancati {a['comuni_missed']}, "

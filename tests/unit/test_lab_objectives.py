@@ -273,7 +273,9 @@ def test_equivalence_and_the_relative_fallback() -> None:
 # --- planner e decisore -----------------------------------------------------
 
 
-def test_planner_evidence_has_the_gap_and_still_excludes_sealed_runs() -> None:
+def test_planner_never_sees_a_sealed_period_production_value() -> None:
+    # La verifica di produzione misura il periodo sigillato (finisce oggi):
+    # il suo valore va a cruscotto, API e decisore, mai al planner.
     policy = lb.policy()
     sealed = lab_planner.FinishedRun(
         40,
@@ -291,23 +293,54 @@ def test_planner_evidence_has_the_gap_and_still_excludes_sealed_runs() -> None:
         [sealed], hazard="landslide", sealed_from=SEALED, today=TODAY, p=policy
     )
     assert runs == {}
-    items = lo.progress([_pc(1, 0.74, 0.097)], TODAY)
-    ev = lab_planner.with_objectives(runs, items, "landslide")
+    production = [_pc(1, 0.7431, 0.0977)]
+    # Il cruscotto lo vede…
+    assert _by_id(lo.progress(production, TODAY), "landslide_712").status == "below"
+    # …il planner no, nemmeno aggregato.
+    ev = lab_planner.with_objectives(runs, production, "landslide", sealed_from=SEALED, today=TODAY)
     assert set(ev) == {"objective:landslide_712", "objective:limen90_landslide"}
-    data = json.loads(ev["objective:landslide_712"])
-    assert data["stage"] == "production" and data["status"] == "below"
-    recall = data["criteria"][0]
+    for key in ev:
+        text = ev[key]
+        assert "0.7431" not in text and "0.0977" not in text
+        data = json.loads(text)
+        assert data["status"] == "not_measured"
+        assert all(c["current"] is None and c["gap"] is None for c in data["criteria"])
+    recall = json.loads(ev["objective:landslide_712"])["criteria"][0]
     assert recall == {
         "metric": "recall_72h",
         "direction": "at_least",
         "target": 0.8,
-        "current": 0.74,
-        "gap": 0.06,
-        "met": False,
+        "current": None,
+        "gap": None,
+        "met": None,
     }
     # Niente testo, niente corse né finestre.
     text = ev["objective:landslide_712"]
     assert "Frana" not in text and "production-check" not in text and "2026" not in text
+
+
+def test_planner_gap_comes_from_runs_before_the_seal() -> None:
+    def fire(rid: int, end: str, hit: float) -> lo.Run:
+        return _run(
+            rid,
+            "backtest-wildfire",
+            {"per_cella": {"hit_rate": hit, "carico_celle": 0.09}},
+            {
+                "LIMEN_BACKTEST_WILDFIRE_AOI": "it-sardegna",
+                "LIMEN_BACKTEST_WILDFIRE_START": "2025-06-01T00:00Z",
+                "LIMEN_BACKTEST_WILDFIRE_END": end,
+            },
+            "wildfire",
+        )
+
+    before = fire(1, "2025-09-30T23:00Z", 0.61)
+    ev = lab_planner.with_objectives({}, [before], "wildfire", sealed_from=SEALED, today=TODAY)
+    data = json.loads(ev["objective:wildfire_714"])
+    assert data["stage"] == "load_75" and data["status"] == "below"
+    assert data["criteria"][0]["current"] == 0.61
+    assert data["criteria"][0]["gap"] == pytest.approx(0.14)
+    # Senza sigillo (`sealed_from` None) conta tutto; il sigillo non si sposta da qui.
+    assert lab_planner.visible_to_planner([before], sealed_from=None, today=TODAY) == [before]
 
 
 def test_the_planner_question_carries_the_objective() -> None:

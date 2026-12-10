@@ -21,6 +21,10 @@ production_check:
     # Il carico che il cancello legge: `plus24` (il solo orizzonte +24 h, il
     # metro del backtest) o `all` (l'unione degli orizzonti, la mappa).
     load_horizon: plus24
+    # Il cancello è quello di #712, delle sole frane. Alluvioni e incendi
+    # restano misure pure: niente `gate` nelle metriche, quindi niente
+    # GO/NO-GO del decisore AI (`lab_review.declares_gate`).
+    hazards: [landslide]
   # Sotto questi numeri l'esito è `inconclusive`, non GO né NO-GO.
   min_verifiable_comuni: 5
   min_days: 3

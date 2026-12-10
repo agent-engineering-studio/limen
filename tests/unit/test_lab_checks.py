@@ -415,6 +415,38 @@ def test_production_measure_and_report() -> None:
     assert "senza la corsa" in testo
 
 
+@pytest.mark.parametrize(
+    ("hazard", "gated"),
+    [(HazardType.LANDSLIDE, True), (HazardType.FLOOD, False), (HazardType.WILDFIRE, False)],
+)
+def test_production_gate_only_where_it_exists(hazard: HazardType, gated: bool) -> None:
+    # Il cancello 80 %/10 % è quello di #712, delle frane: alluvioni e incendi
+    # sono misure pure, e il decisore AI non dà GO/NO-GO su di loro.
+    giorni = {h: _giorni(date(2026, 12, 1), 5, 4) for h in lc.HORIZONS}
+    m = production_check.measure(
+        hazard=hazard,
+        start=datetime(2026, 11, 30, 23, tzinfo=UTC),
+        end=datetime(2026, 12, 5, 23, tzinfo=UTC),
+        pairs=[_coppia(f"e{i}", f"0{i}", "anticipata", 20.0) for i in range(6)],
+        unattributable=[],
+        comuni=100,
+        load_gate=giorni,
+        load_with_faulty=None,
+        runs=[],
+        excluded={},
+        faulty={},
+        alert_days=None,
+        alert_start_day=None,
+        cfg=_P,
+    )
+    assert m["outcome"] == "GO"
+    assert ("gate" in m) is gated
+    assert lab_review.declares_gate(m) is gated
+    assert m["anticipated"]["share"] == 1.0
+    testo = production_check.report_body(m)
+    assert ("Misura pura" in testo) is not gated
+
+
 def test_full_civil_days_shown_near_the_ceiling() -> None:
     w = _P.windows["official_712"]
     # 10 % esatto sui giorni valutati: dentro il margine, si mostrano i giorni interi.

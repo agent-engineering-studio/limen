@@ -494,8 +494,9 @@ issue:
   # Il numero ufficiale degli obiettivi #345 e #713 (config/lab_objectives.yaml)
   # per alluvioni e incendi: la produzione degli ultimi sette giorni contro la
   # cronaca. Per le frane lo dà già la verifica settimanale #891 qui sopra.
-  # L'esito GO/NO-GO nelle metriche è quello del cancello di
-  # config/lab_checks.yaml (#712); l'obiettivo legge le chiavi, non l'esito.
+  # Sono misure pure: il cancello di config/lab_checks.yaml è quello di #712,
+  # delle sole frane (`gate.hazards`), quindi qui le metriche non dichiarano un
+  # `gate` e il decisore AI non dà GO/NO-GO. L'obiettivo legge le chiavi.
   - numero: 345
     titolo: "Limen 90: il 90 % degli eventi della cronaca entro 72 h con ≤ 10 % di comuni-giorno"
     corse:

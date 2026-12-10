@@ -36,6 +36,9 @@ class ProductionGate(_Strict):
     min_anticipated_share: float = Field(ge=0, le=1)
     max_load_share: float = Field(ge=0, le=1)
     load_horizon: Literal["plus24", "all"]
+    # I pericoli per cui questo cancello esiste (#712 è delle frane): per gli
+    # altri la verifica è una misura pura, senza GO/NO-GO.
+    hazards: tuple[str, ...] = ()
 
 
 class OutageRule(_Strict):

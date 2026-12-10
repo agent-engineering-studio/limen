@@ -124,8 +124,14 @@ async def session(hazard: str, *, baseline: bool, now: datetime | None = None) -
 
     # Le sessioni contano le prove delle corse; gli obiettivi si aggiungono a parte.
     n_evidence = len(evidence)
-    progress, _ = await lab_objectives.load_progress(today)
-    evidence = lab_planner.with_objectives(evidence, progress, hazard)
+    # Gli obiettivi dalle sole corse prima del sigillo: la verifica di produzione resta fuori.
+    evidence = lab_planner.with_objectives(
+        evidence,
+        await lab_objectives.finished_runs(),
+        hazard,
+        sealed_from=sealed_from,
+        today=today,
+    )
 
     from limen_agents.research import propose
 
