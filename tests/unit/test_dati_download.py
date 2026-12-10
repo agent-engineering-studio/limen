@@ -501,11 +501,34 @@ async def test_all_avvio_lo_script_gira_senza_rete(
     async def esegui(_nome: str, *_comando: str, ambiente: dict[str, str]) -> None:
         chiamate.append(ambiente)
 
+    async def vuoti() -> bool:
+        return False
+
     monkeypatch.setattr(dd, "_SCRIPT_STATICI", str(script))
     monkeypatch.setattr(dd, "_esegui_passo", esegui)
+    monkeypatch.setattr(dd.cell_static_factors_repo, "any_factors", vuoti)
     await dd.statici_all_avvio()
     assert chiamate[0]["LIMEN_STATICI"] == "qui"
     assert chiamate[0]["LIMEN_STATICI_SCARICA"] == "0"
+
+
+async def test_all_avvio_con_i_fattori_gia_caricati_non_parte(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """9/12/2026: nel container del worker la geoserver-sync è finita OOMKilled."""
+    script = tmp_path / "load_static_data.sh"
+    script.write_text("#!/bin/sh\n")
+
+    async def non_deve_partire(*_: object, **__: object) -> None:
+        raise AssertionError("non doveva partire")
+
+    async def caricati() -> bool:
+        return True
+
+    monkeypatch.setattr(dd, "_SCRIPT_STATICI", str(script))
+    monkeypatch.setattr(dd, "_esegui_passo", non_deve_partire)
+    monkeypatch.setattr(dd.cell_static_factors_repo, "any_factors", caricati)
+    await dd.statici_all_avvio()
 
 
 def test_gli_script_chiamati_dai_dati_statici_sono_nell_immagine() -> None:

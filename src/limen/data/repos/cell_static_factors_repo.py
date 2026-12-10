@@ -133,6 +133,12 @@ async def count_factors() -> int:
     return int(row["n"]) if row else 0
 
 
+async def any_factors() -> bool:
+    """C'è almeno una cella con i fattori statici (senza contarle tutte)."""
+    async with acquire() as conn:
+        return bool(await conn.fetchval("SELECT EXISTS (SELECT 1 FROM cell_static_factors)"))
+
+
 async def get_for_cell(cell_id: str) -> CellStaticFactors | None:
     async with acquire() as conn:
         row = await conn.fetchrow(
