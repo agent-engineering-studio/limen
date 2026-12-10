@@ -237,6 +237,12 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
         "ems_acqua_possibile",
         # Iscritti al bot per comune (116): chiave per chat_id.
         "telegram_chats",
+        # Comuni e corse dei job: con i test in parallelo (#998, `loadfile`)
+        # un file eredita i comuni e le corse lasciati da quello prima sullo
+        # stesso worker, e i conteggi del carico cambiano con l'ordine.
+        "comuni",
+        "cell_comune",
+        "job_runs",
     ]
     async with acquire() as conn:
         with contextlib.suppress(Exception):
