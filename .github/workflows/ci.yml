@@ -44,7 +44,8 @@ jobs:
           printf '%s\n' "$files"
           has() { printf '%s\n' "$files" | grep -qE "$1" && echo true || echo false; }
           {
-            echo "python=$(printf '%s\n' "$files" | grep -vE '^(frontend/|docs/)|\.md$' | grep -q . && echo true || echo false)"
+            # docs/guida genera frontend/src/content: lo controlla un test Python.
+            echo "python=$( { printf '%s\n' "$files" | grep -vE '^(frontend/|docs/)|\.md$' | grep -q . || printf '%s\n' "$files" | grep -qE '^docs/guida/'; } && echo true || echo false)"
             echo "frontend=$(has '^(frontend/|\.github/workflows/)')"
             echo "image=$(has '^(infra/docker/|pyproject\.toml$|uv\.lock$|frontend/package|\.github/workflows/)')"
           } >> "$GITHUB_OUTPUT"
