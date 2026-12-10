@@ -829,3 +829,66 @@ async def test_a_doubtful_go_is_inconclusive_not_a_no_go(
     await decider.Decider(_deps(client), _CFG).experiments()
     assert experiment["decided"][0][1] == "INCONCLUSIVE"
     assert _decisions(log)[0][0] == "inconclusive"
+
+
+# --- gli obiettivi nel contesto (#345, decisione del 10/12/2026) -------------
+
+
+async def test_the_prompt_carries_the_objectives_and_the_run_effect(
+    log: _Log, experiment: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from limen.core import lab_objectives as lo
+
+    metrics = {
+        "gate": {"outcome": "GO"},
+        "anticipated": {"share_gated": 0.82},
+        "load": {"plus24": {"share_gated": 0.095}},
+    }
+    experiment["exp"] = replace(
+        _EXP,
+        comando="production-check",
+        parametri={"LIMEN_PRODUCTION_CHECK_HAZARD": "landslide"},
+        metriche=metrics,
+    )
+    official = lo.Run(
+        1,
+        "landslide",
+        "production-check",
+        {"LIMEN_PRODUCTION_CHECK_HAZARD": "landslide"},
+        [],
+        {"anticipated": {"share_gated": 0.74}, "load": {"plus24": {"share_gated": 0.097}}},
+        _NOW - timedelta(days=7),
+    )
+
+    async def _load(_today: Any) -> tuple[list[lo.ObjectiveProgress], list[lo.Run]]:
+        return lo.progress([official], _NOW.date()), [official]
+
+    monkeypatch.setattr(lo, "load_progress", _load)
+    client = _Client(_answer("go"))
+    d = decider.Decider(_deps(client), _CFG)
+    await d._load_objectives()
+    await d.experiments()
+    payload = json.loads(client.calls[0][1].content)
+    by_id = {o["objective"]: o for o in payload["objectives"]}
+    assert set(by_id) == {"landslide_712", "limen90_landslide"}
+    effect = {e["metric"]: e for e in by_id["landslide_712"]["run_effect"]}
+    assert effect["recall_72h"]["run_value"] == 0.82
+    assert effect["recall_72h"]["official_gap"] == pytest.approx(0.06)
+    assert effect["recall_72h"]["run_gap"] == 0.0
+    # Il contesto non cambia il gate: decide il modello, dopo il gate.
+    assert experiment["decided"] == [(7, "GO", False, "ai-decider:chat")]
+
+
+async def test_objectives_unavailable_leave_an_empty_context(
+    log: _Log, experiment: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from limen.core import lab_objectives as lo
+
+    async def _broken(_today: Any) -> Any:
+        raise RuntimeError("database giù")
+
+    monkeypatch.setattr(lo, "load_progress", _broken)
+    client = _Client(_answer("go"))
+    await decider.Decider(_deps(client), _CFG).run_steps(("experiments",))
+    payload = json.loads(client.calls[0][1].content)
+    assert payload["objectives"] == []

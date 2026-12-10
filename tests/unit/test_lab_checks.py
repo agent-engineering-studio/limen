@@ -415,6 +415,112 @@ def test_production_measure_and_report() -> None:
     assert "senza la corsa" in testo
 
 
+@pytest.mark.parametrize(
+    ("hazard", "gated"),
+    [(HazardType.LANDSLIDE, True), (HazardType.FLOOD, False), (HazardType.WILDFIRE, False)],
+)
+def test_production_gate_only_where_it_exists(hazard: HazardType, gated: bool) -> None:
+    # Il cancello 80 %/10 % è quello di #712, delle frane: alluvioni e incendi
+    # sono misure pure, e il decisore AI non dà GO/NO-GO su di loro.
+    giorni = {h: _giorni(date(2026, 12, 1), 5, 4) for h in lc.HORIZONS}
+    m = production_check.measure(
+        hazard=hazard,
+        start=datetime(2026, 11, 30, 23, tzinfo=UTC),
+        end=datetime(2026, 12, 5, 23, tzinfo=UTC),
+        pairs=[_coppia(f"e{i}", f"0{i}", "anticipata", 20.0) for i in range(6)],
+        unattributable=[],
+        comuni=100,
+        load_gate=giorni,
+        load_with_faulty=None,
+        runs=[],
+        excluded={},
+        faulty={},
+        alert_days=None,
+        alert_start_day=None,
+        cfg=_P,
+    )
+    assert m["outcome"] == "GO"
+    assert ("gate" in m) is gated
+    assert lab_review.declares_gate(m) is gated
+    assert m["anticipated"]["share"] == 1.0
+    testo = production_check.report_body(m)
+    assert ("Misura pura" in testo) is not gated
+
+
+def test_the_shipped_gate_belongs_to_landslide_and_is_required() -> None:
+    assert _P.gate.hazards == ("landslide",)
+    g = _P.gate.model_dump(exclude={"hazards"})
+    with pytest.raises(ValueError, match="hazards"):
+        lc.ProductionGate.model_validate(g)
+
+
+def _measure_with(pairs: list[Any], days: int) -> dict[str, Any]:
+    giorni = {h: _giorni(date(2026, 12, 1), days, 4) for h in lc.HORIZONS}
+    return production_check.measure(
+        hazard=HazardType.LANDSLIDE,
+        start=datetime(2026, 11, 30, 23, tzinfo=UTC),
+        end=datetime(2026, 12, 5, 23, tzinfo=UTC),
+        pairs=pairs,
+        unattributable=[],
+        comuni=100,
+        load_gate=giorni,
+        load_with_faulty=None,
+        runs=[],
+        excluded={},
+        faulty={},
+        alert_days=None,
+        alert_start_day=None,
+        cfg=_P,
+    )
+
+
+def test_gated_shares_are_none_where_the_check_is_inconclusive() -> None:
+    from limen.core import lab_objectives as lo
+
+    def stage_of(m: dict[str, Any]) -> lo.StageProgress:
+        run = lo.Run(
+            1,
+            "landslide",
+            "production-check",
+            {"LIMEN_PRODUCTION_CHECK_HAZARD": "landslide"},
+            [],
+            m,
+            datetime(2026, 12, 6, tzinfo=UTC),
+        )
+        [p] = [
+            x for x in lo.progress([run], date(2026, 12, 10)) if x.objective.id == "landslide_712"
+        ]
+        return p.stages[0]
+
+    # Un comune su uno: la quota grezza è 100 %, il controllo non sa giudicare.
+    one = _measure_with([_coppia("e0", "01", "anticipata", 20.0)], 5)
+    assert one["anticipated"]["share"] == 1.0
+    assert one["anticipated"]["share_gated"] is None
+    assert stage_of(one).status == "not_measured"
+    # 9 presi, 1 mancato, 50 ambigui: 90 % sui certi, ma gli ambigui stanno a cavallo.
+    pairs = [_coppia(f"h{i}", f"1{i:02d}", "anticipata", 20.0) for i in range(9)]
+    pairs.append(_coppia("m", "200", "mancata", None))
+    for i in range(50):
+        # Lo stesso comune, due eventi discordi: ambiguo.
+        pairs += [
+            _coppia(f"a{i}", f"3{i:02d}", "anticipata", 20.0),
+            _coppia(f"b{i}", f"3{i:02d}", "mancata", None),
+        ]
+    amb = _measure_with(pairs, 5)
+    assert amb["anticipated"]["share"] == 0.9
+    assert amb["anticipated"]["comuni_ambiguous"] == 50
+    assert amb["anticipated"]["share_gated"] is None
+    assert stage_of(amb).status != "reached"
+    # Pochi giorni di carico: il carico non decide, quindi non si legge.
+    few = _measure_with([_coppia(f"e{i}", f"0{i}", "anticipata", 20.0) for i in range(6)], 2)
+    assert few["load"]["plus24"]["share"] == 0.04
+    assert few["load"]["plus24"]["share_gated"] is None
+    ok = _measure_with([_coppia(f"e{i}", f"0{i}", "anticipata", 20.0) for i in range(6)], 5)
+    assert ok["anticipated"]["share_gated"] == 1.0
+    assert ok["load"]["plus24"]["share_gated"] == 0.04
+    assert stage_of(ok).status == "reached"
+
+
 def test_full_civil_days_shown_near_the_ceiling() -> None:
     w = _P.windows["official_712"]
     # 10 % esatto sui giorni valutati: dentro il margine, si mostrano i giorni interi.

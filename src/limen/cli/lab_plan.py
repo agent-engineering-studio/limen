@@ -25,7 +25,7 @@ import sys
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from limen.core import lab_broker, lab_planner
+from limen.core import lab_broker, lab_objectives, lab_planner
 from limen.core.logging import get_logger
 
 log = get_logger(__name__)
@@ -122,6 +122,17 @@ async def session(hazard: str, *, baseline: bool, now: datetime | None = None) -
         )
         return {"session": sid, "outcome": "skipped", "reason": reason}
 
+    # Le sessioni contano le prove delle corse; gli obiettivi si aggiungono a parte.
+    n_evidence = len(evidence)
+    # Gli obiettivi dalle sole corse prima del sigillo: la verifica di produzione resta fuori.
+    evidence = lab_planner.with_objectives(
+        evidence,
+        await lab_objectives.finished_runs(),
+        hazard,
+        sealed_from=sealed_from,
+        today=today,
+    )
+
     from limen_agents.research import propose
 
     from limen.agents.llm_factory.resolver import resolve_llm_factory
@@ -132,7 +143,7 @@ async def session(hazard: str, *, baseline: bool, now: datetime | None = None) -
         model = str(getattr(client, "model", "") or "") or None
         outcome = await propose(
             client,
-            p.planner.questions.get(hazard, ""),
+            lab_planner.question_for(hazard, p),
             scope,
             evidence=evidence,
             max_tokens=p.planner.max_tokens,
@@ -153,7 +164,7 @@ async def session(hazard: str, *, baseline: bool, now: datetime | None = None) -
             model=model,
             outcome="call_error",
             errors=[f"call: {type(exc).__name__}: {exc}"],
-            evidence=len(evidence),
+            evidence=n_evidence,
         )
         return {"session": sid, "outcome": "call_error"}
 
@@ -172,7 +183,7 @@ async def session(hazard: str, *, baseline: bool, now: datetime | None = None) -
             mode=outcome.mode,
             attempts=outcome.attempts,
             errors=[*outcome.errors, f"submit: {type(exc).__name__}: {exc}"],
-            evidence=len(evidence),
+            evidence=n_evidence,
             requests=len(outcome.requests),
         )
         raise
@@ -184,7 +195,7 @@ async def session(hazard: str, *, baseline: bool, now: datetime | None = None) -
         mode=outcome.mode,
         attempts=outcome.attempts,
         errors=outcome.errors,
-        evidence=len(evidence),
+        evidence=n_evidence,
         requests=len(outcome.requests),
         **_counts(rep),
     )

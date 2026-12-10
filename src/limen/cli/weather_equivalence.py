@@ -34,7 +34,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -82,6 +82,59 @@ _DEGRADATION_EXC: tuple[type[BaseException], ...] = (
 
 def reports_dir() -> Path:
     return Path(os.getenv("LIMEN_REPORTS_DIR", "reports"))
+
+
+@dataclass(frozen=True, slots=True)
+class Options:
+    compare: Compare
+    aoi: str | None
+    nodes: int | None
+    endpoint: Literal["forecast", "archive"]
+
+
+def options(
+    env: Mapping[str, str],
+    *,
+    compare: str | None,
+    aoi: str | None,
+    nodes: int | None,
+    endpoint: str | None,
+) -> Options | str:
+    """Pure: le scelte della riga di comando, e dove mancano le ``LIMEN_WEATHER_EQUIVALENCE_*``.
+
+    Il laboratorio passa le scelte come variabili (lo spazio tipizzato di
+    ``config/lab_spazio.yaml``); a mano vincono le opzioni. Un testo è l'errore."""
+    grezzo = compare or env.get("LIMEN_WEATHER_EQUIVALENCE_COMPARE", "").strip()
+    scelto = next((c for c in COMPARES if c == grezzo), None)
+    if scelto is None:
+        return f"serve --compare (o LIMEN_WEATHER_EQUIVALENCE_COMPARE) fra {', '.join(COMPARES)}"
+    grezza = endpoint or env.get("LIMEN_WEATHER_EQUIVALENCE_ENDPOINT", "").strip() or "forecast"
+    fine: Literal["forecast", "archive"]
+    if grezza == "forecast":
+        fine = "forecast"
+    elif grezza == "archive":
+        fine = "archive"
+    else:
+        return f"endpoint non ammesso: {grezza}"
+    nodi_env = env.get("LIMEN_WEATHER_EQUIVALENCE_NODES", "").strip()
+    try:
+        nodi = nodes if nodes is not None else (int(nodi_env) if nodi_env else None)
+    except ValueError:
+        return f"LIMEN_WEATHER_EQUIVALENCE_NODES non è un intero: {nodi_env}"
+    regione = aoi or env.get("LIMEN_WEATHER_EQUIVALENCE_AOI", "").strip() or None
+    return Options(scelto, regione, nodi, fine)
+
+
+def lab_exit(code: int, env: Mapping[str, str]) -> int:
+    """Con ``LIMEN_WEATHER_EQUIVALENCE_EXIT=report`` un verdetto scritto esce con 0.
+
+    Nel laboratorio NO-GO (1) e INCONCLUSIVE (3) sono esiti nelle metriche,
+    non corse fallite; un errore di configurazione (2) resta un errore. Vale
+    solo per la corsa del laboratorio (tutto dall'ambiente, senza ``--compare``):
+    a mano i codici restano 0/1/3, anche con la variabile esportata nella shell."""
+    if env.get("LIMEN_WEATHER_EQUIVALENCE_EXIT", "").strip() == "report" and code in (1, 3):
+        return 0
+    return code
 
 
 # ---------------------------------------------------------------------------

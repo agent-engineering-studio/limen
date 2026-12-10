@@ -226,6 +226,16 @@ def measure(
     horizons = {h: lc.load_on(comuni, _window_days(load_gate, h, days), h) for h in lc.HORIZONS}
     gated = horizons[lc.GATE_HORIZON[cfg.gate.load_horizon]]
     criteria = [lc.load_criterion(gated, cfg), lc.anticipated_criterion(a, cfg)]
+    # Le quote che gli obiettivi leggono (`config/lab_objectives.yaml`): `None`
+    # dove il criterio stesso è inconcludente (pochi comuni, ambigui a cavallo,
+    # pochi giorni), e per i presi l'ipotesi peggiore sugli ambigui. Un campione
+    # che il controllo non sa giudicare non diventa mai «raggiunto».
+    anticipated_gated = None if criteria[1].outcome == "inconclusive" else a.low
+    plus24_gated = (
+        None
+        if lc.load_criterion(horizons[24], cfg).outcome == "inconclusive"
+        else horizons[24].share
+    )
     verdict = lc.production_outcome(criteria)
     excluded_runs = [
         {"id": r.id, "started_at": r.started_at.isoformat(), "reason": excluded[r.id]}
@@ -249,12 +259,6 @@ def measure(
         },
         "outcome": verdict.outcome,
         "reasons": list(verdict.reasons),
-        # `gate.outcome`: il gate che il decisore AI legge (`lab_review.declares_gate`).
-        "gate": {
-            **cfg.gate.model_dump(),
-            "outcome": verdict.outcome,
-            "reasons": list(verdict.reasons),
-        },
         "anticipated": {
             "comuni_anticipated": a.hits,
             "comuni_missed": a.misses,
@@ -264,9 +268,11 @@ def measure(
             "share": a.share,
             "share_low": a.low,
             "share_high": a.high,
+            "share_gated": anticipated_gated,
             "assumptions": (
                 "share: presi / (presi + mancati), senza gli ambigui; share_low: "
-                "ambigui mancati; share_high: ambigui presi"
+                "ambigui mancati; share_high: ambigui presi; share_gated: share_low, "
+                "None se il criterio è inconcludente"
             ),
             "events_unattributable": list(unattributable),
             "events_unverifiable": _events_unverifiable(pairs, cfg.hit_window_hours),
@@ -291,7 +297,7 @@ def measure(
         "load": {
             "gate_horizon": cfg.gate.load_horizon,
             "all_horizons": horizons[0].as_dict(),
-            "plus24": horizons[24].as_dict(),
+            "plus24": {**horizons[24].as_dict(), "share_gated": plus24_gated},
             "horizons": [horizons[h].as_dict() for h in lc.HORIZONS],
         },
         "sensitivity": None
@@ -306,6 +312,13 @@ def measure(
     }
     if alert_days is not None:
         metrics["alert_level"] = lc.alert_level_summary(alert_days, alert_start_day, cfg)
+    if hazard.value in cfg.gate.hazards:
+        # `gate.outcome`: il gate che il decisore AI legge (`lab_review.declares_gate`).
+        metrics["gate"] = {
+            **cfg.gate.model_dump(exclude={"hazards"}),
+            "outcome": verdict.outcome,
+            "reasons": list(verdict.reasons),
+        }
     metrics["evidence"] = lab_evidence.evidence(
         check=f"production-check:{hazard.value}",
         window_from=start,
@@ -359,8 +372,24 @@ def _load_rows(rows: Sequence[Mapping[str, Any]]) -> list[str]:
 
 
 def report_body(m: dict[str, Any]) -> str:
-    a, lo, cov, g = m["anticipated"], m["load"], m["coverage"], m["gate"]
+    a, lo, cov, g = m["anticipated"], m["load"], m["coverage"], m.get("gate")
     w = m["window"]
+    if g is None:
+        cancello = [
+            "Misura pura: il cancello di #712 è delle frane, qui nessun GO/NO-GO "
+            f"(contro le stesse soglie sarebbe {_ESITO[m['outcome']]}).",
+            "",
+        ]
+    else:
+        cancello = [
+            f"Esito contro il cancello di #712: {_ESITO[m['outcome']]}"
+            + (f" — {'; '.join(m['reasons'])}" if m["reasons"] else ""),
+            "",
+            f"Cancello: presi ≥ {g['min_anticipated_share']:.0%} entro "
+            f"{a['hit_window_hours']:g} h, carico ≤ {g['max_load_share']:.0%} "
+            f"({'solo +24 h' if g['load_horizon'] == 'plus24' else 'tutti gli orizzonti'}).",
+            "",
+        ]
     lines = [
         f"# Verifica di produzione · {m['hazard']}",
         "",
@@ -368,13 +397,7 @@ def report_body(m: dict[str, Any]) -> str:
         "La finestra ufficiale di #712 e quella breve del job #891 non sono "
         "equivalenti. In sola lettura: nessuna soglia né impostazione cambia.",
         "",
-        f"Esito contro il cancello di #712: {_ESITO[m['outcome']]}"
-        + (f" — {'; '.join(m['reasons'])}" if m["reasons"] else ""),
-        "",
-        f"Cancello: presi ≥ {g['min_anticipated_share']:.0%} entro "
-        f"{a['hit_window_hours']:g} h, carico ≤ {g['max_load_share']:.0%} "
-        f"({'solo +24 h' if g['load_horizon'] == 'plus24' else 'tutti gli orizzonti'}).",
-        "",
+        *cancello,
         "## Presi (per comune ISTAT)",
         "",
         f"- Presi **{a['comuni_anticipated']}**, mancati {a['comuni_missed']}, "

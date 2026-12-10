@@ -18,7 +18,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from limen_agents.research import (
     Evidence,
@@ -32,6 +32,9 @@ from limen_agents.research import (
 from limen.core.lab import exposure_window
 from limen.core.lab_broker import PlannerPolicy, kinds_for, last_day_before
 from limen.core.lab_spazio import NumberVar, controlla, space
+
+if TYPE_CHECKING:
+    from limen.core.lab_objectives import Run
 
 #: Il ``modello`` delle proposte della baseline in ``lab_proposte``.
 BASELINE = "baseline"
@@ -115,6 +118,54 @@ def evidence_of(
             sort_keys=True,
         )
     return out
+
+
+def question_for(hazard: str, p: PlannerPolicy) -> str:
+    """La domanda del pericolo e la frase dei suoi obiettivi: testo nostro, dalla configurazione."""
+    from limen.core.lab_objectives import planner_question
+
+    parts = (p.planner.questions.get(hazard, "").strip(), planner_question(hazard))
+    return " ".join(x for x in parts if x)
+
+
+def visible_to_planner(runs: Iterable[Run], *, sealed_from: date | None, today: date) -> list[Run]:
+    """Le corse che il planner può vedere: rigiochi finiti entro il giorno prima del sigillo.
+
+    Lo stesso taglio di :func:`evidence_of`. Una corsa senza finestra rigiocata
+    (verifica di produzione, equivalenza meteo: leggono fino a oggi) resta
+    **sempre** fuori, sigillo o no: il suo valore va al cruscotto, all'API e al
+    decisore, mai al planner, nemmeno aggregato."""
+    out: list[Run] = []
+    for r in runs:
+        try:
+            finestra = exposure_window(r.command, r.parameters, r.arguments, today)
+        except (KeyError, ValueError):
+            continue
+        if not finestra.tuning:
+            continue
+        if sealed_from is None or finestra.ends_on <= last_day_before(sealed_from):
+            out.append(r)
+    return out
+
+
+def with_objectives(
+    evidence: Mapping[str, str],
+    runs: Iterable[Run],
+    hazard: str,
+    *,
+    sealed_from: date | None,
+    today: date,
+) -> dict[str, str]:
+    """Le prove delle corse più la distanza dagli obiettivi del pericolo (solo numeri).
+
+    Valore e distanza vengono **solo** dalle corse di :func:`visible_to_planner`:
+    senza corse visibili la tappa è ``not_measured`` e il valore ``None``. Degli
+    obiettivi arrivano id, metrica, direzione, soglia, valore e distanza della
+    tappa corrente, senza corse né finestre."""
+    from limen.core.lab_objectives import planner_evidence, progress
+
+    visible = visible_to_planner(runs, sealed_from=sealed_from, today=today)
+    return {**evidence, **planner_evidence(progress(visible, today), hazard)}
 
 
 def _aoi(comando: str) -> str | None:
@@ -210,5 +261,8 @@ __all__ = [
     "baseline_plan",
     "breaker_open",
     "evidence_of",
+    "question_for",
     "session_outcome",
+    "visible_to_planner",
+    "with_objectives",
 ]

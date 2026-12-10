@@ -1057,6 +1057,28 @@ async def latest_by_names(nomi: list[str]) -> dict[str, dict[str, Any]]:
     return {str(r["base"]): dict(r) for r in righe}
 
 
+async def finished_by_commands(comandi: list[str], limite: int = 1000) -> list[Esperimento]:
+    """Le corse finite di questi comandi, dalla più recente (obiettivi del laboratorio).
+
+    Anche le righe con il vecchio nome italiano del comando: le legge
+    ``_da_riga`` con il nome inglese."""
+    from limen.core.command_names import COMMANDS
+
+    nomi = sorted({*comandi, *(v for v, n in COMMANDS.items() if n in comandi)})
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            f"""
+            SELECT {_COLONNE} FROM esperimenti
+            WHERE stato = 'finito' AND comando = ANY($1::text[])
+            ORDER BY finito_at DESC NULLS LAST, id DESC
+            LIMIT $2
+            """,
+            nomi,
+            limite,
+        )
+    return [_da_riga(r) for r in righe]
+
+
 async def conti() -> dict[str, int]:
     """Quante corse in tutto e quante create nel mese UTC in corso."""
     async with acquire() as conn:
@@ -1094,6 +1116,7 @@ __all__ = [
     "dettaglio",
     "durate_recenti",
     "experiment_by_fingerprint",
+    "finished_by_commands",
     "history",
     "inserisci",
     "interrotti",

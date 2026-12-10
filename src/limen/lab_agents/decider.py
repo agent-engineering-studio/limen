@@ -11,7 +11,10 @@ attesa, in quest'ordine:
    :func:`limen.cli.lab_params.evaluate` (``parameter_promotion.decide``).
    Un gate fallito è un rifiuto (``reject``/``no_go``) senza chiamare il modello;
 2. **il modello**, solo se il gate passa o non c'è, con le decisioni passate
-   e il loro esito nel prompt (:func:`limen.core.lab_decider.select_memory`).
+   e il loro esito nel prompt (:func:`limen.core.lab_decider.select_memory`),
+   e gli obiettivi delle epiche con la distanza che manca e, per un
+   esperimento, l'effetto della sua corsa (:func:`limen.core.lab_objectives.decider_context`):
+   contesto, mai un gate.
    Una scelta positiva poco sicura è ``hold``: niente cambia, e il soggetto
    non si richiede prima di ``hold_cooldown_hours``;
 3. **l'esecuzione** con le funzioni dell'operatore (``lab proposals accept``,
@@ -37,6 +40,7 @@ from typing import Any
 from limen_agents.llm.budget import BudgetExceededError
 
 from limen.core import lab_decider as ld
+from limen.core import lab_objectives as lo
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.lab_agents.dependencies import LabAgentsDependencies
@@ -125,6 +129,19 @@ class Decider:
         self._client_failed = False
         self._memory: list[ld.PastDecision] = []
         self._held: set[tuple[str, int]] = set()
+        self._progress: list[lo.ObjectiveProgress] = []
+        self._runs: list[lo.Run] = []
+
+    async def _load_objectives(self) -> None:
+        """L'avanzamento degli obiettivi per il giro; senza, il contesto resta vuoto."""
+        try:
+            self._progress, self._runs = await lo.load_progress(datetime.now(UTC).date())
+        except Exception as exc:  # il contesto è un aiuto: la sua assenza non ferma il giro
+            log.warning("lab.decider.objectives_unavailable", error=f"{type(exc).__name__}: {exc}")
+            self._progress, self._runs = [], []
+
+    def _objectives(self, hazard: str | None, run: lo.Run | None = None) -> list[dict[str, Any]]:
+        return lo.decider_context(self._progress, hazard, run, self._runs, datetime.now(UTC).date())
 
     async def _check_pause(self) -> None:
         from limen.core import lab_control
@@ -304,6 +321,7 @@ class Decider:
                 "evidence_refs": list(p.prove),
                 "created_at": p.creata_at.isoformat(),
             },
+            objectives=self._objectives(p.hazard),
         )
         reasons = await lab_proposte.recheck(p, today)
         if reasons:
@@ -390,6 +408,18 @@ class Decider:
                 "metrics": _scalars(e.metriche, self.cfg.experiments.max_metric_values),
                 "review": items,
             },
+            objectives=self._objectives(
+                e.hazard_type,
+                lo.Run(
+                    e.id,
+                    e.hazard_type,
+                    e.comando,
+                    e.parametri,
+                    e.argomenti,
+                    e.metriche,
+                    e.finito_at,
+                ),
+            ),
         )
 
         def _write(
@@ -484,6 +514,7 @@ class Decider:
                     "reference_load": evidence.reference_load,
                 },
             },
+            objectives=self._objectives(v.hazard),
         )
 
         async def _still_proposed() -> bool:
@@ -578,6 +609,7 @@ class Decider:
         await self.outcomes()
         self._memory = await repo.memory_pool(self.cfg.memory.pool)
         self._held = await repo.held_since(self.cfg.hold_cooldown_hours)
+        await self._load_objectives()
         try:
             for step in steps:
                 await getattr(self, step)()
