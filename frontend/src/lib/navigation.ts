@@ -22,6 +22,7 @@ export type Page =
   | "meteo"
   | "installazione"
   | "lab"
+  | "labTechnical"
   | "laboratorio"
   | "verifiche"
   | "atlante"
@@ -46,6 +47,8 @@ export function pageFromHash(hash: string = window.location.hash): Page {
   if (rotta.startsWith("#/livelli")) return "livelli";
   // `#/lab` è la dashboard del laboratorio e dell'AI; `#/laboratorio` da solo
   // ci rimanda (`redirectOf`), le sue schede di dettaglio restano dove sono.
+  // `#/lab` si apre sulla vista «Oggi» (#993); la dashboard tecnica è a parte.
+  if (rotta === "#/lab/tecnico") return "labTechnical";
   if (rotta === "#/lab" || rotta === "#/laboratorio" || rotta === "#/laboratorio/") return "lab";
   if (rotta.startsWith("#/laboratorio")) return "laboratorio";
   if (rotta.startsWith("#/osservatorio")) return "osservatorio";
@@ -118,7 +121,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     mode: "monitoring",
     items: [
       { id: "map", href: "#/dashboard", pages: ["dashboard"] },
-      { id: "laboratory", href: "#/lab", pages: ["lab", "laboratorio"] },
+      { id: "laboratory", href: "#/lab", pages: ["lab", "labTechnical", "laboratorio"] },
       { id: "regions", href: "#/regioni", pages: ["regioni"] },
       { id: "layers", href: "#/livelli", pages: ["livelli"] },
       { id: "notifications", href: "#/notifiche", pages: ["notifiche"] },

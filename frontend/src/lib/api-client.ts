@@ -64,6 +64,7 @@ import type {
   LabAiJobs,
   LabAiUsage,
   LabChampion,
+  LabToday,
   LabOverview,
   LabPlannerSession,
   LabScheduledChecks,
@@ -426,6 +427,10 @@ export class ApiClient {
 
   getLabTerritory(hazard: HazardType, signal?: AbortSignal): Promise<LabTerritory> {
     return this.request<LabTerritory>(`/api/lab/territory?hazard=${hazard}`, {}, signal);
+  }
+
+  getLabToday(signal?: AbortSignal): Promise<LabToday> {
+    return this.request<LabToday>("/api/lab/today", {}, signal);
   }
 
   getLabChampion(signal?: AbortSignal): Promise<LabChampion> {

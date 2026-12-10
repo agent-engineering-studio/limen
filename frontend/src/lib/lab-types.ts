@@ -201,6 +201,7 @@ export interface LabAiDecision {
     | "no_go"
     | "inconclusive"
     | "activate"
+    | "hold"
     | "rollback";
   rationale_it: string;
   gate_passed: boolean | null;
@@ -213,6 +214,83 @@ export interface LabAiDecision {
   region?: string | null;
   /** Fra 0 e 1. */
   confidence?: number | null;
+  /** La proiezione pubblica per la vista «Oggi» (#993). */
+  summary?: LabDecisionSummary;
+}
+
+/** I numeri «prima e dopo», rifatti sugli eventi già accaduti: regola di
+ *  sempre (`reference_*`) contro la modifica. `null` = non misurato. */
+export interface LabBeforeAfter {
+  events: number | null;
+  episodes: number | null;
+  lead_recall: number | null;
+  reference_lead_recall: number | null;
+  load: number | null;
+  reference_load: number | null;
+}
+
+export type LabPlainCheckId =
+  | "gate"
+  | "cadence"
+  | "prospective"
+  | "base_rate"
+  | "split_declared"
+  | "sealed_period"
+  | "sample_and_intervals"
+  | "truth_independence"
+  | "provenance"
+  | "alert_load"
+  | "decision_consistency";
+
+export interface LabDecisionSummary {
+  before_after: LabBeforeAfter;
+  checks: { id: LabPlainCheckId; passed: boolean | null }[];
+  confidence_level: "low" | "medium" | "high" | null;
+}
+
+/** `GET /api/lab/today`: la vista «Oggi» (#993). */
+export interface LabTodayHazard {
+  hazard: HazardType;
+  /** La versione in servizio; null = regole di sempre. */
+  active: { id: number; activated_at: string | null } | null;
+  approved: number;
+  pending: number;
+  trial: number;
+}
+
+export interface LabTodayRun {
+  id: number;
+  hazard: string | null;
+  command: string;
+  state: string;
+  /** 0-1; null = avanzamento non noto. */
+  progress: number | null;
+  queued_at: string | null;
+  started_at: string | null;
+}
+
+export interface LabMonth {
+  month: string;
+  events: number;
+  hits: number;
+  /** null = nessun evento nel mese: non misurato. */
+  hit_rate: number | null;
+}
+
+export interface LabToday {
+  generated_at: string;
+  observation_days: number;
+  hazards: LabTodayHazard[];
+  pipeline: {
+    idea: number;
+    trial: number;
+    checks: number;
+    observation: number;
+    service: number;
+  };
+  runs: LabTodayRun[];
+  hit_window_hours: number;
+  monthly: Partial<Record<HazardType, LabMonth[]>>;
 }
 
 /** L'attore delle decisioni del cancello automatico, non di un modello. */
