@@ -202,9 +202,13 @@ export function buildProvenance(args: {
 
 // --- export --------------------------------------------------------------
 
+export type Boundary = GeoJSON.Polygon | GeoJSON.MultiPolygon;
+
 export interface ExportEntry {
   comune: ComuneRisk;
   events: AtlasEvent[];
+  /** Il confine semplificato (#848); senza, l'export ripiega sul centroide. */
+  boundary?: { geometry: Boundary; tolerance_m: number };
 }
 
 /** Una cella CSV sicura: tra virgolette se serve, e con un apice davanti a
@@ -278,17 +282,19 @@ export function buildCsv(entries: readonly ExportEntry[], p: Provenance): string
 export function buildGeoJson(
   entries: readonly ExportEntry[],
   p: Provenance,
-): GeoJSON.FeatureCollection<GeoJSON.Point> & { metadata: Provenance } {
+): GeoJSON.FeatureCollection<GeoJSON.Point | Boundary> & { metadata: Provenance } {
   return {
     type: "FeatureCollection",
     metadata: p,
-    features: entries.map(({ comune, events }) => ({
+    features: entries.map(({ comune, events, boundary }) => ({
       type: "Feature",
-      geometry: { type: "Point", coordinates: [comune.lon, comune.lat] },
+      geometry: boundary?.geometry ?? { type: "Point", coordinates: [comune.lon, comune.lat] },
       properties: {
         istat_code: comune.istat_code,
         name: comune.name,
         aoi_id: comune.aoi_id,
+        centroid: [comune.lon, comune.lat],
+        boundary_tolerance_m: boundary?.tolerance_m ?? null,
         hazards: Object.fromEntries(
           hazardSummaries(comune).map((h) => [
             h.hazard,
@@ -320,6 +326,39 @@ export function buildGeoJson(
       },
     })),
   };
+}
+
+/** Gli anelli del confine come `d` di un `<path>` SVG largo `size`, in una
+ *  proiezione equirettangolare con la longitudine accorciata dal coseno
+ *  della latitudine media: basta a riconoscere la forma del comune. */
+export function boundaryPath(g: Boundary, size: number): { d: string; width: number; height: number } {
+  const polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
+  const pts = polys.flat(2);
+  if (pts.length === 0) return { d: "", width: size, height: size };
+  const lons = pts.map((c) => c[0]!);
+  const lats = pts.map((c) => c[1]!);
+  const [x0, x1] = [Math.min(...lons), Math.max(...lons)];
+  const [y0, y1] = [Math.min(...lats), Math.max(...lats)];
+  const k = Math.cos((((y0 + y1) / 2) * Math.PI) / 180);
+  const w = (x1 - x0) * k || 1e-9;
+  const h = y1 - y0 || 1e-9;
+  const scale = size / Math.max(w, h);
+  const width = Math.max(1, w * scale);
+  const height = Math.max(1, h * scale);
+  const d = polys
+    .flatMap((rings) =>
+      rings.map(
+        (ring) =>
+          ring
+            .map(
+              (c, i) =>
+                `${i === 0 ? "M" : "L"}${((c[0]! - x0) * k * scale).toFixed(1)},${((y1 - c[1]!) * scale).toFixed(1)}`,
+            )
+            .join("") + "Z",
+      ),
+    )
+    .join("");
+  return { d, width, height };
 }
 
 /** Scarica un testo come file, senza passare dal server. */
