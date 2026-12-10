@@ -4,6 +4,7 @@ import type { JSX } from "react";
 import { defaultApiClient, ApiClientError } from "../lib/api-client";
 import { useHazard } from "../lib/hazard";
 import { locale, testi, useLingua, useTesti, type Lingua } from "../lib/i18n";
+import CellHorizons from "./CellHorizons";
 import ComeNasce from "./ComeNasce";
 import ContributoEsperto from "./ContributoEsperto";
 import DatiDiBase from "./DatiDiBase";
@@ -890,6 +891,7 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
           {t.spiegaNonMisurato}
         </p>
         <SegnaliMancanti ids={data.completezza?.segnali_mancanti ?? []} />
+        <CellHorizons data={data} hazard={rowHazard} place={props.place} />
         {(() => {
           const righe = letturaRadar(data.radar, lingua);
           return righe ? (
@@ -964,6 +966,7 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
         </p>
       ) : null}
       <PercheQuestoNumero data={data} hazard={rowHazard} />
+      <CellHorizons data={data} hazard={rowHazard} place={props.place} />
       {outlook ? (
         <p className="rain-outlook">
           <span className="eyebrow" style={{ marginBottom: 2 }}>

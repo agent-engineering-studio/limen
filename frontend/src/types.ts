@@ -200,6 +200,35 @@ export interface ForecastRun {
 
 export type ForecastRunState = "rows" | "empty" | "failed" | "missing";
 
+/** Lo stato di una scadenza nella scheda della cella (#843): `unmeasured`
+ *  è grigio e senza numero, `below` è «sotto Moderato» (lo stato corrente
+ *  non tiene il numero), `unknown` vuol dire che nessuna corsa la copre. */
+export type HorizonState = "forecast" | "unmeasured" | "below" | "unknown";
+
+export interface CellHorizonStep {
+  horizon_h: number;
+  state: HorizonState;
+  /** null per `unknown`: non si sa. */
+  measured: boolean | null;
+  score: number | null;
+  level: RiskLevel | null;
+  run_at: string | null;
+  valid_at: string | null;
+}
+
+/** Mirror di `cell_forecast_repo.cell_horizons`. */
+export interface CellForecastHorizonsResponse {
+  cell_id: string;
+  hazard: HazardType;
+  stored_from: RiskLevel;
+  run: {
+    state: "rows" | "empty" | "failed";
+    started_at: string;
+    last_ok_at: string | null;
+  } | null;
+  steps: CellHorizonStep[];
+}
+
 /** Mirror di `forecast_runs_repo.forecast_runs`. */
 export interface ForecastRunsResponse {
   hazard: HazardType;

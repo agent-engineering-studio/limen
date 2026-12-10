@@ -7931,3 +7931,50 @@ html[lang="en"] .app-nav a {
 .today-legend li { display: inline-flex; align-items: center; gap: 8px; }
 .today-legend-bar { width: 14px; height: 14px; border-radius: 3px; background: var(--today-blue); }
 .today-legend-chance { width: 20px; height: 0; border-top: 3px solid var(--today-amber); }
+
+/* «Come cambia nelle prossime 72 ore» nella scheda della cella (#843). */
+.cell-horizons {
+  border-top: 1px solid var(--hairline);
+  padding-top: 8px;
+  font-size: 12.5px;
+}
+.cell-horizons .eyebrow {
+  display: block;
+  font-size: 10px;
+}
+.ch-row {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.ch-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.ch-when {
+  font-size: 10px;
+  color: var(--muted);
+}
+.ch-step .level-chip {
+  margin-left: 0;
+  font-size: 10px;
+  white-space: normal;
+}
+/* «Sotto Moderato» è una risposta, non un dato mancante: niente tratteggio,
+   ma nemmeno un colore della scala, perché la classe esatta non si sa. */
+.level-chip.is-below {
+  margin-left: 0;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--panel-border);
+}
+.ch-download {
+  margin-top: 6px;
+  font-size: 11px;
+}

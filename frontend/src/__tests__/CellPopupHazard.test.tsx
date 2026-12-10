@@ -6,7 +6,7 @@
 // popup è raggiungibile anche per il fuoco, quindi il difetto sarebbe stato
 // visibile al primo click.
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { render as renderLingua } from "../test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -271,7 +271,9 @@ describe("CellPopup in inglese", () => {
 
     await waitFor(() => expect(screen.getByText("FWI (weather)")).toBeInTheDocument());
     expect(screen.getByText("Fuel")).toBeInTheDocument();
-    expect(screen.getByText("High")).toBeInTheDocument();
+    // La classe sta nel titolo e, di nuovo, nella colonna «now» della riga
+    // delle prossime 72 ore.
+    expect(within(document.getElementById("cell-id")!).getByText("High")).toBeInTheDocument();
     expect(screen.getByText(/Needs attention now/)).toBeInTheDocument();
     expect(screen.getByText(/Nearby: a built-up area\./)).toBeInTheDocument();
     // 47,9 in italiano, 47.9 in inglese.

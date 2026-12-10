@@ -22,6 +22,7 @@ import type {
   AlertsResponse,
   AoiListResponse,
   CellBreakdownResponse,
+  CellForecastHorizonsResponse,
   CellHistoryResponse,
   CellFwiNormaleResponse,
   CellRainOutlookResponse,
@@ -287,6 +288,19 @@ export class ApiClient {
     return this.request<CellHistoryResponse>(
       `/api/cell/${encodeURIComponent(cellId)}/history?hours=${hours}` +
         ApiClient.hazardQuery(hazard, "&"),
+      {},
+      signal,
+    );
+  }
+
+  /** La previsione corrente della cella a +24/+48/+72 h (#843). */
+  getCellForecastHorizons(
+    cellId: string,
+    hazard: HazardType,
+    signal?: AbortSignal,
+  ): Promise<CellForecastHorizonsResponse> {
+    return this.request<CellForecastHorizonsResponse>(
+      `/api/cell/${encodeURIComponent(cellId)}/forecast-horizons?hazard=${encodeURIComponent(hazard)}`,
       {},
       signal,
     );

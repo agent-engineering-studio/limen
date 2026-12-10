@@ -77,6 +77,7 @@ curl -s 'http://127.0.0.1:8080/api/aoi/it-puglia/risk/latest?hazard=flood'
 | `GET /api/cell/{cell_id}/rain-models` | Rain over the next 72 hours according to five different weather models (ICON, Météo-France, ECMWF IFS, GFS, ECMWF AIFS), from driest to wettest: how much the models agree. |
 | `GET /api/cell/{cell_id}/fwi-normale?fwi=&month=` | How unusual a Fire Weather Index (FWI) value is for that month at that spot: percentile, median and 90th percentile of the local climatology. `normale: null` where there is no climatology. |
 | `GET /api/cell/{cell_id}/forecast-runs?hazard=` | The latest archived forecast runs for the cell: for each run its slot, when it wrote and, for every lead time, the valid time and the class. The archive keeps only cells from Moderate up: `stored: false` means «below Moderate or not archived», not «Low». |
+| `GET /api/cell/{cell_id}/forecast-horizons?hazard=` | The cell's current forecast at +24, +48 and +72 hours, for the cell card: each lead time has a `state` — `forecast` (value and class), `unmeasured` (not measured: grey, no number), `below` (run succeeded, below Moderate: the current state keeps only Moderate and up) or `unknown` (no run covers it) — with the run time and the valid time. |
 | `GET /api/cell/{cell_id}/susceptibility-experimental` | Landslide susceptibility computed without the IFFI inventory, next to the production S. It is experimental and does not enter the score. |
 
 ### Municipalities and regions
