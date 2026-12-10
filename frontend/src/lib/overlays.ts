@@ -32,8 +32,13 @@ export interface Overlay {
   fonte: string;
   /** I livelli MapLibre che l'interruttore accende insieme. */
   layerIds: readonly string[];
-  /** Da che zoom il livello compare: sotto, le tile peserebbero troppo. */
+  /** Da che zoom il livello compare: sotto, la sorgente non chiede tile —
+   *  peserebbero troppo, o il dato è più fine di un pixel. Il pannello lo
+   *  dice quando il livello è acceso e la mappa è più lontana. */
   minzoom?: number;
+  /** L'ultimo zoom a cui la sorgente chiede tile nuove a pg_tileserv: oltre,
+   *  MapLibre ingrandisce quelle che ha. Non nasconde il livello. */
+  maxzoom?: number;
   /** Le classi, per la legenda accanto all'interruttore. */
   classi?: readonly { colore: string; label: string }[];
   /** Nome, fonte e classi in inglese, nello stesso ordine. */
@@ -196,6 +201,9 @@ export const OVERLAYS: readonly Overlay[] = [
       crs: TILE,
     },
     layerIds: ["ovl-dpc-fill", "ovl-dpc-line"],
+    // 187 zone: leggere, e si leggono da lontano. Da vicino un confine di zona
+    // non guadagna niente oltre lo zoom 10.
+    maxzoom: 10,
     classi: [
       { colore: COLORE_ALLERTA[1] ?? "", label: "gialla" },
       { colore: COLORE_ALLERTA[2] ?? "", label: "arancione" },
@@ -245,6 +253,10 @@ export const OVERLAYS: readonly Overlay[] = [
     fonte: "ISPRA",
     scheda: { unita: CLASSE_PERICOLOSITA, crs: TILE },
     layerIds: ["wms-pai-layer"],
+    // Il mosaico nazionale è disegnato da GeoServer a ogni tile: a scala
+    // nazionale sono milioni di poligoni per un'immagine in cui una zona da
+    // qualche centinaio di metri non arriva al pixel (≈ 450 m/px a zoom 8).
+    minzoom: 8,
     en: { label: "Landslide hazard (PAI)", fonte: "ISPRA" },
     cadenza: STATICO,
     dato: "pai_frana",
@@ -256,6 +268,9 @@ export const OVERLAYS: readonly Overlay[] = [
     fonte: "ISPRA",
     scheda: { crs: TILE },
     layerIds: ["wms-iffi-layer"],
+    // Come la versione PMTiles: le frane censite sono per lo più sotto il
+    // chilometro, sotto lo zoom 8 non si vedrebbero.
+    minzoom: 8,
     en: { label: "Mapped landslides (IFFI)", fonte: "ISPRA" },
     cadenza: STATICO,
     dato: "iffi",
@@ -269,6 +284,7 @@ export const OVERLAYS: readonly Overlay[] = [
     fonte: "ISPRA IdroGEO, mosaico PAI (CC BY 4.0)",
     scheda: { unita: CLASSE_PERICOLOSITA, crs: TILE },
     layerIds: [PAI_PMTILES_LAYER_ID],
+    minzoom: 8,
     en: { label: "Landslide hazard (PAI, PMTiles)", fonte: "ISPRA IdroGEO, PAI mosaic (CC BY 4.0)" },
     cadenza: STATICO,
     dato: "pai_frana",
@@ -300,6 +316,7 @@ export const OVERLAYS: readonly Overlay[] = [
     // Da 10: a zoom 8 una tile pesa 1,1 MB e la versione non suddivisa va
     // in timeout. A 10 sono 350 KB in 0,15 s, a 12 40 KB in 36 ms.
     minzoom: 10,
+    maxzoom: 14,
     classi: [
       { colore: "#08519c", label: "P3 alta" },
       { colore: "#3182bd", label: "P2 media" },
@@ -321,6 +338,7 @@ export const OVERLAYS: readonly Overlay[] = [
     scheda: { crs: TILE },
     layerIds: ["ovl-alluvioni-fill", "ovl-alluvioni-line"],
     minzoom: 8,
+    maxzoom: 14,
     en: { label: "Observed floods", fonte: "Copernicus EMS, 2023-2026" },
     cadenza: {
       it: "a ogni nuova attivazione Copernicus EMS caricata",
@@ -337,7 +355,9 @@ export const OVERLAYS: readonly Overlay[] = [
       crs: TILE,
     },
     layerIds: ["ovl-bruciate-fill", "ovl-bruciate-line"],
+    // Pochi perimetri da 30 ha in su: leggeri anche da lontano.
     minzoom: 6,
+    maxzoom: 14,
     en: { label: "Burnt areas", fonte: "EFFIS, 2012-2026" },
     cadenza: {
       it: "con la sincronizzazione dei perimetri EFFIS",
@@ -376,6 +396,26 @@ export const OVERLAYS: readonly Overlay[] = [
     },
   },
 ];
+
+/** Il livello è acceso su una mappa troppo lontana per vederlo. */
+export function sottoZoomMinimo(o: Overlay, zoom: number | undefined): boolean {
+  return o.minzoom !== undefined && zoom !== undefined && zoom < o.minzoom;
+}
+
+/** Lo zoom della sorgente MapLibre che serve i livelli di `id`. */
+export function zoomSorgente(id: string): { minzoom?: number; maxzoom?: number } {
+  const o = OVERLAYS.find((x) => x.id === id);
+  return {
+    ...(o?.minzoom !== undefined ? { minzoom: o.minzoom } : {}),
+    ...(o?.maxzoom !== undefined ? { maxzoom: o.maxzoom } : {}),
+  };
+}
+
+/** Lo zoom minimo di un livello MapLibre, dall'interruttore che lo accende. */
+export function zoomLivello(layerId: string): { minzoom?: number } {
+  const o = OVERLAYS.find((x) => x.layerIds.includes(layerId));
+  return o?.minzoom !== undefined ? { minzoom: o.minzoom } : {};
+}
 
 export const NOME_GRUPPO: Record<Lingua, Record<GruppoOverlay, string>> = {
   it: {

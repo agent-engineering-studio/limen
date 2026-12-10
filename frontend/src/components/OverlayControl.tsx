@@ -6,6 +6,7 @@ import {
   OVERLAYS,
   overlayDisponibile,
   schedaOverlay,
+  sottoZoomMinimo,
   testoOverlay,
 } from "../lib/overlays";
 import { OPACITA_PIENA } from "../lib/opacita-livelli";
@@ -19,6 +20,9 @@ export interface OverlayControlProps {
   readonly opacita?: ReadonlyMap<string, number>;
   /** Senza, il cursore dell'opacità non compare. */
   readonly onOpacita?: (id: string, valore: number) => void;
+  /** Lo zoom della mappa: un livello acceso sotto il suo zoom minimo non
+   *  disegna niente, e il pannello deve dirlo. */
+  readonly zoom?: number;
 }
 
 const GRUPPI: GruppoOverlay[] = ["limen", "ufficiale", "landslide", "flood", "wildfire", "cittadini"];
@@ -29,6 +33,7 @@ const T = testi(
     livelli: "Livelli",
     fonte: (f: string) => `Fonte: ${f}`,
     daZoom: (z: number) => ` · da zoom ${z}`,
+    avvicinati: (z: number) => `Avvicinati per vedere questo livello (da zoom ${z})`,
     catalogo: "Catalogo dei livelli: fonti, copertura, freschezza",
     comuniNonDisponibili: "Allerte per comune non disponibili",
     comuniNonDisponibiliCell: "Dati per comune non disponibili",
@@ -42,6 +47,7 @@ const T = testi(
     livelli: "Layers",
     fonte: (f: string) => `Source: ${f}`,
     daZoom: (z: number) => ` · from zoom ${z}`,
+    avvicinati: (z: number) => `Zoom in to see this layer (from zoom ${z})`,
     catalogo: "Layer catalogue: sources, coverage, freshness",
     comuniNonDisponibili: "Municipality alerts unavailable",
     comuniNonDisponibiliCell: "Municipality data unavailable",
@@ -102,6 +108,11 @@ export function OverlayControl(props: OverlayControlProps): JSX.Element {
                     </span>
                   ) : null}
                 </label>
+                {attivo && o.minzoom !== undefined && sottoZoomMinimo(o, props.zoom) ? (
+                  <span className="overlay-avvicinati" role="status" data-testid={`avvicinati-${o.id}`}>
+                    {t.avvicinati(o.minzoom)}
+                  </span>
+                ) : null}
                 {attivo ? (
                   <div className="overlay-dettaglio">
                     <span className="overlay-scheda" data-testid={`scheda-${o.id}`}>

@@ -48,6 +48,7 @@ import { useBuyMeACoffee } from "./lib/buymeacoffee";
 import { useMapState, type CellaPrevista } from "./lib/map-state";
 import { pageFromHash, redirectOf, type Page } from "./lib/navigation";
 import { useHazard, useNomePericolo } from "./lib/hazard";
+import { config } from "./lib/env";
 import { OVERLAYS, testoOverlay } from "./lib/overlays";
 import { useLivelloAllerta } from "./lib/comune-alerts-layer";
 
@@ -285,6 +286,7 @@ export function App(): JSX.Element {
     orizzonte,
     impostaOrizzonte: setOrizzonte,
     link,
+    area,
   } = useMapState();
   const [page, setPage] = useState<Page>(() => pageFromHash());
   const [cerca, setCerca] = useState("");
@@ -524,6 +526,7 @@ export function App(): JSX.Element {
                 onToggle={toggleOverlay}
                 opacita={opacitaOverlay}
                 onOpacita={impostaOpacita}
+                zoom={area?.zoom ?? config.defaultZoom}
               />
             </Popover.Dropdown>
           </Popover>
