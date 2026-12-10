@@ -41,6 +41,7 @@ from limen.core.scoring.wildfire.climatology import percentile
 from limen.core.weather_intelligence import SweepWeatherRun, sweep_weather
 from limen.data.db import acquire
 from limen.data.repos import (
+    cell_forecast_repo,
     dati_di_base_repo,
     forecast_runs_repo,
     fwi_climatology_repo,
@@ -721,6 +722,26 @@ async def cell_forecast_runs(
         minuto=cfg.forecast_cells_minute,
         adesso=datetime.now(UTC),
         cell_id=cell_id,
+    )
+
+
+@router.get("/api/cell/{cell_id}/forecast-horizons")
+async def cell_forecast_horizons(
+    cell_id: str,
+    response: Response,
+    hazard: HazardType = DEFAULT_HAZARD,
+) -> dict[str, Any]:
+    """La previsione corrente della cella a +24/+48/+72 h, per la scheda (#843).
+
+    Ogni scadenza ha uno `state`: ``forecast`` (valore e classe),
+    ``unmeasured`` (grigio, senza numero), ``below`` (corsa riuscita, sotto
+    Moderato) o ``unknown`` (nessuna corsa la copre).
+    """
+    from datetime import UTC, datetime
+
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return await cell_forecast_repo.cell_horizons(
+        cell_id=cell_id, hazard=hazard.value, now=datetime.now(UTC)
     )
 
 

@@ -81,6 +81,7 @@ curl -s 'http://127.0.0.1:8080/api/aoi/it-puglia/risk/latest?hazard=flood'
 | `GET /api/cell/{cell_id}/rain-models` | La pioggia delle prossime 72 ore secondo cinque modelli meteo diversi (ICON, Météo-France, ECMWF IFS, GFS, ECMWF AIFS), dal più asciutto al più bagnato: quanto i modelli sono d'accordo. |
 | `GET /api/cell/{cell_id}/fwi-normale?fwi=&month=` | Quanto è insolito un valore dell'indice di pericolo incendi (FWI) per quel mese in quel punto: percentile, mediana e 90° percentile della climatologia locale. `normale: null` dove la climatologia non c'è. |
 | `GET /api/cell/{cell_id}/forecast-runs?hazard=` | Le ultime corse previsionali archiviate per la cella: per ogni corsa la fascia, quando ha scritto e, per ogni scadenza, il momento di validità e la classe. Lo storico tiene solo le celle da Moderato in su: `stored: false` vuol dire «sotto Moderato o non archiviata», non «Basso». |
+| `GET /api/cell/{cell_id}/forecast-horizons?hazard=` | La previsione corrente della cella a +24, +48 e +72 ore, per la scheda: per ogni scadenza uno `state` — `forecast` (valore e classe), `unmeasured` (non misurata: grigia, senza numero), `below` (corsa riuscita, sotto Moderato: lo stato corrente tiene solo da Moderato in su) o `unknown` (nessuna corsa la copre) — con l'ora della corsa e il momento di validità. |
 | `GET /api/cell/{cell_id}/susceptibility-experimental` | La suscettibilità alle frane calcolata senza l'inventario IFFI, accanto alla S di produzione. È sperimentale e non entra nel punteggio. |
 
 ### Comuni e regioni
