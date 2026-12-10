@@ -12,7 +12,7 @@ from collections import Counter
 from datetime import UTC, datetime
 
 from limen.agents.workflow_runtime.executor import Executor, handler
-from limen.core.features.assembler import assemble_bundles
+from limen.core.features.assembler import assemble_bundles, trigger_cumulata
 from limen.core.logging import get_logger
 from limen.core.models.context import (
     AggregateAssessment,
@@ -30,6 +30,16 @@ from limen.core.scoring.regional_thresholds import (
 )
 
 log = get_logger(__name__)
+
+
+def alertable(record: CellRiskRecord) -> bool:
+    """Se la cella può contare per un'allerta o per il conteggio dei livelli.
+
+    Una cella «non misurato» ha un punteggio senza cancello d'innesco (solo
+    terreno, API e umidità): non deve allertare né salire fra le celle alte.
+    L'escalation cinematica è un sensore che misura, e passa comunque.
+    """
+    return record.hard_escalation or record.breakdown.measured()
 
 
 def _level_rank(level: RiskLevel) -> int:
@@ -91,7 +101,11 @@ class RiskScoringExecutor(Executor):
         312k cells inline blocked the event loop for minutes and every
         HTTP request during a sweep timed out.
         """
-        bundles = assemble_bundles(ctx, macroregion=self._macroregion)
+        bundles = assemble_bundles(
+            ctx,
+            macroregion=self._macroregion,
+            trigger=trigger_cumulata(self._thresholds),
+        )
         # `score_many` e non un ciclo di `score`: per il V1 è lo stesso ciclo
         # (misurato: 83 µs a cella, 0,86 s per la Basilicata), per un motore
         # vettoriale è una `predict` sola invece di 60.000. Il chiamante non
@@ -119,8 +133,9 @@ class RiskScoringExecutor(Executor):
     async def run(self, ctx: MonitoringContext) -> MonitoringContext:
         records = await asyncio.to_thread(self._score_all, ctx)
         by_level = Counter(r.level.value for r in records)
+        counted = [r for r in records if alertable(r)]
         high_or_above = sum(
-            1 for r in records if _level_rank(r.level) >= _level_rank(RiskLevel.High)
+            1 for r in counted if _level_rank(r.level) >= _level_rank(RiskLevel.High)
         )
 
         assessment = AggregateAssessment(
@@ -131,7 +146,7 @@ class RiskScoringExecutor(Executor):
             n_cells=len(records),
             cells_high_or_above=high_or_above,
             cells_by_level=dict(by_level),
-            top_cells=records[: self._top_k],
+            top_cells=counted[: self._top_k],
         )
 
         log.info(

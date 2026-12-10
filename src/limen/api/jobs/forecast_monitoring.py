@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from limen.agents.executors.risk_scoring import alertable
 from limen.agents.workflows.forecast import ForecastRun, run_forecast
 from limen.api.dependencies import AppDependencies
 from limen.core.logging import get_logger
@@ -75,7 +76,7 @@ def build_forecast_payload(
         valuation_time=run.valuation_time,
         n_cells=len(run.cell_results),
         cells_high_or_above=sum(
-            1 for c in run.cell_results if level_at_least(c.level, RiskLevel.High)
+            1 for c in run.cell_results if alertable(c) and level_at_least(c.level, RiskLevel.High)
         ),
         cells_by_level=run.by_level,
         top_cells=triggered[:5],
@@ -151,7 +152,7 @@ async def run_forecast_monitoring(deps: AppDependencies) -> dict[str, int]:
                 hazard=hazard,
             )
             triggered = sorted(
-                (c for c in fc.cell_results if level_at_least(c.level, min_level)),
+                (c for c in fc.cell_results if alertable(c) and level_at_least(c.level, min_level)),
                 key=lambda c: c.score,
                 reverse=True,
             )

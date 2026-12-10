@@ -10,12 +10,14 @@ from typing import Any, Literal
 import pytest
 
 from limen.agents.executors import alert_dispatch as ad
+from limen.agents.executors.risk_scoring import RiskScoringExecutor
+from limen.agents.workflows.forecast import ForecastRun
 from limen.api.jobs import forecast_monitoring as fm
 from limen.api.jobs import hourly_monitoring as hm
 from limen.config.settings import AlertSettings, Settings, get_settings
-from limen.core.models.context import AggregateAssessment, MonitoringContext
+from limen.core.models.context import AggregateAssessment, CellRiskRecord, MonitoringContext
 from limen.core.models.hazard import HazardType
-from limen.core.models.risk import RiskLevel
+from limen.core.models.risk import HazardBreakdown, RiskLevel, RiskScore
 from limen.data.repos import comune_alerts_repo
 from limen.data.repos.alert_dispatches_repo import AlertDispatchRow
 from limen.data.repos.comune_alerts_repo import ComuneAlertRow
@@ -23,7 +25,7 @@ from limen.notifications import comune_dispatch as cd
 from limen.notifications.base import AlertPayload, NotificationChannel
 from limen.notifications.comune_payload import build_comune_payload, summary_it
 from limen.notifications.dispatcher import NotificationDispatcher
-from tests.factories import landslide_record
+from tests.factories import NEUTRAL_METEO, landslide_record
 
 # Il payload per cella com'era prima di #884, congelato: `level=cell` non lo cambia.
 GOLDEN_CELL_PAYLOAD: dict[str, Any] = {
@@ -937,3 +939,118 @@ def test_endpoint_serves_the_configured_alert_level(
     app.include_router(ep.router)
     app.dependency_overrides[_get_settings] = lambda: s
     assert TestClient(app).get("/api/comuni/alerts").json()["alert_level"] == level
+
+
+# ---------------------------------------------------------------------------
+# Una cella «non misurato» non allerta e non conta fra le alte (#712)
+# ---------------------------------------------------------------------------
+_PIOGGIA_NON_LETTA = NEUTRAL_METEO.model_copy(update={"segnali": {"pioggia": False}})
+
+
+def _non_misurata(
+    cell_id: str, level: RiskLevel = RiskLevel.Moderate, *, hard_escalation: bool = False
+) -> CellRiskRecord:
+    return landslide_record(
+        cell_id,
+        score=0.5 if level is RiskLevel.Moderate else 0.8,
+        level=level,
+        s=0.9,
+        m=0.5,
+        meteo_terms=_PIOGGIA_NON_LETTA,
+        hard_escalation=hard_escalation,
+    )
+
+
+def _ctx_con(cells: list[CellRiskRecord]) -> MonitoringContext:
+    return _ctx().with_update(cell_ids=tuple(c.cell_id for c in cells), cell_results=cells)
+
+
+async def test_una_cella_non_misurata_non_allerta(ledger: _Ledger) -> None:
+    cella = _non_misurata("c1")
+    assert not cella.breakdown.measured()
+    capture = _Capture()
+    executor = ad.AlertDispatchExecutor(
+        dispatcher=NotificationDispatcher([capture]),
+        alert_settings=AlertSettings(min_level="Moderate", dedup_window_minutes=60, level="cell"),
+    )
+    await executor.run(_ctx_con([cella]))
+    assert capture.received == []
+    assert ledger.rows == []
+
+    # La stessa cella misurata allerta: è il «non misurato» a fermarla.
+    misurata = cella.model_copy(
+        update={"breakdown": cella.breakdown.model_copy(update={"meteo_terms": NEUTRAL_METEO})}
+    )
+    await executor.run(_ctx_con([misurata]))
+    assert len(capture.received) == 1
+
+
+async def test_l_escalation_cinematica_allerta_anche_senza_pioggia(ledger: _Ledger) -> None:
+    capture = _Capture()
+    await _executor(capture, "cell").run(
+        _ctx_con([_non_misurata("c1", RiskLevel.High, hard_escalation=True)])
+    )
+    assert len(capture.received) == 1
+
+
+async def test_la_previsione_non_allerta_su_una_cella_non_misurata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = get_settings().model_copy(deep=True)
+    settings.alert.level = "cell"
+    settings.forecast.min_level = "Moderate"
+    settings.hazards.enabled = [HazardType.LANDSLIDE]
+
+    async def run(**kw: Any) -> ForecastRun:
+        return ForecastRun(
+            aoi_id=kw["aoi_id"],
+            horizon_h=kw["horizon_h"],
+            valuation_time=NOW,
+            cell_results=[_non_misurata("c1")],
+        )
+
+    async def aois() -> list[str]:
+        return ["aoi-x"]
+
+    class _NoDispatch:
+        async def dispatch(self, _payload: Any) -> dict[str, bool]:
+            raise AssertionError("una cella non misurata non è un'allerta prevista")
+
+    monkeypatch.setattr(fm, "run_forecast", run)
+    monkeypatch.setattr(fm, "list_aoi_ids", aois)
+    monkeypatch.setattr(fm, "check_scorable", lambda _h: None)
+    deps: Any = SimpleNamespace(settings=settings, notification_dispatcher=_NoDispatch())
+    assert await fm.run_forecast_monitoring(deps) == {"aoi-x": 0}
+
+
+class _StubEngine:
+    def __init__(self, scores: dict[str, RiskScore[HazardBreakdown]]) -> None:
+        self._scores = scores
+
+    def score(self, bundle: Any) -> RiskScore[HazardBreakdown]:
+        return self._scores[bundle.cell_id]
+
+    def score_many(self, bundles: Any) -> list[RiskScore[HazardBreakdown]]:
+        return [self.score(b) for b in bundles]
+
+
+async def test_l_aggregato_non_conta_le_celle_non_misurate() -> None:
+    celle = [
+        _non_misurata("c-grigia", RiskLevel.High),
+        landslide_record("c-alta", score=0.7, level=RiskLevel.High, s=0.8, m=0.8),
+    ]
+    engine: Any = _StubEngine(
+        {
+            c.cell_id: RiskScore(
+                score=c.score, level=c.level, breakdown=c.breakdown, model_version="test"
+            )
+            for c in celle
+        }
+    )
+    ctx = MonitoringContext(aoi_id="aoi-x", valuation_time=NOW, cell_ids=("c-grigia", "c-alta"))
+    out = await RiskScoringExecutor(engine=engine).run(ctx)
+    assert out.assessment is not None
+    assert out.assessment.cells_high_or_above == 1
+    assert [c.cell_id for c in out.assessment.top_cells] == ["c-alta"]
+    # Le celle restano tutte nei risultati: si persistono, in grigio.
+    assert {r.cell_id for r in out.cell_results} == {"c-grigia", "c-alta"}

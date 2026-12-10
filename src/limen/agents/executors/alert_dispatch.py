@@ -28,6 +28,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from limen.agents.executors.risk_scoring import alertable
 from limen.agents.workflow_runtime.executor import Executor, handler
 from limen.config.settings import AlertSettings, RateLimitSettings, Settings, get_settings
 from limen.core.logging import get_logger
@@ -235,7 +236,7 @@ class AlertDispatchExecutor(Executor):
         seen: set[str] = set()
         above_threshold: list[CellRiskRecord] = []
         for r in ctx.cell_results:
-            if r.cell_id in seen:
+            if r.cell_id in seen or not alertable(r):
                 continue
             if escalation_only:
                 if r.hard_escalation:
