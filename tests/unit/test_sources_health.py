@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import httpx
 import pytest
 
 from limen.core import salute as rules
 from limen.core.models.hazard import HazardType
+from limen.data.repos import salute_repo
 from limen.data.repos.job_runs_repo import JobRun
 from limen.data.repos.salute_repo import Misurate, RigaFonte
 from limen.integrations import _http, salute
@@ -294,3 +296,149 @@ def test_the_endpoint_passes_the_region_and_the_canary(monkeypatch: pytest.Monke
     for s in body["sources"]:
         assert "cadence_minutes" in s and "stale_after_minutes" in s
     assert client.get("/api/sources/health", params={"region": "x; DROP"}).status_code == 422
+
+
+class _Conn:
+    def __init__(self, fail_on: str | None = None) -> None:
+        self.fail_on = fail_on
+        self.many: list[tuple[str, list[Any]]] = []
+        self.fetches: list[tuple[str, tuple[Any, ...]]] = []
+        self.rows: list[list[dict[str, Any]]] = []
+
+    def _check(self, sql: str) -> None:
+        if self.fail_on and self.fail_on in sql:
+            raise RuntimeError("relation does not exist")
+
+    async def executemany(self, sql: str, args: list[Any]) -> None:
+        self._check(sql)
+        self.many.append((sql, args))
+
+    async def fetch(self, sql: str, *args: Any) -> list[dict[str, Any]]:
+        self._check(sql)
+        self.fetches.append((sql, args))
+        return self.rows.pop(0) if self.rows else []
+
+    async def execute(self, sql: str, *args: Any) -> str:
+        self._check(sql)
+        return "DELETE 12"
+
+
+class _Acq:
+    def __init__(self, conn: _Conn) -> None:
+        self.conn = conn
+
+    async def __aenter__(self) -> _Conn:
+        return self.conn
+
+    async def __aexit__(self, *_: object) -> None:
+        return None
+
+
+async def test_the_flush_appends_one_event_per_outcome(monkeypatch: pytest.MonkeyPatch) -> None:
+    conn = _Conn()
+    monkeypatch.setattr(salute_repo, "acquire", lambda: _Acq(conn))
+    errore_alle = _T + timedelta(minutes=1)
+    await salute_repo.riversa(
+        {
+            "dpc": salute.Esito(_T, errore_alle, "Quota esaurita (429)", 429),
+            "ingv": salute.Esito(ultimo_ok=_T),
+        }
+    )
+    assert "salute_fonti" in conn.many[0][0]
+    sql, rows = conn.many[1]
+    assert "source_health_events" in sql
+    assert sorted(rows, key=lambda r: (r[0], r[2])) == [
+        ("dpc", errore_alle, "error", 429, "Quota esaurita (429)"),
+        ("dpc", _T, "ok", None, None),
+        ("ingv", _T, "ok", None, None),
+    ]
+
+
+async def test_a_failing_history_write_never_breaks_the_flush(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    conn = _Conn(fail_on="source_health_events")
+    monkeypatch.setattr(salute_repo, "acquire", lambda: _Acq(conn))
+    await salute_repo.riversa({"dpc": salute.Esito(ultimo_ok=_T)})
+    assert len(conn.many) == 1 and "salute_fonti" in conn.many[0][0]
+
+
+async def test_an_empty_registry_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    conn = _Conn()
+    monkeypatch.setattr(salute_repo, "acquire", lambda: _Acq(conn))
+    await salute_repo.riversa({})
+    assert conn.many == []
+
+
+async def test_the_history_reads_days_and_recent_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    conn = _Conn()
+    conn.rows = [
+        [
+            {"giorno": date(2026, 12, 6), "ok": 0, "errori": 0},
+            {"giorno": date(2026, 12, 7), "ok": 30, "errori": 2},
+        ],
+        [{"at": _T, "http_status": 503, "detail": "giù"}],
+    ]
+    monkeypatch.setattr(salute_repo, "acquire", lambda: _Acq(conn))
+    st = await salute_repo.storico("dpc", 2)
+    assert st.giorni == [
+        salute_repo.GiornoFonte(date(2026, 12, 6), 0, 0),
+        salute_repo.GiornoFonte(date(2026, 12, 7), 30, 2),
+    ]
+    assert st.errori == [salute_repo.ErroreFonte(_T, 503, "giù")]
+    assert conn.fetches[0][1] == ("dpc", 2)
+
+
+async def test_an_unreadable_history_is_empty_not_an_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    conn = _Conn(fail_on="source_health_events")
+    monkeypatch.setattr(salute_repo, "acquire", lambda: _Acq(conn))
+    assert await salute_repo.storico("dpc", 7) == salute_repo.StoricoFonte([], [])
+    assert await salute_repo.purga_storico(30) == 0
+
+
+async def test_the_purge_counts_the_deleted_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(salute_repo, "acquire", lambda: _Acq(_Conn()))
+    assert await salute_repo.purga_storico(30) == 12
+
+
+def _history_client(monkeypatch: pytest.MonkeyPatch) -> Any:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from limen.api.endpoints import sources as ep
+
+    async def _storico(fonte: str, giorni: int) -> salute_repo.StoricoFonte:
+        return salute_repo.StoricoFonte(
+            [salute_repo.GiornoFonte(date(2026, 12, 7), 3, 1)],
+            [salute_repo.ErroreFonte(_T, 429, "Quota esaurita (429)")],
+        )
+
+    monkeypatch.setattr(ep.salute_repo, "storico", _storico)
+    app = FastAPI()
+    app.include_router(ep.router)
+    return TestClient(app)
+
+
+def test_the_history_endpoint_returns_days_and_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    r = _history_client(monkeypatch).get("/api/sources/health/dpc/history?days=7")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["source"] == "dpc"
+    assert body["days"] == [{"day": "2026-12-07", "ok": 3, "errors": 1}]
+    assert body["recent_errors"][0]["http_status"] == 429
+
+
+@pytest.mark.parametrize(
+    ("path", "status"),
+    [
+        ("/api/sources/health/nessuna/history", 404),
+        ("/api/sources/health/dpc/history?days=0", 422),
+        ("/api/sources/health/dpc/history?days=31", 422),
+    ],
+)
+def test_the_history_endpoint_is_bounded(
+    monkeypatch: pytest.MonkeyPatch, path: str, status: int
+) -> None:
+    assert _history_client(monkeypatch).get(path).status_code == status

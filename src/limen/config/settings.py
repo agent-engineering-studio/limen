@@ -391,6 +391,12 @@ class SchedulerSettings(BaseSettings):
     # motivo per cui la tabella esiste — e poche migliaia di righe al giorno,
     # quindi nessuna ragione di essere avari.
     job_runs_retention_days: int = Field(default=90, ge=1)
+    # Quanto tenere lo storico delle chiamate alle fonti (`source_health_events`,
+    # migrazione 134). La pagina ne mostra sette giorni; trenta bastano a
+    # dire se una caduta si ripete. Purgato dal passo `retention` del notturno.
+    # Mai sotto i 30 giorni che l'endpoint può chiedere: un giorno purgato
+    # si leggerebbe «nessuna chiamata».
+    source_health_retention_days: int = Field(default=30, ge=30)
     # Se lo scheduler parte in questo processo (#77). Nel container `api` è
     # `false`: l'API torna HTTP puro e read-only, coerente con la mappa
     # pubblica di #69. Il processo `limen worker` ignora questo flag — è la

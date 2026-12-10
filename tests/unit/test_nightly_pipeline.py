@@ -93,7 +93,11 @@ def stubbed(monkeypatch: pytest.MonkeyPatch) -> None:
         # pg_dump dal test.
         return {"status": "skipped"}
 
+    async def purga_storico(_giorni: int) -> int:
+        return 0
+
     monkeypatch.setattr(nightly, "_backup", backup)
+    monkeypatch.setattr(nightly.salute_repo, "purga_storico", purga_storico)
 
     async def egms(_deps: object) -> dict[str, object]:
         # Con EGMS__SERVICE_KEY_FILE nel .env il passo chiederebbe un token al CLMS.
@@ -165,7 +169,7 @@ async def test_a_failing_step_does_not_stop_the_ones_after_it(
 
     assert out["drift_monitor"] is None
     assert out["partitions_maintain"] == {"dropped": {"risk_assessments": 1}}
-    assert out["retention"] == {"cache_rows": 3}
+    assert out["retention"] == {"source_health_rows": 0, "cache_rows": 3}
     by_scope = dict(recorder.finished)
     assert by_scope["drift_monitor"] == "error"
     assert by_scope["partitions_maintain"] == "ok"
@@ -200,16 +204,31 @@ async def test_retrain_only_runs_when_the_drift_asked_and_the_operator_allowed(
 
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("stubbed", "recorder")
-async def test_retention_is_skipped_under_the_pg_cron_backend() -> None:
+async def test_retention_is_skipped_under_the_pg_cron_backend(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """`SCHEDULER__CACHE_CLEANUP` continua a dire *chi* purga; il notturno
-    cambia solo *quando* lo fa il worker."""
+    cambia solo *quando* lo fa il worker. Lo storico delle fonti (134) non è
+    cache: si purga comunque, con i giorni delle impostazioni."""
     from limen.config.settings import Settings
 
+    giorni: list[int] = []
+
+    async def purga(n: int) -> int:
+        giorni.append(n)
+        return 5
+
+    monkeypatch.setattr(nightly.salute_repo, "purga_storico", purga)
+
     class _Deps:
-        settings = Settings.model_validate({"scheduler": {"cache_cleanup": "pg_cron"}})
+        settings = Settings.model_validate(
+            {"scheduler": {"cache_cleanup": "pg_cron", "source_health_retention_days": 45}}
+        )
 
     out = await run_nightly_pipeline(_Deps())
+    assert giorni == [45]
     assert out["retention"] == {
+        "source_health_rows": 5,
         "status": "skipped",
         "reason": "cache cleanup runs under pg_cron",
     }
