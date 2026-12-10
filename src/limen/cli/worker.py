@@ -52,6 +52,7 @@ from limen.data.migrate import (
     crea_database_mlflow,
     imposta_password_dei_ruoli,
     run_migrations,
+    sync_parameter_limits,
 )
 from limen.data.repos import job_runs_repo, salute_repo
 from limen.integrations import salute
@@ -121,6 +122,7 @@ class Sentinella:
 async def prepare_database(settings: Settings) -> None:
     """Migrazioni, password dei ruoli e database di MLflow: tutte idempotenti."""
     await run_migrations()
+    await sync_parameter_limits()
     await imposta_password_dei_ruoli(settings)
     await crea_database_mlflow(settings)
 

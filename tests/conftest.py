@@ -141,12 +141,13 @@ async def pg_pool(postgres_container: str) -> AsyncIterator[asyncpg.Pool]:
     """
     from limen.config.settings import DBSettings
     from limen.data import db as db_mod
-    from limen.data.migrate import run_migrations
+    from limen.data.migrate import run_migrations, sync_parameter_limits
 
     await db_mod.close_pool()
     settings = DBSettings(connection_string=postgres_container, pool_min_size=1, pool_max_size=4)
     pool = await db_mod.init_pool(settings)
     await run_migrations()
+    await sync_parameter_limits()
     try:
         yield pool
     finally:
@@ -161,6 +162,7 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
     tables are part of the test contract. CASCADE handles FKs.
     """
     from limen.data.db import acquire
+    from limen.data.migrate import sync_parameter_limits
 
     tables = [
         "app_cache",
@@ -171,6 +173,9 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
         "lab_proposte",
         "lab_planner_sessions",
         "lab_parameter_versions",
+        # I limiti tipizzati (135): svuotati e riallineati allo YAML qui sotto,
+        # così un test che li cambia non li lascia al successivo.
+        "lab_parameter_limits",
         # La prova prospettica (126): la tiene la sua versione.
         "lab_prospective_evidence",
         # Le decisioni del decisore AI (131): nessuna FK, si svuota a parte.
@@ -255,6 +260,7 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
         # earlier test in the same session already refreshed.
         with contextlib.suppress(Exception):
             await conn.execute("UPDATE mv_refresh_state SET refreshed_at = 'epoch'::timestamptz")
+    await sync_parameter_limits()
     yield
 
 

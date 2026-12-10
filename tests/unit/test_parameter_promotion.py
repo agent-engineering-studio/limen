@@ -291,3 +291,47 @@ def test_la_policy_non_ammette_aggregazioni_oltre_il_giorno() -> None:
     assert limits["aggregation"] == ["day"]
     with pytest.raises(ValidationError):
         pp.AlertRuleLimits.model_validate({**limits, "aggregation": ["day", "ewma"]})
+
+
+def test_i_limiti_per_il_database_sono_quelli_dello_yaml_per_ogni_pericolo() -> None:
+    p = pp.policy()
+    rows = pp.limit_rows(p)
+    lim = p.kinds.alert_rule
+    assert {(r.hazard, r.kind) for r in rows} == {
+        (h.value, k) for h, hz in p.hazards.items() for k in hz.kinds
+    }
+    for r in rows:
+        if r.key == "aggregation":
+            assert (r.value_type, r.choices, r.required) == ("choice", ("day",), True)
+        elif r.key == "window_days":
+            assert (r.value_type, r.low, r.high, r.required) == (
+                "integer",
+                lim.window_days.low,
+                lim.window_days.high,
+                True,
+            )
+        elif r.key == "decay":
+            assert (r.value_type, r.low, r.high) == ("number", lim.decay.low, lim.decay.high)
+        else:
+            assert r.key == "cutoff"
+            assert not r.required
+            assert r.low == pp.cutoff_floor(HazardType(r.hazard), p)
+            assert r.high == lim.cutoff.high
+
+
+def test_i_limiti_per_il_database_seguono_lo_yaml_cambiato() -> None:
+    p = pp.policy().model_copy(deep=True)
+    p.kinds.alert_rule.window_days.high = 3
+    p.hazards = {HazardType.LANDSLIDE: p.hazards[HazardType.LANDSLIDE]}
+    rows = pp.limit_rows(p)
+    assert {r.hazard for r in rows} == {"landslide"}
+    assert next(r for r in rows if r.key == "window_days").high == 3
+
+
+def test_i_limiti_per_il_database_accettano_quello_che_accetta_check_limits() -> None:
+    p = pp.policy()
+    rows = {(r.hazard, r.key): r for r in pp.limit_rows(p)}
+    floor = rows[("landslide", "cutoff")].low
+    assert floor is not None
+    assert pp.check_limits("alert_rule", {**RULE, "cutoff": floor}, p, hazard="landslide") == []
+    assert pp.check_limits("alert_rule", {**RULE, "cutoff": floor - 0.01}, p, hazard="landslide")

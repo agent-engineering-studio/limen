@@ -18,7 +18,8 @@ migrazioni 129 e 130 (`lab_params_activate`, `lab_params_rollback`,
 `lab_params_reject`): il ruolo del laboratorio non ha più l'UPDATE, la
 funzione d'attivazione ricontrolla gate GO, prova prospettica e aggregazione
 `day` nel database, e attivazione, rollback e rifiuto scrivono ognuno la
-propria riga d'audit.
+propria riga d'audit. Dalla 135 ricontrolla anche i limiti tipizzati, letti da
+`lab_parameter_limits`, che :func:`sync_limits` riallinea allo YAML.
 """
 
 from __future__ import annotations
@@ -27,11 +28,12 @@ import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 import asyncpg
 
-from limen.core.parameter_promotion import Decision, params_sha256
+from limen.core.parameter_promotion import Decision, LimitRow, params_sha256
 from limen.data.db import acquire
 
 
@@ -41,6 +43,13 @@ class ActiveVersionChangedError(RuntimeError):
 
 class ActivationRefusedError(RuntimeError):
     """Il database rifiuta l'attivazione: niente gate GO o niente prova prospettica."""
+
+
+class ActivationRejectedError(ActivationRefusedError):
+    """Il database ha chiuso la proposta: parametri fuori dai limiti tipizzati (135).
+
+    A differenza degli altri rifiuti la versione è già ``rejected`` e la riga
+    d'audit ``reject`` è già scritta: non c'è niente da tenere in attesa."""
 
 
 #: Gli SQLSTATE delle funzioni della migrazione 129.
@@ -234,22 +243,91 @@ async def activate(
 ) -> None:
     """Rende attiva ``version`` se l'attiva è ancora ``expected_active_id``.
 
-    Passa da ``lab_params_activate`` (migrazione 129), che rifiuta una proposta
-    senza gate GO o senza prova prospettica contro l'attiva di adesso
-    (:class:`ActivationRefusedError`)."""
+    Passa da ``lab_params_activate`` (migrazioni 129, 135), che rifiuta una
+    proposta senza gate GO o senza prova prospettica contro l'attiva di adesso
+    (:class:`ActivationRefusedError`) e chiude quella fuori dai limiti
+    tipizzati (:class:`ActivationRejectedError`)."""
     try:
         async with acquire() as conn:
-            await conn.execute(
+            outcome = await conn.fetchval(
                 "SELECT lab_params_activate($1, $2, $3, $4::jsonb)",
                 version.id,
                 expected_active_id,
                 actor,
                 None if checks is None else json.dumps(dict(checks)),
             )
+            reasons = (
+                await conn.fetchval(
+                    "SELECT reasons FROM lab_parameter_audit"
+                    " WHERE version_id = $1 AND action = 'reject' ORDER BY id DESC LIMIT 1",
+                    version.id,
+                )
+                if outcome == "rejected"
+                else None
+            )
     except asyncpg.PostgresError as exc:
         if (mapped := _translate(exc)) is not None:
             raise mapped from exc
         raise
+    if outcome == "rejected":
+        why = "; ".join(str(r) for r in (_json(reasons) or []))
+        raise ActivationRejectedError(f"proposta {version.id} chiusa dal database: {why}")
+
+
+async def limits() -> list[LimitRow]:
+    """I limiti tipizzati che il database applica oggi (``lab_parameter_limits``)."""
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT hazard_type::text AS hazard, kind, key, value_type, low, high, choices,"
+            " required FROM lab_parameter_limits"
+        )
+    return [
+        LimitRow(
+            hazard=r["hazard"],
+            kind=r["kind"],
+            key=r["key"],
+            value_type=r["value_type"],
+            low=None if r["low"] is None else float(r["low"]),
+            high=None if r["high"] is None else float(r["high"]),
+            choices=None if r["choices"] is None else tuple(r["choices"]),
+            required=r["required"],
+        )
+        for r in rows
+    ]
+
+
+async def sync_limits(rows: Sequence[LimitRow]) -> int:
+    """Riallinea ``lab_parameter_limits`` ai limiti dello YAML; ritorna quante righe.
+
+    Una transazione sola: chi attiva vede i limiti vecchi o i nuovi, mai una
+    tabella a metà. Richiede il proprietario dello schema (i ruoli del
+    laboratorio la leggono soltanto)."""
+    async with acquire() as conn, conn.transaction():
+        # Due processi che migrano insieme (`limen migrate` e `limen-core`): il
+        # secondo DELETE non vedrebbe le righe del primo e l'INSERT violerebbe la PK.
+        await conn.execute("SELECT pg_advisory_xact_lock(hashtext('limen-lab-limits'))")
+        await conn.execute("DELETE FROM lab_parameter_limits")
+        await conn.executemany(
+            """
+            INSERT INTO lab_parameter_limits
+                (hazard_type, kind, key, value_type, low, high, choices, required)
+            VALUES ($1::hazard_type, $2, $3, $4, $5::numeric, $6::numeric, $7, $8)
+            """,
+            [
+                (
+                    r.hazard,
+                    r.kind,
+                    r.key,
+                    r.value_type,
+                    None if r.low is None else Decimal(str(r.low)),
+                    None if r.high is None else Decimal(str(r.high)),
+                    None if r.choices is None else list(r.choices),
+                    r.required,
+                )
+                for r in rows
+            ],
+        )
+    return len(rows)
 
 
 async def rollback(

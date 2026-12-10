@@ -91,6 +91,8 @@ async def _consider_prospective(experiment: repo.Esperimento, *, apply_switch: b
                 actor=RUNNER,
                 evidence=await latest_evidence(version),
             )
+        except params_repo.ActivationRejectedError:
+            continue
         except Exception:
             log.exception(
                 "lab.params.consider_failed", esperimento=experiment.id, version=version.id
@@ -123,6 +125,11 @@ async def evaluate(
     return decision, current
 
 
+async def limits_aligned() -> bool:
+    """Se ``lab_parameter_limits`` (135) dice gli stessi limiti dello YAML di questo codice."""
+    return set(await params_repo.limits()) == set(pp.limit_rows(pp.policy()))
+
+
 async def _decide_and_apply(
     version: params_repo.ParameterVersion,
     *,
@@ -131,6 +138,12 @@ async def _decide_and_apply(
     evidence: pp.ProspectiveEvidence | None,
 ) -> pp.Decision:
     decision, current = await evaluate(version, apply_switch=apply_switch, evidence=evidence)
+    if decision.action == "activate" and apply_switch and not await limits_aligned():
+        # Il database chiuderebbe per sempre una proposta che lo YAML di qui
+        # ammette (o rifiuterebbe tutto, senza limiti): si aspetta il sync.
+        decision = pp.Decision(
+            "hold", ("limiti del database non allineati allo YAML",), False, decision.checks
+        )
     if decision.action == "activate" and apply_switch:
         try:
             await params_repo.activate(
@@ -139,6 +152,19 @@ async def _decide_and_apply(
                 actor=actor,
                 checks=decision.checks,
             )
+        except params_repo.ActivationRejectedError as exc:
+            # Fuori dai limiti tipizzati del database (135): la funzione ha già chiuso
+            # la proposta e scritto il suo audit `reject`.
+            log.warning("lab.params.activation_rejected", version=version.id, error=str(exc))
+            if actor == RUNNER:
+                await _remember(
+                    version,
+                    "reject",
+                    f"Rifiutata dal database: {exc}.",
+                    gate_passed=False,
+                    decision=decision,
+                )
+            raise
         except params_repo.ActivationRefusedError as exc:
             # Il database ha detto no (gate, prova prospettica o aggregazione): resta in
             # attesa, e l'audit lo dice, non solo il log.
