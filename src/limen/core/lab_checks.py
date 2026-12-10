@@ -21,6 +21,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from limen.core import lab_evidence
+from limen.core.lab_maturity import within_hit_window
 
 ROME = ZoneInfo("Europe/Rome")
 
@@ -178,7 +179,7 @@ def pair_status(p: PairEvidence, hit_window_hours: float) -> PairStatus:
     if p.esito == "anticipata":
         if p.lead_hours is None:
             return "unverifiable"
-        return "hit" if p.lead_hours <= hit_window_hours else "miss"
+        return "hit" if within_hit_window(p.lead_hours, hit_window_hours) else "miss"
     return "miss"
 
 
