@@ -269,6 +269,9 @@ export interface RiskMapProps {
   readonly selectedCellId?: string | null;
   /** Imperative ref for tests / parent controls (e.g. fly-to). */
   readonly mapRef?: { current: maplibregl.Map | null };
+  /** Dove disegnare lo zoom: la pila degli strumenti della mappa. Senza,
+   *  lo zoom va nell'angolo in basso a destra di MapLibre. */
+  readonly zoomSlotRef?: { readonly current: HTMLElement | null };
   /** Il confine del comune scelto dalla colonna, da evidenziare. */
   readonly comuneEvidenziato?: GeoJSON.Feature | null;
   /** I livelli di contesto accesi (id di `lib/overlays`). */
@@ -1213,11 +1216,12 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       );
     }
 
-    // In basso: in alto a destra stanno gli strumenti della mappa (#155).
-    map.addControl(
-      new maplibregl.NavigationControl({ showCompass: false }),
-      "bottom-right",
-    );
+    // Lo zoom nella pila degli strumenti (#848), insieme a vista, soglia e
+    // livelli; senza la pila, in basso a destra come prima.
+    const zoom = new maplibregl.NavigationControl({ showCompass: false });
+    const zoomSlot = props.zoomSlotRef?.current ?? null;
+    if (zoomSlot) zoomSlot.appendChild(zoom.onAdd(map));
+    else map.addControl(zoom, "bottom-right");
 
     // MapLibre chiama tutti i listener dei livelli sotto il punto: un click su
     // una stazione non deve aprire anche la cella o spostare la mappa.
@@ -1324,6 +1328,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         zoom: map.getZoom(),
         bearing: map.getBearing(),
       };
+      if (zoomSlot) zoom.onRemove();
       map.remove();
       mappaRef.current = null;
       if (props.mapRef) {
