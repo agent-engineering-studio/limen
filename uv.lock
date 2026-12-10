@@ -2328,7 +2328,7 @@ requires-dist = [
     { name = "ispra-idrogeo", specifier = "~=0.17.0" },
     { name = "limen-agents", extras = ["providers", "chat"], specifier = "~=0.7.1" },
     { name = "limen-common", specifier = "~=0.1.1" },
-    { name = "limen-core", extras = ["evidence"], specifier = "~=0.17.1" },
+    { name = "limen-core", extras = ["evidence"], specifier = "~=0.17.2" },
     { name = "limen-ml", specifier = "~=0.4.0" },
     { name = "opentelemetry-api", specifier = ">=1.27" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.27" },
@@ -2438,7 +2438,7 @@ http = [
 
 [[package]]
 name = "limen-core"
-version = "0.17.1"
+version = "0.17.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fwi-chain" },
@@ -2447,9 +2447,9 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rainfall-thresholds" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d5/03/edcd8a3060f7b496b8c6d7fe3fb79acf1003a0537989a832951038c3f27f/limen_core-0.17.1.tar.gz", hash = "sha256:752d000de4b65b44b63ded6411c8114d12d5e0ceb38743c95addc8fc3ea4eacf", size = 164719, upload-time = "2026-12-10T11:41:25.784Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/73/24/690f8a77566620e6077744111a069a1876968735c5bc2b5d5f8b8c3a2db4/limen_core-0.17.2.tar.gz", hash = "sha256:86d2601282f2a78f11606ec237b5aefbf8cea4fdc8df543ba2a5e2589563792b", size = 164978, upload-time = "2026-12-10T11:49:54.613Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/43/17/54280927327b385bd39843a76001b3240630533c52c23f6f4273639c0350/limen_core-0.17.1-py3-none-any.whl", hash = "sha256:e6bd50476f89b79ac911ae7219cf30002af771bcd7bb9828d2d931b1cfddd45d", size = 180342, upload-time = "2026-12-10T11:41:24.167Z" },
+    { url = "https://files.pythonhosted.org/packages/3d/48/2a88d4872a619811d703cc124905219e08db7d9b562adaade02c845f34e0/limen_core-0.17.2-py3-none-any.whl", hash = "sha256:d3ee0476a14fddd91816d059197de9a5c7b1f5ba687791ae514c9b99233dfdc8", size = 180605, upload-time = "2026-12-10T11:49:53.226Z" },
 ]
 
 [package.optional-dependencies]

@@ -608,12 +608,13 @@ async def test_il_nodo_non_misurato_arriva_al_breakdown(
     assert mezza.segnali()["pioggia"] is False
 
 
-async def test_osservata_con_un_buco_nel_resto_non_e_misurata(
+async def test_osservata_con_un_buco_nel_resto(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Il residuo della #990, chiuso da limen-core 0.17.1: un'ora mancante nel
-    resto toglie sia la finestra sia il resto, e l'osservata del radar da sola
-    non è più presa per la cumulata della finestra (prima valeva `osservata + 0`)."""
+    """Il residuo della #990, chiuso da limen-core 0.17.2: un'ora mancante nel
+    resto toglie sia la finestra sia il resto. L'osservata del radar da sola è
+    un limite inferiore: sotto la soglia pluviale è «non misurato» (prima valeva
+    `osservata + 0`), alla soglia o sopra è misurata e non si perde."""
     from limen.core.models.hazard import HazardType
     from limen.core.models.risk import CellFeatureBundle, DynamicInputs, StaticFactors
     from limen.core.scoring.flood import FloodScoringEngine
@@ -628,8 +629,9 @@ async def test_osservata_con_un_buco_nel_resto_non_e_misurata(
     t = load_hazard_thresholds(HazardType.FLOOD)
     assert isinstance(t, FloodThresholds)
     engine = FloodScoringEngine(t)
+    soglia = t.pluvial.threshold_mm
 
-    def _score(head: float | None) -> Any:
+    def _score(osservata: float, head: float | None) -> Any:
         return engine.score(
             CellFeatureBundle(
                 aoi_id="aoi",
@@ -638,17 +640,25 @@ async def test_osservata_con_un_buco_nel_resto_non_e_misurata(
                 dynamic=DynamicInputs(
                     valuation_time=_T0,
                     flood_forecast_rain_72h_mm=rain,
-                    flood_rain_observed_mm=120.0,
+                    flood_rain_observed_mm=osservata,
                     flood_rain_head_mm=head,
                 ),
             )
         )
 
-    buco = _score(resto).breakdown
-    assert buco.rain_mm is None
-    assert not buco.measured()
-    assert buco.segnali()["pioggia"] is False
-    # Con il resto misurato l'osservata conta, come prima.
-    completa = _score(5.0).breakdown
-    assert completa.rain_mm == 125.0
+    bassa = _score(soglia / 2, resto).breakdown
+    assert bassa.rain_mm is None
+    assert not bassa.measured()
+    assert bassa.segnali()["pioggia"] is False
+
+    alta = _score(soglia * 3, resto).breakdown
+    assert alta.rain_mm == soglia * 3
+    assert alta.rain_lower_bound is True
+    assert alta.measured()
+    assert alta.pluvial > 0.0
+
+    # Con il resto misurato l'osservata conta, come prima, e non è un limite.
+    completa = _score(soglia / 2, 5.0).breakdown
+    assert completa.rain_mm == soglia / 2 + 5.0
     assert completa.measured()
+    assert completa.rain_lower_bound is False
