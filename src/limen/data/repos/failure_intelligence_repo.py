@@ -25,6 +25,7 @@ from typing import Any
 
 from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
+from limen.data.repos.catalogo_verita_repo import landslide_overlay, overlaid
 
 #: Il tetto di ogni lettura: un job di misura, non la mappa.
 ATTESA_S = 180.0
@@ -253,8 +254,10 @@ async def alerts_without_event(*, dal: datetime, al: datetime) -> list[AlertRow]
     riga dello sweep scritta per ultima prima dell'allerta (scrittura sparsa,
     #135): con la classe invariata può essere di qualche ora prima.
     """
+    # Le frane delle fonti attraverso `event_corrections` (doppioni, date, comuni).
+    sql, extra = overlaid(_SQL_ALLERTE, await landslide_overlay(), 3)
     async with acquire() as conn, conn.transaction(readonly=True):
-        rows = await conn.fetch(_SQL_ALLERTE, dal, al, timeout=ATTESA_S)
+        rows = await conn.fetch(sql, dal, al, *extra, timeout=ATTESA_S)
     return [
         AlertRow(
             hazard=HazardType(r["hazard"]),

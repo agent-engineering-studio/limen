@@ -386,6 +386,7 @@ async def shadow_summary(
     """
     from datetime import UTC, datetime
 
+    from limen.data.repos.catalogo_verita_repo import landslide_overlay
     from limen.ml.shadow import DEFAULT_SINCE, collect_shadow_summary
 
     cutoff = DEFAULT_SINCE
@@ -403,8 +404,9 @@ async def shadow_summary(
         cutoff = max(cutoff, DEFAULT_SINCE)
 
     response.headers["Cache-Control"] = "public, max-age=300"
+    overlay = await landslide_overlay()
     async with acquire() as conn:
-        summary = await collect_shadow_summary(conn, since=cutoff, aoi_filter=aoi)
+        summary = await collect_shadow_summary(conn, since=cutoff, aoi_filter=aoi, overlay=overlay)
 
     return {
         "since": summary.since.isoformat(),
@@ -757,6 +759,7 @@ async def shadow_reliability(
     from datetime import UTC, datetime
 
     from limen.config.settings import Settings
+    from limen.data.repos.catalogo_verita_repo import landslide_overlay
     from limen.ml.shadow import DEFAULT_SINCE, collect_reliability
 
     cutoff = DEFAULT_SINCE
@@ -773,9 +776,14 @@ async def shadow_reliability(
         cutoff = max(cutoff, DEFAULT_SINCE)
 
     response.headers["Cache-Control"] = "public, max-age=300"
+    overlay = await landslide_overlay()
     async with acquire() as conn:
         rel = await collect_reliability(
-            conn, since=cutoff, aoi_filter=aoi, radius_m=Settings().verify.match_radius_m
+            conn,
+            since=cutoff,
+            aoi_filter=aoi,
+            radius_m=Settings().verify.match_radius_m,
+            overlay=overlay,
         )
     return {
         "sufficient": rel.sufficient,

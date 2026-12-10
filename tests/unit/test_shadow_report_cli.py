@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from limen.cli import shadow_report
+from limen.data.repos.catalogo_verita_repo import LandslideOverlay
 from limen.ml.shadow import AoiShadowStats, ConfrontoEsiti, ShadowSummary, confronto_da_righe
 
 SINCE = datetime(2026, 7, 6, 13, tzinfo=UTC)
@@ -94,8 +95,15 @@ def _patch_db(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]
     async def _migrations() -> None:
         seen["migrated"] = True
 
-    async def _collect(_conn: Any, *, since: datetime, aoi_filter: str | None, with_top: bool):
-        seen.update(since=since, aoi_filter=aoi_filter, with_top=with_top)
+    async def _collect(
+        _conn: Any,
+        *,
+        since: datetime,
+        aoi_filter: str | None,
+        with_top: bool,
+        overlay: LandslideOverlay | None = None,
+    ):
+        seen.update(since=since, aoi_filter=aoi_filter, with_top=with_top, overlay=overlay)
         return ShadowSummary(
             since=since,
             aoi_filter=aoi_filter,
@@ -109,6 +117,11 @@ def _patch_db(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]
     monkeypatch.setattr(shadow_report, "acquire", _acquire)
     monkeypatch.setattr(shadow_report, "run_migrations", _migrations)
     monkeypatch.setattr(shadow_report, "collect_shadow_summary", _collect)
+
+    async def _overlay() -> LandslideOverlay:
+        return LandslideOverlay()
+
+    monkeypatch.setattr(shadow_report, "landslide_overlay", _overlay)
 
     async def _confronto(_conn: Any, **_kw: Any) -> ConfrontoEsiti:
         return confronto_da_righe(

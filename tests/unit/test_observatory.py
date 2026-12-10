@@ -316,7 +316,7 @@ def _finte_letture(monkeypatch: pytest.MonkeyPatch, *, rotto: bool = False) -> l
     async def _lista(limite: int, scarto: int) -> list[Esperimento]:
         return [_esperimento(3, "benchmark", _BENCHMARK)]
 
-    monkeypatch.setattr(observatory, "elenca", _elenca)
+    monkeypatch.setattr(observatory, "elenca_corrette", _elenca)
     monkeypatch.setattr(observatory.esperimenti_repo, "lista", _lista)
     return chiamate
 

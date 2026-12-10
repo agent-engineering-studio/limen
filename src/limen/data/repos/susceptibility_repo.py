@@ -6,7 +6,8 @@ validazione sono in metri), gli strati che il modello legge, ``s_static``,
 
 * ``iffi``: la cella tocca un poligono o un punto dell'inventario IFFI;
 * ``events``: la cella contiene una frana datata di ``landslide_events``
-  (e-ITALICA, FraneItalia, …), indipendente da IFFI.
+  (e-ITALICA, FraneItalia, …), indipendente da IFFI, letta attraverso
+  ``event_corrections`` (doppioni e comuni corretti).
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import asyncpg
 
 from limen.core.susceptibility_validation import CellFactors, CellRow
 from limen.data.db import acquire
+from limen.data.repos.catalogo_verita_repo import landslide_overlay, overlaid
 
 #: Una regione grande, con l'intersezione IFFI per cella, esce dal timeout di default.
 _TIMEOUT_S = 1800.0
@@ -60,6 +62,10 @@ async def cells(aoi_id: str, truth: str) -> list[CellRow]:
     """Ogni cella della regione con strati, S, densità IFFI ed etichetta."""
     if truth not in TRUTHS:
         raise ValueError(f"verità sconosciuta: {truth!r} (ammesse: {', '.join(TRUTHS)})")
+    extra: list[object] = []
+    label = TRUTHS[truth]
+    if truth == "events":
+        label, extra = overlaid(label, await landslide_overlay(), 2)
     # `truth` è una chiave di TRUTHS: l'interpolazione non porta testo dall'esterno.
     sql = f"""
         SELECT g.id,
@@ -67,14 +73,14 @@ async def cells(aoi_id: str, truth: str) -> list[CellRow]:
                ST_Y(ST_Transform(g.centroid, 3035)) AS y,
                f.slope_deg, f.lithology, f.landuse_code, f.twi,
                f.s_static, f.iffi_density_500,
-               {TRUTHS[truth]} AS label
+               {label} AS label
           FROM grid_cells g
           LEFT JOIN cell_static_factors f ON f.cell_id = g.id
          WHERE g.aoi_id = $1
          ORDER BY g.id
     """
     async with acquire() as conn:
-        rows = await conn.fetch(sql, aoi_id, timeout=_TIMEOUT_S)
+        rows = await conn.fetch(sql, aoi_id, *extra, timeout=_TIMEOUT_S)
     return [
         CellRow(
             cell_id=str(r["id"]),

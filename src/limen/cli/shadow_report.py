@@ -29,6 +29,7 @@ from limen.cli import provenienza
 from limen.core.logging import get_logger
 from limen.data.db import acquire, lifespan_pool
 from limen.data.migrate import run_migrations
+from limen.data.repos.catalogo_verita_repo import landslide_overlay
 from limen.ml.shadow import (
     DEFAULT_SINCE as _DEFAULT_SINCE,
 )
@@ -173,9 +174,10 @@ async def run() -> int:
 
     async with lifespan_pool():
         await run_migrations()
+        overlay = await landslide_overlay()
         async with acquire() as conn:
             summary = await collect_shadow_summary(
-                conn, since=since, aoi_filter=aoi_filter, with_top=True
+                conn, since=since, aoi_filter=aoi_filter, with_top=True, overlay=overlay
             )
             confronto = await collect_confronto_esiti(
                 conn, since=since, aoi_filter=aoi_filter, truth_rows=summary.truth_rows

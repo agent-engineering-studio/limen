@@ -52,7 +52,11 @@ from limen.cli.benchmark import REPORTS_DIR
 from limen.core import lab_checks as lc
 from limen.core import lab_evidence
 from limen.core.catalogo_verita import Configurazione, Segnalazione, configurazione
-from limen.core.event_corrections import Correction
+from limen.core.event_corrections import (
+    VERIFICATION_LANDSLIDE_SOURCE,
+    Correction,
+    verification_reports,
+)
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.core.truth_quality import build_catalogue
@@ -66,11 +70,7 @@ log = get_logger(__name__)
 #: Il carico per orizzonte e giorno valutato: 0 è l'unione degli orizzonti.
 PerDay = Mapping[int, Mapping[date, int]]
 
-#: Le fonti con cui il catalogo della verità legge una verifica
-#: (``catalogo_verita_repo``): una frana dalla sua riga di ``landslide_events``
-#: (``stampa:<slug>``), gli altri pericoli per comune (``<slug>:<istat>``).
-_LANDSLIDE_SOURCE = "stampa"
-_PRESS_SOURCE = "cronaca"
+_LANDSLIDE_SOURCE = VERIFICATION_LANDSLIDE_SOURCE
 
 
 def _parse_dt(raw: str) -> datetime:
@@ -507,21 +507,8 @@ class EventPair:
 
 
 def _reports_of(r: RigaVerifica) -> list[Segnalazione]:
-    """Le segnalazioni di una verifica con l'identità del catalogo della verità.
-
-    Una frana è un evento solo (``stampa:stampa:<slug>``), nel suo primo
-    comune; gli altri pericoli hanno una segnalazione per comune. La regione
-    non serve qui: la porta la correzione di comune."""
-    if r.hazard is HazardType.LANDSLIDE:
-        comuni: Sequence[str] = r.comuni[:1]
-        source, keys = _LANDSLIDE_SOURCE, [f"{_LANDSLIDE_SOURCE}:{r.slug}"]
-    else:
-        comuni = list(dict.fromkeys(r.comuni))
-        source, keys = _PRESS_SOURCE, [f"{r.slug}:{istat}" for istat in comuni]
-    return [
-        Segnalazione(r.hazard, source, key, r.evento_at, istat, "", r.precisione_ora, None)
-        for key, istat in zip(keys, comuni, strict=True)
-    ]
+    """Le segnalazioni di una verifica con l'identità del catalogo della verità."""
+    return verification_reports(r.slug, r.hazard, r.evento_at, r.comuni, r.precisione_ora)
 
 
 def _slug_of(source: str, key: str) -> str:

@@ -51,6 +51,7 @@ from limen.cli import provenienza
 from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 from limen.data.db import acquire, lifespan_pool
+from limen.data.repos.catalogo_verita_repo import landslide_overlay, overlaid
 from limen.integrations._http import SharedHttpClient, fetch_with_retry
 from limen.integrations.copernicus_land import swi as swi_client
 from limen.integrations.openmeteo.client import archive_url
@@ -191,22 +192,28 @@ def fuori_regione(
 
 
 async def _eventi() -> list[tuple[float, float, date, str]]:
+    # Le frane attraverso `event_corrections` (doppioni, date, comuni).
+    sql, extra = overlaid(_EVENTI_SQL, await landslide_overlay(), 3)
     async with acquire() as conn:
         righe = await conn.fetch(
-            """
-            SELECT DISTINCT ON (round(ST_X(e.geom)::numeric, 2), round(ST_Y(e.geom)::numeric, 2),
-                                (e.event_time AT TIME ZONE 'Europe/Rome')::date)
-                   ST_X(e.geom) AS lon, ST_Y(e.geom) AS lat,
-                   (e.event_time AT TIME ZONE 'Europe/Rome')::date AS giorno, a.id AS regione
-            FROM landslide_events e
-            JOIN aoi a ON a.kind = 'region' AND ST_Contains(a.geom, e.geom)
-            WHERE e.geographic_accuracy IN ('P0', 'P1')
-              AND e.event_time >= $1 AND e.event_time < $2
-            """,
+            sql,
             datetime.combine(_PRIMO_GIORNO, datetime.min.time()),
             datetime.combine(_ULTIMO_GIORNO + timedelta(days=1), datetime.min.time()),
+            *extra,
         )
     return [(float(r["lon"]), float(r["lat"]), r["giorno"], r["regione"]) for r in righe]
+
+
+_EVENTI_SQL = """
+SELECT DISTINCT ON (round(ST_X(e.geom)::numeric, 2), round(ST_Y(e.geom)::numeric, 2),
+                    (e.event_time AT TIME ZONE 'Europe/Rome')::date)
+       ST_X(e.geom) AS lon, ST_Y(e.geom) AS lat,
+       (e.event_time AT TIME ZONE 'Europe/Rome')::date AS giorno, a.id AS regione
+FROM landslide_events e
+JOIN aoi a ON a.kind = 'region' AND ST_Contains(a.geom, e.geom)
+WHERE e.geographic_accuracy IN ('P0', 'P1')
+  AND e.event_time >= $1 AND e.event_time < $2
+"""
 
 
 async def _meteo(lon: float, lat: float, dal: date, al: date, url: str) -> dict[str, Any]:

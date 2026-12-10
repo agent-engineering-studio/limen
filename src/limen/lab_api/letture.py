@@ -193,10 +193,9 @@ async def today(adesso: datetime | None = None) -> dict[str, Any]:
 
     Nessun parametro, nessun testo libero: solo stati e conteggi.
 
-    La serie mensile legge ``verifiche_eventi`` com'è, come ``/api/lab/territory``:
-    le correzioni di ``event_corrections`` (doppioni, date, comuni) non ci sono,
-    perché ``build_catalogue`` dà eventi senza l'esito del confronto con la
-    previsione e ricongiungerli alle verifiche non è un passo semplice."""
+    La serie mensile legge ``verifiche_eventi`` attraverso ``event_corrections``,
+    come ``/api/lab/territory``: un doppione esce, una verifica con data o
+    comuni corretti resta fuori dal conto come non verificabile."""
     from limen.core import lab_maturity, lab_today
     from limen.core import parameter_promotion as pp
     from limen.data.repos import lab_parameters_repo, lab_proposte_repo, verifiche_eventi_repo
@@ -231,7 +230,7 @@ async def today(adesso: datetime | None = None) -> dict[str, Any]:
     months = lab_today.last_months(ora, TODAY_MONTHS)
     monthly: dict[str, Any] = {}
     for h in HazardType:
-        righe = await verifiche_eventi_repo.per_territorio(h)
+        righe = await verifiche_eventi_repo.per_territorio_corrette(h)
         monthly[h.value] = lab_today.monthly_hits(
             (
                 (

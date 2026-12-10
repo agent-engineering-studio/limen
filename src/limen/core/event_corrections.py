@@ -517,6 +517,116 @@ def overlay_event_cells(
     return out
 
 
+# --- le stesse correzioni, sulle righe del registro delle verifiche ---------
+
+#: Le fonti con cui il catalogo della verità legge una verifica
+#: (``catalogo_verita_repo``): una frana dalla sua riga di ``landslide_events``
+#: (``stampa:<slug>``), gli altri pericoli per comune (``<slug>:<istat>``).
+VERIFICATION_LANDSLIDE_SOURCE = "stampa"
+VERIFICATION_PRESS_SOURCE = "cronaca"
+
+
+def verification_reports(
+    slug: str,
+    hazard: HazardType,
+    evento_at: datetime,
+    comuni: Sequence[str],
+    precisione_ora: str | None,
+) -> list[Segnalazione]:
+    """Le segnalazioni di una verifica con l'identità del catalogo della verità.
+
+    Una frana è un evento solo (``stampa:stampa:<slug>``), nel suo primo
+    comune; gli altri pericoli hanno una segnalazione per comune. La regione
+    non serve qui: la porta la correzione di comune."""
+    if hazard is HazardType.LANDSLIDE:
+        places: Sequence[str] = comuni[:1]
+        source = VERIFICATION_LANDSLIDE_SOURCE
+        keys = [f"{VERIFICATION_LANDSLIDE_SOURCE}:{slug}"]
+    else:
+        places = list(dict.fromkeys(comuni))
+        source, keys = VERIFICATION_PRESS_SOURCE, [f"{slug}:{istat}" for istat in places]
+    return [
+        Segnalazione(hazard, source, key, evento_at, istat, "", precisione_ora, None)
+        for key, istat in zip(keys, places, strict=True)
+    ]
+
+
+@dataclass(frozen=True, slots=True)
+class VerificationRef:
+    """Quello che serve di una verifica per leggerne le correzioni."""
+
+    slug: str
+    hazard: HazardType
+    evento_at: datetime
+    comuni: tuple[str, ...]
+    precisione_ora: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class VerificationOverlay:
+    """Cosa le correzioni fanno a una verifica.
+
+    ``merged``: doppione di un altro evento, non conta da sé. Altrimenti la
+    data corretta (``None`` = invariata) e i comuni corretti (``None`` =
+    invariati). Una verifica con data o comuni corretti ha una misura
+    congelata che non descrive più l'evento: chi conta la tiene fuori."""
+
+    merged: bool = False
+    occurred_at: datetime | None = None
+    comuni: tuple[str, ...] | None = None
+
+
+def verification_overlays(
+    rows: Iterable[VerificationRef], cfg: Configurazione, corrections: Sequence[Correction]
+) -> dict[str, VerificationOverlay]:
+    """Per slug, l'effetto delle correzioni in vigore sulle verifiche che ne hanno.
+
+    Le regole di :func:`report_overlays` sulle segnalazioni di
+    :func:`verification_reports` (le stesse di ``limen production-check``):
+    una frana col comune corretto sta in quel solo comune; per gli altri
+    pericoli il comune di ogni segnalazione è sostituito, e una segnalazione
+    doppione esce. Senza correzioni il dizionario è vuoto."""
+    if not corrections:
+        return {}
+    by_hazard: dict[HazardType, list[tuple[VerificationRef, list[Segnalazione]]]] = {}
+    for r in rows:
+        if r.comuni:
+            reports = verification_reports(
+                r.slug, r.hazard, r.evento_at, r.comuni, r.precisione_ora
+            )
+            by_hazard.setdefault(r.hazard, []).append((r, reports))
+    out: dict[str, VerificationOverlay] = {}
+    for hazard, items in by_hazard.items():
+        overlays = report_overlays(
+            [s for _, reports in items for s in reports], cfg, corrections, hazard
+        )
+        if not overlays:
+            continue
+        for r, reports in items:
+            mine = [(s, overlays.get(report_id(s))) for s in reports]
+            if all(ov is None for _, ov in mine):
+                continue
+            kept = [(s, ov) for s, ov in mine if ov is None or not ov.merged]
+            if not kept:
+                out[r.slug] = VerificationOverlay(merged=True)
+                continue
+            when = next((ov.occurred_at for _, ov in kept if ov and ov.occurred_at), None)
+            if hazard is HazardType.LANDSLIDE:
+                ov0 = kept[0][1]
+                places = (ov0.istat,) if ov0 is not None and ov0.istat else r.comuni
+            else:
+                places = tuple(
+                    dict.fromkeys(ov.istat if ov and ov.istat else s.istat for s, ov in kept)
+                )
+            same = tuple(dict.fromkeys(places)) == tuple(dict.fromkeys(r.comuni))
+            if when is None and same:
+                continue
+            out[r.slug] = VerificationOverlay(
+                occurred_at=when, comuni=None if same else tuple(places)
+            )
+    return out
+
+
 # --- validazione -----------------------------------------------------------
 
 
@@ -734,6 +844,8 @@ def plan_correction(
 __all__ = [
     "AI_PREFIX",
     "FIELDS",
+    "VERIFICATION_LANDSLIDE_SOURCE",
+    "VERIFICATION_PRESS_SOURCE",
     "CellPlace",
     "Correction",
     "CorrectionField",
@@ -743,6 +855,8 @@ __all__ = [
     "EventCell",
     "PlannedCorrection",
     "ReportOverlay",
+    "VerificationOverlay",
+    "VerificationRef",
     "allowed_comuni",
     "as_field",
     "corrected_events",
@@ -756,4 +870,6 @@ __all__ = [
     "report_id",
     "report_overlays",
     "to_json",
+    "verification_overlays",
+    "verification_reports",
 ]

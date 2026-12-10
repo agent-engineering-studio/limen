@@ -16,7 +16,9 @@ data diversa.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
+from datetime import datetime
 
 import asyncpg
 
@@ -179,6 +181,82 @@ class LandslideOverlay:
         return sorted(self.overlays)
 
 
+#: ``landslide_events`` con le correzioni, al posto della tabella in una query
+#: di misura: le righe toccate escono dalla lettura grezza e rientrano, se non
+#: sono doppioni né spostate in un comune senza celle, con la data corretta e,
+#: per un comune corretto, sul centroide della cella di ``relocated`` (la
+#: stessa cella di ``overlay_event_cells``). ``{p}`` è il primo parametro libero.
+_SQL_OVERLAID = """(
+    SELECT e.id, e.source, e.event_time, e.temporal_accuracy, e.geographic_accuracy, e.geom
+    FROM landslide_events e WHERE NOT (e.id = ANY(${p0}::text[]))
+    UNION ALL
+    SELECT e.id, e.source, coalesce(u.event_time, e.event_time), e.temporal_accuracy,
+           e.geographic_accuracy,
+           coalesce(ST_SetSRID(ST_MakePoint(u.lon, u.lat), 4326), e.geom)
+    FROM unnest(${p1}::text[], ${p2}::timestamptz[], ${p3}::float8[], ${p4}::float8[])
+         AS u(id, event_time, lon, lat)
+    JOIN landslide_events e ON e.id = u.id
+)"""
+
+_TABLE = re.compile(r"\blandslide_events(?=\s+[a-z_]+\b)")
+
+
+@dataclass(frozen=True, slots=True)
+class Substitutes:
+    """Le righe di ``landslide_events`` riscritte dalle correzioni.
+
+    ``excluded``: tutte le righe toccate, tolte dalla lettura grezza; le altre
+    liste, allineate, sono quelle che rientrano: id, data corretta (``None``
+    = quella della fonte) e punto (``None`` = la geometria della fonte)."""
+
+    excluded: list[str]
+    ids: list[str]
+    times: list[datetime | None]
+    lons: list[float | None]
+    lats: list[float | None]
+
+
+def substitutes(overlay: LandslideOverlay) -> Substitutes:
+    """Pure: le stesse regole di ``overlay_event_cells``, per id di riga.
+
+    Un doppione esce; un comune corretto porta l'evento sul centroide della
+    cella del comune nuovo, o lo toglie se il comune non ha celle; una data
+    corretta sostituisce quella della fonte."""
+    out = Substitutes([], [], [], [], [])
+    for event_id in overlay.touched:
+        ov = overlay.overlays[event_id]
+        out.excluded.append(event_id)
+        if ov.merged:
+            continue
+        lon: float | None = None
+        lat: float | None = None
+        if ov.istat is not None:
+            place = overlay.relocated.get(event_id)
+            if place is None or place.lon is None or place.lat is None:
+                continue
+            lon, lat = place.lon, place.lat
+        out.ids.append(event_id)
+        out.times.append(ov.occurred_at)
+        out.lons.append(lon)
+        out.lats.append(lat)
+    return out
+
+
+def overlaid(
+    sql: str, overlay: LandslideOverlay | None, first_param: int
+) -> tuple[str, list[object]]:
+    """``sql`` che legge ``landslide_events`` attraverso le correzioni, e i
+    parametri da aggiungere in coda (da ``$first_param``).
+
+    Ogni ``landslide_events <alias>`` diventa la sottoquery corretta. Senza
+    correzioni la query e gli argomenti sono quelli di prima, tali e quali."""
+    if overlay is None or not overlay.overlays:
+        return sql, []
+    sub = _SQL_OVERLAID.format(**{f"p{i}": first_param + i for i in range(5)})
+    s = substitutes(overlay)
+    return _TABLE.sub(lambda _m: sub, sql), [s.excluded, s.ids, s.times, s.lons, s.lats]
+
+
 _SQL_RELOCATE = """
 SELECT u.id, g.id AS cell_id, g.aoi_id,
        ST_X(ST_Centroid(g.geom)) AS lon, ST_Y(ST_Centroid(g.geom)) AS lat
@@ -242,4 +320,13 @@ async def leggi() -> Lettura:
     )
 
 
-__all__ = ["LandslideOverlay", "Lettura", "landslide_overlay", "leggi", "segnalazioni"]
+__all__ = [
+    "LandslideOverlay",
+    "Lettura",
+    "Substitutes",
+    "landslide_overlay",
+    "leggi",
+    "overlaid",
+    "segnalazioni",
+    "substitutes",
+]

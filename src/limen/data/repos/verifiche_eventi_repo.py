@@ -4,15 +4,30 @@ misura di Limen congelata prima che la retention la cancelli."""
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any
+from typing import Any, Protocol, Self
 
 from shapely.geometry import Point
 
+from limen.core.catalogo_verita import configurazione
+from limen.core.event_corrections import (
+    Correction,
+    VerificationOverlay,
+    VerificationRef,
+    verification_overlays,
+)
+from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.core.verifiche.esito import anticipo_sopra_fondo
 from limen.data.db import acquire
+
+log = get_logger(__name__)
+
+#: L'esito di una verifica che non si conta: Limen non aveva il dato, o (con
+#: una correzione di data o comune) la misura congelata guarda un altro evento.
+NON_VERIFICABILE = "non_verificabile"
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +167,20 @@ class RigaVerifica:
     #: T1-T3: quanto è nota l'ora (la tolleranza della misura per comune, #978).
     precisione_ora: str | None = None
 
+    def stale(self, evento_at: datetime, comuni: tuple[str, ...]) -> RigaVerifica:
+        return replace(
+            self,
+            evento_at=evento_at,
+            comuni=comuni,
+            esito=NON_VERIFICABILE,
+            anticipo_ore_moderato=None,
+            anticipo_ore_alto=None,
+            classe_prevista_max=None,
+            fondo_classe_max=None,
+            fondo_giorni_moderato=None,
+            anticipo_sopra_fondo_ore=None,
+        )
+
 
 def _sopra(misura: dict[str, Any]) -> int | None:
     # Una misura di una verifica vecchia può non avere `evento`: niente anticipo.
@@ -197,6 +226,105 @@ async def elenca(*, dal: datetime | None = None, al: datetime | None = None) -> 
     ]
 
 
+# --- le verifiche attraverso le correzioni (event_corrections) -------------
+
+
+class Verifica(Protocol):
+    """Una riga del registro letta da chi misura: quanto serve alle correzioni."""
+
+    @property
+    def slug(self) -> str: ...
+    @property
+    def hazard(self) -> HazardType: ...
+    @property
+    def evento_at(self) -> datetime: ...
+    @property
+    def comuni(self) -> tuple[str, ...]: ...
+    @property
+    def precisione_ora(self) -> str | None: ...
+
+    def stale(self, evento_at: datetime, comuni: tuple[str, ...]) -> Self:
+        """La riga con data e comuni corretti, ``non_verificabile`` e senza misura."""
+        ...
+
+
+def overlays_of(
+    righe: Sequence[Verifica], corrections: Sequence[Correction]
+) -> dict[str, VerificationOverlay]:
+    """Per slug, cosa fanno le correzioni alle verifiche ``righe``."""
+    return verification_overlays(
+        (VerificationRef(r.slug, r.hazard, r.evento_at, r.comuni, r.precisione_ora) for r in righe),
+        configurazione(),
+        corrections,
+    )
+
+
+def corrected[V: Verifica](
+    righe: Sequence[V],
+    overlays: dict[str, VerificationOverlay],
+    *,
+    dal: datetime | None = None,
+    al: datetime | None = None,
+) -> list[V]:
+    """Pure: le verifiche attraverso le correzioni, nella finestra ``[dal, al]``.
+
+    Un doppione esce (conta il suo evento); una verifica con data o comuni
+    corretti prende i valori corretti e diventa ``non_verificabile``, con la
+    misura svuotata: quella congelata guardava un altro giorno o un altro
+    comune, e contarla direbbe un anticipo che nessuno ha misurato. La
+    finestra vale sulla data corretta; l'ordine è quello di ``righe``,
+    riordinato per data dentro ogni pericolo. Senza correzioni le righe sono
+    quelle della finestra, tali e quali."""
+    out: list[V] = []
+    for r in righe:
+        ov = overlays.get(r.slug)
+        if ov is not None:
+            if ov.merged:
+                continue
+            r = r.stale(
+                ov.occurred_at or r.evento_at, ov.comuni if ov.comuni is not None else r.comuni
+            )
+        if (dal is None or r.evento_at >= dal) and (al is None or r.evento_at <= al):
+            out.append(r)
+    if not overlays:
+        return out
+    rank = {h: i for i, h in enumerate(dict.fromkeys(r.hazard for r in righe))}
+    return sorted(out, key=lambda r: (rank[r.hazard], r.evento_at))
+
+
+async def _corrections() -> list[Correction]:
+    from limen.data.repos import event_corrections_repo
+
+    async with acquire() as conn, conn.transaction(readonly=True):
+        corrections, invalid = await event_corrections_repo.load(conn)
+    if invalid:
+        log.warning("verifiche_eventi.corrections_invalid", ids=invalid)
+    return corrections
+
+
+async def elenca_corrette(
+    *, dal: datetime | None = None, al: datetime | None = None
+) -> list[RigaVerifica]:
+    """Le verifiche della finestra attraverso ``event_corrections`` (#866).
+
+    Senza correzioni è :func:`elenca`; con, si leggono tutte, perché una data
+    corretta può portare una verifica dentro la finestra."""
+    corrections = await _corrections()
+    if not corrections:
+        return await elenca(dal=dal, al=al)
+    righe = await elenca()
+    return corrected(righe, overlays_of(righe, corrections), dal=dal, al=al)
+
+
+async def per_territorio_corrette(hazard: HazardType) -> list[RigaTerritorio]:
+    """:func:`per_territorio` attraverso ``event_corrections`` (#866)."""
+    righe = await per_territorio(hazard)
+    corrections = await _corrections()
+    if not corrections:
+        return righe
+    return corrected(righe, overlays_of(righe, corrections))
+
+
 @dataclass(frozen=True, slots=True)
 class RigaTerritorio:
     """Una verifica con la regione in cui cade il suo punto (``aoi`` di tipo regione)."""
@@ -206,6 +334,21 @@ class RigaTerritorio:
     esito: str
     fondo_classe_max: str | None
     anticipo_sopra_fondo_ore: int | None
+    #: Per leggere le correzioni (``event_corrections``) della verifica.
+    slug: str = ""
+    hazard: HazardType = HazardType.LANDSLIDE
+    comuni: tuple[str, ...] = ()
+    precisione_ora: str | None = None
+
+    def stale(self, evento_at: datetime, comuni: tuple[str, ...]) -> RigaTerritorio:
+        return replace(
+            self,
+            evento_at=evento_at,
+            comuni=comuni,
+            esito=NON_VERIFICABILE,
+            fondo_classe_max=None,
+            anticipo_sopra_fondo_ore=None,
+        )
 
 
 async def per_territorio(hazard: HazardType) -> list[RigaTerritorio]:
@@ -216,7 +359,8 @@ async def per_territorio(hazard: HazardType) -> list[RigaTerritorio]:
     async with acquire() as conn:
         rows = await conn.fetch(
             """
-            SELECT v.esito, v.evento_at, v.fondo_classe_max, v.misura,
+            SELECT v.esito, v.evento_at, v.fondo_classe_max, v.misura, v.slug, v.comuni,
+                   v.precisione_ora,
                    (SELECT a.id FROM aoi a
                     WHERE a.kind = 'region' AND ST_Intersects(a.geom, v.geom)
                     ORDER BY a.id LIMIT 1) AS aoi_id
@@ -233,6 +377,10 @@ async def per_territorio(hazard: HazardType) -> list[RigaTerritorio]:
             esito=str(r["esito"]),
             fondo_classe_max=r["fondo_classe_max"],
             anticipo_sopra_fondo_ore=_sopra(json.loads(r["misura"])),
+            slug=str(r["slug"]),
+            hazard=hazard,
+            comuni=tuple(r["comuni"] or ()),
+            precisione_ora=r["precisione_ora"],
         )
         for r in rows
     ]
