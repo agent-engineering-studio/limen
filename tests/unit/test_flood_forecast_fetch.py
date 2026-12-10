@@ -606,3 +606,49 @@ async def test_il_nodo_non_misurato_arriva_al_breakdown(
     mezza = _score(2.0).breakdown
     assert mezza.measured()
     assert mezza.segnali()["pioggia"] is False
+
+
+async def test_osservata_con_un_buco_nel_resto_non_e_misurata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Il residuo della #990, chiuso da limen-core 0.17.1: un'ora mancante nel
+    resto toglie sia la finestra sia il resto, e l'osservata del radar da sola
+    non è più presa per la cumulata della finestra (prima valeva `osservata + 0`)."""
+    from limen.core.models.hazard import HazardType
+    from limen.core.models.risk import CellFeatureBundle, DynamicInputs, StaticFactors
+    from limen.core.scoring.flood import FloodScoringEngine
+    from limen.core.scoring.regional_thresholds import FloodThresholds, load_hazard_thresholds
+
+    values: list[float | None] = [_rain(h) for h in range(80)]
+    values[10] = None
+    _pluvial_series(monkeypatch, values, _GAP_STAMPS)
+    (rain,), (resto,) = await _by_node()
+    assert (rain, resto) == (None, None)
+
+    t = load_hazard_thresholds(HazardType.FLOOD)
+    assert isinstance(t, FloodThresholds)
+    engine = FloodScoringEngine(t)
+
+    def _score(head: float | None) -> Any:
+        return engine.score(
+            CellFeatureBundle(
+                aoi_id="aoi",
+                cell_id="cell",
+                static=StaticFactors(cell_id="cell", flood_hazard_norm=0.8),
+                dynamic=DynamicInputs(
+                    valuation_time=_T0,
+                    flood_forecast_rain_72h_mm=rain,
+                    flood_rain_observed_mm=120.0,
+                    flood_rain_head_mm=head,
+                ),
+            )
+        )
+
+    buco = _score(resto).breakdown
+    assert buco.rain_mm is None
+    assert not buco.measured()
+    assert buco.segnali()["pioggia"] is False
+    # Con il resto misurato l'osservata conta, come prima.
+    completa = _score(5.0).breakdown
+    assert completa.rain_mm == 125.0
+    assert completa.measured()

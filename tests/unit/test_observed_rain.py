@@ -66,9 +66,18 @@ def test_una_osservata_minore_non_abbassa_la_previsione() -> None:
     assert r.breakdown.rain_mm == 110.0
 
 
-def test_senza_previsione_resta_la_pioggia_misurata() -> None:
+def test_senza_previsione_l_osservata_da_sola_non_e_la_finestra() -> None:
+    """Senza prevista né resto l'osservata è una cumulata parziale (#713,
+    limen-core 0.17.1): la pioggia è «non misurato», non `osservata + 0`."""
     r = _engine().score(_bundle(prevista=None, osservata=90.0, resto=None))
-    assert r.breakdown.rain_mm == 90.0
+    assert r.breakdown.rain_mm is None
+    assert r.breakdown.rain_observed_mm == 90.0
+    assert not r.breakdown.measured()
+
+
+def test_senza_previsione_sull_intera_finestra_il_resto_basta() -> None:
+    r = _engine().score(_bundle(prevista=None, osservata=90.0, resto=4.0))
+    assert r.breakdown.rain_mm == 94.0
     assert r.breakdown.measured()
 
 

@@ -59,7 +59,7 @@ dependencies = [
     "dpc-radar[bulletins,nowcast,storms]~=0.9.0",
     "glofas-ewds~=0.6.0",
     # I motori di punteggio e le unioni fra fonti.
-    "limen-core[evidence]~=0.17.0",
+    "limen-core[evidence]~=0.17.1",
     # `Reliability` e `weakest`, letti direttamente da core/scoring/reliability.py.
     "limen-common~=0.1.1",
     "regional-raingauges~=0.1.0",
