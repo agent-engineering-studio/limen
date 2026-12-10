@@ -17,8 +17,9 @@ from dpc_radar import product
 from rasterio.crs import CRS
 
 from limen.agents.executors.observed_rain import ObservedRainExecutor
+from limen.agents.executors.risk_scoring import alertable
 from limen.core.features.assembler import assemble_bundles
-from limen.core.models.context import MonitoringContext
+from limen.core.models.context import CellRiskRecord, MonitoringContext
 from limen.core.models.hazard import HazardType
 from limen.core.models.risk import CellFeatureBundle, DynamicInputs, StaticFactors
 from limen.core.scoring.flood import FloodScoringEngine
@@ -32,6 +33,12 @@ def _engine() -> FloodScoringEngine:
     t = load_hazard_thresholds(HazardType.FLOOD)
     assert isinstance(t, FloodThresholds)
     return FloodScoringEngine(t)
+
+
+def _soglia() -> float:
+    t = load_hazard_thresholds(HazardType.FLOOD)
+    assert isinstance(t, FloodThresholds)
+    return t.pluvial.threshold_mm
 
 
 def _bundle(
@@ -67,8 +74,48 @@ def test_una_osservata_minore_non_abbassa_la_previsione() -> None:
 
 
 def test_senza_previsione_resta_la_pioggia_misurata() -> None:
+    """#199 con Open-Meteo giù: 90 mm già misurati dal radar non si perdono.
+    Senza prevista né resto l'osservata è un limite inferiore (limen-core
+    0.17.2): sopra la soglia pluviale la pioggia è misurata e la cella allerta."""
+    soglia = _soglia()
+    assert soglia <= 90.0
     r = _engine().score(_bundle(prevista=None, osservata=90.0, resto=None))
     assert r.breakdown.rain_mm == 90.0
+    assert r.breakdown.rain_lower_bound is True
+    assert r.breakdown.measured()
+    assert r.breakdown.segnali()["pioggia"] is True
+    assert r.score > 0.0
+    record = CellRiskRecord(
+        cell_id="melito",
+        hazard_type=HazardType.FLOOD,
+        score=r.score,
+        level=r.level,
+        breakdown=r.breakdown,
+    )
+    assert alertable(record)
+
+
+def test_senza_previsione_un_osservata_sotto_soglia_non_e_misurata() -> None:
+    """Sotto la soglia l'osservata da sola potrebbe solo rassicurare (#713):
+    la pioggia è «non misurato», non `osservata + 0`, e la cella non allerta."""
+    soglia = _soglia()
+    r = _engine().score(_bundle(prevista=None, osservata=soglia * 0.5, resto=None))
+    assert r.breakdown.rain_mm is None
+    assert r.breakdown.rain_lower_bound is False
+    assert not r.breakdown.measured()
+    record = CellRiskRecord(
+        cell_id="melito",
+        hazard_type=HazardType.FLOOD,
+        score=r.score,
+        level=r.level,
+        breakdown=r.breakdown,
+    )
+    assert not alertable(record)
+
+
+def test_senza_previsione_sull_intera_finestra_il_resto_basta() -> None:
+    r = _engine().score(_bundle(prevista=None, osservata=90.0, resto=4.0))
+    assert r.breakdown.rain_mm == 94.0
     assert r.breakdown.measured()
 
 
