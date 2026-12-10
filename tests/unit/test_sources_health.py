@@ -9,6 +9,7 @@ import pytest
 
 from limen.core import salute as rules
 from limen.core.models.hazard import HazardType
+from limen.data.repos.job_runs_repo import JobRun
 from limen.data.repos.salute_repo import Misurate, RigaFonte
 from limen.integrations import _http, salute
 
@@ -72,7 +73,7 @@ def test_unmeasured_cells_go_only_to_a_failing_source_that_decides_the_measure()
         "flood": Misurate(0, 312_550),
     }
     municipalities = {"wildfire": Misurate(80, 7_800), "landslide": Misurate(10, 7_800)}
-    sources, coverage = rules.sources_report(rows, cells, municipalities)
+    sources, coverage = rules.sources_report(rows, cells, municipalities, now=_T)
 
     by_id = {s.id: s for s in sources}
     assert list(by_id) == list(salute.FONTI)
@@ -99,7 +100,7 @@ def test_unmeasured_cells_go_only_to_a_failing_source_that_decides_the_measure()
 
 
 def test_no_assessment_means_no_coverage_row() -> None:
-    sources, coverage = rules.sources_report([], {}, {})
+    sources, coverage = rules.sources_report([], {}, {}, now=_T)
     assert coverage == []
     assert all(s.status == "unknown" for s in sources)
     assert all(f.cells is None for s in sources for f in s.feeds)
@@ -114,12 +115,16 @@ def test_the_endpoint_is_public_and_has_no_secrets(monkeypatch: pytest.MonkeyPat
     async def _rows() -> list[RigaFonte]:
         return [RigaFonte("openmeteo", None, _T, "Quota esaurita (429)", 429)]
 
-    async def _cells() -> dict[str, Misurate]:
+    async def _cells(region: str | None = None) -> dict[str, Misurate]:
         return {"wildfire": Misurate(5, 10)}
 
-    async def _municipalities() -> dict[str, Misurate]:
+    async def _municipalities(region: str | None = None) -> dict[str, Misurate]:
         return {}
 
+    async def _no_canary(job_id: str, scope: str) -> None:
+        return None
+
+    monkeypatch.setattr(ep.job_runs_repo, "latest_in_scope", _no_canary)
     monkeypatch.setattr(ep.salute_repo, "fonti", _rows)
     monkeypatch.setattr(ep.salute_repo, "misurate", _cells)
     monkeypatch.setattr(ep.salute_repo, "comuni_misurati", _municipalities)
@@ -134,6 +139,7 @@ def test_the_endpoint_is_public_and_has_no_secrets(monkeypatch: pytest.MonkeyPat
     fire = next(f for f in om["feeds"] if f["hazard"] == "wildfire")
     assert fire["cells"] == {"unmeasured": 5, "total": 10}
     assert fire["municipalities"] is None
+    assert body["weather_consumers"] is None and body["region"] is None
     assert body["coverage"] == [
         {
             "hazard": "wildfire",
@@ -142,3 +148,149 @@ def test_the_endpoint_is_public_and_has_no_secrets(monkeypatch: pytest.MonkeyPat
             "likely_causes": ["openmeteo"],
         }
     ]
+
+
+# ---------------------------------------------------------------------------
+# Cadenza attesa e «in ritardo» (#848)
+# ---------------------------------------------------------------------------
+
+
+def _cfg(**sources: int | None) -> rules.CadenceConfig:
+    return rules.CadenceConfig(
+        version=1,
+        grace_factor=3,
+        sources={k: rules.SourceCadence(cadence_minutes=v, why="test") for k, v in sources.items()},
+    )
+
+
+def test_every_source_has_a_cadence_entry_or_an_explicit_null() -> None:
+    cfg = rules.cadence_config()
+    assert set(cfg.sources) == set(salute.FONTI), (
+        "ogni fonte di FONTI ha una voce in config/sources_cadence.yaml "
+        "(anche `cadence_minutes: null` col motivo), e nessuna voce è orfana"
+    )
+    assert all(c.why.strip() for c in cfg.sources.values())
+
+
+def test_a_source_older_than_cadence_times_grace_is_stale() -> None:
+    after = timedelta(hours=3)
+    ok = RigaFonte("dpc", _T - timedelta(hours=2, minutes=59), None, None)
+    old = RigaFonte("dpc", _T - timedelta(hours=3, minutes=1), None, None)
+    assert rules.source_status(ok, stale_after=after, now=_T) == "ok"
+    assert rules.source_status(old, stale_after=after, now=_T) == "stale"
+    # Senza cadenza, il comportamento di prima: mai in ritardo.
+    assert rules.source_status(old, stale_after=None, now=_T) == "ok"
+
+
+def test_error_wins_over_stale_and_unknown_is_never_stale() -> None:
+    after = timedelta(hours=1)
+    failing = RigaFonte("dpc", _T - timedelta(days=2), _T - timedelta(days=1), "x", 503)
+    assert rules.source_status(failing, stale_after=after, now=_T) == "error"
+    assert rules.source_status(None, stale_after=after, now=_T) == "unknown"
+    never = RigaFonte("dpc", None, None, None)
+    assert rules.source_status(never, stale_after=after, now=_T) == "unknown"
+
+
+def test_report_marks_stale_from_the_config_and_counts_it_as_a_cause() -> None:
+    rows = [
+        RigaFonte("openmeteo_locale", _T - timedelta(hours=5), None, None),
+        RigaFonte("glofas", _T - timedelta(hours=5), None, None),
+        RigaFonte("openmeteo", _T - timedelta(days=30), None, None),
+    ]
+    cells = {"wildfire": Misurate(10, 100)}
+    cfg = _cfg(openmeteo_locale=60, glofas=1440, openmeteo=None)
+    sources, coverage = rules.sources_report(rows, cells, {}, now=_T, cadences=cfg)
+    by_id = {s.id: s for s in sources}
+    loc = by_id["openmeteo_locale"]
+    assert loc.status == "stale"
+    assert loc.cadence_minutes == 60 and loc.stale_after_minutes == 180
+    assert by_id["glofas"].status == "ok"
+    # Cadenza esplicitamente nulla: mai in ritardo.
+    assert by_id["openmeteo"].status == "ok" and by_id["openmeteo"].stale_after_minutes is None
+    # Fonte senza voce (qui `dpc`): nessuna cadenza, comportamento di prima.
+    assert by_id["dpc"].status == "unknown" and by_id["dpc"].cadence_minutes is None
+    fire = next(x for x in loc.feeds if x.hazard is HazardType.WILDFIRE)
+    assert fire.likely_cause and fire.cells == rules.Count(10, 100)
+    assert coverage[0].likely_causes == ["openmeteo_locale"]
+
+
+# ---------------------------------------------------------------------------
+# Completezza per consumatore dall'ultimo canary (#862)
+# ---------------------------------------------------------------------------
+
+
+def _run(status: str, metrics: dict[str, object]) -> JobRun:
+    return JobRun(
+        id=1,
+        job_id="limen-nightly",
+        scope="weather.canary",
+        started_at=_T,
+        finished_at=_T + timedelta(seconds=30),
+        status=status,
+        metrics=dict(metrics),
+        error=None,
+        host="worker",
+    )
+
+
+def test_no_canary_run_is_none() -> None:
+    assert rules.weather_consumers(None) is None
+
+
+def test_canary_failing_probes_map_to_their_consumers() -> None:
+    out = rules.weather_consumers(_run("ok", {"failing": ["archive-cerra"], "avviso": True}))
+    assert out is not None and out.status == "warn"
+    by_probe = {c.probe: c for c in out.consumers}
+    assert by_probe["archive-cerra"].status == "failing"
+    assert by_probe["sweep"].status == "ok" and by_probe["sweep"].required
+    assert "cerra" in by_probe["archive-cerra"].consumer
+
+
+def test_a_canary_without_results_says_unknown_never_ok() -> None:
+    for run in (
+        _run("error", {"reason": "timed out after 60s"}),
+        _run("skipped", {"reason": "budget esaurito"}),
+    ):
+        out = rules.weather_consumers(run)
+        assert out is not None
+        assert {c.status for c in out.consumers} == {"unknown"}
+
+
+def test_the_endpoint_passes_the_region_and_the_canary(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from limen.api.endpoints import sources as ep
+
+    seen: list[str | None] = []
+
+    async def _rows() -> list[RigaFonte]:
+        return []
+
+    async def _cells(region: str | None = None) -> dict[str, Misurate]:
+        seen.append(region)
+        return {"flood": Misurate(1, 4)}
+
+    async def _municipalities(region: str | None = None) -> dict[str, Misurate]:
+        seen.append(region)
+        return {}
+
+    async def _canary(job_id: str, scope: str) -> JobRun:
+        assert (job_id, scope) == ("limen-nightly", "weather.canary")
+        return _run("ok", {"failing": ["marine"]})
+
+    monkeypatch.setattr(ep.salute_repo, "fonti", _rows)
+    monkeypatch.setattr(ep.salute_repo, "misurate", _cells)
+    monkeypatch.setattr(ep.salute_repo, "comuni_misurati", _municipalities)
+    monkeypatch.setattr(ep.job_runs_repo, "latest_in_scope", _canary)
+
+    app = FastAPI()
+    app.include_router(ep.router)
+    client = TestClient(app)
+    body = client.get("/api/sources/health", params={"region": "it-puglia"}).json()
+    assert seen == ["it-puglia", "it-puglia"] and body["region"] == "it-puglia"
+    marine = next(c for c in body["weather_consumers"]["consumers"] if c["probe"] == "marine")
+    assert marine["status"] == "failing"
+    for s in body["sources"]:
+        assert "cadence_minutes" in s and "stale_after_minutes" in s
+    assert client.get("/api/sources/health", params={"region": "x; DROP"}).status_code == 422

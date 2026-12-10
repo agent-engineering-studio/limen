@@ -1,0 +1,68 @@
+# Ogni quanto ci si aspetta un dato fresco da ogni fonte esterna (#842, epica #848).
+#
+# La pagina «Salute delle sorgenti» (`#/fonti`) dice «in ritardo» quando
+# l'ultimo successo di una fonte è più vecchio di `cadence_minutes ×
+# grace_factor`. È uno stato a sé: non è «in errore» (l'ultima chiamata è
+# fallita) e non è «—» (nessuna chiamata registrata, mai «ok»).
+#
+# Ogni fonte di `limen.integrations.salute.FONTI` ha una voce qui, anche
+# `cadence_minutes: null` con il motivo: un test fallisce se ne manca una,
+# così una fonte nuova non resta senza ritardo per dimenticanza. `why` dice da
+# dove viene il numero. Le cadenze seguono i default degli intervalli in
+# `Settings`: chi cambia un intervallo nel `.env` cambia anche la voce.
+#
+# È una lettura per chi guarda la pagina: nessun numero qui entra nel
+# punteggio, in una soglia o in un'allerta.
+
+version: 1
+
+# Quante cadenze si aspettano prima di dire «in ritardo». Tre: un tick saltato
+# o lento non basta; tre ore senza dato per una fonte oraria sono già quello
+# che lo sweep chiama `ingv.stale` (`ingv_sync_ritardo_massimo_minuti` = 180).
+grace_factor: 3
+
+sources:
+  openmeteo_locale:
+    cadence_minutes: 60
+    why: >-
+      Sweep orario (`hourly_monitoring_minutes` = 60): ogni tick chiede la
+      finestra meteo all'istanza propria.
+  openmeteo:
+    cadence_minutes: null
+    why: >-
+      L'API pubblica serve solo dove non c'è un'istanza propria (profilo
+      `public`) e per le corse passate: su un host con l'istanza una cadenza
+      fissa la direbbe in ritardo per sempre.
+  glofas:
+    cadence_minutes: 1440
+    why: >-
+      Una corsa GloFAS al giorno: gli scalari sul centroide e la previsione
+      per nodo stanno in cache 24 h (`_FLUVIAL_CENTROID_TTL_SECONDS`,
+      `_FLUVIAL_TTL_SECONDS`), i riferimenti si riempiono nel notturno.
+  dpc:
+    cadence_minutes: 60
+    why: >-
+      Sveglia radar ogni 15 minuti (`nowcast.interval_minutes`) e pioggia
+      osservata nello sweep orario, entrambe su `radar-api.protezionecivile.it`
+      (i bollettini vengono da GitHub e non contano qui): un'ora lascia
+      margine a una sveglia spenta (`NOWCAST__ENABLED=false`).
+  effis:
+    cadence_minutes: 1440
+    why: >-
+      Passo notturno `effis_perimetri` del job `limen-nightly`, una volta al
+      giorno.
+  firms:
+    cadence_minutes: 45
+    why: >-
+      Job `limen-firms-monitoring` ogni 45 minuti (`firms.interval_minutes`);
+      senza `FIRMS_MAP_KEY` non parte e la fonte resta «—».
+  ingv:
+    cadence_minutes: 60
+    why: >-
+      Job `limen-ingv-sync` ogni ora (`ingv_sync_minutes` = 60), acceso con
+      `ENABLE_INGV_SYNC`; spento, la fonte resta «—».
+  eea:
+    cadence_minutes: 1440
+    why: >-
+      Dato statico, ma la sonda `limen-verifica-eea` la chiama ogni giorno
+      alle 05:40 UTC proprio per la pagina «Salute».

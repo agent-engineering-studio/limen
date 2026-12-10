@@ -6842,6 +6842,37 @@ html[lang="en"] .app-nav a {
 .salute-fonte.semaforo-rosso > th {
   border-left-color: var(--warn);
 }
+.salute-fonte.semaforo-giallo > th {
+  border-left-color: var(--accent);
+}
+.salute-filtri {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+}
+
+/* Lo stato di una fonte in un'etichetta (#848): parola e bordo, mai la scala
+   del rischio. */
+.fonte-badge {
+  display: inline-block;
+  border: 1px solid var(--panel-border);
+  border-left-width: 0.3rem;
+  border-radius: 0.25rem;
+  padding: 0 0.35rem;
+  font-size: 0.85em;
+}
+.cella-fonti {
+  margin: 6px 0;
+}
+.cella-fonti ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 2px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .salute-alimenta {
   list-style: none;
   padding: 0;

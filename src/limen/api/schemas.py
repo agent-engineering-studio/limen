@@ -662,11 +662,15 @@ class SourceHealthItem(BaseModel):
     id: str
     name: str
     static: bool
-    status: Literal["ok", "error", "unknown"]
+    #: `stale`: l'ultimo dato è più vecchio di cadenza per tolleranza.
+    status: Literal["ok", "stale", "error", "unknown"]
     last_ok: datetime | None = None
     last_error: datetime | None = None
     error: str | None = None
     http_status: int | None = None
+    #: `null`: la fonte non ha una cadenza fissa e non va mai in ritardo.
+    cadence_minutes: int | None = None
+    stale_after_minutes: int | None = None
     feeds: list[SourceFeed]
 
 
@@ -679,13 +683,37 @@ class HazardCoverageItem(BaseModel):
     likely_causes: list[str]
 
 
+class CanaryConsumerItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    probe: str
+    consumer: str
+    required: bool
+    #: `unknown`: il canary non ha registrato l'esito; mai «ok» per difetto.
+    status: Literal["ok", "failing", "unknown"]
+
+
+class CanaryConsumersItem(BaseModel):
+    """L'ultimo canary meteo del notturno (`job_runs`, scope `weather.canary`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    checked_at: datetime | None = None
+    status: str
+    consumers: list[CanaryConsumerItem]
+
+
 class SourcesHealthResponse(BaseModel):
     """`GET /api/sources/health`: pubblico, in sola lettura, senza segreti."""
 
     model_config = ConfigDict(extra="forbid")
 
+    #: La regione (`aoi_id`) a cui sono ristretti i conteggi; `null` = Italia.
+    region: str | None = None
     sources: list[SourceHealthItem]
     coverage: list[HazardCoverageItem]
+    #: `null`: il canary non ha ancora girato.
+    weather_consumers: CanaryConsumersItem | None = None
 
 
 # ---------------------------------------------------------------------------

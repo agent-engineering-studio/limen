@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import SourceHealthPanel, {
   contaStati,
+  filtraPerPericolo,
   tempoFa,
 } from "../components/SourceHealthPanel";
 import { defaultApiClient } from "../lib/api-client";
@@ -96,6 +97,7 @@ describe("regole pure", () => {
       ok: 1,
       error: 1,
       unknown: 1,
+      stale: 0,
     });
   });
 
@@ -192,5 +194,127 @@ describe("pannello", () => {
     expect(
       await screen.findByText(/Nessuna valutazione ancora/),
     ).toBeInTheDocument();
+  });
+});
+
+describe("in ritardo, filtri e consumatori del meteo (#848)", () => {
+  it("il filtro per pericolo toglie le fonti e le coperture degli altri", () => {
+    const solo = filtraPerPericolo(risposta(), "wildfire");
+    expect(solo.sources.map((s) => s.id)).toEqual(["openmeteo"]);
+    expect(solo.sources[0]?.feeds.map((f) => f.hazard)).toEqual(["wildfire"]);
+    expect(solo.coverage.map((c) => c.hazard)).toEqual(["wildfire"]);
+    expect(filtraPerPericolo(risposta(), null).sources).toHaveLength(3);
+  });
+
+  it("una fonte in ritardo è «In ritardo», non errore né «—»", async () => {
+    const r = risposta();
+    r.sources[1] = fonte({
+      id: "glofas",
+      name: "GloFAS",
+      status: "stale",
+      last_ok: "2026-12-03T12:00:00Z",
+      cadence_minutes: 1440,
+      stale_after_minutes: 4320,
+    });
+    vi.spyOn(defaultApiClient, "getSourcesHealth").mockResolvedValue(r);
+    vi.spyOn(defaultApiClient, "getAoiList").mockResolvedValue({ items: [] });
+    render(<SourceHealthPanel />);
+    const riga = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-fonte="glofas"]');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(within(riga).getByText("In ritardo")).toBeInTheDocument();
+    expect(riga.className).toContain("semaforo-giallo");
+    expect(within(riga).getByText(/attesa ogni 1 giorno/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "0 rispondono · 1 in errore · 1 senza notizie · 1 in ritardo",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("il pericolo filtra la tabella, la regione richiede i conteggi all'API", async () => {
+    const spia = vi
+      .spyOn(defaultApiClient, "getSourcesHealth")
+      .mockResolvedValue(risposta());
+    vi.spyOn(defaultApiClient, "getAoiList").mockResolvedValue({
+      items: [{ id: "it-puglia", name: "Puglia", kind: "region" }],
+    });
+    render(<SourceHealthPanel />);
+    await screen.findByText("12.000 celle su 312.550 non misurate");
+
+    fireEvent.change(screen.getByLabelText("Pericolo"), {
+      target: { value: "flood" },
+    });
+    expect(document.querySelector('[data-fonte="openmeteo"]')).toBeNull();
+    expect(document.querySelector('[data-fonte="dpc"]')).not.toBeNull();
+    expect(screen.queryByText(/12.000 celle/)).toBeNull();
+    expect(screen.getByText("tutte misurate")).toBeInTheDocument();
+
+    await screen.findByRole("option", { name: "Puglia" });
+    fireEvent.change(screen.getByLabelText("Territorio"), {
+      target: { value: "it-puglia" },
+    });
+    await waitFor(() =>
+      expect(spia).toHaveBeenLastCalledWith(expect.anything(), "it-puglia"),
+    );
+    expect(
+      screen.getByText(/stato delle fonti è nazionale/),
+    ).toBeInTheDocument();
+  });
+
+  it("dice quale consumatore del meteo non ha ricevuto dati, e «—» se non si sa", async () => {
+    const r = risposta();
+    r.weather_consumers = {
+      checked_at: ADESSO,
+      status: "ok",
+      consumers: [
+        {
+          probe: "sweep",
+          consumer: "sweep orario",
+          required: true,
+          status: "ok",
+        },
+        {
+          probe: "marine",
+          consumer: "onde",
+          required: false,
+          status: "failing",
+        },
+        {
+          probe: "glofas",
+          consumer: "portata GloFAS",
+          required: false,
+          status: "unknown",
+        },
+      ],
+    };
+    vi.spyOn(defaultApiClient, "getSourcesHealth").mockResolvedValue(r);
+    vi.spyOn(defaultApiClient, "getAoiList").mockResolvedValue({ items: [] });
+    render(<SourceHealthPanel />);
+    const onde = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-sonda="marine"]');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(onde).toHaveTextContent("serie vuote o richiesta fallita");
+    const sweep = document.querySelector<HTMLElement>('[data-sonda="sweep"]')!;
+    expect(sweep).toHaveTextContent("riceve dati");
+    expect(sweep).toHaveTextContent("indispensabile al punteggio");
+    const ignota = document.querySelector<HTMLElement>(
+      '[data-sonda="glofas"]',
+    )!;
+    expect(ignota).toHaveTextContent("—");
+    expect(ignota).not.toHaveTextContent("riceve dati");
+  });
+
+  it("senza canary lo dice", async () => {
+    vi.spyOn(defaultApiClient, "getSourcesHealth").mockResolvedValue(
+      risposta(),
+    );
+    vi.spyOn(defaultApiClient, "getAoiList").mockResolvedValue({ items: [] });
+    render(<SourceHealthPanel />);
+    expect(await screen.findByText(/non ha ancora girato/)).toBeInTheDocument();
   });
 });

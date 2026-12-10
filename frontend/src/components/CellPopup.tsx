@@ -8,6 +8,7 @@ import CellHorizons from "./CellHorizons";
 import ComeNasce from "./ComeNasce";
 import ContributoEsperto from "./ContributoEsperto";
 import DatiDiBase from "./DatiDiBase";
+import { CellSourcesNotice } from "./SourceStatusBadge";
 import SuscettibilitaSperimentale from "./SuscettibilitaSperimentale";
 import {
   COMPONENTI,
@@ -887,6 +888,7 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
             new Date(data.computed_at).toLocaleString(loc),
           )}
         </p>
+        <CellSourcesNotice hazard={rowHazard} />
         <p className="verdict verdict-neutral" role="status">
           {t.spiegaNonMisurato}
         </p>
@@ -935,6 +937,7 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
           new Date(data.computed_at).toLocaleString(loc),
         )}
       </p>
+      <CellSourcesNotice hazard={rowHazard} />
       {(() => {
         const v = verdict(t, level, props.exposure);
         return (

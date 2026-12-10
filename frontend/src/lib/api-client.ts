@@ -615,9 +615,19 @@ export class ApiClient {
     return this.request<SaluteStato>("/api/installazione/salute", {}, signal);
   }
 
-  /** La salute delle sorgenti (#842): pubblica, in sola lettura. */
-  getSourcesHealth(signal?: AbortSignal): Promise<SourcesHealthResponse> {
-    return this.request<SourcesHealthResponse>("/api/sources/health", {}, signal);
+  /** La salute delle sorgenti (#842): pubblica, in sola lettura. Con
+   * `region` i conteggi delle celle e dei comuni non misurati sono di quella
+   * regione; lo stato delle fonti resta nazionale. */
+  getSourcesHealth(
+    signal?: AbortSignal,
+    region?: string | null,
+  ): Promise<SourcesHealthResponse> {
+    const q = region ? `?region=${encodeURIComponent(region)}` : "";
+    return this.request<SourcesHealthResponse>(
+      `/api/sources/health${q}`,
+      {},
+      signal,
+    );
   }
 
   /** Copertura dei dati statici e freschezza per pericolo (#844): pubblico. */

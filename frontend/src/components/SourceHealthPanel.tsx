@@ -4,6 +4,11 @@
 // causa probabile sua. I conteggi vengono da `latest_risk.measured` e dal
 // rollup per comune: niente stime.
 //
+// «In ritardo» (#848) è una fonte il cui ultimo dato è più vecchio della sua
+// cadenza attesa per la tolleranza (`config/sources_cadence.yaml`): non è un
+// errore e non è «—». I filtri: il pericolo filtra qui, la regione chiede
+// all'API i conteggi di quella regione (lo stato delle fonti è nazionale).
+//
 // Una fonte che nessun processo ha ancora chiamato si scrive «—», mai «ok»:
 // nessuno l'ha vista rispondere. Lo stato è una parola, non solo un colore, e
 // non usa la scala del rischio — una fonte giù non è un pericolo alto.
@@ -16,6 +21,9 @@ import { NOMI_PERICOLO } from "../lib/hazard";
 import { testi, useLingua, useLocale, useTesti } from "../lib/i18n";
 import type { Lingua } from "../lib/i18n";
 import type {
+  AoiSummary,
+  CanaryConsumers,
+  HazardCoverage,
   HazardType,
   SourceFeed,
   SourceHealth,
@@ -23,6 +31,9 @@ import type {
   SourcesHealthResponse,
   UnmeasuredCount,
 } from "../types";
+import { SEMAFORO, SourceStatusBadge } from "./SourceStatusBadge";
+
+const PERICOLI: HazardType[] = ["landslide", "flood", "wildfire"];
 
 const AGGIORNA_OGNI_MS = 60_000;
 
@@ -63,8 +74,28 @@ const T = testi(
     caricamento: "Lettura delle sorgenti…",
     errore: "La salute delle sorgenti non si legge: l'API non risponde.",
     riprova: "Riprova",
-    sintesi: (ok: number, err: number, ign: number) =>
-      `${ok} rispondono · ${err} in errore · ${ign} senza notizie`,
+    sintesi: (ok: number, err: number, ign: number, late: number) =>
+      `${ok} rispondono · ${err} in errore · ${ign} senza notizie` +
+      (late ? ` · ${late} in ritardo` : ""),
+    filtroPericolo: "Pericolo",
+    filtroRegione: "Territorio",
+    tuttiPericoli: "Tutti i pericoli",
+    tuttaItalia: "Tutta Italia",
+    regioneNota:
+      "Lo stato delle fonti è nazionale; le celle e i comuni non misurati sono quelli della regione scelta.",
+    nessunaFonte: "Nessuna fonte alimenta questo pericolo.",
+    cadenza: (min: string) => `attesa ogni ${min}`,
+    consumatori: "Il meteo che ogni consumatore riceve",
+    consumatoriNota: (quando: string) =>
+      `Ultimo controllo notturno (limen weather-check): ${quando}.`,
+    consumatoriMai: "Il controllo notturno del meteo non ha ancora girato: —.",
+    indispensabile: "indispensabile al punteggio",
+    consumatoreStato: {
+      ok: "riceve dati",
+      failing: "serie vuote o richiesta fallita",
+      unknown: "—",
+    } as Record<"ok" | "failing" | "unknown", string>,
+    consumatoreIgnoto: "il controllo non ha registrato l'esito",
     copertura: "Celle non misurate, per pericolo",
     nessunaValutazione:
       "Nessuna valutazione ancora: il primo sweep orario la scrive.",
@@ -85,12 +116,6 @@ const T = testi(
     impattoCelle: (h: string, c: string, m: string | null) =>
       m ? `${h}: ${c} celle, ${m} comuni` : `${h}: ${c} celle`,
     decide: "senza questa fonte il pericolo può restare non misurato",
-    statoTesto: {
-      ok: "Risponde",
-      error: "In errore",
-      unknown: "—",
-    } satisfies Record<SourceStatus, string>,
-    statoIgnoto: "stato non noto: nessuna chiamata registrata",
     statici: "La copertura dei dati statici, cella per cella, è nella pagina",
     installazione: "Installazione",
   },
@@ -100,8 +125,28 @@ const T = testi(
     caricamento: "Reading the sources…",
     errore: "Source health cannot be read: the API is not answering.",
     riprova: "Retry",
-    sintesi: (ok: number, err: number, ign: number) =>
-      `${ok} answering · ${err} failing · ${ign} with no news`,
+    sintesi: (ok: number, err: number, ign: number, late: number) =>
+      `${ok} answering · ${err} failing · ${ign} with no news` +
+      (late ? ` · ${late} late` : ""),
+    filtroPericolo: "Hazard",
+    filtroRegione: "Territory",
+    tuttiPericoli: "All hazards",
+    tuttaItalia: "All of Italy",
+    regioneNota:
+      "Source status is national; unmeasured cells and municipalities are those of the chosen region.",
+    nessunaFonte: "No source feeds this hazard.",
+    cadenza: (min: string) => `expected every ${min}`,
+    consumatori: "The weather each consumer receives",
+    consumatoriNota: (quando: string) =>
+      `Last nightly check (limen weather-check): ${quando}.`,
+    consumatoriMai: "The nightly weather check has not run yet: —.",
+    indispensabile: "required by the score",
+    consumatoreStato: {
+      ok: "receives data",
+      failing: "empty series or failed request",
+      unknown: "—",
+    } as Record<"ok" | "failing" | "unknown", string>,
+    consumatoreIgnoto: "the check did not record the outcome",
     copertura: "Unmeasured cells, per hazard",
     nessunaValutazione: "No assessment yet: the first hourly sweep writes it.",
     tutteMisurate: "all measured",
@@ -121,30 +166,41 @@ const T = testi(
     impattoCelle: (h: string, c: string, m: string | null) =>
       m ? `${h}: ${c} cells, ${m} municipalities` : `${h}: ${c} cells`,
     decide: "without this source the hazard can stay unmeasured",
-    statoTesto: {
-      ok: "Answering",
-      error: "Failing",
-      unknown: "—",
-    } satisfies Record<SourceStatus, string>,
-    statoIgnoto: "status unknown: no call recorded",
     statici: "The coverage of the static layers, cell by cell, is on the page",
     installazione: "Installation",
   },
 );
 
-/** La classe del semaforo: non la scala del rischio, e «ignoto» è neutro. */
-const SEMAFORO: Record<SourceStatus, string> = {
-  ok: "verde",
-  error: "rosso",
-  unknown: "ignoto",
-};
-
 export function contaStati(
   fonti: SourceHealth[],
 ): Record<SourceStatus, number> {
-  const n: Record<SourceStatus, number> = { ok: 0, error: 0, unknown: 0 };
+  const n: Record<SourceStatus, number> = {
+    ok: 0,
+    stale: 0,
+    error: 0,
+    unknown: 0,
+  };
   for (const f of fonti) n[f.status] += 1;
   return n;
+}
+
+/** Le fonti, le loro componenti e le coperture di un pericolo solo; tutto
+ * con `null`. Una fonte che non alimenta il pericolo esce dall'elenco. */
+export function filtraPerPericolo(
+  stato: SourcesHealthResponse,
+  pericolo: HazardType | null,
+): { sources: SourceHealth[]; coverage: HazardCoverage[] } {
+  if (pericolo === null)
+    return { sources: stato.sources, coverage: stato.coverage };
+  return {
+    sources: stato.sources
+      .map((s) => ({
+        ...s,
+        feeds: s.feeds.filter((f) => f.hazard === pericolo),
+      }))
+      .filter((s) => s.feeds.length > 0),
+    coverage: stato.coverage.filter((c) => c.hazard === pericolo),
+  };
 }
 
 /** Quanto tempo fa, con l'unità più grande che non scende sotto 1. */
@@ -171,17 +227,32 @@ export function tempoFa(
 
 export default function SourceHealthPanel(): JSX.Element {
   const t = useTesti(T);
+  const { lingua } = useLingua();
   const loc = useLocale();
   const [stato, setStato] = useState<SourcesHealthResponse | null>(null);
   const [errore, setErrore] = useState(false);
   const [tentativo, setTentativo] = useState(0);
   const riprova = useCallback(() => setTentativo((n) => n + 1), []);
+  const [pericolo, setPericolo] = useState<HazardType | null>(null);
+  const [regione, setRegione] = useState<string | null>(null);
+  const [regioni, setRegioni] = useState<AoiSummary[]>([]);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    defaultApiClient
+      .getAoiList(ctrl.signal)
+      .then((r) => setRegioni(r.items))
+      .catch(() => {
+        // Senza l'elenco resta «Tutta Italia».
+      });
+    return () => ctrl.abort();
+  }, []);
 
   useEffect(() => {
     const ctrl = new AbortController();
     const leggi = (): void => {
       defaultApiClient
-        .getSourcesHealth(ctrl.signal)
+        .getSourcesHealth(ctrl.signal, regione)
         .then((s) => {
           setStato(s);
           setErrore(false);
@@ -196,7 +267,7 @@ export default function SourceHealthPanel(): JSX.Element {
       ctrl.abort();
       window.clearInterval(id);
     };
-  }, [tentativo]);
+  }, [tentativo, regione]);
 
   const numero = (n: number): string => n.toLocaleString(loc);
 
@@ -224,6 +295,7 @@ export default function SourceHealthPanel(): JSX.Element {
 
   const n = contaStati(stato.sources);
   const nomeFonte = new Map(stato.sources.map((s) => [s.id, s.name]));
+  const vista = filtraPerPericolo(stato, pericolo);
 
   return (
     <section
@@ -242,15 +314,49 @@ export default function SourceHealthPanel(): JSX.Element {
         </p>
       )}
       <p className="installazione-nota">
-        {t.sintesi(n.ok, n.error, n.unknown)}
+        {t.sintesi(n.ok, n.error, n.unknown, n.stale)}
       </p>
 
+      <div className="salute-filtri">
+        <label>
+          {t.filtroPericolo}{" "}
+          <select
+            value={pericolo ?? ""}
+            onChange={(e) =>
+              setPericolo((e.target.value || null) as HazardType | null)
+            }
+          >
+            <option value="">{t.tuttiPericoli}</option>
+            {PERICOLI.map((h) => (
+              <option key={h} value={h}>
+                {NOMI_PERICOLO[lingua][h]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t.filtroRegione}{" "}
+          <select
+            value={regione ?? ""}
+            onChange={(e) => setRegione(e.target.value || null)}
+          >
+            <option value="">{t.tuttaItalia}</option>
+            {regioni.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name ?? r.id}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {regione && <p className="installazione-nota">{t.regioneNota}</p>}
+
       <h4>{t.copertura}</h4>
-      {stato.coverage.length === 0 ? (
+      {vista.coverage.length === 0 ? (
         <p className="installazione-nota">{t.nessunaValutazione}</p>
       ) : (
         <ul className="salute-righe">
-          {stato.coverage.map((c) => (
+          {vista.coverage.map((c) => (
             <Copertura
               key={c.hazard}
               hazard={c.hazard}
@@ -276,12 +382,16 @@ export default function SourceHealthPanel(): JSX.Element {
             </tr>
           </thead>
           <tbody>
-            {stato.sources.map((s) => (
+            {vista.sources.map((s) => (
               <RigaFonte key={s.id} s={s} numero={numero} />
             ))}
           </tbody>
         </table>
+        {vista.sources.length === 0 && (
+          <p className="installazione-nota">{t.nessunaFonte}</p>
+        )}
       </div>
+      <Consumatori canary={stato.weather_consumers ?? null} />
       <p className="installazione-nota">
         {t.statici} <a href="#/installazione">{t.installazione}</a>.
       </p>
@@ -357,6 +467,7 @@ function RigaFonte({
 }): JSX.Element {
   const t = useTesti(T);
   const { lingua } = useLingua();
+  const loc = useLocale();
   const nomiComp = COMPONENTI[lingua];
   const cause = s.feeds.filter((f) => f.likely_cause);
   return (
@@ -369,13 +480,15 @@ function RigaFonte({
         {s.static && <span className="installazione-nota"> ({t.statica})</span>}
       </th>
       <td>
-        <span
-          className="semaforo-etichetta"
-          title={s.status === "unknown" ? t.statoIgnoto : undefined}
-          aria-label={s.status === "unknown" ? t.statoIgnoto : undefined}
-        >
-          {t.statoTesto[s.status]}
-        </span>
+        <SourceStatusBadge
+          status={s.status}
+          staleAfterMinutes={s.stale_after_minutes}
+        />
+        {s.cadence_minutes ? (
+          <div className="installazione-nota">
+            {t.cadenza(minuti(s.cadence_minutes, loc))}
+          </div>
+        ) : null}
       </td>
       <td>
         <Quando iso={s.last_ok} />
@@ -435,5 +548,83 @@ function Alimenta({
       {NOMI_PERICOLO[lingua][f.hazard]} · {nomi[f.component] ?? f.component}
       {f.decides_measured && <span aria-label={t.decide}> *</span>}
     </li>
+  );
+}
+
+function minuti(min: number, loc: string): string {
+  const [valore, unita]: [number, Intl.NumberFormatOptions["unit"]] =
+    min % 1440 === 0
+      ? [min / 1440, "day"]
+      : min % 60 === 0
+        ? [min / 60, "hour"]
+        : [min, "minute"];
+  return new Intl.NumberFormat(loc, {
+    style: "unit",
+    unit: unita,
+    unitDisplay: "long",
+  }).format(valore);
+}
+
+function Consumatori({
+  canary,
+}: {
+  canary: CanaryConsumers | null;
+}): JSX.Element {
+  const t = useTesti(T);
+  const loc = useLocale();
+  return (
+    <section
+      className="salute-consumatori"
+      aria-labelledby="salute-consumatori"
+    >
+      <h4 id="salute-consumatori">{t.consumatori}</h4>
+      {canary === null ? (
+        <p className="installazione-nota">{t.consumatoriMai}</p>
+      ) : (
+        <>
+          <p className="installazione-nota">
+            {t.consumatoriNota(
+              canary.checked_at
+                ? new Date(canary.checked_at).toLocaleString(loc, {
+                    dateStyle: "short",
+                    timeStyle: "short",
+                  })
+                : "—",
+            )}
+          </p>
+          <ul className="salute-righe">
+            {canary.consumers.map((c) => (
+              <li
+                key={c.probe}
+                data-sonda={c.probe}
+                className={`salute-riga semaforo-${
+                  c.status === "ok"
+                    ? "verde"
+                    : c.status === "failing"
+                      ? "rosso"
+                      : "ignoto"
+                }`}
+              >
+                <strong>{c.consumer}</strong>:{" "}
+                <span
+                  className="semaforo-etichetta"
+                  title={
+                    c.status === "unknown" ? t.consumatoreIgnoto : undefined
+                  }
+                >
+                  {t.consumatoreStato[c.status]}
+                </span>
+                {c.required && (
+                  <span className="installazione-nota">
+                    {" "}
+                    · {t.indispensabile}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }
