@@ -13,12 +13,13 @@ from __future__ import annotations
 import asyncio
 
 from limen.agents.workflow_runtime.executor import Executor, handler
-from limen.core.features.assembler import assemble_bundles
+from limen.core.features.assembler import assemble_bundles, rain_not_read, trigger_cumulata
 from limen.core.logging import get_logger
 from limen.core.models.context import MonitoringContext
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.core.models.risk import HazardBreakdown
 from limen.core.scoring.base import ScoringEngine
+from limen.core.scoring.regional_thresholds import HazardThresholds, load_hazard_thresholds
 from limen.data.repos.model_runs_repo import ModelRunRow
 from limen.data.repos.model_runs_repo import insert_many as insert_model_runs
 
@@ -33,10 +34,13 @@ class ShadowChallengerExecutor(Executor):
         challenger: ScoringEngine[HazardBreakdown] | None,
         *,
         hazard: HazardType = DEFAULT_HAZARD,
+        thresholds: HazardThresholds | None = None,
     ) -> None:
         super().__init__(name="ShadowChallenger")
         self._challenger = challenger
         self._hazard = hazard
+        # Dallo stesso YAML da cui la carica RiskScoringExecutor.
+        self._trigger = trigger_cumulata(thresholds or load_hazard_thresholds(hazard))
 
     def _score_all(
         self, ctx: MonitoringContext, model_uri: str, model_version: str
@@ -46,7 +50,17 @@ class ShadowChallengerExecutor(Executor):
         challenger = self._challenger
         if challenger is None:
             return []
-        bundles = assemble_bundles(ctx)
+        # La stessa regola del campione sulle ore non misurate (#712): una
+        # cella che il campione dice «non misurato» non entra in `model_runs`,
+        # né nel confronto campione/sfidante né nella deriva.
+        assembled = assemble_bundles(ctx, trigger=self._trigger)
+        bundles = [b for b in assembled if not rain_not_read(b, self._trigger)]
+        if len(bundles) < len(assembled):
+            log.info(
+                "shadow_challenger.skipped_not_measured",
+                aoi_id=ctx.aoi_id,
+                cells=len(assembled) - len(bundles),
+            )
         # Una `predict` per regione invece di una per cella (#76): il motore
         # ML costruisce una matrice sola, e lo SHAP lo calcola solo per le
         # prime K. Il ciclo qui sotto resta perché il *breakdown* per riga è

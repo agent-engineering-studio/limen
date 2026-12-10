@@ -87,6 +87,19 @@ def trigger_window_hours(cumulata: CumulataBlock, static: StaticFactors) -> int 
     return max([cumulata.window_hours, *lunghe])
 
 
+def rain_not_read(bundle: CellFeatureBundle, trigger: CumulataBlock | None) -> bool:
+    """Se uno sfidante deve saltare la cella: la pioggia d'innesco non è letta.
+
+    È la stessa condizione per cui il campione dice «non misurato»
+    (``segnali["pioggia"]`` falso): nessuna ora misurata nella serie, anche
+    perché :func:`assemble_bundles` l'ha svuotata per un buco nella finestra
+    d'innesco. Il motore ML non sa dirlo — leggerebbe la pioggia a zero e
+    darebbe un punteggio da giornata asciutta — quindi lo sfidante non scrive
+    la cella. Solo per i pericoli con una cumulata d'innesco.
+    """
+    return trigger is not None and not bundle.dynamic.rainfall.measured
+
+
 def _gap_in_window(series: RainfallSeries, valuation_time: datetime, hours: int) -> bool:
     start = valuation_time - timedelta(hours=hours)
     return any(
