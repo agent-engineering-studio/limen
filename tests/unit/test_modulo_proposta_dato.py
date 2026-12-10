@@ -16,8 +16,17 @@ MODULO = RADICE / ".github" / "ISSUE_TEMPLATE" / "proposta-dato.yml"
 CATALOGO = RADICE / "src" / "limen" / "config" / "dati.yaml"
 
 # Le chiavi che scrive solo Limen, dopo la misura: come si conta la copertura,
-# con quale comando o variabile si procura il dato, da quale altro dato deriva.
-SOLO_DI_LIMEN = {"id", "misura", "procura_con", "variabile", "deriva_da", "varianti"}
+# con quale comando o variabile si procura il dato, da quale altro dato deriva,
+# quale passo del bootstrap lo scrive.
+SOLO_DI_LIMEN = {
+    "id",
+    "misura",
+    "bootstrap_step",
+    "procura_con",
+    "variabile",
+    "deriva_da",
+    "varianti",
+}
 OBBLIGATORI = {
     "nome",
     "a_cosa_serve",

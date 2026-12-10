@@ -78,6 +78,10 @@ class VoceDato(_Rigido):
     pericoli: tuple[HazardType, ...] = Field(min_length=1)
     livello: Livello
     misura: Misura
+    #: Il passo di ``bootstrap_static_for_aoi`` che scrive la colonna: la sua
+    #: riga in ``dataset_versions`` (``static_bootstrap``, ``<passo>:<aoi>``)
+    #: dice quando il dato è stato caricato in una regione (#848).
+    bootstrap_step: _Identificatore | None = None
     #: La variabile d'ambiente che abilita il caricamento.
     variabile: str | None = None
     #: L'id della voce da cui il dato si calcola, per i derivati.

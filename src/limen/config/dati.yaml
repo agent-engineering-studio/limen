@@ -14,6 +14,10 @@
 # misura: come si conta la copertura — `colonna` di cell_static_factors
 # (celle con un valore) oppure `tabella` (righe).
 #
+# bootstrap_step: il passo del bootstrap statico che scrive la colonna
+# (`STEP_VERSION` in `static_bootstrap/fingerprint.py`); la data del suo
+# ultimo giro per regione è la freschezza della scheda di un comune (#848).
+#
 # peso_gb: quanto si scarica la prima volta, misurato su un'installazione
 # nazionale (2026-11-03). I file che una sorgente condivide (lo stesso
 # download IdroGEO dà IFFI e i due mosaici) stanno sulla voce che li porta.
@@ -27,6 +31,7 @@ voci:
     pericoli: [landslide]
     livello: essenziale
     misura: {colonna: iffi_density_500, informativo: positivi}
+    bootstrap_step: iffi
     procura_con: make static-data
     fonte: ISPRA IdroGEO — Inventario dei Fenomeni Franosi in Italia
     url: https://idrogeo.isprambiente.it
@@ -47,6 +52,7 @@ voci:
     pericoli: [landslide]
     livello: essenziale
     misura: {colonna: pai_class_norm, informativo: positivi}
+    bootstrap_step: pai
     procura_con: make static-data
     fonte: ISPRA IdroGEO — mosaicatura nazionale PAI frane 2020-2021
     url: https://idrogeo.isprambiente.it
@@ -74,6 +80,7 @@ voci:
     pericoli: [flood]
     livello: essenziale
     misura: {colonna: flood_hazard_norm, informativo: positivi}
+    bootstrap_step: flood_hazard
     procura_con: make static-data
     fonte: ISPRA IdroGEO — mosaicatura nazionale della pericolosità idraulica 2020
     url: https://idrogeo.isprambiente.it
@@ -113,6 +120,7 @@ voci:
     pericoli: [landslide, wildfire]
     livello: essenziale
     misura: {colonna: slope_deg}
+    bootstrap_step: dem
     variabile: LIMEN_DEM_RASTER
     procura_con: make static-data
     fonte: IRPI-CNR — HR-DTM Italia 5 m, versione 1.3 (Panza et al., Zenodo)
@@ -131,6 +139,7 @@ voci:
     pericoli: [flood]
     livello: consigliato
     misura: {colonna: quota_sul_fondo_m}
+    bootstrap_step: quota_sul_fondo
     deriva_da: dtm
     fonte: calcolata da Limen sul modello del terreno (DTM)
     licenza: come il DTM
@@ -144,6 +153,7 @@ voci:
     pericoli: [wildfire]
     livello: essenziale
     misura: {colonna: landuse_code}
+    bootstrap_step: corine
     variabile: LIMEN_CORINE_RASTER
     procura_con: make static-data
     fonte: CORINE Land Cover 2018 (SINAnet / ISPRA)
@@ -162,6 +172,7 @@ voci:
     pericoli: [flood]
     livello: essenziale
     misura: {colonna: imperviousness_norm, informativo: positivi}
+    bootstrap_step: imperviousness
     variabile: LIMEN_IMPERVIOUSNESS_RASTER
     procura_con: make imperviousness-data
     fonte: Copernicus Land Monitoring Service — Imperviousness Density 2018 (EEA)
@@ -181,6 +192,7 @@ voci:
     pericoli: [flood]
     livello: avanzato
     misura: {colonna: water_wetness_temp}
+    bootstrap_step: water_wetness
     variabile: LIMEN_WATER_WETNESS_RASTER
     procura_con: make water-wetness-data
     fonte: Copernicus Land Monitoring Service — Water and Wetness 2018 (EEA)
@@ -214,6 +226,7 @@ voci:
     pericoli: [wildfire]
     livello: consigliato
     misura: {colonna: wui_proximity_norm, informativo: positivi}
+    bootstrap_step: wui
     deriva_da: corine
     fonte: calcolata da Limen su CORINE Land Cover 2018
     licenza: come CORINE
@@ -228,6 +241,7 @@ voci:
     pericoli: [landslide, flood, wildfire]
     livello: consigliato
     misura: {colonna: near_urban, conta: veri}
+    bootstrap_step: vicinanza
     deriva_da: corine
     fonte: calcolata da Limen su CORINE Land Cover 2018
     licenza: come CORINE
@@ -241,6 +255,7 @@ voci:
     pericoli: [landslide]
     livello: consigliato
     misura: {colonna: distance_to_road_m}
+    bootstrap_step: osm_distance
     variabile: LIMEN_OSM_ROADS
     procura_con: make fetch-static
     fonte: OpenStreetMap (estratto Italia di Geofabrik)
@@ -257,6 +272,7 @@ voci:
     pericoli: [landslide]
     livello: essenziale
     misura: {colonna: litho_weight}
+    bootstrap_step: geological
     variabile: LIMEN_GEOLOGICAL_SHAPEFILE
     procura_con: make static-data
     fonte: Carta geolitologica d'Italia 1:500.000 (PCN / MASE)

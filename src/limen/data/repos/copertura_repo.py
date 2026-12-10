@@ -11,8 +11,9 @@ pacchetto, validati come identificatori al caricamento, non da un input.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 
-from limen.config.catalogo_dati import CatalogoDati
+from limen.config.catalogo_dati import CatalogoDati, VoceDato
 from limen.data.db import acquire
 
 
@@ -77,4 +78,87 @@ async def leggi(catalogo: CatalogoDati) -> Copertura:
     )
 
 
-__all__ = ["Copertura", "leggi"]
+@dataclass(frozen=True, slots=True)
+class StepLoad:
+    """L'ultimo giro di un passo del bootstrap statico in una regione."""
+
+    version: str
+    loaded_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ComuneCoverage:
+    istat_code: str
+    name: str
+    aoi_id: str
+    cells: int
+    #: Per id di voce: le celle del comune con un valore nella colonna.
+    with_value: dict[str, int]
+    #: Per passo del bootstrap: l'ultimo giro registrato nella regione del comune.
+    steps: dict[str, StepLoad]
+
+
+def comune_layers(catalogo: CatalogoDati) -> tuple[VoceDato, ...]:
+    """Le voci contate per cella sui valori: le sole di cui una quota del
+    comune dice «quanto è coperto». Una colonna booleana col default ``false``
+    (``conta: veri``) non distingue «calcolato, no» da «mai calcolato»."""
+    return tuple(
+        v for v in catalogo.voci if v.misura.colonna is not None and v.misura.conta == "valori"
+    )
+
+
+async def comune_coverage(catalogo: CatalogoDati, istat_code: str) -> ComuneCoverage | None:
+    """Le celle del comune con ciascun dato, e l'ultimo caricamento per regione.
+
+    Le celle vengono da ``cell_comune_tutte`` filtrata sul codice: l'indice
+    ``cell_comune_istat_idx`` e la chiave di ``cell_comune_extra`` danno le
+    poche centinaia di celle del comune, poi una lettura per chiave in
+    ``cell_static_factors`` per ognuna — mai la scansione delle 312.000 celle.
+    ``None`` se il comune non esiste.
+    """
+    voci = comune_layers(catalogo)
+    conte = "".join(f", count(f.{v.misura.colonna}) AS {v.id}" for v in voci)
+    steps = sorted({v.bootstrap_step for v in voci if v.bootstrap_step})
+    async with acquire() as conn:
+        riga = await conn.fetchrow(
+            f"SELECT c.name, c.aoi_id, count(t.cell_id) AS cells{conte} "
+            "FROM comuni c "
+            # Il filtro sul codice scritto nel join e non derivato da `c`: così
+            # arriva dentro i due rami della vista anche dal lato nullable.
+            "LEFT JOIN cell_comune_tutte t ON t.istat_code = $1 "
+            "LEFT JOIN cell_static_factors f ON f.cell_id = t.cell_id "
+            "WHERE c.istat_code = $1 GROUP BY c.name, c.aoi_id",
+            istat_code,
+        )
+        if riga is None:
+            return None
+        aoi_id = str(riga["aoi_id"])
+        giri = await conn.fetch(
+            "SELECT DISTINCT ON (dataset) dataset, version, fetched_at "
+            "FROM dataset_versions WHERE source = 'static_bootstrap' AND dataset = ANY($1::text[]) "
+            "ORDER BY dataset, fetched_at DESC, id DESC",
+            [f"{s}:{aoi_id}" for s in steps],
+        )
+    return ComuneCoverage(
+        istat_code=istat_code,
+        name=str(riga["name"]),
+        aoi_id=aoi_id,
+        cells=int(riga["cells"]),
+        with_value={v.id: int(riga[v.id]) for v in voci},
+        steps={
+            str(g["dataset"]).rsplit(":", 1)[0]: StepLoad(
+                version=str(g["version"]), loaded_at=g["fetched_at"]
+            )
+            for g in giri
+        },
+    )
+
+
+__all__ = [
+    "ComuneCoverage",
+    "Copertura",
+    "StepLoad",
+    "comune_coverage",
+    "comune_layers",
+    "leggi",
+]

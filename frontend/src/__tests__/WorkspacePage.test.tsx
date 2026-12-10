@@ -58,6 +58,14 @@ beforeEach(() => {
       : Promise.reject(new ApiClientError("404", 404, null)),
   );
   vi.spyOn(defaultApiClient, "getComuneForecastRuns").mockResolvedValue(corse());
+  vi.spyOn(defaultApiClient, "getComuneLayersCoverage").mockResolvedValue({
+    generated_at: "2026-12-08T09:00:00Z",
+    istat_code: "072006",
+    name: "Bari",
+    aoi_id: "it-puglia",
+    cells: 10,
+    layers: [],
+  });
 });
 
 afterEach(() => {

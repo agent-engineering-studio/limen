@@ -47,6 +47,7 @@ import type {
   RiskLevel,
 } from "../types";
 import { ApiClientError } from "../lib/api-client";
+import CoperturaDati from "./CoperturaDati";
 import { tempoFa } from "./SourceHealthPanel";
 
 const T = testi(
@@ -599,6 +600,7 @@ function SchedaComune({
           <Qualita righe={hazardSummaries(l.dato.comune)} t={t} />
           <h4>{t.eventi(EVENTS_DAYS)}</h4>
           <Eventi istat={istat} atlas={atlas} t={t} />
+          <CoperturaDati istat={istat} />
         </>
       )}
     </article>

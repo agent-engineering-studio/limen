@@ -936,3 +936,32 @@ class LayersCoverageResponse(BaseModel):
     regions: int | None = None
     static: list[StaticLayerCoverage]
     hazards: list[HazardLayerFreshness]
+
+
+class ComuneLayerCoverage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    hazards: list[HazardType]
+    level: Livello
+    source: str
+    #: Quota (da 0 a 1) delle celle del comune con un valore; `null` = non so, mai 0.
+    coverage: float | None = None
+    #: Impronta (12 caratteri) e data dell'ultimo giro del bootstrap nella regione.
+    version: str | None = None
+    loaded_at: datetime | None = None
+
+
+class ComuneLayersCoverageResponse(BaseModel):
+    """`GET /api/layers/coverage?istat=`: la copertura dei dati di un comune (#848)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    generated_at: datetime
+    istat_code: str
+    #: `null` quando la lettura non è riuscita.
+    name: str | None = None
+    aoi_id: str | None = None
+    cells: int | None = None
+    layers: list[ComuneLayerCoverage]
