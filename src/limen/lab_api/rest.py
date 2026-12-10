@@ -183,6 +183,15 @@ async def scheduled_checks(response: Response) -> dict[str, Any]:
     return await dashboard.scheduled_checks()
 
 
+@router.get("/api/lab/objectives")
+async def objectives(response: Response) -> dict[str, Any]:
+    """Gli obiettivi delle epiche (#345, #712, #713, #714, #850) verso cui lavora il
+    laboratorio: per tappa soglia, ultimo valore ufficiale, migliore, distanza,
+    stato (`not_measured`, `below`, `reached`) e data della misura."""
+    response.headers["Cache-Control"] = "no-store"
+    return await dashboard.objectives()
+
+
 @router.get("/api/lab/overview")
 async def overview(response: Response) -> dict[str, Any]:
     """I conti del ciclo: eventi verificati e confrontati, proposte, corse, parametri attivi."""

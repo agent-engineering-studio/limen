@@ -64,6 +64,7 @@ import type {
   LabAiJobs,
   LabAiUsage,
   LabChampion,
+  LabObjectives,
   LabToday,
   LabOverview,
   LabPlannerSession,
@@ -443,6 +444,10 @@ export class ApiClient {
 
   getLabScheduledChecks(signal?: AbortSignal): Promise<LabScheduledChecks> {
     return this.request<LabScheduledChecks>("/api/lab/scheduled-checks", {}, signal);
+  }
+
+  getLabObjectives(signal?: AbortSignal): Promise<LabObjectives> {
+    return this.request<LabObjectives>("/api/lab/objectives", {}, signal);
   }
 
   getLabPlannerSessions(

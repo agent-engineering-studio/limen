@@ -21,7 +21,7 @@ from typing import Any
 
 from limen.api.jobs.ids import JOB_LAB_AGENTS_HEARTBEAT
 from limen.config.settings import get_settings
-from limen.core import lab_maturity, lab_review
+from limen.core import lab_maturity, lab_objectives, lab_review
 from limen.core.lab import Corsa, cadence, next_due, programma
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
@@ -420,6 +420,16 @@ async def scheduled_checks(adesso: datetime | None = None) -> dict[str, Any]:
     }
 
 
+async def objectives(adesso: datetime | None = None) -> dict[str, Any]:
+    """Gli obiettivi delle epiche e quanto manca, dalle corse finite (sola lettura).
+
+    Per ogni tappa: soglia, ultimo valore ufficiale, migliore, distanza, stato e
+    data della misura. ``null`` è non misurato, mai zero."""
+    ora = adesso or datetime.now(UTC)
+    voci, _ = await lab_objectives.load_progress(ora.date())
+    return {"generated_at": ora.isoformat(), "objectives": [v.as_dict() for v in voci]}
+
+
 __all__ = [
     "ai_activity",
     "ai_jobs",
@@ -428,6 +438,7 @@ __all__ = [
     "cap_share_percent",
     "champion",
     "gate_items",
+    "objectives",
     "overview",
     "planner_sessions",
     "public_text",

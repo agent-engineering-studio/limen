@@ -123,6 +123,10 @@ class Subject:
     hazard: str | None = None
     region: str | None = None
     facts: Mapping[str, Any] = field(default_factory=dict)
+    #: Gli obiettivi del laboratorio per il soggetto (``lab_objectives.decider_context``):
+    #: soglia, valore ufficiale e distanza; per un esperimento l'effetto della corsa.
+    #: Solo numeri e chiavi di codice: contesto, mai un gate.
+    objectives: Sequence[Mapping[str, Any]] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,6 +212,7 @@ def build_messages(
             "evidence": subject.facts,
         },
         "choices": list(CHOICES[subject.kind]),
+        "objectives": [dict(o) for o in subject.objectives],
         "past_decisions": [p.as_prompt() for p in memory],
     }
     return cfg.llm.system, json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)

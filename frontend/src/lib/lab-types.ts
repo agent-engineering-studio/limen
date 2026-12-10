@@ -168,6 +168,54 @@ export interface LabScheduledChecks {
   checks: LabScheduledCheck[];
 }
 
+/** Lo stato di un obiettivo o di una sua tappa: «non misurato» non è zero. */
+export type LabObjectiveStatus = "not_measured" | "below" | "reached";
+
+/** Un criterio di una tappa: una chiave delle metriche contro una soglia. */
+export interface LabObjectiveCriterion {
+  id: string;
+  metric: string;
+  /** Differenza con una corsa di riferimento (il modello di ripiego contro la V1). */
+  relative: boolean;
+  direction: "at_least" | "at_most" | "equals";
+  target: number | string;
+  latest: number | string | null;
+  best: number | string | null;
+  /** Quanto manca, nell'unità del criterio: 0 = raggiunto, null = non misurato. */
+  gap: number | null;
+  met: boolean | null;
+}
+
+export interface LabObjectiveStage {
+  id: string;
+  title: string;
+  command: string;
+  parameters: Record<string, string>;
+  window: "operation" | "test";
+  status: LabObjectiveStatus;
+  run_id: number | null;
+  measured_at: string | null;
+  official_runs: number;
+  criteria: LabObjectiveCriterion[];
+}
+
+/** Un obiettivo di `GET /api/lab/objectives`, preso da un'epica. */
+export interface LabObjective {
+  id: string;
+  epic: number;
+  hazard: "landslide" | "flood" | "wildfire" | "weather";
+  title: string;
+  campaign: string | null;
+  status: LabObjectiveStatus;
+  current_stage: string | null;
+  stages: LabObjectiveStage[];
+}
+
+export interface LabObjectives {
+  generated_at: string;
+  objectives: LabObjective[];
+}
+
 export interface LabPlannerSession {
   id: number;
   hazard: string;

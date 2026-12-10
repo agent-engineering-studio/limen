@@ -77,6 +77,18 @@ llm:
     pesalo meno. Impara da quegli esiti: non ripetere una scelta smentita in un
     caso simile senza una ragione nuova nelle prove.
 
+    `objectives` sono i traguardi delle epiche verso cui lavora il laboratorio
+    (config/lab_objectives.yaml): per la tappa corrente di ogni obiettivo la
+    soglia (`target`, `direction`), il valore ufficiale (`current`, null = non
+    misurato, mai zero) e la distanza (`gap`, 0 = raggiunto). Per un
+    esperimento, `run_effect` dice il valore della corsa e la distanza che
+    avrebbe (`run_gap`) accanto a quella ufficiale; `official: false` vuol
+    dire che la corsa non è sul periodo del numero ufficiale e ne indica solo
+    la direzione. Preferisci ciò che avvicina un obiettivo senza allontanarne
+    un altro (più eventi colti con più carico non è un avvicinamento). Gli
+    obiettivi orientano la scelta, non sostituiscono i controlli: non ti
+    autorizzano mai dove un gate ha detto no, e non bastano da soli per un GO.
+
     Regole:
     - scegli solo fra le scelte ammesse;
     - nel dubbio scegli `hold` dove è ammesso: non cambia niente e il caso

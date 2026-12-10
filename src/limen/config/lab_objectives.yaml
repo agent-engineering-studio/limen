@@ -1,0 +1,203 @@
+# Gli obiettivi del laboratorio (decisione del curatore del 10/12/2026): i
+# traguardi misurabili delle epiche diventano ciò verso cui lavorano il
+# planner, le campagne, il decisore e le misure programmate, e la dashboard
+# `#/lab` li mostra in cima («Obiettivi»).
+#
+# Ogni obiettivo ha tappe ORDINATE: la tappa corrente è la prima non
+# raggiunta (l'alluvione prima i falsi allarmi, poi il carico, poi il
+# traguardo). Ogni tappa dice:
+#
+# - `measurement`: il comando del laboratorio che dà il numero UFFICIALE, le
+#   variabili che la corsa deve avere e il periodo (`window`):
+#     operation  la produzione, il periodo che vive dopo il congelamento e che
+#                nessuna corsa del planner rigioca (production-check,
+#                weather-equivalence);
+#     test       un rigioco TUTTO dentro il periodo di prova del catalogo della
+#                verità (config/catalogo_verita.yaml), mai la calibrazione;
+# - `criteria`: chiavi delle metriche che quel comando scrive davvero nel suo
+#   `.metriche.json` (`key`, o `numerator`/`denominator`), con la soglia e la
+#   direzione. `reference_drops`: il valore è la differenza con la corsa di
+#   riferimento (le stesse variabili salvo queste, senza quelle della tappa).
+#
+# Una tappa senza una corsa ufficiale che misuri tutti i suoi criteri è «non
+# misurata», mai zero. Niente qui allenta un gate, un tetto o il periodo
+# sigillato, e nessun numero entra in un punteggio: è il metro, non il motore.
+#
+# Le soglie che esistono anche altrove sono le stesse (un test lo controlla):
+# config/lab_checks.yaml (cancello #712), hazards/landslide.yaml
+# (`calibration.backtest.comuni`, il carico delle campagne) e
+# hazards/flood.yaml (`calibration.backtest`, la tappa dei falsi allarmi).
+version: 1
+
+objectives:
+  # --- #345: il traguardo di Limen, per pericolo, sulla cronaca --------------
+  - id: limen90_landslide
+    epic: 345
+    hazard: landslide
+    title: "Limen 90 · frane: 90 % degli eventi della cronaca entro 72 h con ≤ 10 % di comuni-giorno in allerta"
+    stages:
+      - id: target
+        title: "In produzione: comuni presi entro 72 h e carico a +24 h"
+        measurement:
+          command: production-check
+          parameters: {LIMEN_PRODUCTION_CHECK_HAZARD: landslide}
+          window: operation
+        criteria:
+          - {id: recall_72h, key: anticipated.share, direction: at_least, target: 0.90}
+          - {id: load_comune_days, key: load.plus24.share, direction: at_most, target: 0.10}
+
+  - id: limen90_flood
+    epic: 345
+    hazard: flood
+    title: "Limen 90 · alluvioni: 90 % degli eventi della cronaca entro 72 h con ≤ 10 % di comuni-giorno in allerta"
+    stages:
+      - id: target
+        title: "In produzione: comuni presi entro 72 h e carico a +24 h"
+        measurement:
+          command: production-check
+          parameters: {LIMEN_PRODUCTION_CHECK_HAZARD: flood}
+          window: operation
+        criteria:
+          - {id: recall_72h, key: anticipated.share, direction: at_least, target: 0.90}
+          - {id: load_comune_days, key: load.plus24.share, direction: at_most, target: 0.10}
+
+  - id: limen90_wildfire
+    epic: 345
+    hazard: wildfire
+    title: "Limen 90 · incendi: 90 % degli eventi della cronaca entro 72 h con ≤ 10 % di comuni-giorno in allerta"
+    stages:
+      - id: target
+        title: "In produzione: comuni presi entro 72 h e carico a +24 h"
+        measurement:
+          command: production-check
+          parameters: {LIMEN_PRODUCTION_CHECK_HAZARD: wildfire}
+          window: operation
+        criteria:
+          - {id: recall_72h, key: anticipated.share, direction: at_least, target: 0.90}
+          - {id: load_comune_days, key: load.plus24.share, direction: at_most, target: 0.10}
+
+  # --- #712: frana ------------------------------------------------------------
+  - id: landslide_712
+    epic: 712
+    hazard: landslide
+    title: "Frana: ≥ 80 % delle frane entro 72 h con ≤ 10 % di comuni-giorno in allerta (in produzione)"
+    # Le campagne frana massimizzano i colti a pari carico per comune, con il
+    # carico di `calibration.backtest.comuni.carico_massimo` (lo stesso 10 %).
+    campaign: landslide
+    planner_question: >-
+      The lab objective for this hazard (epic 712, then 345) is to anticipate
+      at least 80 % (then 90 %) of the comuni with an event within 72 hours
+      while at most 10 % of comune-days are in alert: prefer backtests that
+      can raise recall at that fixed load, never recall bought with more load.
+    stages:
+      - id: production
+        title: "In produzione: comuni presi entro 72 h e carico a +24 h"
+        measurement:
+          command: production-check
+          parameters: {LIMEN_PRODUCTION_CHECK_HAZARD: landslide}
+          window: operation
+        criteria:
+          - {id: recall_72h, key: anticipated.share, direction: at_least, target: 0.80}
+          - {id: load_comune_days, key: load.plus24.share, direction: at_most, target: 0.10}
+
+  # --- #713: alluvione, in tre tappe -----------------------------------------
+  - id: flood_713
+    epic: 713
+    hazard: flood
+    title: "Alluvione: falsi allarmi ≤ 30 %, poi 90 % entro 72 h con ≤ 10 % di comuni-giorno in allerta"
+    planner_question: >-
+      The lab objective for this hazard (epic 713) comes in stages: first a
+      false-alarm ratio at most 30 % with hit rate at least 70 % and at least
+      12 hours of lead time, then at most 10 % of comune-days in alert, then
+      90 % of events within 72 hours at that load: prefer backtests that lower
+      false alarms without losing hits.
+    stages:
+      - id: false_alarms
+        title: "Rigioco sul periodo di prova: falsi allarmi, colti e preavviso"
+        measurement:
+          command: backtest-flood
+          window: test
+        criteria:
+          - {id: far, key: per_modalita.observed.far, direction: at_most, target: 0.30}
+          - {id: hit_rate, key: per_modalita.observed.hit_rate, direction: at_least, target: 0.70}
+          - {id: lead_hours, key: per_modalita.observed.anticipo_medio_ore, direction: at_least, target: 12.0}
+      - id: load
+        title: "In produzione: comuni-giorno in allerta a +24 h"
+        measurement:
+          command: production-check
+          parameters: {LIMEN_PRODUCTION_CHECK_HAZARD: flood}
+          window: operation
+        criteria:
+          - {id: load_comune_days, key: load.plus24.share, direction: at_most, target: 0.10}
+      - id: target
+        title: "In produzione: comuni presi entro 72 h con il carico al 10 %"
+        measurement:
+          command: production-check
+          parameters: {LIMEN_PRODUCTION_CHECK_HAZARD: flood}
+          window: operation
+        criteria:
+          - {id: recall_72h, key: anticipated.share, direction: at_least, target: 0.90}
+          - {id: load_comune_days, key: load.plus24.share, direction: at_most, target: 0.10}
+
+  # --- #714: incendio, sulle celle bruciate e sul territorio -----------------
+  - id: wildfire_714
+    epic: 714
+    hazard: wildfire
+    title: "Incendio: 90 % delle celle bruciate entro 72 h con ≤ 10 % del territorio in allerta"
+    planner_question: >-
+      The lab objective for this hazard (epic 714) is to catch at least 75 %
+      (then 90 %) of burnt cells within 72 hours with at most 10 % of
+      cell-days in alert: prefer backtests that raise the hit rate at that
+      fixed share of territory, never a hit rate bought with more alerts.
+    stages:
+      - id: load_75
+        title: "Rigioco sul periodo di prova: 75 % delle celle bruciate al 10 % del territorio"
+        measurement:
+          command: backtest-wildfire
+          window: test
+        criteria:
+          - {id: hit_rate, key: per_cella.hit_rate, direction: at_least, target: 0.75}
+          - {id: load_cell_days, key: per_cella.carico_celle, direction: at_most, target: 0.10}
+      - id: target_90
+        title: "Rigioco sul periodo di prova: 90 % delle celle bruciate al 10 % del territorio"
+        measurement:
+          command: backtest-wildfire
+          window: test
+        criteria:
+          - {id: hit_rate, key: per_cella.hit_rate, direction: at_least, target: 0.90}
+          - {id: load_cell_days, key: per_cella.carico_celle, direction: at_most, target: 0.10}
+
+  # --- #850: l'infrastruttura meteo autonoma ---------------------------------
+  - id: weather_850
+    epic: 850
+    hazard: weather
+    title: "Meteo autonomo: equivalente al riferimento, e il modello di ripiego non peggiore della V1"
+    stages:
+      # Il GO/NO-GO di `limen weather-equivalence` (#860) contro
+      # config/weather_equivalence.yaml: l'istanza propria contro l'API
+      # pubblica sullo stesso modello, sul campione piccolo dello YAML.
+      - id: equivalence
+        title: "Equivalenza dell'istanza propria con il riferimento (GO)"
+        measurement:
+          command: weather-equivalence
+          parameters: {LIMEN_WEATHER_EQUIVALENCE_COMPARE: public-instance}
+          window: operation
+        criteria:
+          - {id: equivalence, key: verdict.outcome, direction: equals, target: GO}
+      # Il ripiego GFS (#859): i comuni presi a pari carico con la pioggia del
+      # modello di ripiego, meno quelli con la pioggia di sempre, sulla stessa
+      # regione e finestra. Non peggiore: la differenza non è negativa.
+      - id: fallback_model
+        title: "Rigioco frane con la pioggia di ripiego (GFS): non peggiore della V1"
+        measurement:
+          command: backtest
+          parameters: {LIMEN_BACKTEST_RAIN_MODEL: ncep_gfs025}
+          window: test
+        criteria:
+          - id: recall_at_load_delta
+            numerator: per_comune.colti_carico
+            denominator: per_comune.eventi
+            requires: per_comune.soglia_carico
+            direction: at_least
+            target: 0.0
+            reference_drops: [LIMEN_BACKTEST_RAIN_MODEL, LIMEN_BACKTEST_SERIE]

@@ -35,6 +35,8 @@ alluvioni e incendi, e i parametri che ne vengono.
   impronte, la salute del laboratorio (allarmi se una corsa supera il tempo o
   smette di battere) e il planner di oggi contro i tetti giornalieri;
   `lab_storia` le corse di un'issue o di un'impronta, con le decisioni GO/NO-GO.
+- `lab_objectives` dà gli obiettivi delle epiche (#345, #712, #713, #714,
+  #850): per tappa soglia, valore ufficiale, migliore, distanza e stato.
 - `lab_ai_decisions` dà le decisioni del decisore AI, che decide dentro i gate
   deterministici, con il perché e l'esito (`confirmed`, `reverted`, `pending`).
 
@@ -120,6 +122,16 @@ async def lab_scheduled_checks() -> dict[str, Any]:
     return await dashboard.scheduled_checks()
 
 
+async def lab_objectives() -> dict[str, Any]:
+    """Gli obiettivi delle epiche verso cui lavora il laboratorio e quanto manca.
+
+    Per ogni obiettivo le tappe in ordine (la corrente è la prima non raggiunta),
+    con il comando che dà il numero ufficiale, la soglia, l'ultimo valore, il
+    migliore, la distanza (`gap`, 0 = raggiunto) e lo stato. `null` è non
+    misurato, mai zero."""
+    return await dashboard.objectives()
+
+
 STRUMENTI = (
     lab_esperimenti,
     lab_esperimento,
@@ -132,6 +144,7 @@ STRUMENTI = (
     lab_storia,
     lab_ai_decisions,
     lab_scheduled_checks,
+    lab_objectives,
 )
 
 

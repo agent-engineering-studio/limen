@@ -198,6 +198,8 @@ from limen.cli.water_wetness_fetch import run as _run_water_wetness_fetch
 from limen.cli.weather_archive import run as _run_weather_archive
 from limen.cli.weather_check import run as _run_weather_check
 from limen.cli.weather_equivalence import COMPARES as _WE_COMPARES
+from limen.cli.weather_equivalence import lab_exit as _we_exit
+from limen.cli.weather_equivalence import options as _we_options
 from limen.cli.weather_equivalence import run as _run_weather_equivalence
 from limen.cli.weather_skill import run as _run_weather_skill
 from limen.cli.worker import run as _run_worker
@@ -487,7 +489,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="confronta due fonti meteo sugli stessi nodi e ore: metriche, classi che "
         "cambierebbero, GO/NO-GO contro config/weather_equivalence.yaml (#860); misura soltanto",
     )
-    weather_eq.add_argument("--compare", required=True, choices=_WE_COMPARES)
+    weather_eq.add_argument(
+        "--compare",
+        default=None,
+        choices=_WE_COMPARES,
+        help="obbligatorio; senza, LIMEN_WEATHER_EQUIVALENCE_COMPARE (il laboratorio)",
+    )
     weather_eq.add_argument(
         "--aoi",
         default=None,
@@ -505,7 +512,7 @@ def _build_parser() -> argparse.ArgumentParser:
     weather_eq.add_argument(
         "--endpoint",
         choices=["forecast", "archive"],
-        default="forecast",
+        default=None,
         help="con public-instance, quale endpoint confrontare",
     )
     weather_eq.add_argument("--model", default=None, help="modello Open-Meteo da nominare")
@@ -981,13 +988,23 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
     if args.command == "weather-equivalence":
-        return asyncio.run(
+        scelte = _we_options(
+            os.environ,
+            compare=args.compare,
+            aoi=args.aoi,
+            nodes=args.nodes,
+            endpoint=args.endpoint,
+        )
+        if isinstance(scelte, str):
+            sys.stderr.write(scelte + "\n")
+            return 2
+        codice = asyncio.run(
             _run_weather_equivalence(
-                compare=args.compare,
-                aoi=args.aoi,
-                nodes=args.nodes,
+                compare=scelte.compare,
+                aoi=scelte.aoi,
+                nodes=scelte.nodes,
                 instance_url=args.instance_url,
-                endpoint=args.endpoint,
+                endpoint=scelte.endpoint,
                 model=args.model,
                 run_time=args.run,
                 start=args.start,
@@ -995,6 +1012,7 @@ def main(argv: list[str] | None = None) -> int:
                 config_path=args.config,
             )
         )
+        return _we_exit(codice, os.environ)
     if args.command == "lab":
         try:
             return asyncio.run(_run_lab(args))

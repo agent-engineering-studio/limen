@@ -45,6 +45,7 @@ import type {
 import type { HazardType } from "../../types";
 import { CycleDiagram, Legend, LearningCurve, RunsPerDay, StackedBars, StateBar } from "./LabCharts";
 import { LabMaturityMap } from "./LabMaturityMap";
+import { LabObjectives } from "./LabObjectives";
 import { LabScheduledChecks, STATO_TONO } from "./LabScheduledChecks";
 
 const T = testi(
@@ -201,6 +202,8 @@ const T = testi(
       confirmed: "confermata",
       reverted: "annullata",
     } as Record<LabAiDecision["outcome"], string>,
+    obiettiviTitolo: "Obiettivi",
+    obiettiviLede: "I traguardi delle epiche verso cui lavora il laboratorio: il planner li riceve con la distanza che manca, il decisore AI vede quanto una corsa la accorcia. Il numero ufficiale viene dalla produzione o dal periodo di prova, mai dai dati su cui si tara.",
     controlliTitolo: "Controlli programmati",
     controlliLede: "Le verifiche che prima aspettavano una persona: il laboratorio le corre da solo, a cadenza, e il decisore AI ne legge l'esito.",
     esperimentiTitolo: "Esperimenti",
@@ -373,6 +376,8 @@ const T = testi(
       confirmed: "confirmed",
       reverted: "reverted",
     } as Record<LabAiDecision["outcome"], string>,
+    obiettiviTitolo: "Objectives",
+    obiettiviLede: "The epics' targets the laboratory works toward: the planner receives them with the remaining gap, the AI decider sees how much a run closes it. The official number comes from production or the test period, never from the data the rules are tuned on.",
     controlliTitolo: "Scheduled checks",
     controlliLede: "The checks that used to wait for a person: the laboratory runs them by itself, on a cadence, and the AI decider reads their outcome.",
     esperimentiTitolo: "Experiments",
@@ -912,6 +917,7 @@ export function LabDashboardPage(): JSX.Element {
   const sessions = useLoad("sessions", (s) => labApi.getLabPlannerSessions(8, s));
   const decisions = useLoad("decisions", (s) => labApi.getLabAiDecisions(50, s));
   const checks = useLoad("checks", (s) => labApi.getLabScheduledChecks(s), LAB_REFRESH_MS);
+  const objectives = useLoad("objectives", (s) => labApi.getLabObjectives(s), LAB_REFRESH_MS);
 
   const adesso = new Date();
   const prossimo = jobs.data ? nextAiJob(jobs.data.jobs) : null;
@@ -1029,6 +1035,12 @@ export function LabDashboardPage(): JSX.Element {
             ) : null}
           </Kpi>
         </section>
+
+        <Sezione id="lab-obiettivi" titolo={t.obiettiviTitolo} lede={t.obiettiviLede} attiva={false}>
+          <Stato l={objectives} t={t}>
+            {(d) => <LabObjectives objectives={d.objectives} />}
+          </Stato>
+        </Sezione>
 
         <section aria-labelledby="lab-ciclo-t" className="lab-panel">
           <div className="lab-panel-head">

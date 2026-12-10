@@ -7541,6 +7541,30 @@ html[lang="en"] .app-nav a {
 .lab-badge.is-ko { color: var(--warn); background: var(--warn-bg); }
 .lab-badge.is-wait { color: var(--ink-soft); background: var(--fill-soft); }
 .lab-badge.is-run { color: var(--lab-accent); background: var(--lab-accent-soft); }
+
+/* Gli obiettivi delle epiche: una scheda per obiettivo, le tappe in ordine. */
+.lab-objectives {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+.lab-objective {
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.lab-objective-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; }
+.lab-objective-stages,
+.lab-objective-criteria { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.lab-objective-stage { border-left: 3px solid var(--panel-border); padding: 4px 0 4px 10px; display: flex; flex-direction: column; gap: 4px; }
+.lab-objective-stage.is-current { border-left-color: var(--lab-accent); }
+.lab-objective-criterion { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.lab-objective-bar { background: var(--lab-accent); }
+.lab-objective-bar.is-ok { background: var(--ok); }
 .lab-error-text { margin-top: 4px; font-size: 12px; color: var(--warn); overflow-wrap: anywhere; }
 
 /* Decisioni e sessioni. */

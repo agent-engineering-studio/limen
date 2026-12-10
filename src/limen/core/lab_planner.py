@@ -18,7 +18,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from limen_agents.research import (
     Evidence,
@@ -32,6 +32,9 @@ from limen_agents.research import (
 from limen.core.lab import exposure_window
 from limen.core.lab_broker import PlannerPolicy, kinds_for, last_day_before
 from limen.core.lab_spazio import NumberVar, controlla, space
+
+if TYPE_CHECKING:
+    from limen.core.lab_objectives import ObjectiveProgress
 
 #: Il ``modello`` delle proposte della baseline in ``lab_proposte``.
 BASELINE = "baseline"
@@ -115,6 +118,27 @@ def evidence_of(
             sort_keys=True,
         )
     return out
+
+
+def question_for(hazard: str, p: PlannerPolicy) -> str:
+    """La domanda del pericolo e la frase dei suoi obiettivi: testo nostro, dalla configurazione."""
+    from limen.core.lab_objectives import planner_question
+
+    parts = (p.planner.questions.get(hazard, "").strip(), planner_question(hazard))
+    return " ".join(x for x in parts if x)
+
+
+def with_objectives(
+    evidence: Mapping[str, str], progress: Sequence[ObjectiveProgress], hazard: str
+) -> dict[str, str]:
+    """Le prove delle corse più la distanza dagli obiettivi del pericolo (solo numeri).
+
+    Le corse restano quelle di :func:`evidence_of`, fuori dal periodo
+    sigillato; degli obiettivi arrivano soglia, valore e distanza della tappa
+    corrente, senza corse né finestre."""
+    from limen.core.lab_objectives import planner_evidence
+
+    return {**evidence, **planner_evidence(progress, hazard)}
 
 
 def _aoi(comando: str) -> str | None:
@@ -210,5 +234,7 @@ __all__ = [
     "baseline_plan",
     "breaker_open",
     "evidence_of",
+    "question_for",
     "session_outcome",
+    "with_objectives",
 ]

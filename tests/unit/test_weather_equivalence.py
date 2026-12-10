@@ -420,3 +420,51 @@ async def test_senza_istanza_il_confronto_non_parte(
     monkeypatch.setenv("LIMEN_REPORTS_DIR", str(tmp_path))
     assert await cli.run(compare="public-instance") == 2
     assert not list(tmp_path.iterdir())
+
+
+# --- nel laboratorio (obiettivo #850) ---------------------------------------
+
+
+def test_lab_options_come_from_the_typed_variables() -> None:
+    env = {
+        "LIMEN_WEATHER_EQUIVALENCE_COMPARE": "public-instance",
+        "LIMEN_WEATHER_EQUIVALENCE_NODES": "12",
+        "LIMEN_WEATHER_EQUIVALENCE_AOI": "it-liguria",
+    }
+    o = cli.options(env, compare=None, aoi=None, nodes=None, endpoint=None)
+    assert isinstance(o, cli.Options)
+    assert (o.compare, o.nodes, o.aoi, o.endpoint) == (
+        "public-instance",
+        12,
+        "it-liguria",
+        "forecast",
+    )
+    # A mano vincono le opzioni.
+    o = cli.options(env, compare="instance-archive", aoi=None, nodes=3, endpoint="archive")
+    assert isinstance(o, cli.Options)
+    assert (o.compare, o.nodes, o.endpoint) == ("instance-archive", 3, "archive")
+    assert isinstance(cli.options({}, compare=None, aoi=None, nodes=None, endpoint=None), str)
+
+
+def test_in_the_lab_a_verdict_is_an_outcome_not_a_failure() -> None:
+    lab = {"LIMEN_WEATHER_EQUIVALENCE_EXIT": "report"}
+    assert [cli.lab_exit(c, lab) for c in (0, 1, 2, 3)] == [0, 0, 2, 0]
+    assert [cli.lab_exit(c, {}) for c in (0, 1, 2, 3)] == [0, 1, 2, 3]
+
+
+def test_the_lab_command_requires_the_report_exit() -> None:
+    from limen.core.lab import ParametriNonValidiError, valida
+
+    ok = {
+        "LIMEN_WEATHER_EQUIVALENCE_COMPARE": "public-instance",
+        "LIMEN_WEATHER_EQUIVALENCE_EXIT": "report",
+    }
+    assert valida("weather-equivalence", ok, []) == ok
+    with pytest.raises(ParametriNonValidiError, match="EXIT"):
+        valida("weather-equivalence", {"LIMEN_WEATHER_EQUIVALENCE_COMPARE": "public-instance"}, [])
+    with pytest.raises(ParametriNonValidiError):
+        valida(
+            "weather-equivalence",
+            {**ok, "LIMEN_WEATHER_EQUIVALENCE_COMPARE": "instance-cds"},
+            [],
+        )

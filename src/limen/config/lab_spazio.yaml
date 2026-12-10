@@ -278,3 +278,19 @@ commands:
       LIMEN_GLOFAS_CANARY_FORM: {type: enum, values: [v4, v5], allow_empty: true}
       LIMEN_GLOFAS_CANARY_DATASET:
         {type: enum, values: [forecast, reforecast, historical], allow_empty: true}
+
+  # L'equivalenza meteo (#860, obiettivo #850): due fonti sugli stessi nodi e
+  # ore, GO / NO-GO contro config/weather_equivalence.yaml. Misura soltanto.
+  # `instance-cds` resta dell'operatore (credenziali CDS). Il tetto dei nodi
+  # è quello dell'API pubblica nello YAML (`sampling.max_public_nodes`).
+  # `EXIT=report`: nel laboratorio un NO-GO o un INCONCLUSIVE è un esito
+  # scritto nelle metriche, non una corsa fallita (il codice d'uscita del
+  # verdetto resta per chi lo lancia a mano).
+  weather-equivalence:
+    variables:
+      LIMEN_WEATHER_EQUIVALENCE_COMPARE: {type: enum, values: [public-instance, instance-archive]}
+      LIMEN_WEATHER_EQUIVALENCE_ENDPOINT:
+        {type: enum, values: [forecast, archive], allow_empty: true}
+      LIMEN_WEATHER_EQUIVALENCE_AOI: {type: region}
+      LIMEN_WEATHER_EQUIVALENCE_NODES: {type: int, low: 1, high: 500, unit: nodi}
+      LIMEN_WEATHER_EQUIVALENCE_EXIT: {type: enum, values: [report]}

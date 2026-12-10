@@ -101,6 +101,30 @@ issue:
           LIMEN_BACKTEST_FLOOD_END: "2025-09-25T23:00+00:00"
           LIMEN_BACKTEST_FLOOD_PORTATE: ewds
           LIMEN_BACKTEST_FLOOD_MODE: observed
+      # Il numero ufficiale della prima tappa dell'obiettivo #713 (falsi
+      # allarmi): solo un rigioco tutto dentro il periodo di prova del
+      # catalogo (dal 1/7/2024). Le due corse qui sopra toccano la
+      # calibrazione: restano misure, non il numero ufficiale.
+      - nome: "#713 Alluvioni · Emilia-Romagna 2024-25 · prova"
+        comando: backtest-flood
+        pericolo: flood
+        priorita: 10
+        parametri:
+          LIMEN_BACKTEST_FLOOD_AOI: it-emilia-romagna
+          LIMEN_BACKTEST_FLOOD_START: "2024-07-01T00:00+00:00"
+          LIMEN_BACKTEST_FLOOD_END: "2025-06-30T23:00+00:00"
+          LIMEN_BACKTEST_FLOOD_PORTATE: ewds
+          LIMEN_BACKTEST_FLOOD_MODE: observed
+      - nome: "#713 Alluvioni · Lombardia 2024-25 · prova"
+        comando: backtest-flood
+        pericolo: flood
+        priorita: 10
+        parametri:
+          LIMEN_BACKTEST_FLOOD_AOI: it-lombardia
+          LIMEN_BACKTEST_FLOOD_START: "2024-07-01T00:00+00:00"
+          LIMEN_BACKTEST_FLOOD_END: "2025-09-25T23:00+00:00"
+          LIMEN_BACKTEST_FLOOD_PORTATE: ewds
+          LIMEN_BACKTEST_FLOOD_MODE: observed
 
   - numero: 714
     titolo: "Incendio: 90 % delle celle bruciate entro 72 h con ≤ 10 % del territorio in allerta"
@@ -467,6 +491,29 @@ issue:
         parametri:
           LIMEN_PRODUCTION_CHECK_HAZARD: landslide
 
+  # Il numero ufficiale degli obiettivi #345 e #713 (config/lab_objectives.yaml)
+  # per alluvioni e incendi: la produzione degli ultimi sette giorni contro la
+  # cronaca. Per le frane lo dà già la verifica settimanale #891 qui sopra.
+  # L'esito GO/NO-GO nelle metriche è quello del cancello di
+  # config/lab_checks.yaml (#712); l'obiettivo legge le chiavi, non l'esito.
+  - numero: 345
+    titolo: "Limen 90: il 90 % degli eventi della cronaca entro 72 h con ≤ 10 % di comuni-giorno"
+    corse:
+      - nome: "#345 Verifica di produzione · alluvioni"
+        comando: production-check
+        pericolo: flood
+        every: week
+        priorita: 15
+        parametri:
+          LIMEN_PRODUCTION_CHECK_HAZARD: flood
+      - nome: "#345 Verifica di produzione · incendi"
+        comando: production-check
+        pericolo: wildfire
+        every: week
+        priorita: 15
+        parametri:
+          LIMEN_PRODUCTION_CHECK_HAZARD: wildfire
+
   - numero: 870
     titolo: "Planner AI del laboratorio contro la baseline senza AI"
     corse:
@@ -495,11 +542,30 @@ issue:
       Serve la previsione di ciascun modello meteo archiviata sul periodo del
       backtest; oggi si rigioca solo la pioggia emessa di un modello (C9, #851).
 
+  # L'obiettivo #850 (config/lab_objectives.yaml): l'equivalenza dell'istanza
+  # propria con l'API pubblica, ogni settimana sul campione piccolo dello YAML
+  # (20 nodi: poche chiamate della quota pubblica), e il ripiego GFS contro la
+  # pioggia di sempre sulla stessa regione e finestra (#859), una volta: il
+  # riferimento è la corsa «#712 Frane · Liguria 2024 · V1».
   - numero: 860
     titolo: "Weather Intelligence · Shadow e benchmark di equivalenza"
-    bloccata: >-
-      Serve l'istanza meteo autonoma (#853–#855) da confrontare con quella
-      attuale.
+    corse:
+      - nome: "#860 Equivalenza meteo · istanza propria contro API pubblica"
+        comando: weather-equivalence
+        every: week
+        priorita: 10
+        parametri:
+          LIMEN_WEATHER_EQUIVALENCE_COMPARE: public-instance
+          LIMEN_WEATHER_EQUIVALENCE_EXIT: report
+      - nome: "#859 Frane · Liguria 2024 · pioggia di ripiego GFS"
+        comando: backtest
+        pericolo: landslide
+        priorita: 5
+        parametri:
+          LIMEN_BACKTEST_AOI: it-liguria
+          LIMEN_BACKTEST_START: "2024-01-01T00:00Z"
+          LIMEN_BACKTEST_END: "2024-12-31T23:00Z"
+          LIMEN_BACKTEST_RAIN_MODEL: ncep_gfs025
 
   - numero: 643
     titolo: "Radar: limiti aperti dopo il lavoro su dpc-radar"

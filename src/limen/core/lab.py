@@ -158,6 +158,13 @@ _COMANDI: dict[str, Comando] = {
     # soglie né impostazioni. Nessuna `window`: non sono tentativi su un
     # periodo, e il periodo sigillato è proprio quello che la produzione vive.
     "production-check": Comando(("LIMEN_PRODUCTION_CHECK_",)),
+    # L'equivalenza meteo (#860, obiettivo #850): due fonti sugli stessi nodi,
+    # nessuna scrittura oltre al report. Nel laboratorio il verdetto va nelle
+    # metriche e la corsa finisce: un NO-GO non è un guasto.
+    "weather-equivalence": Comando(
+        ("LIMEN_WEATHER_EQUIVALENCE_",),
+        obbligatorie={"LIMEN_WEATHER_EQUIVALENCE_EXIT": "report"},
+    ),
     "planner-report": Comando(("LIMEN_PLANNER_REPORT_",)),
     "campaign-report": Comando(()),
 }
