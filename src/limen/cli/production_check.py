@@ -42,6 +42,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -50,17 +51,26 @@ from limen.cli import provenienza
 from limen.cli.benchmark import REPORTS_DIR
 from limen.core import lab_checks as lc
 from limen.core import lab_evidence
+from limen.core.catalogo_verita import Configurazione, Segnalazione, configurazione
+from limen.core.event_corrections import Correction
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
+from limen.core.truth_quality import build_catalogue
 from limen.core.verifiche.esito import anticipo_sopra_fondo, esito
-from limen.data.db import lifespan_pool
-from limen.data.repos import anticipo_repo, carico_repo, comune_alerts_repo
+from limen.data.db import acquire, lifespan_pool
+from limen.data.repos import anticipo_repo, carico_repo, comune_alerts_repo, event_corrections_repo
 from limen.data.repos.verifiche_eventi_repo import RigaVerifica, elenca
 
 log = get_logger(__name__)
 
 #: Il carico per orizzonte e giorno valutato: 0 è l'unione degli orizzonti.
 PerDay = Mapping[int, Mapping[date, int]]
+
+#: Le fonti con cui il catalogo della verità legge una verifica
+#: (``catalogo_verita_repo``): una frana dalla sua riga di ``landslide_events``
+#: (``stampa:<slug>``), gli altri pericoli per comune (``<slug>:<istat>``).
+_LANDSLIDE_SOURCE = "stampa"
+_PRESS_SOURCE = "cronaca"
 
 
 def _parse_dt(raw: str) -> datetime:
@@ -304,7 +314,10 @@ def measure(
         config=lab_evidence.config_version([lc.config_path()]),
         release=release or {},
         data={
-            "events": "verifiche_eventi, anticipo per comune (anticipo.sql)",
+            "events": (
+                "verifiche_eventi attraverso build_catalogue con event_corrections, "
+                "anticipo per comune (anticipo.sql)"
+            ),
             "load": "risk_assessments (+24/+48/+72 h, corse riuscite; carico_giorni.sql)",
             "window": window_name,
             "model_versions": (release or {}).get("model_versions", {}),
@@ -460,43 +473,113 @@ def release() -> dict[str, Any]:
     return {"limen": p["limen"], "commit": p["commit"], "model_versions": p["versioni"]}
 
 
+@dataclass(frozen=True, slots=True)
+class EventPair:
+    """Un evento in uno dei suoi comuni, come lo dice il catalogo corretto."""
+
+    slug: str
+    istat_code: str
+    evento_at: datetime
+    precisione_ora: str | None
+
+
+def _reports_of(r: RigaVerifica) -> list[Segnalazione]:
+    """Le segnalazioni di una verifica con l'identità del catalogo della verità.
+
+    Una frana è un evento solo (``stampa:stampa:<slug>``), nel suo primo
+    comune; gli altri pericoli hanno una segnalazione per comune. La regione
+    non serve qui: la porta la correzione di comune."""
+    if r.hazard is HazardType.LANDSLIDE:
+        comuni: Sequence[str] = r.comuni[:1]
+        source, keys = _LANDSLIDE_SOURCE, [f"{_LANDSLIDE_SOURCE}:{r.slug}"]
+    else:
+        comuni = list(dict.fromkeys(r.comuni))
+        source, keys = _PRESS_SOURCE, [f"{r.slug}:{istat}" for istat in comuni]
+    return [
+        Segnalazione(r.hazard, source, key, r.evento_at, istat, "", r.precisione_ora, None)
+        for key, istat in zip(keys, comuni, strict=True)
+    ]
+
+
+def _slug_of(source: str, key: str) -> str:
+    if source == _LANDSLIDE_SOURCE:
+        return key.removeprefix(f"{_LANDSLIDE_SOURCE}:")
+    return key.rsplit(":", 1)[0]
+
+
+def corrected_pairs(
+    righe: Sequence[RigaVerifica],
+    hazard: HazardType,
+    start: datetime,
+    end: datetime,
+    corrections: Sequence[Correction],
+    cfg: Configurazione,
+) -> tuple[list[EventPair], list[str]]:
+    """Pure: le coppie evento-comune della finestra, lette attraverso
+    ``build_catalogue`` con le correzioni di ``event_corrections``.
+
+    Data, comune e doppione corretti valgono come nel catalogo: un evento
+    spostato fuori dalla finestra esce, uno spostato dentro entra (per questo
+    ``righe`` sono tutte le verifiche, non solo quelle della finestra), un
+    doppione si fonde nel suo evento e non conta due volte. Una frana col
+    comune corretto sta in quel solo comune; senza (o riportata al primo), in
+    tutti i suoi. Un evento senza codici ISTAT è non attribuibile e il
+    catalogo non lo vede."""
+    mine = [r for r in righe if r.hazard is hazard]
+    by_slug = {r.slug: r for r in mine}
+    reports = [s for r in mine if r.comuni for s in _reports_of(r)]
+    pairs: list[EventPair] = []
+    for e in build_catalogue(reports, cfg, corrections=corrections):
+        if not start <= e.quando <= end:
+            continue
+        slug = _slug_of(e.fonte, e.chiave)
+        comuni: Sequence[str] = [e.istat]
+        if e.fonte == _LANDSLIDE_SOURCE and e.istat == by_slug[slug].comuni[0]:
+            comuni = list(dict.fromkeys(by_slug[slug].comuni))
+        pairs.extend(EventPair(slug, istat, e.quando, e.precisione_ora) for istat in comuni)
+    pairs.sort(key=lambda p: (p.evento_at, p.slug, p.istat_code))
+    unattributable = [r.slug for r in mine if not r.comuni and start <= r.evento_at <= end]
+    return pairs, unattributable
+
+
 async def pairs_of(
-    righe: Sequence[RigaVerifica], hazard: HazardType, escluse: Sequence[int] = ()
-) -> tuple[list[lc.PairEvidence], list[str]]:
+    coppie: Sequence[EventPair], hazard: HazardType, escluse: Sequence[int] = ()
+) -> list[lc.PairEvidence]:
     """Ogni evento in ogni suo comune, misurato sulle celle di quel comune.
 
     La tolleranza è quella della registrazione (``anticipo_repo.tolleranza_per``).
     Le corse ``escluse`` sono le stesse tolte dal carico: i due criteri del
-    cancello si misurano sulle stesse corse. Un evento senza codici ISTAT è
-    non attribuibile: nessun codice inventato dallo slug."""
+    cancello si misurano sulle stesse corse."""
     pairs: list[lc.PairEvidence] = []
-    unattributable: list[str] = []
-    for r in righe:
-        if r.hazard is not hazard:
-            continue
-        if not r.comuni:
-            unattributable.append(r.slug)
-            continue
-        for istat in dict.fromkeys(r.comuni):
-            misura = await anticipo_repo.misura(
-                comuni=[istat],
-                hazard=hazard,
-                evento_at=r.evento_at,
-                tolleranza_ore=anticipo_repo.tolleranza_per(r.precisione_ora),
-                escluse=escluse,
+    for c in coppie:
+        misura = await anticipo_repo.misura(
+            comuni=[c.istat_code],
+            hazard=hazard,
+            evento_at=c.evento_at,
+            tolleranza_ore=anticipo_repo.tolleranza_per(c.precisione_ora),
+            escluse=escluse,
+        )
+        esito_comune, motivo = esito(misura)
+        sopra = anticipo_sopra_fondo(misura)
+        pairs.append(
+            lc.PairEvidence(
+                slug=c.slug,
+                istat_code=c.istat_code,
+                esito=esito_comune,
+                lead_hours=None if sopra is None else sopra[0],
+                reason=motivo,
             )
-            esito_comune, motivo = esito(misura)
-            sopra = anticipo_sopra_fondo(misura)
-            pairs.append(
-                lc.PairEvidence(
-                    slug=r.slug,
-                    istat_code=istat,
-                    esito=esito_comune,
-                    lead_hours=None if sopra is None else sopra[0],
-                    reason=motivo,
-                )
-            )
-    return pairs, unattributable
+        )
+    return pairs
+
+
+async def _corrections() -> list[Correction]:
+    """Il registro delle correzioni, in una transazione di sola lettura."""
+    async with acquire() as conn, conn.transaction(readonly=True):
+        corrections, invalid = await event_corrections_repo.load(conn)
+    if invalid:
+        log.warning("production_check.corrections_invalid", ids=invalid)
+    return corrections
 
 
 def alert_start_day(first_sweep: datetime | None) -> date | None:
@@ -539,8 +622,11 @@ async def run() -> int:
                     r.id,
                     f"pioggia neutra e `measured` NULL su {r.neutral_rows} righe di {r.rows}",
                 )
-        righe = await elenca(dal=start, al=end)
-        pairs, unattributable = await pairs_of(righe, hazard, sorted(excluded))
+        # Tutte le verifiche: una data corretta può portare un evento dentro la finestra.
+        coppie, unattributable = corrected_pairs(
+            await elenca(), hazard, start, end, await _corrections(), configurazione()
+        )
+        pairs = await pairs_of(coppie, hazard, sorted(excluded))
         gate = await carico_repo.per_giorno(hazard, dal=start, al=al, escluse=sorted(excluded))
         with_faulty = (
             await carico_repo.per_giorno(
@@ -603,7 +689,9 @@ async def run() -> int:
 
 
 __all__ = [
+    "EventPair",
     "alert_start_day",
+    "corrected_pairs",
     "coverage",
     "excluded_from_env",
     "full_days",

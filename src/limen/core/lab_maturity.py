@@ -75,11 +75,18 @@ class Score:
         return (self.hits / self.events) / (self.background / self.events)
 
 
+def within_hit_window(lead_hours: float, hit_window_hours: float) -> bool:
+    """«Preso» quanto all'anticipo: entro la finestra; oltre è mancato (#978).
+
+    L'unica definizione: la usano :func:`is_hit` e ``lab_checks.pair_status``."""
+    return lead_hours <= hit_window_hours
+
+
 def is_hit(o: Outcome, cfg: MaturityConfig) -> bool:
     """Anticipata sopra lo sfondo, entro la finestra. Una misura vecchia senza
     l'anticipo calcolato conta per il suo esito."""
     return o.esito == "anticipata" and (
-        o.lead_hours is None or o.lead_hours <= cfg.hit_window_hours
+        o.lead_hours is None or within_hit_window(o.lead_hours, cfg.hit_window_hours)
     )
 
 
@@ -103,4 +110,13 @@ def level(s: Score, cfg: MaturityConfig | None = None) -> int | None:
     return max(reached, default=0)
 
 
-__all__ = ["MaturityConfig", "Outcome", "Score", "config", "is_hit", "level", "score"]
+__all__ = [
+    "MaturityConfig",
+    "Outcome",
+    "Score",
+    "config",
+    "is_hit",
+    "level",
+    "score",
+    "within_hit_window",
+]
