@@ -46,6 +46,16 @@ const T = testi(
     meteoScelto: ", modello scelto per il punto",
     aiDd: "racconta la regione, non cambia i numeri:",
     aiLink: "la spiegazione è in «Regioni da monitorare»",
+    ripiego: (usato: string, primario: string, perche: string) =>
+      `. All'ultimo aggiornamento ha risposto ${usato}: ripiego, perché ${primario} ${perche}`,
+    nonMisurato:
+      ". All'ultimo aggiornamento nessun modello ha risposto: la pioggia di questa regione non è misurata",
+    motivi: {
+      stalled_run: "ha la corsa ferma",
+      empty: "non aveva dati",
+      stale_data: "aveva dati non aggiornati",
+    } as Record<string, string>,
+    motivoIgnoto: "non era utilizzabile",
   },
   {
     rigaFormule: "Computed by the ",
@@ -74,6 +84,16 @@ const T = testi(
     meteoScelto: ", model chosen for the point",
     aiDd: "summarises the region, does not change the numbers:",
     aiLink: "the explanation is in «Regions to watch»",
+    ripiego: (usato: string, primario: string, perche: string) =>
+      `. At the last update ${usato} answered: a fallback, because ${primario} ${perche}`,
+    nonMisurato:
+      ". At the last update no model answered: this region's rainfall is not measured",
+    motivi: {
+      stalled_run: "has a stalled run",
+      empty: "had no data",
+      stale_data: "had out-of-date data",
+    } as Record<string, string>,
+    motivoIgnoto: "was not usable",
   },
 );
 
@@ -109,6 +129,23 @@ export function RigaProvenienza(): JSX.Element | null {
       {t.rigaAi} <a href="#/come-funziona/la-previsione">{t.comeFunziona}</a>
     </p>
   );
+}
+
+/** Che cosa ha usato davvero l'ultimo sweep per la regione e il pericolo (#859):
+ *  un ripiego o una catena esaurita si dicono, il caso normale no. */
+export function meteoUsato(
+  t: (typeof T)["it"],
+  p: ProvenienzaResponse | null,
+  aoiId: string,
+  hazard: HazardType,
+): string {
+  const r = p?.weather_sweep?.regions.find((x) => x.aoi_id === aoiId && x.hazard === hazard);
+  if (!r) return "";
+  if (!r.measured) return t.nonMisurato;
+  if (!r.fallback || !r.model) return "";
+  const saltato = r.skipped[0];
+  const perche = saltato ? (t.motivi[saltato.reason] ?? t.motivoIgnoto) : t.motivoIgnoto;
+  return t.ripiego(r.model, r.primary ?? saltato?.model ?? "", perche);
 }
 
 function motivo(t: (typeof T)["it"], m: RainModelRequested, ore: number): string {
@@ -210,6 +247,7 @@ export default function ComeNasce({
           {provenienza && provenienza.meteo_modello !== "best_match"
             ? ` (${provenienza.meteo_modello})`
             : t.meteoScelto}
+          {meteoUsato(t, provenienza, aoiId, hazard)}
         </dd>
         <dt>{t.ml}</dt>
         <dd>{provenienza?.sfidante_ml_attivo ? t.mlAttivo : t.mlSpento}</dd>

@@ -864,6 +864,32 @@ export interface ProvenienzaResponse {
   spiegazioni_modello: string | null;
   /** Licenza e citazione del mosaico PAI in uso (#670); assente su un'API più vecchia. */
   pai_frana?: { licenza: string; attribuzione: string | null };
+  /** Il modello meteo che ha risposto davvero all'ultimo sweep (#859); assente su un'API più vecchia. */
+  weather_sweep?: WeatherSweep;
+}
+
+/** Perché lo sweep ha saltato un modello della catena (#859). */
+export type WeatherSkipReason = "stalled_run" | "empty" | "stale_data";
+
+/** Il meteo dell'ultima corsa dello sweep per una regione e un pericolo. */
+export interface WeatherSweepRegion {
+  aoi_id: string;
+  hazard: string | null;
+  at: string | null;
+  /** Il modello che ha risposto; null = catena esaurita, pioggia non misurata. */
+  model: string | null;
+  primary: string | null;
+  /** Il primario è stato saltato e ha risposto un altro modello. */
+  fallback: boolean;
+  measured: boolean;
+  skipped: { model: string; reason: WeatherSkipReason | string }[];
+}
+
+export interface WeatherSweep {
+  models: string[];
+  fallback: boolean;
+  unmeasured: number;
+  regions: WeatherSweepRegion[];
 }
 
 /** `GET /api/regioni`: una regione nella pagina «Regioni da monitorare».

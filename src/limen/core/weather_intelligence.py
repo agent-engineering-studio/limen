@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from limen.core.weather_canary import ProbeResult
@@ -291,3 +291,59 @@ def consumer_reports(results: Iterable[ProbeResult]) -> list[ConsumerReport]:
         )
         for r in results
     ]
+
+
+@dataclass(frozen=True, slots=True)
+class SweepWeatherRun:
+    """La provenienza meteo dell'ultima corsa dello sweep per regione e pericolo."""
+
+    aoi_id: str
+    hazard: str | None
+    at: datetime | None
+    #: ``ctx.notes["meteo"]`` com'è: ``model``, e con un ripiego ``primary`` e
+    #: ``skipped``; a catena esaurita ``model`` è ``None``.
+    meteo: Mapping[str, object]
+
+
+def _skipped(meteo: Mapping[str, object]) -> list[dict[str, str]]:
+    raw = meteo.get("skipped")
+    if not isinstance(raw, list):
+        return []
+    return [
+        {"model": str(s["model"]), "reason": str(s["reason"])}
+        for s in raw
+        if isinstance(s, Mapping) and "model" in s and "reason" in s
+    ]
+
+
+def sweep_weather(runs: Iterable[SweepWeatherRun]) -> dict[str, Any]:
+    """Il modello meteo che lo sweep ha usato davvero, per regione e pericolo (#859).
+
+    ``fallback`` vuol dire che il primario è stato saltato (``skipped`` dice
+    perché: ``stalled_run``, ``empty``, ``stale_data``) e un altro modello ha
+    risposto; ``measured`` falso vuol dire catena esaurita, cioè nessuna
+    pioggia: «non misurato», non zero.
+    """
+    regions: list[dict[str, Any]] = []
+    for r in sorted(runs, key=lambda r: (r.aoi_id, r.hazard or "")):
+        model = r.meteo.get("model")
+        skipped = _skipped(r.meteo)
+        measured = model is not None
+        regions.append(
+            {
+                "aoi_id": r.aoi_id,
+                "hazard": r.hazard,
+                "at": r.at.isoformat() if r.at is not None else None,
+                "model": model,
+                "primary": r.meteo.get("primary", model) if skipped else model,
+                "fallback": measured and bool(skipped),
+                "measured": measured,
+                "skipped": skipped,
+            }
+        )
+    return {
+        "models": sorted({str(x["model"]) for x in regions if x["model"] is not None}),
+        "fallback": any(x["fallback"] for x in regions),
+        "unmeasured": sum(1 for x in regions if not x["measured"]),
+        "regions": regions,
+    }

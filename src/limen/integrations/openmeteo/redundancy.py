@@ -25,9 +25,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, Protocol
 
+from limen.config.settings import get_settings
 from limen.core import weather_intelligence as rules
 from limen.core.logging import get_logger
 from limen.integrations._http import SharedHttpClient
+from limen.integrations.openmeteo.client import weather_model
 from limen.integrations.openmeteo.dtos import ModelRain, WeatherSample
 from limen.integrations.openmeteo.profile import on_instance
 from limen.integrations.openmeteo.weather_status import CACHE_TTL_SECONDS, fetch_run_meta
@@ -102,6 +104,18 @@ _DEFAULT_HEALTH = BucketRunHealth()
 
 def default_health() -> RunHealth:
     return _DEFAULT_HEALTH
+
+
+def sweep_chain() -> list[str | None]:
+    """I modelli che lo sweep prova, in ordine (#859).
+
+    Il primo è ``OPENMETEO__MODELS`` (``None`` se non è nominato: l'API
+    pubblica sceglie da sé), poi ``OPENMETEO__SWEEP_FALLBACK_MODELS`` senza il
+    primario. Lo usano lo sweep e ``limen weather-check``: la catena provata
+    dal canary è quella dello sweep.
+    """
+    primary = weather_model()
+    return [primary, *(m for m in get_settings().openmeteo.sweep_fallback if m != primary)]
 
 
 def window_problem(

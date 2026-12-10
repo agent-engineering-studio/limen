@@ -141,6 +141,21 @@ async def test_latest_per_scope_and_its_degradation(monkeypatch: pytest.MonkeyPa
     assert await repo.latest_per_scope("limen-hourly-monitoring") == []
 
 
+async def test_latest_weather_per_scope_and_its_degradation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    meteo = '{"hazard": "landslide", "meteo": {"model": "icon_seamless"}}'
+    _use(monkeypatch, _Conn(rows=[_row(metrics=meteo)]))
+    [run] = await repo.latest_weather_per_scope("limen-hourly-monitoring", within=timedelta(days=1))
+    assert run.metrics["meteo"] == {"model": "icon_seamless"}
+
+    _broken(monkeypatch)
+    assert (
+        await repo.latest_weather_per_scope("limen-hourly-monitoring", within=timedelta(days=1))
+        == []
+    )
+
+
 async def test_latest_global_found_missing_and_degraded(monkeypatch: pytest.MonkeyPatch) -> None:
     _use(monkeypatch, _Conn(row=_row(scope=None)))
     run = await repo.latest_global("limen-hourly-monitoring")

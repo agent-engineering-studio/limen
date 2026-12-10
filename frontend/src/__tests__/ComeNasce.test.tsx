@@ -16,6 +16,33 @@ const PROVENIENZA: ProvenienzaResponse = {
   meteo_modello: "best_match",
   correttore_pioggia: { stato: "raccolta_dati", nodi_raccolti: 32, nodi_obiettivo: 150 },
   spiegazioni_modello: "quality-cloud",
+  weather_sweep: {
+    models: ["icon_seamless"],
+    fallback: true,
+    unmeasured: 1,
+    regions: [
+      {
+        aoi_id: "it-liguria",
+        hazard: "flood",
+        at: "2026-12-10T09:05:00+00:00",
+        model: "icon_seamless",
+        primary: "ecmwf_ifs025",
+        fallback: true,
+        measured: true,
+        skipped: [{ model: "ecmwf_ifs025", reason: "stale_data" }],
+      },
+      {
+        aoi_id: "it-molise",
+        hazard: "landslide",
+        at: "2026-12-10T09:05:00+00:00",
+        model: null,
+        primary: "ecmwf_ifs025",
+        fallback: false,
+        measured: false,
+        skipped: [{ model: "ecmwf_ifs025", reason: "empty" }],
+      },
+    ],
+  },
 };
 
 const MODELLI: RainModelsResponse = {
@@ -50,6 +77,31 @@ describe("ComeNasce", () => {
     render(<ComeNasce cellId="it-piemonte|3|4" hazard="flood" />);
     const link = await screen.findByRole("link", { name: /Regioni da monitorare/ });
     expect(link.getAttribute("href")).toBe("#/regioni/it-piemonte");
+  });
+
+  it("dice quale modello meteo ha risposto quando lo sweep ha fatto un ripiego (#859)", async () => {
+    vi.spyOn(defaultApiClient, "getCellRainModels").mockResolvedValue(MODELLI);
+    const { container } = render(<ComeNasce cellId="it-liguria|1|1" hazard="flood" />);
+    await waitFor(() =>
+      expect(container.textContent).toContain(
+        "All'ultimo aggiornamento ha risposto icon_seamless: ripiego, perché ecmwf_ifs025 aveva dati non aggiornati",
+      ),
+    );
+  });
+
+  it("una catena esaurita è pioggia non misurata, non zero (#859)", async () => {
+    vi.spyOn(defaultApiClient, "getCellRainModels").mockResolvedValue(MODELLI);
+    const { container } = render(<ComeNasce cellId="it-molise|1|1" hazard="landslide" />);
+    await waitFor(() =>
+      expect(container.textContent).toContain("la pioggia di questa regione non è misurata"),
+    );
+  });
+
+  it("senza ripiego non aggiunge niente", async () => {
+    vi.spyOn(defaultApiClient, "getCellRainModels").mockResolvedValue(MODELLI);
+    const { container } = render(<ComeNasce cellId="it-liguria|1|1" hazard="landslide" />);
+    await waitFor(() => expect(screen.getByText(/non entra nel numero/)).toBeTruthy());
+    expect(container.textContent).not.toContain("All'ultimo aggiornamento");
   });
 
   it("un modello chiesto e non arrivato si dice, non sparisce (#859)", async () => {

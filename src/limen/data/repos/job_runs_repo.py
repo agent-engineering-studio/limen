@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import socket
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from limen.core.logging import get_logger
@@ -139,6 +139,38 @@ async def latest_per_scope(job_id: str) -> list[JobRun]:
             )
     except Exception as exc:
         log.warning("job_runs.degraded", phase="latest_per_scope", error=str(exc))
+        return []
+    return [_to_run(r) for r in rows]
+
+
+async def latest_weather_per_scope(job_id: str, *, within: timedelta) -> list[JobRun]:
+    """L'ultima corsa riuscita per regione e pericolo che ha scritto il meteo.
+
+    ``metrics.meteo`` è la provenienza della finestra meteo (#859): il modello
+    che ha risposto, il primario e i saltati. Solo le corse più recenti di
+    ``within``: un modello di una settimana fa non dice che cosa usa lo sweep
+    adesso.
+    """
+    try:
+        async with acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT DISTINCT ON (scope, metrics->>'hazard')
+                       id, job_id, scope, started_at, finished_at, status,
+                       metrics, error, host
+                FROM job_runs
+                WHERE job_id = $1
+                  AND scope IS NOT NULL
+                  AND status = 'ok'
+                  AND started_at > now() - $2::interval
+                  AND metrics ? 'meteo'
+                ORDER BY scope, metrics->>'hazard', started_at DESC
+                """,
+                job_id,
+                within,
+            )
+    except Exception as exc:
+        log.warning("job_runs.degraded", phase="latest_weather_per_scope", error=str(exc))
         return []
     return [_to_run(r) for r in rows]
 

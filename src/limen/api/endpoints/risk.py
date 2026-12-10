@@ -6,6 +6,7 @@ import json
 import math
 from collections import Counter
 from dataclasses import asdict
+from datetime import timedelta
 from functools import cache
 from typing import Any
 
@@ -14,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Query, Response, status
 from limen.agents.chat_agents.briefing import deterministic_briefing
 from limen.agents.chat_agents.prompts_registry import has_narrative
 from limen.api.dependencies import DepsDep
+from limen.api.jobs.ids import JOB_HOURLY_MONITORING
 from limen.api.schemas import (
     AffidabilitaOut,
     CellBreakdownResponse,
@@ -36,12 +38,14 @@ from limen.core.scoring.regional_thresholds import WildfireThresholds, load_haza
 from limen.core.scoring.reliability import radar_coverage, reliability_from_factors
 from limen.core.scoring.resolver import challenger_kind, champion_kind
 from limen.core.scoring.wildfire.climatology import percentile
+from limen.core.weather_intelligence import SweepWeatherRun, sweep_weather
 from limen.data.db import acquire
 from limen.data.repos import (
     dati_di_base_repo,
     forecast_runs_repo,
     fwi_climatology_repo,
     glofas_repo,
+    job_runs_repo,
     spiegazioni_repo,
 )
 from limen.data.repos.assessment_repo import record_from_row
@@ -568,6 +572,11 @@ async def aoi_spiegazione(
     }
 
 
+#: Le corse dello sweep da cui si legge il modello meteo usato: più vecchie di
+#: così non dicono che cosa usa lo sweep adesso.
+_FINESTRA_METEO_SWEEP = timedelta(days=1)
+
+
 @router.get("/api/provenienza")
 async def provenienza(response: Response, deps: DepsDep) -> dict[str, Any]:
     """Da dove vengono i numeri della mappa: chi calcola, con che meteo,
@@ -579,6 +588,9 @@ async def provenienza(response: Response, deps: DepsDep) -> dict[str, Any]:
         nodi = await conn.fetchval(
             "SELECT count(*) FROM (SELECT DISTINCT node_lon, node_lat FROM rain_ens_forecast) n"
         )
+    corse = await job_runs_repo.latest_weather_per_scope(
+        JOB_HOURLY_MONITORING, within=_FINESTRA_METEO_SWEEP
+    )
     response.headers["Cache-Control"] = "public, max-age=300"
     sfidante = challenger_kind(cfg)
     return {
@@ -586,6 +598,18 @@ async def provenienza(response: Response, deps: DepsDep) -> dict[str, Any]:
         "sfidante": sfidante.value if sfidante is not None else None,
         "sfidante_ml_attivo": sfidante is ScoringEngineKind.ML,
         "meteo_modello": operational_model(cfg.openmeteo) or "best_match",
+        # Il modello che ha risposto davvero all'ultimo sweep, per regione e
+        # pericolo, con i ripieghi e i loro perché (#859).
+        "weather_sweep": sweep_weather(
+            SweepWeatherRun(
+                aoi_id=c.scope or "",
+                hazard=c.metrics.get("hazard"),
+                at=c.finished_at,
+                meteo=c.metrics["meteo"],
+            )
+            for c in corse
+            if isinstance(c.metrics.get("meteo"), dict)
+        ),
         "correttore_pioggia": {
             "stato": "raccolta_dati",
             "nodi_raccolti": int(nodi or 0),
@@ -657,8 +681,6 @@ async def cell_history(
     Forecast rows carry the run time in ``computed_at`` and the offset in
     ``horizon`` (e.g. ``+48h``); the target time is ``computed_at + offset``.
     """
-    from datetime import timedelta
-
     response.headers["Cache-Control"] = "public, max-age=120"
     async with acquire() as conn:
         obs = await conn.fetch(_CELL_OBSERVED_SQL, cell_id, hours, hazard.value)
