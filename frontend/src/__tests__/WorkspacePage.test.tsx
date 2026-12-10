@@ -4,7 +4,7 @@ import WorkspacePage, { FissaNelWorkspace } from "../components/WorkspacePage";
 import { ApiClientError, defaultApiClient } from "../lib/api-client";
 import { STORAGE_KEY } from "../lib/workspace";
 import { fireEvent, render, screen, waitFor, within } from "../test-utils";
-import type { EventsAtlasResponse, ForecastRunsResponse } from "../types";
+import type { ComuniBoundaries, EventsAtlasResponse, ForecastRunsResponse } from "../types";
 import { comune, evento } from "./fixtures-workspace";
 
 function atlante(): EventsAtlasResponse {
@@ -38,7 +38,28 @@ function corse(): ForecastRunsResponse {
   };
 }
 
+function confini(): ComuniBoundaries {
+  return {
+    type: "FeatureCollection",
+    tolerance_m: 30,
+    missing: [],
+    features: [
+      {
+        type: "Feature",
+        properties: { istat_code: "072006", name: "Bari" },
+        geometry: {
+          type: "Polygon",
+          coordinates: [[[16.7, 41.0], [17.0, 41.0], [17.0, 41.2], [16.7, 41.2], [16.7, 41.0]]],
+        },
+        bbox: [16.7, 41.0, 17.0, 41.2],
+      },
+    ],
+  };
+}
+
 beforeEach(() => {
+  vi.spyOn(defaultApiClient, "getComuniBoundaries").mockResolvedValue(confini());
+  vi.spyOn(defaultApiClient, "getComuneSituation").mockResolvedValue({ opendecision_url: null });
   vi.spyOn(defaultApiClient, "getEventsAtlas").mockResolvedValue(atlante());
   vi.spyOn(defaultApiClient, "getLegend").mockResolvedValue({
     classes: [],
@@ -155,6 +176,41 @@ describe("la pagina del workspace", () => {
     expect(testo).toMatch(/072006,Bari,it-puglia,landslide/);
   });
 
+  it("la scheda disegna il confine, e l'export GeoJSON porta il poligono", async () => {
+    const blobs: Blob[] = [];
+    Object.assign(URL, {
+      createObjectURL: vi.fn((b: Blob) => {
+        blobs.push(b);
+        return "blob:x";
+      }),
+      revokeObjectURL: vi.fn(),
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    window.history.replaceState(null, "", "#/workspace?comuni=072006,999999");
+    render(<WorkspacePage />);
+    const scheda = await screen.findByRole("article", { name: /Bari/ });
+    const sagoma = await within(scheda).findByRole("img", { name: "Confine di Bari" });
+    expect(sagoma.querySelector("path")?.getAttribute("d")).toMatch(/^M0\.0,.*Z$/);
+    // Una sola richiesta per tutti i comuni fissati.
+    expect(defaultApiClient.getComuniBoundaries).toHaveBeenCalledTimes(1);
+    expect(defaultApiClient.getComuniBoundaries).toHaveBeenCalledWith(["072006", "999999"], expect.anything());
+    const bottone = screen.getByRole("button", { name: "Scarica GeoJSON" });
+    await waitFor(() => expect(bottone).toBeEnabled());
+    fireEvent.click(bottone);
+    const gj = JSON.parse(await blobs[0]!.text()) as GeoJSON.FeatureCollection;
+    expect(gj.features[0]!.geometry.type).toBe("Polygon");
+    expect(gj.features[0]!.properties).toMatchObject({ boundary_tolerance_m: 30, centroid: [16.87, 41.12] });
+  });
+
+  it("senza confini la scheda resta senza sagoma", async () => {
+    vi.spyOn(defaultApiClient, "getComuniBoundaries").mockRejectedValue(new Error("giù"));
+    window.history.replaceState(null, "", "#/workspace?comuni=072006");
+    render(<WorkspacePage />);
+    const scheda = await screen.findByRole("article", { name: /Bari/ });
+    await within(scheda).findByText("Moderato");
+    expect(within(scheda).queryByRole("img", { name: /Confine/ })).toBeNull();
+  });
+
   it("parla inglese", async () => {
     window.history.replaceState(null, "", "#/workspace?comuni=072006");
     render(<WorkspacePage />, { lingua: "en" });
@@ -179,6 +235,27 @@ describe("il dossier", () => {
     expect(screen.getAllByText(/Contiene informazioni modificate del Copernicus/).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Stampa o salva in PDF" }));
     expect(stampa).toHaveBeenCalled();
+  });
+
+  it("disegna il confine e porta al laboratorio; OpenDecision solo se configurato", async () => {
+    window.history.replaceState(null, "", "#/workspace/dossier/072006");
+    render(<WorkspacePage />);
+    await screen.findByRole("heading", { name: "Dossier · Bari" });
+    expect(await screen.findByRole("img", { name: "Confine di Bari" })).toBeInTheDocument();
+    expect(screen.getByText("Confine ISTAT semplificato a 30 m.")).toBeInTheDocument();
+    const link = screen.getByRole("region", { name: "Collegamenti" });
+    expect(within(link).getByRole("link", { name: "Apri nel laboratorio" })).toHaveAttribute("href", "#/lab");
+    await waitFor(() => expect(defaultApiClient.getComuneSituation).toHaveBeenCalled());
+    expect(within(link).queryByRole("link", { name: "Apri in OpenDecision" })).toBeNull();
+  });
+
+  it("con OpenDecision configurato il link è quello della situazione", async () => {
+    const od = "https://od.example.org/nuova?app=limen&kind=comune&id=072006";
+    vi.spyOn(defaultApiClient, "getComuneSituation").mockResolvedValue({ opendecision_url: od });
+    window.history.replaceState(null, "", "#/workspace/dossier/072006");
+    render(<WorkspacePage />, { lingua: "en" });
+    expect(await screen.findByRole("link", { name: "Open in OpenDecision" })).toHaveAttribute("href", od);
+    expect(screen.getByRole("link", { name: "Open in the lab" })).toHaveAttribute("href", "#/lab");
   });
 
   it("un comune che non c'è lo dice", async () => {

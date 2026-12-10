@@ -152,6 +152,21 @@ export type ComuneGeometry = GeoJSON.Feature<
   bbox: [number, number, number, number];
 };
 
+/** I confini dei comuni chiesti (#848), semplificati di `tolerance_m` metri. */
+export interface ComuniBoundaries {
+  type: "FeatureCollection";
+  tolerance_m: number;
+  /** I codici chiesti che non sono comuni. */
+  missing: string[];
+  features: (ComuneGeometry & { properties: { istat_code: string; name: string } })[];
+}
+
+/** Della situazione del comune (`/api/situation/{istat}`) il workspace legge
+ *  solo il collegamento a OpenDecision: null se non è configurato. */
+export interface ComuneSituationLinks {
+  opendecision_url: string | null;
+}
+
 export interface SeriePunto {
   t: string;
   score: number;

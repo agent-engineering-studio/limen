@@ -19,8 +19,9 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
 
-from limen.api.dependencies import DepsDep
+from limen.api.dependencies import CacheDep, DepsDep, SettingsDep
 from limen.api.schemas import ComuneDetailResponse, ComuneListResponse, ComuneRisk
+from limen.core import comuni_boundaries
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.data.repos import comune_risk, forecast_runs_repo
 
@@ -54,6 +55,34 @@ async def list_comuni(
         hazard=hazard.value if hazard is not None else None,
     )
     return ComuneListResponse(comuni=[ComuneRisk(**r) for r in rows])
+
+
+@router.get("/api/comuni/boundaries")
+async def list_comuni_boundaries(
+    response: Response,
+    cache: CacheDep,
+    settings: SettingsDep,
+    istat: str = Query(
+        ...,
+        description=f"Codici ISTAT separati da virgole, al massimo {comuni_boundaries.MAX_CODES}.",
+        pattern=rf"^\d{{6}}(,\d{{6}}){{0,{comuni_boundaries.MAX_CODES - 1}}}$",
+    ),
+    tolerance_m: int | None = Query(
+        None,
+        ge=5,
+        le=500,
+        description="Tolleranza della semplificazione in metri (EPSG:3035); "
+        "senza, quella di `API__BOUNDARY_TOLERANCE_M`.",
+    ),
+) -> dict[str, Any]:
+    """I confini dei comuni chiesti (#848), in EPSG:4326 e semplificati per il web."""
+    collection = await comuni_boundaries.cached_boundaries(
+        cache,
+        istat.split(","),
+        tolerance_m=tolerance_m if tolerance_m is not None else settings.api.boundary_tolerance_m,
+    )
+    response.headers["Cache-Control"] = "public, max-age=86400"
+    return collection
 
 
 @router.get("/api/comune/{istat_code}", response_model=ComuneDetailResponse)

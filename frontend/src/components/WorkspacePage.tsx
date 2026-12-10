@@ -20,6 +20,7 @@ import {
   MAX_PINS,
   WORKSPACE_ROUTE,
   alertsFor,
+  boundaryPath,
   buildCsv,
   buildGeoJson,
   buildProvenance,
@@ -33,6 +34,7 @@ import {
   savePins,
   shareHash,
   viewFromHash,
+  type Boundary,
   type ExportEntry,
   type HazardSummary,
   type Provenance,
@@ -40,7 +42,10 @@ import {
 import type {
   AtlasOutcome,
   ComuneDetailResponse,
+  ComuneGeometry,
   ComuneRisk,
+  ComuneSituationLinks,
+  ComuniBoundaries,
   EventsAtlasResponse,
   ForecastRunsResponse,
   HazardType,
@@ -138,6 +143,11 @@ const T = testi(
     limitiTesto:
       "Le classi descrivono il pericolo, non l'esposizione né i danni. Il picco previsto viene solo dalle celle da Moderato in su; un pericolo non misurato non è un pericolo assente.",
     allaMappa: "Vedi sulla mappa",
+    confineDi: (n: string) => `Confine di ${n}`,
+    confineNota: (m: number) => `Confine ISTAT semplificato a ${m} m.`,
+    collegamenti: "Collegamenti",
+    apriLab: "Apri nel laboratorio",
+    apriOpenDecision: "Apri in OpenDecision",
   },
   {
     pagina: "Territorial workspace",
@@ -224,6 +234,11 @@ const T = testi(
     limitiTesto:
       "The classes describe the hazard, not exposure or damage. The forecast peak comes only from cells from Moderate up; a hazard not measured is not an absent hazard.",
     allaMappa: "See on the map",
+    confineDi: (n: string) => `Boundary of ${n}`,
+    confineNota: (m: number) => `ISTAT boundary simplified to ${m} m.`,
+    collegamenti: "Links",
+    apriLab: "Open in the lab",
+    apriOpenDecision: "Open in OpenDecision",
   },
 );
 
@@ -339,6 +354,81 @@ function useComune(istat: string, tentativo: number): Lettura<ComuneDetailRespon
     return () => ctrl.abort();
   }, [istat, tentativo]);
   return l;
+}
+
+/** I confini dei comuni dati, in una richiesta: se non rispondono le schede
+ *  restano senza sagoma e l'export ripiega sul centroide. */
+function useBoundaries(codes: readonly string[]): Lettura<ComuniBoundaries> {
+  const chiave = codes.join(",");
+  const [l, setL] = useState<Lettura<ComuniBoundaries>>({ stato: "loading" });
+  useEffect(() => {
+    if (!chiave) return;
+    const ctrl = new AbortController();
+    setL({ stato: "loading" });
+    defaultApiClient
+      .getComuniBoundaries(chiave.split(","), ctrl.signal)
+      .then((dato) => setL({ stato: "ok", dato }))
+      .catch(() => {
+        if (!ctrl.signal.aborted) setL({ stato: "error" });
+      });
+    return () => ctrl.abort();
+  }, [chiave]);
+  return l;
+}
+
+function confineDi(l: Lettura<ComuniBoundaries>, istat: string): ComuneGeometry | null {
+  if (l.stato !== "ok") return null;
+  return l.dato.features.find((f) => f.properties.istat_code === istat) ?? null;
+}
+
+function boundaryOf(
+  l: Lettura<ComuniBoundaries>,
+  istat: string,
+): { geometry: Boundary; tolerance_m: number } | undefined {
+  const f = confineDi(l, istat);
+  return f && l.stato === "ok" ? { geometry: f.geometry, tolerance_m: l.dato.tolerance_m } : undefined;
+}
+
+/** Il collegamento a OpenDecision esiste solo se l'istanza lo configura. */
+function useOpenDecisionUrl(istat: string): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    setUrl(null);
+    defaultApiClient
+      .getComuneSituation(istat, ctrl.signal)
+      .then((s: ComuneSituationLinks) => setUrl(s.opendecision_url ?? null))
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [istat]);
+  return url;
+}
+
+/** La sagoma del comune: il confine vero, non il centroide. */
+function Confine({
+  geometry,
+  nome,
+  size,
+  t,
+}: {
+  geometry: Boundary;
+  nome: string;
+  size: number;
+  t: Testi;
+}): JSX.Element {
+  const { d, width, height } = boundaryPath(geometry, size);
+  return (
+    <svg
+      className="ws-confine"
+      role="img"
+      aria-label={t.confineDi(nome)}
+      viewBox={`-2 -2 ${width + 4} ${height + 4}`}
+      width={width + 4}
+      height={height + 4}
+    >
+      <path d={d} fillRule="evenodd" />
+    </svg>
+  );
 }
 
 function esporta(
@@ -546,12 +636,14 @@ function Eventi({
 function SchedaComune({
   istat,
   atlas,
+  confine,
   onRemove,
   onLoaded,
   t,
 }: {
   istat: string;
   atlas: Lettura<EventsAtlasResponse>;
+  confine: ComuneGeometry | null;
   onRemove: () => void;
   onLoaded: (istat: string, c: ComuneRisk | null) => void;
   t: Testi;
@@ -593,6 +685,7 @@ function SchedaComune({
       )}
       {l.stato === "ok" && (
         <>
+          {confine && <Confine geometry={confine.geometry} nome={nome} size={96} t={t} />}
           <p className="ws-muto">
             {calcolo ? t.aggiornato(`${quando(calcolo, loc)} (${tempoFa(calcolo, loc)})`) : t.senzaCelle}
           </p>
@@ -647,6 +740,7 @@ function Elenco({ shared, t }: { shared: string[] | null; t: Testi }): JSX.Eleme
   const [loaded, setLoaded] = useState<Record<string, ComuneRisk | null>>({});
   const [copiato, setCopiato] = useState(false);
   const atlas = useAtlas();
+  const confini = useBoundaries(pins);
   const { provenance, partial } = useProvenance();
 
   useEffect(() => {
@@ -669,7 +763,7 @@ function Elenco({ shared, t }: { shared: string[] | null; t: Testi }): JSX.Eleme
     const c = loaded[istat];
     if (!c) return [];
     const events = atlas.stato === "ok" ? eventsFor(istat, atlas.dato.events) : [];
-    return [{ comune: c, events }];
+    return [{ comune: c, events, boundary: boundaryOf(confini, istat) }];
   });
   const esclusi = pins.length - entries.length;
   const link = `${window.location.origin}${window.location.pathname}${shareHash(pins)}`;
@@ -730,6 +824,7 @@ function Elenco({ shared, t }: { shared: string[] | null; t: Testi }): JSX.Eleme
                 key={istat}
                 istat={istat}
                 atlas={atlas}
+                confine={confineDi(confini, istat)}
                 onLoaded={onLoaded}
                 onRemove={() => aggiorna(pins.filter((p) => p !== istat))}
                 t={t}
@@ -807,6 +902,8 @@ function Dossier({ istat, t }: { istat: string; t: Testi }): JSX.Element {
   const l = useComune(istat, tentativo);
   const atlas = useAtlas();
   const runs = useForecastRuns(istat);
+  const confini = useBoundaries([istat]);
+  const odUrl = useOpenDecisionUrl(istat);
   const { provenance } = useProvenance();
   const [generato] = useState(() => new Date().toISOString());
 
@@ -827,6 +924,7 @@ function Dossier({ istat, t }: { istat: string; t: Testi }): JSX.Element {
   const entry: ExportEntry = {
     comune: c,
     events: atlas.stato === "ok" ? eventsFor(istat, atlas.dato.events) : [],
+    boundary: boundaryOf(confini, istat),
   };
   return (
     <article className="ws-dossier" aria-labelledby="ws-dossier-titolo">
@@ -866,6 +964,28 @@ function Dossier({ istat, t }: { istat: string; t: Testi }): JSX.Element {
             </a>
           </dd>
         </dl>
+        {entry.boundary && (
+          <figure className="ws-confine-figura">
+            <Confine geometry={entry.boundary.geometry} nome={c.name} size={220} t={t} />
+            <figcaption className="ws-muto">{t.confineNota(entry.boundary.tolerance_m)}</figcaption>
+          </figure>
+        )}
+      </section>
+
+      <section className="ws-non-stampa" aria-labelledby="ws-collegamenti">
+        <h3 id="ws-collegamenti">{t.collegamenti}</h3>
+        <ul className="ws-collegamenti">
+          <li>
+            <a href="#/lab">{t.apriLab}</a>
+          </li>
+          {odUrl && (
+            <li>
+              <a href={odUrl} target="_blank" rel="noopener noreferrer">
+                {t.apriOpenDecision}
+              </a>
+            </li>
+          )}
+        </ul>
       </section>
 
       <section aria-labelledby="ws-situazione">

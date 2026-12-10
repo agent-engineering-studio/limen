@@ -7175,6 +7175,29 @@ html[lang="en"] .app-nav a {
   margin-top: 1.5rem;
   font-size: 0.9em;
 }
+/* La sagoma del comune (#848): un tratto neutro, fuori dalla scala del
+   rischio, perché il confine non dice una classe. */
+.ws-confine {
+  display: block;
+  margin: 0.25rem 0;
+}
+.ws-confine path {
+  fill: color-mix(in srgb, var(--accent) 18%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.ws-confine-figura {
+  margin: 0.75rem 0 0;
+}
+.ws-collegamenti {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  padding: 0;
+  list-style: none;
+}
 
 /* Il dossier si stampa (o si salva in PDF dal browser): via la testata e i
    comandi, inchiostro nero su carta, la classe resta scritta. */
@@ -7201,6 +7224,10 @@ html[lang="en"] .app-nav a {
   }
   .ws-dossier section {
     break-inside: avoid;
+  }
+  .ws-confine path {
+    fill: none;
+    stroke: #000;
   }
   .ws-campione {
     print-color-adjust: exact;

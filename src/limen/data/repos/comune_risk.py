@@ -808,6 +808,49 @@ async def comune_geometry(istat_code: str) -> dict[str, Any] | None:
     }
 
 
+async def comuni_boundaries(istat_codes: list[str], *, tolerance_m: int) -> list[dict[str, Any]]:
+    """I confini dei soli comuni chiesti, semplificati per il web (#848).
+
+    La semplificazione è in metri, quindi in EPSG:3035; la geometria torna in
+    EPSG:4326 come tutto il resto. Il riquadro è quello del confine intero.
+    Un codice che non esiste manca dalla risposta, senza errore.
+    """
+    if not istat_codes:
+        return []
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT istat_code, name,
+                   ST_AsGeoJSON(
+                       ST_Transform(
+                           ST_SimplifyPreserveTopology(ST_Transform(geom, 3035), $2::float8),
+                           4326),
+                       6) AS geojson,
+                   ST_XMin(geom) AS xmin, ST_YMin(geom) AS ymin,
+                   ST_XMax(geom) AS xmax, ST_YMax(geom) AS ymax
+            FROM comuni
+            WHERE istat_code = ANY($1::text[])
+            ORDER BY istat_code
+            """,
+            istat_codes,
+            float(tolerance_m),
+        )
+    return [
+        {
+            "type": "Feature",
+            "properties": {"istat_code": str(r["istat_code"]), "name": str(r["name"])},
+            "geometry": json.loads(r["geojson"]),
+            "bbox": [
+                round(float(r["xmin"]), 5),
+                round(float(r["ymin"]), 5),
+                round(float(r["xmax"]), 5),
+                round(float(r["ymax"]), 5),
+            ],
+        }
+        for r in rows
+    ]
+
+
 async def comune_tags(cell_ids: list[str]) -> tuple[dict[str, str], dict[str, str]]:
     """``(cella → codice ISTAT, codice ISTAT → nome)`` per le celle date.
 

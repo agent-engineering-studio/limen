@@ -4,6 +4,7 @@ import { modeOfPage, pageFromHash } from "../lib/navigation";
 import {
   MAX_PINS,
   STORAGE_KEY,
+  boundaryPath,
   buildCsv,
   buildGeoJson,
   buildProvenance,
@@ -114,5 +115,30 @@ describe("il workspace: contenuto ed export", () => {
     const hz = f.properties!.hazards as Record<string, { measured: boolean; class: string | null }>;
     expect(hz.flood).toMatchObject({ measured: false, class: null });
     expect((f.properties!.verified_events as unknown[]).length).toBe(1);
+  });
+
+  it("con il confine il GeoJSON porta il poligono e tiene il centroide fra le proprietà", () => {
+    const geometry: GeoJSON.Polygon = {
+      type: "Polygon",
+      coordinates: [[[16.7, 41.0], [17.0, 41.0], [17.0, 41.2], [16.7, 41.0]]],
+    };
+    const gj = buildGeoJson(
+      [{ comune: comune(), events: [], boundary: { geometry, tolerance_m: 30 } }],
+      provenienza(),
+    );
+    const f = gj.features[0]!;
+    expect(f.geometry).toEqual(geometry);
+    expect(f.properties).toMatchObject({ centroid: [16.87, 41.12], boundary_tolerance_m: 30 });
+  });
+
+  it("la sagoma SVG sta nel riquadro e accorcia la longitudine", () => {
+    const { d, width, height } = boundaryPath(
+      { type: "MultiPolygon", coordinates: [[[[16.0, 41.0], [17.0, 41.0], [17.0, 42.0], [16.0, 41.0]]]] },
+      100,
+    );
+    expect(height).toBe(100);
+    expect(width).toBeCloseTo(100 * Math.cos((41.5 * Math.PI) / 180), 3);
+    expect(d.startsWith("M0.0,100.0")).toBe(true);
+    expect(d.endsWith("Z")).toBe(true);
   });
 });

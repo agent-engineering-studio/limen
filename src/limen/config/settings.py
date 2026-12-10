@@ -468,6 +468,11 @@ class ApiSettings(BaseSettings):
     # proxy. It does NOT change the routes the app matches.
     root_path: str = ""
     pg_tileserv_url: str | None = None
+    # Tolleranza in metri (EPSG:3035) dei confini comunali serviti al
+    # workspace (#848): il bordo serve a riconoscere il comune, non a
+    # misurarlo. La richiesta può chiederne un'altra solo dentro gli stessi
+    # limiti.
+    boundary_tolerance_m: int = Field(default=30, ge=5, le=500)
     otel_otlp_endpoint: str | None = None
     otel_service_name: str = "limen-api"
 

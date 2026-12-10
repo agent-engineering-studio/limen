@@ -28,6 +28,8 @@ import type {
   CellMultiHazardResponse,
   ComuneDetailResponse,
   ComuneGeometry,
+  ComuniBoundaries,
+  ComuneSituationLinks,
   ComuneHistory,
   ComuneListResponse,
   ContributoRichiesta,
@@ -544,6 +546,21 @@ export class ApiClient {
   getComuneGeometry(istatCode: string, signal?: AbortSignal): Promise<ComuneGeometry> {
     return this.request<ComuneGeometry>(
       `/api/comune/${encodeURIComponent(istatCode)}/geometry`,
+      {},
+      signal,
+    );
+  }
+
+  /** I confini dei soli comuni chiesti, in una richiesta (#848). */
+  getComuniBoundaries(istatCodes: readonly string[], signal?: AbortSignal): Promise<ComuniBoundaries> {
+    const qs = new URLSearchParams({ istat: istatCodes.join(",") });
+    return this.request<ComuniBoundaries>(`/api/comuni/boundaries?${qs.toString()}`, {}, signal);
+  }
+
+  /** La situazione del comune, per il collegamento a OpenDecision (#768). */
+  getComuneSituation(istatCode: string, signal?: AbortSignal): Promise<ComuneSituationLinks> {
+    return this.request<ComuneSituationLinks>(
+      `/api/situation/${encodeURIComponent(istatCode)}`,
       {},
       signal,
     );
