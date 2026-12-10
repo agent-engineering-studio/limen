@@ -83,3 +83,42 @@ async def test_unmeasured_cells_and_municipalities_come_from_the_db(reset_db: No
     # C001 non misurato, C002 misurato (basta una cella), C003 senza celle: fuori.
     assert municipalities["wildfire"].non_misurate == 1
     assert municipalities["wildfire"].totali == 2
+
+
+async def test_the_history_keeps_every_flush_by_italian_day(reset_db: None) -> None:
+    adesso = datetime.now(UTC)
+    await salute_repo.riversa({"dpc": Esito(ultimo_ok=adesso - timedelta(minutes=5))})
+    await salute_repo.riversa(
+        {"dpc": Esito(ultimo_errore=adesso, errore="Quota esaurita (429)", stato_http=429)}
+    )
+    await salute_repo.riversa({"ingv": Esito(ultimo_ok=adesso)})
+    storico = await salute_repo.storico("dpc", 7)
+    assert len(storico.giorni) == 7
+    assert storico.giorni[0].giorno < storico.giorni[-1].giorno
+    assert sum(g.ok for g in storico.giorni) == 1
+    assert sum(g.errori for g in storico.giorni) == 1
+    (errore,) = storico.errori
+    assert errore.stato_http == 429 and errore.dettaglio == "Quota esaurita (429)"
+
+
+async def test_the_purge_drops_only_old_events(reset_db: None) -> None:
+    adesso = datetime.now(UTC)
+    await salute_repo.riversa({"dpc": Esito(ultimo_ok=adesso - timedelta(days=40))})
+    await salute_repo.riversa({"dpc": Esito(ultimo_ok=adesso)})
+    assert await salute_repo.purga_storico(30) == 1
+    async with acquire() as conn:
+        assert await conn.fetchval("SELECT count(*) FROM source_health_events") == 1
+
+
+async def test_the_lab_roles_read_the_history_but_never_write_it(reset_db: None) -> None:
+    async with acquire() as conn:
+        for ruolo in ("limen_lab", "limen_lab_agents"):
+            assert await conn.fetchval(
+                "SELECT has_table_privilege($1, 'public.source_health_events', 'SELECT')", ruolo
+            )
+            for priv in ("INSERT", "UPDATE", "DELETE"):
+                assert not await conn.fetchval(
+                    "SELECT has_table_privilege($1, 'public.source_health_events', $2)",
+                    ruolo,
+                    priv,
+                ), (ruolo, priv)

@@ -9,6 +9,7 @@ import type {
   InstallazioneStato,
   RispostaDownload,
   SaluteStato,
+  SourceHealthHistoryResponse,
   SourcesHealthResponse,
   TelegramNotificationsResponse,
   LayersCoverageResponse,
@@ -625,6 +626,19 @@ export class ApiClient {
     const q = region ? `?region=${encodeURIComponent(region)}` : "";
     return this.request<SourcesHealthResponse>(
       `/api/sources/health${q}`,
+      {},
+      signal,
+    );
+  }
+
+  /** Lo storico di una fonte, giorno per giorno (#848): pubblico. */
+  getSourceHealthHistory(
+    source: string,
+    days: number,
+    signal?: AbortSignal,
+  ): Promise<SourceHealthHistoryResponse> {
+    return this.request<SourceHealthHistoryResponse>(
+      `/api/sources/health/${encodeURIComponent(source)}/history?days=${days}`,
       {},
       signal,
     );

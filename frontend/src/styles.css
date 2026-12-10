@@ -6883,6 +6883,41 @@ html[lang="en"] .app-nav a {
   font-weight: 600;
 }
 
+/* Lo storico di una fonte (#848): un segno per giorno, mai solo un colore. */
+.salute-storico {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  gap: 2px;
+}
+.storico-giorno {
+  width: 1.3em;
+  height: 1.3em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8em;
+  border: 1px solid var(--panel-border);
+  border-bottom-width: 0.2rem;
+  border-radius: 0.2rem;
+}
+.storico-ok {
+  border-bottom-color: var(--ok);
+  color: var(--ok);
+}
+.storico-errore {
+  border-bottom-color: var(--warn);
+  color: var(--warn);
+}
+.storico-misto {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+.storico-vuoto {
+  opacity: 0.6;
+}
+
 /* Confronto fra corse previsionali (#843): una tabella, non un grafico —
    ogni cella dice a parole classe, punteggio o perché manca. */
 .confronto-corse {

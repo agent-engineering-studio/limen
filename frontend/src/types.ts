@@ -1231,6 +1231,26 @@ export interface SourcesHealthResponse {
   weather_consumers?: CanaryConsumers | null;
 }
 
+/** Un giorno (ora italiana) dello storico di una fonte (#848, migrazione 134). */
+export interface SourceHealthDay {
+  day: string;
+  /** Battiti del worker con almeno un successo / un errore, non chiamate. */
+  ok: number;
+  errors: number;
+}
+
+/** `/api/sources/health/{source}/history`: un giorno per elemento, dal più
+ * vecchio a oggi, anche senza chiamate; gli errori recenti dal più nuovo. */
+export interface SourceHealthHistoryResponse {
+  source: string;
+  days: SourceHealthDay[];
+  recent_errors: {
+    at: string;
+    http_status: number | null;
+    detail: string | null;
+  }[];
+}
+
 /** Il bot Telegram delle iscrizioni per comune (#838): `/api/notifications/telegram`. */
 export interface TelegramCommand {
   command: string;

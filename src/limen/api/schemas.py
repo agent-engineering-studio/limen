@@ -703,6 +703,37 @@ class CanaryConsumersItem(BaseModel):
     consumers: list[CanaryConsumerItem]
 
 
+class SourceHealthDay(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: Il giorno, in ora italiana.
+    day: date
+    #: Battiti del worker con almeno un successo / un errore, non chiamate.
+    ok: int
+    errors: int
+
+
+class SourceHealthError(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    at: datetime
+    http_status: int | None = None
+    detail: str | None = None
+
+
+class SourceHealthHistoryResponse(BaseModel):
+    """`GET /api/sources/health/{source}/history`: pubblico, in sola lettura."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: str
+    #: Un elemento per giorno della finestra, dal più vecchio a oggi, anche
+    #: senza chiamate (`ok` = `errors` = 0: nessuna notizia, non «ok»).
+    days: list[SourceHealthDay]
+    #: Gli errori più recenti della finestra, dal più nuovo (al più 20).
+    recent_errors: list[SourceHealthError]
+
+
 class SourcesHealthResponse(BaseModel):
     """`GET /api/sources/health`: pubblico, in sola lettura, senza segreti."""
 
