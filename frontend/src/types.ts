@@ -1182,7 +1182,8 @@ export interface SourceFeed {
   municipalities: UnmeasuredCount | null;
 }
 
-export type SourceStatus = "ok" | "error" | "unknown";
+/** `stale`: l'ultimo dato è più vecchio della cadenza attesa per la tolleranza. */
+export type SourceStatus = "ok" | "stale" | "error" | "unknown";
 
 export interface SourceHealth {
   id: string;
@@ -1193,6 +1194,9 @@ export interface SourceHealth {
   last_error: string | null;
   error: string | null;
   http_status: number | null;
+  /** `null`: nessuna cadenza fissa, la fonte non va mai in ritardo. */
+  cadence_minutes?: number | null;
+  stale_after_minutes?: number | null;
   feeds: SourceFeed[];
 }
 
@@ -1203,9 +1207,28 @@ export interface HazardCoverage {
   likely_causes: string[];
 }
 
+/** Un consumatore del meteo nell'ultimo canary notturno (#862). */
+export interface CanaryConsumer {
+  probe: string;
+  consumer: string;
+  required: boolean;
+  /** `unknown`: il canary non ha registrato l'esito; mai «ok» per difetto. */
+  status: "ok" | "failing" | "unknown";
+}
+
+export interface CanaryConsumers {
+  checked_at: string | null;
+  status: string;
+  consumers: CanaryConsumer[];
+}
+
 export interface SourcesHealthResponse {
+  /** La regione (`aoi_id`) dei conteggi; `null` = tutta l'Italia. */
+  region?: string | null;
   sources: SourceHealth[];
   coverage: HazardCoverage[];
+  /** `null`: il canary meteo non ha ancora girato. */
+  weather_consumers?: CanaryConsumers | null;
 }
 
 /** Il bot Telegram delle iscrizioni per comune (#838): `/api/notifications/telegram`. */

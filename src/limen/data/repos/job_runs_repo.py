@@ -143,6 +143,28 @@ async def latest_per_scope(job_id: str) -> list[JobRun]:
     return [_to_run(r) for r in rows]
 
 
+async def latest_in_scope(job_id: str, scope: str) -> JobRun | None:
+    """L'ultimo run **concluso** di un passo di un job; ``None`` se non c'è."""
+    try:
+        async with acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT id, job_id, scope, started_at, finished_at, status,
+                       metrics, error, host
+                FROM job_runs
+                WHERE job_id = $1 AND scope = $2 AND finished_at IS NOT NULL
+                ORDER BY started_at DESC
+                LIMIT 1
+                """,
+                job_id,
+                scope,
+            )
+    except Exception as exc:
+        log.warning("job_runs.degraded", phase="latest_in_scope", error=str(exc))
+        return None
+    return _to_run(row) if row is not None else None
+
+
 async def latest_weather_per_scope(job_id: str, *, within: timedelta) -> list[JobRun]:
     """L'ultima corsa riuscita per regione e pericolo che ha scritto il meteo.
 

@@ -80,26 +80,43 @@ async def fonti() -> list[RigaFonte]:
     ]
 
 
-async def misurate() -> dict[str, Misurate]:
-    """Per pericolo, le celle dell'ultima valutazione senza il dato dinamico."""
+async def misurate(region: str | None = None) -> dict[str, Misurate]:
+    """Per pericolo, le celle dell'ultima valutazione senza il dato dinamico.
+
+    Con ``region`` (un ``aoi_id``) solo le celle di quella regione.
+    """
     try:
         async with acquire() as conn:
-            rows = await conn.fetch(
-                """
-                SELECT hazard_type::text AS pericolo,
-                       count(*) FILTER (WHERE measured IS FALSE) AS non_misurate,
-                       count(*) AS totali
-                FROM latest_risk
-                GROUP BY hazard_type
-                """
-            )
+            if region is None:
+                rows = await conn.fetch(
+                    """
+                    SELECT hazard_type::text AS pericolo,
+                           count(*) FILTER (WHERE measured IS FALSE) AS non_misurate,
+                           count(*) AS totali
+                    FROM latest_risk
+                    GROUP BY hazard_type
+                    """
+                )
+            else:
+                rows = await conn.fetch(
+                    """
+                    SELECT lr.hazard_type::text AS pericolo,
+                           count(*) FILTER (WHERE lr.measured IS FALSE) AS non_misurate,
+                           count(*) AS totali
+                    FROM latest_risk lr
+                    JOIN grid_cells g ON g.id = lr.cell_id
+                    WHERE g.aoi_id = $1
+                    GROUP BY lr.hazard_type
+                    """,
+                    region,
+                )
     except Exception as exc:
         log.warning("integration.degraded", label="salute.misurate", error=str(exc))
         return {}
     return {r["pericolo"]: Misurate(int(r["non_misurate"]), int(r["totali"])) for r in rows}
 
 
-async def comuni_misurati() -> dict[str, Misurate]:
+async def comuni_misurati(region: str | None = None) -> dict[str, Misurate]:
     """Per pericolo, i comuni del rollup con celle valutate ma nessuna misurata.
 
     ``mv_comune_risk.measured`` è falso anche per un comune senza celle valutate:
@@ -114,9 +131,10 @@ async def comuni_misurati() -> dict[str, Misurate]:
                        count(*) FILTER (WHERE NOT measured) AS non_misurate,
                        count(*) AS totali
                 FROM mv_comune_risk
-                WHERE n_cells > 0
+                WHERE n_cells > 0 AND ($1::text IS NULL OR aoi_id = $1)
                 GROUP BY hazard_type
-                """
+                """,
+                region,
             )
     except Exception as exc:
         log.warning("integration.degraded", label="salute.comuni_misurati", error=str(exc))
