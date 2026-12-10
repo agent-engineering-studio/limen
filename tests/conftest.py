@@ -183,6 +183,7 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
         "iffi_landslides",
         "landslide_events",
         "pai_hazard",
+        "pai_hazard_subdiv",
         "seismic_events",
         "fire_perimeters",
         "fire_hotspots",
@@ -242,6 +243,8 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
         # stesso worker, e i conteggi del carico cambiano con l'ordine.
         "comuni",
         "cell_comune",
+        # I comuni senza celle (067): la vista cell_comune_tutte li unisce.
+        "cell_comune_extra",
         "job_runs",
     ]
     async with acquire() as conn:

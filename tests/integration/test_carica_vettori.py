@@ -134,7 +134,9 @@ async def test_un_secondo_giro_senza_cambiamenti_non_scrive(
     assert len(esito.invariate) == 5
 
 
-async def test_il_mosaico_pai_2024_entra_dal_geodatabase(pg_pool: object, tmp_path: Path) -> None:
+async def test_il_mosaico_pai_2024_entra_dal_geodatabase(
+    reset_db: None, pg_pool: object, tmp_path: Path
+) -> None:
     """#670: la v. 5.0 è un File Geodatabase, ma la tabella ha le convenzioni delle altre."""
     import geopandas as gpd
     from ispra_idrogeo import MOSAICS
