@@ -4032,6 +4032,27 @@ h3 {
   font-size: 11px;
   color: var(--muted);
 }
+.overlay-dettaglio {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 2px 20px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.overlay-opacita {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.overlay-opacita input[type="range"] {
+  flex: 1;
+  min-width: 90px;
+}
+.overlay-opacita output {
+  min-width: 3.5em;
+  text-align: right;
+}
 .overlay-classi i {
   display: inline-block;
   width: 9px;

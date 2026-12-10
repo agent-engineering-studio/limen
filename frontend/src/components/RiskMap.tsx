@@ -35,6 +35,14 @@ import {
   OVERLAYS,
   PAI_PMTILES_LAYER_ID,
 } from "../lib/overlays";
+import {
+  applicaOpacita,
+  basiOpacita,
+  conOpacita,
+  fattoreDi,
+  OPACITA_PIENA,
+  type BasiOpacita,
+} from "../lib/opacita-livelli";
 import { posizioneInItalia, ZOOM_POSIZIONE } from "../lib/posizione";
 import { COLORE_LIVELLO, popupStazione, RAGGIO_LIVELLO } from "../lib/stazioni";
 import type { ProprietaStazione } from "../lib/stazioni";
@@ -263,6 +271,8 @@ export interface RiskMapProps {
   readonly comuneEvidenziato?: GeoJSON.Feature | null;
   /** I livelli di contesto accesi (id di `lib/overlays`). */
   readonly overlayAttivi?: ReadonlySet<string>;
+  /** Opacità dei livelli di contesto, in percento (id di `lib/overlays`). */
+  readonly opacitaOverlay?: ReadonlyMap<string, number>;
   /** Nasconde le aree sotto Moderato (#155). */
   readonly soloSopraSoglia?: boolean;
   /** Ore nel futuro: 0 è adesso, 24/48/72 la previsione per cella (#155). */
@@ -277,6 +287,7 @@ export interface RiskMapProps {
 const CELL_MIN_ZOOM_PREVISIONE = 7;
 
 const NESSUN_OVERLAY: ReadonlySet<string> = new Set();
+const NESSUNA_OPACITA: ReadonlyMap<string, number> = new Map();
 
 /** Le classi che restano con «solo sopra soglia». */
 const SOPRA_SOGLIA = ["Moderate", "High", "VeryHigh"];
@@ -346,6 +357,8 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       : (stato?.comune ?? null);
   const overlayAttivi =
     props.overlayAttivi ?? stato?.overlayAttivi ?? NESSUN_OVERLAY;
+  const opacitaOverlay =
+    props.opacitaOverlay ?? stato?.opacitaOverlay ?? NESSUNA_OPACITA;
   const soloSopraSoglia = props.soloSopraSoglia ?? stato?.soloSoglia ?? false;
   const selectedCellId =
     props.selectedCellId !== undefined
@@ -355,6 +368,10 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
   const onCellClick = props.onCellClick ?? stato?.cliccaCella;
   const evidenziatoRef = useRef<GeoJSON.Feature | null>(comuneEvidenziato);
   const overlayRef = useRef<ReadonlySet<string>>(overlayAttivi);
+  const opacitaRef = useRef(opacitaOverlay);
+  // Le opacità dello stile appena costruito, prima del cursore: il cursore
+  // le moltiplica, e rileggerle dalla mappa le moltiplicherebbe due volte.
+  const basiOpacitaRef = useRef<BasiOpacita>(new Map());
   const sogliaRef = useRef(soloSopraSoglia);
   // La mappa scrive l'area inquadrata nello stato a ogni fine movimento: un
   // ref, perché il gestore registrato alla creazione vive più del render.
@@ -1111,6 +1128,11 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       });
     }
 
+    basiOpacitaRef.current = basiOpacita(layers);
+    const layersConOpacita = layers.map((l) =>
+      conOpacita(l, fattoreDi(l.id, opacitaRef.current)),
+    );
+
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: {
@@ -1120,7 +1142,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         // niente celle, niente regioni, nemmeno lo sfondo.
         glyphs: config.mapGlyphsUrl,
         sources,
-        layers,
+        layers: layersConOpacita,
         ...(rilievoRef.current
           ? {
               terrain: {
@@ -1392,6 +1414,25 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
     if (map.isStyleLoaded()) apply();
     else map.once("idle", apply);
   }, [overlayAttivi, props.mapRef]);
+
+  // L'opacità dei livelli di contesto, senza ricostruire la mappa.
+  useEffect(() => {
+    opacitaRef.current = opacitaOverlay;
+    const map = props.mapRef?.current;
+    if (!map) return;
+    const apply = (): void => {
+      for (const o of OVERLAYS) {
+        applicaOpacita(
+          map,
+          o.layerIds,
+          opacitaOverlay.get(o.id) ?? OPACITA_PIENA,
+          basiOpacitaRef.current,
+        );
+      }
+    };
+    if (map.isStyleLoaded()) apply();
+    else map.once("idle", apply);
+  }, [opacitaOverlay, props.mapRef]);
 
   // I comuni in allerta cambiano a ogni giro orario: finché il livello è
   // acceso si rilegge ogni quarto d'ora, senza aspettare che si ricostruisca la mappa.

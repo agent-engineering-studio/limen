@@ -46,10 +46,39 @@ export interface Overlay {
   /** La voce di `config/dati.yaml` che conta lo stesso dato, se c'è: il
    *  catalogo ne mostra la copertura letta dal database. */
   dato?: string;
+  /** Unità, risoluzione e CRS, per la riga sotto l'interruttore e per il
+   *  catalogo. Un campo assente si scrive «—»: mai un numero inventato. */
+  scheda: SchedaOverlay;
   /** `false` quando questa build non ha la sorgente (un PMTiles non
    *  configurato): l'interruttore sparisce, il catalogo dice «non caricato». */
   disponibile?: () => boolean;
 }
+
+export interface SchedaOverlay {
+  unita?: Record<Lingua, string>;
+  risoluzione?: Record<Lingua, string>;
+  /** Il sistema di riferimento in cui la mappa riceve il livello: le tile
+   *  (vettoriali o WMS) sono Web Mercator, il GeoJSON dell'API è WGS84. */
+  crs?: string;
+}
+
+export const SCONOSCIUTO = "—";
+
+/** La scheda di un livello nella lingua chiesta, con «—» dove non si sa. */
+export function schedaOverlay(
+  o: Overlay,
+  lingua: Lingua,
+): { unita: string; risoluzione: string; crs: string } {
+  return {
+    unita: o.scheda.unita?.[lingua] ?? SCONOSCIUTO,
+    risoluzione: o.scheda.risoluzione?.[lingua] ?? SCONOSCIUTO,
+    crs: o.scheda.crs ?? SCONOSCIUTO,
+  };
+}
+
+const TILE = "EPSG:3857";
+const GEOJSON = "EPSG:4326";
+const CLASSE_PERICOLOSITA = { it: "classe di pericolosità", en: "hazard class" };
 
 /** Se il livello ha una sorgente in questa build. */
 export function overlayDisponibile(o: Overlay): boolean {
@@ -132,6 +161,11 @@ export const OVERLAYS: readonly Overlay[] = [
         fonte: "Limen, per-municipality alert rule; does not replace official warnings",
       },
     },
+    scheda: {
+      unita: { it: "indice 0–1", en: "index 0–1" },
+      risoluzione: { it: "per comune", en: "per municipality" },
+      crs: GEOJSON,
+    },
     layerIds: ["ovl-comuni-allerta"],
     classi: CLASSI_COMUNI_ALLERTA,
     en: {
@@ -156,6 +190,11 @@ export const OVERLAYS: readonly Overlay[] = [
     gruppo: "ufficiale",
     label: "Allerte Protezione Civile (oggi)",
     fonte: "DPC, bollettino di criticità nazionale (CC-BY 4.0)",
+    scheda: {
+      unita: { it: "livello di allerta", en: "warning level" },
+      risoluzione: { it: "zona di allerta", en: "warning zone" },
+      crs: TILE,
+    },
     layerIds: ["ovl-dpc-fill", "ovl-dpc-line"],
     classi: [
       { colore: COLORE_ALLERTA[1] ?? "", label: "gialla" },
@@ -179,6 +218,11 @@ export const OVERLAYS: readonly Overlay[] = [
     gruppo: "ufficiale",
     label: "Temporali dal radar (adesso)",
     fonte: "DPC, radar SRI (CC BY-SA 4.0), letto con dpc-radar",
+    scheda: {
+      unita: { it: "km² (area del nucleo)", en: "km² (core area)" },
+      risoluzione: { it: "radar 1 km", en: "radar 1 km" },
+      crs: GEOJSON,
+    },
     layerIds: ["ovl-temporali", "ovl-temporali-moto"],
     classi: [
       { colore: COLORE_TEMPORALE, label: "nucleo di pioggia forte" },
@@ -199,6 +243,7 @@ export const OVERLAYS: readonly Overlay[] = [
     gruppo: "landslide",
     label: "Pericolosità frana (PAI)",
     fonte: "ISPRA",
+    scheda: { unita: CLASSE_PERICOLOSITA, crs: TILE },
     layerIds: ["wms-pai-layer"],
     en: { label: "Landslide hazard (PAI)", fonte: "ISPRA" },
     cadenza: STATICO,
@@ -209,6 +254,7 @@ export const OVERLAYS: readonly Overlay[] = [
     gruppo: "landslide",
     label: "Frane censite (IFFI)",
     fonte: "ISPRA",
+    scheda: { crs: TILE },
     layerIds: ["wms-iffi-layer"],
     en: { label: "Mapped landslides (IFFI)", fonte: "ISPRA" },
     cadenza: STATICO,
@@ -221,6 +267,7 @@ export const OVERLAYS: readonly Overlay[] = [
     gruppo: "landslide",
     label: "Pericolosità frana (PAI, PMTiles)",
     fonte: "ISPRA IdroGEO, mosaico PAI (CC BY 4.0)",
+    scheda: { unita: CLASSE_PERICOLOSITA, crs: TILE },
     layerIds: [PAI_PMTILES_LAYER_ID],
     en: { label: "Landslide hazard (PAI, PMTiles)", fonte: "ISPRA IdroGEO, PAI mosaic (CC BY 4.0)" },
     cadenza: STATICO,
@@ -232,6 +279,7 @@ export const OVERLAYS: readonly Overlay[] = [
     gruppo: "landslide",
     label: "Frane censite (IFFI, PMTiles)",
     fonte: "ISPRA IdroGEO, inventario IFFI (CC BY-SA 4.0)",
+    scheda: { crs: TILE },
     layerIds: [IFFI_PMTILES_LAYER_ID],
     minzoom: 8,
     en: { label: "Mapped landslides (IFFI, PMTiles)", fonte: "ISPRA IdroGEO, IFFI inventory (CC BY-SA 4.0)" },
@@ -244,6 +292,10 @@ export const OVERLAYS: readonly Overlay[] = [
     gruppo: "flood",
     label: "Pericolosità idraulica",
     fonte: "ISPRA, mosaico PGRA",
+    scheda: {
+      unita: { it: "classe P1–P3", en: "class P1–P3" },
+      crs: TILE,
+    },
     layerIds: ["ovl-idraulica-fill", "ovl-idraulica-line"],
     // Da 10: a zoom 8 una tile pesa 1,1 MB e la versione non suddivisa va
     // in timeout. A 10 sono 350 KB in 0,15 s, a 12 40 KB in 36 ms.
@@ -266,6 +318,7 @@ export const OVERLAYS: readonly Overlay[] = [
     gruppo: "flood",
     label: "Alluvioni osservate",
     fonte: "Copernicus EMS, 2023-2026",
+    scheda: { crs: TILE },
     layerIds: ["ovl-alluvioni-fill", "ovl-alluvioni-line"],
     minzoom: 8,
     en: { label: "Observed floods", fonte: "Copernicus EMS, 2023-2026" },
@@ -279,6 +332,10 @@ export const OVERLAYS: readonly Overlay[] = [
     gruppo: "wildfire",
     label: "Aree bruciate",
     fonte: "EFFIS, 2012-2026",
+    scheda: {
+      risoluzione: { it: "incendi da circa 30 ha", en: "fires from about 30 ha" },
+      crs: TILE,
+    },
     layerIds: ["ovl-bruciate-fill", "ovl-bruciate-line"],
     minzoom: 6,
     en: { label: "Burnt areas", fonte: "EFFIS, 2012-2026" },
@@ -295,6 +352,13 @@ export const OVERLAYS: readonly Overlay[] = [
     gruppo: "cittadini",
     label: "Stazioni dei cittadini",
     fonte: "Limen, misure CC BY 4.0",
+    scheda: {
+      risoluzione: {
+        it: "puntuale; di terzi arrotondata a 0,01°",
+        en: "point; third-party rounded to 0.01°",
+      },
+      crs: GEOJSON,
+    },
     layerIds: ["ovl-stazioni"],
     classi: [
       { colore: COLORE_LIVELLO[0], label: "osservatore" },

@@ -1,13 +1,24 @@
 import type { JSX } from "react";
 
 import { testi, useLingua, useTesti } from "../lib/i18n";
-import { NOME_GRUPPO, OVERLAYS, overlayDisponibile, testoOverlay } from "../lib/overlays";
+import {
+  NOME_GRUPPO,
+  OVERLAYS,
+  overlayDisponibile,
+  schedaOverlay,
+  testoOverlay,
+} from "../lib/overlays";
+import { OPACITA_PIENA } from "../lib/opacita-livelli";
 import { useComuneAllerteDisponibili, useLivelloAllerta } from "../lib/comune-alerts-layer";
 import type { GruppoOverlay } from "../lib/overlays";
 
 export interface OverlayControlProps {
   readonly attivi: ReadonlySet<string>;
   readonly onToggle: (id: string) => void;
+  /** Opacità per livello, in percento; un livello assente è al 100. */
+  readonly opacita?: ReadonlyMap<string, number>;
+  /** Senza, il cursore dell'opacità non compare. */
+  readonly onOpacita?: (id: string, valore: number) => void;
 }
 
 const GRUPPI: GruppoOverlay[] = ["limen", "ufficiale", "landslide", "flood", "wildfire", "cittadini"];
@@ -21,6 +32,10 @@ const T = testi(
     catalogo: "Catalogo dei livelli: fonti, copertura, freschezza",
     comuniNonDisponibili: "Allerte per comune non disponibili",
     comuniNonDisponibiliCell: "Dati per comune non disponibili",
+    unita: "Unità",
+    risoluzione: "Risoluzione",
+    opacita: "Opacità",
+    opacitaDi: (l: string) => `Opacità di ${l}`,
   },
   {
     gruppo: "Context layers",
@@ -30,6 +45,10 @@ const T = testi(
     catalogo: "Layer catalogue: sources, coverage, freshness",
     comuniNonDisponibili: "Municipality alerts unavailable",
     comuniNonDisponibiliCell: "Municipality data unavailable",
+    unita: "Unit",
+    risoluzione: "Resolution",
+    opacita: "Opacity",
+    opacitaDi: (l: string) => `Opacity of ${l}`,
   },
 );
 
@@ -53,32 +72,61 @@ export function OverlayControl(props: OverlayControlProps): JSX.Element {
           <span className="overlay-gruppo-nome">{NOME_GRUPPO[lingua][g]}</span>
           {OVERLAYS.filter((o) => o.gruppo === g && overlayDisponibile(o)).map((o) => {
             const testo = testoOverlay(o, lingua, livelloAllerta);
+            const attivo = props.attivi.has(o.id);
+            const scheda = schedaOverlay(o, lingua);
+            const opacita = props.opacita?.get(o.id) ?? OPACITA_PIENA;
             return (
-              <label key={o.id} title={t.fonte(testo.fonte)}>
-                <input
-                  type="checkbox"
-                  checked={props.attivi.has(o.id)}
-                  onChange={() => props.onToggle(o.id)}
-                />{" "}
-                {testo.label}
-                {o.minzoom !== undefined && o.minzoom > 6 ? (
-                  <small className="overlay-zoom">{t.daZoom(o.minzoom)}</small>
-                ) : null}
-                {o.id === "comuni-allerta" && props.attivi.has(o.id) && !comuniDisponibili ? (
-                  <span className="overlay-classi" role="alert" data-testid="comuni-allerta-errore">
-                    {livelloAllerta === "comune" ? t.comuniNonDisponibili : t.comuniNonDisponibiliCell}
-                  </span>
-                ) : null}
-                {testo.classi.length > 0 && props.attivi.has(o.id) && comuniDisponibili ? (
-                  <span className="overlay-classi">
-                    {testo.classi.map((c) => (
-                      <span key={c.colore}>
-                        <i style={{ background: c.colore }} aria-hidden /> {c.label}
+              <div key={o.id} className="overlay-voce">
+                <label title={t.fonte(testo.fonte)}>
+                  <input
+                    type="checkbox"
+                    checked={props.attivi.has(o.id)}
+                    onChange={() => props.onToggle(o.id)}
+                  />{" "}
+                  {testo.label}
+                  {o.minzoom !== undefined && o.minzoom > 6 ? (
+                    <small className="overlay-zoom">{t.daZoom(o.minzoom)}</small>
+                  ) : null}
+                  {o.id === "comuni-allerta" && props.attivi.has(o.id) && !comuniDisponibili ? (
+                    <span className="overlay-classi" role="alert" data-testid="comuni-allerta-errore">
+                      {livelloAllerta === "comune" ? t.comuniNonDisponibili : t.comuniNonDisponibiliCell}
+                    </span>
+                  ) : null}
+                  {testo.classi.length > 0 && props.attivi.has(o.id) && comuniDisponibili ? (
+                    <span className="overlay-classi">
+                      {testo.classi.map((c) => (
+                        <span key={c.colore}>
+                          <i style={{ background: c.colore }} aria-hidden /> {c.label}
+                        </span>
+                      ))}
+                    </span>
+                  ) : null}
+                </label>
+                {attivo ? (
+                  <div className="overlay-dettaglio">
+                    <span className="overlay-scheda" data-testid={`scheda-${o.id}`}>
+                      {t.unita}: {scheda.unita} · {t.risoluzione}: {scheda.risoluzione} · CRS:{" "}
+                      {scheda.crs}
+                    </span>
+                    {props.onOpacita ? (
+                      <span className="overlay-opacita">
+                        <span aria-hidden>{t.opacita}</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={opacita}
+                          aria-label={t.opacitaDi(testo.label)}
+                          aria-valuetext={`${opacita} %`}
+                          onChange={(e) => props.onOpacita?.(o.id, Number(e.currentTarget.value))}
+                        />
+                        <output className="mono">{opacita} %</output>
                       </span>
-                    ))}
-                  </span>
+                    ) : null}
+                  </div>
                 ) : null}
-              </label>
+              </div>
             );
           })}
         </div>
