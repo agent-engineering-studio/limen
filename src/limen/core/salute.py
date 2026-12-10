@@ -45,8 +45,32 @@ def passo(run: JobRun) -> tuple[StatoPasso, str | None]:
     if m.get("avviso"):
         avvisi = m.get("avvisi")
         nota = "; ".join(map(str, avvisi)) if isinstance(avvisi, list) else None
-        return "avviso", nota
-    return "ok", None
+        return "avviso", nota or _durata(m)
+    return "ok", _durata(m)
+
+
+#: I conteggi del lotto meteo (#854) che la nota di un passo riporta, se ci sono.
+_CONTEGGI = (
+    ("runs_archived", "corse archiviate"),
+    ("runs_skipped", "già presenti"),
+    ("runs_failed", "fallite"),
+    ("runs_pruned", "potate"),
+    ("bytes_written", "byte scritti"),
+)
+
+
+def _durata(m: Mapping[str, object]) -> str | None:
+    """Durata sul tetto e conteggi, per i passi che dichiarano un tetto (``timeout_s``).
+
+    Serve a tarare i tetti sulle durate vere: senza la durata accanto, un
+    tetto di un'ora non dice se il compito ne usa un minuto o cinquantanove.
+    """
+    timeout, durata = m.get("timeout_s"), m.get("duration_s")
+    if not isinstance(timeout, (int, float)) or not isinstance(durata, (int, float)):
+        return None
+    parti = [f"{durata:g} s su {timeout:g} s"]
+    parti += [f"{m[k]} {nome}" for k, nome in _CONTEGGI if isinstance(m.get(k), int)]
+    return "; ".join(parti)
 
 
 def _testo(x: object) -> str | None:

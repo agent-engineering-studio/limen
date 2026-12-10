@@ -270,6 +270,8 @@ class RunOutcome:
     run: datetime
     status: RunStatus
     nodes_added: int = 0
+    #: La corsa si riscrive intera: i byte scritti sono la dimensione del file.
+    bytes_written: int = 0
 
 
 def _series(point: dict[str, Any]) -> tuple[str, list[float | None]] | None:
@@ -408,6 +410,7 @@ async def archive_runs(
                 source=url,
                 retrieved_at=datetime.now(UTC),
             )
+            size = run_path(root, model, run).stat().st_size if added else 0
             log.info("run_archive.archived", model=model, run=run.isoformat(), nodes=added)
-            outcomes.append(RunOutcome(model, run, "archived", added))
+            outcomes.append(RunOutcome(model, run, "archived", added, size))
     return outcomes

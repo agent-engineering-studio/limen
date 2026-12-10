@@ -107,11 +107,10 @@ async def test_a_failing_task_does_not_stop_the_others(recorder: _Recorder) -> N
         ("weather.prune", "ok"),
     ]
     assert out["canary"]["error_type"] == "RuntimeError"
-    assert summarize(out) == {
-        "tasks": {"archive": "ok", "canary": "error", "prune": "ok"},
-        "failed": ["canary"],
-        "status": "error",
-    }
+    summary = summarize(out)
+    assert summary["tasks"] == {"archive": "ok", "canary": "error", "prune": "ok"}
+    assert summary["failed"] == ["canary"]
+    assert summary["status"] == "error"
 
 
 @pytest.mark.asyncio
@@ -129,6 +128,9 @@ async def test_a_task_over_its_timeout_is_an_error_and_the_next_runs(
     assert calls == ["canary"]
     assert out["archive"]["status"] == "error"
     assert out["archive"]["reason"] == "timed out after 0.01s"
+    # La durata sta accanto al tetto anche quando il compito scade.
+    assert summarize(out)["durations_s"]["archive"]["timeout_s"] == 0.01
+    assert summarize(out)["durations_s"]["archive"]["duration_s"] >= 0.01
     assert recorder.finished == [("weather.archive", "error"), ("weather.canary", "ok")]
 
 
@@ -168,7 +170,9 @@ async def test_a_warning_is_an_ok_row_with_the_flag(recorder: _Recorder) -> None
     out = await run_batch([_task("canary", calls, {"status": "warn"})], budget_s=60)
     assert recorder.finished == [("weather.canary", "ok")]
     assert recorder.rows[1]["metrics"]["avviso"] is True
-    assert summarize(out) == {"tasks": {"canary": "warn"}}
+    summary = summarize(out)
+    assert summary["tasks"] == {"canary": "warn"}
+    assert "status" not in summary
 
 
 @pytest.mark.asyncio
@@ -202,6 +206,9 @@ async def test_canary_status(
     assert out["probes"] == len(probes)
     assert out["failing"] == list(failing)
     assert out.get("status") == status
+    by_name = {p.name: p for p in probes}
+    assert sum(out["failures_by_endpoint"].values()) == len(failing)
+    assert set(out["failures_by_endpoint"]) == {by_name[n].endpoint for n in failing}
 
 
 @pytest.mark.asyncio
@@ -221,3 +228,77 @@ async def test_run_weather_batch_never_raises(
     out = await run_weather_batch(Settings())
     assert out["failed"] == ["archive"]
     assert [scope for scope, _ in recorder.finished] == [f"weather.{n}" for n in TASKS]
+
+
+@pytest.mark.asyncio
+async def test_the_step_row_carries_counts_durations_and_failures(recorder: _Recorder) -> None:
+    calls: list[str] = []
+    archive = {
+        "runs_archived": 3,
+        "runs_skipped": 9,
+        "runs_failed": 1,
+        "bytes_written": 4096,
+        "failures_by_model": {"icon_d2": 1},
+        "status": "error",
+    }
+    canary = {"probes": 7, "failing": ["x"], "failures_by_endpoint": {"flood": 1}}
+    tasks = [
+        _task("archive", calls, archive, t=3600),
+        _task("canary", calls, canary, t=300),
+        _task("prune", calls, {"runs_pruned": 2, "pruned_by_model": {"icon_d2": 2}}, t=600),
+    ]
+    summary = summarize(await run_batch(tasks, budget_s=5400))
+    assert {k: summary[k] for k in weather_batch.SUMMARY_COUNTS} == {
+        "runs_archived": 3,
+        "runs_skipped": 9,
+        "runs_failed": 1,
+        "runs_pruned": 2,
+        "bytes_written": 4096,
+    }
+    assert summary["failures"] == {
+        "archive.failures_by_model": {"icon_d2": 1},
+        "canary.failures_by_endpoint": {"flood": 1},
+    }
+    assert {n: d["timeout_s"] for n, d in summary["durations_s"].items()} == {
+        "archive": 3600,
+        "canary": 300,
+        "prune": 600,
+    }
+    assert all(isinstance(d["duration_s"], float) for d in summary["durations_s"].values())
+    # Le righe dei compiti portano i loro conteggi.
+    archive_row = recorder.rows[1]["metrics"]
+    assert archive_row["runs_archived"] == 3
+    assert archive_row["bytes_written"] == 4096
+    assert recorder.rows[3]["metrics"]["runs_pruned"] == 2
+
+
+def test_timeouts_come_from_settings() -> None:
+    settings = Settings()
+    assert [t.timeout_s for t in build_tasks(settings)] == [3600, 300, 600]
+    assert settings.weather_batch.budget_seconds == 5400
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("clean_env")
+async def test_archive_reports_the_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    from limen.cli import weather_archive
+
+    async def archive() -> dict[str, Any]:
+        return {"runs_archived": 2, "runs_failed": 1, "failures_by_model": {"m": 1}}
+
+    monkeypatch.setattr(weather_archive, "archive", archive)
+    settings = Settings.model_validate(
+        {"openmeteo": {"forecast_url": "http://om:8080/v1/forecast"}}
+    )
+    monkeypatch.setattr("limen.integrations.openmeteo.profile.on_instance", lambda *_a: True)
+    out = await weather_batch._archive(settings)
+    assert out["runs_archived"] == 2
+    assert out["status"] == "error"
+
+
+@pytest.mark.asyncio
+async def test_prune_reports_the_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    from limen.cli import weather_archive
+
+    monkeypatch.setattr(weather_archive, "prune_runs", lambda: {"runs_pruned": 5})
+    assert await weather_batch._prune() == {"runs_pruned": 5}
