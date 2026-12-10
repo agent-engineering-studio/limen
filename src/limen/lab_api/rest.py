@@ -130,6 +130,14 @@ async def ai_decisions(
     return {"decisions": await letture.ai_decisions(limit)}
 
 
+@router.get("/api/lab/today")
+async def today(response: Response) -> dict[str, Any]:
+    """La vista «Oggi» (#993): regola in servizio e conti per pericolo, passaggi di
+    una modifica, prove in corso, eventi avvisati in anticipo mese per mese."""
+    response.headers["Cache-Control"] = "no-store"
+    return await letture.today()
+
+
 # La dashboard `#/lab`: AI programmata, consumi, planner, campagne, territori,
 # campione e sfidante, corse. In sola lettura: le decisioni le prende l'AI.
 

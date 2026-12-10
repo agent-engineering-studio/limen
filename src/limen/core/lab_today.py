@@ -1,0 +1,241 @@
+"""La vista «Oggi» del laboratorio (#993): numeri pubblici, senza prove grezze.
+
+Funzioni pure. Da ``evidence`` di una decisione escono solo chiavi numeriche
+note (in whitelist) e lo stato dei controlli noti: mai testo libero, mai spesa,
+mai i parametri. Un valore che manca è ``None`` («non misurato»), mai zero.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal
+
+from limen.core import lab_maturity
+
+#: Le voci del «prima e dopo», nell'ordine della risposta.
+BEFORE_AFTER_KEYS = (
+    "events",
+    "episodes",
+    "lead_recall",
+    "reference_lead_recall",
+    "load",
+    "reference_load",
+)
+
+#: Le metriche (appiattite dal decisore, prefisso ``metriche.``) di un
+#: esperimento che dicono lo stesso: regola di oggi (``baseline``) contro la
+#: migliore trovata (``best``), da ``tune-alert-rule``; gli eventi del backtest.
+_EXPERIMENT_METRICS = {
+    "metriche.baseline.lead_recall": "reference_lead_recall",
+    "metriche.baseline.load": "reference_load",
+    "metriche.best.objectives.lead_recall": "lead_recall",
+    "metriche.best.objectives.load": "load",
+    "metriche.per_comune.eventi": "events",
+    "metriche.episodi": "episodes",
+}
+
+#: I controlli che la vista sa raccontare: quelli della policy dei parametri
+#: (``parameter_promotion.decide``) e le regole di ``config/lab_review.yaml``.
+KNOWN_CHECKS = (
+    "gate",
+    "cadence",
+    "prospective",
+    "base_rate",
+    "split_declared",
+    "sealed_period",
+    "sample_and_intervals",
+    "truth_independence",
+    "provenance",
+    "alert_load",
+    "decision_consistency",
+)
+
+_REVIEW_STATUS = {"pass": True, "fail": False}
+
+ConfidenceLevel = Literal["low", "medium", "high"]
+
+
+def _number(v: Any) -> float | int | None:
+    """Un numero finito, o ``None``: un booleano o un testo non sono numeri."""
+    if isinstance(v, bool) or not isinstance(v, int | float):
+        return None
+    if isinstance(v, float) and not math.isfinite(v):
+        return None
+    return v
+
+
+def before_after(kind: str, evidence: Mapping[str, Any] | None) -> dict[str, float | int | None]:
+    """I numeri «prima e dopo» di una decisione, dalle sole chiavi note."""
+    out: dict[str, float | int | None] = dict.fromkeys(BEFORE_AFTER_KEYS)
+    ev = evidence or {}
+    if kind == "parameter_version":
+        prospective = ev.get("prospective")
+        if isinstance(prospective, Mapping):
+            for k in BEFORE_AFTER_KEYS:
+                out[k] = _number(prospective.get(k))
+    elif kind == "experiment":
+        metrics = ev.get("metrics")
+        if isinstance(metrics, Mapping):
+            for path, k in _EXPERIMENT_METRICS.items():
+                out[k] = _number(metrics.get(path))
+    return out
+
+
+def checks(kind: str, evidence: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+    """I controlli noti con il loro esito: vero, falso, ``None`` (non ancora detto)."""
+    ev = evidence or {}
+    out: list[dict[str, Any]] = []
+    if kind == "parameter_version":
+        policy = ev.get("policy_checks")
+        if isinstance(policy, Mapping):
+            for k in ("gate", "cadence", "prospective"):
+                if k in policy:
+                    v = policy[k]
+                    out.append({"id": k, "passed": v if isinstance(v, bool) else None})
+    elif kind == "experiment":
+        review = ev.get("review")
+        if isinstance(review, list):
+            for item in review:
+                if not isinstance(item, Mapping):
+                    continue
+                rid, status = item.get("id"), item.get("status")
+                if rid in KNOWN_CHECKS and status in _REVIEW_STATUS:
+                    out.append({"id": rid, "passed": _REVIEW_STATUS[status]})
+    return out
+
+
+def confidence_level(confidence: float | None, min_confidence: float) -> ConfidenceLevel | None:
+    """Tre livelli a parole: sotto la soglia del decisore, fino a metà strada
+    fra la soglia e la certezza, oltre. ``None`` se la confidenza non c'è."""
+    if confidence is None:
+        return None
+    if confidence < min_confidence:
+        return "low"
+    return "medium" if confidence < (min_confidence + 1.0) / 2 else "high"
+
+
+def decision_summary(
+    kind: str,
+    evidence: Mapping[str, Any] | None,
+    confidence: float | None,
+    min_confidence: float,
+) -> dict[str, Any]:
+    """La proiezione pubblica di una decisione per la vista «Oggi»."""
+    return {
+        "before_after": before_after(kind, evidence),
+        "checks": checks(kind, evidence),
+        "confidence_level": confidence_level(confidence, min_confidence),
+    }
+
+
+def hazard_states(
+    hazards: Sequence[str],
+    versions: Iterable[Mapping[str, Any]],
+    proposals: Iterable[Mapping[str, Any]],
+    runs: Iterable[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Per pericolo: la versione in servizio (o nessuna: regole di sempre) e i conti.
+
+    ``approved`` = versioni attive; ``pending`` = versioni proposte e idee in
+    attesa; ``trial`` = corse in coda o in corso."""
+    vs, ps, rs = list(versions), list(proposals), list(runs)
+    out: list[dict[str, Any]] = []
+    for h in hazards:
+        active = [v for v in vs if v.get("hazard") == h and v.get("status") == "active"]
+        current = max(active, key=lambda v: str(v.get("activated_at") or ""), default=None)
+        out.append(
+            {
+                "hazard": h,
+                "active": None
+                if current is None
+                else {"id": current["id"], "activated_at": current.get("activated_at")},
+                "approved": len(active),
+                "pending": sum(
+                    1 for v in vs if v.get("hazard") == h and v.get("status") == "proposed"
+                )
+                + sum(1 for p in ps if p.get("hazard") == h and p.get("state") == "proposta"),
+                "trial": sum(
+                    1
+                    for r in rs
+                    if r.get("hazard") == h and r.get("state") in ("in_coda", "in_corso")
+                ),
+            }
+        )
+    return out
+
+
+def pipeline(
+    versions: Iterable[Mapping[str, Any]],
+    proposals: Iterable[Mapping[str, Any]],
+    runs: Iterable[Mapping[str, Any]],
+    *,
+    observation_days: int,
+    now: datetime,
+) -> dict[str, int]:
+    """Quante modifiche a ogni passaggio, adesso.
+
+    Idea: proposte in attesa. Prova sul passato: corse in coda o in corso.
+    Controlli: versioni proposte. Osservazione: attive da meno di
+    ``observation_days`` giorni. In servizio: attive da più tempo."""
+    vs = list(versions)
+    since = now - timedelta(days=observation_days)
+
+    def recent(v: Mapping[str, Any]) -> bool:
+        at = v.get("activated_at")
+        return at is not None and datetime.fromisoformat(str(at)) > since
+
+    active = [v for v in vs if v.get("status") == "active"]
+    return {
+        "idea": sum(1 for p in proposals if p.get("state") == "proposta"),
+        "trial": sum(1 for r in runs if r.get("state") in ("in_coda", "in_corso")),
+        "checks": sum(1 for v in vs if v.get("status") == "proposed"),
+        "observation": sum(1 for v in active if recent(v)),
+        "service": sum(1 for v in active if not recent(v)),
+    }
+
+
+def _month(d: datetime) -> str:
+    return d.astimezone(UTC).strftime("%Y-%m")
+
+
+def last_months(now: datetime, n: int) -> list[str]:
+    """Gli ultimi ``n`` mesi di calendario fino a quello di ``now``, dal più vecchio."""
+    y, m = now.year, now.month
+    out: list[str] = []
+    for _ in range(n):
+        out.append(f"{y:04d}-{m:02d}")
+        y, m = (y, m - 1) if m > 1 else (y - 1, 12)
+    return out[::-1]
+
+
+def monthly_hits(
+    outcomes: Iterable[tuple[datetime, lab_maturity.Outcome]],
+    months: Sequence[str],
+    cfg: lab_maturity.MaturityConfig,
+) -> list[dict[str, Any]]:
+    """Per mese (non cumulato): eventi verificati confrontabili e quanti avvisati
+    in anticipo. Un mese senza eventi ha ``hit_rate`` ``None``: non misurato."""
+    by_month: dict[str, list[lab_maturity.Outcome]] = {}
+    for at, o in outcomes:
+        by_month.setdefault(_month(at), []).append(o)
+    out: list[dict[str, Any]] = []
+    for m in months:
+        s = lab_maturity.score(by_month.get(m, []), cfg)
+        out.append({"month": m, "events": s.events, "hits": s.hits, "hit_rate": s.hit_rate})
+    return out
+
+
+__all__ = [
+    "BEFORE_AFTER_KEYS",
+    "KNOWN_CHECKS",
+    "before_after",
+    "checks",
+    "confidence_level",
+    "decision_summary",
+    "hazard_states",
+    "last_months",
+    "monthly_hits",
+    "pipeline",
+]

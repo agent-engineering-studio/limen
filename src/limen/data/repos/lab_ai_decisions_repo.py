@@ -35,6 +35,9 @@ PUBLIC_FIELDS = (
     "outcome",
     "outcome_at",
     "outcome_note",
+    "hazard_type",
+    "actor",
+    "confidence",
 )
 
 _CONFLICT = (
@@ -137,21 +140,30 @@ async def reconcile_interrupted() -> int:
     return int(status.split()[-1])
 
 
-async def recent(limit: int = 50) -> list[dict[str, Any]]:
-    """Le ultime decisioni eseguite, dalla più recente, con i soli campi pubblici."""
+async def recent(limit: int = 50, *, evidence: bool = False) -> list[dict[str, Any]]:
+    """Le ultime decisioni eseguite, dalla più recente, con i soli campi pubblici.
+
+    Con ``evidence`` ogni riga porta anche le prove grezze, per chi ne estrae
+    una proiezione pubblica (``core.lab_today``): non vanno mostrate così."""
+    columns = [f"{k}::text AS {k}" if k == "hazard_type" else k for k in PUBLIC_FIELDS]
+    if evidence:
+        columns.append("evidence")
     async with acquire() as conn:
         rows = await conn.fetch(
-            f"SELECT {', '.join(PUBLIC_FIELDS)} FROM lab_ai_decisions WHERE executed"
+            f"SELECT {', '.join(columns)} FROM lab_ai_decisions WHERE executed"
             " ORDER BY decided_at DESC, id DESC LIMIT $1",
             limit,
         )
-    return [
-        {
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        d = {
             k: (r[k].isoformat() if k in ("decided_at", "outcome_at") and r[k] else r[k])
             for k in PUBLIC_FIELDS
         }
-        for r in rows
-    ]
+        if evidence:
+            d["evidence"] = _json(r["evidence"]) or {}
+        out.append(d)
+    return out
 
 
 async def proposal_decisions(since: datetime | None = None) -> dict[tuple[str, str], int]:
