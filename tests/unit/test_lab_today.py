@@ -168,7 +168,7 @@ def test_serie_mensile_non_cumulata_e_mese_vuoto_non_misurato() -> None:
     assert months == ["2026-10", "2026-11", "2026-12"]
     assert lab_today.last_months(datetime(2026, 1, 5, tzinfo=UTC), 2) == ["2025-12", "2026-01"]
     preso = lab_maturity.Outcome("anticipata", 6, None)
-    mancato = lab_maturity.Outcome("mancato", None, None)
+    mancato = lab_maturity.Outcome("mancato", None, "Moderate")
     rows = lab_today.monthly_hits(
         [
             (datetime(2026, 10, 3, tzinfo=UTC), preso),
@@ -180,8 +180,13 @@ def test_serie_mensile_non_cumulata_e_mese_vuoto_non_misurato() -> None:
     )
     assert [r["events"] for r in rows] == [2, 0, 1]
     assert rows[0]["hits"] == 1 and rows[0]["hit_rate"] == 0.5
-    assert rows[1]["hit_rate"] is None
+    assert rows[1]["hit_rate"] is None and rows[1]["base_rate"] is None
+    assert rows[1]["lift"] is None
     assert rows[2]["hit_rate"] == 0.0
+    assert rows[0]["base_rate"] == 0.5 and rows[0]["lift"] == 1.0
+    # Caso zero e qualcosa preso: rapporto infinito, che in JSON diventa null.
+    solo = lab_today.monthly_hits([(datetime(2026, 12, 2, tzinfo=UTC), preso)], ["2026-12"], cfg)
+    assert solo[0]["base_rate"] == 0.0 and solo[0]["lift"] is None
 
 
 async def test_letture_ai_decisions_toglie_le_prove(monkeypatch: pytest.MonkeyPatch) -> None:

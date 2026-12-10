@@ -112,9 +112,9 @@ const TODAY: LabToday = {
   hit_window_hours: 72,
   monthly: {
     landslide: [
-      { month: "2026-10", events: 10, hits: 7, hit_rate: 0.7 },
-      { month: "2026-11", events: 0, hits: 0, hit_rate: null },
-      { month: "2026-12", events: 4, hits: 2, hit_rate: 0.5 },
+      { month: "2026-10", events: 10, hits: 7, hit_rate: 0.7, base_rate: 0.3, lift: 7 / 3 },
+      { month: "2026-11", events: 0, hits: 0, hit_rate: null, base_rate: null, lift: null },
+      { month: "2026-12", events: 4, hits: 2, hit_rate: 0.5, base_rate: 0.25, lift: 2 },
     ],
     flood: [],
     wildfire: [],
@@ -199,7 +199,13 @@ describe("la vista «Oggi» di #/lab", () => {
     expect(screen.getByLabelText("Arrivata al passaggio 2 di 5: Prova sul passato, fermata qui")).toBeInTheDocument();
     // Il mese senza eventi del grafico.
     expect(screen.getByRole("img", { name: "Novembre 2026: non misurato" })).toBeInTheDocument();
-    expect(screen.getByText("Dicembre 2026: 5 su 10 avvisati in anticipo")).toBeInTheDocument();
+    expect(
+      screen.getByText("Dicembre 2026: 5 su 10 avvisati in anticipo; a caso se ne prenderebbero 3 su 10"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Quanti se ne prenderebbero a caso, con le allerte già in corso")).toBeInTheDocument();
+    expect(screen.getByText(/sopra il segno del caso/)).toBeInTheDocument();
+    // La regione viene dalla lettura pubblica.
+    expect(screen.getAllByText(/Puglia/).length).toBeGreaterThan(0);
   });
 
   it("il filtro per pericolo restringe l'elenco", async () => {

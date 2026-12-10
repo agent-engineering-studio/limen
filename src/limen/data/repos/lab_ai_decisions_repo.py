@@ -36,6 +36,7 @@ PUBLIC_FIELDS = (
     "outcome_at",
     "outcome_note",
     "hazard_type",
+    "region",
     "actor",
     "confidence",
 )

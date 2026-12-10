@@ -7840,3 +7840,14 @@ html[lang="en"] .app-nav a {
   .today-page { padding: 0 16px 48px; }
   .today-detail { padding: 18px; }
 }
+.today-chance {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  height: 0;
+  border-top: 3px solid var(--today-amber);
+}
+.today-legend { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 16px; }
+.today-legend li { display: inline-flex; align-items: center; gap: 8px; }
+.today-legend-bar { width: 14px; height: 14px; border-radius: 3px; background: var(--today-blue); }
+.today-legend-chance { width: 20px; height: 0; border-top: 3px solid var(--today-amber); }

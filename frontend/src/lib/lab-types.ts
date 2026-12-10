@@ -275,6 +275,11 @@ export interface LabMonth {
   hits: number;
   /** null = nessun evento nel mese: non misurato. */
   hit_rate: number | null;
+  /** Il tasso di base: la quota che il comune aveva già in allerta nei giorni
+   *  di fondo, quanti si prenderebbero per caso. null = non misurato. */
+  base_rate: number | null;
+  /** hit_rate / base_rate; null anche con il caso a zero (rapporto infinito). */
+  lift: number | null;
 }
 
 export interface LabToday {

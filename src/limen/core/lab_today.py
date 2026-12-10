@@ -215,15 +215,28 @@ def monthly_hits(
     months: Sequence[str],
     cfg: lab_maturity.MaturityConfig,
 ) -> list[dict[str, Any]]:
-    """Per mese (non cumulato): eventi verificati confrontabili e quanti avvisati
-    in anticipo. Un mese senza eventi ha ``hit_rate`` ``None``: non misurato."""
+    """Per mese (non cumulato): eventi verificati confrontabili, quanti avvisati
+    in anticipo e, accanto, il tasso di base: la quota che il comune aveva già
+    in allerta nei giorni di fondo, cioè quanti se ne prenderebbero per caso.
+    Un mese senza eventi ha ``hit_rate`` e ``base_rate`` ``None``: non misurato.
+    ``lift`` è ``None`` anche quando il caso è zero (rapporto infinito)."""
     by_month: dict[str, list[lab_maturity.Outcome]] = {}
     for at, o in outcomes:
         by_month.setdefault(_month(at), []).append(o)
     out: list[dict[str, Any]] = []
     for m in months:
         s = lab_maturity.score(by_month.get(m, []), cfg)
-        out.append({"month": m, "events": s.events, "hits": s.hits, "hit_rate": s.hit_rate})
+        lift = s.lift
+        out.append(
+            {
+                "month": m,
+                "events": s.events,
+                "hits": s.hits,
+                "hit_rate": s.hit_rate,
+                "base_rate": s.base_rate,
+                "lift": lift if lift is not None and math.isfinite(lift) else None,
+            }
+        )
     return out
 
 

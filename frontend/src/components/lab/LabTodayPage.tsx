@@ -138,6 +138,8 @@ const T = testi(
     dopo: {
       approvedVersion: (n: number) =>
         `Per ${n} giorni si confronta con gli eventi nuovi. Se in seguito le allerte peggiorano, si torna da sola alle regole di sempre.`,
+      approvedVersionNoDays:
+        "Per qualche giorno si confronta con gli eventi nuovi. Se in seguito le allerte peggiorano, si torna da sola alle regole di sempre.",
       approved: "Il risultato passa ai controlli. Le allerte non cambiano finché una modifica non li supera tutti.",
       rejected: "Le regole restano quelle di sempre. La proposta resta archiviata con il motivo, così non viene ripetuta.",
       waiting: "Si riguarda più avanti, con dati nuovi. Fino ad allora le regole restano quelle di sempre.",
@@ -161,14 +163,19 @@ const T = testi(
     andamentoLede: (h: number) =>
       `Gli eventi verificati di ogni mese, e quanti Limen aveva avvisato in anticipo (al più ${h} ore prima).`,
     graficoAvvisati: "Su 10 eventi, quanti avvisati in anticipo",
-    graficoAvvisatiSub: "Più alto è meglio. Una colonna vuota: nessun evento verificato nel mese, non misurato.",
-    lettura: (m: string, v: number | null) =>
-      v == null ? `${m}: non misurato` : `${m}: ${v} su 10 avvisati in anticipo`,
+    graficoAvvisatiSub: "Meglio quanto più la colonna sta sopra il segno del caso. Una colonna vuota: nessun evento verificato nel mese, non misurato.",
+    lettura: (m: string, v: number | null, caso: number | null) =>
+      v == null
+        ? `${m}: non misurato`
+        : `${m}: ${v} su 10 avvisati in anticipo${caso == null ? "" : `; a caso se ne prenderebbero ${caso} su 10`}`,
+    legendaAvvisati: "Avvisati in anticipo",
+    legendaCaso: "Quanti se ne prenderebbero a caso, con le allerte già in corso",
     lineaModifica: "Linea tratteggiata: da qui è in servizio la regola modificata.",
     tabella: "Vedi i numeri in tabella",
     mese: "Mese",
     eventiMese: "Eventi verificati",
     avvisatiMese: "Avvisati in anticipo, su 10",
+    casoMese: "A caso, su 10",
     proveTitolo: "Prove in corso",
     nessunaProva: "Nessuna prova in corso o in coda.",
     inCorso: "In corso",
@@ -287,6 +294,8 @@ const T = testi(
     dopo: {
       approvedVersion: (n: number) =>
         `For ${n} days it is compared with new events. If alerts get worse later, it rolls back to the usual rules by itself.`,
+      approvedVersionNoDays:
+        "For a few days it is compared with new events. If alerts get worse later, it rolls back to the usual rules by itself.",
       approved: "The result moves on to the checks. Alerts do not change until a change passes them all.",
       rejected: "The usual rules stay. The proposal is filed with its reason, so it is not repeated.",
       waiting: "It will be looked at again later, with new data. Until then the usual rules stay.",
@@ -310,14 +319,19 @@ const T = testi(
     andamentoLede: (h: number) =>
       `The verified events of each month, and how many Limen had warned of in advance (at most ${h} hours before).`,
     graficoAvvisati: "Out of 10 events, how many warned in advance",
-    graficoAvvisatiSub: "Higher is better. An empty column: no verified event that month, not measured.",
-    lettura: (m: string, v: number | null) =>
-      v == null ? `${m}: not measured` : `${m}: ${v} out of 10 warned in advance`,
+    graficoAvvisatiSub: "The further the column rises above the chance mark, the better. An empty column: no verified event that month, not measured.",
+    lettura: (m: string, v: number | null, caso: number | null) =>
+      v == null
+        ? `${m}: not measured`
+        : `${m}: ${v} out of 10 warned in advance${caso == null ? "" : `; chance alone would catch ${caso} out of 10`}`,
+    legendaAvvisati: "Warned in advance",
+    legendaCaso: "How many chance alone would catch, with the alerts already in place",
     lineaModifica: "Dashed line: from here the modified rule is in service.",
     tabella: "See the figures in a table",
     mese: "Month",
     eventiMese: "Verified events",
     avvisatiMese: "Warned in advance, out of 10",
+    casoMese: "By chance, out of 10",
     proveTitolo: "Trials in progress",
     nessunaProva: "No trial running or queued.",
     inCorso: "Running",
@@ -536,7 +550,9 @@ function Dettaglio({ d, today, t }: { d: LabAiDecision; today: LabToday | null; 
   const pct = (v: number): string => `${(v * 100).toLocaleString(loc, { maximumFractionDigits: 1 })} %`;
   const dopo =
     s === "approved" && d.subject_kind === "parameter_version"
-      ? t.dopo.approvedVersion(today?.observation_days ?? 14)
+      ? today
+        ? t.dopo.approvedVersion(today.observation_days)
+        : t.dopo.approvedVersionNoDays
       : t.dopo[s];
   const regione = regionName(d.region);
   return (
@@ -730,6 +746,11 @@ function Andamento({ today, t }: { today: LabToday; t: Testi }): JSX.Element {
   const at = hover ?? mesi.length - 1;
   const valore = (m: LabMonth | undefined): number | null =>
     m?.hit_rate == null ? null : outOfTen(m.hit_rate);
+  // Senza il tasso di base un mese non si legge: resta «non misurato».
+  const caso = (m: LabMonth | undefined): number | null =>
+    m?.base_rate == null ? null : outOfTen(m.base_rate);
+  const lettura = (m: LabMonth): string =>
+    t.lettura(f.mese(m.month), m.base_rate == null ? null : valore(m), caso(m));
   const corrente = mesi[at];
   return (
     <section id="andamento" className="today-section" aria-labelledby="andamento-title">
@@ -759,7 +780,7 @@ function Andamento({ today, t }: { today: LabToday; t: Testi }): JSX.Element {
           <span className="today-muted">{t.graficoAvvisatiSub}</span>
         </figcaption>
         <div className="today-readout" aria-live="polite">
-          {corrente ? t.lettura(f.mese(corrente.month), valore(corrente)) : t.nonMisurato}
+          {corrente ? lettura(corrente) : t.nonMisurato}
         </div>
         <div className="today-plot">
           <div className="today-axis" aria-hidden="true">
@@ -769,14 +790,14 @@ function Andamento({ today, t }: { today: LabToday; t: Testi }): JSX.Element {
           </div>
           <div className="today-cols">
             {mesi.map((m, i) => {
-              const v = valore(m);
+              const v = m.base_rate == null ? null : valore(m);
               return (
                 <div
                   key={m.month}
                   className={`today-col${i === at ? " is-current" : ""}`}
                   tabIndex={0}
                   role="img"
-                  aria-label={t.lettura(f.mese(m.month), v)}
+                  aria-label={lettura(m)}
                   onMouseEnter={() => setHover(i)}
                   onMouseLeave={() => setHover(null)}
                   onFocus={() => setHover(i)}
@@ -788,6 +809,13 @@ function Andamento({ today, t }: { today: LabToday; t: Testi }): JSX.Element {
                   ) : (
                     <div className="today-col-bar" style={{ height: `${v * 10}%` }} />
                   )}
+                  {v != null && m.base_rate != null ? (
+                    <div
+                      className="today-chance"
+                      style={{ bottom: `${Math.max(0, Math.min(1, m.base_rate)) * 100}%` }}
+                      aria-hidden="true"
+                    />
+                  ) : null}
                 </div>
               );
             })}
@@ -798,6 +826,16 @@ function Andamento({ today, t }: { today: LabToday; t: Testi }): JSX.Element {
             <span key={m.month}>{f.mese(m.month).slice(0, 3)}</span>
           ))}
         </div>
+        <ul className="today-legend">
+          <li>
+            <span className="today-legend-bar" aria-hidden="true" />
+            {t.legendaAvvisati}
+          </li>
+          <li>
+            <span className="today-legend-chance" aria-hidden="true" />
+            {t.legendaCaso}
+          </li>
+        </ul>
         {meseModifica && mesi.some((m) => m.month === meseModifica) ? (
           <p className="today-change-note">{t.lineaModifica}</p>
         ) : null}
@@ -810,6 +848,7 @@ function Andamento({ today, t }: { today: LabToday; t: Testi }): JSX.Element {
               <th scope="col">{t.mese}</th>
               <th scope="col">{t.eventiMese}</th>
               <th scope="col">{t.avvisatiMese}</th>
+              <th scope="col">{t.casoMese}</th>
             </tr>
           </thead>
           <tbody>
@@ -817,7 +856,8 @@ function Andamento({ today, t }: { today: LabToday; t: Testi }): JSX.Element {
               <tr key={m.month}>
                 <th scope="row">{f.mese(m.month)}</th>
                 <td>{m.events}</td>
-                <td>{valore(m) ?? t.nonMisurato}</td>
+                <td>{(m.base_rate == null ? null : valore(m)) ?? t.nonMisurato}</td>
+                <td>{caso(m) ?? t.nonMisurato}</td>
               </tr>
             ))}
           </tbody>
