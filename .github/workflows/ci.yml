@@ -7,12 +7,49 @@ on:
     # Un tag vX.Y.Z pubblica le immagini anche con la versione (#303).
     tags: ["v*"]
 
-# Cancel superseded runs on the same branch so PR pushes don't pile up.
+# Su una PR un push nuovo annulla la corsa vecchia. Su main no: ogni merge
+# deve arrivare alle immagini, se no un merge dopo l'altro le annulla tutte e il
+# deploy aspetta.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # ---------------------------------------------------------------------------
+  # Quali parti tocca la PR. Una PR solo della SPA non aspetta pytest, una solo
+  # Python non aspetta Vitest; i documenti non fanno girare niente. Un job
+  # saltato conta come verde per i controlli obbligatori. Su main gira tutto.
+  # ---------------------------------------------------------------------------
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      python: ${{ steps.diff.outputs.python }}
+      frontend: ${{ steps.diff.outputs.frontend }}
+      image: ${{ steps.diff.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            printf 'python=true\nfrontend=true\nimage=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(git diff --name-only "$BASE"...HEAD)"
+          printf '%s\n' "$files"
+          has() { printf '%s\n' "$files" | grep -qE "$1" && echo true || echo false; }
+          {
+            # docs/guida genera frontend/src/content: lo controlla un test Python.
+            echo "python=$( { printf '%s\n' "$files" | grep -vE '^(frontend/|docs/)|\.md$' | grep -q . || printf '%s\n' "$files" | grep -qE '^docs/guida/'; } && echo true || echo false)"
+            echo "frontend=$(has '^(frontend/|\.github/workflows/)')"
+            echo "image=$(has '^(infra/docker/|pyproject\.toml$|uv\.lock$|frontend/package|\.github/workflows/)')"
+          } >> "$GITHUB_OUTPUT"
+
   # ---------------------------------------------------------------------------
   # Gate rapido — lint + tipi + test unitari. Deve restare sotto i dieci
   # minuti: e' quello che dice "questa PR e' sana" mentre chi l'ha aperta sta
@@ -20,6 +57,8 @@ jobs:
   # ---------------------------------------------------------------------------
   backend:
     name: backend (lint + mypy + unit)
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -58,6 +97,8 @@ jobs:
   # ---------------------------------------------------------------------------
   integration:
     name: integration (pytest, cov ≥ 80%)
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -78,7 +119,10 @@ jobs:
           uv sync --all-groups
 
       - name: pytest with coverage gate
-        run: uv run pytest --cov=limen --cov-report=term-missing -q --durations=10
+        # Un processo per core, ognuno con il suo PostGIS (fixture di sessione):
+        # la suite scende da ~6 a ~2 minuti. `loadfile` tiene insieme i test di
+        # un modulo, che a volte condividono stato.
+        run: uv run pytest -n auto --dist loadfile --cov=limen --cov-report=term-missing -q --durations=10
 
   # ---------------------------------------------------------------------------
   # I test lenti: seminano le venti regioni (~312.000 celle). Solo su `main`,
@@ -115,6 +159,8 @@ jobs:
   # ---------------------------------------------------------------------------
   frontend:
     name: frontend (lint + vitest + build)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -151,7 +197,8 @@ jobs:
   # non integrazione + build. Le quattro immagini e il push restano su main.
   docker-pr:
     name: docker (api, PR)
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.image == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:

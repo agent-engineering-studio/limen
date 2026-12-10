@@ -29,6 +29,7 @@ import {
 } from "../lib/risk-colors";
 import ComuneAlertBadge, { useComuneAlerts } from "./ComuneAlertBadge";
 import ComuneTrend from "./ComuneTrend";
+import { useConceptDisclosure } from "./ConceptHint";
 import ConfrontoCorse from "./ConfrontoCorse";
 import { FissaNelWorkspace } from "./WorkspacePage";
 import { COLORE_ALLERTA } from "../lib/overlays";
@@ -1205,6 +1206,7 @@ export function ComuniBoard({
   const t = useTesti(T);
   const { lingua } = useLingua();
   const loc = locale(lingua);
+  const attenzione = useConceptDisclosure("attention");
   const [aperto, setAperto] = useState<string | null>(null);
   const [tentativo, setTentativo] = useState(0);
   // Adesso o previsto: la stessa lista, due domande. «Chi è messo peggio»
@@ -1282,6 +1284,7 @@ export function ComuniBoard({
             {pericolo ? ` · ${nomePericolo}` : ""}
           </h2>
           <ComeSiLegge />
+          {attenzione.button}
         </Group>
         <SegmentedControl
           size="xs"
@@ -1294,6 +1297,7 @@ export function ComuniBoard({
           aria-label={t.ordina}
         />
       </div>
+      {attenzione.panel}
       {failure ? (
         <Alert color="gray" title={failure.title} role="alert">
           <Text size="xs">{failure.detail}</Text>
