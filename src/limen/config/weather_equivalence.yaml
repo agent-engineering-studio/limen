@@ -108,3 +108,64 @@ windows:
   archive_lag_days: 7
   flood_window_hours: 72
   api_days: 30
+
+# Le ripartizioni del confronto (residui #860 su #850): le stesse metriche,
+# per macro-area, per stagione (DJF/MAM/JJA/SON, dall'ora) e per fascia
+# d'anticipo. Sono **in più**: il verdetto globale, che è l'obiettivo del
+# laboratorio, non le legge. Una cella con meno di `min_pairs` coppie è
+# `null`, mai zero.
+breakdowns:
+  min_pairs: 24
+  # Solo piogge orarie: il meteo d'incendio è un valore al giorno.
+  variables: [rain_1h, rain_24h]
+  # Le fini delle fasce d'anticipo, in ore dalla corsa (dalla valutazione per
+  # `--endpoint forecast`): (0, 24], (24, 48], (48, 72]. Una rianalisi
+  # (`archive`, `instance-cds`) non ha anticipo e non si ripartisce.
+  lead_bands_hours: [24, 48, 72]
+  # Le macro-aree: le stesse di config/weather_skill.yaml (#827). La prima
+  # che contiene il nodo vince, il resto è `altro`. Riquadri lon/lat
+  # (ovest, sud, est, nord).
+  regions:
+    sardegna: [8.0, 38.8, 10.0, 41.4]
+    sicilia: [12.0, 36.5, 15.8, 38.4]
+    nord: [6.0, 43.7, 14.0, 47.5]
+    centro: [9.5, 41.3, 14.5, 43.7]
+    sud: [13.0, 37.8, 19.0, 42.2]
+
+# La skill delle due fonti contro la pioggia caduta: le cumulate DPC
+# «Merging» dell'archivio locale (`RADAR_ARCHIVE__CARTELLA`), che sono radar
+# corretto con i pluviometri: non c'è una seconda verità per stazione. Per
+# fascia d'anticipo la finestra è la fascia stessa, (corsa + 24, corsa + 48]
+# per 24-48; senza corsa (rianalisi) le finestre di `analysis_window_hours`
+# ore che finiscono alle `valid_hours_utc`. Senza archivio, o senza finestre
+# già osservate (una previsione guarda avanti), il blocco è nullo e il report
+# dice perché: la corsa non fallisce.
+observations:
+  # La soglia (mm sulla finestra) del CSI e del Brier del superamento: il
+  # `moderate` di weather_skill.yaml.
+  threshold_mm: 10.0
+  # Il vicinato del Fractions Skill Score, in nodi a 0,25° (dispari).
+  fss_window_nodes: 3
+  # Meno coppie di così in una fascia e la skill di quella fascia è `null`.
+  min_pairs: 10
+  analysis_window_hours: 24
+  valid_hours_utc: [0]
+  # Il «Merging» delle ultime ore non è ancora pubblicato con certezza.
+  publication_lag_hours: 3
+  # I controlli del fotogramma e il riquadro del nodo: gli stessi della
+  # verità di weather_skill.yaml (`reference`).
+  max_step_mm: 150.0
+  box_half_deg: 0.125
+  min_valid_share: 0.5
+
+# L'intervallo della differenza principale: media(B - A) della variabile,
+# con il bootstrap che ricampiona i giorni UTC (le ore di uno stesso giorno
+# sono la stessa perturbazione). Il bootstrap a episodi del benchmark
+# (#826) lavora su eventi veri, non su serie orarie: qui il cluster è il
+# giorno, come nella skill (#827). Riportato accanto al verdetto, non lo
+# cambia.
+interval:
+  variable: rain_1h
+  replicates: 1000
+  level: 0.90
+  seed: 860
