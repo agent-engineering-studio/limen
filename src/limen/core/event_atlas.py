@@ -98,6 +98,7 @@ def diagnose_rows(
             precisione_ora=e.precisione_ora,
             precisione_luogo=e.precisione_luogo,
             extra_flags=extra,
+            corrected=e.corrected,
         )
         out_events.append(replace(diagnosis, region=e.aoi_id))
     out_alerts = [

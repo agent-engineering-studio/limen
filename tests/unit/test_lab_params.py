@@ -179,6 +179,53 @@ async def test_fuori_dai_limiti_del_database_non_aggiunge_un_hold(
 
 
 @pytest.mark.parametrize(
+    ("raised", "code"),
+    [("rejected", lab_params.DB_REJECTED), ("refused", 1), ("changed", 1)],
+)
+async def test_approve_distingue_la_proposta_chiusa_dal_database(
+    monkeypatch: pytest.MonkeyPatch, raised: str, code: int
+) -> None:
+    """Il decisore AI deve sapere che non c'è più niente da attivare (135)."""
+    from limen.data.repos import lab_parameters_repo as params_repo
+
+    errors = {
+        "rejected": params_repo.ActivationRejectedError("fuori dai limiti"),
+        "refused": params_repo.ActivationRefusedError("niente gate GO"),
+        "changed": params_repo.ActiveVersionChangedError("cambiata"),
+    }
+    version = params_repo.ParameterVersion(
+        id=5,
+        hazard="landslide",
+        kind=lab_params.KIND,
+        params={},
+        params_sha256="x",
+        status="proposed",
+        source_experiment_id=1,
+        gate={"outcome": "GO"},
+        previous_id=None,
+        created_at=datetime.now(UTC),
+        activated_at=None,
+        ended_at=None,
+    )
+
+    async def _versions(*_: Any) -> list[Any]:
+        return [version]
+
+    async def _none(*_: Any, **__: Any) -> None:
+        return None
+
+    async def _raise(*_: Any, **__: Any) -> Any:
+        raise errors[raised]
+
+    monkeypatch.setattr(params_repo, "versions", _versions)
+    monkeypatch.setattr(lab_params, "latest_evidence", _none)
+    monkeypatch.setattr(lab_params, "_decide_and_apply", _raise)
+
+    esito = await lab_params.approve(5, "nota", "op")
+    assert esito.code == code and str(errors[raised]) in esito.error
+
+
+@pytest.mark.parametrize(
     ("action", "apply_switch", "expected"),
     [
         ("activate", True, ("activate", True)),

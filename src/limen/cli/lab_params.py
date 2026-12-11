@@ -38,6 +38,9 @@ KIND = "alert_rule"
 #: anche in `lab_ai_decisions` (131), come `lab-runner:gate`.
 RUNNER = "lab"
 PROSPECTIVE_COMMAND = "prospective-shadow"
+#: Il codice di :func:`approve` quando il database ha chiuso la proposta (135):
+#: non c'è più niente da attivare né da tenere in attesa.
+DB_REJECTED = 3
 
 
 def proposal_from_metrics(
@@ -328,6 +331,8 @@ async def approve(version_id: int, note: str, actor: str) -> Esito:
             actor=f"{actor}: {note}",
             evidence=await latest_evidence(found[0]),
         )
+    except params_repo.ActivationRejectedError as exc:
+        return Esito(DB_REJECTED, error=f"Non attivata: {exc}")
     except (params_repo.ActiveVersionChangedError, params_repo.ActivationRefusedError) as exc:
         return Esito(1, error=f"Non attivata: {exc}")
     if decision.action == "activate":
@@ -359,7 +364,7 @@ async def run(args: Any) -> int:
             )
         else:
             return 2
-        sys.stdout.write(esito.message + "\n")
+        sys.stdout.write((esito.message or esito.error) + "\n")
         return esito.code
     finally:
         await close_pool()

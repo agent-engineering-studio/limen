@@ -748,6 +748,61 @@ async def test_policy_hold_waits_and_activate_goes_through_approve(
     assert _decisions(log) == [("activate", True, "chat")]
 
 
+async def test_a_database_rejection_closes_the_decision_as_a_gate_reject(
+    monkeypatch: pytest.MonkeyPatch, log: _Log, version: dict[str, Any]
+) -> None:
+    from limen.cli import lab_azioni, lab_params
+
+    async def _closed(vid: int, note: str, actor: str) -> Esito:
+        version["approved"].append((vid, actor))
+        version["status"] = "rejected"
+        return Esito(
+            lab_params.DB_REJECTED,
+            error="Non attivata: proposta 11 chiusa dal database: window_days 9 fuori da [1, 5]",
+        )
+
+    monkeypatch.setattr(lab_azioni, "params_approve", _closed)
+    client = _Client(_answer("activate"))
+    await decider.Decider(_deps(client), _CFG).parameter_versions()
+
+    assert version["approved"] == [(11, "ai-decider:chat")]
+    # L'attivazione non avvenuta resta non eseguita; lo stato è il rifiuto del database.
+    assert [(r["d"].decision, r["executed"]) for r in log.rows] == [
+        ("activate", False),
+        ("reject", True),
+    ]
+    assert _decisions(log) == [("reject", False, None)]
+    reject = log.rows[1]["d"]
+    assert reject.actor == ld.GATE_ACTOR
+    assert "window_days 9 fuori da [1, 5]" in reject.rationale_it
+    assert reject.evidence is not None and reject.evidence["requested"] == "activate"
+    assert "window_days 9" in reject.evidence["db_rejection"]
+
+    # La proposta chiusa non torna nel giro dopo: nessun nuovo tentativo.
+    async def _none_proposed(_h: str, _k: str) -> list[Any]:
+        return []
+
+    from limen.data.repos import lab_parameters_repo
+
+    monkeypatch.setattr(lab_parameters_repo, "proposed", _none_proposed)
+    await decider.Decider(_deps(client), _CFG).parameter_versions()
+    assert len(client.calls) == 1 and len(log.rows) == 2
+
+
+async def test_a_refusal_that_leaves_the_version_open_records_no_reject(
+    monkeypatch: pytest.MonkeyPatch, log: _Log, version: dict[str, Any]
+) -> None:
+    from limen.cli import lab_azioni
+
+    async def _refused(vid: int, note: str, actor: str) -> Esito:
+        return Esito(1, error="Non attivata: la versione attiva è cambiata")
+
+    monkeypatch.setattr(lab_azioni, "params_approve", _refused)
+    await decider.Decider(_deps(_Client(_answer("activate"))), _CFG).parameter_versions()
+    assert [(r["d"].decision, r["executed"]) for r in log.rows] == [("activate", False)]
+    assert _decisions(log) == []
+
+
 async def test_a_doubtful_activation_is_a_hold_not_a_reject(
     log: _Log, version: dict[str, Any]
 ) -> None:

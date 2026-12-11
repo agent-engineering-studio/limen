@@ -19,13 +19,15 @@ giorno.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import Any
 
 from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
+from limen.data.repos import verifiche_eventi_repo as verifiche
 from limen.data.repos.catalogo_verita_repo import landslide_overlay, overlaid
+from limen.data.repos.verifiche_eventi_repo import NON_VERIFICABILE
 
 #: Il tetto di ogni lettura: un job di misura, non la mappa.
 ATTESA_S = 180.0
@@ -50,6 +52,26 @@ class EventRow:
     #: L'AOI del primo comune dell'evento: la regione su cui il laboratorio
     #: può rigiocarlo (#875). ``None`` se il comune non è in nessuna AOI.
     aoi_id: str | None = None
+    #: Data o comuni corretti da ``event_corrections`` (#866): la misura
+    #: congelata guardava un altro evento, e non si diagnostica.
+    corrected: bool = False
+
+    def stale(self, evento_at: datetime, comuni: tuple[str, ...]) -> EventRow:
+        moved = comuni[:1] != self.comuni[:1]
+        return replace(
+            self,
+            evento_at=evento_at,
+            comuni=comuni,
+            esito=NON_VERIFICABILE,
+            misura={},
+            corrected=True,
+            # Il punto e l'AOI del comune corretto li mette `verified_events`.
+            lon=None if moved else self.lon,
+            lat=None if moved else self.lat,
+            aoi_id=None if moved else self.aoi_id,
+            # Testo libero della fonte: in un altro comune non dice più dove.
+            regione=None if moved else self.regione,
+        )
 
 
 def _json(v: Any) -> Any:
@@ -57,6 +79,37 @@ def _json(v: Any) -> Any:
 
 
 async def verified_events(*, dal: datetime | None, al: datetime | None) -> list[EventRow]:
+    """Le verifiche della finestra ``[dal, al)`` attraverso ``event_corrections``.
+
+    Un doppione esce; una verifica con data o comuni corretti è
+    ``non_verificabile`` con ``corrected``, senza misura, nella finestra della
+    data corretta e sul punto del comune corretto. Senza correzioni sono le
+    righe del registro, tali e quali."""
+    corrections = await verifiche.load_corrections()
+    if not corrections:
+        return await _verified_events(dal=dal, al=al)
+    rows = await _verified_events(dal=None, al=None)
+
+    def _inside(r: EventRow) -> bool:
+        return (dal is None or r.evento_at >= dal) and (al is None or r.evento_at < al)
+
+    overlays = verifiche.overlays_of(rows, corrections)
+    if not overlays:
+        return [r for r in rows if _inside(r)]
+    out = [r for r in verifiche.corrected(rows, overlays) if _inside(r)]
+    before = {r.slug: r.comuni[:1] for r in rows}
+    moves = {r.slug: r.comuni[0] for r in out if r.comuni[:1] != before[r.slug] and r.comuni}
+    points = await verifiche.relocate(moves)
+    out = [
+        replace(r, lon=p.lon, lat=p.lat, aoi_id=p.aoi_id) if (p := points.get(r.slug)) else r
+        for r in out
+    ]
+    # L'ordine della query: pericolo (l'ordine dell'enum SQL), data, slug.
+    rank = {h: i for i, h in enumerate(dict.fromkeys(r.hazard for r in rows))}
+    return sorted(out, key=lambda r: (rank[r.hazard], r.evento_at, r.slug))
+
+
+async def _verified_events(*, dal: datetime | None, al: datetime | None) -> list[EventRow]:
     async with acquire() as conn, conn.transaction(readonly=True):
         rows = await conn.fetch(
             """
@@ -254,10 +307,15 @@ async def alerts_without_event(*, dal: datetime, al: datetime) -> list[AlertRow]
     riga dello sweep scritta per ultima prima dell'allerta (scrittura sparsa,
     #135): con la classe invariata può essere di qualche ora prima.
     """
-    # Le frane delle fonti attraverso `event_corrections` (doppioni, date, comuni).
+    # Le frane delle fonti e le verifiche attraverso `event_corrections`
+    # (doppioni, date, comuni): un evento noto spostato altrove non copre più
+    # il comune vecchio, e copre quello corretto.
     sql, extra = overlaid(_SQL_ALLERTE, await landslide_overlay(), 3)
+    sql, extra_v = verifiche.overlaid_verifications(
+        sql, await verifiche.verification_substitutes(), 3 + len(extra)
+    )
     async with acquire() as conn, conn.transaction(readonly=True):
-        rows = await conn.fetch(sql, dal, al, *extra, timeout=ATTESA_S)
+        rows = await conn.fetch(sql, dal, al, *extra, *extra_v, timeout=ATTESA_S)
     return [
         AlertRow(
             hazard=HazardType(r["hazard"]),

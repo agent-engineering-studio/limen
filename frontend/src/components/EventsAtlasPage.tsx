@@ -226,6 +226,7 @@ const CAUSE = testi<Record<string, string>>(
     predisposition_driven: "spinto dalla predisposizione statica",
     other_component: "spinto da un altro componente (sisma, incendio, idrologia)",
     unknown: "causa ignota (formula non ricostruita)",
+    corrected_not_remeasured: "data o comune corretti dopo la verifica: misura non rifatta",
   },
   {
     history_missing: "history missing (retention, or before installation)",
@@ -243,6 +244,7 @@ const CAUSE = testi<Record<string, string>>(
     predisposition_driven: "driven by the static predisposition",
     other_component: "driven by another component (seismic, fire, hydrology)",
     unknown: "unknown cause (formula not rebuilt)",
+    corrected_not_remeasured: "date or municipality corrected after the check: not re-measured",
   },
 );
 

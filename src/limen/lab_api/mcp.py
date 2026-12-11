@@ -55,7 +55,8 @@ esistono. `lab_pause` ferma le corse nuove e il planner; quella in corso finisce
 `lab_correct_event` corregge un fatto del catalogo della verità senza toccare le
 fonti, con una riga in `event_corrections`: la vedono solo le misure sul catalogo
 (truth-catalog, benchmark, tune-alert-rule, prospective-shadow, active-health,
-eo-quality-report, truth-audit, analogs), non i backtest né il gate ML.
+eo-quality-report, truth-audit, analogs, verifications-report, failure-report,
+measure-radar), non i backtest né il gate ML.
 """
 
 
