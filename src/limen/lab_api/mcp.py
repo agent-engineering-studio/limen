@@ -264,10 +264,15 @@ async def lab_correct_event(
     altro registro dello stesso pericolo (una verifica di cronaca → ITALICA o EMS).
     Le fonti restano intatte; la vedono le misure sul catalogo e i backtest (per
     alluvione e incendio solo la data, sui poligoni EMS e dei catasti; EFFIS no)."""
+    from limen.core.event_corrections import AI_PREFIX
+
+    # Chi usa questo strumento è un modello: vale come AI (limite di spostamento
+    # della data, niente attraversamento del periodo sigillato). Una persona
+    # corregge dalla CLI.
     return await _azione(
         admin_token,
         lambda: lab_azioni.correct_event(
-            event_id, field, value, reason, lab_azioni.MCP_ACTOR, hazard=hazard
+            event_id, field, value, reason, f"{AI_PREFIX}{lab_azioni.MCP_ACTOR}", hazard=hazard
         ),
     )
 
