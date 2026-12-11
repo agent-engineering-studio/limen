@@ -3,6 +3,7 @@ import type { JSX } from "react";
 import { Tooltip, UnstyledButton } from "@mantine/core";
 import { useInterval, useReducedMotion } from "@mantine/hooks";
 
+import { copiaIndirizzo } from "../lib/copia-link";
 import { useForecastSchedule } from "../lib/forecast-schedule";
 import { useHazard, useNomePericolo } from "../lib/hazard";
 import { testi, useLingua, useLocale, useTesti } from "../lib/i18n";
@@ -223,16 +224,7 @@ export function Timeline({
 
   // L'hash ha già l'orizzonte (`h=`, `lib/map-state`): l'URL corrente è il link.
   const copiaLink = (): void => {
-    const url = window.location.href;
-    const scritto = navigator.clipboard?.writeText(url);
-    if (!scritto) {
-      setCopia("fallita");
-      return;
-    }
-    scritto.then(
-      () => setCopia("ok"),
-      () => setCopia("fallita"),
-    );
+    void copiaIndirizzo().then(setCopia);
   };
 
   // Ogni pericolo con l'esito della sua ultima corsa, dal registro dello
