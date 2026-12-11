@@ -61,6 +61,13 @@ DEFAULT_TIMEOUT_SECONDS = _lib.LLAMACPP_TIMEOUT_S
 # client non si scambino la risposta (#878).
 _effettivo: ContextVar[str | None] = ContextVar("llm_effettivo", default=None)
 
+# I nomi del gateway che hanno risposto con un modello a pagamento senza
+# essere in LLM__ANTHROPIC_MODELLI_GATEWAY: il profilo CPU (`litellm.cpu.yaml`)
+# manda `fast`, `chat` ed `extract` a Claude, e il resolver non legge la
+# configurazione di LiteLLM. Dalla prima risposta in poi il tetto li controlla
+# prima di ogni chiamata, per tutta la vita del processo.
+_pagati_osservati: set[str] = set()
+
 
 def a_pagamento(modello: str | None) -> bool:
     """Un nome a pagamento del gateway, o un modello che ha un prezzo (un id Claude)."""
@@ -152,14 +159,28 @@ class LlamaCppChatClient(_lib.LlamaCppChatClient):
         response_format: str = "text",
     ) -> str:
         _effettivo.set(None)
-        testo = await super().chat(
-            messages,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            response_format=response_format,
-        )
-        effettivo = _effettivo.get()
-        self.effective_model = effettivo
+        if self.model in _pagati_osservati:
+            if self._solo_locale:
+                # Già visto rispondere con Claude: con il profilo locale non
+                # si richiama, nemmeno sotto il tetto.
+                log.error("llm.local_only.violato", model=self.model, effective_model=None)
+                raise LocalOnlyError(
+                    f"LLM__LOCAL_ONLY=true ma {self.model} va a un modello a pagamento"
+                )
+            await budget.verifica(self.model)
+        try:
+            testo = await super().chat(
+                messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                response_format=response_format,
+            )
+        finally:
+            # Anche quando la risposta ha una forma sbagliata: la spesa è già
+            # registrata, e il nome deve entrare nel tetto lo stesso.
+            effettivo = _effettivo.get()
+            self.effective_model = effettivo
+            self._annota_se_pagato(effettivo)
         if self._solo_locale and a_pagamento(effettivo):
             # Il resolver ha già rifiutato i nomi a pagamento: qui arriva solo
             # un fallback del gateway verso il cloud. La spesa è registrata
@@ -168,6 +189,22 @@ class LlamaCppChatClient(_lib.LlamaCppChatClient):
             log.error("llm.local_only.violato", model=self.model, effective_model=effettivo)
             raise LocalOnlyError(f"LLM__LOCAL_ONLY=true ma il gateway ha risposto con {effettivo}")
         return testo
+
+    def _annota_se_pagato(self, effettivo: str | None) -> None:
+        """Un nome non dichiarato a pagamento che ha risposto con Claude entra
+        nel tetto. La prima chiamata è già partita: lo dice il log, perché la
+        correzione vera è LLM__ANTHROPIC_MODELLI_GATEWAY."""
+        if self.model in self.paid_models or self.model in _pagati_osservati:
+            return
+        if get_settings().llm.costo_usd(effettivo or "", 1, 1) is None:
+            return
+        _pagati_osservati.add(self.model)
+        log.error(
+            "llm.budget.nome_non_dichiarato",
+            model=self.model,
+            effective_model=effettivo,
+            note="aggiungere il nome a LLM__ANTHROPIC_MODELLI_GATEWAY",
+        )
 
     def _registra_uso(self, resp: httpx.Response) -> str | None:
         """I token di ogni risposta, per misurare il costo vero dei modelli a

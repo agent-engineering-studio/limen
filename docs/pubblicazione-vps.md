@@ -236,6 +236,13 @@ container `LLM__LLAMACPP_BASE_URL=http://litellm:4000`, mai `127.0.0.1`.
    LLM__ANTHROPIC_BUDGET_MENSILE_USD=10
    ```
 
+   Lo stesso valore è nell'intestazione di `litellm.cpu.yaml` e in
+   `.env.example` (riga «Profilo CPU»), e `tests/unit/test_gateway_budget.py`
+   lo confronta con i ruoli che il file manda a Claude. Se la riga manca, il
+   client del gateway mette nel tetto ogni nome dalla sua prima risposta di
+   Claude, per il resto del processo, e scrive `llm.budget.nome_non_dichiarato`
+   nel log: è una rete, non la correzione — le chiamate partite prima di
+   quella risposta, e le sonde di `limen llm-check --capabilities`, sfuggono.
    Il `max_budget: 50` di LiteLLM non è applicato (il gateway non ha un
    database): l'unico tetto è quello di Limen.
 2. **`chat` va su Sonnet, non su Haiku.** In `litellm.cpu.yaml` `chat` e

@@ -11,7 +11,7 @@ import pytest
 import respx
 from fastapi import Response
 
-from limen.agents.llm_factory import budget
+from limen.agents.llm_factory import budget, llamacpp_factory
 from limen.agents.llm_factory.base import ChatMessage
 from limen.agents.llm_factory.llamacpp_factory import LlamaCppChatClient
 from limen.api.endpoints import status
@@ -46,6 +46,7 @@ class Registro:
 def registro(monkeypatch: pytest.MonkeyPatch) -> Registro:
     r = Registro()
     monkeypatch.setattr(budget, "_tetto", budget._nuovo_tetto())
+    monkeypatch.setattr(llamacpp_factory, "_pagati_osservati", set())
     monkeypatch.setattr(spesa_llm_repo, "spesa_del_mese", r.spesa_del_mese)
     monkeypatch.setattr(spesa_llm_repo, "registra", r.registra)
     return r
@@ -196,3 +197,50 @@ async def test_la_pagina_pubblica_mostra_i_token_e_non_i_dollari(
 def test_il_primo_del_mese_dopo_dicembre_e_gennaio() -> None:
     assert spesa_llm_repo.primo_del_mese_prossimo(date(2026, 12, 31)) == date(2027, 1, 1)
     assert spesa_llm_repo.primo_del_mese_prossimo(date(2026, 10, 29)) == date(2026, 11, 1)
+
+
+@respx.mock
+async def test_un_nome_non_dichiarato_che_risponde_con_claude_entra_nel_tetto(
+    monkeypatch: pytest.MonkeyPatch, registro: Registro, gateway: Any
+) -> None:
+    # Il profilo CPU: `chat` va a Claude ma il .env ha la lista della GPU.
+    route = respx.post(f"{_GATEWAY}/v1/chat/completions").mock(
+        return_value=_risposta("anthropic/claude-sonnet-5-5")
+    )
+    client = LlamaCppChatClient(base_url=_GATEWAY, model="chat", ruolo="Briefing")
+    assert await client.chat(_MSG) == "ok"
+    assert registro.righe[0]["costo_usd"] > 0
+    registro.spende("10")
+    altro = LlamaCppChatClient(base_url=_GATEWAY, model="chat", ruolo="RiskAnalyst")
+    with pytest.raises(budget.BudgetSuperatoError):
+        await altro.chat(_MSG)
+    assert route.call_count == 1
+
+
+@respx.mock
+async def test_anche_una_risposta_malformata_porta_il_nome_nel_tetto(
+    registro: Registro, gateway: Any
+) -> None:
+    respx.post(f"{_GATEWAY}/v1/chat/completions").mock(
+        return_value=httpx.Response(
+            200,
+            json={"model": "x", "usage": {"prompt_tokens": 10, "completion_tokens": 1}},
+            headers={"x-litellm-model-name": "anthropic/claude-haiku-5-5"},
+        )
+    )
+    client = LlamaCppChatClient(base_url=_GATEWAY, model="extract", ruolo="Eventi")
+    with pytest.raises(RuntimeError, match="shape"):
+        await client.chat(_MSG)
+    assert "extract" in llamacpp_factory._pagati_osservati
+
+
+@respx.mock
+async def test_un_nome_che_risponde_in_locale_resta_fuori_dal_tetto(
+    monkeypatch: pytest.MonkeyPatch, registro: Registro, gateway: Any
+) -> None:
+    respx.post(f"{_GATEWAY}/v1/chat/completions").mock(return_value=_risposta("openai/chat-8b"))
+    client = LlamaCppChatClient(base_url=_GATEWAY, model="chat", ruolo="Briefing")
+    await client.chat(_MSG)
+    registro.spende("10")
+    assert await client.chat(_MSG) == "ok"
+    assert llamacpp_factory._pagati_osservati == set()

@@ -335,7 +335,12 @@ class LLMSettings(BaseSettings):
     )
     anthropic_sconto_batch: Decimal = Field(default=Decimal("0.5"), gt=0, le=1)
     # I nomi del gateway che possono finire su Claude: a tetto raggiunto sono
-    # questi a fermarsi. Gli altri (`fast`, `chat`, `extract`) sono locali.
+    # questi a fermarsi. Con `litellm.yaml` (GPU) gli altri (`fast`, `chat`,
+    # `extract`) sono locali; con `litellm.cpu.yaml` vanno a Claude anche loro,
+    # e la lista va estesa (il valore è nell'intestazione di quel file e in
+    # `.env.example`). Un nome dimenticato qui entra nel tetto dalla prima
+    # risposta a pagamento (`llm.budget.nome_non_dichiarato`): le chiamate già
+    # partite prima di quella sfuggono.
     anthropic_modelli_gateway: frozenset[str] = frozenset({"fast-cloud", "quality-cloud"})
 
     def costo_usd(
