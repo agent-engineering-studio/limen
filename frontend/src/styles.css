@@ -8225,3 +8225,116 @@ html[lang="en"] .app-nav a {
     position: absolute;
   }
 }
+
+/* --- Confronto affiancato (#848) --- */
+/* Due mappe che si dividono l'area della mappa; sul telefono si impilano.
+   La barra delle azioni sta sotto, fuori dalle mappe: niente da coprire. */
+.confronto {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.confronto-mappe {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 2px;
+  background: var(--line);
+}
+.confronto-lato {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.confronto-mappa {
+  position: absolute;
+  inset: 0;
+}
+.confronto-testa {
+  position: absolute;
+  top: var(--map-margine);
+  left: var(--map-margine);
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: calc(100% - 2 * var(--map-margine));
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  border: 1px solid var(--line);
+}
+.confronto-nome {
+  align-self: center;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.confronto-avviso {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 5;
+  max-width: min(320px, calc(100% - 32px));
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid var(--line-hover);
+  font-size: 13px;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.confronto-legenda-posto {
+  position: absolute;
+  left: var(--map-margine);
+  bottom: calc(var(--map-margine) * 2);
+  z-index: 5;
+  max-width: min(320px, calc(100% - 2 * var(--map-margine)));
+}
+.confronto-legenda {
+  max-height: 40vh;
+  overflow-y: auto;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.confronto-legenda ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.confronto-legenda small {
+  color: var(--muted);
+}
+.confronto-attribuzione {
+  font-size: 11px;
+}
+.confronto-azioni {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px var(--map-margine);
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+.confronto-esito {
+  font-size: 12px;
+  color: var(--muted);
+}
+/* Sul telefono la pila degli strumenti prende tutta la riga in alto: il
+   confronto comincia sotto, e le due mappe stanno una sopra l'altra. */
+@media (max-width: 768px) {
+  .confronto {
+    top: calc(var(--map-pila-alto-h, 0px) + 2 * var(--map-margine));
+  }
+  .confronto-mappe {
+    flex-direction: column;
+  }
+  .confronto-legenda {
+    max-height: 25vh;
+  }
+}

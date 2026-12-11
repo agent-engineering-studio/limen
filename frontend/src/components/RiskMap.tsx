@@ -48,11 +48,8 @@ import {
 import { posizioneInItalia, ZOOM_POSIZIONE } from "../lib/posizione";
 import { COLORE_LIVELLO, popupStazione, RAGGIO_LIVELLO } from "../lib/stazioni";
 import type { ProprietaStazione } from "../lib/stazioni";
-import {
-  maplibreColorMatch,
-  maplibreMultiHazardColorMatch,
-  maplibreWorstHazardLine,
-} from "../lib/risk-colors";
+import { maplibreColorMatch, maplibreWorstHazardLine } from "../lib/risk-colors";
+import { riskTileSource } from "../lib/risk-tiles";
 import { LETTERE } from "./HazardSelector";
 
 const SOURCE_ID = "limen-risk";
@@ -125,7 +122,8 @@ const WORST_HAZARD_LETTER_ID = "limen-worst-hazard-lettera";
 const COMUNE_MIN_ZOOM = 7;
 const COMUNE_MAX_ZOOM = 11;
 // Sotto questo zoom una cella da 1 km è sub-pixel: mostriamo il
-// choropleth regionale (20 poligoni) invece dei 312k poligoni cella.
+// choropleth regionale (20 poligoni) invece dei 312k poligoni cella. Le
+// soglie stanno in `lib/risk-tiles`, con la sorgente che le decide.
 //
 // Otto e non sette, misurato sul peso della tile che il browser deve
 // scaricare per disegnarla: 1,85 MB a zoom 5, 726 kB a 7, 848 kB a 8, 165 kB
@@ -142,8 +140,6 @@ const COMUNE_MAX_ZOOM = 11;
 // il selettore, e la soglia resta a sette: alzarla lascerebbe in pagina i
 // colori delle frane sotto l'etichetta di un altro pericolo, che è peggio di
 // una mappa lenta.
-const CELL_MIN_ZOOM_DEFAULT = 8;
-const CELL_MIN_ZOOM_OTHER = 7;
 const WMS_PAI_LAYER =
   "ispra:mosaicatura_ispra_2020_2021_aree_pericolosita_frana_pai";
 const IFFI_REGIONS = [
@@ -287,10 +283,6 @@ export interface RiskMapProps {
   readonly geolocalizza?: boolean;
 }
 
-/** Da questo zoom in su le celle previste: a 6 una tile pesava 2,4 MB e
- *  3,6 s, a 7 1 MB e mezzo secondo. */
-const CELL_MIN_ZOOM_PREVISIONE = 7;
-
 const NESSUN_OVERLAY: ReadonlySet<string> = new Set();
 const NESSUNA_OPACITA: ReadonlyMap<string, number> = new Map();
 /** Il default di MapLibre per dissolvenze e transizioni di stile. */
@@ -371,7 +363,10 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
     props.selectedCellId !== undefined
       ? props.selectedCellId
       : (stato?.cella?.cellId ?? null);
-  const geolocalizza = props.geolocalizza ?? stato?.geolocalizza ?? false;
+  // Con un'area già nello stato (la mappa che rinasce dopo il confronto
+  // affiancato) la vista c'è già: la posizione del browser la strapperebbe.
+  const geolocalizza =
+    props.geolocalizza ?? (stato?.geolocalizza === true && !stato.area);
   const onCellClick = props.onCellClick ?? stato?.cliccaCella;
   const evidenziatoRef = useRef<GeoJSON.Feature | null>(comuneEvidenziato);
   const overlayRef = useRef<ReadonlySet<string>>(overlayAttivi);
@@ -388,6 +383,10 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
   // la decide chi la muove.
   const areaLink = stato?.link.area ?? null;
   const areaApplicataRef = useRef(areaLink);
+  // Dove la mappa nasce: l'area dello stato, che è quella del link
+  // all'apertura e quella lasciata dal confronto affiancato quando si torna
+  // alla mappa sola.
+  const areaNascita = stato?.area ?? areaLink;
   const mappaRef = useRef<maplibregl.Map | null>(null);
   // La vista si conserva quando la mappa si ricostruisce (cambio di pericolo
   // o di sorgente): ripartire dal centro di default buttava via il comune
@@ -437,70 +436,23 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
   const hazardRef = useRef<HazardType>(hazard);
   hazardRef.current = hazard;
   urlStazioniRef.current = urlStazioni;
-  // Due sorgenti, non una. `v_risk_tiles` è fissata sul pericolo di default
-  // in SQL (migrazione 028) perché una sorgente di tile deve dare una
-  // geometria per cella e la vista ne ha una per (cella, pericolo): resta la
-  // strada del caso di default, immutata. Per ogni altro pericolo si passa da
-  // `risk_at(z,x,y,hours_ago,hazard)`, che pg_tileserv espone con i parametri
-  // in query string.
-  //
-  // Non si è unificato tutto su `risk_at`: cambierebbe la sorgente della
-  // mappa che oggi funziona, in cambio di simmetria e nient'altro.
+  // La sorgente delle celle (vista delle frane, `risk_at`, `multi_hazard_at`,
+  // `forecast_at`) la sceglie `lib/risk-tiles`, condivisa con il confronto
+  // affiancato: lì i perché di ogni ramo.
   const isDefaultHazard = hazard === "landslide";
-  // Le rollup regionali e comunali sono fissate sulle frane: quando il
-  // selettore dice altro, le celle sono l'unica cosa che lo rispetta.
   const orizzonte = props.orizzonte ?? stato?.orizzonte ?? 0;
   const futuro = orizzonte > 0;
-  const cellMinZoom = futuro
-    ? CELL_MIN_ZOOM_PREVISIONE
-    : isDefaultHazard && !multi
-      ? CELL_MIN_ZOOM_DEFAULT
-      : CELL_MIN_ZOOM_OTHER;
-  // Tre sorgenti, non due: la vista d'insieme non è "un pericolo qualunque"
-  // ma un'aggregazione, e `v_multi_hazard` (migrazione 037) è l'unica che dà
-  // una riga per cella su tutti i pericoli insieme.
-  // Il futuro ha una sorgente sua, `forecast_at()` (migrazione 060), che
-  // legge la previsione per cella; senza `p_hazard` è il peggiore fra i
-  // pericoli previsti, come `multi_hazard_at()` per l'adesso.
-  const tileLayer =
-    props.tileLayer ??
-    (futuro
-      ? "public.forecast_at"
-      : multi
-        ? "public.multi_hazard_at"
-        : isDefaultHazard
-          ? "public.v_risk_tiles"
-          : "public.risk_at");
-  const tileQuery = futuro
-    ? `?p_horizon=${orizzonte}${multi ? "" : `&p_hazard=${encodeURIComponent(hazard)}`}`
-    : multi || isDefaultHazard
-      ? ""
-      : `?p_hazard=${encodeURIComponent(hazard)}`;
-  // Il nome del layer *dentro* il tile non è il path da cui lo si scarica.
-  // `risk_at()` serializza con `ST_AsMVT(..., 'public.v_risk_tiles', ...)`
-  // (migrazione 029), quindi puntare `source-layer` a "public.risk_at" darebbe
-  // tile validi e una mappa vuota — un guasto silenzioso, perché la richiesta
-  // riesce. Il layer MVT è sempre quello, qualunque sia la sorgente.
+  const sorgente = riskTileSource(hazard, multi, orizzonte);
+  const cellMinZoom = sorgente.cellMinZoom;
+  const tileLayer = props.tileLayer ?? sorgente.tileLayer;
+  const tileQuery = sorgente.tileQuery;
   // Ciò che obbliga a ricostruire la mappa: l'orizzonte no, si cambia con
   // `setTiles` (sotto).
   const chiaveSorgente = futuro
     ? tileQuery.replace(/p_horizon=\d+/, "p_horizon=*")
     : tileQuery;
-  const sourceLayer =
-    props.tileLayer ??
-    (futuro
-      ? "public.v_forecast_tiles"
-      : multi
-        ? "public.v_multi_hazard"
-        : "public.v_risk_tiles");
-  // In vista d'insieme la classe sta in `worst_level`, non in `risk_level`:
-  // sono due sorgenti diverse, e il layer di selezione legge `cell_id` in
-  // entrambe.
-  const cellFillColor = futuro
-    ? maplibreColorMatch("risk_level", hazard)
-    : multi
-      ? maplibreMultiHazardColorMatch()
-      : maplibreColorMatch("risk_level", hazard);
+  const sourceLayer = props.tileLayer ?? sorgente.sourceLayer;
+  const cellFillColor = sorgente.fillColor;
   // Il nome lo dà il backend (`/api/hazards`); il ripiego serve al primo
   // render e a un backend irraggiungibile.
   // In inglese il database non ha il nome: lo dà la tabella condivisa.
@@ -524,7 +476,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
   // le regioni senza dato insieme a quelle tranquille.
   const attributoClasse: Record<string, string> = {
     [COMUNE_LAYER_ID]: "worst_class",
-    [LAYER_ID]: multi && !futuro ? "worst_level" : "risk_level",
+    [LAYER_ID]: sorgente.classAttribute,
   };
 
   useEffect(() => {
@@ -565,7 +517,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         // e l'alluvione (anche nella vista d'insieme) dalla portata GloFAS: le
         // due licenze chiedono di dirlo sulla mappa.
         attribution: [
-          ...(multi || hazard === "flood"
+          ...(sorgente.copernicus
             ? [copernicusModificato(undefined, lingua)]
             : []),
           meteoEcmwf(undefined, lingua),
@@ -1179,10 +1131,10 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       bearing: rilievoRef.current ? (cameraRef.current?.bearing ?? 0) : 0,
       center:
         cameraRef.current?.center ??
-        (areaLink
-          ? [areaLink.lon, areaLink.lat]
+        (areaNascita
+          ? [areaNascita.lon, areaNascita.lat]
           : [config.defaultLon, config.defaultLat]),
-      zoom: cameraRef.current?.zoom ?? areaLink?.zoom ?? config.defaultZoom,
+      zoom: cameraRef.current?.zoom ?? areaNascita?.zoom ?? config.defaultZoom,
       // Con meno movimento, una scadenza nuova si vede subito, senza dissolvenza.
       fadeDuration: durataCamera(DISSOLVENZA_MS),
     });

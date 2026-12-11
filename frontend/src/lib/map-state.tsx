@@ -27,6 +27,7 @@ import { ORIZZONTI } from "../components/Timeline";
 import type { CellSelection, ComuneGeometry, HazardView, RiskLevel } from "../types";
 import { useHazard } from "./hazard";
 import { cellaDaHash } from "./link-cella";
+import { parseCompare, serializeCompare, type CompareState } from "./map-compare";
 import { OVERLAYS } from "./overlays";
 import { ESAGERAZIONE_RILIEVO, ESAGERAZIONI } from "./rilievo";
 
@@ -70,6 +71,8 @@ export interface StatoMappa {
   /** Il pannello dei comuni aperto o chiuso; `null` è il default del
    *  dispositivo (aperto sul desktop, chiuso sul telefono). */
   panel: boolean | null;
+  /** Le due mappe affiancate (#848), o `null` per la mappa sola. */
+  confronta: CompareState | null;
 }
 
 /** Fino a questa larghezza il pannello dei comuni parte chiuso. */
@@ -93,6 +96,7 @@ export const STATO_INIZIALE: StatoMappa = {
   comune: null,
   area: null,
   panel: null,
+  confronta: null,
 };
 
 /** Ciò che un link dice dello stato. Un campo assente non dice niente. */
@@ -105,6 +109,7 @@ export interface StatoDaLink {
   overlayAttivi?: ReadonlySet<string>;
   opacitaOverlay?: ReadonlyMap<string, number>;
   panel?: boolean;
+  confronta?: CompareState;
   area: Area | null;
 }
 
@@ -145,6 +150,8 @@ export function statoDaHash(hash: string): StatoDaLink {
   }
   const panel = p.get("panel");
   if (panel === "0" || panel === "1") out.panel = panel === "1";
+  const confronta = parseCompare(p.get("confronta"));
+  if (confronta) out.confronta = confronta;
   const [lon, lat] = (p.get("centro") ?? "").split(",").map(Number);
   const zoom = Number(p.get("z") ?? "");
   // MapLibre lancia su una latitudine fuori scala, e al primo caricamento
@@ -161,7 +168,7 @@ export function statoDaHash(hash: string): StatoDaLink {
   return out;
 }
 
-const CHIAVI = ["vista", "esag", "hazard", "h", "soglia", "livelli", "opacita", "panel", "centro", "z"];
+const CHIAVI = ["vista", "esag", "hazard", "h", "soglia", "livelli", "opacita", "panel", "confronta", "centro", "z"];
 
 /** L'hash con lo stato dentro. Solo i campi lontani dal default, così la
  *  mappa di chi non tocca niente resta `#/dashboard`; gli altri parametri
@@ -187,13 +194,22 @@ export function hashDaStato(hash: string, stato: StatoMappa, pericolo: HazardVie
     );
   }
   if (stato.panel !== null) p.set("panel", stato.panel ? "1" : "0");
+  if (stato.confronta) p.set("confronta", serializeCompare(stato.confronta));
   if (stato.area) {
     p.set("centro", `${stato.area.lon.toFixed(4)},${stato.area.lat.toFixed(4)}`);
     p.set("z", stato.area.zoom.toFixed(2));
   }
   // Virgola e due punti sono leciti in un frammento: `%2C` e `%3A` renderebbero
-  // il link illeggibile.
-  const q = p.toString().replace(/%2C/gi, ",").replace(/%3A/gi, ":");
+  // il link illeggibile. Lo stesso per `@`, `|` e `+` del confronto
+  // (`landslide@now|flood@+24`), e solo lì: altrove un `+` letto torna
+  // spazio, e soltanto `parseCompare` lo sa.
+  const q = p
+    .toString()
+    .replace(/%2C/gi, ",")
+    .replace(/%3A/gi, ":")
+    .replace(/(^|&)confronta=[^&]*/, (m) =>
+      m.replace(/%40/gi, "@").replace(/%7C/gi, "|").replace(/%2B/gi, "+"),
+    );
   return q ? `${rotta}?${q}` : rotta;
 }
 
@@ -209,6 +225,7 @@ type Azione =
   | { tipo: "comune"; comune: ComuneGeometry | null }
   | { tipo: "area"; area: Area | null }
   | { tipo: "panel"; valore: boolean | null }
+  | { tipo: "confronta"; valore: CompareState | null }
   | { tipo: "link"; link: StatoDaLink };
 
 export function riduci(stato: StatoMappa, a: Azione): StatoMappa {
@@ -261,6 +278,8 @@ export function riduci(stato: StatoMappa, a: Azione): StatoMappa {
       return { ...stato, area: a.area };
     case "panel":
       return { ...stato, panel: a.valore };
+    case "confronta":
+      return { ...stato, confronta: a.valore };
     case "link": {
       // Un campo che il link non nomina resta com'è: tornando dalla guida a
       // `#/dashboard` pericolo e orizzonte erano quelli lasciati, e devono
@@ -276,6 +295,7 @@ export function riduci(stato: StatoMappa, a: Azione): StatoMappa {
         overlayAttivi: l.overlayAttivi ?? stato.overlayAttivi,
         opacitaOverlay: l.opacitaOverlay ?? stato.opacitaOverlay,
         panel: l.panel ?? stato.panel,
+        confronta: l.confronta ?? stato.confronta,
         area: l.area,
       };
     }
@@ -317,6 +337,7 @@ export interface MapStateValue extends StatoMappa {
   ) => void;
   evidenziaComune: (c: ComuneGeometry | null) => void;
   impostaArea: (a: Area | null) => void;
+  impostaConfronta: (c: CompareState | null) => void;
   /** Il pannello dei comuni com'è adesso, default del dispositivo compreso. */
   panelOpen: boolean;
   setPanelOpen: (open: boolean) => void;
@@ -406,6 +427,7 @@ export function MapStateProvider({ children }: { children: ReactNode }): JSX.Ele
       ) => dispatch({ tipo: "clic", cellId, lngLat, proprieta }),
       evidenziaComune: (comune: ComuneGeometry | null) => dispatch({ tipo: "comune", comune }),
       impostaArea: (area: Area | null) => dispatch({ tipo: "area", area }),
+      impostaConfronta: (valore: CompareState | null) => dispatch({ tipo: "confronta", valore }),
     }),
     [],
   );

@@ -4,6 +4,7 @@ import type * as maplibregl from "maplibre-gl";
 import { Popover, Switch, UnstyledButton } from "@mantine/core";
 
 import CellPopup from "./components/CellPopup";
+import CompareMaps from "./components/CompareMaps";
 import ComuniBoard from "./components/ComuniBoard";
 import ErroreLocale from "./components/ErroreLocale";
 import GuidaPage from "./components/GuidaPage";
@@ -49,6 +50,7 @@ import { useForecastSchedule } from "./lib/forecast-schedule";
 import { useBuyMeACoffee } from "./lib/buymeacoffee";
 import { useTopStackHeight } from "./lib/map-stack";
 import { MOBILE_PANEL_QUERY, useMapState, type CellaPrevista } from "./lib/map-state";
+import { defaultCompare } from "./lib/map-compare";
 import { pageFromHash, redirectOf, type Page } from "./lib/navigation";
 import { useHazard, useNomePericolo } from "./lib/hazard";
 import { config } from "./lib/env";
@@ -73,6 +75,8 @@ const T = testi(
     previsto: (h: number, quando: string) => `Previsto a +${h} h · ${quando}`,
     valoriAdesso: "Qui sotto i valori di adesso.",
     soloSoglia: "Solo sopra soglia",
+    confronta: "Confronta",
+    confrontaSpiega: "Due mappe affiancate, ognuna con il suo pericolo e il suo momento",
     livelliContesto: "Livelli di contesto",
     livelli: "Livelli",
     nessuno: "nessuno",
@@ -106,6 +110,8 @@ const T = testi(
     previsto: (h: number, quando: string) => `Forecast at +${h} h · ${quando}`,
     valoriAdesso: "Below, the values for now.",
     soloSoglia: "Above threshold only",
+    confronta: "Compare",
+    confrontaSpiega: "Two side-by-side maps, each with its own hazard and time",
     livelliContesto: "Context layers",
     livelli: "Layers",
     nessuno: "none",
@@ -287,6 +293,8 @@ export function App(): JSX.Element {
     link,
     area,
     setPanelOpen,
+    confronta,
+    impostaConfronta,
   } = useMapState();
   const [page, setPage] = useState<Page>(() => pageFromHash());
   const [cerca, setCerca] = useState("");
@@ -450,12 +458,32 @@ export function App(): JSX.Element {
         <ShadowPanel />
       </MapSidePanel>
       <div className="map-area" style={pilaAlta.style}>
-        <RiskMap mapRef={mapRef} zoomSlotRef={zoomSlotRef} />
-        <LivelloAttivo orizzonte={orizzonte} />
+        {confronta ? (
+          <CompareMaps confronto={confronta} mapRef={mapRef} />
+        ) : (
+          <>
+            <RiskMap mapRef={mapRef} zoomSlotRef={zoomSlotRef} />
+            <LivelloAttivo orizzonte={orizzonte} />
+          </>
+        )}
         {/* In alto a destra la navigazione: vista, soglia, livelli, zoom. */}
         <div ref={pilaAlta.ref} className="map-pila map-pila-alto">
           <div className="map-strumenti">
-            <SelettoreVista />
+            {confronta ? null : <SelettoreVista />}
+            <UnstyledButton
+              className="map-bottone"
+              onClick={() =>
+                impostaConfronta(confronta ? null : defaultCompare(view === "multi" ? null : view))
+              }
+              aria-pressed={confronta !== null}
+              title={t.confrontaSpiega}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+                <rect x="3" y="4" width="8" height="16" rx="1" stroke="currentColor" strokeWidth="2" />
+                <rect x="13" y="4" width="8" height="16" rx="1" stroke="currentColor" strokeWidth="2" />
+              </svg>
+              {t.confronta}
+            </UnstyledButton>
             <UnstyledButton
               className="map-bottone"
               onClick={() => impostaSoloSoglia(!soloSoglia)}
@@ -471,6 +499,7 @@ export function App(): JSX.Element {
               />
               {t.soloSoglia}
             </UnstyledButton>
+            {confronta ? null : (
             <Popover
               position="bottom-end"
               width={300}
@@ -516,10 +545,11 @@ export function App(): JSX.Element {
                 />
               </Popover.Dropdown>
             </Popover>
+            )}
           </div>
           <div ref={zoomSlotRef} className="map-zoom" />
         </div>
-        {evidenziato ? (
+        {evidenziato && !confronta ? (
           <div className="comune-chip" role="status">
             <span>
               <strong>{String(evidenziato.properties?.["name"] ?? "")}</strong>{" "}
@@ -535,13 +565,15 @@ export function App(): JSX.Element {
           </div>
         ) : null}
         {/* In basso ciò che si legge: la legenda a sinistra, il tempo a destra. */}
+        {confronta ? null : (
         <div className="map-pila map-pila-basso">
           <div className="map-legenda">
             <LegendPanel />
           </div>
           <Timeline orizzonte={orizzonte} onCambia={setOrizzonte} />
         </div>
-        {selected ? (
+        )}
+        {selected && !confronta ? (
           <div
             className={`ispettore ${puntoIspettore ? "" : "is-angolo"}`}
             style={puntoIspettore ?? undefined}
