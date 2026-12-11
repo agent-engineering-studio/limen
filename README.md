@@ -1293,6 +1293,9 @@ Limen is an independent project, not affiliated with Anthropic.
   (proposal), operations and community
   [`docs/esercizio-e-comunita.md`](./docs/esercizio-e-comunita.md), OpenDecision
   [`docs/opendecision.md`](./docs/opendecision.md).
+* Master epic #884 leftovers (in Italian): blocked external services,
+  library releases and adoption, measurements to run, UI gates, lab truth
+  [`docs/residui-master.md`](./docs/residui-master.md).
 
 ## Licence
 
