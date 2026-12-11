@@ -15,15 +15,28 @@ export interface LabJobRun {
   error: string | null;
   /** Il modello che ha risposto nella finestra della corsa; null = nessuna chiamata. */
   model: string | null;
+  /** Il verdetto di un job che misura (la verifica degli agenti); null = il job non ne dà. */
+  verdict?: LabVerdict | null;
+  gates?: LabGateVerdict[];
+}
+
+export type LabVerdict = "GO" | "NO-GO" | "inconclusive";
+
+export interface LabGateVerdict {
+  gate: string;
+  verdict: LabVerdict | null;
+  reasons: string[];
 }
 
 export interface LabAiJob {
   job_id: string;
   description: string;
-  kind: "interval" | "daily";
+  kind: "interval" | "daily" | "weekly";
   interval_minutes: number | null;
   hour_utc: number | null;
   minute: number | null;
+  /** Il giorno dei job settimanali, 0 = lunedì; null per gli altri. */
+  weekday?: number | null;
   next_run_at: string | null;
   overdue: boolean;
   last_run: LabJobRun | null;

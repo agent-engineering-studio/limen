@@ -73,6 +73,8 @@ _ROLE_FIELDS: dict[str, str] = {
     "Decider": "decider",
     # L'estrattore degli eventi dalla stampa in chat: scrive candidati, non tocca i punteggi.
     "Extractor": "extractor",
+    # La verifica settimanale degli agenti (limen-agents#24): misura, non decide.
+    "LiveEval": "live_eval",
 }
 
 

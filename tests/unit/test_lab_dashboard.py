@@ -12,7 +12,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from limen.api.jobs.ids import JOB_BRIEFING_ENRICHMENT, JOB_LAB_PLANNER, JOB_QUALITA_DATI
+from limen.api.jobs.ids import (
+    JOB_BRIEFING_ENRICHMENT,
+    JOB_LAB_PLANNER,
+    JOB_LIVE_EVAL,
+    JOB_QUALITA_DATI,
+)
 from limen.config.settings import Settings
 from limen.core import lab_maturity
 from limen.core.models.hazard import HazardType
@@ -57,6 +62,21 @@ def test_next_run_interval_follows_the_last_start() -> None:
     assert briefing.next_run(_ORA, _ORA) == _ORA + timedelta(minutes=minuti)
 
 
+def test_weekly_live_eval_next_and_last_run() -> None:
+    s = Settings.model_validate({"lab": {"live_eval_weekday": 6, "live_eval_hour_utc": 5}})
+    verifica = next(j for j in schedule.ai_jobs(s) if j.job_id == JOB_LIVE_EVAL)
+    assert verifica.kind == "weekly"
+    # _ORA è martedì 8 dicembre 2026: la prossima è domenica 13 alle 05:30.
+    assert verifica.next_run(_ORA, None) == datetime(2026, 12, 13, 5, 30, tzinfo=UTC)
+    assert verifica.last_due(_ORA) == datetime(2026, 12, 6, 5, 30, tzinfo=UTC)
+    domenica = datetime(2026, 12, 13, 5, 30, tzinfo=UTC)
+    assert verifica.last_due(domenica) == domenica
+    assert verifica.next_run(domenica, None) == datetime(2026, 12, 20, 5, 30, tzinfo=UTC)
+    assert verifica.last_due(domenica - timedelta(minutes=1)) == datetime(
+        2026, 12, 6, 5, 30, tzinfo=UTC
+    )
+
+
 def test_quality_runs_three_hours_after_the_night() -> None:
     s = Settings.model_validate({"scheduler": {"nightly_hour_utc": 23}})
     qualita = next(j for j in schedule.ai_jobs(s) if j.job_id == JOB_QUALITA_DATI)
@@ -86,6 +106,11 @@ async def test_scheduler_and_page_read_the_same_hours() -> None:
         campi = {f.name: str(f) for f in trigger._fields}
         assert campi["hour"] == str(job.hour_utc)
         assert campi["minute"] == str(job.minute)
+        if job.weekday is not None:
+            assert (
+                campi["day_of_week"]
+                == ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[job.weekday]
+            )
         assert str(trigger.timezone) == "UTC"
 
 
@@ -185,6 +210,9 @@ async def test_ai_jobs_report_last_run_model_and_no_dollars(
             return [_run(job_id, status="error", error="BudgetSuperatoError: tetto di 10 $")]
         if job_id == JOB_BRIEFING_ENRICHMENT:
             return [_run(job_id)]
+        if job_id == JOB_LIVE_EVAL:
+            gates = [{"gate": "G4", "verdict": "NO-GO", "reasons": ["costa 3 $ al mese"]}]
+            return [_run(job_id, metrics={"verdict": "NO-GO", "gates": gates})]
         return []
 
     async def _modello(origini: Any, da: datetime, a: datetime) -> str | None:
@@ -208,6 +236,13 @@ async def test_ai_jobs_report_last_run_model_and_no_dollars(
     # Partito un'ora fa con un intervallo di dieci minuti: in ritardo.
     assert briefing["overdue"] is True
     assert per_id[JOB_QUALITA_DATI]["last_run"] is None
+    # Un job che non misura non ha verdetto: None, mai un GO sottinteso.
+    assert briefing["last_run"]["verdict"] is None and briefing["last_run"]["gates"] == []
+    verifica = per_id[JOB_LIVE_EVAL]
+    assert verifica["kind"] == "weekly" and verifica["weekday"] == 6
+    assert verifica["last_run"]["verdict"] == "NO-GO"
+    assert verifica["last_run"]["gates"][0]["gate"] == "G4"
+    assert "$" not in verifica["last_run"]["gates"][0]["reasons"][0]
     assert "spesa" not in json.dumps(out)
     assert out["service_heartbeat_at"] is not None
 

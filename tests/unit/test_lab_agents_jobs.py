@@ -14,6 +14,7 @@ from limen.api.jobs.ids import (
     JOB_FEDELTA_RACCONTI,
     JOB_LAB_DECIDER,
     JOB_LAB_PLANNER,
+    JOB_LIVE_EVAL,
     JOB_QUALITA_DATI,
     JOB_RACCOLTA_EVENTI,
 )
@@ -56,6 +57,7 @@ async def test_lab_agents_registers_ai_jobs() -> None:
         JOB_QUALITA_DATI,
         JOB_LAB_PLANNER,
         JOB_LAB_DECIDER,
+        JOB_LIVE_EVAL,
     }
     # Gli id di oggi non cambiano: la storia in `job_runs` continua.
     assert JOB_BRIEFING_ENRICHMENT == "limen-briefing-enrichment"

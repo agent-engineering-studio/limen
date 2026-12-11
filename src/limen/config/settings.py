@@ -185,6 +185,11 @@ class LLMModels(BaseSettings):
     # L'estrattore degli eventi in chat (`LLM__EVENTS_EXTRACTOR=chat`): un
     # ruolo del gateway come gli altri, dentro il tetto mensile.
     extractor: str = "claude-sonnet-5-5"
+    # La verifica settimanale degli agenti (limen-agents#24): un pilota delle
+    # quattro suite, dentro il tetto mensile. Haiku costa poco ed è a listino
+    # (`anthropic_prezzi_usd_mtok`): un modello senza prezzo sfuggirebbe al tetto.
+    # Su un motore locale non dichiarato vale `LLM__LLAMACPP_MODEL`.
+    live_eval: str = "claude-haiku-5-5"
 
 
 class LLMSettings(BaseSettings):
@@ -1180,6 +1185,14 @@ class LabSettings(BaseSettings):
     # Ogni quanti minuti gira il decisore AI (`limen-lab-decider`, in `lab-agents`):
     # decide ciò che aspetta dentro i gate e chiude gli esiti delle decisioni passate.
     decider_interval_minutes: int = Field(default=60, ge=5)
+    # La verifica settimanale degli agenti su un modello vero (limen-agents#24):
+    # le quattro suite di sviluppo sul modello locale di `lab-agents`, con i
+    # cancelli G2, G3, G4 e il verdetto in `#/lab`. Giorno (0 = lunedì) e ora UTC.
+    live_eval_weekday: int = Field(default=6, ge=0, le=6)
+    live_eval_hour_utc: int = Field(default=5, ge=0, le=23)
+    # Casi per suite, sparsi sulla suite: un pilota, così una corsa su Claude
+    # costa pochi centesimi. Gli stessi casi per il modello e per le regole.
+    live_eval_cases_per_suite: int = Field(default=3, ge=1)
     # `lab-agents` parte solo come `limen_lab` (migrazione 125): collegato come
     # proprietario scriverebbe ovunque. Vero solo in sviluppo, dove c'è un ruolo solo.
     agents_allow_owner: bool = False

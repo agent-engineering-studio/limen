@@ -76,6 +76,27 @@ const JOBS: LabAiJobs = {
       minute: null,
       next_run_at: "2026-12-08T13:00:00+00:00",
     }),
+    job({
+      job_id: "limen-live-eval",
+      description: "Verifica gli agenti su un modello vero.",
+      kind: "weekly",
+      hour_utc: 5,
+      minute: 30,
+      weekday: 6,
+      next_run_at: "2026-12-13T05:30:00+00:00",
+      last_run: {
+        started_at: "2026-12-06T05:30:00+00:00",
+        finished_at: "2026-12-06T05:31:00+00:00",
+        status: "ok",
+        duration_s: 60,
+        error: null,
+        model: null,
+        verdict: "inconclusive",
+        gates: [
+          { gate: "G3", verdict: "inconclusive", reasons: ["ground_truth: non eseguita, endpoint non raggiungibile"] },
+        ],
+      },
+    }),
   ],
 };
 
@@ -280,6 +301,9 @@ describe("la dashboard #/lab", () => {
     expect(screen.getByLabelText("Frane, Backtest: eventi presi: non superato 50 %")).toBeInTheDocument();
     expect((await screen.findAllByText("Planner")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Decisore AI").length).toBeGreaterThan(0);
+    expect(screen.getByText("Verifica degli agenti")).toBeInTheDocument();
+    expect(screen.getByText("ogni domenica 05:30 UTC")).toBeInTheDocument();
+    expect(screen.getAllByText("inconcludente").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Decisore").length).toBeGreaterThan(0);
     expect(screen.getByText("errore del modello")).toBeInTheDocument();
     expect(screen.getByText("Prende più eventi a pari carico.")).toBeInTheDocument();

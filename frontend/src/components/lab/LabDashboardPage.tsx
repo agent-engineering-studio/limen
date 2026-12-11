@@ -134,6 +134,10 @@ const T = testi(
     ultima: "Ultima volta",
     esito: "Esito",
     ogniGiorno: (hhmm: string) => `ogni giorno ${hhmm} UTC`,
+    ogniSettimana: (giorno: string, hhmm: string) => `ogni ${giorno} ${hhmm} UTC`,
+    giorni: ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"],
+    verdetti: { GO: "GO", "NO-GO": "NO-GO", inconclusive: "inconcludente" } as Record<string, string>,
+    cancelli: "cancelli",
     ogniMin: (m: number) => `ogni ${m} min`,
     mai: "mai",
     inRitardo: "in ritardo",
@@ -148,6 +152,7 @@ const T = testi(
       "limen-qualita-dati": "Qualità dei dati",
       "limen-lab-planner": "Planner",
       "limen-lab-decider": "Decisore AI",
+      "limen-live-eval": "Verifica degli agenti",
     } as Record<string, string>,
     attivita: "Token al giorno, per ruolo (ultimi 30 giorni)",
     attivitaVuota: "Nessuna chiamata ai modelli negli ultimi 30 giorni.",
@@ -308,6 +313,10 @@ const T = testi(
     ultima: "Last run",
     esito: "Outcome",
     ogniGiorno: (hhmm: string) => `daily ${hhmm} UTC`,
+    ogniSettimana: (giorno: string, hhmm: string) => `every ${giorno} ${hhmm} UTC`,
+    giorni: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    verdetti: { GO: "GO", "NO-GO": "NO-GO", inconclusive: "inconclusive" } as Record<string, string>,
+    cancelli: "gates",
     ogniMin: (m: number) => `every ${m} min`,
     mai: "never",
     inRitardo: "overdue",
@@ -322,6 +331,7 @@ const T = testi(
       "limen-qualita-dati": "Data quality",
       "limen-lab-planner": "Planner",
       "limen-lab-decider": "AI decider",
+      "limen-live-eval": "Agent check",
     } as Record<string, string>,
     attivita: "Tokens per day, by role (last 30 days)",
     attivitaVuota: "No model call in the last 30 days.",
@@ -517,13 +527,16 @@ function quando(j: LabAiJob, t: Testi): string {
   if (j.kind === "interval") return t.ogniMin(j.interval_minutes ?? 0);
   const hh = String(j.hour_utc ?? 0).padStart(2, "0");
   const mm = String(j.minute ?? 0).padStart(2, "0");
+  if (j.kind === "weekly" && j.weekday != null) {
+    return t.ogniSettimana(t.giorni[j.weekday] ?? String(j.weekday), `${hh}:${mm}`);
+  }
   return t.ogniGiorno(`${hh}:${mm}`);
 }
 
 function EsitoBadge({ stato, testo }: { stato: string; testo: string }): JSX.Element {
-  const tono = ["ok", "confirmed", "passed"].includes(stato)
+  const tono = ["ok", "confirmed", "passed", "GO"].includes(stato)
     ? "is-ok"
-    : ["error", "call_error", "reverted", "fallback", "failed"].includes(stato)
+    : ["error", "call_error", "reverted", "fallback", "failed", "NO-GO"].includes(stato)
       ? "is-ko"
       : ["running"].includes(stato)
         ? "is-run"
@@ -879,6 +892,28 @@ function LavoriAi({ jobs, t }: { jobs: LabAiJob[]; t: Testi }): JSX.Element {
                 {j.last_run ? (
                   <>
                     <EsitoBadge stato={j.last_run.status} testo={t.esiti[j.last_run.status] ?? j.last_run.status} />
+                    {j.last_run.verdict ? (
+                      <>
+                        {" "}
+                        <EsitoBadge stato={j.last_run.verdict} testo={t.verdetti[j.last_run.verdict] ?? j.last_run.verdict} />
+                      </>
+                    ) : null}
+                    {j.last_run.gates && j.last_run.gates.length > 0 ? (
+                      <details className="lab-more">
+                        <summary>{t.cancelli}</summary>
+                        <ul className="lab-gates">
+                          {j.last_run.gates.map((g) => (
+                            <li key={g.gate}>
+                              <strong>{g.gate}</strong>{" "}
+                              {g.verdict ? (t.verdetti[g.verdict] ?? g.verdict) : "—"}
+                              {g.reasons.length > 0 ? (
+                                <div className="lab-muted">{g.reasons.join(" · ")}</div>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : null}
                     {j.last_run.error ? (
                       <details className="lab-more">
                         <summary>{t.dettaglio}</summary>

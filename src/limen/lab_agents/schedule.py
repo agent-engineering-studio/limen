@@ -16,6 +16,7 @@ from limen.api.jobs.ids import (
     JOB_FEDELTA_RACCONTI,
     JOB_LAB_DECIDER,
     JOB_LAB_PLANNER,
+    JOB_LIVE_EVAL,
     JOB_QUALITA_DATI,
     JOB_RACCOLTA_EVENTI,
 )
@@ -31,8 +32,9 @@ class AiJob:
     """Un job del servizio `lab-agents`: cosa fa, quando, e con quali ruoli.
 
     ``interval_minutes`` per i job a intervallo, ``hour_utc``/``minute`` per
-    quelli giornalieri. ``origins`` sono i valori di ``spesa_llm.origine`` che
-    il job scrive: da lì si legge il modello che ha risposto."""
+    quelli giornalieri, più ``weekday`` (0 = lunedì) per i settimanali.
+    ``origins`` sono i valori di ``spesa_llm.origine`` che il job scrive: da lì
+    si legge il modello che ha risposto."""
 
     job_id: str
     description: str
@@ -40,15 +42,23 @@ class AiJob:
     interval_minutes: int | None = None
     hour_utc: int | None = None
     minute: int = 0
+    weekday: int | None = None
 
     @property
     def kind(self) -> str:
-        return "interval" if self.interval_minutes is not None else "daily"
+        if self.interval_minutes is not None:
+            return "interval"
+        return "daily" if self.weekday is None else "weekly"
+
+    def _days_back(self, candidate: datetime) -> int:
+        """Quanti giorni separano ``candidate`` dall'ultimo giorno buono (0 = oggi)."""
+        return 0 if self.weekday is None else (candidate.weekday() - self.weekday) % 7
 
     def next_run(self, now: datetime, last_started: datetime | None) -> datetime | None:
         """La prossima corsa secondo il trigger.
 
-        Giornaliero: il prossimo ``hour_utc:minute`` UTC dopo ``now``. A
+        Giornaliero: il prossimo ``hour_utc:minute`` UTC dopo ``now``;
+        settimanale: lo stesso, il giorno ``weekday``. A
         intervallo: un intervallo dopo l'ultima partenza; senza partenze note
         non si sa (il primo giro parte un intervallo dopo l'avvio del servizio)."""
         if self.interval_minutes is not None:
@@ -57,7 +67,11 @@ class AiJob:
             return last_started + timedelta(minutes=self.interval_minutes)
         assert self.hour_utc is not None
         candidate = now.replace(hour=self.hour_utc, minute=self.minute, second=0, microsecond=0)
-        return candidate if candidate > now else candidate + timedelta(days=1)
+        if self.weekday is not None:
+            candidate += timedelta(days=(self.weekday - candidate.weekday()) % 7)
+        if candidate > now:
+            return candidate
+        return candidate + timedelta(days=1 if self.weekday is None else 7)
 
     def last_due(self, now: datetime) -> datetime | None:
         """L'ultima corsa giornaliera che il trigger avrebbe fatto entro ``now``;
@@ -66,7 +80,10 @@ class AiJob:
             return None
         assert self.hour_utc is not None
         candidate = now.replace(hour=self.hour_utc, minute=self.minute, second=0, microsecond=0)
-        return candidate if candidate <= now else candidate - timedelta(days=1)
+        candidate -= timedelta(days=self._days_back(candidate))
+        if candidate <= now:
+            return candidate
+        return candidate - timedelta(days=1 if self.weekday is None else 7)
 
 
 def ai_jobs(settings: Settings) -> list[AiJob]:
@@ -116,6 +133,17 @@ def ai_jobs(settings: Settings) -> list[AiJob]:
             "Decide su proposte, esperimenti e parametri dentro i cancelli; ricorda gli esiti.",
             ("Decider",),
             interval_minutes=settings.lab.decider_interval_minutes,
+        ),
+        AiJob(
+            JOB_LIVE_EVAL,
+            "Verifica gli agenti su un modello vero, una volta a settimana: "
+            "estrazione degli eventi, revisore, fallimenti e bozze contro le "
+            "regole, più la sonda del modello. Dà GO, NO-GO o inconcludente "
+            "per i cancelli G2, G3 e G4 (limen-agents#24); non accende nulla.",
+            ("LiveEval", JOB_LIVE_EVAL),
+            hour_utc=settings.lab.live_eval_hour_utc,
+            minute=30,
+            weekday=settings.lab.live_eval_weekday,
         ),
     ]
 
