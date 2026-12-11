@@ -17,6 +17,9 @@ ripristino, gateway senza GPU, settimana in parallelo, cutover e rollback):
 [`pubblicazione-vps.md`](./pubblicazione-vps.md). Le altre azioni rimaste
 dell'epica #618: [`esercizio-e-comunita.md`](./esercizio-e-comunita.md),
 [`opendecision.md`](./opendecision.md), [ADR 0002](./adr/0002-account-e-contributi.md).
+I residui dell'epica master #884 (servizi esterni giù, librerie da
+rilasciare e adottare, misure da fare, cancelli UI, verità nel laboratorio):
+[`residui-master.md`](./residui-master.md).
 
 1. **Una sola radice per i dati (#302)**: `DATA_ROOT` nel `.env`
    (assoluta), con sotto `datasets/ reports/ mlruns/ models/ geoserver/ osm/
