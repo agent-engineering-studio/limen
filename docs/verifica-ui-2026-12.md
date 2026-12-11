@@ -276,3 +276,44 @@ i tempi dell'API ne risentono, quelli della SPA statica poco.
    tema scuro; nome italiano della regione della mappa; titolo delle
    decisioni del laboratorio su tutti i pericoli.
 8. Bundle diviso per rotta (oggi 772 KB compressi per ogni pagina).
+
+## Correzioni (branch `fix/ui-a11y-layout`)
+
+Rifatte con lo stesso strumento (Playwright 1.49, axe-core 4.10, regole
+`wcag2a`…`wcag22aa`) su 13 viste — mappa desktop nei due temi, tablet con la
+scheda cella, mobile, confronto, livello fondo valle, atlante, workspace,
+dossier, fonti, meteo chiaro, laboratorio — l'11 dicembre 2026. «Prima» è la
+produzione (`https://localhost`); «dopo» è il build del branch servito al
+posto di `index.html` e `/assets/*`, con API e tile della stessa produzione.
+
+| Punto | Prima | Dopo | Come |
+|---|---|---|---|
+| 3. `color-contrast` del `dimmed` nel tema chiaro | 2 e 79 nodi (`.prev-stato`, 2,87:1) | 0 | `--mantine-color-dimmed` = `--muted` nel tema chiaro (`cssVariablesResolver`, `lib/theme.ts`): 6,8:1 su bianco, 5,9:1 sul riquadro ambrato |
+| 4. Fuoco sul campo di ricerca | nessun indicatore | contorno 2 px accento | il bordo passa da `--input-bd`, più `:focus-visible` |
+| 5. `nested-interactive` «Solo sopra soglia» | 1 per ogni vista mappa | 0 | uno `Switch` con la sua etichetta (`role="switch"`), nessun bottone intorno |
+| 5. `target-size` attribuzioni e play | 1 per vista (attribuzioni coperte; play 14×40 su mobile) | 0 | pila in basso sopra le attribuzioni, play `flex: none`, «?» a 24 px |
+| 5. `scrollable-region-focusable` `.salute-tabella` | 1 (`#/meteo`) | 0 | `tabIndex=0`, `role="region"`, nome dal titolo della sezione (anche fonti e atlante) |
+| Tastiera: segmented control, mappa «Map», iframe Buy Me a Coffee | fuoco non verificato; canvas «Map»; iframe chiuso raggiungibile | contorno 2 px sull'etichetta; canvas «Mappa»; iframe chiuso nascosto, aperto con contorno | `locale` di MapLibre in italiano (`LOCALE_MAPPA`) |
+| 6. Avviso sotto i controlli della mappa | sotto la pila (z-index) | sotto la pila, fondo pieno | `top: var(--ispettore-top)` |
+| 6. «Confronta» sopra il selettore della mappa B | coperto | la testa di B scende sotto la pila | |
+| 6. Selettore del tema tagliato a 1440 px | tagliato | intero | la ricerca cede spazio (`flex: 0 1 280px`) |
+| 6. Timeline su mobile | data parola per parola, «Copia link» tagliato | due righe: corsa e azioni, play e scadenze | griglia sotto i 900 px |
+| 6. Attribuzioni (Copernicus) coperte | leggibili a pezzi | leggibili intere, anche nel confronto e sopra il foglio dei comuni | l'altezza delle attribuzioni è misurata (`--map-attrib-h`) e legenda, timeline e legenda del confronto salgono di tanto |
+| 7. Regioni come identificativi | «valle d aosta» | «Valle d'Aosta» | nome da `/api/aoi` (`lib/aoi-nomi.ts`), anche in classifica e quadro nazionale |
+| 7. `<select>` dell'atlante chiari nel tema scuro | chiari | colori del tema | |
+| 7. Titolo del laboratorio | «Una prova sulle tutti i pericoli» | «Una prova sugli eventi già accaduti»; «sugli incendi già accaduti» | frase intera per pericolo |
+
+Restano:
+
+- **Nuovo, dal giro «dopo»**: nel tema chiaro i numeri della classifica dei
+  comuni colorati con la classe (`RISK_TEXT_BY_LEVEL`, arancio `#f58a30` su
+  bianco, 2,45:1, 5 nodi) quando un comune è in classe Alta. I colori di testo
+  sono tarati sul fondo scuro; servono varianti per il tema chiaro senza
+  toccare la scala della mappa.
+- I punti 1, 2 e 8 (tile in timeout, API lente, bundle unico) e il punto 8
+  dei difetti visibili (stati che non arrivano): lato server o di build, fuori
+  da questo giro.
+- La testata del livello attivo e la legenda sulla mappa desktop restano
+  strette quando la nota è lunga (la testata ora si ferma prima della colonna
+  dello zoom).
+- Lettori di schermo, zoom al 200 %, Firefox e Safari: non provati.
