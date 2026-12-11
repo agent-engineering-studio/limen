@@ -479,13 +479,13 @@ teoria (corsa, anticipo, ora valida, rianalisi) sono nel
 Tre regole valgono per chiunque integri:
 
 - **un 200 non basta.** Un servizio che non ha un modello risponde 200 con
-  i valori vuoti: `make meteo-check` (`limen weather-check`) conta i valori
+  i valori vuoti: `scripts/openmeteo_sync.sh --check` (`limen weather-check`) conta i valori
   di ogni serie, consumatore per consumatore;
 - **un'ora mancante non è un'ora asciutta.** Un valore vuoto resta «non
   misurato» fino al motore, e una cella senza dato è grigia, non verde;
-- **il profilo non cambia da solo.** `make weather-autonomous` passa
-  all'istanza solo se cinque sonde rispondono con dati; `make
-  weather-public` torna indietro senza condizioni. Un'istanza che non
+- **il profilo non cambia da solo.** `scripts/weather_profile.sh autonomous`
+  passa all'istanza solo se cinque sonde rispondono con dati;
+  `scripts/weather_profile.sh public` torna indietro senza condizioni. Un'istanza che non
   risponde fa degradare a «non misurato», non commuta in silenzio sull'API
   pubblica.
 

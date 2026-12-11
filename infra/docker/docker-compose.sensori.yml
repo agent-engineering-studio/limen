@@ -5,9 +5,10 @@
 # `limen_default`, da cui l'ingestore lo raggiunge come
 # `mosquitto-sensori:8883`.
 #
-#   make sensori-ca-init   CA, certificato del server, ingestore, healthcheck
-#   make sensori-up        avvia
-#   make sensori-check     anonimo, CA estranea, ACL e revoca: tutto rifiutato?
+#   scripts/sensori_ca.sh init         CA, certificato del server, ingestore, healthcheck
+#   docker compose --env-file .env -f infra/docker/docker-compose.sensori.yml \
+#     --profile sensori up -d          avvia
+#   scripts/sensori_broker_check.sh    anonimo, CA estranea, ACL e revoca: tutto rifiutato?
 #
 # Self-hosted e non su un cloud gestito (AWS IoT Core, Azure IoT Hub): costa
 # quasi zero, rispetta l'invariante "no cloud providers", e parla MQTT

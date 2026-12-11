@@ -2,14 +2,15 @@
 #
 # Fa parte del progetto compose `limen` e della sua rete, come ogni altro
 # servizio: `make up` la accende con il profilo `meteo` e `make down` la
-# spegne. Il Makefile la include in COMPOSE_ALL e COMPOSE_DEPLOY: un
+# spegne. scripts/stack.sh la include in ogni comando: un
 # `up --remove-orphans` sul progetto senza questo file la cancellerebbe.
 #
-#   make meteo-up        solo l'istanza e i due sync continui (#306)
-#   make meteo-check     il canary: ogni consumatore riceve serie non nulle?
-#   make meteo-sync      un sync a mano (con --archive anche ERA5-Land)
-#   make weather-autonomous  canary, poi OPENMETEO__PROFILE=autonomous (#862)
-#   make weather-public      rollback all'API pubblica; dismissione in docs/runbook.md
+#   scripts/stack.sh compose up -d --no-deps openmeteo openmeteo-sync-ifs openmeteo-sync-icon
+#                                        solo l'istanza e i due sync continui (#306)
+#   scripts/openmeteo_sync.sh --check    il canary: ogni consumatore riceve serie non nulle?
+#   scripts/openmeteo_sync.sh            un sync a mano (con --archive anche ERA5-Land)
+#   scripts/weather_profile.sh autonomous  canary, poi OPENMETEO__PROFILE=autonomous (#862)
+#   scripts/weather_profile.sh public      rollback all'API pubblica; dismissione in docs/runbook.md
 #
 # Non serve sincronizzare per cominciare: con REMOTE_DATA_DIRECTORY l'istanza
 # legge dal bucket alla richiesta e tiene una cache locale. Misurato a volume
@@ -63,7 +64,7 @@ services:
     volumes:
       - openmeteo-data:/app/data
     ports:
-      # Solo per l'host: `make meteo-check` e una curl a mano. Stessa regola
+      # Solo per l'host: `scripts/openmeteo_sync.sh --check` e una curl a mano. Stessa regola
       # di ogni altra porta pubblicata — Docker scrive le sue catene iptables
       # prima di ufw, quindi il `default deny incoming` dell'host non protegge
       # una porta pubblicata. Loopback, e il reverse proxy se serve da fuori.
@@ -71,7 +72,7 @@ services:
     healthcheck:
       # `/v1/forecast` risponde 200 anche a volume vuoto, con le colonne a
       # `null`: questo check dice che il processo serve, non che il modello
-      # c'è. Quello lo dice `make meteo-check`. La radice `/` non è una
+      # c'è. Quello lo dice `scripts/openmeteo_sync.sh --check`. La radice `/` non è una
       # rotta e darebbe 404.
       test:
         - CMD

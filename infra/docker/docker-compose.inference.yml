@@ -7,9 +7,12 @@
 # unità: le porte di default sono le stesse.
 #
 #   cp infra/inference/secrets.env.example infra/inference/secrets.env   # e valorizza
-#   make inference-up          # con la GPU: llama-swap + embedding + gateway
-#   make inference-up-cpu      # senza GPU: gateway (ruoli su Claude) + embedding
-#   make inference-check
+#   # con la GPU: llama-swap + embedding + gateway
+#   docker compose --env-file .env -f infra/docker/docker-compose.inference.yml --profile gpu up -d
+#   # senza GPU: gateway (ruoli su Claude) + embedding
+#   LIMEN_LITELLM_CONFIG=../inference/litellm.cpu.yaml \
+#     docker compose --env-file .env -f infra/docker/docker-compose.inference.yml up -d
+#   curl -s http://127.0.0.1:8091/v1/models   # il gateway risponde?
 #
 # Requisiti della macchina:
 #   * Docker con NVIDIA Container Toolkit (runtime `nvidia`) per llama-swap
@@ -62,7 +65,7 @@ services:
     image: ghcr.io/mostlygeek/llama-swap:v259-cuda-b11176
     container_name: limen-llama-swap
     restart: unless-stopped
-    # Solo con la GPU: `make inference-up` attiva il profilo, inference-up-cpu no.
+    # Solo con la GPU: `--profile gpu` lo attiva, l'avvio senza GPU no.
     profiles: ["gpu"]
     command: ["--config", "/config/config.yaml", "--listen", "0.0.0.0:8080"]
     volumes:

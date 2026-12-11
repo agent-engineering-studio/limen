@@ -21,9 +21,9 @@ Stack:
   • API           ${API_URL}/docs
   • pg_tileserv   ${TILES_URL}
   • Map           ${MAP_URL}                (start with: docker compose --profile frontend up frontend)
-  • Grafana LGTM  ${GRAFANA_URL}            (start with: make observability)
+  • Grafana LGTM  ${GRAFANA_URL}            (start with: the observability compose, see below)
 
-The compose 'make demo' target has already:
+'make up' has already:
   1. brought up Postgres + PostGIS + API + pg_tileserv + Mosquitto;
   2. seeded the Puglia + Basilicata AOIs and a 1 km grid;
   3. populated cell_static_factors with the IFFI density + PAI bootstrap;
@@ -68,10 +68,10 @@ cat <<EOF
       open ${MAP_URL}
 
   • Run the Oct-2018 backtest:
-      make backtest
+      uv run limen backtest
       ls reports/
 
   • Bring up observability and open Grafana:
-      make observability
+      docker compose -f infra/docker/docker-compose.demo.yml -f infra/docker/docker-compose.observability.yml up -d
       open ${GRAFANA_URL}
 EOF

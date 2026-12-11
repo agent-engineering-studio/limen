@@ -126,7 +126,7 @@ fi
 if "$CA_SH" stato >/dev/null 2>&1; then
   ok "6. la CRL non scade entro 30 giorni"
 else
-  ko "6. la CRL scade entro 30 giorni: make sensori-crl"
+  ko "6. la CRL scade entro 30 giorni: scripts/sensori_ca.sh crl"
 fi
 
 if [ "$fallimenti" -gt 0 ]; then

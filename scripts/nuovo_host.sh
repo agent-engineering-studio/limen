@@ -178,8 +178,6 @@ for d in datasets reports mlruns models geoserver osm sealing radar; do
   mkdir -p "$RADICE/$d"
 done
 ok "datasets reports mlruns models geoserver osm sealing radar"
-make --no-print-directory gs-volumes
-ok "volumi esterni di GeoServer"
 
 # API e worker girano come l'utente `limen` dell'immagine, non come chi lancia
 # lo script: le cartelle che scrivono (cataloghi, report, artefatti MLflow)
@@ -187,7 +185,7 @@ ok "volumi esterni di GeoServer"
 # "Permission denied" (Codex, #314). L'uid si chiede all'immagine; il chown
 # lo fa un container, così sull'host non serve sudo.
 say "proprietario delle cartelle scritte dai container"
-make --no-print-directory immagine
+scripts/stack.sh build
 # Il nome dell'immagine come lo scrive il compose: con le immagini di GHCR
 # (#303) `limen/api:0.1` non esiste, e il primo server nuovo si fermava qui
 # (prova su host pulito, #307).
@@ -210,12 +208,12 @@ done
 ok "limen ($uid:$gid): ${scritte[*]}"
 
 # Le tile EGMS le scrivono in due: `limen` dell'immagine (api e core, sync e
-# segnaposto del mare) e chi lancia `make static-data`, il cui container gira
+# segnaposto del mare) e chi lancia `scripts/load_static_data.sh`, il cui container gira
 # con l'uid dell'host. Proprietario l'utente dell'host, gruppo quello
 # dell'immagine, setgid: i file nuovi restano del gruppo e tutti e due
 # scrivono, senza group_add nel compose.
 # Lo stesso vale per le cartelle in cui il worker scarica i dati statici
-# (#402) e in cui `make static-data` scarica dall'host.
+# (#402) e in cui `scripts/load_static_data.sh` scarica dall'host.
 condivise=(
   "$RADICE/egms-client"
   "$(dotenv GEOSERVER_SHAPEFILE_DIR)"
@@ -244,17 +242,18 @@ if [ "$MODO" = "--ripristina" ]; then
     mkdir -p "$LIMEN_SENSORI_DIR"/{ca,broker,client,data}
     ok "cartelle dei sensori in $LIMEN_SENSORI_DIR, dell'operatore"
   fi
-  make --no-print-directory db-up
-  make --no-print-directory restore CONFERMA=1
+  scripts/stack.sh db
+  scripts/stack.sh compose stop api core mcp pg_tileserv
+  scripts/stack.sh compose run --rm --no-deps core limen restore --confirm
   ok "stato ripristinato"
   if [ -n "${LIMEN_SENSORI_DIR:-}" ] && [ ! -s "$LIMEN_SENSORI_DIR/ca/ca.key" ]; then
     say "CA dei sensori (#304)"
     if command -v uv >/dev/null; then
       uv run limen sensor restore-ca --dir "$LIMEN_SENSORI_DIR"
-      make --no-print-directory sensori-ca-init
+      scripts/sensori_ca.sh init
       ok "CA ripristinata, credenziali di broker e ingestore rifatte"
     else
-      no "per la CA serve la CLI sull'host (la chiave non entra nei container): uv run limen sensor restore-ca --dir \"$LIMEN_SENSORI_DIR\", poi make sensori-ca-init"
+      no "per la CA serve la CLI sull'host (la chiave non entra nei container): uv run limen sensor restore-ca --dir \"$LIMEN_SENSORI_DIR\", poi scripts/sensori_ca.sh init"
     fi
   fi
 fi
@@ -262,8 +261,8 @@ fi
 # Lo stack è obbligatorio: se non parte, lo script si ferma (Codex, #314).
 # I dati statici no: senza i fattori per cella restano quelli del backup o
 # vuoti, che è un degrado. Senza uv sull'host girano nel container del worker.
-say "stack (make up-stack)"
-make --no-print-directory up-stack || stop "lo stack non è partito: guarda sopra"
+say "stack (make up)"
+scripts/stack.sh up || stop "lo stack non è partito: guarda sopra"
 ok "API pronta, seed fatto"
 limen() { docker exec limen-core limen "$@"; }
 
@@ -305,23 +304,24 @@ if [ "$MODO" = "--solo-stack" ]; then
   [ "$(dotenv OPENMETEO__PROFILE)" = autonomous ] && meteo_locale=1
   [ "${LIMEN_WEATHER_PROFILE:-}" = autonomous ] && meteo_locale=1
   if [ -n "$meteo_locale" ]; then
-    say "Open-Meteo locale (make meteo-up)"
-    make --no-print-directory meteo-up || stop "Open-Meteo locale non è partito: guarda sopra, poi rilancia"
+    say "Open-Meteo locale"
+    scripts/stack.sh compose up -d --no-deps openmeteo openmeteo-sync-ifs openmeteo-sync-icon || stop "Open-Meteo locale non è partito: guarda sopra, poi rilancia"
   fi
   if [ "${LIMEN_WEATHER_PROFILE:-}" = autonomous ] && [ "$(dotenv OPENMETEO__PROFILE)" != autonomous ]; then
-    say "profilo meteo autonomous (canary, poi make weather-autonomous)"
-    make --no-print-directory weather-autonomous ||
-      no "canary non passato: il meteo resta sull'API pubblica. Guarda sopra, poi make weather-autonomous"
+    say "profilo meteo autonomous (canary, poi scripts/weather_profile.sh autonomous)"
+    scripts/weather_profile.sh autonomous ||
+      no "canary non passato: il meteo resta sull'API pubblica. Guarda sopra, poi scripts/weather_profile.sh autonomous"
   fi
   case "$(dotenv BACKUP__ENDPOINT_URL)" in
     http://minio:*)
-      say "MinIO locale per il backup (make backup-up)"
-      make --no-print-directory backup-up || stop "MinIO del backup non è partito: guarda sopra, poi rilancia"
+      say "MinIO locale per il backup"
+      { docker compose --env-file .env -f infra/docker/docker-compose.backup.yml --profile backup up -d --wait minio &&
+        docker compose --env-file .env -f infra/docker/docker-compose.backup.yml --profile backup run --rm minio-init; } || stop "MinIO del backup non è partito: guarda sopra, poi rilancia"
       ;;
   esac
 else
-  say "dati statici (make static-data)"
-  make --no-print-directory static-data || no "dati statici incompleti: guarda sopra, poi make static-data"
+  say "dati statici (scripts/load_static_data.sh)"
+  scripts/load_static_data.sh || no "dati statici incompleti: guarda sopra, poi scripts/load_static_data.sh"
 fi
 
 if [ "$MODO" = "--da-zero" ]; then

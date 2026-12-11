@@ -42,7 +42,7 @@ from limen.data.repos import dataset_versions_repo
 
 #: Il conteggio di una tabella nel riquadro dell'AOI legge l'intero indice
 #: spaziale: IFFI in Emilia-Romagna sono 306.500 righe e 1,5 GB, 48 s a cache
-#: fredda contro i 30 s del pool, e `make static-data` si fermava lì (#670).
+#: fredda contro i 30 s del pool, e `scripts/load_static_data.sh` si fermava lì (#670).
 #: Lo stesso tetto delle istruzioni del bootstrap.
 _CONTEGGIO_TIMEOUT_S = 900.0
 

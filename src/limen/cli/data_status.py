@@ -89,7 +89,7 @@ _CONTATE_SUI_VERI = frozenset(v.id for v in _CATALOGO.voci if v.misura.conta == 
 def fonti_in_errore(righe: list[RigaFonte]) -> list[str]:
     """Una riga per ogni fonte il cui ultimo esito è un errore, come la pagina «Salute».
 
-    Prima di un ingest è la domanda utile: un ``make imperviousness-data``
+    Prima di un ingest è la domanda utile: un ``limen imperviousness-fetch``
     lanciato mentre l'EEA è sospeso fallisce dopo minuti di tentativi.
     """
     return [
@@ -192,12 +192,12 @@ async def run() -> int:
     )
     if unset:
         print("\nVariabili non impostate in questo ambiente:")
-        # `make static-data` è la strada di tutti i layer che non ne hanno una
+        # `scripts/load_static_data.sh` è la strada di tutti i layer che non ne hanno una
         # propria: stamparlo accanto a ogni variabile non direbbe niente.
         comandi = {
             layer.gate: layer.fetch_with
             for layer in LAYERS
-            if layer.fetch_with and layer.fetch_with != "make static-data"
+            if layer.fetch_with and layer.fetch_with != "scripts/load_static_data.sh"
         }
         for var in unset:
             comando = comandi.get(var)

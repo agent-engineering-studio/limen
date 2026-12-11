@@ -1,4 +1,4 @@
-# Overlay del worker per l'ingestore v2 dei sensori (#252). `make` lo aggiunge
+# Overlay del worker per l'ingestore v2 dei sensori (#252). scripts/stack.sh lo aggiunge
 # allo stack solo se LIMEN_SENSORI_DIR è nel .env: un deployment senza broker
 # dei sensori non monta niente e non crea directory vuote sull'host.
 #

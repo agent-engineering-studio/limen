@@ -246,7 +246,7 @@ Le stanze, una per una:
 
 ??? note "Per chi sviluppa"
     - Compose: `infra/docker/docker-compose.demo.yml` è il punto d'ingresso
-      (`make up-stack`) e include due file. `docker-compose.backend.yml`:
+      (`make up`, via `scripts/stack.sh`) e include due file. `docker-compose.backend.yml`:
       `postgres`, `core` (container `limen-core`, comando `limen worker`),
       `lab` (`limen-lab`, `limen lab run`), `lab-agents`
       (`limen-lab-agents`, `limen lab agents`), `lab-api` (`limen-lab-api`,
@@ -606,7 +606,7 @@ sistema su una macchina pulita: anche questa prova manca.
 
 ??? note "Per chi sviluppa"
     - Modulo: `src/limen/data/backup.py` (#304); comando `limen backup`
-      (`make backup`, `make backup-elenco`); passo `backup` della notte.
+      (`docker exec limen-core limen backup`, `… limen backup list`); passo `backup` della notte.
       Contenuto: `limen.dump` (`pg_dump --format=custom`, dati esclusi per le
       tabelle di `BACKUP__SOLO_SCHEMA`), `ruoli.sql`, `mlflow.dump`,
       `mlruns.tar.gz`, `manifest.json` scritto per ultimo.

@@ -15,7 +15,7 @@ facoltativo, ma anche una serie facoltativa vuota fa fallire il controllo: è
 un consumatore che riceve zero valori senza errore.
 
 Non tocca il database né l'object store. ``--base-url`` punta tutte le sonde
-alla stessa istanza (``make meteo-check`` la usa dall'host, dove i nomi di
+alla stessa istanza (``scripts/openmeteo_sync.sh --check`` la usa dall'host, dove i nomi di
 rete dei container non risolvono); senza, valgono gli URL che il codice usa.
 """
 

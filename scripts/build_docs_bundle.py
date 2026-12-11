@@ -9,7 +9,7 @@ guasto che si vede solo in fondo. Il generato vive dentro `frontend/src`,
 quindi la build funziona ovunque, e un test verifica che sia allineato al
 Markdown: la fonte di verità resta `docs/guida/`.
 
-Uso: `make docs-bundle` (oppure `python scripts/build_docs_bundle.py`).
+Uso: `uv run python scripts/build_docs_bundle.py`.
 """
 
 from __future__ import annotations
@@ -47,7 +47,8 @@ def build(source: str = "limen.md", prefix: str = "GUIDA") -> str:
     en = english(source)
     return (
         "// GENERATO DA scripts/build_docs_bundle.py — non modificare a mano.\n"
-        f"// Le fonti sono docs/guida/{source} e {en}; rigenera con `make docs-bundle`.\n"
+        f"// Le fonti sono docs/guida/{source} e {en}; "
+        "rigenera con `uv run python scripts/build_docs_bundle.py`.\n"
         "\n"
         f"export const {prefix}_FILE = {json.dumps('docs/guida/' + source)};\n"
         f"export const {prefix}_FILE_EN = {json.dumps('docs/guida/' + en)};\n"

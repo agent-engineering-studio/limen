@@ -5,7 +5,7 @@
 #   ./scripts/installa.sh [--dominio limen.example.org] [--regioni puglia,basilicata]
 #                         [--meteo autonomous|public]
 #
-# Serve solo Docker (e GNU make >= 4.3, che su macOS è `brew install make`).
+# Serve solo Docker.
 # Rieseguibile: un .env esistente non si sovrascrive, si completano solo le
 # chiavi che mancano. Il ripristino da backup resta `nuovo_host.sh --ripristina`.
 set -euo pipefail
@@ -36,24 +36,6 @@ docker info >/dev/null 2>&1 || stop "Docker non risponde: avvialo, o aggiungi l'
 docker compose version >/dev/null 2>&1 || stop "manca il plugin compose v2 (docker compose)"
 command -v openssl >/dev/null || stop "manca openssl"
 ok "Docker e compose"
-
-# Il make di macOS (3.81, del 2006) non legge il Makefile.
-make_recente() {
-  command -v make >/dev/null || return 1
-  local v
-  v="$(make --version | sed -n 's/^GNU Make \([0-9]*\)\.\([0-9]*\).*/\1 \2/p')"
-  [ -n "$v" ] || return 1
-  # shellcheck disable=SC2086 # sono due numeri da dividere
-  set -- $v
-  [ "$1" -gt 4 ] || { [ "$1" -eq 4 ] && [ "$2" -ge 3 ]; }
-}
-if ! make_recente; then
-  for d in /opt/homebrew/opt/make/libexec/gnubin /usr/local/opt/make/libexec/gnubin; do
-    [ -x "$d/make" ] && PATH="$d:$PATH"
-  done
-fi
-make_recente || stop "serve GNU make >= 4.3 (macOS: brew install make; Linux: il pacchetto make)"
-ok "$(make --version | head -n 1)"
 
 memoria_gb=$(($(docker info --format '{{.MemTotal}}') / 1024 / 1024 / 1024))
 if [ "$memoria_gb" -lt 8 ]; then
@@ -164,7 +146,7 @@ fi
 
 # Il profilo meteo (#862), opt-in. `autonomous`: un'istanza Open-Meteo propria
 # (profilo compose `meteo`, ~11 GB di disco) per previsione, archivio, portate
-# e onde; nuovo_host.sh la avvia, poi `make weather-autonomous` scrive il
+# e onde; nuovo_host.sh la avvia, poi `scripts/weather_profile.sh autonomous` scrive il
 # profilo SOLO se il canary passa. `public`: l'API pubblica, solo non
 # commerciale e con un tetto di 10.000 chiamate al giorno che gli sweep di
 # tutta Italia superano in un tick (#142): incendio e alluvione resterebbero
@@ -182,11 +164,11 @@ case "$METEO" in
   *) stop "--meteo vuole autonomous o public, non $METEO" ;;
 esac
 if [ -z "$METEO" ] && [ -z "$(valore OPENMETEO__PROFILE)" ] && [ -z "$(valore OPENMETEO__FORECAST_URL)" ]; then
-  nota "meteo dall'API pubblica (tetto 10.000 chiamate/giorno). Per l'istanza propria: make meteo-up && make weather-autonomous"
+  nota "meteo dall'API pubblica (tetto 10.000 chiamate/giorno). Per l'istanza propria, che parte con lo stack: scripts/weather_profile.sh autonomous"
 fi
 
 # Backup notturno: senza un bucket non se ne fa nessuno. Se non ce n'è uno
-# esterno, un MinIO locale (make backup-up): protegge da errori e da un
+# esterno, un MinIO locale (il profilo `backup` di infra/docker/docker-compose.backup.yml): protegge da errori e da un
 # database rotto, non da un guasto del disco. I segreti non si stampano.
 genera() {  # genera NOME
   grep -qs "^$1=..*" .env || { scrivi "$1" "$(openssl rand -hex 24)" >/dev/null && ok "$1 generata"; }

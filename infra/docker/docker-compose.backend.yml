@@ -47,12 +47,12 @@ x-api-env: &api-env
   # Istanza Open-Meteo propria (#142). Vuote ⇒ API pubblica, com'era.
   # Il profilo compose `meteo` ha un progetto suo ma si attacca a QUESTA
   # rete, quindi l'indirizzo è `http://openmeteo:8080/...`. La porta 8085
-  # sul loopback dell'host serve a `make meteo-check`, non a noi: da un
+  # sul loopback dell'host serve a `scripts/openmeteo_sync.sh --check`, non a noi: da un
   # container `host.docker.internal` risolve al gateway, non al loopback.
   # L'interruttore unico (#862): `autonomous` manda previsione, archivio,
   # portate e onde all'istanza, `public` all'API pubblica, e in entrambi i
-  # casi vince sui quattro URL qui sotto. Lo scrivono `make
-  # weather-autonomous` (dopo il canary) e `make weather-public`.
+  # casi vince sui quattro URL qui sotto. Lo scrive
+  # `scripts/weather_profile.sh autonomous` (dopo il canary) o `public`.
   OPENMETEO__PROFILE: ${OPENMETEO__PROFILE:-}
   OPENMETEO__INSTANCE_URL: ${OPENMETEO__INSTANCE_URL:-}
   OPENMETEO__FORECAST_URL: ${OPENMETEO__FORECAST_URL:-}
@@ -280,7 +280,7 @@ services:
       context: ../postgres
       dockerfile: Dockerfile.db
       args:
-        # Upstream postgis/postgis has no arm64 manifest; the Makefile passes
+        # Upstream postgis/postgis has no arm64 manifest; scripts/stack.sh passes
         # the multi-arch imresamu image on Apple Silicon. Default keeps amd64.
         POSTGIS_BASE: ${POSTGIS_BASE:-postgis/postgis:16-3.5}
     # Costruita qui, oppure tirata da GHCR con LIMEN_IMAGE_PREFIX e

@@ -1,7 +1,7 @@
 """La radice dei dati del deployment (#302).
 
 ``DATA_ROOT`` è una variabile dell'infrastruttura prima che dell'app: la
-leggono i compose, il Makefile e gli script, che non passano da ``Settings``.
+leggono i compose e gli script, che non passano da ``Settings``.
 Qui la leggono i pochi default Python che scrivono o cercano file sotto di
 essa, così che puntino dove la mettono anche gli altri. Vuota: ``data/``
 relativa alla cartella di lavoro, come prima.

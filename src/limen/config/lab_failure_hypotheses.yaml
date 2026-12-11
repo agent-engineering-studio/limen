@@ -82,7 +82,7 @@ causes:
     action: task
     task: >-
       Controllo di copertura delle fonti nei giorni dei casi: `limen data-status`
-      e `make meteo-check`; un input dinamico assente non è un errore del modello.
+      e `scripts/openmeteo_sync.sh --check`; un input dinamico assente non è un errore del modello.
   history_missing:
     action: task
     task: >-
@@ -107,7 +107,7 @@ causes:
     action: task
     task: >-
       Caricamento dei dati statici: la suscettibilità è quella di ripiego;
-      `make static-data`, poi `limen data-status`.
+      `scripts/load_static_data.sh`, poi `limen data-status`.
   low_predisposition:
     action: task
     task: >-

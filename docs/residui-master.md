@@ -342,7 +342,7 @@ backtest in coda e mai durante un `load_static_data.sh` già in corso.
 
 ```bash
 docker exec limen-core limen data-status          # la riga twi: caricata o no
-make static-data                                  # se manca: l'unica strada per i dati statici
+scripts/load_static_data.sh                       # se manca: l'unica strada per i dati statici
 # poi, prima di riaddestrare, la §5.2 su training_samples
 docker exec -e LIMEN_TRAIN_HAZARD=landslide limen-core limen train
 ```

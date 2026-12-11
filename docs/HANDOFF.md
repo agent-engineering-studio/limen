@@ -27,12 +27,12 @@ ancora corretti: [`verifica-ui-2026-12.md`](./verifica-ui-2026-12.md).
 1. **Una sola radice per i dati (#302)**: `DATA_ROOT` nel `.env`
    (assoluta), con sotto `datasets/ reports/ mlruns/ models/ geoserver/ osm/
    sealing/ radar/` — l'albero completo è in testa a `.env.example`. Copiare
-   la cartella e cambiare quella riga basta: compose, Makefile e
-   `make static-data` ricavano i path da lì (DTM, CORINE e geolitologia li
+   la cartella e cambiare quella riga basta: compose, `scripts/stack.sh` e
+   `scripts/load_static_data.sh` ricavano i path da lì (DTM, CORINE e geolitologia li
    cercano in `GEOSERVER_SHAPEFILE_DIR`, o in `$DATA_ROOT/geoserver`).
    Gli shapefile di quella cartella non vanno più copiati: IFFI, mosaici PAI e
    idraulico, confini ISTAT, CORINE 2018 e geolitologia li scarica
-   `limen geodata-sync` (passo 3/7 di `make init`, ~3,3 GB la prima volta) e
+   `limen geodata-sync` (passo 3/7 di `scripts/load_static_data.sh`, ~3,3 GB la prima volta) e
    `geoserver-init` li carica nel PostGIS di GeoServer (passo 4/7). Lo stesso
    comando costruisce il raster CORINE per cella (`clc2018_it_100m.tif`,
    identico pixel per pixel a quello fatto con `gdal_rasterize`) e, se
@@ -95,7 +95,7 @@ ancora corretti: [`verifica-ui-2026-12.md`](./verifica-ui-2026-12.md).
       spazio libero sugli altri PV.
    3. `apt install smartmontools && smartctl -a /dev/sdb` per la conferma
       formale (SMART non è installato sull'host).
-4. **Bring-up**: `make up-dev` → `make seed` (o `make migrate`) → `uv run limen seed-municipalities`
+4. **Bring-up**: `docker compose -f infra/docker/docker-compose.dev.yml up -d --build` → `uv run limen seed` (o `uv run limen migrate`) → `uv run limen seed-municipalities`
    (serve `GEOSERVER_SOURCE__DB_DSN`).
 
 ---
@@ -186,9 +186,10 @@ Versione: implementazione completa, in fase di test. Feature mergiate di recente
   `pull --ignore-buildable` per terze parti e cross-repo). `COMPOSE_BUILD` è
   separato da `COMPOSE_ALL` di proposito — `make build` deve *vedere*
   observability, `make up` non deve *avviarlo*.
-  Attenzione: `make build-images` resta un target distinto e non ridondante —
-  costruisce con `--platform linux/amd64` esplicito (la base `postgis/postgis`
-  non ha manifest arm64) e produce anche `frontend/dist/`.
+  Dall'11/12/2026 il Makefile ha solo `build`, `up`, `down`, `deploy` e i
+  gate: `make build` è `scripts/stack.sh build` (da GHCR con
+  `LIMEN_IMAGE_PREFIX`, altrimenti costruite qui), e `build-images` non c'è
+  più.
 - **Autenticazione utente: RIMOSSA** (epic #69, figlie #70-#73). L'auth su
   database della #49 (PR #50-53) è stata smontata per intero: via
   `src/limen/auth/`, gli endpoint `/api/auth/*` e `/api/admin/*`, il seam SPID,
@@ -250,20 +251,20 @@ Prossima: **#252**, l'ingestore del protocollo v2 (SenML su `limen/v2/{id}/obs`)
   sensore backup-ca`, passphrase in `BACKUP__PASSPHRASE_CA`, da tenere anche
   fuori dal server); la copia locale `/srv/backup/limen-sensori/ca` resta un di
   più. Su un server nuovo: `limen sensor restore-ca --dir
-  "$LIMEN_SENSORI_DIR"`, poi `make sensori-ca-init` (tiene la CA e rifà con
-  lei le credenziali di broker e ingestore, l'ACL e la CRL) e `make
-  sensori-up`. Se la perdi devi ricertificare tutti i dispositivi.
+  "$LIMEN_SENSORI_DIR"`, poi `scripts/sensori_ca.sh init` (tiene la CA e rifà
+  con lei le credenziali di broker e ingestore, l'ACL e la CRL) e il broker
+  (`docker compose --env-file .env -f infra/docker/docker-compose.sensori.yml --profile sensori up -d`). Se la perdi devi ricertificare tutti i dispositivi.
 - Lo **stato del database** si salva ogni notte sullo stesso bucket (#304):
   README, «Backup and restore». Senza `BACKUP__BUCKET` nel `.env` il notturno
   lo salta, e dopo 36 ore lo sweep logga `integration.degraded label=backup.stale`.
 - La CRL dalla #306 vale dieci anni e si rigenera a ogni revoca: niente più
-  cron mensile. Una volta dopo il deploy `make sensori-crl`, poi si toglie la
+  cron mensile. Una volta dopo il deploy `scripts/sensori_ca.sh crl`, poi si toglie la
   riga dal crontab. Se la CRL scade, il broker rifiuta tutti i dispositivi.
 - nginx: `/etc/nginx/mqtt-sensori.stream.conf` è incluso in fondo a
   `nginx.conf`, fuori da `http {}`. La porta 8883 è aperta su ufw.
   **L'inoltro sul router manca ancora.** Si può rimandare finché non esiste
   l'ingestore v2.
-- Verifica: `make sensori-check`, 6 controlli dal lato dell'attaccante.
+- Verifica: `scripts/sensori_broker_check.sh`, 6 controlli dal lato dell'attaccante.
   Procedure in `docs/runbook.md` § «Broker MQTT dei sensori».
 
 **Livelli di fiducia** (migrazione 075):
@@ -493,10 +494,12 @@ una che dipende da un altro repo.
 ## 3. Comandi essenziali (da `CLAUDE.md`)
 
 ```bash
-make install                 # uv sync --all-groups
-make up-dev                  # Postgres 16 + PostGIS + pg_cron + pgvector
-make seed                    # migrazioni + AOI Puglia/Basilicata + griglia 1 km
-make migrate                 # solo migrazioni pendenti
+make up / make down          # tutto lo stack (make build per le immagini)
+make deploy                  # produzione (../limen-stack) con le immagini GHCR del commit, CI verde
+uv sync --all-groups
+docker compose -f infra/docker/docker-compose.dev.yml up -d --build   # solo Postgres 16 + PostGIS + pg_cron + pgvector
+uv run limen seed            # migrazioni + AOI Puglia/Basilicata + griglia 1 km
+uv run limen migrate         # solo migrazioni pendenti
 uv run limen partitions      # partizioni giornaliere mancanti + stato tabelle calde
 uv run limen seed-municipalities     # confini ISTAT + tag celle (needs GEOSERVER_SOURCE__DB_DSN)
 uv run limen bootstrap-static
@@ -506,7 +509,7 @@ uv run limen forecast-history
 uv run limen report build
 uv run limen serve           # :8080  /docs /health /api/...
 uv run limen mcp-serve       # MCP limen-ops (LIMEN_MCP_TRANSPORT=stdio|http)
-make check                   # ruff check + mypy --strict + pytest
+make check                   # ruff check + mypy --strict + pytest + link della doc
 ( cd frontend && npm install && npm run dev )   # SPA su :5173
 ( cd frontend && npm run lint && npm test && npm run build )
 ```

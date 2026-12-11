@@ -44,7 +44,7 @@ from limen.observability.tracing import setup_tracing
 log = get_logger(__name__)
 
 SCHEMA_NON_PRONTO = (
-    "lo schema del database non è pronto: esegui `limen migrate` (o `make migrate`), "
+    "lo schema del database non è pronto: esegui `limen migrate`, "
     "oppure avvia limen-core, che applica le migrazioni all'avvio"
 )
 

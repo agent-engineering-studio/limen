@@ -491,7 +491,7 @@ indirizzi puntano in parte all'istanza e in parte no il profilo si legge
 
 ### Il canary
 
-Prima di passare all'istanza, `make weather-autonomous` fa un controllo
+Prima di passare all'istanza, `scripts/weather_profile.sh autonomous` fa un controllo
 che non si fida del codice HTTP. Per ogni consumatore chiede **le sue
 variabili con i suoi modelli** e conta i valori non nulli. Si chiama
 *canary*, come il canarino che i minatori portavano in galleria: se smette
@@ -507,7 +507,7 @@ prende il CDS). Se passano tutte, il comando scrive
 
 ### Il ritorno
 
-`make weather-public` riporta tutto sull'API pubblica **senza canary**:
+`scripts/weather_profile.sh public` riporta tutto sull'API pubblica **senza canary**:
 tornare indietro non deve dipendere dall'istanza che si sta lasciando.
 L'API pubblica resta un ripiego per un guasto, non uno stato in cui
 restare: ha un tetto di 10.000 chiamate al giorno che uno sweep di tutta
@@ -522,10 +522,10 @@ quella dichiarata no.
 ```mermaid
 stateDiagram-v2
     [*] --> public: installazione
-    public --> canary: make weather-autonomous
+    public --> canary: weather_profile.sh autonomous
     canary --> autonomous: cinque sonde con dati
     canary --> public: una sonda vuota, exit 1, nessuna scrittura
-    autonomous --> public: make weather-public (senza canary)
+    autonomous --> public: weather_profile.sh public (senza canary)
     autonomous --> nonmisurato: l'istanza non risponde
     nonmisurato --> autonomous: l'istanza torna
 ```

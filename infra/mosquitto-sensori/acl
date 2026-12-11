@@ -1,4 +1,4 @@
-# ACL del broker dei sensori (#260). `make sensori-ca-init` la copia in
+# ACL del broker dei sensori (#260). `scripts/sensori_ca.sh init` la copia in
 # $LIMEN_SENSORI_DIR/broker con permessi 0600: modificata qui, va ricopiata
 # (rilancia l'init) e il broker ricaricato. Con `use_identity_as_username` lo
 # username e' il CN del certificato.

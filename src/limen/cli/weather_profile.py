@@ -10,7 +10,7 @@ restano pubblici e gli ``OPENMETEO__*_URL`` scavalcati dal profilo.
 ``weather-check`` sull'istanza, e 0 solo se ogni consumatore che il profilo
 commuta riceve dati (:data:`weather_canary.SWITCH_GATE`). Non scrive niente:
 la riga ``OPENMETEO__PROFILE`` nel ``.env`` la scrive
-``scripts/weather_profile.sh`` (``make weather-autonomous``), che chiama
+``scripts/weather_profile.sh autonomous``, che chiama
 questo comando prima e rifiuta se esce con 1. Lo script e non Python perché
 su un host nuovo c'è solo Docker: ``limen`` gira nel container del worker,
 che il ``.env`` dell'host non lo vede.
@@ -50,7 +50,7 @@ def describe(resolved: ResolvedProfile) -> list[str]:
         righe.append(f"  ignorate perché {ENV_KEY} è impostato: {', '.join(resolved.ignored)}")
     if resolved.name == "mixed":
         righe.append(
-            "  stato misto: scegli un profilo con make weather-autonomous o make weather-public"
+            "  stato misto: scegli un profilo con scripts/weather_profile.sh autonomous o public"
         )
     return righe
 
@@ -86,7 +86,7 @@ async def check(base_url: str | None = None, probe: ProbeRunner = _probe_instanc
         print(
             "RIFIUTATO: questi consumatori non ricevono dati dall'istanza: "
             f"{', '.join(decision.failing)}. Il profilo resta {current().name}: "
-            "guarda make meteo-logs, poi riprova."
+            "guarda scripts/stack.sh compose logs openmeteo, poi riprova."
         )
         return 1
     print(

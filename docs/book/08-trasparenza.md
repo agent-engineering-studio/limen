@@ -333,7 +333,7 @@ ce ne sono due, mentre le altre misure sono nei commenti delle issue. È uno
 dei gap qui sotto.
 
 ??? note "Per chi sviluppa"
-    - Rifare tutto da zero: `make init` (migrazioni, griglia, eventi, dati
+    - Rifare tutto da zero: `scripts/init_data.sh` (migrazioni, griglia, eventi, dati
       statici via `scripts/load_static_data.sh`, calibrazione). Idempotente.
     - Verificare un punteggio: `GET /api/cell/{id}/breakdown`, poi
       `GET /api/legend` per le soglie caricate; la pagina `/docs` dell'API

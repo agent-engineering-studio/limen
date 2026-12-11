@@ -42,7 +42,7 @@ def test_bundle_matches_markdown_source(source: str, target: str, prefix: str) -
     generated = _load_generator().build(source, prefix)
     assert (CONTENT / target).read_text(encoding="utf-8") == generated, (
         f"frontend/src/content/{target} è disallineato da docs/guida/{source}: "
-        "esegui `make docs-bundle`"
+        "esegui `uv run python scripts/build_docs_bundle.py`"
     )
 
 

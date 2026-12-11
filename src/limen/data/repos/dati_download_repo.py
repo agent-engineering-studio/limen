@@ -35,7 +35,7 @@ CANALE = "dati_download"
 #: Oltre queste prese interrotte da un riavvio, la voce si chiude in errore.
 TENTATIVI_MASSIMI = 3
 #: Chiave del lock consultivo che tiene fuori dagli stessi file il worker e
-#: `make static-data` dall'host: due download dello stesso `.part` in append
+#: `scripts/load_static_data.sh` dall'host: due download dello stesso `.part` in append
 #: mescolano i byte, e il DTM butterebbe 22 GB al controllo dell'md5.
 _LOCK_DOWNLOAD = 0x4C494D454E_0402  # "LIMEN" #402
 

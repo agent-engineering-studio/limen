@@ -120,7 +120,7 @@ flowchart TD
       sulle tabelle `*_subdiv`, suddivise a 256 vertici); `iffi_density_500`
       il conteggio entro 500 m.
     - Unica strada per caricare i dati statici: `scripts/load_static_data.sh`
-      (usato da `make up`, `make init`, `make static-data` e da `limen-core`
+      (usato da `scripts/init_data.sh`, lanciato da solo e da `limen-core`
       dopo i download della pagina `#/installazione`). Non aggiungerne un'altra.
     - `uv run limen data-status` dice quante celle hanno ogni dato; con
       `--force` o `LIMEN_BOOTSTRAP_FORCE=1` il bootstrap ricalcola anche a
@@ -503,7 +503,7 @@ l'indice sia affidabile, e Limen lo ricostruisce dall'archivio meteo. Il
       profilo compose `meteo` (`infra/docker/docker-compose.meteo.yml`,
       modelli `ecmwf_ifs025` e `dwd_icon_eu`), indirizzi in
       `OPENMETEO__FORECAST_URL`/`__ARCHIVE_URL` (vuoti = API pubblica).
-      `make meteo-check` (`limen weather-check`, #862) chiede a ogni
+      `scripts/openmeteo_sync.sh --check` (`limen weather-check`, #862) chiede a ogni
       consumatore le sue variabili con i suoi modelli e fallisce se una
       serie torna vuota: un 200 tutto `null` non passa più.
     - Radar: `integrations/dpc/` sopra la libreria `dpc-radar`; il controllo
@@ -692,7 +692,7 @@ corrispondente.
   *([#473](https://github.com/agent-engineering-studio/limen/issues/473))*
 - ~~**Gli incendi passati visti dal satellite non sono nel catalogo dei dati.**~~
   Chiuso nel codice: lo storico NASA FIRMS è la voce `firms_storico` del
-  catalogo, e lo scaricano sia `make static-data` sia la pagina di
+  catalogo, e lo scaricano sia `scripts/load_static_data.sh` sia la pagina di
   installazione (35 MB, nessuna chiave). Riscrive `fire_events` e la
   frequenza degli incendi per cella; un archivio non cambiato salta le
   scritture. Su un'installazione già avviata basta lanciare

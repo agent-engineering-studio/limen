@@ -177,7 +177,7 @@ describe("InstallazionePage", () => {
     );
     render(<InstallazionePage />);
     expect(await screen.findByText(/sta caricando nelle celle/)).toBeInTheDocument();
-    expect(screen.queryByText(/make static-data/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/load_static_data|make static-data/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Riprova" })).not.toBeInTheDocument();
   });
 

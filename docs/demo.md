@@ -19,11 +19,11 @@ attese lunghe.
 
 ```bash
 # 1. Database di sviluppo (Postgres 16 + PostGIS). Leggero, nessun dato esterno.
-make up-dev
+docker compose -f infra/docker/docker-compose.dev.yml up -d --build
 
 # 2. Migrazioni + seed delle sole AOI pilota (Puglia + Basilicata) + griglia 1 km.
 #    NON scarica il catalogo nazionale né e-ITALICA.
-make seed
+uv run limen seed
 
 # 3. Un ciclo di scoring su UNA regione, poche celle (veloce).
 LIMEN_MONITOR_AOI=it-basilicata LIMEN_MONITOR_CELL_LIMIT=25 uv run limen monitor-once
@@ -41,7 +41,7 @@ curl -s http://localhost:8080/api/aoi/it-basilicata/risk/latest | jq
   lista di celle con `score` (0–1) e `level` (`None`…`VeryHigh`) + il briefing
   in italiano. La forma completa è in [`docs/api.md`](./api.md).
 
-Con il solo `make seed` i **fattori statici** per cella (`cell_static_factors`)
+Con il solo `limen seed` i **fattori statici** per cella (`cell_static_factors`)
 sono vuoti: la componente `S` sarà bassa e il rischio dominato dal meteo. È
 atteso per la demo — il sistema **degrada** senza sollevare errori.
 
@@ -49,9 +49,9 @@ atteso per la demo — il sistema **degrada** senza sollevare errori.
 
 | Passo | Cosa aggiunge | Costo |
 |---|---|---|
-| `make bootstrap-static` | densità IFFI + PAI + slope per cella (componente `S` realistica) | richiede il PostGIS di GeoServer popolato |
-| `make calibrate` | statistiche di normalizzazione per-AOI + `s_static` | dipende da bootstrap-static |
-| `make init` | **intero territorio nazionale** (20 regioni) + download **e-ITALICA** da Zenodo + bootstrap + calibrate | ⏳ **grande**: download esterni e minuti di elaborazione |
+| `uv run limen bootstrap-static` | densità IFFI + PAI + slope per cella (componente `S` realistica) | richiede il PostGIS di GeoServer popolato |
+| `uv run limen calibrate` | statistiche di normalizzazione per-AOI + `s_static` | dipende da bootstrap-static |
+| `scripts/init_data.sh` | **intero territorio nazionale** (20 regioni) + download **e-ITALICA** da Zenodo + bootstrap + calibrate | ⏳ **grande**: download esterni e minuti di elaborazione |
 | `( cd frontend && npm ci && npm run dev )` | mappa interattiva su `:5173` | build npm |
 
 Per il percorso completo e la modalità produzione vedi il [README](../README.md)

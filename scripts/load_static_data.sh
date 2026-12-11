@@ -7,8 +7,8 @@
 # silenzio — quindi le elenca, esegue tutto il resto, e chiude con il quadro
 # di cosa è entrato davvero.
 #
-# Uso:  make static-data          tutti i layer configurati
-#       make flood-data           come sopra, con il focus sull'alluvione
+# Uso:  scripts/load_static_data.sh          tutti i layer configurati
+#       scripts/load_static_data.sh flood    come sopra, con il focus sull'alluvione
 #
 # I comandi `limen` girano sull'host con uv se c'è, altrimenti in un container
 # usa e getta dell'immagine del worker (#306: sull'host basta Docker).
@@ -42,9 +42,15 @@ if [ -f .env ]; then
 fi
 
 # Una sola radice per i dati (#302): una sorgente non impostata si cerca lì,
-# al nome che le producono `make dtm-vrt`, `make osm-data` e
-# `make imperviousness-data` e `make water-wetness-data`. Una variabile impostata vince sempre.
+# al nome che le producono `gdalbuildvrt` sulle tessere del DTM,
+# `scripts/osm_data.sh`, `limen imperviousness-fetch` e
+# `limen water-wetness-fetch`. Una variabile impostata vince sempre.
 RADICE="${DATA_ROOT:-${LIMEN_DATA_ROOT:-$(pwd)/data}}"
+# I file e il progetto compose dello stack, gli stessi di `make up`.
+if [ -z "${LIMEN_COMPOSE:-}" ] && [ "${LIMEN_STATICI:-}" != qui ]; then
+  # shellcheck source=stack.sh
+  . "$(dirname "$0")/stack.sh"
+fi
 # I dati di GeoServer stanno dove li monta il compose.
 GEOSERVER_DATI="${GEOSERVER_SHAPEFILE_DIR:-$RADICE/geoserver}"
 predefinito() {  # predefinito VARIABILE percorso
@@ -116,7 +122,7 @@ if [ -z "$MODO" ]; then
   if command -v "$UV" >/dev/null 2>&1; then MODO=host; else MODO=docker; fi
 fi
 if [ "$MODO" = docker ]; then
-  : "${LIMEN_COMPOSE:?lancialo da make (make static-data): serve LIMEN_COMPOSE}"
+  : "${LIMEN_COMPOSE:?serve LIMEN_COMPOSE (scripts/stack.sh args)}"
   CONTAINER=()
   # Una stringa e non `declare -A`: il bash di macOS è il 3.2, senza array
   # associativi, e lo script si fermava prima di definire `limen`.
@@ -233,11 +239,13 @@ if [ -n "${LIMEN_DEM_RASTER:-}" ] && [ -e "${LIMEN_DEM_RASTER}" ]; then
   ok "DTM — pendenza per cella (serve a frane e incendio)"
 elif [ -n "${LIMEN_DEM_RASTER:-}" ]; then
   skip "LIMEN_DEM_RASTER punta a ${LIMEN_DEM_RASTER}, che non esiste"
-  echo "            → se hai le tessere, 'make dtm-vrt' costruisce il mosaico virtuale."
+  echo "            → se hai le tessere, il mosaico virtuale lo costruisce"
+  echo "              gdalbuildvrt $GEOSERVER_DATI/dtm/dtm5m.vrt $GEOSERVER_DATI/dtm/*.tif"
 else
   skip "LIMEN_DEM_RASTER non impostata"
   echo "            → TINITALY (INGV) richiede registrazione: scarica le tessere,"
-  echo "              poi 'make dtm-vrt' e punta LIMEN_DEM_RASTER al .vrt prodotto."
+  echo "              poi gdalbuildvrt $GEOSERVER_DATI/dtm/dtm5m.vrt $GEOSERVER_DATI/dtm/*.tif"
+  echo "              e punta LIMEN_DEM_RASTER al .vrt prodotto."
 fi
 
 if [ -n "${LIMEN_IMPERVIOUSNESS_RASTER:-}" ] && [ -e "${LIMEN_IMPERVIOUSNESS_RASTER}" ]; then
@@ -245,7 +253,7 @@ if [ -n "${LIMEN_IMPERVIOUSNESS_RASTER:-}" ] && [ -e "${LIMEN_IMPERVIOUSNESS_RAS
   ok "CLMS Imperviousness — amplificazione del ramo pluviale"
 else
   skip "LIMEN_IMPERVIOUSNESS_RASTER non impostata o file assente"
-  echo "            → 'make imperviousness-data' lo scarica: l'EEA serve lo stesso"
+  echo "            → 'uv run limen imperviousness-fetch' lo scarica: l'EEA serve lo stesso"
   echo "              prodotto CLMS senza account. Poi punta la variabile al file."
 fi
 
@@ -254,7 +262,7 @@ if [ -n "${LIMEN_WATER_WETNESS_RASTER:-}" ] && [ -e "${LIMEN_WATER_WETNESS_RASTE
   ok "HRL WaterWetness — ordina le celle dentro il mosaico idraulico (#420)"
 else
   skip "LIMEN_WATER_WETNESS_RASTER non impostata o file assente"
-  echo "            → 'make water-wetness-data' lo scarica dall'EEA, senza account."
+  echo "            → 'uv run limen water-wetness-fetch' lo scarica dall'EEA, senza account."
 fi
 
 if [ -n "${LIMEN_CORINE_RASTER:-}" ] && [ -e "${LIMEN_CORINE_RASTER}" ]; then
@@ -357,14 +365,14 @@ if [ "$geodati_fatto" -eq 1 ] && [ "${LIMEN_GEOSERVER:-}" = 1 ]; then
   # GEOSERVER_SOURCE__DB_DSN). geoserver-init carica nel suo PostGIS i layer
   # che non ci sono ancora; `compose run` avvia da sé PostGIS e GeoServer, che
   # poi restano accesi. Per aggiornare un layer dopo un geodata-sync:
-  # GEO_INIT_FORCE=true make geoserver-init.
+  # GEO_INIT_FORCE=true scripts/stack.sh compose --profile geoserver run --rm geoserver-init.
   if [ -n "${LIMEN_COMPOSE:-}" ]; then
     # shellcheck disable=SC2086 # LIMEN_COMPOSE sono opzioni da dividere
     env -i PATH="$PATH" HOME="$HOME" ${DOCKER_HOST:+DOCKER_HOST="$DOCKER_HOST"} \
       GEO_INIT_UID="${GEO_INIT_UID:-$(id -u)}" GEO_INIT_GID="${GEO_INIT_GID:-$(id -g)}" \
       GEOSERVER_SHAPEFILE_DIR="$GEOSERVER_DATI" \
       docker compose $LIMEN_COMPOSE --profile geoserver run --rm geoserver-init \
-      || echo "  (geoserver-init non riuscito: 'make geoserver-init' a mano)"
+      || echo "  (geoserver-init non riuscito: a mano scripts/stack.sh compose --profile geoserver run --rm geoserver-init)"
   fi
   if [ "$have_geoserver" -eq 0 ] && gs_risponde; then
     have_geoserver=1

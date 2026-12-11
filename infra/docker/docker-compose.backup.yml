@@ -6,9 +6,11 @@
 # sulla stessa macchina, quindi protegge da un errore o da un database rotto,
 # non da un guasto del disco. LIMEN_BACKUP_DIR su un disco esterno lo avvicina.
 #
-#   make backup-up       avvia MinIO e prepara bucket e utente del backup
-#   make backup          un backup adesso, dal worker
-#   make backup-elenco   i backup completi sul bucket
+#   docker compose --env-file .env -f infra/docker/docker-compose.backup.yml \
+#     --profile backup up -d --wait minio                     avvia MinIO
+#   docker compose … --profile backup run --rm minio-init     bucket e utente del backup
+#   docker exec limen-core limen backup                      un backup adesso, dal worker
+#   docker exec limen-core limen backup list                 i backup completi sul bucket
 #
 # L'immagine è `pgsty/minio`, il fork che compila MinIO dai sorgenti: dal 2025
 # MinIO non pubblica più `minio/minio` né `quay.io/minio/minio` (pull negato).

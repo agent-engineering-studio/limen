@@ -54,7 +54,7 @@ short row here and its reasoning there.
 | Scheduling | `pg_cron` is optional. The same job must work via APScheduler when pg_cron is absent (Neon). |
 | Logging | `structlog.get_logger(__name__)` via `limen.core.logging.get_logger`. **Never `print`.** |
 | Geometry CRS | All geometries stored in EPSG:4326. Compute distances/areas in EPSG:3035 (LAEA Europe). |
-| Quality gates | `ruff check` + `ruff format` clean, `mypy --strict` clean, `pytest` green before commit. **The gate is `make check`** (coverage ≥ 80 %). `slow` tests are deselected by default (`make test-slow`). An integration test that needs an AOI seeds **one**: `run_seed(only=[SEED_SMALL_AOI])`, never the twenty regions. → `.claude/rules/testing.md` |
+| Quality gates | `ruff check` + `ruff format` clean, `mypy --strict` clean, `pytest` green before commit. **The gate is `make check`** (coverage ≥ 80 %). `slow` tests are deselected by default (`uv run pytest -m slow`). An integration test that needs an AOI seeds **one**: `run_seed(only=[SEED_SMALL_AOI])`, never the twenty regions. → `.claude/rules/testing.md` |
 | External HTTP | All outbound calls go through `limen.integrations._http` (`fetch_with_retry`; `call_with_retry` for streamed large downloads). A library's own retry is never used. The per-library exceptions (CDSE/GDAL, `cdsapi`, `dpc-radar`) are listed in the rule file. → `.claude/rules/integrations.md` |
 | Degradation | Read-only operations that miss external sources return a *neutral result* (`None`, `[]`, `{}`) and log `integration.degraded` — they MUST NOT raise. Writes do raise. |
 | Il bootstrap statico è idempotente sul **costo** | `bootstrap_static_for_aoi` salta ogni passo la cui impronta (sorgente, numero di celle, `STEP_VERSION`) non è cambiata; chiave `(aoi_id, passo)`. Cambia la *formula* ⇒ bump di `STEP_VERSION`. Tutto passa da `scripts/load_static_data.sh`: **non aggiungere un'altra variante**. → `.claude/rules/integrations.md` |
@@ -115,7 +115,7 @@ short row here and its reasoning there.
 | The faithfulness reviewer is a Message Batch | `fedelta` is the one LLM call that bypasses the gateway: the Claude Message Batches API through the `anthropic` SDK, with `LLM__MODELS__FEDELTA` a Claude id **other than** the briefing author. A missing verdict is `null`, never «fedele». No slow local model is wired in anymore. → `.claude/rules/llm.md` |
 | One monthly cap on Claude, checked on every call | `LLM__ANTHROPIC_BUDGET_MENSILE_USD` covers **all** Claude spend. Every LLM call writes a `spesa_llm` row; `agents/llm_factory/budget.py` checks the month before any call that can reach Claude and raises `BudgetSuperatoError` (callers fall back to deterministic text). Unreadable spend ⇒ the call does not run. Tokens are public, dollars never. → `.claude/rules/llm.md` |
 | One inference endpoint | All LLM traffic goes to the LiteLLM gateway (`:8091`), never to llama-swap (`:8083`) directly (only exception: the batch reviewer). From a container the host is `host.docker.internal`, never `127.0.0.1`. → `.claude/rules/llm.md` |
-| Un'istanza Open-Meteo propria, anche per GloFAS e onde | Previsione, archivio, portata e onde passano da `OPENMETEO__FORECAST_URL` / `__ARCHIVE_URL` / `__FLOOD_URL` / `__MARINE_URL` (vuote ⇒ API pubblica, tetto 10.000 chiamate/giorno); il profilo compose `meteo` serve l'istanza propria, GloFAS e onde dal bucket (#858). Gli scalari sul centroide stanno in cache per il giorno; con `COPERNICUS__EWDS_KEY` la previsione di portata per nodo viene dall'EWDS (`glofas_previsione`). Un degrado non si scrive mai in cache. `make meteo-check` dice cosa risponde davvero. → `.claude/rules/integrations.md` |
+| Un'istanza Open-Meteo propria, anche per GloFAS e onde | Previsione, archivio, portata e onde passano da `OPENMETEO__FORECAST_URL` / `__ARCHIVE_URL` / `__FLOOD_URL` / `__MARINE_URL` (vuote ⇒ API pubblica, tetto 10.000 chiamate/giorno); il profilo compose `meteo` serve l'istanza propria, GloFAS e onde dal bucket (#858). Gli scalari sul centroide stanno in cache per il giorno; con `COPERNICUS__EWDS_KEY` la previsione di portata per nodo viene dall'EWDS (`glofas_previsione`). Un degrado non si scrive mai in cache. `scripts/openmeteo_sync.sh --check` dice cosa risponde davvero. → `.claude/rules/integrations.md` |
 | Copernicus attribution stays | Every surface showing flood scores carries «Contains modified Copernicus Emergency Management Service information [Year]» (`frontend/src/lib/attribuzioni.ts`, `report/regioni_pdf.py`) and never presents it as a flood warning. Removing it breaks the licence. EWDS credentials live in `.env`, never in the repo. → `.claude/rules/frontend.md` |
 | Published ports bind to loopback | Docker writes its own iptables chains ahead of ufw, so the host's `default deny incoming` does not protect a published port. Every `ports:` entry uses a `LIMEN_*_BIND` variable defaulting to `127.0.0.1`; public exposure goes through a reverse proxy on 443. |
 
@@ -219,10 +219,18 @@ Rules for adding or changing one:
 ## Common commands
 
 ```bash
-make install                # uv sync --all-groups
-make up-dev                 # docker compose: Postgres 16 + PostGIS 3.5 + pg_cron + pgvector
-make seed                   # apply migrations + load Puglia/Basilicata AOIs + 1 km grid
-make migrate                # apply pending SQL migrations only
+# The Makefile has only build / up / down / deploy + the gates; the rest is
+# README «Operations». `scripts/stack.sh compose …` = docker compose on the stack.
+make build                  # images: from GHCR with LIMEN_IMAGE_PREFIX, else built here
+make up                     # the whole stack (meteo + IRENE), waits for /ready, runs limen seed
+make down                   # stops the stack, volumes stay
+make deploy                 # production (../limen-stack) to origin/main with the GHCR images of
+                            # the commit, only with CI green; no build on the host; writes
+                            # LIMEN_IMAGE_TAG; with new migrations core first (DEPLOY_REF=sha)
+uv sync --all-groups        # Python dependencies
+docker compose -f infra/docker/docker-compose.dev.yml up -d --build   # dev DB only: Postgres 16 + PostGIS 3.5 + pg_cron + pgvector
+uv run limen seed           # apply migrations + load Puglia/Basilicata AOIs + 1 km grid
+uv run limen migrate        # apply pending SQL migrations only
 uv run limen bootstrap-static   # fill cell_static_factors; skips steps whose source is unchanged
                                 # (--force / LIMEN_BOOTSTRAP_FORCE=1 to recompute anyway)
 uv run limen calibrate          # precompute s_static + per-AOI norm stats; S vs ISPRA gate
@@ -276,9 +284,9 @@ uv run limen lab add "nome" --aoi it-liguria -p LIMEN_BACKTEST_START=… -p LIME
                                 # `lab campaign list|show ID|cancel ID` (multi-fidelity, #876)
 uv run limen lead-time 077014 wildfire 2026-10-10T15:00+02:00   # how early Limen saw an event (JSON)
 
-make data-status            # the same report
-make static-data            # load every configured layer, then report
-make flood-data             # same, with the note on the layer flood actually needs
+scripts/init_data.sh        # a new machine's data: migrate, seed, events, static layers, calibrate
+scripts/load_static_data.sh # load every configured layer, then report
+scripts/load_static_data.sh flood   # same, with the note on the layer flood actually needs
 uv run limen monitor-once       # run the MAF workflow once for an AOI
                                 # (env knobs: LIMEN_MONITOR_AOI / CELL_LIMIT)
 uv run limen serve              # start the FastAPI server on API__HOST:API__PORT (default :8080)
@@ -291,11 +299,12 @@ uv run limen serve              # start the FastAPI server on API__HOST:API__POR
 ( cd frontend && npm run lint )   # ESLint
 ( cd frontend && npm run build )  # static dist/ for nginx / FastAPI mount
 make test                   # unit + integration (testcontainers)
-make test-unit              # fast, no Docker
+uv run pytest tests/unit    # fast, no Docker
+uv run pytest -m slow       # slow tests (deselected by default)
 make lint                   # ruff check
 make format                 # ruff format
 make typecheck              # mypy --strict on src/
-make check                  # lint + typecheck + test
+make check                  # lint + typecheck + test + doc links
 ```
 
 **This host (x86, `/srv/appdata/git/limen`)**: there is no Node — the SPA
@@ -355,7 +364,7 @@ extension points already:
   the two pure triggers, the engine, the basin-scale fluvial probe, the CLMS
   imperviousness ingest and the SPA's cold palette. All three enum hazards
   now have a schema, an engine and a workflow — `check_scorable` passes for
-  every one. Two caveats: without the ISPRA hydraulic mosaic loaded (`make static-data`
+  every one. Two caveats: without the ISPRA hydraulic mosaic loaded (`scripts/load_static_data.sh`
   downloads it and `limen load-vectors` loads it into Limen's own database,
   schema `sorgenti`, #426 — GeoServer is optional) every cell falls back to
   `susceptibility.unmapped` and the flood map is uniform; and **EFAS return

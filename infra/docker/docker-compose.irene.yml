@@ -4,9 +4,10 @@
 # alla fine, dopo lo stack operativo; LIMEN_IRENE=0 nel .env lo toglie da
 # `make up`, e se non parte `make up` va avanti senza.
 #
-#   make irene-up        scarica i pesi (la prima volta), li verifica e avvia
-#   make irene-check     /health e /model/info
-#   make irene-down
+#   scripts/stack.sh compose --profile irene up -d --build irene
+#                                  scarica i pesi (la prima volta), li verifica e avvia
+#   curl -s http://127.0.0.1:8086/health          (e /model/info)
+#   scripts/stack.sh compose --profile irene rm -sf irene irene-pesi
 #
 # Cosa è, e cosa no. La misura in dpc-radar (docs/api/nowcast.md, "Against
 # IRENE") dice che IRENE è meglio del nowcast per estrapolazione sulla

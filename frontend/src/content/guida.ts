@@ -1,5 +1,5 @@
 // GENERATO DA scripts/build_docs_bundle.py — non modificare a mano.
-// Le fonti sono docs/guida/limen.md e limen.en.md; rigenera con `make docs-bundle`.
+// Le fonti sono docs/guida/limen.md e limen.en.md; rigenera con `uv run python scripts/build_docs_bundle.py`.
 
 export const GUIDA_FILE = "docs/guida/limen.md";
 export const GUIDA_FILE_EN = "docs/guida/limen.en.md";

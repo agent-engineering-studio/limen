@@ -46,7 +46,7 @@
 - [Architecture](#architecture)
 - [Does it work? What we measured](#does-it-work-what-we-measured)
 - [Installing on a server](#installing-on-a-server) · [on Azure](./infra/cloud/azure/README.md)
-- [Backup and restore](#backup-and-restore)
+- [Operations](#operations) · [Backup and restore](#backup-and-restore)
 - [Testing and quality gates](#testing-and-quality-gates)
 - [Status and roadmap](#status-and-roadmap)
 - [Licences and attribution](#licences-and-attribution)
@@ -220,18 +220,35 @@ free disk for a regional demo; no API key at all.
 ```bash
 git clone https://github.com/agent-engineering-studio/limen.git
 cd limen
-cp .env.example .env               # works as is for a local demo
+cp .env.example .env
+echo DB__TILES_PASSWORD=$(openssl rand -hex 24) >> .env   # the map server's password
 uv sync --all-groups               # install Python dependencies (Intel Mac: see below)
-make up                            # start Postgres + PostGIS, GeoServer, map server, frontend
-make init                          # build the data (see below) — safe to re-run
-uv run limen serve                 # API on http://localhost:8080/docs (needs the schema: limen-core applies it, or `make migrate`)
-( cd frontend && npm ci && npm run dev )   # map on http://localhost:5173
+make up                            # the whole stack; migrations and seed included
+scripts/init_data.sh               # build the data (see below) — safe to re-run
 ```
 
-On macOS, `make` must be GNU make ≥ 4.3 and an Intel Mac cannot install the
-ML groups: see [Pitfalls met on a real install](#pitfalls-met-on-a-real-install-macos-host).
+API on http://localhost:8080/docs, map on http://localhost:5173. On a laptop
+add `LIMEN_IRENE=0` to `.env`: the IRENE nowcast alone wants 7 GB of memory.
 
-What `make init` does, in order (every step is idempotent, so you can stop
+### Four commands
+
+The `Makefile` holds only these; everything else is in
+[Operations](#operations).
+
+| Command | What it does |
+|---|---|
+| `make build` | the images: pulled from GHCR when `LIMEN_IMAGE_PREFIX` is in `.env`, otherwise built here (`NOCACHE=1` to rebuild from scratch) |
+| `make up` | starts the whole stack (Open-Meteo and IRENE included), waits for the API and runs `limen seed`; idempotent |
+| `make down` | stops the whole stack; volumes stay |
+| `make deploy` | updates production to `origin/main` with the GHCR images, only with CI green ([below](#updating-production-make-deploy)) |
+| `make check` | the gate before a commit: lint + typecheck + tests + doc links (`make test`, `make lint`, `make format`, `make typecheck` one at a time) |
+
+A full rebuild is `make down && make build && make up`. `make help` prints
+the list.
+
+On an Intel Mac the ML groups cannot be installed: see [Pitfalls met on a real install](#pitfalls-met-on-a-real-install-macos-host).
+
+What `scripts/init_data.sh` does, in order (every step is idempotent, so you can stop
 and restart it):
 
 ```mermaid
@@ -243,8 +260,8 @@ flowchart LR
     B --> C[calibrate<br/>per-region<br/>normalisation]
 ```
 
-The static-data step (`scripts/load_static_data.sh`, the same path for
-`make up`, `make init` and `make static-data`) **downloads on its own**
+The static-data step (`scripts/load_static_data.sh`, the one path for
+static data, also when `limen-core` runs it) **downloads on its own**
 everything that needs no account: the IFFI landslide inventory and the PAI
 hazard mosaics from IdroGEO (`limen geodata-sync`, via
 [ispra-idrogeo](#ispra-idrogeo)), the ISTAT borders, CORINE 2018, the
@@ -304,7 +321,7 @@ Every external source is *fail-closed*: without its key, that feed stays off
 ```mermaid
 flowchart LR
     L0["<b>Level 0 · no keys</b><br/>public Open-Meteo weather, DPC radar,<br/>INGV quakes, EFFIS burnt areas,<br/>FIRMS archive, Copernicus EMS floods,<br/>e-ITALICA landslides"]
-    L1["<b>Level 1 · static layers</b><br/>make static-data → ISPRA, ISTAT,<br/>CORINE, geology, DTM, no keys<br/>imperviousness, OSM: make fetch-static"]
+    L1["<b>Level 1 · static layers</b><br/>load_static_data.sh → ISPRA, ISTAT,<br/>CORINE, geology, DTM, no keys<br/>imperviousness, OSM: limen fetch-static"]
     L2["<b>Level 2 · free keys</b><br/>FIRMS_MAP_KEY → live satellite fires<br/>COPERNICUS__EWDS_KEY → GloFAS rivers<br/>EGMS_SERVICE_KEY → ground motion"]
     L3["<b>Level 3 · production</b><br/>OPENMETEO__FORECAST_URL → own weather server<br/>LLM gateway + ANTHROPIC_API_KEY → summaries<br/>NOTIFICATIONS__* → alerts · BACKUP__* → backups"]
     L0 --> L1 --> L2 --> L3
@@ -322,7 +339,7 @@ All of these are **free**. None is needed to start.
 | `FIRMS_MAP_KEY` | live NASA satellite fire detections every 45 min; a fire can start a run within hours | [firms.modaps.eosdis.nasa.gov/api/map_key](https://firms.modaps.eosdis.nasa.gov/api/map_key/): *Get MAP_KEY*, type your e-mail, the key (32 lowercase letters and digits) arrives by e-mail; check it with `uv run firms status Italy` (that command reads `FIRMS_MAP_KEY`, one underscore) | only the yearly archive (no key needed) |
 | `COPERNICUS__EWDS_KEY` | river discharge forecast and each river's *ordinary high flow* from Copernicus GloFAS | ECMWF account on [ewds.climate.copernicus.eu](https://ewds.climate.copernicus.eu/how-to-api); accept the CEMS-Floods licence once | GloFAS via the public Open-Meteo API |
 | `EGMS_SERVICE_KEY` (or `EGMS_SERVICE_KEY_FILE`) | ground-motion velocities from Sentinel-1 (EGMS), feeding the ML features | [land.copernicus.eu](https://land.copernicus.eu) → profile → *API Tokens* (the JSON is shown once) | no ground-motion features |
-| `OPENMETEO__FORECAST_URL` / `__ARCHIVE_URL` | your own Open-Meteo server (`make meteo-up`); the public API's 10,000 calls/day are not enough for all of Italy | self-hosted, compose profile `meteo` | public API (fine for one region) |
+| `OPENMETEO__FORECAST_URL` / `__ARCHIVE_URL` | your own Open-Meteo server (it starts with `make up`); the public API's 10,000 calls/day are not enough for all of Italy | self-hosted, compose profile `meteo` | public API (fine for one region) |
 | `ANTHROPIC_API_KEY` | regional summaries with Claude, under a monthly cap (`LLM__ANTHROPIC_BUDGET_MENSILE_USD`, default 10 $) | [console.anthropic.com](https://console.anthropic.com) | local model via llama.cpp, or a deterministic text |
 | `NOTIFICATIONS__*` | alerts on Telegram, e-mail, MQTT or a webhook (`NOTIFICATIONS__ENABLED_CHANNELS`) | your bot / SMTP / broker | alerts stay in the database and on the map |
 | `MCP_ADMIN_TOKEN` | admin tools on the MCP server (start a sweep, build a report) | any long random string | admin tools disabled |
@@ -350,7 +367,7 @@ All of these are **free**. None is needed to start.
 | Variable | Default | Notes |
 |-----------|---------|------|
 | `SCHEDULER__CACHE_CLEANUP` | `apscheduler` | `pg_cron` or `apscheduler`. **Use APScheduler on Neon.** |
-| `DATA_ROOT` | `data/` | The one data root of Limen and of the libraries: every library that downloads writes in `$DATA_ROOT/<package>` (EGMS tiles in `egms-client/`, IT-DPC-SRI in `dpc-radar/it_dpc_sri/`). `make migra-cartelle` moves the folders of the old layout. |
+| `DATA_ROOT` | `data/` | The one data root of Limen and of the libraries: every library that downloads writes in `$DATA_ROOT/<package>` (EGMS tiles in `egms-client/`, IT-DPC-SRI in `dpc-radar/it_dpc_sri/`). `scripts/migra_cartelle.sh` moves the folders of the old layout. |
 | `LLM__MODELS__<ROLE>` | Claude id | Role → model map. `LLM__MODELS__FEDELTA` is a Claude id sent as a Message Batch. See [`docs/inference.md`](./docs/inference.md). |
 | `LLM__LLAMACPP_TIMEOUT_SECONDS` | `120` | Ceiling for roles without an override; `LLM__LLAMACPP_ROLE_TIMEOUT_SECONDS` (JSON) per role. |
 | `LLM__OLLAMA_BASE_URL` / `LLM__OLLAMA_MODEL` | `http://localhost:11434` / `qwen3.6:latest` | Ollama host and model (needs `LLM__PROVIDER=ollama`). |
@@ -495,7 +512,7 @@ GeoJSON. No account, no key; one dependency, `httpx`.
 **How Limen uses it.** It builds the **flood truth set**: 14 Italian
 activations, 15,865 flooded polygons, 3,593 cells in 9 regions. The mask
 matters: inside it, *no polygon* means *observed dry*; outside, an alert is
-*unverifiable*, not false. Command: `make flood-events`
+*unverifiable*, not false. Command: `uv run limen ingest-events --hazard flood`
 (`limen ingest-events --hazard flood`), then `limen backtest-flood`. Code:
 [`integrations/copernicus_ems/`](./src/limen/integrations/copernicus_ems/).
 
@@ -511,7 +528,7 @@ ground moves, measured by the Sentinel-1 radar satellites. It handles the
 CLMS service-key login, search, download and caching of the L2A, L2B and
 Ortho L3 products, mosaics and GeoParquet time series.
 
-**How Limen uses it.** `limen sync-egms` (run by `make init` when the key is
+**How Limen uses it.** `limen sync-egms` (run by `scripts/init_data.sh` when the key is
 set) downloads the Ortho L3 tiles for Italy, vertical and east-west at 100 m:
 ~25 minutes and 164 tiles (~420 MB) the first time, nothing afterwards. Limen
 uses the library's search and parsing and fetches the tiles itself
@@ -534,7 +551,7 @@ API** (with a free `MAP_KEY`), and classifies detections, so that a
 **vegetation fire is told apart from a steelworks or a volcano**.
 
 **How Limen uses it.** Two ways:
-- **History** (`make fire-history`): 391,987 Italian detections →
+- **History** (`limen ingest-fire-history`): 391,987 Italian detections →
   224,156 cell-day fire events and a `fire_density` per cell, used by the
   wildfire ML features and to weigh how hard a past fire hit a slope.
   Without the type filter, the "most burnt" place in Italy was the ILVA
@@ -550,7 +567,7 @@ API** (with a free `MAP_KEY`), and classifies detections, so that a
   10 August 2022). `trust(lat, lon)` scores whether a detection can be
   read as a vegetation fire from the static mask and the land cover: the
   init downloads ESA WorldCover over Italy for it (`limen worldcover-sync`,
-  ~1.3 GB once, in `make static-data`).
+  ~1.3 GB once, in `scripts/load_static_data.sh`).
 
 Code: [`integrations/firms/`](./src/limen/integrations/firms/).
 
@@ -588,7 +605,7 @@ In this repository `.mcp.json` already wires it for Claude Code, through
 `uvx` in an environment of its own, apart from Limen.
 
 **How Limen uses it.** `limen geodata-sync`, step 3 of the static data at
-`make init`, downloads with it the IFFI inventory of every region (plus
+`scripts/init_data.sh`, downloads with it the IFFI inventory of every region (plus
 Bolzano and Trento) and the national PAI landslide and flood mosaics into
 `GEOSERVER_SHAPEFILE_DIR`, to be loaded into the mcp-geo-server PostGIS. Limen
 uses its client directly, because the files (up to 1.2 GB) must be streamed
@@ -615,7 +632,7 @@ keeps the "no data" values intact (nearest neighbour, never bilinear),
 catches the errors the server sends with "200 OK", and writes the file only
 when every tile is in.
 
-**How Limen uses it.** `limen imperviousness-fetch` (and `make fetch-static`)
+**How Limen uses it.** `limen imperviousness-fetch` (and `limen fetch-static`)
 downloads with it the **sealed-soil** raster for every seeded AOI, at 100 m
 in LAEA Europe; the per-cell factor that amplifies the rain-driven flood
 trigger is computed from it. Every request goes through Limen's
@@ -650,15 +667,18 @@ and gives AI agents a GeoServer to talk to. The numbers do not depend on it:
 `limen load-vectors` loads the IFFI inventory, the PAI and hydraulic mosaics
 and the ISTAT borders into Limen's own database (schema `sorgenti`), with the
 same table names GeoServer used, and `geoserver-sync`, `bootstrap-static` and
-`seed-municipalities` read them from there. `make static-data` does both; by hand:
+`seed-municipalities` read them from there. `scripts/load_static_data.sh` does both; by hand:
 
 ```bash
 uv run limen geodata-sync     # download the base data into $DATA_ROOT/geoserver
 uv run limen load-vectors   # load the vectors into Limen's database (skips unchanged ones)
-make geoserver-sync           # copy IFFI, PAI and hydraulic hazard into the operational tables
-make geoserver-up             # optional: GeoServer :8081, web UI :8000, MCP :9000
-make geoserver-init           # optional: publish the shapefiles as WMS layers
+uv run limen geoserver-sync   # copy IFFI, PAI and hydraulic hazard into the operational tables
 ```
+
+GeoServer itself is optional: `LIMEN_GEOSERVER=1` in `.env` and `make up`
+start it (:8081, web UI :8000, MCP :9000), and
+`scripts/stack.sh compose --profile geoserver run --rm geoserver-init`
+publishes the shapefiles as WMS layers.
 
 Nothing in the hourly scoring path waits on GeoServer. Compose file:
 [`infra/docker/docker-compose.geoserver.yml`](./infra/docker/docker-compose.geoserver.yml).
@@ -863,7 +883,7 @@ git clone https://github.com/agent-engineering-studio/limen.git && cd limen
 ./scripts/installa.sh                  # or: ./scripts/installa.sh --dominio limen.example.org
 ```
 
-It checks the prerequisites (Docker, GNU make ≥ 4.3), creates the `.env` with
+It checks the prerequisites (Docker), creates the `.env` with
 working defaults, starts the stack and the local Open-Meteo, prepares the
 twenty regions (~312,000 cells, about twenty minutes) and prints the link to
 `#/installazione`. From that page you choose what to download; `limen-core`
@@ -903,11 +923,10 @@ Desktop, and the fix for each:
 | Symptom | Cause | Fix |
 |---|---|---|
 | `uv sync --all-groups` fails: *torch … doesn't have a wheel for the current platform* (then the same for `onnxruntime`) | PyTorch stopped publishing macOS x86_64 wheels after 2.2, onnxruntime soon after; the `dl` and `ml` groups need newer ones | on an Intel Mac `uv sync --all-groups --no-group dl --no-group ml`. Only the V2 ML shadow stack needs them; the V1 engine, API and worker do not. Apple Silicon and Linux install everything |
-| `make` stops at once: *unterminated call to function 'shell'* | macOS ships GNU make 3.81 (2006); the Makefile needs ≥ 4.3 | `brew install make`, then `export PATH="/usr/local/opt/make/libexec/gnubin:$PATH"` (`/opt/homebrew/...` on Apple Silicon) in `~/.zshrc`. `nuovo_host.sh` calls `make`, so run it with that `PATH` |
 | `--da-zero` dies mid-seed with `Error 255`, Docker socket gone | Docker Desktop auto-updated and restarted itself | Docker Desktop settings: turn off *Automatically download updates* and *Resource Saver*, turn on *Start Docker Desktop when you sign in*; on the host `sudo pmset -a sleep 0 disksleep 0`. The script is re-runnable: launch it again |
-| `geoserver-init` "stops immediately" and the map has no IFFI/PAI | it is a one-shot job (exits 0); `make static-data` used to skip the download when `GEOSERVER_SOURCE__DB_DSN` was unset | fixed by #426: the download always runs and `limen load-vectors` loads the vectors into Limen's database, no variable needed. GeoServer is opt-in (`LIMEN_GEOSERVER=1`) |
-| the Mac (i9, 16 GB) swaps, the API takes minutes to start, healthchecks time out | the full stack is 17 containers; GeoServer alone is 1.4 GB of Java at 300 % CPU even when idle | since #426 `make up` starts the essential profile (7 containers); `LIMEN_GEOSERVER=1` and `LIMEN_AGENTI=1` add the rest |
-| `data-status` reports the sealed-soil layer missing for flood | the raster is not part of `static-data` | `make imperviousness-data`, set `LIMEN_IMPERVIOUSNESS_RASTER` to the printed path, `make bootstrap-static` (only the new step runs) |
+| `geoserver-init` "stops immediately" and the map has no IFFI/PAI | it is a one-shot job (exits 0); the static-data step (`scripts/load_static_data.sh`) used to skip the download when `GEOSERVER_SOURCE__DB_DSN` was unset | fixed by #426: the download always runs and `limen load-vectors` loads the vectors into Limen's database, no variable needed. GeoServer is opt-in (`LIMEN_GEOSERVER=1`) |
+| the Mac (i9, 16 GB) swaps, the API takes minutes to start, healthchecks time out | the full stack is 17 containers; GeoServer alone is 1.4 GB of Java at 300 % CPU even when idle | since #426 `make up` starts the essential profile (7 containers, plus Open-Meteo and IRENE; `LIMEN_IRENE=0` drops IRENE); `LIMEN_GEOSERVER=1` and `LIMEN_AGENTI=1` add the rest |
+| `data-status` reports the sealed-soil layer missing for flood | the raster is not part of `static-data` | `uv run limen imperviousness-fetch`, set `LIMEN_IMPERVIOUSNESS_RASTER` to the printed path, `uv run limen bootstrap-static` (only the new step runs) |
 
 With `LIMEN_IMAGE_PREFIX` set, the published SPA needs the reverse proxy
 even on a single machine: `LIMEN_DOMINIO=localhost` plus
@@ -916,21 +935,29 @@ internal certificate.
 
 ### Updating production: `make deploy`
 
-Production runs from a detached worktree next to the development checkout
-(`../limen-deploy`, `DEPLOY_DIR`), with the same compose project, `.env` and
-volumes as `make up`:
+Production runs from a detached worktree next to the development checkout,
+`../limen-stack` (`DEPLOY_DIR`), with its own `.env` (on the host a link to
+the checkout's) and `secrets/`. `make deploy` runs from the development
+checkout:
 
 ```sh
 make deploy                       # production to origin/main
 make deploy DEPLOY_REF=3eadcda    # a given commit, also to go back
 ```
 
-It refuses to start if that commit's tests are not green on CI or the
-worktree has local changes; otherwise it rebuilds `core`, `api`, `mcp`
-(and the SPA when `frontend/` changed), waits for `/ready` and records the
-commit in `refs/deploy/ultimo`. Migrations are applied by `limen-core` at
-start-up; `api`, the lab and `mcp` wait for it to be healthy. Never run `make up` in the development checkout on the production
-host: it shares the compose project and would deploy whatever is checked out.
+Nothing is built on the host: it deploys the images CI already pushed to
+GHCR for that commit (`sha-<commit>`, waiting up to 30 minutes for them).
+It refuses if the commit's CI is not green (backend, integration and
+frontend), if the worktree has local changes, if
+`scripts/load_static_data.sh` is running, or if `infra/postgres` changed
+(the Postgres image is updated by hand). Otherwise it checks the worktree out
+at the commit, writes `LIMEN_IMAGE_TAG` in `.env` (the only line it touches)
+and recreates `core`, `api`, `lab-agents` and `frontend-static`
+(`DEPLOY_SERVICES`). With new migrations `core` goes first: it applies them
+at start-up, and the others are recreated once it is healthy. It ends by
+waiting for `/ready` and recording the commit in `refs/deploy/ultimo`.
+Never run `make up` in the development checkout on the production host: it
+shares the compose project and would start whatever is checked out.
 
 <details>
 <summary><b>Images, static data, LLM gateway, reverse proxy</b></summary>
@@ -960,16 +987,17 @@ only). Images are `linux/amd64`. Third-party images are pinned (pg_tileserv
   computed per-cell factors (instead of the ~47 GB of rasters they come
   from) to the backup store; `limen static-snapshot import` loads them on a
   new instance after `migrate` and `seed`. Then `limen calibrate`.
-- **`make fetch-static`** downloads what needs no account: the CLMS
+- **`uv run limen fetch-static`** downloads what needs no account: the CLMS
   sealed-soil raster and the OSM roads and railways, with a manifest of
   sizes and sha256. DTM, CORINE, geology and the ISPRA layers are downloaded
-  by the static-data step of `make init` (see the Quick start).
-- **`make static-data`** runs the same commands on the host when `uv` is
+  by the static-data step of `scripts/init_data.sh` (see the Quick start).
+- **`scripts/load_static_data.sh`** runs the same commands on the host when `uv` is
   there, otherwise in a throwaway `limen-core` container.
 
 ### LLM gateway without a GPU
 
-`make inference-up-cpu` starts LiteLLM and a CPU embedding service with the
+`LIMEN_LITELLM_CONFIG=../inference/litellm.cpu.yaml docker compose --env-file .env -f infra/docker/docker-compose.inference.yml up -d`
+starts LiteLLM and a CPU embedding service with the
 same model names as the GPU stack. Without a cloud key, summaries fall back to
 a deterministic text: **the map and the alerts never depend on an LLM.** See
 [`docs/inference.md`](./docs/inference.md).
@@ -1011,6 +1039,45 @@ compose service, and a monthly cost estimate at list prices (about
 
 ---
 
+## Operations
+
+Everything that is not `build`, `up`, `down` or `deploy`. `scripts/stack.sh
+compose …` is `docker compose` with the stack's files, `.env`, project and
+profiles; `uv run limen …` on the host can be `docker exec limen-core limen …`
+on a server.
+
+| Task | Command |
+|---|---|
+| **Data** — all of it, on a new machine | `scripts/init_data.sh` (migrate, seed, events, static data, calibrate) |
+| static layers only | `scripts/load_static_data.sh` (`… flood` for the flood layers) |
+| downloads with no account (CLMS, OSM) | `uv run limen fetch-static`; `uv run limen imperviousness-fetch`, `uv run limen water-wetness-fetch`; `scripts/osm_data.sh` |
+| per-cell factors, which layers are loaded | `uv run limen bootstrap-static`, `uv run limen data-status` |
+| events | `uv run limen ingest-events` (`--hazard flood`), `uv run limen ingest-fire-history` |
+| radar archive | `uv run dpc-radar init "$DATA_ROOT/dpc-radar" --history` |
+| old folder layout → `DATA_ROOT` | `scripts/migra_cartelle.sh` |
+| **Weather** — Open-Meteo starts with `make up`; logs | `scripts/stack.sh compose logs -f openmeteo` |
+| sync now, check what answers | `scripts/openmeteo_sync.sh`, `scripts/openmeteo_sync.sh --check` |
+| own instance or public API | `scripts/weather_profile.sh autonomous` / `public`; state: `docker exec limen-core limen weather-profile status` |
+| **IRENE** — starts with `make up` (`LIMEN_IRENE=0` to skip) | health: `curl -s http://127.0.0.1:8086/health`; logs: `scripts/stack.sh compose --profile irene logs -f irene` |
+| **Sensors** — CA, CRL, broker check | `scripts/sensori_ca.sh init`, `scripts/sensori_ca.sh crl`, `scripts/sensori_broker_check.sh` |
+| sensors broker | `docker compose --env-file .env -f infra/docker/docker-compose.sensori.yml --profile sensori up -d` (`down`, `logs -f mosquitto-sensori`) |
+| **Backup** — now, list | `docker exec limen-core limen backup`, `docker exec limen-core limen backup list` |
+| restore ([below](#backup-and-restore)) | `scripts/stack.sh compose stop api core mcp pg_tileserv && scripts/stack.sh compose run --rm --no-deps core limen restore --confirm [--key K]` |
+| local MinIO for the bucket | `docker compose --env-file .env -f infra/docker/docker-compose.backup.yml --profile backup up -d --wait minio`, then `… run --rm minio-init` (`down` to stop) |
+| Postgres alone (restore from scratch) | `scripts/stack.sh db` |
+| **Inference** — LiteLLM with GPU | `docker compose --env-file .env -f infra/docker/docker-compose.inference.yml --profile gpu up -d` (`down`, `logs -f`) |
+| LiteLLM on CPU | `LIMEN_LITELLM_CONFIG=../inference/litellm.cpu.yaml docker compose --env-file .env -f infra/docker/docker-compose.inference.yml up -d` |
+| check the gateway | `curl -s http://127.0.0.1:8091/v1/models` |
+| **GeoServer** (WMS of PAI and IFFI) | `LIMEN_GEOSERVER=1` in `.env`, then `make up` |
+| publish the layers | `scripts/stack.sh compose --profile geoserver run --rm geoserver-init` (`GEO_INIT_FORCE=true` to reload) |
+| **Logs** of a service | `scripts/stack.sh compose logs -f core` |
+| **Development DB** only (Postgres + PostGIS) | `docker compose -f infra/docker/docker-compose.dev.yml up -d --build` (`down`) |
+| **Tests** — unit, integration, slow | `uv run pytest tests/unit`, `uv run pytest tests/integration -m "integration and not slow"`, `uv run pytest -m slow` |
+| SPA | `( cd frontend && npm run lint && npm test && npm run build )` |
+| docs bundle and links | `uv run python scripts/build_docs_bundle.py`, `uv run python scripts/check_doc_links.py` |
+
+---
+
 ## Backup and restore
 
 Limen backs up its **state** every night, off the server. The database is
@@ -1020,13 +1087,16 @@ chain, the GloFAS references). Measured on production data: a **202 MB** dump
 in **41 s**, restored and verified in **62 s**.
 
 ```sh
-make backup-up                   # local MinIO for the bucket (installa.sh sets it up when BACKUP__BUCKET is empty)
-make backup                      # a backup now, from limen-core
-make backup-elenco               # list complete backups on the bucket
-make restore CONFERMA=1          # restore the latest (API and limen-core stopped)
-make restore CONFERMA=1 CHIAVE=backup/2026-10-24T02-05-00Z/
+docker exec limen-core limen backup        # a backup now, from limen-core
+docker exec limen-core limen backup list   # complete backups on the bucket
+# restore the latest (API and limen-core stopped first); --key backup/2026-10-24T02-05-00Z/ for another
+scripts/stack.sh compose stop api core mcp pg_tileserv
+scripts/stack.sh compose run --rm --no-deps core limen restore --confirm
 uv run limen sensor restore-ca --dir "$LIMEN_SENSORI_DIR"   # sensors CA, on the host
 ```
+
+Without an external bucket, a local MinIO (`installa.sh` sets it up when
+`BACKUP__BUCKET` is empty): see [Operations](#operations).
 
 <details>
 <summary><b>What is saved, what restore refuses, restoring by hand</b></summary>
@@ -1056,10 +1126,10 @@ manifest promises; a database with other clients connected; a database at a
 different migration than the backup (`--force` overrides the last two).
 
 **By hand, in order:** (1) Docker, repo and `.env` with `BACKUP__*`;
-(2) `make db-up`; (3) `make restore CONFERMA=1`; (4) if you run the sensors
-network, `limen sensor restore-ca`, `make sensori-ca-init`,
-`make sensori-up`; (5) `make up`; (6) wait for the hourly sweep and reload
-ISPRA layers with `make static-data`; (7) check with `limen data-status`,
+(2) `scripts/stack.sh db`; (3) the restore above; (4) if you run the sensors
+network, `limen sensor restore-ca`, `scripts/sensori_ca.sh init` and the
+sensors broker ([Operations](#operations)); (5) `make up`; (6) wait for the
+hourly sweep and reload ISPRA layers with `scripts/load_static_data.sh`; (7) check with `limen data-status`,
 `limen jobs` and the map. `./scripts/nuovo_host.sh --ripristina` does steps
 2–5.
 
@@ -1096,11 +1166,11 @@ by what needs them:
 
 ```bash
 make check                 # the gate: lint + typecheck + tests (coverage ≥ 80 %) + doc links
-make test-unit             # fast, no Docker
 make test                  # unit + integration (testcontainers)
-make test-slow             # national-seed tests (deselected by default)
 make lint && make format   # ruff
 make typecheck             # mypy --strict on src/
+uv run pytest tests/unit   # fast, no Docker
+uv run pytest -m slow      # national-seed tests (deselected by default)
 ( cd frontend && npm test && npm run lint )
 ```
 

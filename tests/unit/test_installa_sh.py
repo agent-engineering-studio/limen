@@ -1,6 +1,6 @@
 """``scripts/installa.sh`` (#405): il .env si controlla prima di partire.
 
-Docker e make sono finti: qui conta che un .env incompleto fermi lo script
+Docker è finto: qui conta che un .env incompleto fermi lo script
 prima di ``nuovo_host.sh``, cioè prima di ogni avvio e di ogni download.
 """
 
@@ -51,7 +51,6 @@ def clone(tmp_path: Path) -> Path:
     finti = tmp_path / "finti"
     finti.mkdir()
     _eseguibile(finti / "docker", 'case "$1" in info) echo 17179869184;; esac')
-    _eseguibile(finti / "make", "echo 'GNU Make 4.4.1'")
     return dove
 
 

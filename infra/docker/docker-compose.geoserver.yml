@@ -130,8 +130,8 @@ services:
     restart: "no"
     profiles: ["geoserver"]
     # L'immagine gira come uid 10001, ma i dati montati appartengono a chi ha
-    # clonato il repo dei dataset — tipicamente l'utente che lancia `make`, e
-    # una directory a 700 rende `/data` illeggibile. Il Makefile passa il
+    # clonato il repo dei dataset — tipicamente l'utente che lancia `make up`, e
+    # una directory a 700 rende `/data` illeggibile. scripts/stack.sh passa il
     # proprio uid/gid; il default resta l'utente dell'immagine, così un
     # `docker compose` lanciato a mano si comporta come prima.
     #
@@ -366,9 +366,9 @@ services:
 
 volumes:
   # External so the same named volumes are shared cleanly between the
-  # standalone `make geoserver-up` (project limen-geoserver) and the unified
-  # `make up` (project limen) — otherwise compose warns about volume
-  # project-ownership. Created idempotently by the Makefile before `up`.
+  # GeoServer bootstrap and the unified `make up` (project limen) — otherwise
+  # compose warns about volume project-ownership. Created idempotently by
+  # scripts/stack.sh before `up`.
   limen-geoserver-pgdata:
     name: limen-geoserver-pgdata
     external: true

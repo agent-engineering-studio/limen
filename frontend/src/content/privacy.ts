@@ -1,5 +1,5 @@
 // GENERATO DA scripts/build_docs_bundle.py — non modificare a mano.
-// Le fonti sono docs/guida/privacy.md e privacy.en.md; rigenera con `make docs-bundle`.
+// Le fonti sono docs/guida/privacy.md e privacy.en.md; rigenera con `uv run python scripts/build_docs_bundle.py`.
 
 export const PRIVACY_FILE = "docs/guida/privacy.md";
 export const PRIVACY_FILE_EN = "docs/guida/privacy.en.md";
