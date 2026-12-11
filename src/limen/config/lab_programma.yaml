@@ -434,6 +434,21 @@ issue:
         priorita: 10
         parametri:
           LIMEN_ACTIVE_HEALTH_HAZARD: wildfire
+      # Le issue delle librerie che aspettano solo una fonte esterna: il
+      # laboratorio la sonda ogni giorno e, quando torna, il report dice quali
+      # issue si possono riprendere (`config/source_canary.yaml`).
+      - nome: "#884 Fonte EEA · imageserver-export#3, #5"
+        comando: source-canary
+        every: day
+        priorita: 5
+        parametri:
+          LIMEN_SOURCE_CANARY_SOURCE: eea
+      - nome: "#884 Fonte CLMS · egms-client#55, #62, limen-core#42"
+        comando: source-canary
+        every: day
+        priorita: 5
+        parametri:
+          LIMEN_SOURCE_CANARY_SOURCE: clms
 
   # I controlli programmati (#891, #870, #876): misure che prima aspettavano
   # una persona e ora corrono da sole a cadenza, con il GO / NO-GO deciso dal

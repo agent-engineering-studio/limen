@@ -1,0 +1,49 @@
+# `limen source-canary`: le fonti esterne da cui dipende lavoro fermo.
+#
+# Alcune issue aspettano solo che una fonte torni (il 503 dell'EEA, il token
+# CLMS che rifiuta ogni richiesta). Invece di riprovare a mano, `limen-lab`
+# le sonda ogni giorno (`config/lab_programma.yaml`) e la dashboard `#/lab`
+# mostra l'esito in «Controlli programmati»: GO quando la fonte risponde come
+# deve, e allora le issue in `unblocks` si possono riprendere.
+#
+# Una sonda è una richiesta sola, senza ritentare: domani si riprova.
+# `expect` dice che cosa conta come «tornata»:
+#   arcgis_json: 200 con un JSON che non è un errore ArcGIS;
+#   page: 200 che non è la pagina di «Temporary disruption»;
+#   json_answer: una risposta JSON, anche un errore (un endpoint OAuth che
+#     rifiuta un'asserzione finta con un JSON funziona; una pagina nginx 403
+#     no). Nessuna credenziale vera parte mai da qui.
+version: 1
+timeout_s: 30
+
+sources:
+  eea:
+    label: "ImageServer dell'EEA (GioLandPublic)"
+    unblocks:
+      - imageserver-export#3
+      - imageserver-export#5
+    probes:
+      - name: layer
+        method: GET
+        url: "https://image.discomap.eea.europa.eu/arcgis/rest/services/GioLandPublic/HRL_ImperviousnessDensity_2018/ImageServer"
+        params: {f: json}
+        expect: arcgis_json
+
+  clms:
+    label: "Copernicus Land Monitoring Service (archivio EGMS)"
+    unblocks:
+      - egms-client#55
+      - egms-client#62
+      - limen-core#42
+    probes:
+      - name: portal
+        method: GET
+        url: "https://land.copernicus.eu/"
+        expect: page
+      - name: token
+        method: POST
+        url: "https://land.copernicus.eu/@@oauth2-token"
+        form:
+          grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer"
+          assertion: "limen-source-canary"
+        expect: json_answer

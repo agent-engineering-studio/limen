@@ -153,6 +153,9 @@ _COMANDI: dict[str, Comando] = {
     # Il controllo quotidiano della forma delle richieste EWDS (#808): una
     # richiesta minima come quella della produzione, GO o NO-GO.
     "glofas-canary": Comando(("LIMEN_GLOFAS_CANARY_",)),
+    # Le fonti che tengono ferme delle issue (EEA, CLMS): una richiesta per
+    # sonda, GO quando la fonte è tornata. Nessuna credenziale, nessun dato.
+    "source-canary": Comando(("LIMEN_SOURCE_CANARY_",)),
     # I controlli programmati (#891, #870, #876): leggono la produzione e il
     # registro del laboratorio fino a oggi, non scelgono niente e non cambiano
     # soglie né impostazioni. Nessuna `window`: non sono tentativi su un

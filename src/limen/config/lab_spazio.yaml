@@ -279,6 +279,10 @@ commands:
       LIMEN_GLOFAS_CANARY_DATASET:
         {type: enum, values: [forecast, reforecast, historical], allow_empty: true}
 
+  source-canary:
+    variables:
+      LIMEN_SOURCE_CANARY_SOURCE: {type: enum, values: [eea, clms], allow_empty: true}
+
   # L'equivalenza meteo (#860, obiettivo #850): due fonti sugli stessi nodi e
   # ore, GO / NO-GO contro config/weather_equivalence.yaml. Misura soltanto.
   # `instance-cds` resta dell'operatore (credenziali CDS). Il tetto dei nodi

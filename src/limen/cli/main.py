@@ -28,6 +28,7 @@ Usage:
     limen glofas-thresholds  Soglie GloFAS dei periodi di ritorno per nodo (#522).
     limen glofas-skill       Skill delle previsioni GloFAS per anticipo, a frammenti EWDS (#808).
     limen glofas-canary      L'EWDS accetta ancora la richiesta GloFAS della produzione? (#808)
+    limen source-canary      Le fonti che tengono ferme delle issue (EEA, CLMS) sono tornate?
     limen collect-events     Gli eventi della stampa, dai titoli al registro (#347).
     limen import-events      Gli eventi datati di un ente (CSV o GeoJSON) nel registro (#509).
     limen lead-time          Quanto prima Limen ha visto un evento, in JSON.
@@ -185,6 +186,7 @@ from limen.cli.sensore import build_subparser as _build_sensore_subparser
 from limen.cli.sensore import run as _run_sensore
 from limen.cli.server import run as _run_server
 from limen.cli.shadow_report import run as _run_shadow_report
+from limen.cli.source_canary import run as _run_source_canary
 from limen.cli.static_snapshot import build_subparser as _build_static_snapshot_subparser
 from limen.cli.static_snapshot import run as _run_static_snapshot
 from limen.cli.susceptibility_lab import run as _run_susceptibility_lab
@@ -562,6 +564,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "(env: LIMEN_GLOFAS_CANARY_FORM) (#808)",
     )
     sub.add_parser(
+        "source-canary",
+        help="sonda una volta le fonti che tengono ferme delle issue (EEA, CLMS): GO se "
+        "rispondono come devono (env: LIMEN_SOURCE_CANARY_SOURCE)",
+    )
+    sub.add_parser(
         "data-quality",
         help="job fermi o falliti e celle non misurate, in parole (#421; anche ogni notte)",
     )
@@ -912,6 +919,7 @@ def main(argv: list[str] | None = None) -> int:
         "glofas-thresholds": _run_glofas_soglie,
         "glofas-skill": _run_glofas_skill,
         "glofas-canary": _run_glofas_canary,
+        "source-canary": _run_source_canary,
         "data-quality": _run_qualita_dati,
         "radar-archive": _run_radar_archivio,
         "fwi-rain": _run_fwi_pioggia,
