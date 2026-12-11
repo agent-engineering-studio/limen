@@ -30,7 +30,9 @@ from dpc_radar import DpcRadarError, RainGrid, correct, rain_ahead, reliability_
 from dpc_radar.reliability import RELIABLE_FROM
 
 from limen.core.logging import get_logger
+from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
+from limen.data.repos import verifiche_eventi_repo as verifiche
 from limen.integrations.dpc.client import _download
 
 log = get_logger(__name__)
@@ -71,6 +73,36 @@ RIFERIMENTI = (
 
 
 @dataclass(frozen=True, slots=True)
+class _Letto:
+    """Una riga di ``verifiche_eventi`` letta per le correzioni (``Verifica``)."""
+
+    evento: Evento
+    comuni: tuple[str, ...]
+    moved: bool = False
+
+    @property
+    def slug(self) -> str:
+        return self.evento.slug
+
+    @property
+    def hazard(self) -> HazardType:
+        return HazardType(self.evento.hazard)
+
+    @property
+    def evento_at(self) -> datetime:
+        return self.evento.at
+
+    @property
+    def precisione_ora(self) -> str | None:
+        return self.evento.precisione
+
+    def stale(self, evento_at: datetime, comuni: tuple[str, ...]) -> _Letto:
+        # Qui non c'è una misura congelata da svuotare: contano il giorno e il punto.
+        moved = comuni[:1] != self.comuni[:1]
+        return _Letto(replace(self.evento, at=evento_at), comuni, moved or self.moved)
+
+
+@dataclass(frozen=True, slots=True)
 class EsitoEvento:
     evento: Evento
     affidabilita: float | None
@@ -96,24 +128,53 @@ async def eventi(dal: date, al: date) -> list[Evento]:
     ]
 
 
+_SQL_VERIFICATI = """
+SELECT slug, hazard_type::text AS hazard, evento_at, precisione_ora, comuni,
+       ST_X(geom) AS lon, ST_Y(geom) AS lat
+FROM verifiche_eventi
+WHERE geom IS NOT NULL AND hazard_type IN ('flood', 'landslide')
+  AND ($1::timestamptz IS NULL OR evento_at >= $1)
+  AND ($2::timestamptz IS NULL OR evento_at < $2)
+ORDER BY evento_at
+"""
+
+
 async def _verificati(dal: date, al: date) -> list[Evento]:
+    """Gli eventi verificati attraverso ``event_corrections`` (#866).
+
+    Un doppione esce; una data corretta sposta l'evento nella finestra (e la
+    finestra della sua pioggia); un comune corretto lo mette sul centroide
+    della cella di quel comune più vicina al punto registrato. Senza
+    correzioni sono le righe del registro, tali e quali."""
+    inizio = datetime.combine(dal, time(), UTC)
+    fine = datetime.combine(al + timedelta(days=1), time(), UTC)
+    corrections = await verifiche.load_corrections()
     async with acquire() as conn:
-        rows = await conn.fetch(
-            """
-            SELECT slug, hazard_type::text AS hazard, evento_at, precisione_ora,
-                   ST_X(geom) AS lon, ST_Y(geom) AS lat
-            FROM verifiche_eventi
-            WHERE geom IS NOT NULL AND hazard_type IN ('flood', 'landslide')
-              AND evento_at >= $1 AND evento_at < $2
-            ORDER BY evento_at
-            """,
-            datetime.combine(dal, time(), UTC),
-            datetime.combine(al + timedelta(days=1), time(), UTC),
+        rows = await conn.fetch(_SQL_VERIFICATI, *((None, None) if corrections else (inizio, fine)))
+    letti = [
+        _Letto(
+            Evento(r["slug"], r["hazard"], r["evento_at"], r["precisione_ora"], r["lon"], r["lat"]),
+            tuple(r["comuni"] or ()),
         )
-    return [
-        Evento(r["slug"], r["hazard"], r["evento_at"], r["precisione_ora"], r["lon"], r["lat"])
         for r in rows
     ]
+    overlays = verifiche.overlays_of(letti, corrections) if corrections else {}
+    if not overlays:
+        return [x.evento for x in letti if inizio <= x.evento.at < fine]
+    corretti = verifiche.corrected(letti, overlays)
+    moves = {x.slug: x.comuni[0] for x in corretti if x.moved and x.comuni}
+    punti = await verifiche.relocate(moves)
+    out = []
+    for x in corretti:
+        e = x.evento
+        if x.moved:
+            p = punti.get(x.slug)
+            if p is None:
+                continue
+            e = replace(e, lon=p.lon, lat=p.lat)
+        if inizio <= e.at < fine:
+            out.append(e)
+    return sorted(out, key=lambda e: e.at)
 
 
 async def celle_campione() -> list[tuple[float, float]]:
@@ -232,6 +293,28 @@ async def nowcast_evento(e: Evento, soglia_mmh: float) -> list[OraNowcast]:
     return out
 
 
+_SQL_CATALOGO = """
+WITH c AS (
+    SELECT evento_at, istat_code FROM radar_piogge_rare
+    WHERE confermato AND istat_code IS NOT NULL
+      AND evento_at >= $1 AND evento_at < $2
+), v AS (
+    SELECT ve.slug, ve.evento_at, ve.comuni FROM verifiche_eventi ve
+    WHERE ve.hazard_type IN ('flood', 'landslide')
+      AND ve.evento_at >= $1 AND ve.evento_at < $2
+)
+SELECT
+  (SELECT count(*) FROM c) AS candidati,
+  (SELECT count(*) FROM c WHERE EXISTS (
+      SELECT 1 FROM v WHERE c.istat_code = ANY(v.comuni)
+        AND abs(extract(epoch FROM v.evento_at - c.evento_at)) <= 86400)) AS presi,
+  (SELECT count(*) FROM v) AS eventi,
+  (SELECT count(*) FROM v WHERE EXISTS (
+      SELECT 1 FROM c WHERE c.istat_code = ANY(v.comuni)
+        AND abs(extract(epoch FROM v.evento_at - c.evento_at)) <= 86400)) AS visti
+"""
+
+
 async def catalogo(dal: date, al: date) -> tuple[int, int, int, int]:
     """Il catalogo delle piogge rare contro gli eventi verificati (#643, §4 della issue).
 
@@ -240,30 +323,17 @@ async def catalogo(dal: date, al: date) -> tuple[int, int, int, int]:
     verificati, quanti avevano un candidato. Due quote, perché il catalogo da
     solo passa i suoi livelli due-cinque volte troppo spesso.
     """
+    # Le verifiche attraverso `event_corrections`: doppioni fuori, data e
+    # comuni corretti.
+    sql, extra = verifiche.overlaid_verifications(
+        _SQL_CATALOGO, await verifiche.verification_substitutes(), 3
+    )
     async with acquire() as conn:
         r = await conn.fetchrow(
-            """
-            WITH c AS (
-                SELECT evento_at, istat_code FROM radar_piogge_rare
-                WHERE confermato AND istat_code IS NOT NULL
-                  AND evento_at >= $1 AND evento_at < $2
-            ), v AS (
-                SELECT slug, evento_at, comuni FROM verifiche_eventi
-                WHERE hazard_type IN ('flood', 'landslide')
-                  AND evento_at >= $1 AND evento_at < $2
-            )
-            SELECT
-              (SELECT count(*) FROM c) AS candidati,
-              (SELECT count(*) FROM c WHERE EXISTS (
-                  SELECT 1 FROM v WHERE c.istat_code = ANY(v.comuni)
-                    AND abs(extract(epoch FROM v.evento_at - c.evento_at)) <= 86400)) AS presi,
-              (SELECT count(*) FROM v) AS eventi,
-              (SELECT count(*) FROM v WHERE EXISTS (
-                  SELECT 1 FROM c WHERE c.istat_code = ANY(v.comuni)
-                    AND abs(extract(epoch FROM v.evento_at - c.evento_at)) <= 86400)) AS visti
-            """,
+            sql,
             datetime.combine(dal, time(), UTC),
             datetime.combine(al + timedelta(days=1), time(), UTC),
+            *extra,
         )
     assert r is not None
     return int(r["candidati"]), int(r["presi"]), int(r["eventi"]), int(r["visti"])

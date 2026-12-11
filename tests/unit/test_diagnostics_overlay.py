@@ -326,3 +326,268 @@ async def test_elenca_corrette_without_corrections_is_elenca(
     # Con correzioni si legge tutto il registro: la finestra vale sulla data corretta.
     assert seen[-1] == (None, None)
     assert [r.slug for r in out] == ["frana-a", "frana-c", "alluvione-x"]
+
+
+# --- verifiche_eventi nelle query: failure report e radar -------------------
+
+_DUP = _vc(_L, "stampa:stampa:frana-b", "duplicate_of", "stampa:stampa:frana-a", id=1)
+_DATA = _vc(_L, "stampa:stampa:frana-c", "occurred_at", _D3, id=2)
+_COMUNE = _vc(HazardType.FLOOD, "cronaca:alluvione-x:005", "istat_code", "007", region="x", id=3)
+
+
+def test_verification_substitutes_follow_the_overlay() -> None:
+    s = vr.substitutes_of(_RIGHE, vr.overlays_of(_RIGHE, [_DUP, _DATA, _COMUNE]))
+    # Il doppione esce e non rientra; la data e i comuni corretti rientrano.
+    assert s.excluded == ["frana-b", "frana-c", "alluvione-x"]
+    assert s.slugs == ["frana-c", "alluvione-x"]
+    assert s.hazards == ["landslide", "flood"]
+    assert s.times == [_D3, _T]
+    assert s.comuni == ["003", "004,007"]
+
+
+def _verification_queries() -> list[str]:
+    from limen.cli import misura_radar_adozione as adozione
+    from limen.data.repos import failure_intelligence_repo as fi
+
+    return [fi._SQL_ALLERTE, adozione._SQL_CATALOGO]
+
+
+def test_verifications_in_sql_untouched_without_corrections() -> None:
+    empty = vr.VerificationSubstitutes([], [], [], [], [])
+    for sql in _verification_queries():
+        assert vr.overlaid_verifications(sql, None, 3) == (sql, [])
+        assert vr.overlaid_verifications(sql, empty, 3) == (sql, [])
+
+
+@pytest.mark.parametrize("first", [3, 8])
+def test_overlaid_verifications_replaces_the_table_once(first: int) -> None:
+    subs = vr.substitutes_of(_RIGHE, vr.overlays_of(_RIGHE, [_DUP, _DATA]))
+    for sql in _verification_queries():
+        out, extra = vr.overlaid_verifications(sql, subs, first)
+        assert out.count("FROM verifiche_eventi t WHERE t.slug <> ALL") == 1
+        assert len(extra) == 5 and extra[0] == ["frana-b", "frana-c"]
+        assert _placeholders(out) - _placeholders(sql) == set(range(first, first + 5))
+
+
+async def test_alerts_without_event_read_verifications_through_corrections(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from limen.data.repos import failure_intelligence_repo as fi
+
+    calls: list[tuple[str, tuple[object, ...]]] = []
+
+    class _C:
+        async def fetch(self, sql: str, *args: object, **_kw: object) -> list[Any]:
+            calls.append((sql, args))
+            return []
+
+        def transaction(self, **_kw: object) -> Any:
+            @asynccontextmanager
+            async def _t() -> AsyncIterator[None]:
+                yield
+
+            return _t()
+
+    @asynccontextmanager
+    async def _acquire() -> AsyncIterator[_C]:
+        yield _C()
+
+    subs: list[vr.VerificationSubstitutes | None] = [None]
+
+    async def _subs() -> vr.VerificationSubstitutes | None:
+        return subs[0]
+
+    async def _no_landslides() -> LandslideOverlay:
+        return LandslideOverlay()
+
+    monkeypatch.setattr(fi, "acquire", _acquire)
+    monkeypatch.setattr(fi, "landslide_overlay", _no_landslides)
+    monkeypatch.setattr(vr, "verification_substitutes", _subs)
+    await fi.alerts_without_event(dal=_DAL, al=_AL)
+    assert calls[-1] == (fi._SQL_ALLERTE, (_DAL, _AL))
+
+    subs[0] = vr.substitutes_of(_RIGHE, vr.overlays_of(_RIGHE, [_DUP]))
+    await fi.alerts_without_event(dal=_DAL, al=_AL)
+    sql, args = calls[-1]
+    assert "t.slug <> ALL($3::text[])" in sql
+    assert args[2:] == (["frana-b"], [], [], [], [])
+
+
+def _event(slug: str, *, comuni: tuple[str, ...], quando: datetime = _T) -> Any:
+    from limen.data.repos.failure_intelligence_repo import EventRow
+
+    return EventRow(
+        slug=slug,
+        hazard=_L,
+        esito="mancata",
+        evento_at=quando,
+        luogo=slug,
+        comuni=comuni,
+        precisione_ora="T1",
+        precisione_luogo="P1",
+        misura={"fondo_classe_max": "Low", "corse": []},
+        lon=16.0,
+        lat=40.0,
+        aoi_id="it-puglia",
+    )
+
+
+_EVENTI = [
+    _event("frana-a", comuni=("001",)),
+    _event("frana-b", comuni=("002",)),
+    _event("frana-c", comuni=("003",)),
+]
+
+
+@pytest.fixture
+def failure_rows(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    from limen.data.repos import failure_intelligence_repo as fi
+
+    state: dict[str, Any] = {"seen": [], "corrections": [], "moved": []}
+
+    async def _rows(*, dal: datetime | None, al: datetime | None) -> list[Any]:
+        state["seen"].append((dal, al))
+        return [e for e in _EVENTI if (dal is None or e.evento_at >= dal)]
+
+    async def _load() -> list[Correction]:
+        return list(state["corrections"])
+
+    async def _relocate(moves: dict[str, str]) -> dict[str, vr.RelocatedPoint]:
+        state["moved"].append(moves)
+        return {s: vr.RelocatedPoint(15.5, 41.5, "it-basilicata") for s in moves}
+
+    monkeypatch.setattr(fi, "_verified_events", _rows)
+    monkeypatch.setattr(vr, "load_corrections", _load)
+    monkeypatch.setattr(vr, "relocate", _relocate)
+    return state
+
+
+async def test_failure_events_without_corrections_are_unchanged(
+    failure_rows: dict[str, Any],
+) -> None:
+    from limen.data.repos import failure_intelligence_repo as fi
+
+    assert await fi.verified_events(dal=_DAL, al=_AL) == _EVENTI
+    assert failure_rows["seen"] == [(_DAL, _AL)] and failure_rows["moved"] == []
+
+
+async def test_a_corrected_event_is_not_diagnosed_from_its_old_measure(
+    failure_rows: dict[str, Any],
+) -> None:
+    from limen.core.event_atlas import diagnose_rows
+    from limen.core.failure_intelligence import Cause, DiagnosisParams
+    from limen.core.scoring.regional_thresholds import load_hazard_thresholds
+    from limen.data.repos import failure_intelligence_repo as fi
+
+    failure_rows["corrections"] = [
+        _DUP,
+        _vc(_L, "stampa:stampa:frana-c", "istat_code", "099", region="it-basilicata", id=2),
+    ]
+    out = await fi.verified_events(dal=_DAL, al=_AL)
+    assert failure_rows["seen"][-1] == (None, None)
+    # Il doppione esce; il comune corretto porta il punto nel comune nuovo.
+    assert [e.slug for e in out] == ["frana-a", "frana-c"]
+    c = out[1]
+    assert (c.corrected, c.esito, c.misura, c.comuni) == (True, "non_verificabile", {}, ("099",))
+    assert (c.lon, c.lat, c.aoi_id) == (15.5, 41.5, "it-basilicata")
+    assert failure_rows["moved"] == [{"frana-c": "099"}]
+
+    thresholds = {h: load_hazard_thresholds(h) for h in HazardType}
+    raw, _ = diagnose_rows(_EVENTI[2:], {}, [], thresholds, DiagnosisParams())
+    fixed, _ = diagnose_rows(out[1:], {}, [], thresholds, DiagnosisParams())
+    assert raw[0].kind == "missed" and raw[0].cause is not Cause.CORRECTED_NOT_REMEASURED
+    assert (fixed[0].kind, fixed[0].cause) == ("not_verifiable", Cause.CORRECTED_NOT_REMEASURED)
+
+
+async def test_a_date_correction_moves_the_failure_window(failure_rows: dict[str, Any]) -> None:
+    from limen.data.repos import failure_intelligence_repo as fi
+
+    failure_rows["corrections"] = [_vc(_L, "stampa:stampa:frana-a", "occurred_at", _FUORI, id=1)]
+    out = await fi.verified_events(dal=_DAL, al=_AL)
+    assert [e.slug for e in out] == ["frana-b", "frana-c"]
+    later = await fi.verified_events(dal=_AL, al=None)
+    # Solo la data: il punto resta quello registrato, nessun comune da cercare.
+    assert [(e.slug, e.corrected, e.lon) for e in later] == [("frana-a", True, 16.0)]
+    assert failure_rows["moved"] == [{}, {}]
+
+
+class _RadarConn:
+    def __init__(self, rows: list[dict[str, Any]]) -> None:
+        self.rows = rows
+        self.args: list[tuple[object, ...]] = []
+
+    async def fetch(self, _sql: str, *args: Any) -> list[dict[str, Any]]:
+        self.args.append(args)
+        dal, al = args
+        return [
+            r
+            for r in self.rows
+            if (dal is None or r["evento_at"] >= dal) and (al is None or r["evento_at"] < al)
+        ]
+
+
+def _radar_row(slug: str, comuni: list[str], hazard: str = "landslide") -> dict[str, Any]:
+    return {
+        "slug": slug,
+        "hazard": hazard,
+        "evento_at": _T,
+        "precisione_ora": "T1",
+        "comuni": comuni,
+        "lon": 16.0,
+        "lat": 40.0,
+    }
+
+
+async def test_radar_events_through_corrections(monkeypatch: pytest.MonkeyPatch) -> None:
+    from limen.cli import misura_radar_adozione as adozione
+
+    conn = _RadarConn(
+        [
+            _radar_row("frana-a", ["001"]),
+            _radar_row("frana-b", ["002"]),
+            _radar_row("frana-c", ["003"]),
+            _radar_row("alluvione-x", ["004", "005"], "flood"),
+        ]
+    )
+    corrections: list[Correction] = []
+
+    @asynccontextmanager
+    async def _acquire() -> AsyncIterator[_RadarConn]:
+        yield conn
+
+    async def _load() -> list[Correction]:
+        return corrections
+
+    async def _relocate(moves: dict[str, str]) -> dict[str, vr.RelocatedPoint]:
+        return {s: vr.RelocatedPoint(15.3, 41.0, None) for s in moves}
+
+    monkeypatch.setattr(adozione, "acquire", _acquire)
+    monkeypatch.setattr(vr, "load_corrections", _load)
+    monkeypatch.setattr(vr, "relocate", _relocate)
+    dal, al = date(2026, 10, 1), date(2026, 10, 30)
+
+    raw = await adozione._verificati(dal, al)
+    assert [e.slug for e in raw] == ["frana-a", "frana-b", "frana-c", "alluvione-x"]
+    assert conn.args[-1] == (_DAL, datetime(2026, 10, 31, tzinfo=UTC))
+
+    corrections[:] = [
+        _DUP,
+        _vc(_L, "stampa:stampa:frana-a", "istat_code", "099", region="it-basilicata", id=4),
+        _vc(_L, "stampa:stampa:frana-c", "occurred_at", _FUORI, id=2),
+        _COMUNE,
+    ]
+    out = await adozione._verificati(dal, al)
+    assert conn.args[-1] == (None, None)
+    # Il doppione esce, la data corretta porta fuori dalla finestra, il comune
+    # corretto sposta il punto; l'alluvione ha cambiato il secondo comune, non il
+    # primo, e il suo punto resta.
+    assert [(e.slug, e.lon) for e in out] == [("frana-a", 15.3), ("alluvione-x", 16.0)]
+
+    later = await adozione._verificati(date(2026, 11, 1), date(2026, 11, 30))
+    assert [(e.slug, e.at) for e in later] == [("frana-c", _FUORI)]
+
+
+def test_a_query_without_alias_is_refused_not_left_raw() -> None:
+    subs = vr.substitutes_of(_RIGHE, vr.overlays_of(_RIGHE, [_DUP]))
+    with pytest.raises(ValueError, match="senza alias"):
+        vr.overlaid_verifications("SELECT slug FROM verifiche_eventi WHERE true", subs, 1)

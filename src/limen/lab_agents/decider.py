@@ -33,7 +33,7 @@ il giro si ferma. Le versioni di parametri si attivano solo con ``LAB__APPLY``.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -552,6 +552,7 @@ class Decider:
         if not await _still_proposed():
             return
         if verdict.decision == "activate":
+            closed_by_db: list[str] = []
 
             async def _activate() -> bool:
                 esito = await lab_azioni.params_approve(v.id, verdict.rationale_it, who)
@@ -562,6 +563,8 @@ class Decider:
                         message=esito.message,
                         error=esito.error,
                     )
+                if esito.code == lab_params.DB_REJECTED:
+                    closed_by_db.append(esito.error)
                 return esito.ok
 
             await self._decide(
@@ -572,6 +575,25 @@ class Decider:
                 action=_activate,
                 asked=asked,
             )
+            if closed_by_db:
+                # Il database (135) ha chiuso la proposta per questa stessa
+                # richiesta: lo stato di adesso è un rifiuto del gate, come per il
+                # runner. Niente azione da ripetere, e nessuna persona da
+                # sovrascrivere: la versione era `proposed` fino a questa chiamata.
+                await self._decide(
+                    replace(
+                        subject,
+                        facts={
+                            **subject.facts,
+                            "db_rejection": closed_by_db[0],
+                            "requested": "activate",
+                            "requested_rationale": verdict.rationale_it,
+                        },
+                    ),
+                    "reject",
+                    f"Rifiutata dal database dopo la richiesta d'attivazione: {closed_by_db[0]}.",
+                    gate_passed=False,
+                )
         else:
             await self._decide(
                 subject,

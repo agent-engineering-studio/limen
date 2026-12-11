@@ -4,6 +4,7 @@ misura di Limen congelata prima che la retention la cancelli."""
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -323,6 +324,128 @@ async def per_territorio_corrette(hazard: HazardType) -> list[RigaTerritorio]:
     if not corrections:
         return righe
     return corrected(righe, overlays_of(righe, corrections))
+
+
+async def load_corrections() -> list[Correction]:
+    """Le correzioni in vigore (``event_corrections``), lette in sola lettura."""
+    return await _corrections()
+
+
+@dataclass(frozen=True, slots=True)
+class VerificationSubstitutes:
+    """Le verifiche toccate da una correzione, come le legge una query SQL.
+
+    ``excluded``: gli slug da togliere dalla tabella. Le altre colonne, in
+    parallelo, sono le righe che rientrano con data e comuni corretti (i
+    comuni separati da virgola: un array di array non passa da ``unnest``).
+    Un doppione è in ``excluded`` e non rientra."""
+
+    excluded: list[str]
+    slugs: list[str]
+    hazards: list[str]
+    times: list[datetime]
+    comuni: list[str]
+
+
+def substitutes_of(
+    righe: Sequence[Verifica], overlays: dict[str, VerificationOverlay]
+) -> VerificationSubstitutes:
+    """Pure: le sostituzioni SQL delle verifiche che ``overlays`` tocca."""
+    out = VerificationSubstitutes([], [], [], [], [])
+    for r in righe:
+        ov = overlays.get(r.slug)
+        if ov is None:
+            continue
+        out.excluded.append(r.slug)
+        if ov.merged:
+            continue
+        out.slugs.append(r.slug)
+        out.hazards.append(r.hazard.value)
+        out.times.append(ov.occurred_at or r.evento_at)
+        out.comuni.append(",".join(ov.comuni if ov.comuni is not None else r.comuni))
+    return out
+
+
+async def verification_substitutes() -> VerificationSubstitutes | None:
+    """Le sostituzioni di oggi; ``None`` senza correzioni che tocchino una verifica."""
+    corrections = await _corrections()
+    if not corrections:
+        return None
+    righe = await elenca()
+    overlays = overlays_of(righe, corrections)
+    return substitutes_of(righe, overlays) if overlays else None
+
+
+#: ``verifiche_eventi <alias>`` in una query: l'alias è obbligatorio, così la
+#: sottoquery corretta prende il suo posto.
+_TABLE = re.compile(r"\bverifiche_eventi(?=\s+[a-z_]+\b)")
+
+_SQL_CORRECTED = """(
+    SELECT t.slug, t.hazard_type, t.evento_at, t.comuni
+    FROM verifiche_eventi t WHERE t.slug <> ALL(${p0}::text[])
+    UNION ALL
+    SELECT x.slug, x.hazard::hazard_type, x.evento_at, string_to_array(x.comuni, ',')
+    FROM unnest(${p1}::text[], ${p2}::text[], ${p3}::timestamptz[], ${p4}::text[])
+         AS x(slug, hazard, evento_at, comuni)
+)"""
+
+
+def overlaid_verifications(
+    sql: str, subs: VerificationSubstitutes | None, first_param: int
+) -> tuple[str, list[object]]:
+    """``sql`` che legge ``verifiche_eventi`` attraverso le correzioni, e i
+    parametri da aggiungere in coda (da ``$first_param``).
+
+    La sottoquery ha solo ``slug``, ``hazard_type``, ``evento_at`` e
+    ``comuni``: serve a chi chiede se un evento noto c'era, in quale comune e
+    quando, non a chi legge la misura congelata. Senza sostituzioni la query
+    e gli argomenti sono quelli di prima, tali e quali."""
+    if subs is None or not subs.excluded:
+        return sql, []
+    sub = _SQL_CORRECTED.format(**{f"p{i}": first_param + i for i in range(5)})
+    params: list[object] = [subs.excluded, subs.slugs, subs.hazards, subs.times, subs.comuni]
+    out, n = _TABLE.subn(lambda _m: sub, sql)
+    if n == 0:
+        # Una query senza alias resterebbe grezza in silenzio: è un errore di codice.
+        raise ValueError("verifiche_eventi senza alias: la query non passa dalle correzioni")
+    return out, params
+
+
+@dataclass(frozen=True, slots=True)
+class RelocatedPoint:
+    """Il punto di una verifica col comune corretto: il centroide della cella
+    del comune più vicina al punto registrato (come ``overlay_event_cells``)."""
+
+    lon: float
+    lat: float
+    aoi_id: str | None
+
+
+async def relocate(moves: dict[str, str]) -> dict[str, RelocatedPoint]:
+    """Per slug, il punto nel comune corretto ``moves[slug]``."""
+    if not moves:
+        return {}
+    slugs = sorted(moves)
+    async with acquire() as conn, conn.transaction(readonly=True):
+        rows = await conn.fetch(
+            """
+            SELECT u.slug, c.aoi_id,
+                   ST_X(ST_Centroid(g.geom)) AS lon, ST_Y(ST_Centroid(g.geom)) AS lat
+            FROM unnest($1::text[], $2::text[]) AS u(slug, istat)
+            JOIN verifiche_eventi v ON v.slug = u.slug
+            JOIN comuni c ON c.istat_code = u.istat
+            CROSS JOIN LATERAL (
+                SELECT g.geom FROM grid_cells g
+                WHERE ST_Intersects(g.geom, c.geom)
+                ORDER BY g.geom <-> v.geom, g.id LIMIT 1
+            ) g
+            """,
+            slugs,
+            [moves[s] for s in slugs],
+        )
+    return {
+        str(r["slug"]): RelocatedPoint(float(r["lon"]), float(r["lat"]), r["aoi_id"]) for r in rows
+    }
 
 
 @dataclass(frozen=True, slots=True)

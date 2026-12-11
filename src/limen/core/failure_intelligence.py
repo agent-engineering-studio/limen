@@ -15,6 +15,9 @@ modello con pesi diversi, un sensore) diventa il flag
 
 Le cause, nell'ordine in cui si decidono per un evento mancato:
 
+* ``corrected_not_remeasured`` — prima di tutto: ``event_corrections`` ha
+  corretto data o comune dell'evento, e la misura congelata guardava un altro
+  giorno o un altro comune. Non verificabile finché non si rifà (#866).
 * ``history_missing`` / ``not_assessed`` / ``no_forecast_run`` — la pipeline:
   lo storico non c'è più, il pericolo non ha girato, nessuna corsa puntava
   all'evento. Non sono errori del modello.
@@ -96,6 +99,7 @@ class Cause(StrEnum):
     PREDISPOSITION_DRIVEN = "predisposition_driven"
     OTHER_COMPONENT = "other_component"
     UNKNOWN = "unknown"
+    CORRECTED_NOT_REMEASURED = "corrected_not_remeasured"
 
 
 CAUSE_LABELS_IT: dict[Cause, str] = {
@@ -114,6 +118,7 @@ CAUSE_LABELS_IT: dict[Cause, str] = {
     Cause.PREDISPOSITION_DRIVEN: "spinto dalla predisposizione statica",
     Cause.OTHER_COMPONENT: "spinto da un altro componente (sisma, incendio, idrologia)",
     Cause.UNKNOWN: "causa ignota (formula non ricostruita)",
+    Cause.CORRECTED_NOT_REMEASURED: "data o comune corretti dopo la verifica: misura non rifatta",
 }
 
 #: Il motivo di ``limen_core.verification.event_outcome`` per un evento non
@@ -525,9 +530,14 @@ def diagnose_event(
     precisione_ora: str | None = None,
     precisione_luogo: str | None = None,
     extra_flags: Iterable[str] = (),
+    corrected: bool = False,
 ) -> Diagnosis:
     """La diagnosi di un evento del registro delle verifiche, dalla sua misura
-    congelata: non serve che lo storico sia ancora nel database."""
+    congelata: non serve che lo storico sia ancora nel database.
+
+    ``corrected``: data o comuni corretti da ``event_corrections`` (#866). La
+    misura congelata guardava un altro giorno o un altro comune, quindi la
+    sua causa non vale: ``corrected_not_remeasured``, finché non si rifà."""
     p = params or DiagnosisParams()
     background = misura.get("fondo_classe_max")
     forecast_max = misura.get("classe_prevista_max")
@@ -542,6 +552,15 @@ def diagnose_event(
         "forecast_max": forecast_max,
     }
 
+    if corrected:
+        cause = Cause.CORRECTED_NOT_REMEASURED
+        return Diagnosis(
+            kind="not_verifiable",
+            cause=cause,
+            flags=tuple(flags),
+            note=CAUSE_LABELS_IT[cause],
+            **common,
+        )
     if esito == "non_verificabile":
         reason = event_outcome(record(dict(misura))).reason
         cause = _PIPELINE_CAUSE.get(reason, Cause.UNKNOWN)

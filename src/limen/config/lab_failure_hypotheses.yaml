@@ -139,3 +139,9 @@ causes:
     task: >-
       Formula non ricostruita: controllare la versione del modello delle righe
       (`reconstruction_mismatch`).
+  corrected_not_remeasured:
+    action: task
+    task: >-
+      Data o comune corretti in `event_corrections` dopo la verifica: la misura
+      congelata guarda un altro evento. Rifare la verifica (`limen
+      record-verification`) con i valori corretti prima di diagnosticarla.
