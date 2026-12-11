@@ -1,5 +1,5 @@
 // GENERATO DA scripts/build_docs_bundle.py — non modificare a mano.
-// Le fonti sono docs/guida/partecipare.md e partecipare.en.md; rigenera con `make docs-bundle`.
+// Le fonti sono docs/guida/partecipare.md e partecipare.en.md; rigenera con `uv run python scripts/build_docs_bundle.py`.
 
 export const PARTECIPARE_FILE = "docs/guida/partecipare.md";
 export const PARTECIPARE_FILE_EN = "docs/guida/partecipare.en.md";

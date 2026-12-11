@@ -219,7 +219,7 @@ def _riga_ispra(cambiati: Sequence[str]) -> str:
     verbo = "è cambiato" if len(cambiati) == 1 else "sono cambiati"
     return (
         f"**IdroGEO**: {cosa} {verbo} rispetto alla copia caricata: "
-        "`make static-data` li riscarica e li ricarica."
+        "`scripts/load_static_data.sh` li riscarica e li ricarica."
     )
 
 

@@ -43,7 +43,8 @@ def test_ogni_voce_che_si_scarica_ha_un_procuratore() -> None:
 async def test_il_procuratore_pai_scarica_e_misura_il_mosaico_scelto(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mosaico: str, atteso: str
 ) -> None:
-    """#670: la pagina di installazione scarica lo stesso mosaico di `make static-data`."""
+    """#670: la pagina di installazione scarica lo stesso mosaico di
+    `scripts/load_static_data.sh`."""
     from limen.config.settings import get_settings
     from limen.integrations.idrogeo import geodati
 
@@ -229,7 +230,7 @@ def test_la_cli_sceglie_le_voci_giuste() -> None:
 async def test_con_un_altro_download_in_corso_non_si_tocca_niente(
     coda: _Coda, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`make static-data` dall'host e il worker sullo stesso `.part` mescolano i
+    """`scripts/load_static_data.sh` dall'host e il worker sullo stesso `.part` mescolano i
     byte: chi trova il lock occupato rinuncia e lo dice."""
     monkeypatch.setattr(dd.repo, "blocco_download", _blocco(libero=False))
     partito: list[str] = []
@@ -240,13 +241,13 @@ async def test_con_un_altro_download_in_corso_non_si_tocca_niente(
     consumatore = dd.ConsumatoreDownload(da_procurare={"iffi": dd.Procuratore(scarica, list)})
     await consumatore.esegui("iffi")
     assert partito == []
-    assert "make static-data" in (coda.chiuse["iffi"] or "")
+    assert "scripts/load_static_data.sh" in (coda.chiuse["iffi"] or "")
 
 
 async def test_il_dtm_rielaborato_non_si_riscarica(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Con il VRT di `make dtm-vrt` il worker non deve chiedere 22 GB a Zenodo."""
+    """Con il VRT costruito con `gdalbuildvrt` il worker non deve chiedere 22 GB a Zenodo."""
     from limen.integrations.geoserver_source import dati_base
 
     (tmp_path / "dtm").mkdir()
@@ -546,7 +547,9 @@ def test_gli_script_chiamati_dai_dati_statici_sono_nell_immagine() -> None:
         if riga.startswith("COPY scripts/")
         for nome in re.findall(r"scripts/([a-z_]+\.sh)", riga)
     }
-    eseguiti = set(re.findall(r'"\$\(dirname "\$0"\)/([a-z_]+\.sh)"', script))
+    # `. stack.sh` si include solo sull'host (mai con LIMEN_STATICI=qui): non è
+    # nell'immagine e non deve esserci.
+    eseguiti = set(re.findall(r'(?<!\. )"\$\(dirname "\$0"\)/([a-z_]+\.sh)"', script))
     assert eseguiti, "nessuno script chiamato accanto a load_static_data.sh"
     assert eseguiti <= copiati
     assert "./scripts/" not in script

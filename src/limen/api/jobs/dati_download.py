@@ -124,7 +124,7 @@ async def _dtm() -> None:
     from limen.integrations.geoserver_source.dati_base import dtm
 
     dove = cartella_geoserver()
-    # Il mosaico rielaborato di `make dtm-vrt` vale quanto il file di Zenodo:
+    # Il mosaico rielaborato (`gdalbuildvrt` sulle tessere) vale quanto il file di Zenodo:
     # `load_static_data.sh` lo preferisce, e `dtm()` da solo non lo vede —
     # 22 GB riscaricati per niente.
     if (dove / "dtm" / "dtm5m.vrt").exists():
@@ -396,12 +396,12 @@ async def statici_all_avvio() -> None:
     """I fattori per cella all'avvio del worker, al posto di `make up` sull'host,
     **solo se mancano** (un'installazione nuova).
 
-    Lo stesso script, senza rete (i download restano a `make init`, `make
-    static-data` e alla pagina di installazione). Gira nel container del
+    Lo stesso script, senza rete (i download restano a `scripts/init_data.sh`,
+    `scripts/load_static_data.sh` e alla pagina di installazione). Gira nel container del
     worker e ne divide la memoria: il 9/12/2026, su una VM di 8 GB con i
     fattori già caricati, la geoserver-sync lì dentro è finita OOMKilled, e il
     kernel poteva scegliere il worker. Con i fattori già presenti quindi non
-    parte: un layer nuovo resta a `make static-data`. Fuori dall'immagine lo
+    parte: un layer nuovo resta a `scripts/load_static_data.sh`. Fuori dall'immagine lo
     script non c'è, e non si fa niente.
     """
     if not Path(_SCRIPT_STATICI).is_file():
@@ -527,8 +527,8 @@ class ConsumatoreDownload:
                 await repo.chiudi(
                     repo.ELABORAZIONE,
                     errore=(
-                        "Un download (`make static-data` o `limen geodata-sync`) sta scrivendo "
-                        "i file da caricare: riprova quando ha finito."
+                        "Un download (`scripts/load_static_data.sh` o `limen geodata-sync`) "
+                        "sta scrivendo i file da caricare: riprova quando ha finito."
                     ),
                 )
                 return
@@ -605,7 +605,7 @@ class ConsumatoreDownload:
                 await repo.chiudi(
                     voce,
                     errore=(
-                        "Un altro download (`make static-data` o `limen geodata-sync`) "
+                        "Un altro download (`scripts/load_static_data.sh` o `limen geodata-sync`) "
                         "sta scrivendo negli stessi file: riprova quando ha finito."
                     ),
                 )

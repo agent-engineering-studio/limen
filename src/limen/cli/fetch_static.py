@@ -5,7 +5,7 @@ Scarica sotto ``DATA_ROOT`` quello che si ottiene senza un account:
 * il suolo sigillato CLMS dall'ImageServer aperto dell'EEA
   (``sealing/clms_imd_2018/imd_2018_100m.tif``, come ``imperviousness-fetch``);
 * strade principali e ferrovia da OpenStreetMap (``osm/osm_roads.gpkg``,
-  ``osm/osm_rails.gpkg``, gli stessi filtri di ``make osm-data``), estratte
+  ``osm/osm_rails.gpkg``, gli stessi filtri di ``scripts/osm_data.sh``), estratte
   dal PBF di Geofabrik con pyogrio: niente GDAL sull'host.
 
 DTM, CORINE e geolitologia restano a mano (registrazione presso l'ente che li
@@ -48,7 +48,7 @@ log = get_logger(__name__)
 MANIFEST = "static-manifest.json"
 OSM_PBF_URL_ENV = "LIMEN_OSM_PBF_URL"
 OSM_PBF_URL = "https://download.geofabrik.de/europe/italy-latest.osm.pbf"
-#: Gli stessi filtri di `make osm-data`: l'esposizione guarda la rete
+#: Gli stessi filtri di `scripts/osm_data.sh`: l'esposizione guarda la rete
 #: principale, non ogni strada di campagna.
 OSM_ESTRATTI = {
     "osm_roads.gpkg": "highway IN ('motorway','trunk','primary','secondary')",
@@ -140,7 +140,7 @@ def _estrai(pbf: Path, dest: Path, where: str) -> None:
 async def osm(radice: Path, manifest: dict[str, dict[str, Any]], url: str) -> None:
     cartella = radice / "osm"
     for nome in OSM_ESTRATTI:
-        # Estratto prima con `make osm-data`: da qui in poi lo si verifica.
+        # Estratto prima con `scripts/osm_data.sh`: da qui in poi lo si verifica.
         if (cartella / nome).exists() and _chiave(radice, cartella / nome) not in manifest:
             await _registra(radice, manifest, cartella / nome, url)
     mancanti = {n: w for n, w in OSM_ESTRATTI.items() if not (cartella / n).exists()}

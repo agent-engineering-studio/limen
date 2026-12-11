@@ -758,8 +758,8 @@ export const FONTI: readonly Fonte[] = [
       "Almost ten thousand landslides with day, place and declared accuracy.",
     ),
     accesso: t(
-      "Zenodo, con limen ingest-events dopo ITALICA (anche in make init).",
-      "Zenodo, with limen ingest-events after ITALICA (also in make init).",
+      "Zenodo, con limen ingest-events dopo ITALICA (anche in scripts/init_data.sh).",
+      "Zenodo, with limen ingest-events after ITALICA (also in scripts/init_data.sh).",
     ),
     interpretazione: t(
       "Porta il backtest frane oltre il 2021, dove ITALICA si ferma. Entrano le frane da pioggia o di causa non detta; fino al 2021 una frana già in ITALICA a meno di 5 km e un giorno non entra due volte. Nel backtest è la sorgente franeitalia.",
@@ -782,8 +782,8 @@ export const FONTI: readonly Fonte[] = [
       "1,687 landslides mapped in the field and from aerial photos at 1:15,000.",
     ),
     accesso: t(
-      "figshare, con limen ingest-events dopo FraneItalia (anche in make init).",
-      "figshare, with limen ingest-events after FraneItalia (also in make init).",
+      "figshare, con limen ingest-events dopo FraneItalia (anche in scripts/init_data.sh).",
+      "figshare, with limen ingest-events after FraneItalia (also in scripts/init_data.sh).",
     ),
     interpretazione: t(
       "Entra una riga per cella da 1 km², con quante frane ci sono cadute: un solo pomeriggio non deve pesare più di un anno di catalogo. La data del file è quella del rilievo, quindi il giorno è quello del nubifragio, alle 20. Nel backtest è la sorgente marche_umbria_2022.",
@@ -806,8 +806,8 @@ export const FONTI: readonly Fonte[] = [
       "80,997 landslides mapped after the May 2023 floods (Berti et al., ESSD 2025).",
     ),
     accesso: t(
-      "Zenodo, con limen ingest-events dopo Marche-Umbria (anche in make init).",
-      "Zenodo, with limen ingest-events after Marche-Umbria (also in make init).",
+      "Zenodo, con limen ingest-events dopo Marche-Umbria (anche in scripts/init_data.sh).",
+      "Zenodo, with limen ingest-events after Marche-Umbria (also in scripts/init_data.sh).",
     ),
     interpretazione: t(
       "L'inventario non data le singole frane: entrano tutte la sera del 16 maggio 2023, il picco della seconda ondata, dichiarate con la precisione temporale più bassa (T3), perché una parte è dei primi di maggio. Una riga per cella da 1 km², con quante frane ci sono cadute. Nel backtest è la sorgente rer2023.",
@@ -830,8 +830,8 @@ export const FONTI: readonly Fonte[] = [
       "The burnt areas the Regions record, day by day, down to one hectare: Basilicata from 2004, Sardinia from 2005, Emilia-Romagna from 2003.",
     ),
     accesso: t(
-      "WFS della Basilicata e file scaricabili di Sardegna ed Emilia-Romagna, con limen fire-registries (anche in make static-data).",
-      "The Basilicata WFS and the downloadable files of Sardinia and Emilia-Romagna, with limen fire-registries (also in make static-data).",
+      "WFS della Basilicata e file scaricabili di Sardegna ed Emilia-Romagna, con limen fire-registries (anche in scripts/load_static_data.sh).",
+      "The Basilicata WFS and the downloadable files of Sardinia and Emilia-Romagna, with limen fire-registries (also in scripts/load_static_data.sh).",
     ),
     interpretazione: t(
       "EFFIS mappa gli incendi grandi; i catasti hanno anche quelli piccoli, in interfaccia urbano-bosco. Servono solo al backtest incendio, con la sorgente catasti: il punteggio legge solo EFFIS.",

@@ -6,7 +6,7 @@ installazione e [`architecture.md`](./architecture.md) per la forma del
 sistema.
 
 Copertura **nazionale**: 20 regioni italiane. Avvio completo con
-`make up` + `make init` (che esegue in sequenza migrate → seed delle 20
+`make up` + `scripts/init_data.sh` (che esegue in sequenza migrate → seed delle 20
 regioni → `ingest-events` (truth set e-ITALICA da Zenodo) →
 `ingest-events --hazard flood` (perimetri Copernicus EMS) →
 `bootstrap-static` → `calibrate`).
@@ -33,7 +33,7 @@ I passi, nell'ordine:
 
    ```bash
    docker stop limen-lab-updater limen-lab limen-lab-api
-   make deploy            # core api mcp lab-agents
+   make deploy            # core api lab-agents frontend-static
    docker start limen-lab limen-lab-api limen-lab-updater   # a limen-core sano
    ```
 
@@ -62,7 +62,7 @@ database di produzione, mai sul database di produzione: girano a ogni sweep
 orario.
 
 `limen serve` (l'API da sola, fuori da Docker) non applica più le migrazioni:
-su un database nuovo, prima `limen migrate` (o `make migrate`), oppure avviare
+su un database nuovo, prima `uv run limen migrate`, oppure avviare
 `limen-core`. Senza schema l'API esce con quel messaggio dopo cinque minuti.
 
 ### Nota di rilascio: `ALERT__LEVEL=comune`
@@ -340,7 +340,7 @@ Controlli:
 
 ```bash
 uv run limen jobs                 # la riga `limen-nightly / backup`
-make backup-elenco                # i backup completi sul bucket
+docker exec limen-core limen backup list   # i backup completi sul bucket
 ```
 
 Se nei log compare `integration.degraded label=backup.stale`, l'ultimo backup
@@ -350,7 +350,7 @@ riuscito ha più di `BACKUP__ETA_MASSIMA_ORE` ore: guardare l'errore della riga
 ### Backup a mano
 
 ```bash
-make backup                       # da limen-core, come il notturno
+docker exec limen-core limen backup        # da limen-core, come il notturno
 ```
 
 Dall'host, dove `pg_dump` non c'è, i comandi passano dal container del
@@ -361,11 +361,12 @@ database: `BACKUP__COMANDO_PG="docker exec -i limen-postgres"` e
 ### Restore
 
 ```bash
-make restore CONFERMA=1                                   # l'ultimo backup completo
-make restore CONFERMA=1 CHIAVE=backup/2026-10-24T02-05-00Z/
+scripts/stack.sh compose stop api core mcp pg_tileserv
+scripts/stack.sh compose run --rm --no-deps core limen restore --confirm   # l'ultimo backup completo
+scripts/stack.sh compose run --rm --no-deps core limen restore --confirm --key backup/2026-10-24T02-05-00Z/
 ```
 
-`make restore` ferma prima API, core, MCP e pg_tileserv: il ripristino si
+Prima si fermano API, core, MCP e pg_tileserv: il ripristino si
 rifiuta se altri client sono connessi, o se il database è a una migrazione
 diversa da quella del backup (`--force` per farlo comunque). Sovrascrive il
 database (`pg_restore --clean --if-exists`): prima i ruoli, poi le tabelle,
@@ -376,13 +377,13 @@ strati vuoti, crea le partizioni dei prossimi giorni e fa
 produzione il 2026-10-24: backup di 202 MB in 41 s, ripristino verificato in
 62 s. Le tabelle di
 `BACKUP__SOLO_SCHEMA` tornano vuote: le riempiono lo sweep orario
-(`latest_risk`, `risk_assessments`), `make static-data` / `limen
-geoserver-sync` (strati ISPRA) e `make osm-data`.
+(`latest_risk`, `risk_assessments`), `scripts/load_static_data.sh` / `limen
+geoserver-sync` (strati ISPRA) e `scripts/osm_data.sh`.
 
 ### Training a parte
 
-`make dump-training` / `make restore-training` restano per spostare solo il
-dataset di addestramento e MLflow (sotto).
+I comandi di «Backup e ripristino del training ML» (sotto) restano per
+spostare solo il dataset di addestramento e MLflow.
 
 ### ObjectStore
 
@@ -399,7 +400,7 @@ dataset di addestramento e MLflow (sotto).
 ### "Tutti i run di monitoraggio sono vuoti"
 
 1. Controllare `GET /ready` e `/health`. Se 503, controllare i log di
-   `limen-core` (`make logs-core`) per fallimenti delle migrazioni: l'API
+   `limen-core` (`scripts/stack.sh compose logs -f core`) per fallimenti delle migrazioni: l'API
    non migra, aspetta lo schema.
 2. Verificare che la griglia dell'AOI esista: `SELECT COUNT(*) FROM grid_cells WHERE aoi_id = 'it-puglia';`
 3. Verificare che `cell_static_factors` abbia righe: stessa query su
@@ -426,8 +427,8 @@ Zero esatto ovunque, con `computed_at` recente, non è un territorio calmo:
    ORDER BY day DESC LIMIT 8;`. Se il conteggio cala di giorno in giorno,
    la catena si sta spegnendo dal nord — è il fronte del quota che si
    ritira, non una perdita di stato.
-4. La cura è l'istanza propria: `make meteo-up`, poi `make
-   weather-autonomous` (sezione «Profilo meteo» qui sotto, #142/#862).
+4. La cura è l'istanza propria: l'istanza parte con `make up`, poi
+   `scripts/weather_profile.sh autonomous` (sezione «Profilo meteo» qui sotto, #142/#862).
 
 ### "L'istanza meteo risponde 200, ma il dato non c'è" — il canary
 
@@ -437,7 +438,7 @@ vede, e il vecchio `meteo-check` (solo `/v1/forecast`, senza `models`)
 nemmeno: il 7/12/2026 `cerra` dava 0/48 valori e passava (audit
 [#852](misure/weather-autonomy-audit.md)).
 
-`make meteo-check` esegue `limen weather-check --base-url
+`scripts/openmeteo_sync.sh --check` esegue `limen weather-check --base-url
 http://127.0.0.1:8085` (`OPENMETEO_BASE_URL` per un altro indirizzo). Per
 ogni consumatore chiede **le sue variabili con i suoi modelli** e conta i
 valori non nulli di ogni serie:
@@ -463,7 +464,7 @@ usa davvero: quelli di `OPENMETEO__PROFILE`, o, senza profilo,
 Che cosa fare quando fallisce:
 
 - `sweep` vuota: il sincronizzatore del modello in `OPENMETEO__MODELS` non
-  gira (`make meteo-logs`, `docker ps | grep openmeteo-sync`), o il modello
+  gira (`scripts/stack.sh compose logs -f openmeteo`, `docker ps | grep openmeteo-sync`), o il modello
   nominato non è fra quelli sincronizzati. È l'unica che spegne il punteggio.
 - `archive-*` vuota: l'istanza non ha quel modello d'archivio. `era5` si
   sincronizza con `./scripts/openmeteo_sync.sh --archive` (gigabyte: va
@@ -478,7 +479,7 @@ L'immagine dell'istanza è scritta una volta sola, in
 `infra/docker/docker-compose.meteo.yml` (`x-openmeteo-image`); lo script di
 sync la legge da lì e `OPENMETEO_IMAGE` la sostituisce in tutti e due.
 Rollback di un aggiornamento d'immagine: rimettere la versione precedente
-in quella riga, `make meteo-up`, `make meteo-check`.
+in quella riga, `make up`, `scripts/openmeteo_sync.sh --check`.
 
 ### Profilo meteo: istanza propria o API pubblica (#862)
 
@@ -497,7 +498,7 @@ arrivano i quattro endpoint che l'istanza propria sa servire:
 Il profilo **vince** sugli `OPENMETEO__*_URL` singoli: non esiste uno stato
 con la previsione sull'istanza e l'archivio sull'API pubblica perché è
 rimasta una riga. Gli URL singoli rimasti nel `.env` sono ignorati e
-`make weather-profile` li elenca. Con `OPENMETEO__PROFILE` vuoto vale il
+`docker exec limen-core limen weather-profile status` li elenca. Con `OPENMETEO__PROFILE` vuoto vale il
 comportamento di prima, URL per URL; se puntano in parte all'istanza e in
 parte no il profilo si legge `mixed`. Con `autonomous` e `OPENMETEO__MODELS`
 vuoto si nomina `ecmwf_ifs025`, l'unico modello sincronizzato che porta
@@ -509,9 +510,10 @@ può riscrivere il `.env` dell'host né ricreare se stesso.
 
 **Passare all'istanza propria** (dall'host, nella cartella del repository):
 
-1. `make meteo-up` — avvia l'istanza e i sincronizzatori (opt-in, ~11 GB di
-   disco, 0,6 GB di RAM misurati il 7/12/2026).
-2. `make weather-autonomous` — esegue `limen weather-profile check`: il
+1. `make up` — avvia anche l'istanza e i sincronizzatori (~11 GB di disco,
+   0,6 GB di RAM misurati il 7/12/2026); da soli:
+   `scripts/stack.sh compose up -d --no-deps openmeteo openmeteo-sync-ifs openmeteo-sync-icon`.
+2. `scripts/weather_profile.sh autonomous` — esegue `limen weather-profile check`: il
    canary nel container del worker (sull'istanza come la vedranno i
    consumatori), o dall'host con `uv` su `127.0.0.1:8085` se il worker non
    gira. Decidono cinque sonde: `sweep`, `api-30`, `archive-era5`, `glofas`,
@@ -521,41 +523,44 @@ può riscrivere il `.env` dell'host né ricreare se stesso.
    **rifiuta**, esce con 1 e non scrive niente: il meteo resta dov'era.
    Se passano tutte scrive `OPENMETEO__PROFILE=autonomous` e ricrea `api`
    e `core` (`docker compose up -d --no-deps api core`). `mcp` e i
-   container del laboratorio prendono il profilo al prossimo `make up-stack`.
-3. `make weather-profile` e `make meteo-check` — il primo chiede al worker
+   container del laboratorio prendono il profilo al prossimo `make up`.
+3. `docker exec limen-core limen weather-profile status` e
+   `scripts/openmeteo_sync.sh --check` — il primo chiede al worker
    il profilo che sta usando, il secondo che ogni consumatore riceva dati.
 
-**Rollback all'API pubblica:** `make weather-public`. Scrive
+**Rollback all'API pubblica:** `scripts/weather_profile.sh public`. Scrive
 `OPENMETEO__PROFILE=public` e ricrea `api` e `core`, **senza** canary:
 tornare indietro non deve dipendere dall'istanza che si sta lasciando.
 Rieseguito non cambia il file (idempotente). L'API pubblica è solo non
 commerciale e ha un tetto di 10.000 chiamate al giorno, che gli sweep di
 tutta Italia superano in un tick: è un ripiego per un guasto dell'istanza,
-non uno stato in cui restare. Si torna con `make weather-autonomous`. Il
+non uno stato in cui restare. Si torna con `scripts/weather_profile.sh autonomous`. Il
 profilo non commuta mai da solo (ADR 0001, punto 4): un'istanza che smette
 di rispondere fa degradare a «non misurato», non manda in silenzio
 sull'API pubblica.
 
-Lo script dietro le due voci è `scripts/weather_profile.sh`, l'unico che
+`scripts/weather_profile.sh` è l'unico che
 scrive `OPENMETEO__PROFILE`: riscrive il `.env` sul posto (tiene i permessi
 0600), lascia le righe commentate, riduce a una le righe attive doppie.
 `WEATHER_RECREATE=0` scrive senza ricreare i container.
 
 **Installazione nuova:** `./scripts/installa.sh --meteo autonomous` (o la
 risposta alla domanda, se interattivo) fa avviare l'istanza a
-`nuovo_host.sh` e poi esegue `make weather-autonomous`, con il canary. Se
+`nuovo_host.sh` e poi esegue `scripts/weather_profile.sh autonomous`, con il canary. Se
 il canary non passa l'installazione prosegue sull'API pubblica e lo dice;
-si riprova con `make weather-autonomous`. Senza scelta resta l'API
+si riprova con `scripts/weather_profile.sh autonomous`. Senza scelta resta l'API
 pubblica. Un `.env` con un profilo o con gli URL singoli di prima non si
 tocca.
 
 **Dismissione dell'istanza** (niente si cancella da solo):
 
-1. `make weather-public` — prima il rollback, così nessun consumatore
+1. `scripts/weather_profile.sh public` — prima il rollback, così nessun consumatore
    chiama più l'istanza.
-2. `make meteo-down` — ferma istanza e sincronizzatori. Il volume
+2. `scripts/stack.sh compose rm -sf openmeteo openmeteo-sync-ifs openmeteo-sync-icon`
+   — ferma istanza e sincronizzatori (il profilo `meteo` resta acceso: il
+   prossimo `make up` li riavvia). Il volume
    `limen-openmeteo-data` resta, con i modelli sincronizzati e la cache.
-3. Controllare: `make weather-profile` deve dire `public`, e
+3. Controllare: `docker exec limen-core limen weather-profile status` deve dire `public`, e
    `docker ps | grep openmeteo` non deve restituire niente.
 4. Recuperare il disco **solo se si è sicuri di non tornare indietro**:
    `docker volume inspect limen-openmeteo-data` per il percorso,
@@ -617,13 +622,13 @@ layer e nessuna tabella grezza.
 1. Non c'è più un sync settimanale: il WFS di IdroGEO risponde 401 a un
    utente anonimo. I dati arrivano dai download open data, che
    `limen geodata-sync` scarica in `GEOSERVER_SHAPEFILE_DIR` (passo 3/7 di
-   `make init` / `make up` / `make static-data`).
+   `scripts/load_static_data.sh`, anche da `scripts/init_data.sh`).
 2. `limen load-vectors` li carica nel database di Limen, schema
    `sorgenti` (#426), e `limen geoserver-sync` ne riempie `iffi_landslides` e
    `pai_hazard`. Salta gli shapefile non cambiati: per ricaricarli,
    `LIMEN_VECTORS_FORCE=1` o `--force`. GeoServer non serve; chi lo tiene per
    pubblicare gli strati li ricarica nel suo PostGIS con
-   `GEO_INIT_FORCE=true make geoserver-init`.
+   `GEO_INIT_FORCE=true scripts/stack.sh compose --profile geoserver run --rm geoserver-init`.
 3. Un file che non è arrivato lo dice il log `geodati.file_fallito` (o
    `geodati.base_fallito`); il giro dopo lo riprova.
 4. Una tabella attesa che manca in `sorgenti` (#665) non ferma
@@ -763,19 +768,24 @@ il modello addestrato (registro MLflow) sono artefatti costosi che NON stanno
 in git. Prima di migrare macchina o dopo un retrain riuscito:
 
 ```bash
-make dump-training      # crea data/backups/{training_samples,mlflow}_YYYY-MM-DD.*
+mkdir -p data/backups
+docker exec limen-postgres pg_dump -U limen -d limen -t training_samples --data-only -Fc \
+  > data/backups/training_samples_$(date +%F).dump
+tar czf data/backups/mlflow_$(date +%F).tgz mlflow.db mlruns
 ```
 
-Sulla macchina nuova (dopo `make init`):
+Sulla macchina nuova (dopo `scripts/init_data.sh`):
 
 ```bash
-make restore-training DUMP=data/backups/training_samples_YYYY-MM-DD.dump \
-                      MLTGZ=data/backups/mlflow_YYYY-MM-DD.tgz
+docker exec limen-postgres psql -U limen -d limen -c "TRUNCATE training_samples;"
+docker exec -i limen-postgres pg_restore -U limen -d limen --data-only \
+  < data/backups/training_samples_YYYY-MM-DD.dump
+tar xzf data/backups/mlflow_YYYY-MM-DD.tgz
 ```
 
 La cartella `data/backups/` è gitignored: va trasportata a parte (chiavetta,
 MinIO, asset privato). La produzione NON dipende dal training: il champion
-deterministico gira completo con il solo `make init`.
+deterministico gira completo con il solo `scripts/init_data.sh`.
 
 ## Broker MQTT dei sensori (#260)
 
@@ -785,9 +795,9 @@ certificato firmato dalla CA dei sensori, che vive in `$LIMEN_SENSORI_DIR`,
 fuori dal repo.
 
 ```bash
-make sensori-ca-init    # CA, server, ingestore, healthcheck, ACL (idempotente)
-make sensori-up         # avvia, sul loopback 127.0.0.1:18883
-make sensori-check      # anonimo, CA estranea, ACL, revoca: deve dire «tutti i controlli passati»
+scripts/sensori_ca.sh init      # CA, server, ingestore, healthcheck, ACL (idempotente)
+docker compose --env-file .env -f infra/docker/docker-compose.sensori.yml --profile sensori up -d   # sul loopback 127.0.0.1:18883
+scripts/sensori_broker_check.sh # anonimo, CA estranea, ACL, revoca: deve dire «tutti i controlli passati»
 ```
 
 Per l'esposizione: `infra/nginx/mqtt-sensori.stream.conf` (passthrough TCP
@@ -799,9 +809,9 @@ Operazioni ricorrenti:
 - **La CRL non ha più bisogno di un cron (#306).** Si firma per dieci anni e
   si rigenera a ogni revoca: una CRL scaduta farebbe rifiutare a Mosquitto
   *tutti* i dispositivi, e rinnovarla da un container vorrebbe dire metterci
-  la chiave della CA. Dopo il deploy della #306, una volta: `make
-  sensori-crl` (la CRL ancora in uso è da 90 giorni), poi togliere la riga
-  dal crontab. `make sensori-check` avvisa ancora sotto i 30 giorni.
+  la chiave della CA. Dopo il deploy della #306, una volta:
+  `scripts/sensori_ca.sh crl` (la CRL ancora in uso è da 90 giorni), poi togliere la riga
+  dal crontab. `scripts/sensori_broker_check.sh` avvisa ancora sotto i 30 giorni.
 - **Revocare un dispositivo**: `./scripts/sensori_ca.sh revoca <id>`. Rigenera
   la CRL e manda un SIGHUP al broker, che la rilegge senza staccare gli
   altri. Una sessione **già aperta** del revocato resta in piedi fino alla
@@ -813,18 +823,18 @@ Operazioni ricorrenti:
   trattini; `limen-ingestore` e `limen-salute` sono riservati. Un id che ha già
   un certificato valido si rifiuta (due dispositivi parlerebbero come uno);
   per un rinnovo voluto, `SENSORI_RINNOVO=1 ./scripts/sensori_ca.sh firma …`.
-- **Cambiata l'ACL** in `infra/mosquitto-sensori/acl`: `make sensori-ca-init`
+- **Cambiata l'ACL** in `infra/mosquitto-sensori/acl`: `scripts/sensori_ca.sh init`
   la ricopia con permessi 0600, poi `docker kill -s HUP limen-mosquitto-sensori`.
 - **Scadenze**: `./scripts/sensori_ca.sh stato`. Server e ingestore valgono
   825 giorni e l'init li rinnova sotto i 30; la CA vale 10 anni.
 - **Backup**: `$LIMEN_SENSORI_DIR/ca` è insostituibile. Persa la chiave della
   CA, ogni dispositivo va riprovisionato a mano. Va nel backup cifrato,
-  mai nel repo. **Rifallo dopo ogni firma o revoca**, `make sensori-check`
+  mai nel repo. **Rifallo dopo ogni firma o revoca**, `scripts/sensori_broker_check.sh`
   compreso (firma dispositivi di prova): una copia vecchia non sa quali
   seriali sono già stati emessi.
 - **Dopo un riavvio del server** controlla `docker ps --filter name=sensori`:
   `unless-stopped` non riavvia un container fermato a mano, e il 15 ottobre
-  2026 il broker è rimasto giù una notte così. `make sensori-up` lo riporta su.
+  2026 il broker è rimasto giù una notte così. `docker compose --env-file .env -f infra/docker/docker-compose.sensori.yml --profile sensori up -d` lo riporta su.
 
 ### Ingestore v2 (#252)
 
@@ -832,7 +842,7 @@ Il worker legge il broker dei sensori con il certificato `limen-ingestore` e
 salva le misure dei dispositivi registrati in `sensor_devices`. Per
 accenderlo:
 
-1. `make sensori-ca-init` (rende la chiave dell'ingestore leggibile al gruppo,
+1. `scripts/sensori_ca.sh init` (rende la chiave dell'ingestore leggibile al gruppo,
    0640: il worker gira come `limen` e la legge tramite `group_add`);
 2. `IOT__CITTADINI__ENABLED=true` nel `.env`;
 3. `make up`: con `LIMEN_SENSORI_DIR` impostato, `docker-compose.sensori-worker.yml`

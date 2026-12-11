@@ -222,8 +222,8 @@ log = get_logger(__name__)
 #: Dove finisce il report. Configurabile con `LIMEN_REPORTS_DIR` perche'
 #: dentro un container la directory di lavoro non e' scrivibile.
 REPORTS_DIR = Path(os.getenv("LIMEN_REPORTS_DIR", "reports"))
-# Sotto la radice dati, dove lo scarica `make radar-data` (#302).
-#: Lo store IT-DPC-SRI dove lo mette `dpc-radar init --history` (`make radar-data`).
+# Sotto la radice dati, dove lo scarica `dpc-radar init --history` (#302).
+#: Lo store IT-DPC-SRI dove lo mette `dpc-radar init --history`.
 _RADAR_ZARR = Path("dpc-radar/it_dpc_sri")
 # March 2009 Southern-Italy storm — 23 ITALICA events in Puglia/Basilicata
 # cluster on the 7th, so the default window has a real truth set.

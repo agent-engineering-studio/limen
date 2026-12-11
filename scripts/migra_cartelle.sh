@@ -3,7 +3,7 @@
 # ogni libreria che scarica scrive in $DATA_ROOT/<pacchetto>. Sposta una
 # cartella solo se la vecchia c'è e la nuova no: rieseguirlo non fa niente.
 #
-#   make migra-cartelle        (lo lancia anche make static-data)
+#   scripts/migra_cartelle.sh   (lo lancia anche scripts/load_static_data.sh)
 #
 # Va lanciato con lo stack fermo o prima di `up -d`: il compose monta già le
 # cartelle nuove, e una cartella nuova vuota creata da Docker bloccherebbe lo

@@ -1314,8 +1314,8 @@ class OpenMeteoSettings(BaseSettings):
     #: uno stato mezzo e mezzo. Vuoto vuol dire il comportamento di prima,
     #: URL per URL. Corse passate e previsioni storiche non le cambia mai:
     #: l'istanza non le serve (``profile.PUBLIC_ONLY``). Lo scrive
-    #: ``limen weather-profile`` (``make weather-autonomous`` /
-    #: ``make weather-public``), il primo solo dopo il canary.
+    #: ``limen weather-profile`` (``scripts/weather_profile.sh autonomous`` /
+    #: ``public``), il primo solo dopo il canary.
     profile: Literal["public", "autonomous"] | None = None
     #: La radice dell'istanza propria per il profilo ``autonomous``. Vuota
     #: vuol dire ``http://openmeteo:8080``, il nome del servizio sulla rete

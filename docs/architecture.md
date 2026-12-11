@@ -222,8 +222,9 @@ non possano ignorarle.
 Target: **VPS self-hosted + Docker**, nessun cloud provider. Neon resta
 valido solo per branch di dev/test. Comandi:
 
-* `make up` — avvia lo stack.
-* `make init` — pipeline completa: migrate → seed 20 regioni →
+* `make up` — avvia lo stack; `make deploy` aggiorna la produzione con le
+  immagini GHCR del commit.
+* `scripts/init_data.sh` — pipeline completa: migrate → seed 20 regioni →
   ingest-events → bootstrap → calibrate.
 
 ## Architettura evolutiva e validazione scientifica (Limen 90)

@@ -109,7 +109,7 @@ lavoro, e il lavoro resta libero per tutti.
       non tocca i numeri.
     - Commit nello stile *Conventional Commits*; una dipendenza nuova va
       giustificata nella descrizione della PR.
-    - Prova in locale dell'intero sistema: `make demo`.
+    - Prova in locale dell'intero sistema: `make up`.
     - Issue aperte: <https://github.com/agent-engineering-studio/limen/issues>.
       I primi lavori sono etichettati
       [`good first issue`](https://github.com/agent-engineering-studio/limen/labels/good%20first%20issue):

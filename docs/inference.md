@@ -222,16 +222,21 @@ le stesse porte e gli stessi nomi di modello:
 
 ```bash
 cp infra/inference/secrets.env.example infra/inference/secrets.env  # chiavi, mai nel repo
-make inference-up            # gateway + llama-swap + embedding
-make inference-up-cpu        # senza GPU: gateway + embedding, fast/chat/extract su Claude
-make inference-check         # i nomi di modello che il gateway espone
+docker compose --env-file .env -f infra/docker/docker-compose.inference.yml --profile gpu up -d   # gateway + llama-swap + embedding
+LIMEN_LITELLM_CONFIG=../inference/litellm.cpu.yaml \
+  docker compose --env-file .env -f infra/docker/docker-compose.inference.yml up -d   # senza GPU: fast/chat/extract su Claude
+curl -s http://127.0.0.1:8091/v1/models   # i nomi di modello che il gateway espone
 ```
 
-**Senza GPU** (#306): `make inference-up-cpu` avvia solo il gateway e
+Per fermarlo o leggerne i log, lo stesso compose con `--profile gpu down` o
+`--profile gpu logs -f`.
+
+**Senza GPU** (#306): il compose senza il profilo `gpu` e con
+`LIMEN_LITELLM_CONFIG=../inference/litellm.cpu.yaml` avvia solo il gateway e
 l'embedding (llama.cpp su CPU) con `infra/inference/litellm.cpu.yaml`: stessi
 nomi di modello, quindi `LLM__MODELS__*` non cambia, ma `fast`, `chat` ed
 `extract` vanno a Claude. Senza `ANTHROPIC_API_KEY` le chiamate falliscono e
-Limen pubblica il testo deterministico. llama-swap sta nel profilo `gpu`, che `inference-up` attiva.
+Limen pubblica il testo deterministico. llama-swap sta nel profilo `gpu`.
 
 Con la GPU servono Docker con NVIDIA Container Toolkit e i modelli in
 `LIMEN_MODELS_DIR` (default `/srv/models`): nessun peso entra nelle immagini.

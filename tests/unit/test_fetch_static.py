@@ -85,7 +85,7 @@ async def test_un_file_alterato_ferma_il_comando(radice: Path, scaricati: list[s
 async def test_i_file_gia_presenti_si_registrano_senza_riscaricarli(
     radice: Path, scaricati: list[str]
 ) -> None:
-    """Estratti prima con `make osm-data`: da qui in poi si verificano."""
+    """Estratti prima con `scripts/osm_data.sh`: da qui in poi si verificano."""
     (radice / "osm").mkdir()
     for nome in fetch_static.OSM_ESTRATTI:
         (radice / "osm" / nome).write_text("di prima")

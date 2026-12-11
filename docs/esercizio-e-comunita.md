@@ -28,7 +28,7 @@ chi lo deve dare.
 ## 1. Tile del rilievo sull'Italia (#468)
 
 **Stato.** Adozione di HR-DTM Italia 5 m v1.3 decisa l'11/11/2026 con la PR
-#592 (download in `make init` e `make static-data`, ricalcolo `dem`
+#592 (download in `scripts/init_data.sh` e `scripts/load_static_data.sh`, ricalcolo `dem`
 automatico). Con la PR #615 le tile del rilievo stanno nell'init, sono servite
 su `/rilievo/` e la SPA le cerca a runtime. Il 13/11 il vecchio `HRDTM5m.tif`
 (22 GB) è stato cancellato.
@@ -41,7 +41,7 @@ per i dati statici (`CLAUDE.md`): parte quando il DTM c'è e, con il DTM
 invariato, non rifà niente.
 
 ```bash
-make static-data                       # oppure, solo le tile:
+scripts/load_static_data.sh            # oppure, solo le tile:
 docker exec limen-core limen dem-tiles # Italia intera; --aoi it-puglia per una regione
 ls -l "$DATA_ROOT/tiles"/rilievo-*.pmtiles
 ```
@@ -83,7 +83,9 @@ LIMEN_MINIO_ROOT_PASSWORD=...       # segreto
 Il disco deve essere montato **prima** dell'avvio di MinIO, e allo stesso
 percorso a ogni avvio (una riga in `/etc/fstab`): se manca, Docker crea la
 cartella sul disco di sistema e il backup torna sulla stessa macchina senza
-avvisare. Poi `make backup-up` (avvia MinIO e prepara bucket e utente). Le
+avvisare. Poi il MinIO locale (avvia MinIO e prepara bucket e utente):
+`docker compose --env-file .env -f infra/docker/docker-compose.backup.yml --profile backup up -d --wait minio`,
+poi lo stesso compose con `run --rm minio-init`. Le
 copie già fatte si spostano copiando la vecchia `LIMEN_BACKUP_DIR` sul disco
 con MinIO fermo.
 
@@ -94,8 +96,8 @@ pubblicazione su VPS, [pubblicazione-vps.md](./pubblicazione-vps.md) §3, strada
 **Verifica, per entrambe:**
 
 ```bash
-make backup            # un backup adesso
-make backup-elenco     # deve elencarlo, con la data di adesso
+docker exec limen-core limen backup        # un backup adesso
+docker exec limen-core limen backup list   # deve elencarlo, con la data di adesso
 ```
 
 e una prova di ripristino su una macchina isolata, mai sul database di

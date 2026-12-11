@@ -1,5 +1,5 @@
 // GENERATO DA scripts/build_docs_bundle.py — non modificare a mano.
-// Le fonti sono docs/guida/sensori.md e sensori.en.md; rigenera con `make docs-bundle`.
+// Le fonti sono docs/guida/sensori.md e sensori.en.md; rigenera con `uv run python scripts/build_docs_bundle.py`.
 
 export const SENSORI_FILE = "docs/guida/sensori.md";
 export const SENSORI_FILE_EN = "docs/guida/sensori.en.md";

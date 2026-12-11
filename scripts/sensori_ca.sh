@@ -216,7 +216,7 @@ cmd_stato() {
   fine=$(openssl crl -in "$BROKER/crl.pem" -noout -nextupdate | cut -d= -f2)
   echo "crl.pem: prossimo aggiornamento $fine"
   if (($(date -d "$fine" +%s) - $(date +%s) < 30 * 86400)); then
-    echo "ATTENZIONE: la CRL scade fra meno di 30 giorni — make sensori-crl" >&2
+    echo "ATTENZIONE: la CRL scade fra meno di 30 giorni — scripts/sensori_ca.sh crl" >&2
     rc=1
   fi
   return $rc

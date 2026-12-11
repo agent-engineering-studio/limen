@@ -27,11 +27,11 @@ Già pronto nel repository, e da non rifare:
 - `scripts/nuovo_host.sh` con `--controlla`, `--ripristina`, `--da-zero`,
   `--solo-stack` (#306, epica #308);
 - il backup notturno dello stato su un bucket S3-compatibile (`BACKUP__*`,
-  #304), `make backup`, `make backup-elenco`, `make restore`;
+  #304), `limen backup`, `limen backup list`, `limen restore` (README, «Operations»);
 - Caddy nel compose (profilo `proxy`, servizio `limen-proxy`, immagine
   `caddy:2.8.4`): con `LIMEN_DOMINIO` impostato `make up` lo avvia e prende
   il certificato da solo (#306);
-- il gateway senza GPU: `make inference-up-cpu` con
+- il gateway senza GPU: `docker-compose.inference.yml` con
   `infra/inference/litellm.cpu.yaml` (#306);
 - la prova su macchina pulita del 26/10/2026 in forma `--da-zero` (commento
   sulla #307): 17 min 35 s fino alla verifica, fsync misurato 8,5 ms. Restava
@@ -66,7 +66,7 @@ più quelle successive citate:
 | Database `gis` di GeoServer | 4,5 GB | solo con `LIMEN_GEOSERVER=1` (opzionale dalla #426) |
 | Dati statici (DTM 5 m, CORINE, carta geolitologica) | ~47 GB | `DATA_ROOT` |
 | Open-Meteo proprio | 10,9 GB (ADR 0001) | volume del profilo `meteo` |
-| Archivio radar IT-DPC-SRI | ~51 GB | `make radar-data`, solo per il backtest: si può lasciare fuori |
+| Archivio radar IT-DPC-SRI | ~51 GB | `uv run dpc-radar init "$DATA_ROOT/dpc-radar" --history`, solo per il backtest: si può lasciare fuori |
 | Backup dello stato | 202 MB per backup, retention 30 giorni (README, «Backup and restore») | bucket `BACKUP__*`, non la VPS |
 
 Il server attuale ha 423 GB di modelli in `/srv/models`, ma senza GPU i modelli
@@ -140,13 +140,13 @@ Oggi il backup notturno finisce sul MinIO della stessa macchina (#490). La VPS
 non lo vede. Due strade:
 
 - **A (consigliata): Object Storage Aruba.** Sul server attuale si cambiano le
-  `BACKUP__*` verso il bucket Aruba, si lancia `make backup` e si controlla con
-  `make backup-elenco`. Sulla VPS si mettono le stesse `BACKUP__*`. È anche la
+  `BACKUP__*` verso il bucket Aruba, si lancia `docker exec limen-core limen backup` e si
+  controlla con `docker exec limen-core limen backup list`. Sulla VPS si mettono le stesse `BACKUP__*`. È anche la
   chiusura della #490 (backup fuori dal server).
 - **B: copia della cartella del MinIO.** Si copia `LIMEN_BACKUP_DIR` sulla VPS
   (per esempio con `rsync` via SSH), si mettono sulla VPS le stesse
-  `LIMEN_MINIO_ROOT_*` e `BACKUP__*` e si avvia `make backup-up` prima del
-  ripristino. Funziona, ma lascia il backup fuori sede solo per il tempo della
+  `LIMEN_MINIO_ROOT_*` e `BACKUP__*` e si avvia il MinIO locale (`docker-compose.backup.yml`, profilo `backup`:
+  README, «Operations») prima del ripristino. Funziona, ma lascia il backup fuori sede solo per il tempo della
   copia.
 
 Le variabili, dal `.env.example` (i valori segreti li dà la console Aruba e non
@@ -172,15 +172,15 @@ BACKUP__PASSPHRASE_CA=...        # solo con la rete dei sensori; tenerne una cop
 Lo script rifà i controlli del passo 2, genera i segreti mancanti
 (`DB__TILES_PASSWORD`, `DB__LAB_PASSWORD`, `DB__LAB_AGENTS_PASSWORD`,
 `INSTALLAZIONE__TOKEN`), chiede `PUBBLICO__URL`, crea le cartelle sotto
-`DATA_ROOT`, poi `make db-up`, `make restore CONFERMA=1`, la CA dei sensori se
-serve, `make up-stack`, `make static-data`, e verifica con `limen data-status`
+`DATA_ROOT`, poi `scripts/stack.sh db`, il ripristino (`limen restore --confirm`), la CA
+dei sensori se serve, `make up`, `scripts/load_static_data.sh`, e verifica con `limen data-status`
 e `limen jobs`.
 
 Il backup tiene lo **stato** (~2 GB su 31, il resto si ricostruisce): eventi
 verificati, campioni di addestramento, dati dei sensori, narrative, allerte,
 catena FWI, riferimenti GloFAS. Le tabelle derivate arrivano solo con lo
-schema e si riempiono con `make static-data` e con il primo sweep orario.
-`make static-data` sulla VPS scarica le sorgenti (DTM, CORINE, ISPRA: ore la
+schema e si riempiono con `scripts/load_static_data.sh` e con il primo sweep orario.
+`scripts/load_static_data.sh` sulla VPS scarica le sorgenti (DTM, CORINE, ISPRA: ore la
 prima volta): in alternativa, `limen static-snapshot export` sul server
 attuale e `limen static-snapshot import` sulla VPS (README, «Static data»).
 
@@ -209,14 +209,16 @@ backup usato, e una riga qui.
 
 ## 4. Gateway LLM senza GPU
 
-Senza GPU, `make inference-up-cpu` avvia LiteLLM con
+Senza GPU, il compose dell'inferenza con
+`LIMEN_LITELLM_CONFIG=../inference/litellm.cpu.yaml` avvia LiteLLM con
 `infra/inference/litellm.cpu.yaml` e l'embedding su CPU. I nomi dei modelli
 restano quelli della versione con GPU, quindi `LLM__MODELS__*` non cambia.
 
 ```bash
 cp infra/inference/secrets.env.example infra/inference/secrets.env   # chiavi: mai nel repo
-make inference-up-cpu
-make inference-check      # i nomi che il gateway espone
+LIMEN_LITELLM_CONFIG=../inference/litellm.cpu.yaml \
+  docker compose --env-file .env -f infra/docker/docker-compose.inference.yml up -d
+curl -s http://127.0.0.1:8091/v1/models   # i nomi che il gateway espone
 ```
 
 Nel compose dell'inferenza le porte sono sul loopback (`LIMEN_LITELLM_BIND`,
@@ -265,7 +267,7 @@ del modello (1024 per Qwen3-Embedding-0.6B, `docs/inference.md`).
 | Opzione | Cosa comporta | Rischio |
 |---|---|---|
 | **A. Locale su CPU** (com'è in `litellm.cpu.yaml`) | `llama-embed` con ~600 MB di modello in `LIMEN_MODELS_DIR/gguf`; nessun costo a chiamata | RAM e CPU della VPS: **da misurare** con il KG acceso |
-| **B. Togliere `embed` dalla VPS** | KG spento finché serve; `make inference-up-cpu` avvia comunque `llama-embed` (dipendenza del gateway nel compose), quindi serve una piccola PR o un override | Nessuno sui punteggi: il KG aggiunge solo citazioni al briefing |
+| **B. Togliere `embed` dalla VPS** | KG spento finché serve; il compose su CPU avvia comunque `llama-embed` (dipendenza del gateway nel compose), quindi serve una piccola PR o un override | Nessuno sui punteggi: il KG aggiunge solo citazioni al briefing |
 | **C. Embedding a consumo da un fornitore** | Nessun modello sulla VPS | Cambiare modello vuol dire ricostruire l'indice del KG; un fornitore extra-UE pesa sulla scelta «dati in UE»; i fornitori AWS/Azure/GCP sono esclusi dalla regola «niente cloud provider» |
 
 Raccomandazione del documento, non decisione: **A** se il KG si accende entro
@@ -273,7 +275,7 @@ la pubblicazione, **B** altrimenti.
 
 ### Go/no-go del gateway
 
-**Go:** `make inference-check` elenca `fast`, `chat`, `extract`, `embed` (se
+**Go:** `curl -s http://127.0.0.1:8091/v1/models` elenca `fast`, `chat`, `extract`, `embed` (se
 tenuto), `fast-cloud`, `quality-cloud`; `docker exec limen-lab-agents limen
 llm-spend` mostra la spesa del mese contro il tetto; una narrativa compare in
 `#/regioni` dopo il primo `briefing_enrichment`.
@@ -333,7 +335,7 @@ quella settimana.
 | Backup | Due istanze che scrivono e potano lo stesso prefisso | un `BACKUP__PREFIX` diverso, per esempio `limen-vps` |
 | Spesa Claude | Il tetto è per database: due istanze arrivano al doppio | `LLM__ANTHROPIC_BUDGET_MENSILE_USD` basso sulla VPS (cifra da decidere), oppure gateway non avviato |
 | Laboratorio che cambia parametri | Due decisori su due database divergono | `LAB__APPLY=false` sulla VPS (è il default) |
-| Quote delle API esterne | Le fonti con quota (Open-Meteo pubblico, EWDS, FIRMS) contate due volte | profilo meteo `autonomous` anche sulla VPS (`make weather-autonomous`); controllare le quote con le chiavi condivise |
+| Quote delle API esterne | Le fonti con quota (Open-Meteo pubblico, EWDS, FIRMS) contate due volte | profilo meteo `autonomous` anche sulla VPS (`scripts/weather_profile.sh autonomous`); controllare le quote con le chiavi condivise |
 
 Ogni giorno della settimana si confrontano le due istanze:
 
@@ -343,7 +345,7 @@ Ogni giorno della settimana si confrontano le due istanze:
   uguale, oppure una differenza spiegata (ora dello sweep, dati statici
   ricaricati);
 - tempi dello sweep e `docker stats` sulla VPS: RAM sotto i 16 GB senza swap;
-- un backup notturno riuscito sul nuovo prefisso (`make backup-elenco`).
+- un backup notturno riuscito sul nuovo prefisso (`limen backup list`).
 
 **Go per il cutover:** sette giorni senza job falliti in più, sweep entro l'ora,
 nessuna pressione di memoria, backup ogni notte.
@@ -353,13 +355,14 @@ nessuna pressione di memoria, backup ogni notte.
 In un'ora calma (nessuna regione in classe Alta o Molto alta), perché le
 allerte passano di macchina.
 
-1. Sul server attuale: `make backup`, poi `make backup-elenco` e annotare la
-   chiave.
+1. Sul server attuale: `docker exec limen-core limen backup`, poi
+   `docker exec limen-core limen backup list` e annotare la chiave.
 2. Sul server attuale fermare chi scrive: `docker stop limen-lab-updater
    limen-lab limen-lab-api limen-lab-agents limen-core` (la mappa resta
    servita dall'API in sola lettura).
-3. Sulla VPS: `make restore CONFERMA=1 CHIAVE=<chiave del punto 1>`, poi
-   `make up`.
+3. Sulla VPS: `scripts/stack.sh compose stop api core mcp pg_tileserv`,
+   `scripts/stack.sh compose run --rm --no-deps core limen restore --confirm --key <chiave del punto 1>`,
+   poi `make up`.
 4. Nel `.env` della VPS, togliere le impostazioni della settimana in parallelo:
    canali di allerta, iscrizioni Telegram, `BACKUP__PREFIX` di produzione,
    tetto Claude a 10 $. Poi `LIMEN_DOMINIO` e `PUBBLICO__URL` sul dominio
@@ -367,7 +370,7 @@ allerte passano di macchina.
 5. DNS del dominio definitivo verso la VPS. Caddy prende il certificato al
    primo accesso.
 6. Verifica: `/health` 200, `limen jobs` con uno sweep riuscito dopo il
-   passaggio, una cella colorata, `make backup` riuscito.
+   passaggio, una cella colorata, `limen backup` riuscito.
 7. Il server attuale resta **fermo ma intatto** per il periodo del rollback
    (durata da decidere; almeno fino al primo backup notturno riuscito sulla
    VPS).
@@ -378,9 +381,10 @@ allerte passano di macchina.
 
 Fino allo spegnimento, il server attuale è il rollback.
 
-1. Sulla VPS: `make backup` (si conserva quello che è successo dopo il
+1. Sulla VPS: `docker exec limen-core limen backup` (si conserva quello che è successo dopo il
    cutover), poi fermare `core`, `lab`, `lab-api`, `lab-agents`.
-2. Sul server attuale: `make restore CONFERMA=1 CHIAVE=<backup della VPS>`
+2. Sul server attuale: il ripristino (`scripts/stack.sh compose run --rm --no-deps core limen restore --confirm --key <backup della VPS>`,
+   con API e core fermi)
    se la migrazione è la stessa, altrimenti si riparte dallo stato di prima
    del cutover, accettando di perdere ciò che la VPS ha scritto.
 3. DNS indietro. Il sito resta in https per via di HSTS: il server attuale

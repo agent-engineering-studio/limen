@@ -18,7 +18,7 @@ avrebbe fatto.
 | Testo di «Come funziona» | `docs/guida/limen.md` (IT, fonte) + `limen.en.md` (EN, traduzione) |
 | Testo di «Integrazioni» | `docs/guida/integrazioni.md` (IT, fonte) + `integrazioni.en.md` (EN) |
 | Lingua attiva, testi dei componenti | `frontend/src/lib/i18n.tsx` (`useLingua`, `testi(it, en)`/`useTesti`) |
-| Generati per la SPA (**mai a mano**) | `frontend/src/content/guida.ts`, `integrazioni.ts` (costanti `*_MARKDOWN` e `*_MARKDOWN_EN`) ← `make docs-bundle` |
+| Generati per la SPA (**mai a mano**) | `frontend/src/content/guida.ts`, `integrazioni.ts` (costanti `*_MARKDOWN` e `*_MARKDOWN_EN`) ← `uv run python scripts/build_docs_bundle.py` |
 | Renderer comune (indice, sotto-rotte, componenti incorporati) | `frontend/src/components/DocPage.tsx` |
 | Le due pagine | `GuidaPage.tsx`, `IntegrationsPage.tsx` (istanze di `DocPage`) |
 | Componenti incorporabili (simulatore, figure) | registro `COMPONENTI` in `DocPage.tsx`, marcatore `<!-- componente: nome -->` nel Markdown |
@@ -153,7 +153,7 @@ modello puro, ≥ 40 parti, ordine del pittore, verifica a 4×).
 ### 5. Rigenerare e verificare
 
 ```bash
-make docs-bundle
+uv run python scripts/build_docs_bundle.py
 uv run pytest tests/unit/test_docs_bundle.py -q
 uv run python scripts/check_doc_links.py
 docker run --rm --user "$(id -u):$(id -g)" \

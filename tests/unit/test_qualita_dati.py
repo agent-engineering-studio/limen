@@ -164,7 +164,8 @@ def test_file_ispra_cambiati_in_una_riga() -> None:
     )
     assert righe(f, None) == [
         "**IdroGEO**: 2 file IFFI e il mosaico Mosaicatura_ISPRA_2024_pericolosita_frana_PAI "
-        "sono cambiati rispetto alla copia caricata: `make static-data` li riscarica e li ricarica."
+        "sono cambiati rispetto alla copia caricata: "
+        "`scripts/load_static_data.sh` li riscarica e li ricarica."
     ]
     assert f.metriche()["ispra_cambiati"] == 3
 

@@ -274,7 +274,7 @@ def _build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "measure-radar-threshold",
         help="misura: la soglia dei pluviometri sulla pioggia del radar storico, frane datate "
-        "contro momenti ordinari (#677; vuole lo Zarr di `make radar-data`)",
+        "contro momenti ordinari (#677; vuole lo Zarr di `dpc-radar init --history`)",
     )
     sub.add_parser(
         "measure-swi",

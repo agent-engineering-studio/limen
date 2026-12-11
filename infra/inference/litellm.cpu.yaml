@@ -1,4 +1,5 @@
-# LiteLLM su un host senza GPU (#306): `make inference-up-cpu`.
+# LiteLLM su un host senza GPU (#306): `LIMEN_LITELLM_CONFIG=../inference/litellm.cpu.yaml`
+# con docker-compose.inference.yml (vedi l'intestazione di quel file).
 #
 # Stessi nomi di litellm.yaml — sono il contratto con Limen (LLM__MODELS__*),
 # quindi un deployment passa da GPU a CPU senza toccare il .env — ma `fast`,

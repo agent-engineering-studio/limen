@@ -80,7 +80,7 @@ Se vuoi ricostruire l'intero sistema sulla tua macchina, la procedura è
 pensata per essere **un comando solo**:
 
 ```
-make init
+scripts/init_data.sh
 ```
 
 che esegue in ordine: applica le migrazioni del database, carica la griglia e

@@ -41,12 +41,12 @@ x-api-env: &api-env
   # Istanza Open-Meteo propria (#142). Vuote ⇒ API pubblica, com'era.
   # Il profilo compose `meteo` ha un progetto suo ma si attacca a QUESTA
   # rete, quindi l'indirizzo è `http://openmeteo:8080/...`. La porta 8085
-  # sul loopback dell'host serve a `make meteo-check`, non a noi: da un
+  # sul loopback dell'host serve a `scripts/openmeteo_sync.sh --check`, non a noi: da un
   # container `host.docker.internal` risolve al gateway, non al loopback.
   # L'interruttore unico (#862): `autonomous` manda previsione, archivio,
   # portate e onde all'istanza, `public` all'API pubblica, e in entrambi i
-  # casi vince sui quattro URL qui sotto. Lo scrivono `make
-  # weather-autonomous` (dopo il canary) e `make weather-public`.
+  # casi vince sui quattro URL qui sotto. Lo scrive
+  # `scripts/weather_profile.sh autonomous` (dopo il canary) o `public`.
   OPENMETEO__PROFILE: ${OPENMETEO__PROFILE:-}
   OPENMETEO__INSTANCE_URL: ${OPENMETEO__INSTANCE_URL:-}
   OPENMETEO__FORECAST_URL: ${OPENMETEO__FORECAST_URL:-}
@@ -465,7 +465,7 @@ services:
     container_name: limen-frontend-static
     restart: unless-stopped
     volumes:
-      # Le tile del rilievo (#318) che `make init` scrive con `limen dem-tiles`:
+      # Le tile del rilievo (#318) che `scripts/init_data.sh` scrive con `limen dem-tiles`:
       # la SPA le cerca su /rilievo/ e accende la vista «Rilievo» se ci sono.
       - ${LIMEN_DEM_TILES_DIR:-${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/tiles}:/usr/share/nginx/html/rilievo:ro
     depends_on:

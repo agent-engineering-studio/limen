@@ -472,13 +472,13 @@ measurements and the theory (run, lead time, valid time, reanalysis) are in
 Three rules hold for anyone integrating:
 
 - **a 200 is not enough.** A service that lacks a model answers 200 with
-  empty values: `make meteo-check` (`limen weather-check`) counts the values
+  empty values: `scripts/openmeteo_sync.sh --check` (`limen weather-check`) counts the values
   of every series, consumer by consumer;
 - **a missing hour is not a dry hour.** An empty value stays "not measured"
   all the way to the engine, and a cell with no data is grey, not green;
-- **the profile never switches by itself.** `make weather-autonomous`
-  moves to the instance only if five probes answer with data; `make
-  weather-public` goes back unconditionally. An instance that stops
+- **the profile never switches by itself.** `scripts/weather_profile.sh autonomous`
+  moves to the instance only if five probes answer with data;
+  `scripts/weather_profile.sh public` goes back unconditionally. An instance that stops
   answering degrades to "not measured"; it does not silently fall back to
   the public API.
 

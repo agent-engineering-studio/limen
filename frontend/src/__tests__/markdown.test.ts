@@ -49,8 +49,8 @@ describe("parseMarkdown", () => {
   });
 
   it("tiene i blocchi di codice non mermaid come codice", () => {
-    const blocks = parseMarkdown("```\nmake init\n```\n");
-    expect(blocks).toEqual([{ kind: "code", text: "make init" }]);
+    const blocks = parseMarkdown("```\nmake up\n```\n");
+    expect(blocks).toEqual([{ kind: "code", text: "make up" }]);
   });
 
   it("una fase sconosciuta non diventa uno schema muto", () => {

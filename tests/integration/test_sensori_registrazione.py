@@ -2,7 +2,7 @@
 
 Il flusso del criterio di accettazione: modulo → approva → certificato →
 prima osservazione accettata → revoca → osservazione rifiutata. La CA e la
-posta sono finte: firmare e revocare li prova ``make sensori-check`` sul
+posta sono finte: firmare e revocare li prova ``scripts/sensori_broker_check.sh`` sul
 broker vero, qui conta cosa cambia nel registro.
 """
 

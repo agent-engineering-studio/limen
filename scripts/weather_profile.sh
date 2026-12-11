@@ -18,7 +18,7 @@
 # Variabili:
 #   WEATHER_ENV_FILE         il file da scrivere (.env)
 #   WEATHER_RECREATE=0       scrive il profilo senza ricreare api e worker
-#   LIMEN_COMPOSE            le opzioni di compose (il Makefile passa COMPOSE_ALL)
+#   LIMEN_COMPOSE            le opzioni di compose (default: quelle di scripts/stack.sh)
 #   LIMEN_WORKER_CONTAINER   il container di limen-core (limen-core)
 set -euo pipefail
 
@@ -29,9 +29,13 @@ BASE="${OPENMETEO_BASE_URL:-http://127.0.0.1:8085}"
 WORKER="${LIMEN_WORKER_CONTAINER:-limen-core}"
 ENV_FILE="${WEATHER_ENV_FILE:-.env}"
 RICREA="${WEATHER_RECREATE:-1}"
-# Le stesse opzioni del Makefile: ricreare il worker con un insieme di file
+# Le stesse opzioni di `make up`: ricreare il worker con un insieme di file
 # diverso perderebbe le sue sovrapposizioni.
-COMPOSE="${LIMEN_COMPOSE:---env-file $ENV_FILE -f infra/docker/docker-compose.demo.yml -p limen}"
+if [ -z "${LIMEN_COMPOSE:-}" ]; then
+  # shellcheck source=stack.sh
+  . scripts/stack.sh
+fi
+COMPOSE="$LIMEN_COMPOSE"
 
 case "$PROFILO" in
   autonomous | public) ;;
@@ -76,7 +80,7 @@ if [ "$PROFILO" = autonomous ]; then
     uv run limen weather-profile check --base-url "$BASE"
   fi || {
     echo "[weather] canary non passato: OPENMETEO__PROFILE non è stato scritto." >&2
-    echo "          Il meteo resta dov'era. make meteo-logs, poi riprova." >&2
+    echo "          Il meteo resta dov'era. scripts/stack.sh compose logs openmeteo, poi riprova." >&2
     exit 1
   }
 fi
@@ -88,11 +92,11 @@ if [ "$RICREA" = 0 ]; then
 elif worker_attivo; then
   # shellcheck disable=SC2086 # COMPOSE sono opzioni da dividere
   docker compose $COMPOSE up -d --no-deps api core
-  echo "[weather] api e core ricreati. mcp e lab, se li usi, lo prendono al prossimo make up-stack."
+  echo "[weather] api e core ricreati. mcp e lab, se li usi, lo prendono al prossimo make up."
 else
   echo "[weather] stack non avviato: il profilo vale dal prossimo make up."
 fi
 if [ "$PROFILO" = public ]; then
   echo "[weather] L'API pubblica è solo non commerciale, con un tetto di 10.000 chiamate al giorno:"
-  echo "          gli sweep di tutta Italia lo superano (#142). Si torna con make weather-autonomous."
+  echo "          gli sweep di tutta Italia lo superano (#142). Si torna con scripts/weather_profile.sh autonomous."
 fi

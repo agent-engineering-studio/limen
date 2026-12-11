@@ -69,7 +69,7 @@ export function motivoSenzaRilievo(
   return null;
 }
 
-/** Dove `make init` e il compose mettono le tile del rilievo (#318): la
+/** Dove `scripts/init_data.sh` e il compose mettono le tile del rilievo (#318): la
  *  cartella `LIMEN_DEM_TILES_DIR`, servita su `/rilievo/`. */
 export const RILIEVO_PREDEFINITO = "rilievo/rilievo-italia.pmtiles";
 

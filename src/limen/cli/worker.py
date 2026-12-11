@@ -333,7 +333,7 @@ async def run(*, check_health: bool = False) -> int:
     from apscheduler import AsyncScheduler
 
     # I file dei dati statici li scrivono in due, il worker e chi lancia
-    # `make static-data` sull'host, nelle stesse cartelle setgid: con il
+    # `scripts/load_static_data.sh` sull'host, nelle stesse cartelle setgid: con il
     # gruppo in scrittura ognuno riprende i `.part` dell'altro (#402).
     os.umask(0o002)
     settings = get_settings()

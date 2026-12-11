@@ -1,7 +1,7 @@
 """Ingestore v2 dei sensori (#252) contro PostGIS vero.
 
 Il broker non serve: l'identità arriva già autenticata nel topic (mTLS e ACL
-sono verificati da ``make sensori-check``). Qui si prova cosa succede a un
+sono verificati da ``scripts/sensori_broker_check.sh``). Qui si prova cosa succede a un
 messaggio dopo il broker — cosa si salva, cosa no, e cosa arriva al rollup.
 """
 
