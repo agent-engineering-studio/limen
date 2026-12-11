@@ -187,6 +187,10 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
         "aoi",
         "iffi_landslides",
         "landslide_events",
+        # La salute delle sorgenti (088, 134): un test che passa da un client
+        # vero vi lascia l'ora reale, che vince sulle date fisse dei successivi.
+        "salute_fonti",
+        "source_health_events",
         "pai_hazard",
         "pai_hazard_subdiv",
         "seismic_events",
