@@ -93,6 +93,26 @@ export function locale(lingua: Lingua): string {
   return lingua === "it" ? "it-IT" : "en-GB";
 }
 
+/** Le stringhe dei controlli di MapLibre (opzione `locale` del costruttore).
+ *  Senza, il canvas della mappa si annuncia «Map» anche nell'interfaccia
+ *  italiana. In inglese valgono quelle di MapLibre. */
+export const LOCALE_MAPPA: Record<Lingua, Record<string, string>> = {
+  it: {
+    "Map.Title": "Mappa",
+    "AttributionControl.ToggleAttribution": "Mostra o nascondi le fonti della mappa",
+    "AttributionControl.MapFeedback": "Segnala un problema della mappa",
+    "NavigationControl.ZoomIn": "Ingrandisci",
+    "NavigationControl.ZoomOut": "Riduci",
+    "NavigationControl.ResetBearing": "Trascina per ruotare la mappa, clic per riportare il nord in alto",
+    "Popup.Close": "Chiudi",
+    "Marker.Title": "Segnaposto",
+    "CooperativeGesturesHandler.WindowsHelpText": "Ctrl + rotella per ingrandire la mappa",
+    "CooperativeGesturesHandler.MacHelpText": "⌘ + rotella per ingrandire la mappa",
+    "CooperativeGesturesHandler.MobileHelpText": "Due dita per spostare la mappa",
+  },
+  en: {},
+};
+
 /** La locale della lingua attiva, per `toLocaleString` e `Intl.*`. */
 export function useLocale(): string {
   return locale(useLingua().lingua);

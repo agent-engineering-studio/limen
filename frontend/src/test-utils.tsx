@@ -3,7 +3,7 @@ import { MantineProvider } from "@mantine/core";
 import { render as renderBase, type RenderOptions } from "@testing-library/react";
 
 import { LinguaProvider, type Lingua } from "./lib/i18n";
-import { theme } from "./lib/theme";
+import { VARIABILI_CSS, theme } from "./lib/theme";
 
 /**
  * `render` con il provider di Mantine intorno.
@@ -18,7 +18,7 @@ export function render(ui: ReactElement, options?: RenderOptions & { lingua?: Li
   return renderBase(ui, {
     wrapper: ({ children }) => (
       <LinguaProvider iniziale={lingua}>
-        <MantineProvider theme={theme} defaultColorScheme="dark">
+        <MantineProvider theme={theme} cssVariablesResolver={VARIABILI_CSS} defaultColorScheme="dark">
           {children}
         </MantineProvider>
       </LinguaProvider>

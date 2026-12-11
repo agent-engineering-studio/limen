@@ -2,7 +2,8 @@
 import { fireEvent, render, screen, waitFor } from "../test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getTopComuni, getForecastSchedule, getForecastAlerts } = vi.hoisted(() => ({
+const { getTopComuni, getForecastSchedule, getForecastAlerts, getAoiList } = vi.hoisted(() => ({
+  getAoiList: vi.fn(),
   getTopComuni: vi.fn(),
   getForecastSchedule: vi.fn(),
   getForecastAlerts: vi.fn(),
@@ -15,6 +16,7 @@ vi.mock("../lib/api-client", async (importActual) => {
       getTopComuni,
       getForecastSchedule,
       getForecastAlerts,
+      getAoiList,
       // La riga di provenienza del pannello della previsione: qui non è il
       // soggetto, basta che non risponda.
       getProvenienza: () => new Promise(() => undefined),
@@ -40,9 +42,12 @@ beforeEach(() => {
   getTopComuni.mockReset();
   getForecastSchedule.mockReset().mockResolvedValue(SCHEDULE);
   getForecastAlerts.mockReset().mockResolvedValue({ items: [] });
+  getAoiList.mockReset().mockRejectedValue(new Error("down"));
+  dimenticaNomiAoi();
 });
 
 import ComuniBoard from "../components/ComuniBoard";
+import { dimenticaNomiAoi } from "../lib/aoi-nomi";
 import PrevisioneTesta from "../components/PrevisioneTesta";
 
 type Pericolo = {
@@ -403,6 +408,36 @@ describe("ComuniBoard", () => {
     await waitFor(() => expect(container.textContent).toContain("Bari"));
     expect(container.textContent).toContain("oltre la soglia d'allerta a +48 h");
     expect(container.textContent).not.toContain("Nessun avviso previsionale");
+  });
+});
+
+describe("il nome delle regioni negli avvisi", () => {
+  const avviso = (aoi_id: string) => ({
+    aoi_id,
+    hazard_type: "flood",
+    horizon_h: 24,
+    max_level: "High",
+    max_score: 0.6,
+    cells_alerted: 4,
+    summary: null,
+    dispatched_at: new Date(ORA - 3600_000).toISOString(),
+  });
+
+  it("è quello che dà l'API, non l'identificativo in minuscolo", async () => {
+    getAoiList.mockResolvedValue({
+      items: [{ id: "it-valle-d-aosta", name: "Valle d'Aosta", kind: "region" }],
+    });
+    getForecastAlerts.mockResolvedValue({ items: [avviso("it-valle-d-aosta")] });
+    const { container } = render(<PrevisioneTesta />);
+    await waitFor(() => expect(container.textContent).toContain("Valle d'Aosta"));
+    expect(container.textContent).not.toContain("valle d aosta");
+  });
+
+  it("senza l'API ripiega sull'identificativo con le maiuscole", async () => {
+    getForecastAlerts.mockResolvedValue({ items: [avviso("it-sardegna")] });
+    const { container } = render(<PrevisioneTesta />, { lingua: "en" });
+    await waitFor(() => expect(container.textContent).toContain("Sardegna"));
+    expect(container.textContent).not.toContain("sardegna");
   });
 });
 

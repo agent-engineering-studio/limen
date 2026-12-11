@@ -153,6 +153,18 @@ describe("pannello", () => {
     expect(screen.getByText("tutte misurate")).toBeInTheDocument();
   });
 
+  it("la tabella che scorre si raggiunge da tastiera, con un nome", async () => {
+    vi.spyOn(defaultApiClient, "getSourcesHealth").mockResolvedValue(risposta());
+    render(<SourceHealthPanel />);
+    const tabella = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(".salute-tabella");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(tabella).toHaveAttribute("tabindex", "0");
+    expect(tabella).toHaveAccessibleName(/Salute delle sorgenti|sorgenti/i);
+  });
+
   it("una fonte mai chiamata è «—», mai «Risponde»", async () => {
     vi.spyOn(defaultApiClient, "getSourcesHealth").mockResolvedValue(
       risposta(),

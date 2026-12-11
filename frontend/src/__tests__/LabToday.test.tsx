@@ -231,6 +231,21 @@ describe("la vista «Oggi» di #/lab", () => {
     expect(screen.getByText("Bassa: si aspetta")).toBeInTheDocument();
   });
 
+  it("il titolo concorda col pericolo, e senza pericolo parla di tutti", async () => {
+    mockApi(TODAY, [
+      decisione({ id: 11, subject_kind: "experiment", hazard_type: "wildfire" }),
+      decisione({ id: 12, subject_kind: "experiment", hazard_type: null }),
+      decisione({ id: 13, subject_kind: "parameter_version", hazard_type: null }),
+      decisione({ id: 14, subject_kind: "planner_proposal", hazard_type: "wildfire" }),
+    ]);
+    render(<LabTodayPage />);
+    expect((await screen.findAllByText("Una prova sugli incendi già accaduti")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Una prova sugli eventi già accaduti").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Una regola d'allerta per tutti i pericoli").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Un'idea per gli incendi").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/sulle tutti|per le tutti|sulle incendi/)).toBeNull();
+  });
+
   it("le prove in corso hanno un nome a parole e l'avanzamento", async () => {
     mockApi();
     render(<LabTodayPage />);

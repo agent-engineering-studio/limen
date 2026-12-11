@@ -132,6 +132,20 @@ describe("pagina Meteo", () => {
     expect(screen.getByText(/ECMWF IFS \(ecmwf_ifs025\)/)).toBeInTheDocument();
   });
 
+  it("le tabelle che scorrono si raggiungono da tastiera, con un nome", async () => {
+    vi.spyOn(defaultApiClient, "getWeatherStatus").mockResolvedValue(
+      risposta(),
+    );
+    render(<WeatherPage />);
+    await waitFor(() => expect(document.querySelector(".salute-tabella")).not.toBeNull());
+    const tabelle = document.querySelectorAll<HTMLElement>(".salute-tabella");
+    for (const tabella of tabelle) {
+      expect(tabella).toHaveAttribute("tabindex", "0");
+      expect(tabella).toHaveAttribute("role", "region");
+      expect(tabella).toHaveAccessibleName();
+    }
+  });
+
   it("endpoint propri o pubblici, senza URL", async () => {
     vi.spyOn(defaultApiClient, "getWeatherStatus").mockResolvedValue(
       risposta(),

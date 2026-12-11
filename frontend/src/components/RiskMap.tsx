@@ -17,7 +17,7 @@ import { BASEMAP_LAYER, BASEMAP_SOURCE } from "../lib/basemap";
 import { config } from "../lib/env";
 import { NOMI_PERICOLO, useHazard } from "../lib/hazard";
 import type { HazardType } from "../types";
-import { testi, useLingua, useTesti } from "../lib/i18n";
+import { LOCALE_MAPPA, testi, useLingua, useTesti } from "../lib/i18n";
 import { useMapStateOpzionale } from "../lib/map-state";
 import {
   DEM_SOURCE_ID,
@@ -271,6 +271,9 @@ export interface RiskMapProps {
   /** Dove disegnare lo zoom: la pila degli strumenti della mappa. Senza,
    *  lo zoom va nell'angolo in basso a destra di MapLibre. */
   readonly zoomSlotRef?: { readonly current: HTMLElement | null };
+  /** Riceve l'angolo delle attribuzioni di MapLibre (con l'avviso Copernicus),
+   *  perché chi sta in basso sulla mappa possa misurarlo e non coprirlo. */
+  readonly attribuzioneRef?: (el: HTMLElement | null) => void;
   /** Il confine del comune scelto dalla colonna, da evidenziare. */
   readonly comuneEvidenziato?: GeoJSON.Feature | null;
   /** I livelli di contesto accesi (id di `lib/overlays`). */
@@ -1195,6 +1198,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       zoom: cameraRef.current?.zoom ?? areaNascita?.zoom ?? config.defaultZoom,
       // Con meno movimento, una scadenza nuova si vede subito, senza dissolvenza.
       fadeDuration: durataCamera(DISSOLVENZA_MS),
+      locale: LOCALE_MAPPA[lingua],
     });
 
     mappaRef.current = map;
@@ -1232,6 +1236,9 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
     const zoomSlot = props.zoomSlotRef?.current ?? null;
     if (zoomSlot) zoomSlot.appendChild(zoom.onAdd(map));
     else map.addControl(zoom, "bottom-right");
+    props.attribuzioneRef?.(
+      containerRef.current?.querySelector<HTMLElement>(".maplibregl-ctrl-bottom-right") ?? null,
+    );
 
     // MapLibre chiama tutti i listener dei livelli sotto il punto: un click su
     // una stazione non deve aprire anche la cella o spostare la mappa.
@@ -1339,6 +1346,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         bearing: map.getBearing(),
       };
       if (zoomSlot) zoom.onRemove();
+      props.attribuzioneRef?.(null);
       map.remove();
       mappaRef.current = null;
       if (props.mapRef) {

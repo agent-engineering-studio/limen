@@ -1,4 +1,9 @@
-import { createTheme, localStorageColorSchemeManager, type MantineColorsTuple } from "@mantine/core";
+import {
+  createTheme,
+  localStorageColorSchemeManager,
+  type CSSVariablesResolver,
+  type MantineColorsTuple,
+} from "@mantine/core";
 
 // Il tema della sala operativa (#155): fondo scuro a gradini, un solo
 // accento arancio per ciò che si può premere. Sono gli stessi valori dei
@@ -56,6 +61,19 @@ export const theme = createTheme({
   // per pagine larghe e qui sprecherebbero la metà dello spazio.
   spacing: { xs: "6px", sm: "10px", md: "14px", lg: "20px", xl: "28px" },
   headings: { fontWeight: "800" },
+});
+
+/**
+ * Il testo «dimmed» di Mantine nel tema chiaro è `gray.6` (#868e96): 3,3:1 sul
+ * bianco e 2,9:1 sui riquadri ambrati, sotto il 4,5:1 del WCAG (verifica UI
+ * di dicembre 2026, 958 nodi sulla mappa). Si appoggia a `--muted` di
+ * styles.css, che è già scelto per stare sopra 4,5:1 sui pannelli chiari:
+ * un solo posto per quel grigio. Lo scuro resta `dark.2`, che passa.
+ */
+export const VARIABILI_CSS: CSSVariablesResolver = () => ({
+  variables: {},
+  light: { "--mantine-color-dimmed": "var(--muted)" },
+  dark: {},
 });
 
 /** Dove resta la scelta del tema (#840): chiaro, scuro o quello del sistema.

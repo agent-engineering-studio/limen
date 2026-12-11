@@ -11,7 +11,7 @@ import { copiaIndirizzo } from "../lib/copia-link";
 import { config } from "../lib/env";
 import { useForecastSchedule } from "../lib/forecast-schedule";
 import { useHazard, useNomePericolo } from "../lib/hazard";
-import { testi, useLingua, useTesti } from "../lib/i18n";
+import { LOCALE_MAPPA, testi, useLingua, useTesti } from "../lib/i18n";
 import {
   COMPARE_FORECAST,
   COMPARE_HAZARDS,
@@ -23,6 +23,7 @@ import {
   type CompareState,
 } from "../lib/map-compare";
 import { useMapState } from "../lib/map-state";
+import { useAttributionHeight } from "../lib/map-stack";
 import { durataCamera } from "../lib/rilievo";
 import {
   COLORE_IGNOTO,
@@ -169,6 +170,9 @@ function Lato({ indice, side, partenza, onMappa, onCambia, zoom }: LatoProps): J
   const container = useRef<HTMLDivElement | null>(null);
   const mappaRef = useRef<maplibregl.Map | null>(null);
   const [assente, setAssente] = useState(false);
+  // Le attribuzioni (con l'avviso Copernicus) vanno a capo: la legenda in
+  // basso sale di quanto sono alte, invece di coprirle.
+  const { ref: attribuzioneRef, style: attribuzioneStile } = useAttributionHeight();
   const sorgente = riskTileSource(side.hazard, false, side.offset);
   const url = riskTileUrl(config.tileservUrl, sorgente);
   const partenzaRef = useRef(partenza);
@@ -234,6 +238,7 @@ function Lato({ indice, side, partenza, onMappa, onCambia, zoom }: LatoProps): J
       zoom: c.zoom,
       bearing: c.bearing,
       fadeDuration: durataCamera(300),
+      locale: LOCALE_MAPPA[lingua],
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "bottom-right");
     // Un guasto delle *nostre* tile si riconosce dall'id della sorgente: la
@@ -246,7 +251,9 @@ function Lato({ indice, side, partenza, onMappa, onCambia, zoom }: LatoProps): J
     });
     mappaRef.current = map;
     onMappaRef.current(indice, map);
+    attribuzioneRef(container.current.querySelector<HTMLElement>(".maplibregl-ctrl-bottom-right"));
     return () => {
+      attribuzioneRef(null);
       mappaRef.current = null;
       onMappaRef.current(indice, null);
       map.remove();
@@ -268,7 +275,11 @@ function Lato({ indice, side, partenza, onMappa, onCambia, zoom }: LatoProps): J
   }, [soloSoglia, sorgente.classAttribute]);
 
   return (
-    <section className="confronto-lato" aria-label={`${t.lato(indice)}: ${titolo}`}>
+    <section
+      className="confronto-lato"
+      aria-label={`${t.lato(indice)}: ${titolo}`}
+      style={attribuzioneStile}
+    >
       <div className="confronto-testa">
         <strong className="confronto-nome">{t.lato(indice)}</strong>
         <NativeSelect

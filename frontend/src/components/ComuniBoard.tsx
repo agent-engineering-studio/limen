@@ -16,6 +16,7 @@ import {
 } from "@mantine/core";
 import { useDebouncedValue, useDisclosure } from "@mantine/hooks";
 
+import { useNomiAoi } from "../lib/aoi-nomi";
 import { defaultApiClient } from "../lib/api-client";
 import { useForecastSchedule } from "../lib/forecast-schedule";
 import { useHazard } from "../lib/hazard";
@@ -1134,16 +1135,6 @@ export function RigaPredisposizione({
   );
 }
 
-/** «it-emilia-romagna» → «Emilia-Romagna». La provincia non arriva dal
- *  servizio: la regione basta a distinguere i comuni omonimi. */
-function regione(aoi: string): string {
-  return aoi
-    .replace(/^it-/, "")
-    .split("-")
-    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
-    .join(" ");
-}
-
 /** Il verso fra adesso e il picco previsto, accanto al numero. Tace quando
  *  la previsione non c'è: una freccia piatta direbbe «stabile», ed è un'altra
  *  cosa da «non lo so». */
@@ -1199,6 +1190,9 @@ export function ComuniBoard({
   onComune?: (c: ComuneRisk) => void;
   onCella?: (c: ComuneCell) => void;
 } = {}): JSX.Element {
+  // La provincia non arriva dal servizio: la regione basta a distinguere i
+  // comuni omonimi.
+  const regione = useNomiAoi();
   const [comuni, setComuni] = useState<ComuneRisk[] | null>(null);
   // L'errore e non la frase: la frase si scrive al rendering, nella lingua
   // di quel momento.

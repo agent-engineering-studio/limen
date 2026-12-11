@@ -37,6 +37,17 @@ import type { HazardType } from "../../types";
 const HAZARDS: HazardType[] = ["landslide", "flood", "wildfire"];
 type Filtro = "all" | HazardType;
 
+const CON_ARTICOLO: Record<HazardType, string> = {
+  landslide: "le frane",
+  flood: "le alluvioni",
+  wildfire: "gli incendi",
+};
+const PLURALE_EN: Record<HazardType, string> = {
+  landslide: "landslides",
+  flood: "floods",
+  wildfire: "wildfires",
+};
+
 const T = testi(
   {
     titoloSempre: "Oggi le allerte usano le regole di sempre.",
@@ -49,7 +60,6 @@ const T = testi(
     errore: "Lettura non riuscita: riprova fra poco.",
     nonMisurato: "non misurato",
     pericoli: { landslide: "Frane", flood: "Alluvioni", wildfire: "Incendi" } as Record<HazardType, string>,
-    pericoliMinuscolo: { landslide: "frane", flood: "alluvioni", wildfire: "incendi" } as Record<HazardType, string>,
     regoleSempre: "Regole di sempre",
     regolaModificata: "Regola modificata",
     dal: (d: string) => `in servizio dal ${d}`,
@@ -92,12 +102,20 @@ const T = testi(
       started: "Una nuova prova sugli eventi passati.",
       reverted: "Le allerte usano di nuovo le regole di sempre.",
     } as Record<PlainStatus, string>,
+    // Articolo e accordo cambiano col pericolo («sulle frane già accadute»,
+    // «sugli incendi già accaduti»): la frase intera, non un pezzo da incastrare.
     titoli: {
-      parameter_version: (p: string) => `Una regola d'allerta per le ${p}`,
-      experiment: (p: string) => `Una prova sulle ${p} già accadute`,
-      planner_proposal: (p: string) => `Un'idea per le ${p}`,
+      parameter_version: (h: HazardType | null) =>
+        `Una regola d'allerta per ${h ? CON_ARTICOLO[h] : "tutti i pericoli"}`,
+      experiment: (h: HazardType | null) =>
+        h === "wildfire"
+          ? "Una prova sugli incendi già accaduti"
+          : h
+            ? `Una prova sulle ${h === "landslide" ? "frane" : "alluvioni"} già accadute`
+            : "Una prova sugli eventi già accaduti",
+      planner_proposal: (h: HazardType | null) =>
+        `Un'idea per ${h ? CON_ARTICOLO[h] : "tutti i pericoli"}`,
     },
-    senzaPericolo: "tutti i pericoli",
     decisoIl: (d: string) => `deciso ${d}`,
     aCheePunto: "A che punto è",
     traccia: (i: number, nome: string, stop: "no" | "wait" | null) =>
@@ -229,7 +247,6 @@ const T = testi(
     errore: "Could not read the data: try again shortly.",
     nonMisurato: "not measured",
     pericoli: { landslide: "Landslides", flood: "Floods", wildfire: "Wildfires" } as Record<HazardType, string>,
-    pericoliMinuscolo: { landslide: "landslides", flood: "floods", wildfire: "wildfires" } as Record<HazardType, string>,
     regoleSempre: "Usual rules",
     regolaModificata: "Modified rule",
     dal: (d: string) => `in service since ${d}`,
@@ -273,11 +290,10 @@ const T = testi(
       reverted: "Alerts use the usual rules again.",
     } as Record<PlainStatus, string>,
     titoli: {
-      parameter_version: (p: string) => `An alert rule for ${p}`,
-      experiment: (p: string) => `A trial on past ${p}`,
-      planner_proposal: (p: string) => `An idea for ${p}`,
+      parameter_version: (h: HazardType | null) => `An alert rule for ${h ? PLURALE_EN[h] : "all hazards"}`,
+      experiment: (h: HazardType | null) => `A trial on past ${h ? PLURALE_EN[h] : "events"}`,
+      planner_proposal: (h: HazardType | null) => `An idea for ${h ? PLURALE_EN[h] : "all hazards"}`,
     },
-    senzaPericolo: "all hazards",
     decisoIl: (d: string) => `decided ${d}`,
     aCheePunto: "Where it stands",
     traccia: (i: number, nome: string, stop: "no" | "wait" | null) =>
@@ -525,8 +541,7 @@ function Percorso({ today, t }: { today: LabToday; t: Testi }): JSX.Element {
 }
 
 function titolo(d: LabAiDecision, t: Testi): string {
-  const p = d.hazard_type ? t.pericoliMinuscolo[d.hazard_type] : t.senzaPericolo;
-  return t.titoli[d.subject_kind](p);
+  return t.titoli[d.subject_kind](d.hazard_type ?? null);
 }
 
 /** «In breve»: una frase costruita dallo stato e dai numeri, mai dal testo libero. */

@@ -3,6 +3,7 @@ import type { JSX } from "react";
 import { Box, Group, Text } from "@mantine/core";
 import { useInterval } from "@mantine/hooks";
 
+import { useNomiAoi } from "../lib/aoi-nomi";
 import { defaultApiClient } from "../lib/api-client";
 import { RISK_COLOR_BY_LEVEL, useEtichetteRischio } from "../lib/risk-colors";
 import { testi, useLingua, useLocale, useTesti, type Lingua } from "../lib/i18n";
@@ -126,6 +127,7 @@ export default function PrevisioneTesta(): JSX.Element {
   const { lingua } = useLingua();
   const loc = useLocale();
   const etichette = useEtichetteRischio();
+  const regione = useNomiAoi();
   const [allerte, setAllerte] = useState<ForecastAlertItem[] | null>(null);
   const [adesso, setAdesso] = useState(() => Date.now());
   useInterval(() => setAdesso(Date.now()), 30_000, { autoInvoke: true });
@@ -184,7 +186,7 @@ export default function PrevisioneTesta(): JSX.Element {
                 <strong>
                   {a.istat_code
                     ? (a.comune ?? a.istat_code)
-                    : a.aoi_id.replace(/^it-/, "").replace(/-/g, " ")}
+                    : regione(a.aoi_id)}
                 </strong>
                 {a.istat_code
                   ? t.rigaComune(

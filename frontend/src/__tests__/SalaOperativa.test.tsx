@@ -3,7 +3,7 @@
 import { fireEvent, render, screen, waitFor } from "../test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { posizioneIspettore } from "../App";
+import { InterruttoreSoglia, posizioneIspettore } from "../App";
 import HazardSelector from "../components/HazardSelector";
 import RiskMap, { filtroSoglia } from "../components/RiskMap";
 import Timeline from "../components/Timeline";
@@ -326,5 +326,28 @@ describe("l'allerta ufficiale accanto al nostro numero", () => {
     );
     expect(container.textContent).toContain("oggi gialla (temporali)");
     expect(container.textContent).toContain("Limen conferma il bollettino e dice dove — frana: 3 celle sopra soglia");
+  });
+});
+
+describe("«Solo sopra soglia»", () => {
+  it("è un solo controllo, raggiungibile, con la sua etichetta", () => {
+    const onCambia = vi.fn();
+    const { container } = render(
+      <InterruttoreSoglia attivo={false} onCambia={onCambia} etichetta="Solo sopra soglia" />,
+    );
+    const interruttore = screen.getByRole("switch", { name: "Solo sopra soglia" });
+    expect(interruttore).not.toBeChecked();
+    expect(interruttore).not.toHaveAttribute("tabindex", "-1");
+    expect(interruttore).not.toHaveAttribute("aria-hidden");
+    // Niente bottone intorno: axe `nested-interactive`.
+    expect(container.querySelectorAll("button, [role=button]")).toHaveLength(0);
+    expect(container.querySelectorAll("input, button, a[href], [tabindex]")).toHaveLength(1);
+    fireEvent.click(interruttore);
+    expect(onCambia).toHaveBeenCalledWith(true);
+  });
+
+  it("acceso, lo dice", () => {
+    render(<InterruttoreSoglia attivo onCambia={() => undefined} etichetta="Solo sopra soglia" />);
+    expect(screen.getByRole("switch", { name: "Solo sopra soglia" })).toBeChecked();
   });
 });
