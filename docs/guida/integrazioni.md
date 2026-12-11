@@ -94,6 +94,8 @@ curl -s 'http://127.0.0.1:8080/api/aoi/it-puglia/risk/latest?hazard=flood'
 | `GET /api/comune/{istat_code}/history?hours=168` | Serie osservate e previste per pericolo, per i grafici di tendenza. |
 | `GET /api/comune/{istat_code}/forecast-runs?hazard=` | Le ultime corse previsionali archiviate per il comune, con la cella peggiore a ogni scadenza; stessa forma e stessa avvertenza della rotta per cella. |
 | `GET /api/situation/{istat_code}` | La situazione di un comune nel contratto `limen.situation` (lo usa OpenDecision): classi per pericolo, picco previsto a 72 ore, fonti con data e un'avvertenza. `GET /api/situation/schema` ne dà lo schema JSON. |
+| `GET /api/situation/cell/{cell_id}`, `GET /api/situation/aoi/{aoi_id}` | La stessa situazione per una cella da 1 km o per una regione; un pericolo senza il dato esce «non misurato», mai calmo. |
+| `GET /api/situation/cap/{kind}/{id}` | La situazione come messaggio CAP 1.2 (esercitazione), restituito e mai inviato. |
 | `GET /api/regioni` | Il quadro per regione, dalla più da guardare: pericoli, previsione, comuni, allerta ufficiale di oggi e domani, e il racconto per pericolo con le traduzioni. |
 | `GET /api/regioni/rapporto.pdf?aoi=` | Il rapporto PDF di una regione, o di tutte senza `aoi`. Ogni pagina porta l'attribuzione Copernicus. |
 
@@ -285,7 +287,7 @@ Strumenti di lettura (aperti):
 | `tool_radar_status(lon?, lat?)` | Quali radar DPC risultano accesi o spenti (un indizio, non una prova). |
 | `tool_ems_attivazioni()` | Le attivazioni alluvionali Copernicus EMS in catalogo (acqua osservata, non allerte). |
 | `tool_ems_registro_comuni(codice)` | I comuni toccati dall'acqua osservata di un'attivazione EMS, km² per comune. |
-| `tool_situation(istat_code)` | La situazione di un comune nel contratto `limen.situation`: classi, picco a 72 ore, fonti. |
+| `tool_situation(istat_code \| cell_id \| aoi_id)` | La situazione di un comune, una cella o una regione nel contratto `limen.situation`: classi, picco a 72 ore, fonti. |
 
 Strumenti di scrittura (abilitati solo da `MCP_ADMIN_TOKEN`: variabile non
 impostata ⇒ disabilitati, e lo strumento risponde con un errore invece di

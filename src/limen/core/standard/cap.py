@@ -22,9 +22,10 @@ from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from limen.core.models.hazard import HazardType
+from limen.core.situation import LEVEL_LABEL_IT, HazardSituation, Situation
 
 NS = "urn:oasis:names:tc:emergency:cap:1.2"
 MEDIA_TYPE = "application/cap+xml"
@@ -49,6 +50,19 @@ class _Pericolo(_Rigido):
     event: str = Field(min_length=1)
 
 
+class _Situazione(_Rigido):
+    #: Tutte e cinque le classi: un ``info`` per pericolo, qualunque classe abbia.
+    classi: dict[str, _Classe]
+    non_misurato: _Classe
+    quota_non_misurata_max: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _cinque_classi(self) -> _Situazione:
+        if set(self.classi) != set(LEVEL_LABEL_IT):
+            raise ValueError(f"situazione.classi deve avere {sorted(LEVEL_LABEL_IT)}")
+        return self
+
+
 class ConfigCap(_Rigido):
     sender: str = Field(pattern=r"^[^\s,<&]+$")
     sender_name: str
@@ -59,6 +73,7 @@ class ConfigCap(_Rigido):
     nota: str
     classi: dict[str, _Classe]
     pericoli: dict[HazardType, _Pericolo]
+    situazione: _Situazione
 
 
 @cache
@@ -197,3 +212,118 @@ def feed_atom(
         f(e, "summary", descrizione(c, cfg))
         f(e, "link", rel="alternate", type=MEDIA_TYPE, href=f"{base}/api/cap/{ident}")
     return bytes(ET.tostring(feed, encoding="utf-8", xml_declaration=True))
+
+
+# --- la situazione di un oggetto (#618) ------------------------------------
+#
+# Il CAP che ``on_decision`` di OpenDecision restituisce e che
+# ``GET /api/situation/cap/{kind}/{id}`` serve: costruito dalla situazione
+# (``limen.situation``) e da nient'altro, mai inviato. Un ``info`` per
+# pericolo con la classe di adesso; il pericolo non misurato esce come tale,
+# con urgenza, gravità e certezza «Unknown» dal file, mai con la classe più
+# bassa.
+
+
+def identificativo_situazione(s: Situation) -> str:
+    istante = s.generated_at.astimezone(_ROMA).strftime("%Y%m%dT%H%M%S")
+    return f"limen-situation-{s.object.kind}-{s.object.id}-{istante}"
+
+
+def _descrizione_pericolo(s: Situation, h: HazardSituation, evento: str) -> str:
+    nome = s.object.label
+    c = h.current
+    if c.measured and c.level is not None and c.score is not None:
+        testo = (
+            f"{evento}: classe {LEVEL_LABEL_IT.get(c.level, c.level)} su {nome}, "
+            f"punteggio {c.score:.2f} su 1 sulla cella peggiore."
+        )
+    else:
+        testo = (
+            f"{evento}: non misurato su {nome}. All'ultimo calcolo mancava un dato in "
+            "ingresso: non vuol dire assenza di pericolo."
+        )
+    if c.cells is not None and c.unmeasured_cells:
+        testo += f" {c.unmeasured_cells} celle su {c.cells} senza il dato."
+    if c.computed_at is not None:
+        testo += f" Calcolo delle {_ora(c.computed_at)}."
+    p = h.forecast_72h
+    if p is not None:
+        testo += (
+            f" Picco previsto nelle 72 ore: classe {LEVEL_LABEL_IT.get(p.level, p.level)}, "
+            f"punteggio {p.score:.2f}, a +{p.horizon_h} h ({_ora(p.target_at)})."
+        )
+        if h.forecast_unmeasured_cells:
+            testo += f" {h.forecast_unmeasured_cells} celle previste non misurate."
+    else:
+        testo += f" {h.forecast_note}"
+    if h.hazard == HazardType.FLOOD.value:
+        # Come il CAP dei comuni: la formula Copernicus e «non è un avviso di piena».
+        testo += " " + attribuzione_copernicus((c.computed_at or s.generated_at).year)
+    elif h.attribution:
+        testo += f" {h.attribution}."
+    return testo
+
+
+def _area_situazione(info: ET.Element, s: Situation) -> None:
+    area = ET.SubElement(info, f"{{{NS}}}area")
+    _figlio(area, "areaDesc", s.object.label)
+    a = s.object.area
+    if a is None:
+        return
+    if a.polygon:
+        _figlio(area, "polygon", " ".join(f"{lat},{lon}" for lon, lat in a.polygon))
+    if a.circle is not None:
+        _figlio(area, "circle", f"{a.circle.lat},{a.circle.lon} {a.circle.radius_km}")
+    if a.istat_code:
+        geocode = ET.SubElement(area, f"{{{NS}}}geocode")
+        _figlio(geocode, "valueName", "ISTAT")
+        _figlio(geocode, "value", a.istat_code)
+
+
+def messaggio_situazione(s: Situation, cfg: ConfigCap | None = None) -> bytes:
+    """Il CAP 1.2 della situazione di un oggetto, in UTF-8. Puro: non invia niente."""
+    cfg = cfg or carica_config()
+    ET.register_namespace("", NS)
+    alert = ET.Element(f"{{{NS}}}alert")
+    _figlio(alert, "identifier", identificativo_situazione(s))
+    _figlio(alert, "sender", cfg.sender)
+    _figlio(alert, "sent", _ora(s.generated_at))
+    _figlio(alert, "status", cfg.status)
+    _figlio(alert, "msgType", "Alert")
+    _figlio(alert, "scope", "Public")
+    _figlio(alert, "note", " ".join(cfg.nota.split()))
+    for h in s.hazards:
+        pericolo = cfg.pericoli[HazardType(h.hazard)]
+        c = h.current
+        misurato = c.measured and c.level is not None
+        # Una regione con poche celle misurate non dà a un CAP una certezza
+        # sul resto: oltre la quota del file vale «non misurato».
+        if misurato and c.cells and c.unmeasured_cells is not None:
+            misurato = c.unmeasured_cells / c.cells <= cfg.situazione.quota_non_misurata_max
+        campi = (
+            cfg.situazione.classi.get(c.level or "", cfg.situazione.non_misurato)
+            if misurato
+            else cfg.situazione.non_misurato
+        )
+        effective = c.computed_at or s.generated_at
+        info = ET.SubElement(alert, f"{{{NS}}}info")
+        _figlio(info, "language", "it-IT")
+        _figlio(info, "category", pericolo.category)
+        _figlio(info, "event", pericolo.event)
+        _figlio(info, "urgency", campi.urgency)
+        _figlio(info, "severity", campi.severity)
+        _figlio(info, "certainty", campi.certainty)
+        _figlio(info, "effective", _ora(effective))
+        _figlio(info, "expires", _ora(effective + timedelta(hours=cfg.validita_ore)))
+        _figlio(info, "senderName", cfg.sender_name)
+        if misurato and c.level:
+            stato = LEVEL_LABEL_IT.get(c.level, c.level)
+        elif c.measured:
+            stato = "in gran parte non misurato"
+        else:
+            stato = "non misurato"
+        _figlio(info, "headline", f"{pericolo.event}: {s.object.label} — {stato}")
+        _figlio(info, "description", _descrizione_pericolo(s, h, pericolo.event))
+        _figlio(info, "web", s.object.url)
+        _area_situazione(info, s)
+    return bytes(ET.tostring(alert, encoding="utf-8", xml_declaration=True))

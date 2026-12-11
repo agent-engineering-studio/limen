@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -123,3 +124,138 @@ def test_ogc_collezione_e_pagina() -> None:
     assert p["features"][0]["properties"]["computed_at"] == "2026-11-09T13:05:07.123456+00:00"
     nxt = next(link["href"] for link in p["links"] if link["rel"] == "next")
     assert nxt == "http://x/api/ogc/collections/comuni-flood/items?bbox=1,2,3,4&limit=1&offset=1"
+
+
+# --- CAP della situazione (#618) ----------------------------------------------
+
+#: I campi che CAP 1.2 richiede (OASIS, §3.2), in ``alert`` e in ogni ``info``.
+_CAP_ALERT = ("identifier", "sender", "sent", "status", "msgType", "scope")
+_CAP_INFO = ("category", "event", "urgency", "severity", "certainty")
+_ISO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}")
+_NUMERO = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def _infos(xml: bytes) -> dict[str, ET.Element]:
+    root = ET.fromstring(xml)
+    ns = {"c": cap.NS}
+    return {
+        next(h.value for h in HazardType if cap.carica_config().pericoli[h].event == e): i
+        for i in root.findall("c:info", ns)
+        if (e := i.findtext("c:event", namespaces=ns)) is not None
+    }
+
+
+def _situazioni() -> dict[str, Any]:
+    from tests.unit.test_situation import build, build_area
+
+    return {"comune": build(), "cell": build_area("cell"), "aoi": build_area("aoi")}
+
+
+@pytest.mark.parametrize("kind", ["comune", "cell", "aoi"])
+def test_cap_della_situazione_ha_i_campi_richiesti(kind: str) -> None:
+    s = _situazioni()[kind]
+    xml = cap.messaggio_situazione(s)
+    root = ET.fromstring(xml)
+    assert root.tag == f"{{{cap.NS}}}alert"
+    for campo in _CAP_ALERT:
+        assert _testo(xml, f"c:{campo}"), campo
+    assert _testo(xml, "c:status") == "Exercise" and _testo(xml, "c:msgType") == "Alert"
+    infos = _infos(xml)
+    assert set(infos) == {h.hazard for h in s.hazards}
+    ns = {"c": cap.NS}
+    for info in infos.values():
+        for campo in _CAP_INFO:
+            assert info.findtext(f"c:{campo}", namespaces=ns), campo
+        assert info.findtext("c:area/c:areaDesc", namespaces=ns) == s.object.label
+        assert info.findtext("c:web", namespaces=ns) == s.object.url
+    area = next(iter(infos.values())).find("c:area", ns)
+    assert area is not None
+    if kind == "comune":
+        assert area.findtext("c:geocode/c:value", namespaces=ns) == "063049"
+    elif kind == "cell":
+        # CAP: «lat,lon» separati da spazi, anello chiuso, almeno 4 punti.
+        punti = (area.findtext("c:polygon", namespaces=ns) or "").split()
+        assert punti[0] == punti[-1] == "0.4,1.5" and len(punti) >= 4
+    else:
+        assert area.findtext("c:circle", namespaces=ns) == "1.0,1.0 157.3"
+
+
+def test_cap_della_situazione_mappa_la_classe_dal_yaml() -> None:
+    s = _situazioni()["cell"]
+    base = cap.carica_config()
+    infos = _infos(cap.messaggio_situazione(s))
+    ns = {"c": cap.NS}
+    frana = infos["landslide"]
+    attesi = base.situazione.classi["High"]
+    assert frana.findtext("c:severity", namespaces=ns) == attesi.severity
+    assert frana.findtext("c:urgency", namespaces=ns) == attesi.urgency
+    # Non misurato: «Unknown» dal file, mai la classe più bassa.
+    fuoco = infos["wildfire"]
+    assert fuoco.findtext("c:severity", namespaces=ns) == "Unknown"
+    assert "non misurato" in (fuoco.findtext("c:headline", namespaces=ns) or "")
+    assert "non vuol dire assenza di pericolo" in (
+        fuoco.findtext("c:description", namespaces=ns) or ""
+    )
+    # Un'altra mappatura nel file ⇒ un altro messaggio: nessuna costante nel codice.
+    cfg = base.model_dump()
+    cfg["situazione"]["classi"]["High"] = {
+        "urgency": "Immediate",
+        "severity": "Extreme",
+        "certainty": "Observed",
+    }
+    cfg["situazione"]["non_misurato"]["certainty"] = "Unlikely"
+    altro = _infos(cap.messaggio_situazione(s, cap.ConfigCap.model_validate(cfg)))
+    assert altro["landslide"].findtext("c:severity", namespaces=ns) == "Extreme"
+    assert altro["landslide"].findtext("c:urgency", namespaces=ns) == "Immediate"
+    assert altro["wildfire"].findtext("c:certainty", namespaces=ns) == "Unlikely"
+
+
+def test_cap_della_situazione_alluvione_non_e_un_avviso_di_piena() -> None:
+    ns = {"c": cap.NS}
+    for s in (_situazioni()["comune"], _situazioni()["aoi"]):
+        desc = _infos(cap.messaggio_situazione(s))["flood"].findtext("c:description", namespaces=ns)
+        assert desc is not None
+        assert "Copernicus Emergency Management Service" in desc
+        assert "Non è un avviso di piena." in desc
+
+
+def test_cap_regione_quasi_tutta_non_misurata_esce_unknown() -> None:
+    from tests.unit.test_situation import AOI, build_area
+
+    poco = {
+        **AOI,
+        "hazards": {
+            "landslide": {
+                "measured": True,
+                "class": "Low",
+                "score": 0.12,
+                "cells": 10,
+                "unmeasured_cells": 9,
+            }
+        },
+    }
+    ns = {"c": cap.NS}
+    info = _infos(cap.messaggio_situazione(build_area("aoi", poco)))["landslide"]
+    assert info.findtext("c:certainty", namespaces=ns) == "Unknown"
+    assert "in gran parte non misurato" in (info.findtext("c:headline", namespaces=ns) or "")
+    assert "9 celle su 10 senza il dato" in (info.findtext("c:description", namespaces=ns) or "")
+
+
+def test_cap_della_situazione_vuole_tutte_le_classi() -> None:
+    cfg = cap.carica_config().model_dump()
+    del cfg["situazione"]["classi"]["Low"]
+    with pytest.raises(ValidationError):
+        cap.ConfigCap.model_validate(cfg)
+
+
+@pytest.mark.parametrize("kind", ["comune", "cell", "aoi"])
+def test_cap_della_situazione_non_inventa_cifre(kind: str) -> None:
+    """Ogni numero di titoli e descrizioni sta nella situazione (o nell'attribuzione)."""
+    s = _situazioni()[kind]
+    ns = {"c": cap.NS}
+    nella_situazione = set(_NUMERO.findall(s.model_dump_json()))
+    for info in _infos(cap.messaggio_situazione(s)).values():
+        for campo in ("headline", "description"):
+            testo = _ISO.sub("", info.findtext(f"c:{campo}", namespaces=ns) or "")
+            for numero in _NUMERO.findall(testo):
+                assert numero.replace(",", ".") in nella_situazione | {"1"}, (campo, numero)

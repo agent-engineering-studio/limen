@@ -10,7 +10,7 @@ import pytest
 
 from limen.config.settings import Settings
 from limen.core.models.hazard import HazardType
-from limen.core.situation import load_situation
+from limen.core.situation import load_area_situation, load_situation
 from limen.data.db import acquire
 from limen.data.repos import comune_risk, verifiche_eventi_repo
 from limen.data.repos.verifiche_eventi_repo import VerificaEvento, upsert
@@ -18,7 +18,7 @@ from limen.data.repos.verifiche_eventi_repo import VerificaEvento, upsert
 pytestmark = pytest.mark.integration
 
 ISTAT = "999101"
-SCHEMA = Path(__file__).parents[2] / "docs" / "contracts" / "situation-1.0.schema.json"
+SCHEMA = Path(__file__).parents[2] / "docs" / "contracts" / "situation-1.1.schema.json"
 
 
 async def _seed() -> None:
@@ -125,3 +125,41 @@ async def test_situazione_completa_e_valida(
     assert [e.slug for e in s.verified_events] == ["dentro"]
     jsonschema.validate(s.model_dump(mode="json"), json.loads(SCHEMA.read_text("utf-8")))
     assert await load_situation("999999", settings=Settings()) is None
+
+
+async def test_situazione_di_cella_e_regione(
+    reset_db: None, pg_pool: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Le righe di ``situation_repo`` (1.1, #618): peggiore misurata, non misurati a parte."""
+    jsonschema = pytest.importorskip("jsonschema")
+    await _seed()
+    monkeypatch.setenv("PUBBLICO__URL", "https://limen.example.it")
+    schema = json.loads(SCHEMA.read_text("utf-8"))
+
+    cella = await load_area_situation("cell", "it-sit|0|0", settings=Settings())
+    assert cella is not None and cella.aoi_id == "it-sit"
+    assert cella.object.area is not None and cella.object.area.polygon is not None
+    assert cella.object.area.polygon[0] == cella.object.area.polygon[-1]
+    per = {h.hazard: h for h in cella.hazards}
+    assert per["landslide"].current.level == "Moderate"
+    assert per["landslide"].forecast_72h is not None
+    assert per["landslide"].forecast_72h.level == "High"
+    # Un pericolo abilitato senza riga per la cella è non misurato, non calmo.
+    for hazard, h in per.items():
+        if hazard != "landslide":
+            assert h.current.measured is False and h.current.level is None
+    jsonschema.validate(cella.model_dump(mode="json"), schema)
+
+    regione = await load_area_situation("aoi", "it-sit", settings=Settings())
+    assert regione is not None and regione.object.label == "Sit"
+    assert regione.object.area is not None and regione.object.area.circle is not None
+    # Il quadrato di 2° di lato: il cerchio minimo lo contiene (raggio > metà diagonale).
+    assert regione.object.area.circle.radius_km > 150
+    frana = next(h for h in regione.hazards if h.hazard == "landslide")
+    assert (frana.current.level, frana.current.score) == ("Moderate", 0.44)
+    assert (frana.current.cells, frana.current.unmeasured_cells) == (2, 0)
+    assert frana.forecast_unmeasured_cells == 1
+    jsonschema.validate(regione.model_dump(mode="json"), schema)
+
+    assert await load_area_situation("cell", "it-sit|9|9", settings=Settings()) is None
+    assert await load_area_situation("aoi", "it-nessuna", settings=Settings()) is None

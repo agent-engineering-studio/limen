@@ -16,7 +16,7 @@ from limen.config.settings import Settings
 from limen.core import situation as sit
 
 NOW = datetime(2026, 12, 8, 10, tzinfo=UTC)
-SCHEMA_PATH = Path(__file__).parents[2] / "docs" / "contracts" / "situation-1.0.schema.json"
+SCHEMA_PATH = Path(__file__).parents[2] / "docs" / "contracts" / "situation-1.1.schema.json"
 
 COMUNE: dict[str, Any] = {
     "istat_code": "063049",
@@ -170,7 +170,7 @@ def test_lo_schema_pubblicato_e_quello_del_modello() -> None:
     se rompe i consumatori, cambia versione."""
     pubblicato = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     assert pubblicato == json.loads(json.dumps(sit.situation_schema()))
-    assert pubblicato["title"] == "limen.situation 1.0"
+    assert pubblicato["title"] == "limen.situation 1.1"
 
 
 def test_una_situazione_rispetta_lo_schema() -> None:
@@ -223,12 +223,13 @@ def test_endpoint_situazione(client: TestClient) -> None:
     r = client.get("/api/situation/063049")
     assert r.status_code == 200
     body = r.json()
-    assert body["format"] == "limen.situation" and body["version"] == "1.0"
+    assert body["format"] == "limen.situation" and body["version"] == "1.1"
     assert body["object"] == {
         "kind": "comune",
         "id": "063049",
         "label": "Napoli",
         "url": "https://limen.example.it/#/workspace/dossier/063049",
+        "area": {"istat_code": "063049", "polygon": None, "circle": None},
     }
 
 
@@ -240,4 +241,215 @@ def test_endpoint_404_e_codice_non_valido(client: TestClient) -> None:
 def test_endpoint_schema(client: TestClient) -> None:
     r = client.get("/api/situation/schema")
     assert r.status_code == 200
-    assert r.json()["title"] == "limen.situation 1.0"
+    assert r.json()["title"] == "limen.situation 1.1"
+
+
+# --- cella e regione (1.1, #618) ---------------------------------------------
+
+CELL_ID = "it-sit|0|1"
+CELL: dict[str, Any] = {
+    "id": CELL_ID,
+    "aoi_id": "it-sit",
+    "lon": 1.55,
+    "lat": 0.5,
+    "polygon": [[1.5, 0.4], [1.5, 0.6], [1.6, 0.6], [1.6, 0.4], [1.5, 0.4]],
+    "hazards": {
+        "landslide": {
+            "measured": True,
+            "class": "High",
+            "score": 0.67,
+            "cells": 1,
+            "unmeasured_cells": 0,
+        },
+        "wildfire": {
+            "measured": False,
+            "class": None,
+            "score": None,
+            "cells": 1,
+            "unmeasured_cells": 1,
+        },
+    },
+    "forecast": {
+        "landslide": {
+            "class": "VeryHigh",
+            "score": 0.81,
+            "horizon_h": 24,
+            "target_at": "2026-12-09T10:00:00+00:00",
+        }
+    },
+    "timing": {
+        "landslide": {
+            "computed_at": datetime(2026, 12, 8, 9, tzinfo=UTC),
+            "forecast_run_at": datetime(2026, 12, 8, 2, tzinfo=UTC),
+            "forecast_unmeasured_cells": 0,
+        },
+        "wildfire": {
+            "computed_at": None,
+            "forecast_run_at": None,
+            "forecast_unmeasured_cells": 2,
+        },
+    },
+}
+AOI: dict[str, Any] = {
+    "id": "it-sit",
+    "name": "Situlandia",
+    "circle": {"lon": 1.0, "lat": 1.0, "radius_km": 157.3},
+    "hazards": {
+        "landslide": {
+            "measured": True,
+            "class": "Moderate",
+            "score": 0.44,
+            "cells": 2,
+            "unmeasured_cells": 1,
+        },
+        "flood": {
+            "measured": False,
+            "class": None,
+            "score": None,
+            "cells": 2,
+            "unmeasured_cells": 2,
+        },
+    },
+    "forecast": {},
+    "timing": {},
+}
+
+
+def build_area(kind: Any, area: dict[str, Any] | None = None) -> sit.Situation:
+    return sit.build_area_situation(
+        kind,
+        area or (CELL if kind == "cell" else AOI),
+        now=NOW,
+        base_url="https://limen.example.it",
+        limen_version="0.0.0+test",
+    )
+
+
+def test_cella_misurata_e_non_misurata() -> None:
+    s = build_area("cell")
+    assert s.object.kind == "cell" and s.object.id == CELL_ID and s.aoi_id == "it-sit"
+    assert s.object.url == (
+        "https://limen.example.it/#/dashboard?cella=it-sit%7C0%7C1&lon=1.55000&lat=0.50000"
+    )
+    assert s.object.area is not None and s.object.area.polygon is not None
+    assert s.object.area.polygon[0] == (1.5, 0.4) and s.object.area.circle is None
+    per = {h.hazard: h for h in s.hazards}
+    frana = per["landslide"]
+    assert (frana.current.level, frana.current.score) == ("High", 0.67)
+    # Il conteggio delle celle è della regione, non di una cella.
+    assert frana.current.cells is None and frana.current.unmeasured_cells is None
+    assert frana.forecast_72h is not None and frana.forecast_72h.level == "VeryHigh"
+    fuoco = per["wildfire"]
+    assert fuoco.current.measured is False
+    assert fuoco.current.level is None and fuoco.current.score is None
+    assert fuoco.forecast_unmeasured_cells == 2 and "non è misurata" in fuoco.forecast_note
+    # Niente di comunale: null, non una lista vuota che direbbe «nessuno».
+    assert s.attention is None and s.verified_events is None
+    assert s.official_alert is None and s.exposure is None
+
+
+def test_regione_conta_le_celle_senza_dato() -> None:
+    s = build_area("aoi")
+    assert s.object.kind == "aoi" and s.object.label == "Situlandia"
+    assert s.object.url == "https://limen.example.it/#/regioni/it-sit"
+    assert s.object.area is not None and s.object.area.circle is not None
+    assert s.object.area.circle.radius_km == 157.3
+    per = {h.hazard: h for h in s.hazards}
+    assert (per["landslide"].current.cells, per["landslide"].current.unmeasured_cells) == (2, 1)
+    acqua = per["flood"]
+    assert acqua.current.measured is False and acqua.current.level is None
+    assert acqua.current.unmeasured_cells == 2
+    assert "della regione" in acqua.forecast_note
+    assert acqua.attribution is not None and acqua.attribution in s.attributions
+
+
+def test_previsione_non_misurata_della_cella_non_si_legge_calma() -> None:
+    """Senza picco e con la sola riga non misurata, la nota non dice «sotto Moderato»."""
+    fuoco = next(h for h in build_area("cell").hazards if h.hazard == "wildfire")
+    assert fuoco.forecast_72h is None
+    assert fuoco.forecast_note == sit.FORECAST_NOTE_UNMEASURED_CELL
+    assert "da Moderato in su" not in fuoco.forecast_note
+
+
+def test_senza_righe_previsionali_la_nota_non_conferma_la_quiete() -> None:
+    acqua = next(h for h in build_area("aoi").hazards if h.hazard == "flood")
+    assert sit.FORECAST_NOTE_NO_ROWS in acqua.forecast_note
+
+
+def test_cella_e_regione_rispettano_lo_schema() -> None:
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    for kind in ("cell", "aoi"):
+        jsonschema.validate(build_area(kind).model_dump(mode="json"), schema)
+
+
+@pytest.mark.parametrize(
+    ("kind", "object_id"),
+    [("comune", CELL_ID), ("cell", "063049"), ("aoi", "063049"), ("cell", "it-sit|a|1")],
+)
+def test_id_valido_per_tipo(kind: str, object_id: str) -> None:
+    with pytest.raises(ValueError, match="id non valido"):
+        sit.SituationObject.model_validate(
+            {"kind": kind, "id": object_id, "label": "x", "url": "u"}
+        )
+
+
+async def test_oggetto_sconosciuto_o_di_altro_tipo(monkeypatch: pytest.MonkeyPatch) -> None:
+    from limen.data.repos import situation_repo
+
+    async def _niente(_: str) -> None:
+        return None
+
+    monkeypatch.setattr(situation_repo, "cell_situation", _niente)
+    assert await sit.load_object_situation("cell", "it-x|9|9", settings=Settings()) is None
+    assert await sit.load_object_situation("dataset", "abc", settings=Settings()) is None
+    assert await sit.load_object_situation("cell", "../etc", settings=Settings()) is None
+
+
+@pytest.fixture
+def area_client(monkeypatch: pytest.MonkeyPatch, client: TestClient) -> TestClient:
+    from limen.data.repos import situation_repo
+
+    async def _cell(cell_id: str) -> dict[str, Any] | None:
+        return CELL if cell_id == CELL_ID else None
+
+    async def _aoi(aoi_id: str) -> dict[str, Any] | None:
+        return AOI if aoi_id == "it-sit" else None
+
+    monkeypatch.setattr(situation_repo, "cell_situation", _cell)
+    monkeypatch.setattr(situation_repo, "aoi_situation", _aoi)
+    return client
+
+
+def test_endpoint_cella(area_client: TestClient) -> None:
+    r = area_client.get("/api/situation/cell/it-sit%7C0%7C1")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["version"] == "1.1" and body["object"]["kind"] == "cell"
+    fuoco = next(h for h in body["hazards"] if h["hazard"] == "wildfire")
+    assert fuoco["current"]["measured"] is False and fuoco["current"]["level"] is None
+    assert area_client.get("/api/situation/cell/it-sit%7C9%7C9").status_code == 404
+    assert area_client.get("/api/situation/cell/non-una-cella").status_code == 422
+
+
+def test_endpoint_regione(area_client: TestClient) -> None:
+    r = area_client.get("/api/situation/aoi/it-sit")
+    assert r.status_code == 200 and r.json()["object"]["kind"] == "aoi"
+    assert r.json()["verified_events"] is None
+    assert area_client.get("/api/situation/aoi/it-nessuna").status_code == 404
+    assert area_client.get("/api/situation/aoi/IT_X").status_code == 422
+
+
+def test_endpoint_cap(area_client: TestClient) -> None:
+    for path in (
+        "/api/situation/cap/cell/it-sit%7C0%7C1",
+        "/api/situation/cap/aoi/it-sit",
+        "/api/situation/cap/comune/063049",
+    ):
+        r = area_client.get(path)
+        assert r.status_code == 200, path
+        assert r.headers["content-type"].startswith("application/cap+xml")
+        assert r.content.startswith(b"<?xml")
+    assert area_client.get("/api/situation/cap/cell/it-sit%7C9%7C9").status_code == 404
+    assert area_client.get("/api/situation/cap/comune/999999").status_code == 404
+    assert area_client.get("/api/situation/cap/dataset/abc").status_code == 422

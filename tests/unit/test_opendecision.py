@@ -18,7 +18,7 @@ import pytest
 from limen.config.settings import Settings
 from limen.core import opendecision as od
 from limen.core.situation import Situation
-from tests.unit.test_situation import NOW, build
+from tests.unit.test_situation import CELL_ID, NOW, build, build_area
 
 OGGETTO = {"kind": "comune", "id": "063049", "label": "Napoli", "url": ""}
 DECISIONE = {
@@ -45,8 +45,14 @@ def settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
     return Settings()
 
 
-async def _loader(istat_code: str, **_: Any) -> Situation | None:
-    return build() if istat_code == "063049" else None
+async def _loader(kind: str, object_id: str, **_: Any) -> Situation | None:
+    if kind == "comune" and object_id == "063049":
+        return build()
+    if kind == "cell" and object_id == CELL_ID:
+        return build_area("cell")
+    if kind == "aoi" and object_id == "it-sit":
+        return build_area("aoi")
+    return None
 
 
 def _contratto(result: dict[str, Any]) -> None:
@@ -155,7 +161,7 @@ async def test_comune_sconosciuto(settings: Settings) -> None:
 async def test_tempo_scaduto_degrada(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
     monkeypatch.setenv("OPENDECISION__TIMEOUT_S", "0.01")
 
-    async def _lento(istat_code: str, **_: Any) -> Situation | None:
+    async def _lento(kind: str, object_id: str, **_: Any) -> Situation | None:
         await asyncio.sleep(1)
         return None
 
@@ -164,7 +170,7 @@ async def test_tempo_scaduto_degrada(monkeypatch: pytest.MonkeyPatch, settings: 
 
 
 async def test_errore_degrada(settings: Settings) -> None:
-    async def _rotto(istat_code: str, **_: Any) -> Situation | None:
+    async def _rotto(kind: str, object_id: str, **_: Any) -> Situation | None:
         raise ConnectionError("db giù")
 
     r = await od.gather_evidence("1.1", OGGETTO, "frane", settings=settings, loader=_rotto)
@@ -181,8 +187,8 @@ def test_tetto_delle_prove() -> None:
 # --- on_decision ---------------------------------------------------------------
 
 
-def test_on_decision_restituisce_solo_un_link(settings: Settings) -> None:
-    r = od.on_decision("1.0", DECISIONE, settings=settings)
+async def test_on_decision_restituisce_il_link_e_il_cap(settings: Settings) -> None:
+    r = await od.on_decision("1.0", DECISIONE, settings=settings, loader=_loader)
     od.ActionsResult.model_validate(r)
     assert r == {
         "actions": [
@@ -190,26 +196,114 @@ def test_on_decision_restituisce_solo_un_link(settings: Settings) -> None:
                 "label": "Situazione di Napoli su Limen (sola lettura)",
                 "url": "https://limen.example.it/#/workspace/dossier/063049",
                 "status": "completed",
-            }
+            },
+            {
+                "label": (
+                    "Messaggio CAP 1.2 della situazione di Napoli (esercitazione, non inviato)"
+                ),
+                "url": "https://limen.example.it/api/situation/cap/comune/063049",
+                "status": "completed",
+            },
         ]
     }
 
 
-def test_on_decision_non_legge_ne_registra_il_firmatario(
+@pytest.mark.parametrize(
+    ("oggetto", "cap"),
+    [
+        (
+            {"kind": "cell", "id": CELL_ID, "label": "Cella"},
+            "https://limen.example.it/api/situation/cap/cell/it-sit%7C0%7C1",
+        ),
+        (
+            {"kind": "aoi", "id": "it-sit", "label": "Situlandia"},
+            "https://limen.example.it/api/situation/cap/aoi/it-sit",
+        ),
+    ],
+)
+async def test_on_decision_cella_e_regione(
+    settings: Settings, oggetto: dict[str, Any], cap: str
+) -> None:
+    r = await od.on_decision(
+        "1.1", {**DECISIONE, "object": oggetto}, settings=settings, loader=_loader
+    )
+    od.ActionsResult.model_validate(r)
+    assert [a["url"] for a in r["actions"]][1] == cap
+
+
+def test_on_decision_non_invia_niente() -> None:
+    """Il CAP si restituisce come indirizzo: né il protocollo né il costruttore
+    importano un canale, il dispatcher o un client HTTP."""
+    import ast
+    import inspect
+
+    from limen.core.standard import cap as cap_mod
+
+    for modulo in (od, cap_mod):
+        albero = ast.parse(inspect.getsource(modulo))
+        nomi = {n.module or "" for n in ast.walk(albero) if isinstance(n, ast.ImportFrom)} | {
+            a.name for n in ast.walk(albero) if isinstance(n, ast.Import) for a in n.names
+        }
+        assert not any(
+            x.startswith(("limen.notifications", "limen.integrations", "httpx", "smtplib"))
+            for x in nomi
+        ), nomi
+
+
+async def test_on_decision_non_legge_ne_registra_il_firmatario(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    od.on_decision("1.1", DECISIONE, settings=settings)
-    od.on_decision("1.1", DECISIONE, settings=settings)  # consegna almeno una volta
+    await od.on_decision("1.1", DECISIONE, settings=settings, loader=_loader)
+    # consegna almeno una volta
+    await od.on_decision("1.1", DECISIONE, settings=settings, loader=_loader)
     uscita = capsys.readouterr()
     assert "Maria Rossi" not in uscita.out + uscita.err
     assert "Chiudiamo da stasera" not in uscita.out + uscita.err
     assert "signer_name" not in od.DecisionNotice.model_fields
 
 
-def test_on_decision_oggetto_altrui(settings: Settings) -> None:
+async def test_on_decision_oggetto_altrui_sconosciuto_o_illeggibile(settings: Settings) -> None:
     altra = {**DECISIONE, "object": {"kind": "dataset", "id": "abc", "label": "X"}}
-    assert od.on_decision("1.1", altra, settings=settings) == {"actions": []}
-    assert od.on_decision("1.1", {"rotta": True}, settings=settings) == {"actions": []}
+    assert await od.on_decision("1.1", altra, settings=settings, loader=_loader) == {"actions": []}
+    rotta = {"rotta": True}
+    assert await od.on_decision("1.1", rotta, settings=settings, loader=_loader) == {"actions": []}
+    ignoto = {**DECISIONE, "object": {**OGGETTO, "id": "999999"}}
+    assert await od.on_decision("1.1", ignoto, settings=settings, loader=_loader) == {"actions": []}
+
+    async def _rotto(kind: str, object_id: str, **_: Any) -> Situation | None:
+        raise ConnectionError("db giù")
+
+    assert await od.on_decision("1.1", DECISIONE, settings=settings, loader=_rotto) == {
+        "actions": []
+    }
+
+
+# --- gather_evidence su cella e regione ----------------------------------------
+
+
+async def test_prove_di_una_cella(settings: Settings) -> None:
+    oggetto = {"kind": "cell", "id": CELL_ID, "label": "Cella"}
+    r = await od.gather_evidence("1.1", oggetto, "", settings=settings, loader=_loader)
+    _contratto(r)
+    testi = [e["text"] for e in r["evidence"]]
+    assert any("adesso: classe alto (punteggio 0,67 sulla cella)." in t for t in testi)
+    assert any("Incendio boschivo a Cella it-sit|0|1, adesso: non misurato" in t for t in testi)
+    assert any("Limen li legge per comune" in u for u in r["unknowns"])
+    # Niente «cercato, non trovato» per ciò che per una cella non si cerca.
+    assert not any("non ancora importata" in u or "Eventi verificati" in u for u in r["unknowns"])
+    assert {e["source_label"] for e in r["evidence"]} == {
+        "Limen — stima di pericolo per la cella da 1 km"
+    }
+
+
+async def test_prove_di_una_regione_contano_le_celle_senza_dato(settings: Settings) -> None:
+    oggetto = {"kind": "aoi", "id": "it-sit", "label": "Situlandia"}
+    r = await od.gather_evidence("1.1", oggetto, "frane", settings=settings, loader=_loader)
+    _contratto(r)
+    testi = " ".join(e["text"] for e in r["evidence"])
+    assert "sulla cella peggiore della regione" in testi
+    assert "1 celle su 2 senza il dato" in testi
+    assert any("1 celle di Situlandia non misurate" in u for u in r["unknowns"])
 
 
 # --- report_outcome ------------------------------------------------------------
