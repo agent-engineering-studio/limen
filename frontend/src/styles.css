@@ -69,6 +69,12 @@
    I colori di stato si scuriscono fin sopra 4,5:1 sul pannello bianco. */
 :root[data-mantine-color-scheme="light"] {
   color-scheme: light;
+  /* Le classi di rischio come testo (RISK_TEXT_BY_LEVEL), sopra 4,5:1. */
+  --risk-text-none: #5b6878;
+  --risk-text-low: #1d7566;
+  --risk-text-moderate: #866a00;
+  --risk-text-high: #b0510a;
+  --risk-text-very-high: #c0223e;
   --bg: #f3f5f8;
   --panel: #ffffff;
   --panel-raised: #f6f8fa;

@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { RISK_TEXT_BY_LEVEL, RISK_TEXT_TOKEN } from "../lib/risk-colors";
 import { VARIABILI_CSS } from "../lib/theme";
 
 // Letto dal disco: con `css: false` in vitest un import `?raw` di un CSS è
@@ -59,6 +60,16 @@ describe("accessibilità nel foglio e nel tema", () => {
     // #f6ede6 è il riquadro degli avvisi previsionali come lo misura axe.
     for (const fondo of ["#ffffff", tokenChiaro("--panel"), tokenChiaro("--accent-box"), "#f6ede6"]) {
       expect(contrasto(muted, fondo)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("le cifre colorate per classe restano sopra 4,5:1 nel tema chiaro", () => {
+    for (const [livello, token] of Object.entries(RISK_TEXT_TOKEN)) {
+      expect(RISK_TEXT_BY_LEVEL[livello as keyof typeof RISK_TEXT_TOKEN]).toContain(`var(${token},`);
+      const colore = tokenChiaro(token);
+      for (const fondo of ["#ffffff", tokenChiaro("--panel"), tokenChiaro("--panel-raised"), tokenChiaro("--bg")]) {
+        expect(contrasto(colore, fondo)).toBeGreaterThanOrEqual(4.5);
+      }
     }
   });
 
