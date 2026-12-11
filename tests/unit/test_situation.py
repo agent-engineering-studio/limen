@@ -212,6 +212,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
 
     class _Deps:
         settings = Settings()
+        cache = None
 
     app = FastAPI()
     app.state.deps = _Deps()
@@ -453,3 +454,96 @@ def test_endpoint_cap(area_client: TestClient) -> None:
     assert area_client.get("/api/situation/cap/cell/it-sit%7C9%7C9").status_code == 404
     assert area_client.get("/api/situation/cap/comune/999999").status_code == 404
     assert area_client.get("/api/situation/cap/dataset/abc").status_code == 422
+
+
+# --- cache della regione ----------------------------------------------------
+
+
+class _MemCache:
+    def __init__(self, *, fail: bool = False) -> None:
+        self.data: dict[str, Any] = {}
+        self.ttls: list[int] = []
+        self.fail = fail
+
+    async def get_json(self, key: str) -> Any | None:
+        if self.fail:
+            raise RuntimeError("cache giù")
+        return self.data.get(key)
+
+    async def set_json(self, key: str, value: Any, *, ttl_seconds: int) -> None:
+        if self.fail:
+            raise RuntimeError("cache giù")
+        self.data[key] = value
+        self.ttls.append(ttl_seconds)
+
+    async def delete(self, key: str) -> None:
+        self.data.pop(key, None)
+
+
+@pytest.fixture
+def aoi_repo(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    from limen.data.repos import situation_repo
+
+    state: dict[str, Any] = {"calls": 0, "sweep": datetime(2026, 12, 8, 9, tzinfo=UTC)}
+
+    async def _aoi(aoi_id: str) -> dict[str, Any] | None:
+        state["calls"] += 1
+        return AOI if aoi_id == "it-sit" else None
+
+    async def _latest() -> Any:
+        if isinstance(state["sweep"], Exception):
+            raise state["sweep"]
+        return state["sweep"]
+
+    monkeypatch.setattr(situation_repo, "aoi_situation", _aoi)
+    monkeypatch.setattr(situation_repo, "latest_computed_at", _latest)
+    return state
+
+
+async def test_regione_in_cache_hit_e_miss(aoi_repo: dict[str, Any]) -> None:
+    cache = _MemCache()
+    prima = await sit.cached_aoi_situation(cache, "it-sit", settings=Settings())
+    seconda = await sit.cached_aoi_situation(cache, "it-sit", settings=Settings())
+    assert prima is not None and seconda is not None
+    assert aoi_repo["calls"] == 1
+    assert cache.ttls == [sit.AOI_CACHE_TTL_SECONDS]
+    assert seconda.model_dump(mode="json") == prima.model_dump(mode="json")
+    # Una regione che non c'è non si salva.
+    assert await sit.cached_aoi_situation(cache, "it-nessuna", settings=Settings()) is None
+    assert len(cache.data) == 1
+
+
+async def test_regione_uno_sweep_nuovo_invalida(aoi_repo: dict[str, Any]) -> None:
+    cache = _MemCache()
+    await sit.cached_aoi_situation(cache, "it-sit", settings=Settings())
+    aoi_repo["sweep"] = datetime(2026, 12, 8, 10, tzinfo=UTC)
+    await sit.cached_aoi_situation(cache, "it-sit", settings=Settings())
+    assert aoi_repo["calls"] == 2
+    await sit.cached_aoi_situation(cache, "it-sit", settings=Settings())
+    assert aoi_repo["calls"] == 2
+
+
+async def test_regione_senza_cache_si_calcola(aoi_repo: dict[str, Any]) -> None:
+    rotta = _MemCache(fail=True)
+    assert await sit.cached_aoi_situation(rotta, "it-sit", settings=Settings()) is not None
+    assert aoi_repo["calls"] == 1
+    # L'ora dello sweep illeggibile, o nessuno sweep ancora: si calcola, non si salva.
+    cache = _MemCache()
+    aoi_repo["sweep"] = RuntimeError("db giù")
+    assert await sit.cached_aoi_situation(cache, "it-sit", settings=Settings()) is not None
+    aoi_repo["sweep"] = None
+    assert await sit.cached_aoi_situation(cache, "it-sit", settings=Settings()) is not None
+    assert aoi_repo["calls"] == 3 and cache.data == {}
+
+
+async def test_regione_scrittura_fallita_non_rompe(
+    aoi_repo: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = _MemCache()
+
+    async def _rotta(key: str, value: Any, *, ttl_seconds: int) -> None:
+        raise RuntimeError("disco pieno")
+
+    monkeypatch.setattr(cache, "set_json", _rotta)
+    assert await sit.cached_aoi_situation(cache, "it-sit", settings=Settings()) is not None
+    assert cache.data == {}
