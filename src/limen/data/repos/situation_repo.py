@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 import math
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from limen.data.db import acquire
@@ -68,7 +68,7 @@ GROUP BY 1
 #: sweep scrive le regioni una dopo l'altra per molti minuti, e con l'istante
 #: esatto ogni richiesta trovava un'impronta nuova e ricalcolava (report
 #: nazionale 8-25 s anche ripetuto). La scadenza delle voci resta il limite.
-_STAMP_BIN = "15 minutes"
+_STAMP_BIN = timedelta(minutes=15)
 
 
 async def latest_computed_at() -> datetime | None:
