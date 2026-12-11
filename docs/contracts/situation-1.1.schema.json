@@ -1,0 +1,705 @@
+{
+  "$defs": {
+    "Circle": {
+      "additionalProperties": false,
+      "properties": {
+        "lat": {
+          "maximum": 90,
+          "minimum": -90,
+          "title": "Lat",
+          "type": "number"
+        },
+        "lon": {
+          "maximum": 180,
+          "minimum": -180,
+          "title": "Lon",
+          "type": "number"
+        },
+        "radius_km": {
+          "exclusiveMinimum": 0,
+          "title": "Radius Km",
+          "type": "number"
+        }
+      },
+      "required": [
+        "lon",
+        "lat",
+        "radius_km"
+      ],
+      "title": "Circle",
+      "type": "object"
+    },
+    "CurrentState": {
+      "additionalProperties": false,
+      "properties": {
+        "cells": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Regione: le celle della griglia; null altrimenti.",
+          "title": "Cells"
+        },
+        "computed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Computed At"
+        },
+        "level": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "RiskLevel della cella peggiore; null se non misurato.",
+          "title": "Level"
+        },
+        "measured": {
+          "description": "Falso quando mancava un dato in ingresso: non vuol dire nessun pericolo.",
+          "title": "Measured",
+          "type": "boolean"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Punteggio della cella peggiore; null se non misurato.",
+          "title": "Score"
+        },
+        "unmeasured_cells": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Regione: le celle senza il dato, fuori da classe e punteggio; null altrimenti.",
+          "title": "Unmeasured Cells"
+        }
+      },
+      "required": [
+        "measured",
+        "level",
+        "score"
+      ],
+      "title": "CurrentState",
+      "type": "object"
+    },
+    "Exposure": {
+      "additionalProperties": false,
+      "properties": {
+        "attribution": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attribution"
+        },
+        "licence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Licence"
+        },
+        "residents": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Residents"
+        },
+        "residents_hydraulic_p2": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Residents Hydraulic P2"
+        },
+        "residents_landslide_p3p4": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Residents Landslide P3P4"
+        },
+        "source_label": {
+          "default": "ISPRA IdroGEO — indicatori di rischio del comune",
+          "title": "Source Label",
+          "type": "string"
+        },
+        "source_url": {
+          "default": "https://idrogeo.isprambiente.it",
+          "title": "Source Url",
+          "type": "string"
+        },
+        "updated": {
+          "title": "Updated",
+          "type": "string"
+        }
+      },
+      "required": [
+        "updated"
+      ],
+      "title": "Exposure",
+      "type": "object"
+    },
+    "ForecastPeak": {
+      "additionalProperties": false,
+      "properties": {
+        "horizon_h": {
+          "title": "Horizon H",
+          "type": "integer"
+        },
+        "level": {
+          "title": "Level",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        },
+        "target_at": {
+          "format": "date-time",
+          "title": "Target At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "score",
+        "horizon_h",
+        "target_at"
+      ],
+      "title": "ForecastPeak",
+      "type": "object"
+    },
+    "HazardSituation": {
+      "additionalProperties": false,
+      "properties": {
+        "attribution": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attribution"
+        },
+        "current": {
+          "$ref": "#/$defs/CurrentState"
+        },
+        "forecast_72h": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ForecastPeak"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Il picco previsto su +24/+48/+72 h; null se nessuna cella è prevista da Moderato in su (vedi forecast_note)."
+        },
+        "forecast_note": {
+          "title": "Forecast Note",
+          "type": "string"
+        },
+        "forecast_run_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Forecast Run At"
+        },
+        "forecast_unmeasured_cells": {
+          "description": "Celle previste senza il dato: non contano come «sotto Moderato».",
+          "minimum": 0,
+          "title": "Forecast Unmeasured Cells",
+          "type": "integer"
+        },
+        "hazard": {
+          "title": "Hazard",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hazard",
+        "label",
+        "current",
+        "forecast_72h",
+        "forecast_unmeasured_cells",
+        "forecast_note"
+      ],
+      "title": "HazardSituation",
+      "type": "object"
+    },
+    "OfficialAlert": {
+      "additionalProperties": false,
+      "properties": {
+        "issued_at": {
+          "format": "date-time",
+          "title": "Issued At",
+          "type": "string"
+        },
+        "source_label": {
+          "default": "Dipartimento della Protezione Civile — bollettino di criticità",
+          "title": "Source Label",
+          "type": "string"
+        },
+        "source_url": {
+          "default": "https://github.com/pcm-dpc/DPC-Bollettini-Criticita-Idrogeologica-Idraulica",
+          "title": "Source Url",
+          "type": "string"
+        },
+        "today": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OfficialAlertDay"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tomorrow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OfficialAlertDay"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "zone": {
+          "title": "Zone",
+          "type": "string"
+        }
+      },
+      "required": [
+        "zone",
+        "issued_at"
+      ],
+      "title": "OfficialAlert",
+      "type": "object"
+    },
+    "OfficialAlertDay": {
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "description": "0 nessuna, 1 gialla, 2 arancione, 3 rossa.",
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Level",
+          "type": "integer"
+        },
+        "valid_on": {
+          "title": "Valid On",
+          "type": "string"
+        }
+      },
+      "required": [
+        "valid_on",
+        "level"
+      ],
+      "title": "OfficialAlertDay",
+      "type": "object"
+    },
+    "SituationArea": {
+      "additionalProperties": false,
+      "description": "Dove sta l'oggetto, nella forma che un CAP sa dire: uno solo dei tre.",
+      "properties": {
+        "circle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Circle"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "La regione: il cerchio minimo che la contiene."
+        },
+        "istat_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Il comune: il suo codice ISTAT.",
+          "title": "Istat Code"
+        },
+        "polygon": {
+          "anyOf": [
+            {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "minItems": 4,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "La cella: l'anello esterno chiuso, coppie [lon, lat] in EPSG:4326.",
+          "title": "Polygon"
+        }
+      },
+      "title": "SituationArea",
+      "type": "object"
+    },
+    "SituationObject": {
+      "additionalProperties": false,
+      "description": "L'oggetto, con ``kind`` e ``id`` come nel protocollo di OpenDecision.",
+      "properties": {
+        "area": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SituationArea"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "description": "Codice ISTAT del comune, id della cella (aoi|riga|colonna) o id della regione.",
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "default": "comune",
+          "enum": [
+            "comune",
+            "cell",
+            "aoi"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "url": {
+          "description": "La pagina pubblica dell'oggetto su Limen.",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "url"
+      ],
+      "title": "SituationObject",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "url"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "VerifiedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "event_at": {
+          "format": "date-time",
+          "title": "Event At",
+          "type": "string"
+        },
+        "hazard": {
+          "title": "Hazard",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "anticipata, contemporanea, mancata o non_verificabile.",
+          "title": "Outcome",
+          "type": "string"
+        },
+        "place": {
+          "title": "Place",
+          "type": "string"
+        },
+        "slug": {
+          "title": "Slug",
+          "type": "string"
+        },
+        "source_urls": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Urls",
+          "type": "array"
+        }
+      },
+      "required": [
+        "slug",
+        "hazard",
+        "outcome",
+        "event_at",
+        "place",
+        "source_urls"
+      ],
+      "title": "VerifiedEvent",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "aoi_id": {
+      "title": "Aoi Id",
+      "type": "string"
+    },
+    "attention": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "L'indice di attenzione sui pericoli misurati; null se nessuno lo è. Si calcola per comune: per una cella o una regione è sempre null.",
+      "title": "Attention"
+    },
+    "attributions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Attributions",
+      "type": "array"
+    },
+    "disclaimer": {
+      "default": "Limen non è un sistema di allertamento ufficiale: le classi sono stime di pericolo calcolate da un modello, non valutano esposizione né danni e non sostituiscono i bollettini. Per allerte e decisioni fanno fede la Protezione Civile nazionale e i Centri Funzionali regionali.",
+      "title": "Disclaimer",
+      "type": "string"
+    },
+    "exposure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Exposure"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "forecast_attention": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Forecast Attention"
+    },
+    "format": {
+      "const": "limen.situation",
+      "default": "limen.situation",
+      "title": "Format",
+      "type": "string"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "hazards": {
+      "items": {
+        "$ref": "#/$defs/HazardSituation"
+      },
+      "title": "Hazards",
+      "type": "array"
+    },
+    "limen_version": {
+      "title": "Limen Version",
+      "type": "string"
+    },
+    "object": {
+      "$ref": "#/$defs/SituationObject"
+    },
+    "official_alert": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OfficialAlert"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "opendecision_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Apre in OpenDecision una decisione su questo oggetto (solo un link: la decisione e la firma restano dell'operatore). Null se non configurato.",
+      "title": "Opendecision Url"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/Source"
+      },
+      "title": "Sources",
+      "type": "array"
+    },
+    "verified_events": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/VerifiedEvent"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Gli eventi verificati nel comune; null per una cella o una regione (il registro si legge per comune), mai una lista vuota al suo posto.",
+      "title": "Verified Events"
+    },
+    "verified_events_window_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Verified Events Window Days"
+    },
+    "version": {
+      "const": "1.1",
+      "default": "1.1",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "generated_at",
+    "limen_version",
+    "object",
+    "aoi_id",
+    "attention",
+    "hazards",
+    "verified_events",
+    "verified_events_window_days",
+    "sources",
+    "attributions"
+  ],
+  "title": "limen.situation 1.1",
+  "type": "object"
+}

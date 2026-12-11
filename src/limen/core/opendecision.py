@@ -6,18 +6,24 @@ Limen li serve su ``limen-ops`` (``OPENDECISION__MCP_TOOLS=true``):
 * ``describe_application`` — ``profile: "situation_room"``, quattro ambiti
   (frane, alluvioni, incendi, multirischio) con criteri e controlli;
 * ``gather_evidence`` — per un **comune** (``kind: "comune"``, codice ISTAT),
-  le prove con fonte e data tratte dalla situazione del comune
-  (:mod:`limen.core.situation`) e le «cose non note», cioè ciò che si è
-  cercato senza trovarlo. Le opzioni della decisione non si leggono: Limen
-  non le ordina né le valuta;
-* ``on_decision`` — un solo collegamento in sola lettura alla pagina del
-  comune. **Limen non scrive niente**: non ha utenti né sessioni (epica #69),
+  una **cella** (``kind: "cell"``, ``aoi|riga|colonna``) o una **regione**
+  (``kind: "aoi"``), le prove con fonte e data tratte dalla situazione
+  dell'oggetto (:mod:`limen.core.situation`) e le «cose non note», cioè ciò
+  che si è cercato senza trovarlo. Le opzioni della decisione non si
+  leggono: Limen non le ordina né le valuta;
+* ``on_decision`` — due azioni in sola lettura: il collegamento alla pagina
+  dell'oggetto e il messaggio **CAP 1.2** della sua situazione
+  (``GET /api/situation/cap/{kind}/{id}``, ``status`` Exercise, costruito da
+  :func:`limen.core.standard.cap.messaggio_situazione`). Il CAP si
+  restituisce, **non si invia**: diffonderlo è dell'operatore, con i suoi
+  canali. **Limen non scrive niente**: non ha utenti né sessioni (epica #69),
   la notifica porta il nome di chi firma (un dato personale che qui non
   serve) e conservarla vorrebbe una tabella e una retention che nessuno ha
   chiesto. Così la consegna «almeno una volta» è già idempotente;
 * ``report_outcome`` — propone gli eventi verificati nel comune prima e dopo
-  la firma, su finestre uguali. Le classi di pericolo di allora no: la
-  retention di ``risk_assessments`` le cancella in 14 giorni.
+  la firma, su finestre uguali (solo per un comune: il registro si legge per
+  comune). Le classi di pericolo di allora no: la retention di
+  ``risk_assessments`` le cancella in 14 giorni.
 
 **Le forme non sono copiate** da ``opendecision_api/applications/protocol.py``:
 OpenDecision non ha ancora una licenza («da definire»), e un modulo senza
@@ -37,6 +43,7 @@ import re
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
 from pydantic import AfterValidator, BaseModel, Field, ValidationError
 
@@ -46,11 +53,11 @@ from limen.core.models.hazard import HazardType
 from limen.core.situation import (
     DISCLAIMER,
     HAZARD_LABEL_IT,
+    ID_PATTERNS,
     LEVEL_LABEL_IT,
-    LIMEN_SOURCE_LABEL,
+    LIMEN_SOURCE_LABELS,
     Situation,
-    comune_url,
-    load_situation,
+    load_object_situation,
     public_base_url,
 )
 
@@ -64,7 +71,6 @@ UNKNOWN_CHARS = 500
 URL_MAX = 2048
 
 _ID = r"^[a-z][a-z0-9_-]{0,39}$"
-_ISTAT = re.compile(r"^\d{6}$")
 _VERSIONE = re.compile(r"1(\.\d+)*")
 _NON_SICURI = re.compile(r"[\s\x00-\x1f\x7f-\x9f]")
 
@@ -323,10 +329,13 @@ def _data(value: str) -> date | None:
 def evidence_from_situation(
     situation: Situation, domain: str, *, base_url: str, events_max: int = 20
 ) -> tuple[list[Evidence], list[str]]:
-    """Le prove e le «cose non note» di un comune per un ambito. Pura."""
+    """Le prove e le «cose non note» di un oggetto (comune, cella, regione) per un ambito. Pura."""
     wanted = DOMAIN_HAZARDS.get(domain, DOMAIN_HAZARDS["multirischio"])
+    kind = situation.object.kind
     nome = situation.object.label
     limen_url = situation.object.url
+    limen_label = LIMEN_SOURCE_LABELS[kind]
+    dove = {"comune": "del comune", "cell": "", "aoi": "della regione"}[kind]
     evidence: list[Evidence] = []
     unknowns: list[str] = []
     if domain and domain not in DOMAIN_HAZARDS:
@@ -346,8 +355,17 @@ def evidence_from_situation(
         if c.measured and c.level is not None and c.score is not None:
             testo = (
                 f"{label} a {nome}, adesso: classe {_livello(c.level)} "
-                f"(punteggio {_num(c.score)} sulla cella peggiore del comune)."
+                f"(punteggio {_num(c.score)} sulla cella"
+                + (f" peggiore {dove})." if dove else ").")
             )
+            if c.cells is not None and c.unmeasured_cells:
+                testo += (
+                    f" {_int(c.unmeasured_cells)} celle su {_int(c.cells)} senza il dato: "
+                    "non contano come tranquille."
+                )
+                unknowns.append(
+                    f"{label}: {_int(c.unmeasured_cells)} celle di {nome} non misurate."
+                )
         else:
             testo = (
                 f"{label} a {nome}, adesso: non misurato. All'ultimo calcolo mancava un dato "
@@ -357,7 +375,7 @@ def evidence_from_situation(
         evidence.append(
             Evidence(
                 text=testo + coda,
-                source_label=LIMEN_SOURCE_LABEL,
+                source_label=limen_label,
                 source_url=limen_url,
                 measured_at=c.computed_at.date() if c.computed_at else None,
             )
@@ -376,7 +394,7 @@ def evidence_from_situation(
         evidence.append(
             Evidence(
                 text=testo + coda,
-                source_label=LIMEN_SOURCE_LABEL,
+                source_label=limen_label,
                 source_url=limen_url,
                 measured_at=h.forecast_run_at.date() if h.forecast_run_at else None,
             )
@@ -386,7 +404,15 @@ def evidence_from_situation(
                 f"{label}: {h.forecast_unmeasured_cells} celle di {nome} previste senza il dato."
             )
 
-    if _DPC_HAZARDS.intersection(wanted):
+    if kind != "comune":
+        # Allerta DPC, esposizione ed eventi si leggono per comune: qui non
+        # si sono cercati, e dirli «non trovati» sarebbe falso.
+        unknowns.append(
+            f"Allerta DPC, esposizione ISPRA ed eventi verificati: Limen li legge per comune, "
+            f"non per {'una cella' if kind == 'cell' else 'una regione'}. Chiedi la "
+            "situazione del comune."
+        )
+    elif _DPC_HAZARDS.intersection(wanted):
         a = situation.official_alert
         if a is not None:
             giorni = [
@@ -416,6 +442,7 @@ def evidence_from_situation(
     e = situation.exposure
     frane = HazardType.LANDSLIDE.value in wanted
     alluvioni = HazardType.FLOOD.value in wanted
+    comune = kind == "comune"
     if e is not None and (frane or alluvioni):
         parti = []
         if frane and e.residents_landslide_p3p4 is not None:
@@ -438,10 +465,11 @@ def evidence_from_situation(
                     measured_at=_data(e.updated),
                 )
             )
-    if e is None and (frane or alluvioni):
+    if comune and e is None and (frane or alluvioni):
         unknowns.append(f"Esposizione ISPRA di {nome}: cercata, non ancora importata.")
 
-    eventi = [v for v in situation.verified_events if v.hazard in wanted][:events_max]
+    registro = situation.verified_events or []
+    eventi = [v for v in registro if v.hazard in wanted][:events_max]
     verifiche = f"{base_url}/#/verifiche"
     for v in eventi:
         evidence.append(
@@ -458,7 +486,7 @@ def evidence_from_situation(
                 measured_at=v.event_at.date(),
             )
         )
-    if not eventi:
+    if comune and not eventi:
         unknowns.append(
             f"Eventi verificati a {nome} negli ultimi {situation.verified_events_window_days} "
             "giorni: nessuno nel registro di Limen, che raccoglie la cronaca verificata e non "
@@ -468,7 +496,7 @@ def evidence_from_situation(
     evidence.append(
         Evidence(
             text="Avvertenza: " + DISCLAIMER,
-            source_label=LIMEN_SOURCE_LABEL,
+            source_label=limen_label,
             source_url=limen_url,
             measured_at=situation.generated_at.date(),
         )
@@ -480,18 +508,33 @@ def _result(evidence: Sequence[Evidence], unknowns: Sequence[str]) -> dict[str, 
     return EvidenceResult(evidence=list(evidence), unknowns=list(unknowns)).model_dump(mode="json")
 
 
-def _comune(obj: Any) -> ObjectRef | None:
-    """L'oggetto se è un comune con un codice ISTAT valido, altrimenti ``None``."""
+def _object(obj: Any) -> ObjectRef | None:
+    """L'oggetto se è un comune, una cella o una regione con un id valido, o ``None``."""
     try:
         ref = ObjectRef.model_validate(obj)
     except ValidationError:
         return None
-    return ref if ref.kind == "comune" and _ISTAT.fullmatch(ref.id.strip()) else None
+    pattern = ID_PATTERNS.get(ref.kind)
+    if pattern is None or re.fullmatch(pattern, ref.id.strip()) is None:
+        return None
+    return ref
+
+
+def _comune(obj: Any) -> ObjectRef | None:
+    """L'oggetto se è un comune con un codice ISTAT valido, altrimenti ``None``."""
+    ref = _object(obj)
+    return ref if ref is not None and ref.kind == "comune" else None
 
 
 _OGGETTO = (
-    "Limen risponde per un comune: oggetto con kind «comune» e il codice ISTAT a sei cifre come id."
+    "Limen risponde per un comune (kind «comune», codice ISTAT a sei cifre), una cella "
+    "(kind «cell», id «aoi|riga|colonna») o una regione (kind «aoi», id della regione)."
 )
+_OGGETTO_COMUNE = (
+    "Limen propone l'esito per un comune: oggetto con kind «comune» e il codice ISTAT a sei "
+    "cifre come id."
+)
+_NOMI_KIND = {"comune": "Il comune", "cell": "La cella", "aoi": "La regione"}
 
 
 async def gather_evidence(
@@ -500,29 +543,31 @@ async def gather_evidence(
     domain: str = "",
     *,
     settings: Settings | None = None,
-    loader: Callable[..., Any] = load_situation,
+    loader: Callable[..., Any] = load_object_situation,
 ) -> dict[str, Any]:
     """Il risultato di ``gather_evidence``. Non solleva: degrada a prove vuote."""
     settings = settings or get_settings()
     if not supported(protocol_version):
         versione = str(protocol_version)[:20]
         return _result([], [f"Versione del protocollo «{versione}» non supportata."])
-    ref = _comune(obj)
+    ref = _object(obj)
     if ref is None:
         return _result([], [_OGGETTO])
     timeout = settings.opendecision.timeout_s
     try:
         situation = await asyncio.wait_for(
-            loader(ref.id.strip(), settings=settings), timeout=timeout
+            loader(ref.kind, ref.id.strip(), settings=settings), timeout=timeout
         )
     except TimeoutError:
         log.warning("integration.degraded", source="opendecision", reason="timeout")
         return _result([], [f"Limen non ha letto la situazione entro {timeout:g} s."])
     except Exception as exc:
         log.warning("integration.degraded", source="opendecision", error=type(exc).__name__)
-        return _result([], ["Limen non è riuscito a leggere la situazione del comune."])
+        return _result([], ["Limen non è riuscito a leggere la situazione dell'oggetto."])
     if situation is None:
-        return _result([], [f"Il comune {ref.id.strip()} non è tra quelli che Limen valuta."])
+        return _result(
+            [], [f"{_NOMI_KIND[ref.kind]} {ref.id.strip()} non è tra quelli che Limen valuta."]
+        )
     evidence, unknowns = evidence_from_situation(
         situation, domain, base_url=public_base_url(settings)
     )
@@ -539,23 +584,54 @@ def _notice(decision: Any) -> DecisionNotice | None:
         return None
 
 
-def on_decision(
-    protocol_version: str, decision: Any, *, settings: Settings | None = None
+def cap_url(base_url: str, kind: str, object_id: str) -> str:
+    """Dove si legge il CAP 1.2 della situazione di un oggetto."""
+    return f"{base_url}/api/situation/cap/{quote(kind, safe='')}/{quote(object_id, safe='')}"
+
+
+async def on_decision(
+    protocol_version: str,
+    decision: Any,
+    *,
+    settings: Settings | None = None,
+    loader: Callable[..., Any] = load_object_situation,
 ) -> dict[str, Any]:
-    """Il risultato di ``on_decision``: un collegamento, nessuna scrittura."""
+    """Il risultato di ``on_decision``: il link all'oggetto e il suo CAP, nessuna scrittura.
+
+    La situazione si legge solo per sapere che l'oggetto esiste e per il suo
+    indirizzo; il CAP non si invia a nessuno. Situazione illeggibile ⇒
+    nessuna azione, mai un errore.
+    """
     settings = settings or get_settings()
     n = _notice(decision)
-    ref = _comune(n.object.model_dump()) if n is not None else None
+    ref = _object(n.object.model_dump()) if n is not None else None
     if not supported(protocol_version) or ref is None:
         return ActionsResult(actions=[]).model_dump(mode="json")
     log.info("opendecision.on_decision", object_kind=ref.kind)
+    object_id = ref.id.strip()
+    try:
+        situation = await asyncio.wait_for(
+            loader(ref.kind, object_id, settings=settings),
+            timeout=settings.opendecision.timeout_s,
+        )
+    except Exception as exc:
+        log.warning("integration.degraded", source="opendecision", error=type(exc).__name__)
+        return ActionsResult(actions=[]).model_dump(mode="json")
+    if situation is None:
+        return ActionsResult(actions=[]).model_dump(mode="json")
+    nome = situation.object.label[:120]
     return ActionsResult(
         actions=[
             Action(
-                label=f"Situazione di {ref.label[:120]} su Limen (sola lettura)",
-                url=comune_url(public_base_url(settings), ref.id.strip()),
+                label=f"Situazione di {nome} su Limen (sola lettura)",
+                url=situation.object.url,
                 status="completed",
-            )
+            ),
+            Action(
+                label=f"Messaggio CAP 1.2 della situazione di {nome} (esercitazione, non inviato)",
+                url=cap_url(public_base_url(settings), ref.kind, object_id),
+                status="completed",
+            ),
         ]
     ).model_dump(mode="json")
 
@@ -589,7 +665,7 @@ async def report_outcome(
     n = _notice(decision)
     ref = _comune(n.object.model_dump()) if n is not None else None
     if not supported(protocol_version) or n is None or ref is None:
-        return OutcomeProposal(text=_OGGETTO).model_dump(mode="json")
+        return OutcomeProposal(text=_OGGETTO_COMUNE).model_dump(mode="json")
     firmata = n.signed_at if n.signed_at.tzinfo else n.signed_at.replace(tzinfo=UTC)
     finestra = min(max(now - firmata, timedelta(0)), timedelta(days=365))
     istat = ref.id.strip()

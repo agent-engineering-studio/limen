@@ -42,3 +42,39 @@ pericoli:
   wildfire:
     category: Fire
     event: Pericolo di incendio boschivo (Limen)
+
+#: Il CAP della situazione (#618), restituito da `on_decision` di OpenDecision
+#: e da `GET /api/situation/cap/...`: mai inviato. Un `info` per pericolo,
+#: con i campi della sua classe di adesso, per **ogni** classe, perché chi
+#: ha firmato una decisione vuole il messaggio anche sotto Alto. Un pericolo
+#: senza il dato prende `non_misurato`: «Unknown», mai la classe più bassa.
+situazione:
+  classi:
+    None:
+      urgency: Future
+      severity: Minor
+      certainty: Unlikely
+    Low:
+      urgency: Future
+      severity: Minor
+      certainty: Unlikely
+    Moderate:
+      urgency: Expected
+      severity: Minor
+      certainty: Possible
+    High:
+      urgency: Expected
+      severity: Moderate
+      certainty: Possible
+    VeryHigh:
+      urgency: Expected
+      severity: Severe
+      certainty: Likely
+  non_misurato:
+    urgency: Unknown
+    severity: Unknown
+    certainty: Unknown
+  #: Per una regione: oltre questa quota di celle senza il dato il pericolo
+  #: esce `non_misurato` anche se qualche cella c'è. La classe della cella
+  #: peggiore misurata resta nella descrizione, con il conteggio.
+  quota_non_misurata_max: 0.5

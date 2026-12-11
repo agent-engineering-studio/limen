@@ -70,6 +70,41 @@ async def test_nomi_istruzioni_e_annotazioni() -> None:
         assert pioggia.input_schema["properties"]["hours"]["default"] == 1
         monitor = next(t for t in strumenti if t.name == "tool_run_monitor")
         assert set(monitor.input_schema["required"]) == {"aoi_id", "admin_token"}
+        situazione = next(t for t in strumenti if t.name == "tool_situation")
+        assert set(situazione.input_schema["properties"]) == {"istat_code", "cell_id", "aoi_id"}
+        assert not situazione.input_schema.get("required")
+
+
+async def test_il_numero_dei_tool_in_claude_md() -> None:
+    """La riga di CLAUDE.md su ``limen-ops`` conta i ``tool_*``: deve dire il vero."""
+    import re
+    from pathlib import Path
+
+    testo = (Path(__file__).parents[2] / "CLAUDE.md").read_text(encoding="utf-8")
+    riga = next(r for r in testo.splitlines() if "`limen-ops` also serves the open data" in r)
+    dichiarati = {int(n) for n in re.findall(r"the (\d+) `tool_\*`", riga)}
+    async with Client(server._build_server(dati_aperti=False)) as client:
+        nomi = [t.name for t in (await client.list_tools()).tools]
+    assert dichiarati == {sum(n.startswith("tool_") for n in nomi)}
+
+
+async def test_tool_situation_vuole_un_solo_oggetto(monkeypatch: pytest.MonkeyPatch) -> None:
+    from limen.core import situation as sit
+
+    chiesti: list[tuple[str, str]] = []
+
+    async def _carica(kind: str, object_id: str, **_: Any) -> None:
+        chiesti.append((kind, object_id))
+        return None
+
+    monkeypatch.setattr(sit, "load_object_situation", _carica)
+    assert "error" in await server.tool_situation()
+    assert "error" in await server.tool_situation(istat_code="063049", aoi_id="it-x")
+    r = await server.tool_situation(cell_id="it-x|1|2")
+    assert r == {"error": "cell 'it-x|1|2' not found"}
+    await server.tool_situation(aoi_id="it-x")
+    await server.tool_situation(istat_code="063049")
+    assert chiesti == [("cell", "it-x|1|2"), ("aoi", "it-x"), ("comune", "063049")]
 
 
 async def test_una_chiamata_e_il_token_admin(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -229,7 +264,7 @@ async def test_il_protocollo_attraverso_mcp(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("PUBBLICO__URL", "https://limen.example.it")
     impostazioni.get_settings.cache_clear()
 
-    async def _niente(istat_code: str, **_: Any) -> None:
+    async def _niente(kind: str, object_id: str, **_: Any) -> None:
         return None
 
     original = opendecision.gather_evidence
@@ -238,6 +273,17 @@ async def test_il_protocollo_attraverso_mcp(monkeypatch: pytest.MonkeyPatch) -> 
         return await original(protocol_version, obj, domain, loader=_niente)
 
     monkeypatch.setattr(opendecision, "gather_evidence", _raccogli)
+    notifica = opendecision.on_decision
+
+    async def _carica(kind: str, object_id: str, **_: Any) -> Any:
+        from tests.unit.test_situation import build
+
+        return build()
+
+    async def _decidi(protocol_version: str, decision: Any) -> dict[str, Any]:
+        return await notifica(protocol_version, decision, loader=_carica)
+
+    monkeypatch.setattr(opendecision, "on_decision", _decidi)
     oggetto = {"kind": "comune", "id": "063049", "label": "Napoli", "url": ""}
     decisione = {
         "id": "d1",
@@ -275,5 +321,8 @@ async def test_il_protocollo_attraverso_mcp(monkeypatch: pytest.MonkeyPatch) -> 
                 )
             )
             assert a["actions"][0]["url"] == "https://limen.example.it/#/workspace/dossier/063049"
+            assert a["actions"][1]["url"] == (
+                "https://limen.example.it/api/situation/cap/comune/063049"
+            )
     finally:
         impostazioni.get_settings.cache_clear()

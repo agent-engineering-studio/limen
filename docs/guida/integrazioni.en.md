@@ -90,6 +90,8 @@ curl -s 'http://127.0.0.1:8080/api/aoi/it-puglia/risk/latest?hazard=flood'
 | `GET /api/comune/{istat_code}/history?hours=168` | Observed and forecast series per hazard, for the trend charts. |
 | `GET /api/comune/{istat_code}/forecast-runs?hazard=` | The latest archived forecast runs for the municipality, with the worst cell at each lead time; same shape and same caveat as the per-cell route. |
 | `GET /api/situation/{istat_code}` | A municipality's situation in the `limen.situation` contract (used by OpenDecision): class per hazard, forecast peak within 72 hours, dated sources and a disclaimer. `GET /api/situation/schema` returns its JSON schema. |
+| `GET /api/situation/cell/{cell_id}`, `GET /api/situation/aoi/{aoi_id}` | The same situation for a 1 km cell or a region; a hazard without its data comes out «not measured», never calm. |
+| `GET /api/situation/cap/{kind}/{id}` | The situation as a CAP 1.2 message (exercise), returned and never sent. |
 | `GET /api/regioni` | The picture per region, most to watch first: hazards, forecast, municipalities, today's and tomorrow's official warning, and the narrative per hazard with its translations. |
 | `GET /api/regioni/rapporto.pdf?aoi=` | The PDF report for one region, or for all of them without `aoi`. Every page carries the Copernicus attribution. |
 
@@ -279,7 +281,7 @@ Read tools (open):
 | `tool_radar_status(lon?, lat?)` | Which DPC radars are reported on or off (a hint, not proof). |
 | `tool_ems_attivazioni()` | The Copernicus EMS flood activations in the catalogue (observed water, not alerts). |
 | `tool_ems_registro_comuni(codice)` | The municipalities touched by an EMS activation's observed water, km² per municipality. |
-| `tool_situation(istat_code)` | A municipality's situation in the `limen.situation` contract: classes, 72-hour peak, sources. |
+| `tool_situation(istat_code \| cell_id \| aoi_id)` | The situation of a municipality, a cell or a region in the `limen.situation` contract: classes, 72-hour peak, sources. |
 
 Write tools (enabled only by `MCP_ADMIN_TOKEN`: variable unset ⇒
 disabled, and the tool answers with an error instead of acting):
