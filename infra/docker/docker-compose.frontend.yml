@@ -359,6 +359,13 @@ services:
       DATABASE_URL: postgres://limen_tiles:${DB__TILES_PASSWORD:-}@postgres:5432/limen?sslmode=disable
       TS_HTTPHOST: "0.0.0.0"
       TS_HTTPPORT: "7800"
+      # Il default è 4 connessioni e 10 s: la mappa chiede 30-40 tile insieme
+      # (rischio più un livello per cella), la coda sulle quattro connessioni
+      # superava i 10 s e la tile tornava 500 (verifica UI dell'11/12/2026).
+      # Postgres ha 4 CPU e le tile aspettano anche il disco: 8 connessioni
+      # smaltiscono la raffica, 20 s la lasciano finire invece di buttarla.
+      TS_DBPOOLMAXCONNS: "8"
+      TS_DBTIMEOUT: "20"
     # scripts/demo_walkthrough.sh hits this from the host.
     ports:
       - "${LIMEN_TILESERV_BIND:-127.0.0.1}:7800:7800"
@@ -592,10 +599,12 @@ configs:
         # si rinfresca ogni 5 minuti: 300 secondi, mai di più — il default per
         # ogni percorso non elencato. La pericolosità idraulica (PGRA) cambia
         # solo quando si ricarica la fonte: 6 ore. Alluvioni osservate e aree
-        # bruciate cambiano con una sincronizzazione: 1 ora. Le allerte DPC
+        # bruciate cambiano con una sincronizzazione: 1 ora. Quota sul fondo
+        # valle e copertura dei dati cambiano solo con il bootstrap statico:
+        # 6 ore come la PGRA. Le allerte DPC
         # sono «oggi»: restano a 300.
         handle_path /tiles/* {
-          @tiles_static path /public.flood_hazard_subdiv/*
+          @tiles_static path /public.flood_hazard_subdiv/* /public.valley_height_at/* /public.data_coverage_at/*
           @tiles_sync path /public.flood_events/* /public.v_fire_perimeters/*
           vars tiles_cache "public, max-age=300"
           vars @tiles_static tiles_cache "public, max-age=21600"

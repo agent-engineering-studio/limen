@@ -100,17 +100,45 @@ async def risk_summary(
             aoi_id,
             _coerce_hazard(hazard).value,
         )
-    return [
-        {
-            "aoi_id": str(r["aoi_id"]),
-            "computed_at": r["computed_at"].isoformat(),
-            "cells_scored": int(r["cells"]),
-            "max_score": round(float(r["max_score"]), 3),
-            "high_or_above": int(r["high_or_above"]),
-            "moderate": int(r["moderate"]),
-        }
-        for r in rows
-    ]
+    return [_summary_row(r) for r in rows]
+
+
+def _summary_row(r: Any) -> dict[str, Any]:
+    return {
+        "aoi_id": str(r["aoi_id"]),
+        "computed_at": r["computed_at"].isoformat(),
+        "cells_scored": int(r["cells"]),
+        "max_score": round(float(r["max_score"]), 3),
+        "high_or_above": int(r["high_or_above"]),
+        "moderate": int(r["moderate"]),
+    }
+
+
+async def risk_summaries() -> dict[str, list[dict[str, Any]]]:
+    """`risk_summary` di ogni pericolo abilitato, in una scansione sola.
+
+    Il report nazionale la chiedeva una volta per il pericolo in testa e una
+    per ogni blocco: quattro letture complete di `latest_risk` (1,4 GB con il
+    `factors`, 3-5 s l'una). Stesse righe e stesso ordine, per pericolo.
+    """
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT hazard_type::text AS hazard, aoi_id, MAX(computed_at) AS computed_at,
+                   COUNT(*) AS cells,
+                   MAX(risk_score) AS max_score,
+                   COUNT(*) FILTER (WHERE risk_level IN ('High','VeryHigh')) AS high_or_above,
+                   COUNT(*) FILTER (WHERE risk_level = 'Moderate') AS moderate
+            FROM mv_latest_risk
+            WHERE risk_score IS NOT NULL
+            GROUP BY hazard_type, aoi_id
+            ORDER BY hazard_type, high_or_above DESC, max_score DESC, aoi_id
+            """
+        )
+    out: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        out.setdefault(str(r["hazard"]), []).append(_summary_row(r))
+    return out
 
 
 async def top_risk_cells(
@@ -121,17 +149,23 @@ async def top_risk_cells(
     async with acquire() as conn:
         rows = await conn.fetch(
             """
-            SELECT cell_id, aoi_id, risk_score AS score,
-                   risk_level AS class, computed_at
-            FROM mv_latest_risk
-            WHERE risk_score IS NOT NULL
-              AND hazard_type = $3
-              AND ($2::text IS NULL OR aoi_id = $2)
+            -- Le stesse righe di `mv_latest_risk` con un punteggio (celle
+            -- della griglia, pericoli abilitati), lette da `latest_risk`: la
+            -- vista ordina su `g.id` e il planner ordinava tutto il pericolo
+            -- (2-3 s), mentre qui l'ordine è quello dell'indice
+            -- `latest_risk_hazard_score_idx` (migrazione 138).
+            SELECT r.cell_id, g.aoi_id, r.score, r.class, r.computed_at
+            FROM latest_risk r
+            JOIN grid_cells g ON g.id = r.cell_id
+            JOIN hazards h ON h.hazard = r.hazard_type AND h.enabled
+            WHERE r.score IS NOT NULL
+              AND r.hazard_type = $3
+              AND ($2::text IS NULL OR g.aoi_id = $2)
             -- cell_id spareggia: senza di esso una griglia con molte celle
             -- allo stesso punteggio (lo scenario normale in un giorno
             -- tranquillo) restituisce N righe arbitrarie, e un agente che
             -- ripete la domanda ottiene una risposta diversa senza motivo.
-            ORDER BY risk_score DESC, cell_id
+            ORDER BY r.score DESC, r.cell_id
             LIMIT $1
             """,
             limit,
@@ -375,7 +409,8 @@ async def national_report(hazard: str | None = None) -> dict[str, Any]:
     firing. Both are additive: nothing that existed moved.
     """
     hz = _coerce_hazard(hazard)
-    regions = await risk_summary(hazard=hz.value)
+    summaries = await risk_summaries()
+    regions = summaries.get(hz.value, [])
     top = await top_risk_cells(limit=10, hazard=hz.value)
     async with acquire() as conn:
         ml_rows = await conn.fetch(
@@ -429,7 +464,7 @@ async def national_report(hazard: str | None = None) -> dict[str, Any]:
     ml_cells = [str(r["cell_id"]) for r in ml_rows]
     ml_places = await _places(ml_cells)
 
-    per_hazard = await _per_hazard_blocks(_places)
+    per_hazard = await _per_hazard_blocks(_places, summaries)
     cascades = await active_cascades()
 
     report = {
@@ -465,6 +500,7 @@ async def national_report(hazard: str | None = None) -> dict[str, Any]:
 
 async def _per_hazard_blocks(
     places: Callable[[list[str]], Awaitable[list[str | None]]],
+    summaries: dict[str, list[dict[str, Any]]],
 ) -> list[dict[str, Any]]:
     """One summary block per scorable hazard, for the report's hazard sections.
 
@@ -478,7 +514,7 @@ async def _per_hazard_blocks(
     labelled = await scorable_with_labels()
     blocks: list[dict[str, Any]] = []
     for hazard, label in labelled:
-        summary = await risk_summary(hazard=hazard.value)
+        summary = summaries.get(hazard.value, [])
         top = await top_risk_cells(limit=5, hazard=hazard.value)
         blocks.append(
             {

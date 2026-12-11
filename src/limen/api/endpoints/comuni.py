@@ -21,7 +21,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 
 from limen.api.dependencies import CacheDep, DepsDep, SettingsDep
 from limen.api.schemas import ComuneDetailResponse, ComuneListResponse, ComuneRisk
-from limen.core import comuni_boundaries
+from limen.core import comuni_boundaries, read_cache
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.data.repos import comune_risk, forecast_runs_repo
 
@@ -46,15 +46,34 @@ async def list_comuni(
     ),
     # Soglia e ordine su un solo pericolo; senza, su tutti.
     hazard: HazardType | None = None,
+    *,
+    response: Response,
+    cache: CacheDep,
 ) -> ComuneListResponse:
-    rows = await comune_risk.top_comuni(
+    # Una volta per sweep e per parametri (`core.read_cache`): sotto il carico
+    # della mappa la classifica arrivava a 14-24 s.
+    read = await read_cache.cached_top_comuni(
+        cache,
         aoi_id=aoi,
         limit=limit,
         query=q,
         order=order,
         hazard=hazard.value if hazard is not None else None,
+        to_json=_comuni_json,
     )
-    return ComuneListResponse(comuni=[ComuneRisk(**r) for r in rows])
+    _mark_stale(response, read)
+    return ComuneListResponse.model_validate(read.value)
+
+
+def _comuni_json(rows: list[dict[str, Any]]) -> Any:
+    return ComuneListResponse(comuni=[ComuneRisk(**r) for r in rows]).model_dump(mode="json")
+
+
+def _mark_stale(response: Response, read: read_cache.CachedRead) -> None:
+    """Un quadro vecchio servito perché il calcolo è fallito lo dice."""
+    if read.stale:
+        response.headers["X-Limen-Stale"] = "true"
+        response.headers["Cache-Control"] = "no-store"
 
 
 @router.get("/api/comuni/boundaries")

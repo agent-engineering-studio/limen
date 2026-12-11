@@ -1,6 +1,7 @@
 """Le tile della quota sul fondo valle e della copertura dei dati (#848).
 
-`valley_height_at` e `data_coverage_at` (migrazione 137) non ricalcolano
+`valley_height_at` e `data_coverage_at` (migrazione 137, riscritte più leggere
+dalla 138) non ricalcolano
 niente: leggono colonne di `cell_static_factors`. La copertura conta le stesse
 colonne della copertura per comune di `/api/layers/coverage?istat=`: se il
 catalogo cambia, la tile conterebbe un altro insieme senza un errore.
@@ -15,7 +16,7 @@ from limen.config.catalogo_dati import carica_catalogo
 from limen.data.repos.copertura_repo import comune_layers
 
 _MIGRAZIONE = (
-    Path(__file__).parents[2] / "src/limen/data/migrations/137_valley_coverage_tiles.sql"
+    Path(__file__).parents[2] / "src/limen/data/migrations/138_national_overlay_perf.sql"
 ).read_text()
 
 
@@ -45,3 +46,10 @@ def test_entrambe_con_i_diritti_delle_altre_tile() -> None:
         assert "SECURITY DEFINER" in corpo
         assert "SET search_path = public, pg_temp" in corpo
         assert f"'public.{funzione}'" in corpo
+
+
+def test_le_tile_non_portano_l_identificativo_della_cella() -> None:
+    # ~metà del peso di una tile z8 (138): la SPA non lo legge.
+    for funzione in ("valley_height_at", "data_coverage_at"):
+        assert "AS cell_id" not in _corpo(funzione)
+        assert "ORDER BY" not in _corpo(funzione)

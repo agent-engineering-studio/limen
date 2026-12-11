@@ -223,7 +223,11 @@ SELECT s.istat_code, s.rain_mm, s.soglia, s.portata, n.quantili
 FROM s
 LEFT JOIN LATERAL (
     SELECT c.quantili FROM pioggia_climatologia c
-    WHERE c.node_lon::float8 BETWEEN ST_X(s.punto) - 0.1 AND ST_X(s.punto) + 0.1
+    -- Il riquadro anche sulla colonna NUMERIC, per la chiave primaria (vedi
+    -- l'incendio qui sotto); le condizioni esatte restano quelle in float8.
+    WHERE c.node_lon BETWEEN (ST_X(s.punto) - 0.11)::numeric AND (ST_X(s.punto) + 0.11)::numeric
+      AND c.node_lat BETWEEN (ST_Y(s.punto) - 0.11)::numeric AND (ST_Y(s.punto) + 0.11)::numeric
+      AND c.node_lon::float8 BETWEEN ST_X(s.punto) - 0.1 AND ST_X(s.punto) + 0.1
       AND c.node_lat::float8 BETWEEN ST_Y(s.punto) - 0.1 AND ST_Y(s.punto) + 0.1
     ORDER BY (c.node_lon::float8 - ST_X(s.punto)) ^ 2 + (c.node_lat::float8 - ST_Y(s.punto)) ^ 2
     LIMIT 1
@@ -281,6 +285,13 @@ LEFT JOIN LATERAL (
     SELECT fc.quantiles
     FROM fwi_climatology fc
     WHERE fc.month = extract(month FROM p.giorno)
+      -- Lo stesso riquadro sulla colonna NUMERIC, con un margine: è ciò che
+      -- lascia usare la chiave primaria (node_lon, node_lat, month). Il cast
+      -- della colonna a float8 la nascondeva, e ogni comune leggeva tutta la
+      -- climatologia (10 ms a comune, 0,7 s sui 68 di una classifica).
+      -- Le condizioni esatte restano quelle in float8 qui sotto.
+      AND fc.node_lon BETWEEN (p.lon - 0.51)::numeric AND (p.lon + 0.51)::numeric
+      AND fc.node_lat BETWEEN (p.lat - 0.51)::numeric AND (p.lat + 0.51)::numeric
       AND fc.node_lon::float8 BETWEEN p.lon - 0.5 AND p.lon + 0.5
       AND fc.node_lat::float8 BETWEEN p.lat - 0.5 AND p.lat + 0.5
       AND (fc.node_lon::float8 - p.lon) ^ 2 + (fc.node_lat::float8 - p.lat) ^ 2 <= $2::float8 ^ 2

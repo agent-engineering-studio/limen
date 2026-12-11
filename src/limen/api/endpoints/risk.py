@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Query, Response, status
 
 from limen.agents.chat_agents.briefing import deterministic_briefing
 from limen.agents.chat_agents.prompts_registry import has_narrative
-from limen.api.dependencies import DepsDep
+from limen.api.dependencies import CacheDep, DepsDep
 from limen.api.jobs.ids import JOB_HOURLY_MONITORING
 from limen.api.schemas import (
     AffidabilitaOut,
@@ -339,7 +339,7 @@ async def legend(response: Response, hazard: HazardType = DEFAULT_HAZARD) -> dic
 
 @router.get("/api/report/national")
 async def national_report_endpoint(
-    response: Response, hazard: HazardType = DEFAULT_HAZARD
+    response: Response, app_cache: CacheDep, hazard: HazardType = DEFAULT_HAZARD
 ) -> dict[str, Any]:
     """Aggregated national picture — same payload as the MCP tool.
 
@@ -347,13 +347,23 @@ async def national_report_endpoint(
     the ``hazards`` and ``cascades`` sections cover every scorable hazard no
     matter what is passed, so a client that wants the whole picture does not
     need one call per danger.
-    """
-    from limen.mcp.tools import national_report
 
-    # The picture changes at most hourly; 60 s keeps repeat navigation
-    # instant without hiding fresh sweeps.
-    response.headers["Cache-Control"] = "public, max-age=60"
-    return await national_report(hazard.value)
+    Calcolato una volta per sweep e per pericolo (``core.read_cache``): da
+    solo costava 26-37 s, e ogni visitatore lo ricalcolava.
+    """
+    from limen.core.read_cache import cached_national_report
+
+    read = await cached_national_report(app_cache, hazard.value)
+    if read.stale:
+        # L'ultimo quadro riuscito, servito perché il calcolo è fallito.
+        response.headers["X-Limen-Stale"] = "true"
+        response.headers["Cache-Control"] = "no-store"
+    else:
+        # The picture changes at most hourly; 60 s keeps repeat navigation
+        # instant without hiding fresh sweeps.
+        response.headers["Cache-Control"] = "public, max-age=60"
+    report: dict[str, Any] = read.value
+    return report
 
 
 @router.get("/api/cell/{cell_id}/multi-hazard")
