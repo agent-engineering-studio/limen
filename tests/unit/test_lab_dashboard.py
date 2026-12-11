@@ -237,7 +237,11 @@ def test_maturity_levels_from_the_yaml() -> None:
 
 def test_maturity_thresholds_come_from_config() -> None:
     cfg = lab_maturity.MaturityConfig.model_validate(
-        {"hit_window_hours": 12, "levels": [{"level": 1, "min_events": 1, "min_lift": 0}]}
+        {
+            "hit_window_hours": 12,
+            "verification_lag_hours": 0,
+            "levels": [{"level": 1, "min_events": 1, "min_lift": 0}],
+        }
     )
     lontano = [lab_maturity.Outcome("anticipata", 48.0, None)]
     s = lab_maturity.score(lontano, cfg)

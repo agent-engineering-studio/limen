@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from limen.core import lab_maturity
 
@@ -55,6 +56,9 @@ KNOWN_CHECKS = (
 _REVIEW_STATUS = {"pass": True, "fail": False}
 
 ConfidenceLevel = Literal["low", "medium", "high"]
+
+#: Il giorno di ``comune_alerts`` è quello italiano.
+_ROME = ZoneInfo("Europe/Rome")
 
 
 def _number(v: Any) -> float | int | None:
@@ -240,6 +244,102 @@ def monthly_hits(
     return out
 
 
+def _day_end(d: date) -> datetime:
+    return datetime.combine(d + timedelta(days=1), time.min, tzinfo=_ROME)
+
+
+def false_alarms_monthly(
+    alert_days: Iterable[tuple[str, date]],
+    measured: Mapping[str, int],
+    events: Iterable[tuple[str, datetime]],
+    months: Sequence[str],
+    *,
+    now: datetime,
+    window_hours: float,
+    lag_hours: float,
+) -> list[dict[str, Any]]:
+    """Per mese: i comuni-giorno in allerta e quanti senza un evento (#1020).
+
+    Un'allerta del comune C nel giorno D è confermata da un evento in C fra
+    l'inizio di D e ``window_hours`` dopo la sua fine. Finché quella finestra,
+    più ``lag_hours`` per l'arrivo dell'evento nel catalogo, non è passata è
+    ``pending``, non un falso allarme. Un mese senza comuni-giorno misurati
+    (``measured``, per ``YYYY-MM``) è non misurato: conti ``None``, mai zero.
+    ``share`` è ``None`` senza allerte giudicate."""
+    wait = timedelta(hours=window_hours + lag_hours)
+    window = timedelta(hours=window_hours)
+    by_comune: dict[str, list[datetime]] = {}
+    for istat, at in events:
+        by_comune.setdefault(istat, []).append(at)
+    counts: dict[str, list[int]] = {}
+    for comune, d in alert_days:
+        start, end = datetime.combine(d, time.min, tzinfo=_ROME), _day_end(d)
+        c = counts.setdefault(f"{d:%Y-%m}", [0, 0, 0])
+        if any(start <= at <= end + window for at in by_comune.get(comune, ())):
+            c[0] += 1
+        elif end + wait > now:
+            c[2] += 1
+        else:
+            c[1] += 1
+    out: list[dict[str, Any]] = []
+    for m in months:
+        days = measured.get(m, 0)
+        confirmed, false, pending = counts.get(m, [0, 0, 0])
+        judged = confirmed + false
+        out.append(
+            {
+                "month": m,
+                "measured_days": days or None,
+                "alerts": judged if days else None,
+                "false_alarms": false if days else None,
+                "pending": pending if days else None,
+                "share": false / judged if days and judged else None,
+            }
+        )
+    return out
+
+
+def trials_end(
+    runs: Iterable[Mapping[str, Any]],
+    median_hours: Mapping[str, float],
+    now: datetime,
+) -> dict[str, Any]:
+    """Quando finiscono le prove in coda e in corso, una dopo l'altra (#1020).
+
+    In corso: il tempo passato diviso l'avanzamento; senza avanzamento, la
+    mediana del comando meno il tempo passato. In coda: la mediana del comando.
+    Un comando senza corse finite non si stima: conta in ``unestimated`` e la
+    data è il minimo (``at`` è ``None`` se nessuna è stimabile)."""
+    hours = 0.0
+    total = estimated = 0
+    for r in runs:
+        state = r.get("state")
+        if state not in ("in_coda", "in_corso"):
+            continue
+        total += 1
+        median = median_hours.get(str(r.get("command")))
+        started = r.get("started_at")
+        if state == "in_corso" and started is not None:
+            elapsed = (now - datetime.fromisoformat(str(started))).total_seconds() / 3600
+            progress = _number(r.get("progress"))
+            if progress is not None and 0 < progress <= 1:
+                hours += max(0.0, elapsed * (1 - progress) / progress)
+                estimated += 1
+                continue
+            if median is not None:
+                hours += max(0.0, median - elapsed)
+                estimated += 1
+            continue
+        if median is not None:
+            hours += median
+            estimated += 1
+    return {
+        "at": (now + timedelta(hours=hours)).isoformat() if estimated else None,
+        "runs": total,
+        "unestimated": total - estimated,
+    }
+
+
 __all__ = [
     "BEFORE_AFTER_KEYS",
     "KNOWN_CHECKS",
@@ -247,8 +347,10 @@ __all__ = [
     "checks",
     "confidence_level",
     "decision_summary",
+    "false_alarms_monthly",
     "hazard_states",
     "last_months",
     "monthly_hits",
     "pipeline",
+    "trials_end",
 ]

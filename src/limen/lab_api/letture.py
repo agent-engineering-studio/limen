@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from dataclasses import asdict
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from importlib import resources
 from typing import Any
 
@@ -85,22 +86,33 @@ def calibrazioni() -> dict[str, Any]:
     return out
 
 
+#: Cosa cambia davvero una versione attiva di ``alert_rule``: la legge
+#: l'allerta per comune (``comune_alerts``), che è pubblica solo con
+#: ``ALERT__LEVEL=comune`` (#884, #1020).
+NOTA_APPLICAZIONI = {
+    "comune": "una versione attiva cambia l'allerta pubblica per comune",
+    "cell": "una versione attiva cambia l'allerta per comune, che oggi non è "
+    "quella pubblica: le allerte pubbliche partono per cella e non cambiano",
+}
+
+
 async def applicazioni() -> dict[str, Any]:
     """Il registro dei parametri del laboratorio e l'audit delle decisioni (#880).
 
     ``apply`` dice se il laboratorio può attivare da solo; spento, le decisioni
-    nell'audit sono in prova (``dry_run``). Una versione attiva non cambia le
-    allerte pubbliche."""
+    nell'audit sono in prova (``dry_run``). ``nota`` dice, secondo
+    ``ALERT__LEVEL``, se una versione attiva cambia le allerte pubbliche."""
     from limen.config.settings import get_settings
     from limen.data.repos import lab_parameters_repo
 
+    settings = get_settings()
     versions = await lab_parameters_repo.versions()
     return {
-        "apply": get_settings().lab.apply,
+        "apply": settings.lab.apply,
+        "alert_level": settings.alert.level,
         "applicazioni": [v.to_dict() for v in versions],
         "audit": await lab_parameters_repo.audit(),
-        "nota": "una versione attiva la legge solo l'ombra del laboratorio: "
-        "le allerte pubbliche non cambiano",
+        "nota": NOTA_APPLICAZIONI[settings.alert.level],
     }
 
 
@@ -185,6 +197,38 @@ async def ai_decisions(limit: int = 50) -> list[dict[str, Any]]:
 
 #: I mesi della serie «come sono andate le allerte».
 TODAY_MONTHS = 12
+#: Le corse finite su cui si stima la durata di una prova.
+TRIALS_HISTORY_DAYS = 60
+
+
+#: Il catalogo della verità costa ~10 s a lettura e cambia al più una volta al
+#: giorno: la vista «Oggi», che si rinfresca ogni 30 s, lo rilegge ogni ora.
+CATALOGUE_TTL = timedelta(hours=1)
+_catalogue: tuple[datetime, dict[HazardType, list[tuple[str, datetime]]]] | None = None
+_catalogue_lock = asyncio.Lock()
+
+
+async def _catalogue_events(ora: datetime) -> dict[HazardType, list[tuple[str, datetime]]]:
+    """Gli eventi del catalogo della verità per pericolo (comune, istante), con
+    le correzioni applicate: gli stessi che usa ``active-health`` (#1020)."""
+    global _catalogue
+    async with _catalogue_lock:
+        if _catalogue is None or ora - _catalogue[0] > CATALOGUE_TTL:
+            from limen.core.catalogo_verita import configurazione
+            from limen.core.truth_quality import TruthFilters, build_catalogue
+            from limen.data.repos import catalogo_verita_repo
+
+            reading = await catalogo_verita_repo.leggi()
+            events: dict[HazardType, list[tuple[str, datetime]]] = {}
+            for e in build_catalogue(
+                reading.segnalazioni,
+                configurazione(),
+                TruthFilters.from_env(),
+                corrections=reading.corrections,
+            ):
+                events.setdefault(e.hazard, []).append((e.istat, e.quando))
+            _catalogue = (ora, events)
+        return _catalogue[1]
 
 
 async def today(adesso: datetime | None = None) -> dict[str, Any]:
@@ -198,7 +242,12 @@ async def today(adesso: datetime | None = None) -> dict[str, Any]:
     comuni corretti resta fuori dal conto come non verificabile."""
     from limen.core import lab_maturity, lab_today
     from limen.core import parameter_promotion as pp
-    from limen.data.repos import lab_parameters_repo, lab_proposte_repo, verifiche_eventi_repo
+    from limen.data.repos import (
+        comune_alerts_repo,
+        lab_parameters_repo,
+        lab_proposte_repo,
+        verifiche_eventi_repo,
+    )
 
     ora = adesso or datetime.now(UTC)
     hazards = [h.value for h in HazardType]
@@ -228,9 +277,24 @@ async def today(adesso: datetime | None = None) -> dict[str, Any]:
     ]
     cfg = lab_maturity.config()
     months = lab_today.last_months(ora, TODAY_MONTHS)
+    since = date.fromisoformat(f"{months[0]}-01")
     monthly: dict[str, Any] = {}
+    false_alarms: dict[str, Any] = {}
     for h in HazardType:
         righe = await verifiche_eventi_repo.per_territorio_corrette(h)
+        first_day, days, measured = await comune_alerts_repo.alert_days(h, since)
+        false_alarms[h.value] = {
+            "since": first_day.isoformat() if first_day else None,
+            "months": lab_today.false_alarms_monthly(
+                days,
+                measured,
+                (await _catalogue_events(ora)).get(h, ()),
+                months,
+                now=ora,
+                window_hours=cfg.hit_window_hours,
+                lag_hours=cfg.verification_lag_hours,
+            ),
+        }
         monthly[h.value] = lab_today.monthly_hits(
             (
                 (
@@ -251,6 +315,10 @@ async def today(adesso: datetime | None = None) -> dict[str, Any]:
             versions, proposals, runs, observation_days=observation_days, now=ora
         ),
         "runs": runs,
+        "trials_end": lab_today.trials_end(
+            runs, await esperimenti_repo.median_hours_by_command(TRIALS_HISTORY_DAYS), ora
+        ),
         "hit_window_hours": cfg.hit_window_hours,
         "monthly": monthly,
+        "false_alarms": false_alarms,
     }

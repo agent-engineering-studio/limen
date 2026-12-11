@@ -33,6 +33,9 @@ class MaturityConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     hit_window_hours: float = Field(gt=0)
+    #: Quanto tarda un evento ad arrivare nel catalogo (raccolta e sincronie
+    #: giornaliere): prima, un'allerta senza evento è da giudicare (#1020).
+    verification_lag_hours: float = Field(ge=0)
     levels: tuple[Level, ...]
 
 

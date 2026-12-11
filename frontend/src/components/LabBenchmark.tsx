@@ -65,7 +65,7 @@ const T = testi(
     regredisce: "peggiora il champion",
     autotuning: "Auto-tuning",
     autotuningLede:
-      "Una ricerca del laboratorio propone una versione di parametri con il gate del benchmark sui giorni di prova. La policy la tiene in attesa finché la prova prospettica in ombra sul periodo sigillato non ha abbastanza episodi, e al più una modifica a settimana per pericolo. Una versione attiva la legge solo l'ombra: le allerte pubbliche non cambiano. Il rollback rimette la versione precedente.",
+      "Una ricerca del laboratorio propone una versione di parametri con il gate del benchmark sui giorni di prova. La policy la tiene in attesa finché la prova prospettica in ombra sul periodo sigillato non ha abbastanza episodi, e al più una modifica a settimana per pericolo. Il rollback rimette la versione precedente.",
     nessunaApplicazione: "Nessun parametro è stato cambiato dal laboratorio.",
     interruttore: (on: boolean): string =>
       on
@@ -106,7 +106,7 @@ const T = testi(
     regredisce: "worse than the champion",
     autotuning: "Auto-tuning",
     autotuningLede:
-      "A laboratory search proposes a parameter version together with the benchmark gate on the test days. The policy holds it until the prospective shadow test on the sealed period has enough episodes, and allows at most one change a week per hazard. An active version is read by the shadow only: public alerts do not change. A rollback restores the previous version.",
+      "A laboratory search proposes a parameter version together with the benchmark gate on the test days. The policy holds it until the prospective shadow test on the sealed period has enough episodes, and allows at most one change a week per hazard. A rollback restores the previous version.",
     nessunaApplicazione: "No parameter has been changed by the laboratory.",
     interruttore: (on: boolean): string =>
       on
@@ -248,12 +248,8 @@ export default function LabBenchmark(): JSX.Element {
       <section>
         <h3>{t.autotuning}</h3>
         <p className="shadow-muted">{t.autotuningLede}</p>
-        {app && app.applicazioni.length === 0 && (
-          <p>
-            {t.nessunaApplicazione}
-            {app.nota && <> ({app.nota})</>}
-          </p>
-        )}
+        {app?.nota && <p className="shadow-muted">{app.nota.charAt(0).toUpperCase() + app.nota.slice(1)}.</p>}
+        {app && app.applicazioni.length === 0 && <p>{t.nessunaApplicazione}</p>}
         {app && app.apply !== undefined && (
           <p className="shadow-muted">{t.interruttore(app.apply)}</p>
         )}
