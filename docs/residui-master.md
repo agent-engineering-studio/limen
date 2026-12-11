@@ -7,7 +7,8 @@ loro residui sono stati raccolti in commenti sulla master. Questo documento
 prende ogni residuo ancora aperto e dice, per ciascuno, lo stato verificato
 (PR e commit), cosa resta, chi o che cosa lo sblocca, i passi per riprenderlo
 e il criterio di go/no-go. Redatto l'11 dicembre 2026, sullo stato di `main`
-a `44b31ff` (PR #1025). Dove un numero manca si scrive «da misurare» o «da
+a `44b31ff` (PR #1025). Aggiornato lo stesso giorno a `b361f4b` (PR #1032),
+la versione in produzione alla chiusura della master. Dove un numero manca si scrive «da misurare» o «da
 chiedere», mai una stima spacciata per misura.
 
 Le voci di piattaforma (#618) hanno già i loro documenti:
@@ -20,17 +21,17 @@ Le voci di piattaforma (#618) hanno già i loro documenti:
 
 | Voce | Dove si traccia | Stato | Sblocca | Sezione |
 |---|---|---|---|---|
-| Archivio EGMS: token CLMS rifiutato | [egms-client#55](https://github.com/agent-engineering-studio/egms-client/issues/55) | bloccata | il servizio CLMS (`land.copernicus.eu` risponde 503) | [§1.1](#11-egms-token-clms-rifiutato-egms-client55-e-limen-core42) |
+| Archivio EGMS: token CLMS rifiutato | [egms-client#55](https://github.com/agent-engineering-studio/egms-client/issues/55), [#62](https://github.com/agent-engineering-studio/egms-client/issues/62) | bloccata (sonda dell'11/12 alle 15 UTC: 503, token 403) | il servizio CLMS (`land.copernicus.eu` risponde 503) | [§1.1](#11-egms-token-clms-rifiutato-egms-client55-e-limen-core42) |
 | Misura del moto as-of sulle frane | [limen-core#42](https://github.com/agent-engineering-studio/limen-core/issues/42) | bloccata su egms-client#55 | lo stesso | [§1.1](#11-egms-token-clms-rifiutato-egms-client55-e-limen-core42) |
 | Catalogo dei layer EEA | [imageserver-export#3](https://github.com/agent-engineering-studio/imageserver-export/issues/3) | parte 1 rilasciata (0.5.0), resto bloccato | il server ImageServer dell'EEA (503) | [§1.2](#12-imageserver-eea-503-imageserver-export3-e-5) |
 | Due pixel diversi fra due esportazioni | [imageserver-export#5](https://github.com/agent-engineering-studio/imageserver-export/issues/5) | bloccata | lo stesso | [§1.2](#12-imageserver-eea-503-imageserver-export3-e-5) |
-| Agenti di ricerca: ground truth, failure, reviewer, knowledge | limen-agents [#16](https://github.com/agent-engineering-studio/limen-agents/issues/16)–[#19](https://github.com/agent-engineering-studio/limen-agents/issues/19) (chiuse) | contratti uniti, **non rilasciati**, non adottati | un rilascio; la misura `live` su un host con il gateway | [§2.1](#21-limen-agents-1619-rilascio-pin-adozione-braccio-live) |
+| Agenti di ricerca: ground truth, failure, reviewer, knowledge | limen-agents [#16](https://github.com/agent-engineering-studio/limen-agents/issues/16)–[#19](https://github.com/agent-engineering-studio/limen-agents/issues/19) (chiuse) | rilasciati in **0.8.0** e fissati in Limen (PR #1027); adottato solo l'estrattore, spento di default; braccio `live` non misurato | la misura `live` su un host con il gateway | [§2.1](#21-limen-agents-1619-rilascio-pin-adozione-braccio-live) |
 | Falso positivo del reviewer su «sotto 0,5» | [limen-agents#18](https://github.com/agent-engineering-studio/limen-agents/issues/18) | da risolvere prima dell'adozione | una scelta in Limen o nella libreria | [§2.2](#22-il-falso-positivo-sotto-05-del-reviewer) |
-| Analoghi storici; meta-apprendimento | [limen-ml#16](https://github.com/agent-engineering-studio/limen-ml/issues/16), [limen-ml#17](https://github.com/agent-engineering-studio/limen-ml/issues/17) | in corso | sviluppo nella libreria | [§2.3](#23-limen-ml16-e-17-in-corso) |
+| Analoghi storici; meta-apprendimento | [limen-ml#16](https://github.com/agent-engineering-studio/limen-ml/issues/16), [limen-ml#17](https://github.com/agent-engineering-studio/limen-ml/issues/17) (chiusa) | #17 unita (limen-ml PR #24, NO-GO per Limen oggi); #16 in revisione | la PR di #16 | [§2.3](#23-limen-ml16-e-17-in-corso) |
 | TerraMind congelato su CPU | [copernicus-ems#32](https://github.com/agent-engineering-studio/copernicus-ems/issues/32) (chiusa) | stima consegnata, misura non fatta | approvazione dello scarico (~0,35 GB); **prima del ~2/2/2027** | [§3.1](#31-terramind-congelato-su-cpu-prima-che-scada-ems-data) |
 | Ombra ML da riaddestrare dopo il TWI | #1006 (unita) | da fare | `limen train` su un host con i dati, dopo il bootstrap `twi` | [§3.2](#32-ombra-ml-riaddestrata-dopo-il-twi-1006) |
-| Latenza della situazione regionale alla prima chiamata | PR #1019, #1021 | in cache misurata, a freddo no | una misura | [§3.3](#33-situazione-di-una-regione-la-prima-chiamata) |
-| Cancelli UI G0, G1, G5, G6 | #848 (chiusa) | da fare | una sessione con un browser | [§4](#4-cancelli-di-verifica-dellinterfaccia-848) |
+| Latenza della situazione regionale alla prima chiamata | PR #1019, #1021, #1031 | misurata: 4,8–5,1 s a freddo, 0,02–0,4 s in cache | una decisione (calcolo a fine sweep) | [§3.3](#33-situazione-di-una-regione-la-prima-chiamata) |
+| Cancelli UI G0, G1, G5, G6 | #848 (chiusa) | prima passata fatta (#1028), difetti corretti (#1029–#1032); route rimanenti e G6 da fare | una sessione con un browser | [§4](#4-cancelli-di-verifica-dellinterfaccia-848) |
 | EFFIS nel backtest incendio con le correzioni | #866 (chiusa), PR #1025 | aperto, dichiarato | un abbinamento fra gli strati `nrt.ba.poly` e `modis.ba.poly` | [§5.1](#51-effis-due-strati-due-identificativi) |
 | `training_samples` con le correzioni | PR #1009 | da riestrarre | `limen train` (e una decisione sulle righe vecchie) | [§5.2](#52-training_samples-e-le-correzioni) |
 | Letture grezze rimaste (non misure) | PR #1009, #1011, #1017 | aperto | una PR piccola | [§5.3](#53-letture-grezze-rimaste) |
@@ -158,7 +159,7 @@ uv run python tests/live/repeat_window.py --runs 10 --json report.json
 
 ---
 
-## 2. Contratti delle librerie uniti, non rilasciati né adottati
+## 2. Contratti delle librerie: rilascio, adozione, misure
 
 ### 2.1 limen-agents #16–#19: rilascio, pin, adozione, braccio `live`
 
@@ -172,9 +173,20 @@ contratti, e chiuse le issue con l'epica #13:
 | #18 Scientific reviewer | #26 (`f44cac3`) | `check_report` (10 regole, le sole che decidono), `review_report` con critica consultiva | `docs/reviewer-eval.md` |
 | #19 Knowledge agent | #28 (`eed7bf8`) | `limen_agents.knowledge`: bozze con citazioni verificate | `docs/knowledge-eval.md` |
 
-L'ultimo rilascio è ancora **0.7.1** (tag `v0.7.1`, `version = "0.7.1"` nel
-`pyproject.toml` di `main`), e Limen la fissa con `~=0.7.1` in tre punti del
-suo `pyproject.toml`. Nessuno dei moduli nuovi è importato da Limen. In tutte e
+**Aggiornamento dell'11/12, sera.**
+- **Passi 1 e 3 fatti.** limen-agents **0.8.0** è su PyPI (PR #29, tag
+  `v0.8.0`). Limen la fissa con `~=0.8.0` (PR #1027), in produzione da
+  `sha-28ab46e`.
+- **Passo 4 fatto solo per la ground truth.** `LLM__EVENTS_EXTRACTOR=batch|chat`,
+  con default `batch`. Failure, reviewer e knowledge non sono adottati.
+- **Passo 2 ancora bloccato.** Il gateway non risponde. Lo stato per gate è nel
+  registro su limen-agents#24.
+
+Il testo che segue è lo stato del mattino, lasciato per i passi.
+
+L'ultimo rilascio era **0.7.1** (tag `v0.7.1`, `version = "0.7.1"` nel
+`pyproject.toml` di `main`), e Limen la fissava con `~=0.7.1` in tre punti del
+suo `pyproject.toml`. Nessuno dei moduli nuovi era importato da Limen. In tutte e
 quattro le valutazioni il braccio `live`, cioè un modello vero, **non è stato
 eseguito**: sull'host dove giravano il gateway `:8091` non rispondeva.
 L'epica operativa [limen-agents#24](https://github.com/agent-engineering-studio/limen-agents/issues/24)
@@ -266,15 +278,20 @@ coltivi non dà `warnings` con la configurazione scelta.
 ### 2.3 limen-ml#16 e #17: in corso
 
 - [limen-ml#16](https://github.com/agent-engineering-studio/limen-ml/issues/16),
-  analoghi storici e spiegazioni riutilizzabili (P1): **in corso**. Nessuna PR
-  aperta l'11/12. Dipende da limen#829, #828 e #875 (chiuse). Consegna:
+  analoghi storici e spiegazioni riutilizzabili (P1): **in revisione**. Il
+  commit `f703426` sul ramo `feat/analogues` attende la PR e i controlli. Dipende da limen#829, #828 e #875 (chiuse). Consegna:
   kNN con tempo di disponibilità stretto, stesso episodio e dati tenuti fuori
   esclusi, guadagno misurato a pari carico; nessuna promozione.
 - [limen-ml#17](https://github.com/agent-engineering-studio/limen-ml/issues/17),
-  meta-apprendimento degli esperimenti (P2): **in corso**. Nessuna PR aperta
-  l'11/12. Confronto partenza a freddo contro partenza calda a pari budget su
-  campagne comparabili; con poche campagne comparabili il verdetto previsto è
-  NO-GO.
+  meta-apprendimento degli esperimenti (P2): **chiusa** con la PR #24 di
+  limen-ml (`limen_ml.warmstart`, report in `docs/api/warmstart.md`). Su storie
+  sintetiche, con campagne collegate la partenza calda dimezza il rimpianto
+  mediano a pari budget (da 0,90 a 0,26). Con campagne scorrelate non porta
+  nulla, con storie etichettate male peggiora. **NO-GO per Limen oggi**:
+  c'è una sola configurazione di campagna e nessuna campagna finita, contro le
+  3 comparabili richieste. In più la campagna frane vaglia tutta la griglia,
+  quindi l'ordine di partenza non cambia il vincitore (1600 mondi su 1600).
+  Limen non cambia nulla e non c'è un rilascio.
 
 Quando una delle due chiude, la riga qui va aggiornata con la PR, la versione
 rilasciata di limen-ml (oggi Limen fissa `~=0.4.0`) e il GO/NO-GO del report.
@@ -363,8 +380,18 @@ lo hanno misura la deriva, non il modello. Il campione V1 non si tocca.
 (PR #1021). Con la PR #1021 il documento sta in `app_cache` per 300 s, con la
 chiave legata all'ultimo sweep, e le query fanno una passata sola per tabella;
 in cache la Puglia scende da 5 s a 0,03 s (commento di chiusura di #618). La
-**prima chiamata dopo uno sweep**, cioè a cache vuota, non è stata misurata
-dopo la PR: **da misurare**.
+**prima chiamata dopo uno sweep**, cioè a cache vuota, è stata misurata
+l'11/12 alle 15:19 UTC su `sha-b361f4b`, durante uno sweep:
+
+| Regione | A freddo | In cache |
+|---|---|---|
+| Puglia | 5,1 s | 0,39 s |
+| Sicilia | 4,8 s | 0,02 s |
+
+Dalla PR #1031 la chiave arrotonda l'ultimo calcolo a 15 minuti. Prima, durante
+uno sweep, ogni richiesta trovava una chiave nuova e ricalcolava. Con la stessa
+correzione il report nazionale è sceso da 36–38 s a 7,5 s a freddo e a 0,03 s
+in cache, e la lista dei comuni a 0,04 s in cache (PR #1029).
 
 **Passi**, sul server, subito dopo uno sweep orario (la chiave cambia):
 
@@ -397,8 +424,15 @@ chiedono una verifica che i test non fanno.
 con lo script `frontend/e2e/verifica-ui.mjs` (Playwright nel container):
 13 viste su desktop nei due temi, mappa, scheda cella, laboratorio e dossier
 anche su tablet e mobile, IT/EN su due viste, tastiera, axe-core e i tempi che
-fanno da base per G5. Non copre ancora tutte le route dell'elenco sotto, e i
-difetti trovati sono lì come cose da fare.
+fanno da base per G5. Non copre ancora tutte le route dell'elenco sotto.
+I difetti trovati sono corretti e distribuiti:
+- **#1029**: prestazioni del report nazionale, della lista dei comuni e delle
+  tile dei layer nuovi;
+- **#1030**: contrasto, controlli annidati, fuoco, dimensione dei bersagli,
+  tabelle scorrevoli e sovrapposizioni;
+- **#1032**: le cifre per classe di rischio nel tema chiaro, sopra 4,5:1.
+
+Il «dopo» di axe è nella sezione «Correzioni» del rapporto.
 
 **Chi sblocca.** Una sessione con un browser vero su un'istanza con dati
 (produzione o una copia), da una persona o da Claude con un browser. Sull'host
@@ -558,7 +592,8 @@ segnalazioni, non degli eventi.
 
 La master si può chiudere quando ogni voce di questo documento ha un posto
 dove proseguire: le voci delle librerie hanno la loro issue aperta
-(egms-client#55, limen-core#42, imageserver-export#3 e #5, limen-ml#16 e #17,
-limen-agents#24), e le altre sono qui con i passi. Un risultato nuovo
+(egms-client#55 e #62, limen-core#42, imageserver-export#3 e #5, limen-ml#16,
+limen-agents#24), e le altre sono qui con i passi. Questa condizione vale
+dall'11/12/2026 sera, e la master si chiude con un rimando a questo documento. Un risultato nuovo
 (una sonda che torna, una misura fatta, un rilascio) aggiorna la riga del
 quadro con la PR o il commit, come per i documenti della #618.
