@@ -106,6 +106,10 @@ recovery plan (PNRR) ends in 2026.
 
 [to be completed by the maintainer: legal entity receiving the funds]
 
+The options (Open Collective Europe as fiscal host, or a Third Sector
+association registered in RUNTS) and what to check with an accountant are in
+decision 3 of [ADR 0002](./adr/0002-account-e-contributi.md) (in Italian).
+
 Whoever the recipient is, funded code stays under EUPL 1.2: no funding can
 lock it into a private product (`docs/book/08-trasparenza.md`). Every result
 is published with its measurement and its base rate, before and after, in
