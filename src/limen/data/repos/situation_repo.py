@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 import math
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from limen.data.db import acquire
@@ -64,28 +64,43 @@ GROUP BY 1
 """
 
 
+#: Le impronte delle cache arrotondano l'ultimo calcolo a questo passo: uno
+#: sweep scrive le regioni una dopo l'altra per molti minuti, e con l'istante
+#: esatto ogni richiesta trovava un'impronta nuova e ricalcolava (report
+#: nazionale 8-25 s anche ripetuto). La scadenza delle voci resta il limite.
+_STAMP_BIN = timedelta(minutes=15)
+
+
 async def latest_computed_at() -> datetime | None:
-    """L'ora dell'ultimo calcolo scritto in ``latest_risk``, da qualunque sweep:
-    legge l'indice ``latest_risk_computed_idx``, non la tabella."""
+    """L'ora dell'ultimo calcolo scritto in ``latest_risk``, da qualunque sweep,
+    arrotondata a :data:`_STAMP_BIN`: legge l'indice ``latest_risk_computed_idx``,
+    non la tabella."""
     async with acquire() as conn:
-        value = await conn.fetchval("SELECT max(computed_at) FROM latest_risk")
+        value = await conn.fetchval(
+            "SELECT date_bin($1::interval, max(computed_at), TIMESTAMPTZ '2000-01-01')"
+            " FROM latest_risk",
+            _STAMP_BIN,
+        )
     return value if isinstance(value, datetime) else None
 
 
 async def read_stamp() -> str | None:
-    """L'impronta di ciò che le letture aggregate mostrano: l'ultimo calcolo in
-    ``latest_risk`` (indice), l'ultimo rinfresco di ``mv_comune_risk`` (debounce
-    di 5 min dopo lo sweep) e l'ultima corsa previsionale (``latest_forecast``,
-    poche migliaia di righe). Cambia una delle tre ⇒ cambia l'impronta.
-    ``None`` se non c'è ancora nessun calcolo."""
+    """L'impronta di ciò che le letture aggregate mostrano: l'ultimo calcolo
+    in ``latest_risk`` (indice, arrotondato a :data:`_STAMP_BIN`), l'ultimo
+    rinfresco di ``mv_comune_risk`` (debounce di 5 min dopo lo sweep) e l'ultima
+    corsa previsionale (``latest_forecast``, poche migliaia di righe). Cambia una
+    delle tre ⇒ cambia l'impronta. ``None`` se non c'è ancora nessun calcolo."""
     async with acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT (SELECT max(computed_at) FROM latest_risk) AS risk,
+            SELECT (SELECT date_bin($1::interval, max(computed_at),
+                                    TIMESTAMPTZ '2000-01-01')
+                      FROM latest_risk) AS risk,
                    (SELECT refreshed_at FROM mv_refresh_state
                      WHERE view_name = 'mv_latest_risk') AS rollup,
                    (SELECT max(run_at) FROM latest_forecast) AS forecast
-            """
+            """,
+            _STAMP_BIN,
         )
     if row is None or row["risk"] is None:
         return None
