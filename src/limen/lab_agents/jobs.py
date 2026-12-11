@@ -3,8 +3,9 @@
 Il core (`limen worker`) non ha chiavi LLM: raccoglie, calcola e allerta, sempre
 con testo deterministico. Qui girano la narrativa delle regioni, il revisore
 di fedeltà, la raccolta degli eventi dalla stampa, la qualità dei dati, il
-planner e il decisore AI del laboratorio. Gli id dei job sono quelli di prima,
-così la storia in `job_runs` continua. Un job che esce con ``BudgetSuperatoError`` ripiega sul testo
+planner e il decisore AI del laboratorio, la verifica settimanale degli
+agenti. Gli id dei job sono quelli di prima, così la storia in `job_runs`
+continua. Un job che esce con ``BudgetSuperatoError`` ripiega sul testo
 deterministico, come prima: il tetto mensile lo applica `llm_factory/budget.py`.
 
 Una replica sola, come il worker: `briefing_enrichment` ha un lock di processo.
@@ -26,6 +27,7 @@ from limen.api.jobs.ids import (
     JOB_FEDELTA_RACCONTI,
     JOB_LAB_DECIDER,
     JOB_LAB_PLANNER,
+    JOB_LIVE_EVAL,
     JOB_QUALITA_DATI,
     JOB_RACCOLTA_EVENTI,
 )
@@ -35,9 +37,13 @@ from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.lab_agents.decider import run_lab_decider
 from limen.lab_agents.dependencies import LabAgentsDependencies
+from limen.lab_agents.live_eval import run_live_eval
 from limen.lab_agents.schedule import ai_jobs
 
 log = get_logger(__name__)
+
+#: I giorni del cron, da ``AiJob.weekday`` (0 = lunedì, come ``datetime.weekday``).
+_WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 
 async def run_qualita_dati(deps: LabAgentsDependencies) -> dict[str, Any]:
@@ -93,6 +99,8 @@ def _runners() -> dict[str, Any]:
         JOB_QUALITA_DATI: run_qualita_dati,
         JOB_LAB_PLANNER: track_job(JOB_LAB_PLANNER)(run_lab_planner),
         JOB_LAB_DECIDER: track_job(JOB_LAB_DECIDER)(run_lab_decider),
+        # Si traccia da sé: le metriche (cancelli e verdetto) vanno intere in `job_runs`.
+        JOB_LIVE_EVAL: run_live_eval,
     }
 
 
@@ -108,7 +116,12 @@ async def register_ai_jobs(scheduler: AsyncScheduler, deps: LabAgentsDependencie
             if job.interval_minutes is not None
             # UTC esplicito: le ore sono `*_utc`, e la pagina calcola la prossima
             # corsa in UTC; il fuso del processo non conta.
-            else CronTrigger(hour=job.hour_utc, minute=job.minute, timezone=UTC)
+            else CronTrigger(
+                day_of_week=None if job.weekday is None else _WEEKDAYS[job.weekday],
+                hour=job.hour_utc,
+                minute=job.minute,
+                timezone=UTC,
+            )
         )
         await scheduler.add_schedule(
             runners[job.job_id],

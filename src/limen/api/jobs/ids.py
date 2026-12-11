@@ -34,6 +34,8 @@ JOB_QUALITA_DATI = "limen-qualita-dati"
 JOB_LAB_PLANNER = "limen-lab-planner"
 #: Il decisore AI del laboratorio: decide dentro i gate e chiude gli esiti (migrazione 131).
 JOB_LAB_DECIDER = "limen-lab-decider"
+#: La verifica settimanale degli agenti su un modello vero (limen-agents#24): G2, G3, G4.
+JOB_LIVE_EVAL = "limen-live-eval"
 #: Il battito del servizio `lab-agents` (`limen lab agents`), separato da quello del worker.
 JOB_LAB_AGENTS_HEARTBEAT = "limen-lab-agents-heartbeat"
 #: Il battito del worker (`limen worker`): porta anche lo spazio su disco (#408).
@@ -61,6 +63,7 @@ __all__ = [
     "JOB_LAB_AGENTS_HEARTBEAT",
     "JOB_LAB_DECIDER",
     "JOB_LAB_PLANNER",
+    "JOB_LIVE_EVAL",
     "JOB_NIGHTLY",
     "JOB_NOWCAST_MONITORING",
     "JOB_PARTITIONS",

@@ -60,6 +60,27 @@ async def _ultima(job_id: str) -> job_runs_repo.JobRun | None:
     return runs[0] if runs else None
 
 
+def _verdetto(metrics: dict[str, Any]) -> dict[str, Any]:
+    """Il verdetto di un job che misura (la verifica degli agenti, limen-agents#24):
+    il complessivo e quello di ogni cancello, con i motivi. Gli altri job non
+    ne hanno: ``verdict`` è ``None``, mai un GO sottinteso."""
+    gates = metrics.get("gates")
+    return {
+        "verdict": metrics.get("verdict"),
+        "gates": [
+            {
+                "gate": g.get("gate"),
+                "verdict": g.get("verdict"),
+                "reasons": [public_text(str(r)) for r in g.get("reasons") or []],
+            }
+            for g in gates
+            if isinstance(g, dict)
+        ]
+        if isinstance(gates, list)
+        else [],
+    }
+
+
 async def ai_jobs(adesso: datetime | None = None) -> dict[str, Any]:
     """I job con un modello: cosa fanno, quando girano, com'è andata l'ultima volta.
 
@@ -84,6 +105,7 @@ async def ai_jobs(adesso: datetime | None = None) -> dict[str, Any]:
                 "interval_minutes": job.interval_minutes,
                 "hour_utc": job.hour_utc,
                 "minute": job.minute if job.hour_utc is not None else None,
+                "weekday": job.weekday,
                 "next_run_at": _iso(prossima),
                 "overdue": prossima is not None and prossima < ora,
                 "last_run": None
@@ -95,6 +117,7 @@ async def ai_jobs(adesso: datetime | None = None) -> dict[str, Any]:
                     "duration_s": run.duration_s,
                     "error": public_text(run.error),
                     "model": modello,
+                    **_verdetto(run.metrics),
                 },
             }
         )
