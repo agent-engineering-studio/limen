@@ -79,11 +79,30 @@ export const RISK_COLOR_BY_LEVEL: Record<RiskLevel, string> =
  * sparirebbero (1,9:1 il verde petrolio). Qui schiarite fin sopra 4,5:1;
  * dalla moderata in su la tinta della mappa basta già.
  */
-export const RISK_TEXT_BY_LEVEL: Record<RiskLevel, string> = {
+const RISK_TEXT_SCURO: Record<RiskLevel, string> = {
   ...Object.fromEntries(RISK_CLASSES.map((c) => [c.level, c.color])),
   None: "#94a3b4",
   Low: "#5fb3a3",
 } as Record<RiskLevel, string>;
+
+/** Il token CSS del colore di testo di una classe (`--risk-text-high`). */
+export const RISK_TEXT_TOKEN: Record<RiskLevel, string> = {
+  None: "--risk-text-none",
+  Low: "--risk-text-low",
+  Moderate: "--risk-text-moderate",
+  High: "--risk-text-high",
+  VeryHigh: "--risk-text-very-high",
+};
+
+/* Il tema chiaro ridefinisce i token in `styles.css`, scurendo le tinte fin
+   sopra 4,5:1 sul pannello bianco (l'arancio della mappa lì è 2,45:1); sul
+   tema scuro vale il valore di riserva, cioè la tinta qui sopra. */
+export const RISK_TEXT_BY_LEVEL: Record<RiskLevel, string> = Object.fromEntries(
+  (Object.keys(RISK_TEXT_SCURO) as RiskLevel[]).map((l) => [
+    l,
+    `var(${RISK_TEXT_TOKEN[l]}, ${RISK_TEXT_SCURO[l]})`,
+  ]),
+) as Record<RiskLevel, string>;
 
 /** Le classi scure, su cui il testo di un chip va chiaro e non scuro. */
 export const RISK_SCURE: ReadonlySet<RiskLevel> = new Set<RiskLevel>(["None", "Low"]);
