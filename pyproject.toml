@@ -72,7 +72,7 @@ dependencies = [
     # grounding sul KG. Gli SDK di Anthropic e OpenAI (`providers`) sono
     # sempre installati: una chiave nell'ambiente sceglie il suo fornitore,
     # senza chiavi si usa il server di inferenza (vedi `llm_factory.resolver`).
-    "limen-agents[providers,chat]~=0.7.1",
+    "limen-agents[providers,chat]~=0.8.0",
 ]
 
 [project.scripts]
@@ -96,7 +96,7 @@ dev = [
     # LLM SDKs needed only to exercise the concrete LlmClientFactory
     # construction paths in tests (anthropic + openai, from limen-agents).
     # Runtime deployment installs them via the optional `agents` group.
-    "limen-agents[providers,chat]~=0.7.1",
+    "limen-agents[providers,chat]~=0.8.0",
     "types-reportlab>=5.0.0.20261006",
 ]
 storage = [
@@ -109,7 +109,7 @@ mcp = [
     # The official MCP SDK through limen-agents' `create_server` — required to
     # actually run Limen's own MCP server (`limen.mcp.server`); without it the
     # server logs and stays off.
-    "limen-agents[mcp]~=0.7.1",
+    "limen-agents[mcp]~=0.8.0",
 ]
 ml = [
     # Tuning, CV, confronto, calibrazione e SHAP (`train`); la rete ONNX (`serve`).

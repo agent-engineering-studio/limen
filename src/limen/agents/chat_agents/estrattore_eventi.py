@@ -6,6 +6,7 @@ evento è verità: lo decide il codice di Limen (due testate, un comune che si
 risolve). I ``Titolo`` di Google News sono gli ``Headline`` della libreria.
 Qui restano i nomi con cui Limen lo importa; i metodi e gli argomenti sono
 quelli della libreria (``extract``, ``confirm``, ``usage``, ``max_wait_s``).
+``EstrattoreEventiChat`` fa lo stesso su un qualunque client della fabbrica.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from limen_agents.chat.event_extractor import (
     HAZARD_NAME_IT,
     REGIONS,
     BatchUsage,
+    ChatEventExtractor,
     EventExtractor,
     ExtractedEvent,
     Trigger,
@@ -24,6 +26,7 @@ NOME_PERICOLO = HAZARD_NAME_IT
 REGIONI = REGIONS
 Consumo = BatchUsage
 EstrattoreEventi = EventExtractor
+EstrattoreEventiChat = ChatEventExtractor
 EventoEstratto = ExtractedEvent
 Innesco = Trigger
 elenco = headline_list
@@ -33,6 +36,7 @@ __all__ = [
     "REGIONI",
     "Consumo",
     "EstrattoreEventi",
+    "EstrattoreEventiChat",
     "EventoEstratto",
     "Innesco",
     "elenco",

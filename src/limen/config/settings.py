@@ -182,6 +182,9 @@ class LLMModels(BaseSettings):
     # proposte, dà GO/NO-GO, attiva i parametri, sempre dentro i gate
     # deterministici. Non tocca i punteggi.
     decider: str = "claude-sonnet-5-5"
+    # L'estrattore degli eventi in chat (`LLM__EVENTS_EXTRACTOR=chat`): un
+    # ruolo del gateway come gli altri, dentro il tetto mensile.
+    extractor: str = "claude-sonnet-5-5"
 
 
 class LLMSettings(BaseSettings):
@@ -369,6 +372,11 @@ class LLMSettings(BaseSettings):
     #: nella stampa, i più rari prima. Ogni comune costa sei ricerche RSS.
     eventi_comuni_radar: int = Field(default=10, ge=0)
     eventi_attesa_massima_minuti: int = Field(default=120, ge=1)
+    #: Chi estrae gli eventi dai titoli: ``batch`` (Message Batch su Claude,
+    #: com'era) o ``chat`` (il ruolo ``Extractor`` della fabbrica, dal gateway,
+    #: con il tetto mensile e ``LLM__LOCAL_ONLY``). Resta ``batch`` finché il
+    #: braccio live della valutazione di limen-agents non è misurato.
+    events_extractor: Literal["batch", "chat"] = "batch"
 
     @field_validator("llamacpp_role_timeout_seconds")
     @classmethod
