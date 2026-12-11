@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Protocol, Self
@@ -17,6 +17,8 @@ from limen.core.event_corrections import (
     Correction,
     VerificationOverlay,
     VerificationRef,
+    outside_duplicate_targets,
+    report_id,
     verification_overlays,
 )
 from limen.core.logging import get_logger
@@ -249,15 +251,49 @@ class Verifica(Protocol):
         ...
 
 
+def _refs(righe: Sequence[Verifica]) -> list[VerificationRef]:
+    return [
+        VerificationRef(r.slug, r.hazard, r.evento_at, r.comuni, r.precisione_ora) for r in righe
+    ]
+
+
 def overlays_of(
+    righe: Sequence[Verifica],
+    corrections: Sequence[Correction],
+    external: Mapping[HazardType, Collection[str]] | None = None,
+) -> dict[str, VerificationOverlay]:
+    """Per slug, cosa fanno le correzioni alle verifiche ``righe``.
+
+    ``external``: gli eventi di altri registri a cui una verifica è stata
+    dichiarata doppione e che ci sono ancora (:func:`external_targets`)."""
+    return verification_overlays(_refs(righe), configurazione(), corrections, external=external)
+
+
+async def external_targets(
+    righe: Sequence[Verifica], corrections: Sequence[Correction]
+) -> dict[HazardType, frozenset[str]]:
+    """Per pericolo, gli eventi di un altro registro (ITALICA, EMS, catasti, …) a
+    cui una verifica è doppione per una correzione, e che il catalogo ha ancora.
+
+    Legge le segnalazioni del catalogo solo se una correzione lo chiede: senza
+    doppioni fuori dalle verifiche torna vuoto senza toccare il database."""
+    wanted = outside_duplicate_targets(_refs(righe), corrections)
+    if not wanted:
+        return {}
+    from limen.data.repos import catalogo_verita_repo
+
+    async with acquire() as conn, conn.transaction(readonly=True):
+        reports = await catalogo_verita_repo.segnalazioni(conn)
+    present = {(r.hazard, report_id(r)) for r in reports}
+    out = {h: frozenset(t for t in ids if (h, t) in present) for h, ids in wanted.items()}
+    return {h: ids for h, ids in out.items() if ids}
+
+
+async def overlays_for(
     righe: Sequence[Verifica], corrections: Sequence[Correction]
 ) -> dict[str, VerificationOverlay]:
-    """Per slug, cosa fanno le correzioni alle verifiche ``righe``."""
-    return verification_overlays(
-        (VerificationRef(r.slug, r.hazard, r.evento_at, r.comuni, r.precisione_ora) for r in righe),
-        configurazione(),
-        corrections,
-    )
+    """:func:`overlays_of` con i doppioni verso gli altri registri risolti."""
+    return overlays_of(righe, corrections, await external_targets(righe, corrections))
 
 
 def corrected[V: Verifica](
@@ -314,7 +350,7 @@ async def elenca_corrette(
     if not corrections:
         return await elenca(dal=dal, al=al)
     righe = await elenca()
-    return corrected(righe, overlays_of(righe, corrections), dal=dal, al=al)
+    return corrected(righe, await overlays_for(righe, corrections), dal=dal, al=al)
 
 
 async def per_territorio_corrette(hazard: HazardType) -> list[RigaTerritorio]:
@@ -323,7 +359,7 @@ async def per_territorio_corrette(hazard: HazardType) -> list[RigaTerritorio]:
     corrections = await _corrections()
     if not corrections:
         return righe
-    return corrected(righe, overlays_of(righe, corrections))
+    return corrected(righe, await overlays_for(righe, corrections))
 
 
 async def load_corrections() -> list[Correction]:
@@ -372,7 +408,7 @@ async def verification_substitutes() -> VerificationSubstitutes | None:
     if not corrections:
         return None
     righe = await elenca()
-    overlays = overlays_of(righe, corrections)
+    overlays = await overlays_for(righe, corrections)
     return substitutes_of(righe, overlays) if overlays else None
 
 

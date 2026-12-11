@@ -105,6 +105,7 @@ from limen.core.scoring.wildfire import WildfireScoringEngine
 from limen.data.db import acquire, lifespan_pool
 from limen.data.repos import fwi_climatology_repo
 from limen.data.repos.aoi_repo import list_aoi_ids
+from limen.data.repos.catalogo_verita_repo import PolygonOverlay, polygon_overlay
 from limen.integrations._http import SharedHttpClient
 from limen.integrations.dpc.fwi_pioggia import Fonte, fonte_archivio
 from limen.integrations.dpc.merging_archive import MergingArchive
@@ -300,20 +301,55 @@ def _at_least(level: RiskLevel, threshold: RiskLevel) -> bool:
     return _LEVEL_ORDER.index(level) >= _LEVEL_ORDER.index(threshold)
 
 
+#: I catasti regionali con le date corrette da ``event_corrections`` (#884):
+#: ``{p0}`` è il primo parametro libero. Il giorno è quello civile italiano, come
+#: ``fire_date``: «2024-07-30T00:00+02:00» è il 30, non il 29 di UTC.
+_SQL_CATASTI_CORRETTI = (
+    "SELECT coalesce((u.t AT TIME ZONE 'Europe/Rome')::date, p.fire_date) AS fire_date,"
+    " p.area_ha, p.geom FROM catasti_incendi p"
+    " LEFT JOIN unnest(${p0}::text[], ${p1}::timestamptz[]) AS u(id, t) ON u.id = p.id"
+)
+
+
+def sql_incendi(
+    verita: Verita, correzioni: PolygonOverlay | None, first_param: int
+) -> tuple[str, list[object]]:
+    """Gli incendi della verità come sottoquery, e i parametri da aggiungere.
+
+    Una data corretta tocca solo i catasti regionali: EFFIS ha nel catalogo lo
+    strato ``nrt.ba.poly``, qui ``v_fire_perimeters`` (``ms:modis.ba.poly``), e
+    i due strati non hanno gli stessi id. Senza correzioni la sottoquery è
+    quella di sempre."""
+    parti: list[str] = []
+    extra: list[object] = []
+    # Nomi di tabella da un dizionario chiuso, mai dall'ambiente.
+    for t in _TABELLE_VERITA[verita.fonte]:
+        if t == "catasti_incendi" and correzioni is not None and correzioni.times:
+            ids = sorted(correzioni.times)
+            parti.append(_SQL_CATASTI_CORRETTI.format(p0=first_param, p1=first_param + 1))
+            extra += [ids, [correzioni.times[i] for i in ids]]
+        else:
+            parti.append(f"SELECT fire_date, area_ha, geom FROM {t}")
+    return " UNION ALL ".join(parti), extra
+
+
 async def fetch_burnt_cells(
-    aoi_id: str, *, start: date, end: date, verita: Verita | None = None
+    aoi_id: str,
+    *,
+    start: date,
+    end: date,
+    verita: Verita | None = None,
+    correzioni: PolygonOverlay | None = None,
 ) -> dict[str, tuple[date, float, float]]:
     """``{cell_id: (fire_date, lon, lat)}`` for cells inside a burnt perimeter.
 
     The earliest fire per cell is the anchor: a cell that burned twice in the
     window is one truth event, not two, or a single well-warned area would
-    inflate the hit rate by however often it caught fire.
+    inflate the hit rate by however often it caught fire. ``correzioni``: le
+    date corrette dei catasti regionali (#884, :func:`sql_incendi`).
     """
     verita = verita or Verita()
-    # Nomi di tabella da un dizionario chiuso, mai dall'ambiente.
-    incendi = " UNION ALL ".join(
-        f"SELECT fire_date, area_ha, geom FROM {t}" for t in _TABELLE_VERITA[verita.fonte]
-    )
+    incendi, extra = sql_incendi(verita, correzioni, 6)
     async with acquire() as conn:
         rows = await conn.fetch(
             f"""
@@ -336,6 +372,7 @@ async def fetch_burnt_cells(
             end,
             verita.ettari_min,
             verita.ettari_max,
+            *extra,
         )
     return {str(r["cell_id"]): (r["first_fire"], float(r["lon"]), float(r["lat"])) for r in rows}
 
@@ -903,6 +940,7 @@ def write_report(
     end: date,
     alert_level: RiskLevel,
     verita: Verita | None = None,
+    correzioni: PolygonOverlay | None = None,
 ) -> Path:
     verita = verita or Verita()
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -917,6 +955,14 @@ def write_report(
         f"orizzonte di preavviso **{_LEAD_MAX_HOURS:.0f} h**",
         "",
         f"- Celle bruciate ({verita.descrizione} nella finestra): **{metrics.truth_fires}**",
+        *(
+            [
+                f"- Correzioni dei catasti: {correzioni.describe()}, in tutta Italia;"
+                " i perimetri EFFIS restano alla data della fonte"
+            ]
+            if correzioni is not None and correzioni.times and verita.fonte != "effis"
+            else []
+        ),
         f"- Celle con almeno un'allerta: **{metrics.cells_warned}**",
         f"- Hit: **{metrics.hits}**, mancati: **{metrics.misses}** (celle bruciate); "
         f"falsi allarmi: **{metrics.false_alarms}** giornate-cella",
@@ -1043,8 +1089,11 @@ async def backtest_aoi(
     client: OpenMeteoHttpClient,
     fonte: Fonte | None = None,
     verita: Verita | None = None,
+    correzioni: PolygonOverlay | None = None,
 ) -> WildfireBacktestMetrics:
-    truth = await fetch_burnt_cells(aoi_id, start=start, end=end, verita=verita)
+    truth = await fetch_burnt_cells(
+        aoi_id, start=start, end=end, verita=verita, correzioni=correzioni
+    )
     if not truth:
         log.warning("backtest_wildfire.no_truth", aoi_id=aoi_id, start=str(start), end=str(end))
         metrics = WildfireBacktestMetrics(
@@ -1060,7 +1109,14 @@ async def backtest_aoi(
             base_rate=0.0,
             report_path=None,
         )
-        path = write_report(metrics, start=start, end=end, alert_level=alert_level, verita=verita)
+        path = write_report(
+            metrics,
+            start=start,
+            end=end,
+            alert_level=alert_level,
+            verita=verita,
+            correzioni=correzioni,
+        )
         return replace(metrics, report_path=path)
 
     bbox = await _aoi_bbox(aoi_id)
@@ -1147,7 +1203,9 @@ async def backtest_aoi(
         giorno_picco=carico.giorno_picco,
         pioggia="osservata" if fonte is not None else "modello",
     )
-    path = write_report(metrics, start=start, end=end, alert_level=alert_level, verita=verita)
+    path = write_report(
+        metrics, start=start, end=end, alert_level=alert_level, verita=verita, correzioni=correzioni
+    )
     log.info(
         "backtest_wildfire.aoi.done",
         aoi_id=aoi_id,
@@ -1244,6 +1302,7 @@ async def run() -> int:
         if not aoi_ids:
             log.warning("backtest_wildfire.no_aoi")
             return 0
+        correzioni = await polygon_overlay(HazardType.WILDFIRE)
         risultati = [
             await backtest_aoi(
                 aoi_id=aoi_id,
@@ -1254,6 +1313,7 @@ async def run() -> int:
                 client=client,
                 fonte=fonte,
                 verita=verita,
+                correzioni=correzioni,
             )
             for aoi_id in aoi_ids
         ]

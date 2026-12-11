@@ -165,8 +165,11 @@ async def correct_event(
 ) -> Esito:
     """Corregge un fatto del catalogo della verità (#884): registro in ``event_corrections``.
 
-    Le fonti restano intatte. Vedono la correzione solo le misure sul catalogo
-    (:data:`CATALOGUE_MEASURES`); i backtest e il gate ML leggono le fonti.
+    Le fonti restano intatte. Vedono la correzione le misure sul catalogo
+    (:data:`CATALOGUE_MEASURES`) e i backtest: frane con data, comune e
+    doppione; alluvione e incendio con la sola data, sui poligoni EMS e dei
+    catasti regionali (un poligono è una misura, resta dov'è). I perimetri EFFIS
+    del backtest incendio sono un altro strato e non la vedono.
     Un rifiuto della validazione (campo, valore, evento, pericolo) è ``Esito(2)``."""
     from limen.core.event_corrections import CorrectionRejectedError, as_field
     from limen.data.repos import event_corrections_repo
@@ -190,7 +193,8 @@ async def correct_event(
     esito = Esito(
         0,
         f"Corretto {field} di {event_id}. La vedono le misure sul catalogo"
-        f" ({CATALOGUE_MEASURES}); i backtest e il gate ML no.",
+        f" ({CATALOGUE_MEASURES}) e i backtest; sui poligoni solo la data: EMS in"
+        " backtest-flood, catasti in backtest-wildfire (verità catasti o tutte), EFFIS no.",
     )
     return await _registra(actor, "lab_correct_event", event_id, esito, **detail)
 

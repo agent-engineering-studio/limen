@@ -131,3 +131,94 @@ async def test_la_cronaca_porta_testate_distinte_ed_ente(reset_db: None, pg_pool
     assert (alluvione.outlets, alluvione.authority) == (1, False)
     frana = mie[("landslide", "franeitalia", "998001")]
     assert (frana.outlets, frana.authority) == (1, False)
+
+
+async def _correggi(hazard: str, event_id: str, field: str, old: str, new: str) -> None:
+    async with acquire() as conn:
+        await conn.execute(
+            "INSERT INTO event_corrections (hazard_type, event_id, field, old_value, new_value,"
+            " reason, actor) VALUES ($1::hazard_type, $2, $3, $4::jsonb, $5::jsonb, 'prova',"
+            " 'cli:prova')",
+            hazard,
+            event_id,
+            field,
+            old,
+            new,
+        )
+
+
+async def test_le_date_corrette_spostano_i_poligoni_di_alluvione_e_catasti(
+    reset_db: None, pg_pool: object
+) -> None:
+    """#884: una data corretta sposta i poligoni EMS dell'evento e il catasto; EFFIS no."""
+    from limen.cli.backtest_wildfire import Verita, sql_incendi
+
+    await _seed()
+    try:
+        assert (await catalogo_verita_repo.polygon_overlay(HazardType.FLOOD)).times == {}
+        await _correggi(
+            "flood",
+            "ems:EMSRCV:998002",
+            "occurred_at",
+            '"2024-10-20T06:00:00+00:00"',
+            '"2024-10-18T06:00:00+00:00"',
+        )
+        await _correggi(
+            "wildfire",
+            "catasti:cv-i1",
+            "occurred_at",
+            '"2024-08-01T12:00:00+00:00"',
+            '"2024-07-30T00:00:00+02:00"',
+        )
+        await _correggi(
+            "wildfire",
+            "effis:cv-e1",
+            "occurred_at",
+            '"2024-08-02T12:00:00+00:00"',
+            '"2024-07-29T12:00:00+00:00"',
+        )
+        flood = await catalogo_verita_repo.polygon_overlay(HazardType.FLOOD)
+        fire = await catalogo_verita_repo.polygon_overlay(HazardType.WILDFIRE)
+        sql, extra = catalogo_verita_repo.overlaid_floods(
+            "SELECT e.id, e.event_time FROM flood_events e WHERE e.id LIKE 'cv-%' ORDER BY 1",
+            flood,
+            1,
+        )
+        incendi, extra_i = sql_incendi(Verita(fonte="tutte"), fire, 1)
+        async with acquire() as conn:
+            allagate = await conn.fetch(sql, *extra)
+            bruciate = await conn.fetch(f"SELECT fire_date FROM ({incendi}) p ORDER BY 1", *extra_i)
+    finally:
+        await _pulisci()
+    nuova = datetime(2024, 10, 18, 6, tzinfo=UTC)
+    assert flood.times == {"cv-f1": nuova, "cv-f2": nuova}
+    assert [(r["id"], r["event_time"]) for r in allagate] == [("cv-f1", nuova), ("cv-f2", nuova)]
+    assert fire.times == {"cv-i1": datetime(2024, 7, 29, 22, tzinfo=UTC)}
+    # Il catasto prende il giorno corretto (civile, non quello di UTC); il
+    # perimetro di v_fire_perimeters (l'altro strato EFFIS) resta quello della fonte.
+    assert [r["fire_date"].isoformat() for r in bruciate] == ["2024-07-30", "2024-08-03"]
+
+
+async def test_una_verifica_doppione_di_un_evento_ems_si_fonde(
+    reset_db: None, pg_pool: object
+) -> None:
+    """#884: il doppione verso un altro registro si risolve leggendo il catalogo."""
+    from limen.data.repos import verifiche_eventi_repo
+
+    await _seed()
+    try:
+        await _correggi(
+            "flood", "cronaca:cv-alluvione:998002", "duplicate_of", "null", '"ems:EMSRCV:998002"'
+        )
+        await _correggi("flood", "cronaca:cv-alluvione:998001", "duplicate_of", "null", '"ems:no"')
+        righe = [r for r in await verifiche_eventi_repo.elenca() if r.slug.startswith("cv-")]
+        corrections = await verifiche_eventi_repo.load_corrections()
+        external = await verifiche_eventi_repo.external_targets(righe, corrections)
+        overlays = await verifiche_eventi_repo.overlays_for(righe, corrections)
+    finally:
+        await _pulisci()
+    # Solo la destinazione che c'è; la segnalazione nel secondo comune esce, la
+    # verifica resta nel primo.
+    assert external == {HazardType.FLOOD: frozenset({"ems:EMSRCV:998002"})}
+    assert overlays["cv-alluvione"].comuni == ("998001",)
+    assert not overlays["cv-alluvione"].merged

@@ -15,12 +15,16 @@ import json
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from shapely.geometry.base import BaseGeometry
 
 from limen.core.logging import get_logger
 from limen.data.db import acquire
 from limen.integrations.copernicus_ems.client import ObservationMask, ObservedFlood
+
+if TYPE_CHECKING:
+    from limen.data.repos.catalogo_verita_repo import PolygonOverlay
 
 log = get_logger(__name__)
 
@@ -193,32 +197,21 @@ async def observation_times_per_maschera(aoi_id: str) -> dict[str, list[tuple[st
 
 
 async def truth_cells_per_prodotto(
-    aoi_id: str, *, start: datetime, end: datetime
+    aoi_id: str, *, start: datetime, end: datetime, overlay: PolygonOverlay | None = None
 ) -> dict[str, dict[str, datetime]]:
     """``{cell_id: {id maschera del prodotto: primo event_time}}``.
 
     :func:`truth_cells` tenendo distinto il prodotto che ha mappato l'acqua,
     così il backtest può togliere una mappa e vedere quali celle restano
     allagate per un'altra (#713). Il prodotto è il prefisso dell'id del
-    poligono, ``<maschera>-<posizione>-<parte>``.
+    poligono, ``<maschera>-<posizione>-<parte>``. ``overlay``: le date
+    corrette da ``event_corrections`` (#884).
     """
+    from limen.data.repos.catalogo_verita_repo import overlaid_floods
+
+    sql, extra = overlaid_floods(_SQL_TRUTH_PER_PRODOTTO, overlay, 4)
     async with acquire() as conn:
-        rows = await conn.fetch(
-            r"""
-            SELECT g.id AS cell_id,
-                   regexp_replace(e.id, '-\d+-\d+$', '') AS mask_id,
-                   min(e.event_time) AS first_event
-            FROM flood_events e
-            JOIN grid_cells g ON ST_Intersects(g.geom, e.geom)
-            WHERE g.aoi_id = $1
-              AND e.event_time >= $2
-              AND e.event_time <= $3
-            GROUP BY 1, 2
-            """,
-            aoi_id,
-            start,
-            end,
-        )
+        rows = await conn.fetch(sql, aoi_id, start, end, *extra)
     out: dict[str, dict[str, datetime]] = {}
     for r in rows:
         out.setdefault(str(r["cell_id"]), {})[str(r["mask_id"])] = r["first_event"]
@@ -231,7 +224,32 @@ async def count_events() -> int:
     return int(row["n"]) if row else 0
 
 
-async def truth_cells(aoi_id: str, *, start: datetime, end: datetime) -> dict[str, datetime]:
+_SQL_TRUTH_PER_PRODOTTO = r"""
+SELECT g.id AS cell_id,
+       regexp_replace(e.id, '-\d+-\d+$', '') AS mask_id,
+       min(e.event_time) AS first_event
+FROM flood_events e
+JOIN grid_cells g ON ST_Intersects(g.geom, e.geom)
+WHERE g.aoi_id = $1
+  AND e.event_time >= $2
+  AND e.event_time <= $3
+GROUP BY 1, 2
+"""
+
+_SQL_TRUTH = """
+SELECT g.id AS cell_id, min(e.event_time) AS first_event
+FROM flood_events e
+JOIN grid_cells g ON ST_Intersects(g.geom, e.geom)
+WHERE g.aoi_id = $1
+  AND e.event_time >= $2
+  AND e.event_time <= $3
+GROUP BY g.id
+"""
+
+
+async def truth_cells(
+    aoi_id: str, *, start: datetime, end: datetime, overlay: PolygonOverlay | None = None
+) -> dict[str, datetime]:
     """``{cell_id: primo event_time}`` per le celle intersecate da un allagamento.
 
     Il primo evento per cella è l'ancora: una cella allagata due volte nella
@@ -241,22 +259,15 @@ async def truth_cells(aoi_id: str, *, start: datetime, end: datetime) -> dict[st
     ``ST_Intersects`` e non il centroide: i poligoni osservati sono spesso
     strisce lungo l'alveo, più stretti del chilometro della cella, e chiedere
     che coprano il centro scarterebbe la maggior parte degli allagamenti veri.
+
+    ``overlay``: le date corrette da ``event_corrections`` (#884); senza, la
+    query è quella di sempre.
     """
+    from limen.data.repos.catalogo_verita_repo import overlaid_floods
+
+    sql, extra = overlaid_floods(_SQL_TRUTH, overlay, 4)
     async with acquire() as conn:
-        rows = await conn.fetch(
-            """
-            SELECT g.id AS cell_id, min(e.event_time) AS first_event
-            FROM flood_events e
-            JOIN grid_cells g ON ST_Intersects(g.geom, e.geom)
-            WHERE g.aoi_id = $1
-              AND e.event_time >= $2
-              AND e.event_time <= $3
-            GROUP BY g.id
-            """,
-            aoi_id,
-            start,
-            end,
-        )
+        rows = await conn.fetch(sql, aoi_id, start, end, *extra)
     return {str(r["cell_id"]): r["first_event"] for r in rows}
 
 

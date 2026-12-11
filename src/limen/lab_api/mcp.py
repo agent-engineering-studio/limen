@@ -53,10 +53,12 @@ dell'operatore, ciascuno col parametro `admin_token`: `lab_add`, `lab_cancel`,
 `limen lab ...` e ogni azione resta in `lab_actions`. Senza il token non
 esistono. `lab_pause` ferma le corse nuove e il planner; quella in corso finisce.
 `lab_correct_event` corregge un fatto del catalogo della verità senza toccare le
-fonti, con una riga in `event_corrections`: la vedono solo le misure sul catalogo
+fonti, con una riga in `event_corrections`: la vedono le misure sul catalogo
 (truth-catalog, benchmark, tune-alert-rule, prospective-shadow, active-health,
 eo-quality-report, truth-audit, analogs, verifications-report, failure-report,
-measure-radar), non i backtest né il gate ML.
+measure-radar), il backtest frane e le etichette ML (data, comune, doppione) e i
+backtest alluvione e incendio (la sola data, sui poligoni EMS e dei catasti
+regionali; non sui perimetri EFFIS del backtest incendio, un altro strato).
 """
 
 
@@ -258,7 +260,10 @@ async def lab_correct_event(
     `duplicate_of` (`<fonte>:<chiave>`, o null per separarlo), `independent` (la
     fonte è o non è indipendente dalla taratura: il filtro
     `LIMEN_TRUTH_INDEPENDENT_ONLY`). `hazard` serve solo se l'id è in più pericoli.
-    Le fonti restano intatte; la vedono le misure sul catalogo, non i backtest."""
+    Vale per frane, alluvioni e incendi; un doppione può puntare a un evento di un
+    altro registro dello stesso pericolo (una verifica di cronaca → ITALICA o EMS).
+    Le fonti restano intatte; la vedono le misure sul catalogo e i backtest (per
+    alluvione e incendio solo la data, sui poligoni EMS e dei catasti; EFFIS no)."""
     return await _azione(
         admin_token,
         lambda: lab_azioni.correct_event(

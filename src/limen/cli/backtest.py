@@ -175,7 +175,11 @@ from limen.cli.clima_pioggia import (
 from limen.cli.clima_pioggia import leggi as leggi_clima
 from limen.config.percorsi import radice_dati
 from limen.core.benchmark import serie_csv_gz, serie_da_orario
-from limen.core.event_corrections import EventCell, overlay_event_cells
+from limen.core.event_corrections import (
+    RELOCATED_GEOGRAPHIC_ACCURACY,
+    EventCell,
+    overlay_event_cells,
+)
 from limen.core.logging import get_logger
 from limen.core.models.risk import (
     CellFeatureBundle,
@@ -308,16 +312,19 @@ _TRUTH_SQL = """
 
 # Le righe evento-cella, per applicare le correzioni prima di aggregare: le
 # righe toccate ($7) si leggono anche fuori finestra e fuori AOI, perché una
-# data o un comune corretti possono portarle dentro.
+# data o un comune corretti possono portarle dentro. La precisione di luogo delle
+# righe toccate si filtra dopo, su quella corretta (un evento spostato di comune
+# vale ``RELOCATED_GEOGRAPHIC_ACCURACY``).
 _TRUTH_ROWS_SQL = """
             SELECT e.id AS event_id, g.id AS cell_id, g.aoi_id, e.event_time,
-                   e.temporal_accuracy
+                   e.temporal_accuracy, e.geographic_accuracy
             FROM landslide_events e
             JOIN grid_cells g
               ON ST_Intersects(g.geom, e.geom)
             WHERE (g.aoi_id = $1 OR e.id = ANY($7::text[]))
               AND ((e.event_time >= $2 AND e.event_time <= $3) OR e.id = ANY($7::text[]))
-              AND ($4::text[] IS NULL OR e.geographic_accuracy = ANY($4))
+              AND ($4::text[] IS NULL OR e.geographic_accuracy = ANY($4)
+                   OR e.id = ANY($7::text[]))
               AND ($5::text[] IS NULL OR e.source = ANY($5))
               AND ($6::text[] IS NULL OR e.temporal_accuracy = ANY($6))
             ORDER BY e.event_time, e.id, g.id
@@ -384,7 +391,26 @@ async def _fetch_truth_events(
         for r in raw
     ]
     corrected = overlay_event_cells(cells, overlay.overlays, overlay.relocated)
+    if precisioni is not None:
+        accuracy = {str(r["event_id"]): r["geographic_accuracy"] for r in raw}
+        corrected = [
+            c
+            for c in corrected
+            if effective_accuracy(c.event_id, accuracy.get(c.event_id), overlay) in precisioni
+        ]
     return truth_from_event_cells(corrected, aoi_id, start=start, end=end)
+
+
+def effective_accuracy(
+    event_id: str, accuracy: str | None, overlay: LandslideOverlay
+) -> str | None:
+    """Pure: la precisione di luogo di una riga attraverso le correzioni, la
+    stessa della vista di ``catalogo_verita_repo.overlaid``: un evento spostato
+    di comune è noto al comune, non al punto."""
+    ov = overlay.overlays.get(event_id)
+    if ov is not None and ov.istat is not None:
+        return RELOCATED_GEOGRAPHIC_ACCURACY
+    return accuracy
 
 
 # ---------------------------------------------------------------------------

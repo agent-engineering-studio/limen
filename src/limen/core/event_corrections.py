@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from dataclasses import field as dc_field
 from datetime import UTC, date, datetime, timedelta
@@ -67,6 +67,12 @@ _NONE = frozenset({"", "null", "none"})
 _MULTI_COMUNE_SOURCES = frozenset({"cronaca", "ems"})
 
 AI_PREFIX = "ai:"
+
+#: La precisione di luogo di un evento spostato da una correzione di comune: di
+#: lui si sa il comune, non il punto (la cella scelta è la più vicina al punto
+#: della fonte, che stava in un altro comune). È il codice che ITALICA scrive
+#: per un evento localizzato al comune; vale nella vista corretta, mai sulla riga.
+RELOCATED_GEOGRAPHIC_ACCURACY = "P10"
 
 
 class CorrectionRejectedError(ValueError):
@@ -357,7 +363,12 @@ def corrected_events(
             e = replace(e, quando=t.value)
         ic = resolved.get((key, "istat_code"))
         if ic is not None and isinstance(ic.value, str) and ic.region is not None:
-            e = replace(e, istat=ic.value, regione=ic.region)
+            e = replace(
+                e,
+                istat=ic.value,
+                regione=ic.region,
+                precisione_luogo=RELOCATED_GEOGRAPHIC_ACCURACY,
+            )
         by_key[key] = e
 
     merged: dict[EventKey, list[Evento]] = {}
@@ -410,9 +421,16 @@ def report_overlays(
     cfg: Configurazione,
     corrections: Sequence[Correction],
     hazard: HazardType,
+    *,
+    external: Collection[str] = (),
 ) -> dict[str, ReportOverlay]:
     """Per ``<fonte>:<chiave>``, l'effetto delle correzioni in vigore sulle
     segnalazioni di ``hazard`` il cui evento ne ha almeno una.
+
+    ``external``: gli id ``<fonte>:<chiave>`` di ``hazard`` che stanno in un
+    altro registro (una frana di ITALICA per una verifica di cronaca). Un
+    doppione dichiarato verso uno di loro si fonde come verso una segnalazione
+    di ``reports``: la correzione l'ha scritta qualcuno, ed è nel registro.
 
     Le stesse regole di :func:`corrected_events`: l'ultima correzione per
     evento e campo, da qualunque segnalazione del gruppo; ogni segnalazione del
@@ -427,14 +445,17 @@ def report_overlays(
     groups = _groups([r for r in reports if r.hazard is hazard], cfg)
     resolved = _resolve(in_force, groups.members)
     dup: dict[EventKey, EventKey] = {}
+    outside: set[EventKey] = set()
     for (key, f), c in resolved.items():
         if f == "duplicate_of" and isinstance(c.value, str):
             target = groups.members.get((hazard, c.value))
             if target is not None and target != key:
                 dup[key] = target
+            elif target is None and c.value in external:
+                outside.add(key)
     out: dict[str, ReportOverlay] = {}
     for key, members in groups.reports.items():
-        if key in dup and _root(key, dup) is not None:
+        if key in outside or (key in dup and _root(key, dup) is not None):
             overlay = ReportOverlay(merged=True)
         else:
             t = resolved.get((key, "occurred_at"))
@@ -577,7 +598,11 @@ class VerificationOverlay:
 
 
 def verification_overlays(
-    rows: Iterable[VerificationRef], cfg: Configurazione, corrections: Sequence[Correction]
+    rows: Iterable[VerificationRef],
+    cfg: Configurazione,
+    corrections: Sequence[Correction],
+    *,
+    external: Mapping[HazardType, Collection[str]] | None = None,
 ) -> dict[str, VerificationOverlay]:
     """Per slug, l'effetto delle correzioni in vigore sulle verifiche che ne hanno.
 
@@ -585,7 +610,9 @@ def verification_overlays(
     :func:`verification_reports` (le stesse di ``limen production-check``):
     una frana col comune corretto sta in quel solo comune; per gli altri
     pericoli il comune di ogni segnalazione è sostituito, e una segnalazione
-    doppione esce. Senza correzioni il dizionario è vuoto."""
+    doppione esce, anche quando è doppione di un evento di un altro registro
+    che c'è ancora (``external``, per pericolo: vedi
+    :func:`outside_duplicate_targets`). Senza correzioni il dizionario è vuoto."""
     if not corrections:
         return {}
     by_hazard: dict[HazardType, list[tuple[VerificationRef, list[Segnalazione]]]] = {}
@@ -598,7 +625,11 @@ def verification_overlays(
     out: dict[str, VerificationOverlay] = {}
     for hazard, items in by_hazard.items():
         overlays = report_overlays(
-            [s for _, reports in items for s in reports], cfg, corrections, hazard
+            [s for _, reports in items for s in reports],
+            cfg,
+            corrections,
+            hazard,
+            external=(external or {}).get(hazard, ()),
         )
         if not overlays:
             continue
@@ -625,6 +656,100 @@ def verification_overlays(
                 occurred_at=when, comuni=None if same else tuple(places)
             )
     return out
+
+
+def outside_duplicate_targets(
+    rows: Iterable[VerificationRef], corrections: Sequence[Correction]
+) -> dict[HazardType, set[str]]:
+    """Per pericolo, le destinazioni dei doppioni di una verifica che non sono
+    verifiche: eventi di un altro registro (ITALICA, EMS, EFFIS, catasti).
+
+    Chi legge il registro delle verifiche le cerca nel catalogo e passa a
+    :func:`verification_overlays` quelle che ci sono ancora. Vuoto (il caso
+    comune) ⇒ non serve leggere altro. Una destinazione che è a sua volta una
+    verifica non è «esterna» anche se ``rows`` non la contiene (chi legge un
+    sottoinsieme, come ``measure-radar``): fuori da ``rows`` non si misura, e il
+    doppione non deve togliere dalla misura l'unica delle due che c'è."""
+    mine: dict[HazardType, set[str]] = {}
+    for r in rows:
+        if r.comuni:
+            for s in verification_reports(
+                r.slug, r.hazard, r.evento_at, r.comuni, r.precisione_ora
+            ):
+                mine.setdefault(r.hazard, set()).add(report_id(s))
+    out: dict[HazardType, set[str]] = {}
+    for c in effective(corrections):
+        if (
+            c.field == "duplicate_of"
+            and isinstance(c.value, str)
+            and c.event_id in mine.get(c.hazard, ())
+            and c.value not in mine[c.hazard]
+            and not _is_verification(c.hazard, c.value)
+        ):
+            out.setdefault(c.hazard, set()).add(c.value)
+    return out
+
+
+def _is_verification(hazard: HazardType, ident: str) -> bool:
+    if hazard is HazardType.LANDSLIDE:
+        return ident.startswith(f"{VERIFICATION_LANDSLIDE_SOURCE}:{VERIFICATION_LANDSLIDE_SOURCE}:")
+    return ident.startswith(f"{VERIFICATION_PRESS_SOURCE}:")
+
+
+# --- le stesse correzioni, sui poligoni dei backtest per cella --------------
+
+#: Le fonti a poligono che i backtest per cella leggono con la stessa identità
+#: del catalogo: ``flood_events`` (``ems:<attivazione>:<istat>``, un evento per
+#: attivazione e comune) e ``catasti_incendi`` (``catasti:<id>``, un poligono per
+#: evento). EFFIS no: il catalogo legge ``nrt.ba.poly``, il backtest
+#: ``v_fire_perimeters`` (``ms:modis.ba.poly``), e gli id dei due strati non sono
+#: la stessa cosa.
+POLYGON_SOURCES: Mapping[HazardType, str] = {
+    HazardType.FLOOD: "ems",
+    HazardType.WILDFIRE: "catasti",
+}
+
+
+def polygon_date_moves(
+    reports: Sequence[Segnalazione],
+    cfg: Configurazione,
+    corrections: Sequence[Correction],
+    hazard: HazardType,
+) -> dict[str, timedelta]:
+    """Per ``<fonte>:<chiave>`` delle segnalazioni a poligono di ``hazard``,
+    di quanto la data corretta sposta il loro evento.
+
+    Le regole di :func:`report_overlays`, con una differenza voluta: il
+    poligono è una misura (acqua vista dal satellite, un'area bruciata
+    rilevata), non una segnalazione. Un doppione **resta** con le sue celle,
+    perché un backtest per cella conta una cella una volta sola, alla data più
+    vecchia; un comune corretto non sposta il poligono, che sta dove è stato
+    misurato. Resta la data: ``chiave`` → spostamento dalla data della fonte."""
+    source = POLYGON_SOURCES.get(hazard)
+    if source is None:
+        return {}
+    overlays = report_overlays(reports, cfg, corrections, hazard)
+    out: dict[str, timedelta] = {}
+    for r in reports:
+        if r.hazard is not hazard or r.fonte != source:
+            continue
+        ov = overlays.get(report_id(r))
+        if ov is None or ov.merged or ov.occurred_at is None:
+            continue
+        if ov.occurred_at != r.quando:
+            out[report_id(r)] = ov.occurred_at - r.quando
+    return out
+
+
+def shifted_polygons(
+    rows: Iterable[tuple[str, str, datetime]], moves: Mapping[str, timedelta]
+) -> dict[str, datetime]:
+    """Per id del poligono, la data corretta: ``rows`` sono ``(id del poligono,
+    <fonte>:<chiave> della sua segnalazione, data della fonte)``.
+
+    Tutti i poligoni dello stesso evento si spostano dello stesso intervallo:
+    i prodotti di monitoraggio di un'attivazione tengono la loro distanza."""
+    return {pid: when + moves[rid] for pid, rid, when in rows if rid in moves}
 
 
 # --- validazione -----------------------------------------------------------
@@ -844,6 +969,8 @@ def plan_correction(
 __all__ = [
     "AI_PREFIX",
     "FIELDS",
+    "POLYGON_SOURCES",
+    "RELOCATED_GEOGRAPHIC_ACCURACY",
     "VERIFICATION_LANDSLIDE_SOURCE",
     "VERIFICATION_PRESS_SOURCE",
     "CellPlace",
@@ -864,11 +991,14 @@ __all__ = [
     "effective",
     "event_id",
     "independence_overrides",
+    "outside_duplicate_targets",
     "overlay_event_cells",
     "parse_value",
     "plan_correction",
+    "polygon_date_moves",
     "report_id",
     "report_overlays",
+    "shifted_polygons",
     "to_json",
     "verification_overlays",
     "verification_reports",
