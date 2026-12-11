@@ -25,7 +25,7 @@ export interface OverlayControlProps {
   readonly zoom?: number;
 }
 
-const GRUPPI: GruppoOverlay[] = ["limen", "ufficiale", "landslide", "flood", "wildfire", "cittadini"];
+const GRUPPI: GruppoOverlay[] = ["limen", "dati", "ufficiale", "landslide", "flood", "wildfire", "cittadini"];
 
 const T = testi(
   {

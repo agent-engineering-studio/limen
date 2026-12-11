@@ -35,6 +35,9 @@ PUBBLICATI = {
     "public.forecast_at",
     # La rarità della pioggia osservata (migrazione 136, #848).
     "public.rain_rarity_at",
+    # Quota sul fondo valle e copertura dei dati per cella (migrazione 137, #848).
+    "public.valley_height_at",
+    "public.data_coverage_at",
 }
 
 # Le stesse condizioni delle query di catalogo di pg_tileserv
@@ -87,6 +90,8 @@ async def test_le_tile_rispondono_con_il_ruolo_ristretto(pg_pool: asyncpg.Pool) 
         await conn.fetchval("SELECT public.multi_hazard_at(9, 273, 190)")
         await conn.fetchval("SELECT public.forecast_at(9, 273, 190, 24, NULL)")
         await conn.fetchval("SELECT public.rain_rarity_at(9, 273, 190)")
+        await conn.fetchval("SELECT public.valley_height_at(9, 273, 190)")
+        await conn.fetchval("SELECT public.data_coverage_at(9, 273, 190)")
 
 
 async def test_le_tabelle_grezze_restano_chiuse(pg_pool: asyncpg.Pool) -> None:
@@ -120,7 +125,10 @@ async def test_le_funzioni_delle_tile_restano_security_definer(pg_pool: asyncpg.
         tornate_invoker = await conn.fetch(
             """
             SELECT proname FROM pg_proc
-            WHERE proname IN ('risk_at', 'multi_hazard_at', 'forecast_at', 'rain_rarity_at')
+            WHERE proname IN (
+                'risk_at', 'multi_hazard_at', 'forecast_at', 'rain_rarity_at',
+                'valley_height_at', 'data_coverage_at'
+            )
               AND (NOT prosecdef
                    OR NOT 'search_path=public, pg_temp' = ANY(coalesce(proconfig, '{}')))
             """
