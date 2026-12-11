@@ -106,6 +106,10 @@ regionali di protezione civile e Interreg (`docs/analisi-costi-cloud.md`,
 
 [da completare dal curatore: soggetto giuridico che riceve i fondi]
 
+Le opzioni (Open Collective Europe come fiscal host, oppure un'associazione
+del Terzo Settore iscritta al RUNTS) e che cosa verificare con un
+commercialista sono nella decisione 3 dell'[ADR 0002](./adr/0002-account-e-contributi.md).
+
 Qualunque sia il soggetto, il codice finanziato resta sotto EUPL 1.2: nessun
 finanziamento può chiuderlo in un prodotto privato
 (`docs/book/08-trasparenza.md`). Ogni risultato viene pubblicato con la sua

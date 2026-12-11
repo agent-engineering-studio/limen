@@ -1287,6 +1287,12 @@ Limen is an independent project, not affiliated with Anthropic.
   [`docs/api.md`](./docs/api.md), [`docs/deployment.md`](./docs/deployment.md),
   [`docs/runbook.md`](./docs/runbook.md), [`docs/inference.md`](./docs/inference.md),
   [`docs/openclaw.md`](./docs/openclaw.md).
+* Platform (#618, in Italian): publishing on a VPS
+  [`docs/pubblicazione-vps.md`](./docs/pubblicazione-vps.md), accounts and
+  contributions [`docs/adr/0002-account-e-contributi.md`](./docs/adr/0002-account-e-contributi.md)
+  (proposal), operations and community
+  [`docs/esercizio-e-comunita.md`](./docs/esercizio-e-comunita.md), OpenDecision
+  [`docs/opendecision.md`](./docs/opendecision.md).
 
 ## Licence
 

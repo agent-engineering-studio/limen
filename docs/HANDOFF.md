@@ -12,6 +12,11 @@
 `./scripts/nuovo_host.sh --controlla`, poi `--ripristina` (dal backup
 notturno, #304) o `--da-zero` (#306): fa da solo i passi sotto che riguardano
 cartelle, volumi, ripristino e avvio. README, «Installing on a new server».
+Per la pubblicazione su una VPS con dominio (preventivo, go/no-go del disco,
+ripristino, gateway senza GPU, settimana in parallelo, cutover e rollback):
+[`pubblicazione-vps.md`](./pubblicazione-vps.md). Le altre azioni rimaste
+dell'epica #618: [`esercizio-e-comunita.md`](./esercizio-e-comunita.md),
+[`opendecision.md`](./opendecision.md), [ADR 0002](./adr/0002-account-e-contributi.md).
 
 1. **Una sola radice per i dati (#302)**: `DATA_ROOT` nel `.env`
    (assoluta), con sotto `datasets/ reports/ mlruns/ models/ geoserver/ osm/
