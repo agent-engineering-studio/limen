@@ -10,8 +10,39 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from limen.api import dependencies
 from limen.api.endpoints import comuni as comuni_ep
 from limen.data.repos import comune_risk as comune_risk_repo
+from limen.data.repos import situation_repo
+
+
+class _Cache:
+    """``app_cache`` in memoria: la classifica passa da ``core.read_cache``."""
+
+    def __init__(self) -> None:
+        self.store: dict[str, Any] = {}
+
+    async def get_json(self, key: str) -> Any | None:
+        return self.store.get(key)
+
+    async def set_json(self, key: str, value: Any, *, ttl_seconds: int) -> None:
+        self.store[key] = value
+
+    async def delete(self, key: str) -> None:
+        self.store.pop(key, None)
+
+
+def _app(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
+    async def _stamp() -> str:
+        return "sweep-1"
+
+    monkeypatch.setattr(situation_repo, "read_stamp", _stamp)
+    app = FastAPI()
+    app.include_router(comuni_ep.router)
+    cache = _Cache()
+    app.dependency_overrides[dependencies._get_cache] = lambda: cache
+    return app
+
 
 _ROW = {
     "istat_code": "C001",
@@ -59,8 +90,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
 
     monkeypatch.setattr(comune_risk_repo, "top_comuni", _top)
     monkeypatch.setattr(comune_risk_repo, "comune_detail", _detail)
-    app = FastAPI()
-    app.include_router(comuni_ep.router)
+    app = _app(monkeypatch)
     return TestClient(app)
 
 
@@ -89,8 +119,7 @@ def test_la_ricerca_arriva_al_repo(monkeypatch: pytest.MonkeyPatch) -> None:
         return []
 
     monkeypatch.setattr(comune_risk_repo, "top_comuni", _top)
-    app = FastAPI()
-    app.include_router(comuni_ep.router)
+    app = _app(monkeypatch)
     TestClient(app).get("/api/comuni?q=Avezzano")
     assert visti["query"] == "Avezzano"
 
@@ -105,8 +134,7 @@ def test_il_pericolo_scelto_arriva_al_repo(monkeypatch: pytest.MonkeyPatch) -> N
         return []
 
     monkeypatch.setattr(comune_risk_repo, "top_comuni", _top)
-    app = FastAPI()
-    app.include_router(comuni_ep.router)
+    app = _app(monkeypatch)
     c = TestClient(app)
     c.get("/api/comuni?hazard=wildfire")
     c.get("/api/comuni")
@@ -150,8 +178,7 @@ def test_il_confine_del_comune_arriva_con_il_riquadro(monkeypatch: pytest.Monkey
         }
 
     monkeypatch.setattr(comune_risk_repo, "comune_geometry", _geom)
-    app = FastAPI()
-    app.include_router(comuni_ep.router)
+    app = _app(monkeypatch)
 
     with TestClient(app) as c:
         ok = c.get("/api/comune/065011/geometry")
@@ -190,3 +217,50 @@ async def test_il_codice_istat_trova_il_comune(monkeypatch: pytest.MonkeyPatch, 
     assert "pc.istat_code = $3" in sql
     assert "pc.name ILIKE '%' || $3 || '%'" in sql
     assert args[2] == "063049"
+
+
+def test_la_classifica_si_calcola_una_volta_per_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stessi parametri e stesso sweep: il repo si interroga una volta sola, e
+    la seconda risposta è identica alla prima."""
+    chiamate: list[Any] = []
+
+    async def _top(**kwargs: Any) -> list[dict[str, Any]]:
+        chiamate.append(kwargs)
+        return [_ROW]
+
+    monkeypatch.setattr(comune_risk_repo, "top_comuni", _top)
+    c = TestClient(_app(monkeypatch))
+    prima = c.get("/api/comuni?limit=30").json()
+    seconda = c.get("/api/comuni?limit=30").json()
+    assert prima == seconda
+    assert len(chiamate) == 1
+    c.get("/api/comuni?limit=30&hazard=flood")
+    assert len(chiamate) == 2
+
+
+def test_un_calcolo_fallito_serve_l_ultimo_dichiarandolo_vecchio(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Il calcolo nuovo fallisce: torna l'ultimo riuscito con `X-Limen-Stale`,
+    mai una lista vuota che si leggerebbe «nessun comune sopra soglia»."""
+    stato = {"rotto": False}
+
+    async def _top(**kwargs: Any) -> list[dict[str, Any]]:
+        if stato["rotto"]:
+            raise TimeoutError("statement timeout")
+        return [_ROW]
+
+    monkeypatch.setattr(comune_risk_repo, "top_comuni", _top)
+    c = TestClient(_app(monkeypatch))
+    assert "X-Limen-Stale" not in c.get("/api/comuni?limit=30").headers
+
+    async def _nuovo() -> str:
+        return "sweep-2"
+
+    monkeypatch.setattr(situation_repo, "read_stamp", _nuovo)
+    stato["rotto"] = True
+    r = c.get("/api/comuni?limit=30")
+    assert r.status_code == 200
+    assert r.headers["X-Limen-Stale"] == "true"
+    assert r.headers["Cache-Control"] == "no-store"
+    assert r.json()["comuni"][0]["istat_code"] == "C001"

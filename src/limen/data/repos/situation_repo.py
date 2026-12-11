@@ -72,6 +72,29 @@ async def latest_computed_at() -> datetime | None:
     return value if isinstance(value, datetime) else None
 
 
+async def read_stamp() -> str | None:
+    """L'impronta di ciò che le letture aggregate mostrano: l'ultimo calcolo in
+    ``latest_risk`` (indice), l'ultimo rinfresco di ``mv_comune_risk`` (debounce
+    di 5 min dopo lo sweep) e l'ultima corsa previsionale (``latest_forecast``,
+    poche migliaia di righe). Cambia una delle tre ⇒ cambia l'impronta.
+    ``None`` se non c'è ancora nessun calcolo."""
+    async with acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT (SELECT max(computed_at) FROM latest_risk) AS risk,
+                   (SELECT refreshed_at FROM mv_refresh_state
+                     WHERE view_name = 'mv_latest_risk') AS rollup,
+                   (SELECT max(run_at) FROM latest_forecast) AS forecast
+            """
+        )
+    if row is None or row["risk"] is None:
+        return None
+    return "|".join(
+        v.isoformat() if isinstance(v, datetime) else "-"
+        for v in (row["risk"], row["rollup"], row["forecast"])
+    )
+
+
 async def _per_pericolo(conn: Any, filtro: str, key: str) -> dict[str, Any]:
     corrente = await conn.fetch(_CORRENTE.format(filtro=filtro), key)
     previsione = await conn.fetch(_PREVISIONE.format(filtro=filtro), key)

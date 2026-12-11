@@ -120,7 +120,7 @@ async def test_risk_summary_rounds_and_serialises(monkeypatch: pytest.MonkeyPatc
 async def test_top_risk_cells_clamps_the_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     """Un agente che chiede 10.000 celle ne riceve al più 100, e chi chiede 0
     ne riceve una: il limite protegge il database e il contesto dell'agente."""
-    conn = _Conn({"ORDER BY risk_score DESC": _TOP_ROWS})
+    conn = _Conn({"ORDER BY r.score DESC": _TOP_ROWS})
     _use(monkeypatch, conn)
     out = await tools.top_risk_cells(limit=10_000)
     assert conn.seen[-1][1][0] == 100
@@ -268,13 +268,14 @@ async def test_national_report_assembles_totals_places_and_text(
     # righe del riepilogo regionale.
     routes = {
         "FROM model_runs": ml,
-        "GROUP BY aoi_id": _SUMMARY_ROWS,
-        "ORDER BY risk_score DESC": _TOP_ROWS,
+        "GROUP BY hazard_type, aoi_id": [{**r, "hazard": "landslide"} for r in _SUMMARY_ROWS],
+        "ORDER BY r.score DESC": _TOP_ROWS,
         "alert_dispatches": 4,
         "forecast_dispatches": None,
         "ST_Centroid": points,
     }
-    _use(monkeypatch, _Conn(routes))
+    conn = _Conn(routes)
+    _use(monkeypatch, conn)
 
     async def _places(pts: list[tuple[float, float]]) -> list[str | None]:
         return ["Bari" if lon == 16.0 else None for lon, _lat in pts]
@@ -301,6 +302,22 @@ async def test_national_report_assembles_totals_places_and_text(
     assert report["forecast_alerts_24h"] == 0  # None dal DB diventa zero
     assert report["hazards"][0]["label_it"] == "Frane"
     assert isinstance(report["report_it"], str) and report["report_it"]
+    # Una sola scansione per i riepiloghi di tutti i pericoli, non una per
+    # blocco: era il grosso dei 26-37 s misurati in produzione.
+    assert sum("GROUP BY hazard_type, aoi_id" in sql for sql, _ in conn.seen) == 1
+
+
+async def test_risk_summaries_groups_by_hazard_in_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = [
+        {**_SUMMARY_ROWS[0], "hazard": "flood", "aoi_id": "it-liguria"},
+        {**_SUMMARY_ROWS[0], "hazard": "flood"},
+        {**_SUMMARY_ROWS[0], "hazard": "landslide"},
+    ]
+    _use(monkeypatch, _Conn({"GROUP BY hazard_type, aoi_id": rows}))
+    out = await tools.risk_summaries()
+    assert [r["aoi_id"] for r in out["flood"]] == ["it-liguria", "it-puglia"]
+    assert out["landslide"][0]["cells_scored"] == 100
+    assert "wildfire" not in out
 
 
 # ---------------------------------------------------------------------------

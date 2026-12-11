@@ -451,8 +451,11 @@ export const OVERLAYS: readonly Overlay[] = [
       crs: TILE,
     },
     layerIds: ["ovl-rarita-fill"],
-    // Celle da 1 km: lo stesso zoom delle celle dei pericoli non predefiniti.
-    minzoom: 7,
+    // Celle da 1 km, e ogni cella della finestra porta un valore o il grigio:
+    // a zoom 7 una tile ne porta ~24.000 (più di 1 MB), la raffica di tile
+    // superava i 10 s di pg_tileserv (migrazione 138). Da 8, come fondo valle
+    // e copertura.
+    minzoom: 8,
     maxzoom: 14,
     classi: [
       ...CLASSI_RARITA.map((c) => ({ colore: c.colore, label: c.it })),

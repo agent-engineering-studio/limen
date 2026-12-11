@@ -67,7 +67,7 @@ describe("rarità della pioggia", () => {
       crs: "EPSG:3857",
     });
     expect(schedaOverlay(rarita, "en").unita).toBe("years (return period, cap 50)");
-    expect(rarita.minzoom).toBe(7);
+    expect(rarita.minzoom).toBe(8);
   });
 
   it("sta nel catalogo dei livelli, con la salute del radar DPC", () => {
@@ -101,9 +101,9 @@ describe("rarità della pioggia", () => {
     ).ultimeOpzioni.style;
     const sorgente = stile.sources["ovl-rarita"];
     expect(sorgente?.tiles?.[0]).toMatch(/public\.rain_rarity_at\/\{z\}\/\{x\}\/\{y\}\.pbf$/);
-    expect(sorgente).toMatchObject({ minzoom: 7, maxzoom: 14 });
+    expect(sorgente).toMatchObject({ minzoom: 8, maxzoom: 14 });
     const livello = stile.layers.find((l) => l.id === "ovl-rarita-fill");
-    expect(livello?.minzoom).toBe(7);
+    expect(livello?.minzoom).toBe(8);
     expect(livello?.paint?.["fill-color"]).toEqual(coloreRarita());
   });
 });
