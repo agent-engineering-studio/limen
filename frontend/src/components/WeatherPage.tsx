@@ -285,7 +285,7 @@ function Modelli({
           </li>
         )}
       </ul>
-      <div className="salute-tabella">
+      <div className="salute-tabella" role="region" tabIndex={0} aria-labelledby="meteo-modelli">
         <table>
           <thead>
             <tr>
@@ -386,7 +386,7 @@ function Consumatori({
     <section className="salute" aria-labelledby="meteo-consumatori">
       <h3 id="meteo-consumatori">{t.consumatoriTitolo}</h3>
       <p className="installazione-nota">{t.consumatoriLede}</p>
-      <div className="salute-tabella">
+      <div className="salute-tabella" role="region" tabIndex={0} aria-labelledby="meteo-consumatori">
         <table>
           <thead>
             <tr>

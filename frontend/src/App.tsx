@@ -48,7 +48,7 @@ import ShadowPanel from "./components/ShadowPanel";
 import VerifichePage from "./components/VerifichePage";
 import { useForecastSchedule } from "./lib/forecast-schedule";
 import { useBuyMeACoffee } from "./lib/buymeacoffee";
-import { useTopStackHeight } from "./lib/map-stack";
+import { useAttributionHeight, useTopStackHeight } from "./lib/map-stack";
 import { MOBILE_PANEL_QUERY, useMapState, type CellaPrevista } from "./lib/map-state";
 import { defaultCompare } from "./lib/map-compare";
 import { pageFromHash, redirectOf, type Page } from "./lib/navigation";
@@ -267,6 +267,29 @@ function TestaPrevista({ p }: { p: CellaPrevista }): JSX.Element {
   );
 }
 
+/** «Solo sopra soglia»: un solo controllo, l'interruttore con la sua
+ *  etichetta. Era un bottone con dentro uno `Switch` nascosto agli ausili,
+ *  cioè un controllo dentro un controllo (axe `nested-interactive`). */
+export function InterruttoreSoglia({
+  attivo,
+  onCambia,
+  etichetta,
+}: {
+  attivo: boolean;
+  onCambia: (v: boolean) => void;
+  etichetta: string;
+}): JSX.Element {
+  return (
+    <Switch
+      className="map-bottone map-interruttore"
+      size="xs"
+      checked={attivo}
+      onChange={(e) => onCambia(e.currentTarget.checked)}
+      label={etichetta}
+    />
+  );
+}
+
 export function App(): JSX.Element {
   const { view } = useHazard();
   const t = useTesti(T);
@@ -275,6 +298,7 @@ export function App(): JSX.Element {
   const mapRef = useRef<maplibregl.Map | null>(null);
   const zoomSlotRef = useRef<HTMLDivElement | null>(null);
   const pilaAlta = useTopStackHeight();
+  const attribuzione = useAttributionHeight();
   // Nello stato condiviso e non qui (#317): la mappa si ricostruisce a ogni
   // cambio di pericolo, e una seconda vista deve leggere le stesse scelte.
   const {
@@ -457,12 +481,12 @@ export function App(): JSX.Element {
         />
         <ShadowPanel />
       </MapSidePanel>
-      <div className="map-area" style={pilaAlta.style}>
+      <div className="map-area" style={{ ...pilaAlta.style, ...attribuzione.style }}>
         {confronta ? (
           <CompareMaps confronto={confronta} mapRef={mapRef} />
         ) : (
           <>
-            <RiskMap mapRef={mapRef} zoomSlotRef={zoomSlotRef} />
+            <RiskMap mapRef={mapRef} zoomSlotRef={zoomSlotRef} attribuzioneRef={attribuzione.ref} />
             <LivelloAttivo orizzonte={orizzonte} />
           </>
         )}
@@ -484,21 +508,11 @@ export function App(): JSX.Element {
               </svg>
               {t.confronta}
             </UnstyledButton>
-            <UnstyledButton
-              className="map-bottone"
-              onClick={() => impostaSoloSoglia(!soloSoglia)}
-              aria-pressed={soloSoglia}
-            >
-              <Switch
-                size="xs"
-                checked={soloSoglia}
-                readOnly
-                tabIndex={-1}
-                aria-hidden
-                styles={{ root: { pointerEvents: "none" } }}
-              />
-              {t.soloSoglia}
-            </UnstyledButton>
+            <InterruttoreSoglia
+              attivo={soloSoglia}
+              onCambia={impostaSoloSoglia}
+              etichetta={t.soloSoglia}
+            />
             {confronta ? null : (
             <Popover
               position="bottom-end"

@@ -2,28 +2,45 @@
 // variabile CSS sulla mappa: l'ispettore aperto nell'angolo si mette sotto
 // la pila invece di coprire lo zoom. Misurata e non scritta a mano, perché
 // sul telefono gli strumenti vanno a capo e la pila cresce.
+//
+// Lo stesso per l'angolo delle attribuzioni di MapLibre: con l'avviso
+// Copernicus e quello ECMWF va a capo su due o tre righe, e legenda e
+// timeline, scritte a 32 px dal fondo, lo coprivano. La licenza CEMS chiede
+// che quell'avviso si legga, quindi la pila in basso sale di quanto è alto.
 
 import { useEffect, useState, type CSSProperties } from "react";
 
 export const STACK_HEIGHT_VAR = "--map-pila-alto-h";
+export const ATTRIBUTION_HEIGHT_VAR = "--map-attrib-h";
 
 export interface TopStack {
-  /** Callback ref per la pila: la mappa si monta solo sulla dashboard. */
+  /** Callback ref per l'elemento da misurare: la mappa si monta solo sulla dashboard. */
   ref: (el: HTMLElement | null) => void;
   /** Lo stile del contenitore della mappa: `{ "--map-pila-alto-h": "Npx" }`. */
   style: CSSProperties;
 }
 
-export function useTopStackHeight(): TopStack {
-  const [pila, setPila] = useState<HTMLElement | null>(null);
+function useAltezza(variabile: string): TopStack {
+  const [el, setEl] = useState<HTMLElement | null>(null);
   const [altezza, setAltezza] = useState(0);
   useEffect(() => {
-    if (!pila) return;
-    const misura = (): void => setAltezza(Math.ceil(pila.getBoundingClientRect().height));
+    if (!el) {
+      setAltezza(0);
+      return;
+    }
+    const misura = (): void => setAltezza(Math.ceil(el.getBoundingClientRect().height));
     misura();
     const osservatore = new ResizeObserver(misura);
-    osservatore.observe(pila);
+    osservatore.observe(el);
     return () => osservatore.disconnect();
-  }, [pila]);
-  return { ref: setPila, style: { [STACK_HEIGHT_VAR]: `${altezza}px` } as CSSProperties };
+  }, [el]);
+  return { ref: setEl, style: { [variabile]: `${altezza}px` } as CSSProperties };
+}
+
+export function useTopStackHeight(): TopStack {
+  return useAltezza(STACK_HEIGHT_VAR);
+}
+
+export function useAttributionHeight(): TopStack {
+  return useAltezza(ATTRIBUTION_HEIGHT_VAR);
 }

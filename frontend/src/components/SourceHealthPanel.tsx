@@ -375,7 +375,7 @@ export default function SourceHealthPanel(): JSX.Element {
         </ul>
       )}
 
-      <div className="salute-tabella">
+      <div className="salute-tabella" role="region" tabIndex={0} aria-labelledby="salute-sorgenti">
         <table>
           <thead>
             <tr>

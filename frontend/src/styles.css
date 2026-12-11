@@ -3755,8 +3755,8 @@ h3 {
   max-width: min(560px, calc(100% - 24px));
   padding: 10px 14px;
   border-radius: 8px;
-  border: 1px solid var(--watch-line);
-  background: var(--accent-soft);
+  border: 1px solid var(--accent-box-line);
+  background: var(--accent-box);
   color: var(--ink);
   font-size: 13px;
   line-height: 1.45;
@@ -4173,9 +4173,16 @@ html[lang="en"] .app-nav a {
 .header-cerca {
   width: 280px;
 }
+/* Il bordo passa dalla variabile di Mantine e non da `border-color`: scritto
+   a mano copriva il bordo del fuoco, e il campo non mostrava di averlo. */
 .header-cerca input {
   background: var(--panel-raised);
-  border-color: var(--line);
+  --input-bd: var(--line);
+}
+.header-cerca input:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .header-meta {
   display: inline-flex;
@@ -4714,8 +4721,8 @@ html[lang="en"] .app-nav a {
   font-size: 11px;
 }
 .timeline-aiuto {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   border: 1px solid var(--line);
   color: var(--muted);
@@ -8340,5 +8347,191 @@ html[lang="en"] .app-nav a {
   }
   .confronto-legenda {
     max-height: 25vh;
+  }
+}
+
+/* ================================================================== */
+/* Verifica UI di dicembre 2026 (WCAG 2.2 AA, sovrapposizioni)         */
+/* ================================================================== */
+
+/* Il fuoco di un segmented control va su un radio di dimensione zero: si
+   deve vedere sull'etichetta, con l'accento del tema (l'arancio pieno di
+   Mantine sul bianco sta sotto 3:1). */
+.mantine-SegmentedControl-input:focus-visible + .mantine-SegmentedControl-label {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* «Solo sopra soglia» è l'interruttore stesso, con la sua etichetta, dentro
+   il riquadro dei bottoni della mappa. */
+.map-interruttore .mantine-Switch-body {
+  align-items: center;
+}
+.map-interruttore .mantine-Switch-label {
+  padding-inline-start: 8px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.map-interruttore .mantine-Switch-track {
+  cursor: pointer;
+}
+.map-interruttore:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Tabelle che scorrono in orizzontale: raggiungibili da tastiera, quindi
+   con un fuoco che si vede. */
+.salute-tabella:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Le icone dei controlli di MapLibre sono invertite per il tema scuro: nel
+   chiaro, su un fondo chiaro, il bottone delle attribuzioni spariva. */
+:root[data-mantine-color-scheme="light"] .maplibregl-ctrl-attrib-button,
+:root[data-mantine-color-scheme="light"] .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: none;
+}
+
+/* Target di almeno 24×24 px (WCAG 2.5.8). */
+.maplibregl-ctrl-attrib-button {
+  min-width: 24px;
+  min-height: 24px;
+}
+.timeline-play {
+  flex: none;
+  min-width: 40px;
+}
+
+/* Il widget Buy Me a Coffee lascia nella pagina il suo iframe anche chiuso,
+   alto 0 e trasparente: il Tab ci entrava senza che niente si vedesse.
+   Chiuso non si raggiunge; aperto mostra il fuoco. */
+#bmc-iframe[style*="opacity: 0"] {
+  visibility: hidden;
+}
+#bmc-iframe:focus-visible,
+#bmc-wbtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* L'avviso «livello non disponibile» sotto la pila degli strumenti, non
+   dietro: la pila sta sopra (z-index 6) e lo rendeva illeggibile. */
+.map-banner {
+  top: var(--ispettore-top, 10px);
+  z-index: 7;
+}
+
+/* Legenda e timeline sopra le attribuzioni di MapLibre, di quanto sono
+   alte (`--map-attrib-h`, misurata in lib/map-stack.ts): l'avviso
+   Copernicus va letto, non intravisto. */
+.map-pila-basso,
+.confronto-legenda-posto {
+  bottom: max(calc(var(--map-margine) * 2), calc(var(--map-attrib-h, 0px) + var(--map-spazio)));
+}
+/* La testata del livello attivo non passa sotto la colonna dello zoom. */
+@media (min-width: 901px) {
+  .map-testa {
+    max-width: calc(100% - 2 * var(--map-margine) - 44px);
+  }
+}
+
+/* La testata non esce dallo schermo: la ricerca cede spazio prima che il
+   selettore del tema venga tagliato (a 1440 px con «Analisi · Atlante
+   degli eventi» aperto). */
+@media (min-width: 901px) {
+  .app-header > * {
+    flex-shrink: 0;
+  }
+  .app-header > .header-spazio {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .app-header > .cerca-comune {
+    flex: 0 1 280px;
+    min-width: 140px;
+  }
+  .app-header .header-cerca {
+    width: 100%;
+  }
+}
+@media (min-width: 901px) and (max-width: 1500px) {
+  .app-header {
+    gap: 16px;
+  }
+}
+
+/* Confronto: la pila (Confronta, Solo sopra soglia) sta in alto a destra,
+   cioè sopra la testa della mappa B; la testa di B scende sotto la pila. */
+@media (min-width: 769px) {
+  .confronto-lato:last-child .confronto-testa {
+    top: var(--ispettore-top);
+  }
+}
+
+/* I select nativi dell'atlante seguono il tema. */
+.atl-controlli select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+.atl-controlli select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Sul telefono e sul tablet: le attribuzioni sopra il foglio dei comuni (che
+   copre gli ultimi 48 px della mappa), la timeline sopra le attribuzioni, su
+   due righe (corsa e azioni sopra, play e scadenze sotto) invece di
+   schiacciare la data della corsa parola per parola. */
+@media (max-width: 900px) {
+  .map-area {
+    --map-fondo: calc(48px + var(--map-attrib-h, 0px) + var(--map-spazio));
+  }
+  .app-main.is-dashboard .map-area .maplibregl-ctrl-bottom-right,
+  .app-main.is-dashboard .map-area .maplibregl-ctrl-bottom-left {
+    bottom: 48px;
+  }
+  .map-pila-basso > .timeline {
+    bottom: var(--map-fondo);
+    display: grid;
+    grid-template-columns: 40px repeat(4, minmax(0, 1fr));
+    align-items: center;
+    gap: 4px;
+    overflow: visible;
+  }
+  .timeline-corsa {
+    grid-row: 1;
+    grid-column: 1 / 4;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0 6px;
+    max-width: none;
+    min-width: 0;
+  }
+  .timeline-azioni {
+    grid-row: 1;
+    grid-column: 4 / -1;
+    justify-self: end;
+  }
+  .timeline-play {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .timeline-tappa {
+    grid-row: 2;
+    min-width: 0;
+  }
+  .map-testa {
+    bottom: calc(var(--map-fondo) + 104px);
+  }
+  .map-pila-basso > .map-legenda {
+    bottom: calc(var(--map-fondo) + 156px);
   }
 }

@@ -49,6 +49,11 @@ function letteraLayout(): unknown[] {
   return livello?.layout?.["text-field"] as unknown[];
 }
 
+function localeMappa(): Record<string, string> {
+  return (maplibregl.Map as unknown as { ultimeOpzioni: { locale: Record<string, string> } })
+    .ultimeOpzioni.locale;
+}
+
 beforeEach(() => {
   vi.restoreAllMocks();
 });
@@ -108,6 +113,7 @@ describe("selettore e mappa in inglese", () => {
         "Interactive risk map: all hazards",
       ),
     );
+    expect(localeMappa()["Map.Title"]).toBeUndefined();
     expect(letteraLayout()).toEqual([
       "match",
       ["get", "worst_hazard"],
@@ -139,6 +145,8 @@ describe("selettore e mappa in inglese", () => {
       "",
     ]);
     expect(screen.getByRole("button", { name: "Alluvione" })).toBeInTheDocument();
+    // Il canvas di MapLibre si annuncia con `Map.Title`: in italiano «Mappa».
+    expect(localeMappa()["Map.Title"]).toBe("Mappa");
   });
 });
 

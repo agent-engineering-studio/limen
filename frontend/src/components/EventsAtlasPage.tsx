@@ -504,7 +504,7 @@ function Conteggi({
       <p className="installazione-nota">
         {t.conteggiNota(giorno(atlante.events_from), giorno(atlante.alerts_from))}
       </p>
-      <div className="salute-tabella">
+      <div className="salute-tabella" role="region" tabIndex={0} aria-labelledby="atl-conteggi">
         <table>
           <thead>
             <tr>

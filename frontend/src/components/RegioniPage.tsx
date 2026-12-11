@@ -16,7 +16,7 @@ import { defaultApiClient } from "../lib/api-client";
 import { BASEMAP_LAYER, BASEMAP_SOURCE } from "../lib/basemap";
 import { config } from "../lib/env";
 import { COLORE_ALLERTA } from "../lib/overlays";
-import { testi, useLingua, useLocale, useTesti } from "../lib/i18n";
+import { LOCALE_MAPPA, testi, useLingua, useLocale, useTesti } from "../lib/i18n";
 import { RISK_COLOR_BY_LEVEL, RISK_SCURE, useEtichetteRischio } from "../lib/risk-colors";
 import type { HazardType, RegioneMonitorata, RiskLevel } from "../types";
 
@@ -318,6 +318,7 @@ function MappaRegioni({
   onScegli: (aoi: string) => void;
 }): JSX.Element {
   const t = useTesti(T);
+  const { lingua } = useLingua();
   const contenitore = useRef<HTMLDivElement | null>(null);
   const mappa = useRef<maplibregl.Map | null>(null);
   const onScegliRef = useRef(onScegli);
@@ -355,6 +356,7 @@ function MappaRegioni({
   useEffect(() => {
     if (!contenitore.current) return;
     const map = new maplibregl.Map({
+      locale: LOCALE_MAPPA[lingua],
       container: contenitore.current,
       style: {
         version: 8,
@@ -414,7 +416,7 @@ function MappaRegioni({
       map.remove();
       mappa.current = null;
     };
-  }, [dati]);
+  }, [dati, lingua]);
 
   // Solo a stile caricato: prima MapLibre lancia «Style is not done
   // loading», e un'eccezione in un effetto smontava l'intera applicazione —

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { JSX } from "react";
 
+import { useNomiAoi } from "../lib/aoi-nomi";
 import { defaultApiClient } from "../lib/api-client";
 import { useHazard, useNomePericolo } from "../lib/hazard";
 import { locale, testi, useLingua, useTesti } from "../lib/i18n";
@@ -64,6 +65,7 @@ export function NationalStrip(): JSX.Element {
   const { lingua } = useLingua();
   const loc = locale(lingua);
   const nome = useNomePericolo();
+  const regione = useNomiAoi();
   // Cambiare questo numero rilancia l'effetto: è il «Riprova» del pannello
   // degradato, che senza un modo per richiedere i dati sarebbe un bottone
   // che invita a ricaricare la pagina intera.
@@ -228,7 +230,7 @@ export function NationalStrip(): JSX.Element {
               {report.ml_top_cells.slice(0, 3).map((c) => (
                 <li key={c.cell_id}>
                   {c.place ?? c.cell_id} (
-                  {c.aoi_id.replace(/^it-/, "").replace(/-/g, " ")}) ·{" "}
+                  {regione(c.aoi_id)}) ·{" "}
                   <span className="mono">
                     {Math.round(c.probability * 100)}%
                   </span>
