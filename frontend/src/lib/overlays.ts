@@ -18,6 +18,7 @@ import { COLORE_LIVELLO } from "./stazioni";
 
 export type GruppoOverlay =
   | "limen"
+  | "dati"
   | "ufficiale"
   | "landslide"
   | "flood"
@@ -157,6 +158,47 @@ export function coloreRarita(): unknown[] {
   return ["case", ["==", ["get", "measured"], false], COLORE_IGNOTO, step];
 }
 
+/** Le classi della quota sul fondo valle, in metri dal basso. Sono classi di
+ *  disegno, non soglie: nessun motore la legge (il blocco `terrain` di
+ *  `flood.yaml` è commentato). 5 e 15 m stanno attorno alle mediane misurate
+ *  in #469 dentro le aree P3 (4 m le celle allagate, 15 m quelle asciutte), 50
+ *  vicino al `cut_m` proposto (52 m); 150 separa i rilievi. */
+export const CLASSI_FONDO_VALLE: readonly { da: number; colore: string; it: string; en: string }[] = [
+  { da: 0, colore: "#0b6e8a", it: "meno di 5 m (fondo valle)", en: "under 5 m (valley floor)" },
+  { da: 5, colore: "#3f9aa0", it: "5–15 m", en: "5–15 m" },
+  { da: 15, colore: "#8fbf9a", it: "15–50 m", en: "15–50 m" },
+  { da: 50, colore: "#d9c98c", it: "50–150 m", en: "50–150 m" },
+  { da: 150, colore: "#f2ead0", it: "150 m e oltre (versanti e rilievi)", en: "150 m or more (slopes and ridges)" },
+];
+
+/** Il colore della cella dalla proprietà `height_m`; grigio dove `measured` è
+ *  falso: senza quota non si sa, non è «fondo valle». */
+export function coloreFondoValle(): unknown[] {
+  const step: unknown[] = ["step", ["get", "height_m"], CLASSI_FONDO_VALLE[0]?.colore];
+  for (const c of CLASSI_FONDO_VALLE.slice(1)) step.push(c.da, c.colore);
+  return ["case", ["==", ["get", "measured"], false], COLORE_IGNOTO, step];
+}
+
+/** Le classi della copertura: la quota dei dati statici per cella del
+ *  catalogo che la cella ha (`share` 0–1, le 12 colonne contate anche dalla
+ *  copertura per comune). Classi di disegno, non soglie di nessun punteggio:
+ *  come la rampa del rischio, vivono qui. «Nessun dato» è una risposta (la
+ *  cella non ha niente), non un «non so»: ha il suo colore, non il grigio. */
+export const CLASSI_COPERTURA: readonly { da: number; colore: string; it: string; en: string }[] = [
+  { da: 0, colore: "#23402c", it: "nessun dato", en: "no data" },
+  { da: 0.01, colore: "#3f7f4f", it: "meno della metà", en: "less than half" },
+  { da: 0.5, colore: "#6fae73", it: "metà o più", en: "half or more" },
+  { da: 0.75, colore: "#a9d6a2", it: "quasi tutti (75 % o più)", en: "almost all (75 % or more)" },
+  { da: 1, colore: "#eaf7e4", it: "tutti i dati", en: "all the data" },
+];
+
+/** Il colore della cella dalla proprietà `share` della tile. */
+export function coloreCopertura(): unknown[] {
+  const step: unknown[] = ["step", ["get", "share"], CLASSI_COPERTURA[0]?.colore];
+  for (const c of CLASSI_COPERTURA.slice(1)) step.push(c.da, c.colore);
+  return step;
+}
+
 /** Le cinque classi con il loro intervallo, più il grigio «non misurato». */
 const CLASSI_COMUNI_ALLERTA = [
   ...RISK_CLASSES.map((c) => ({
@@ -210,6 +252,34 @@ export const OVERLAYS: readonly Overlay[] = [
       it: "a ogni giro orario di monitoraggio",
       en: "on every hourly monitoring sweep",
     },
+  },
+  {
+    // Quanti dei dati statici per cella del catalogo la cella ha: le stesse 12
+    // colonne della copertura per comune di `/api/layers/coverage?istat=`,
+    // servite da `data_coverage_at` (migrazione 137). Dice dove la mappa
+    // lavora con meno dati, non quanto è pericoloso il posto.
+    id: "copertura",
+    gruppo: "dati",
+    label: "Qualità della copertura dei dati",
+    fonte:
+      "Limen: quota dei 12 dati statici per cella del catalogo (config/dati.yaml) che la cella ha",
+    scheda: {
+      unita: { it: "quota dei dati presenti (0–1)", en: "share of the data present (0–1)" },
+      risoluzione: { it: "cella 1 km", en: "1 km cell" },
+      crs: TILE,
+    },
+    layerIds: ["ovl-copertura-fill"],
+    // Ogni cella della finestra, anche quelle senza dato: a zoom 7 una tile ne
+    // legge decine di migliaia (revisione della migrazione 137).
+    minzoom: 8,
+    maxzoom: 14,
+    classi: CLASSI_COPERTURA.map((c) => ({ colore: c.colore, label: c.it })),
+    en: {
+      label: "Data coverage quality",
+      fonte: "Limen: share of the catalogue's 12 per-cell static data (config/dati.yaml) the cell has",
+      classi: CLASSI_COPERTURA.map((c) => c.en),
+    },
+    cadenza: STATICO,
   },
   {
     id: "dpc",
@@ -400,6 +470,39 @@ export const OVERLAYS: readonly Overlay[] = [
     },
   },
   {
+    // Quanti metri la cella sta sopra il punto più basso entro ~3 km
+    // (`quota_sul_fondo_m`, passo «quota_sul_fondo» del bootstrap statico),
+    // servita da `valley_height_at` (migrazione 137). È l'approssimazione
+    // dell'HAND che Limen calcola, non l'HAND sul reticolo: il nome lo dice.
+    id: "fondo-valle",
+    gruppo: "flood",
+    label: "Quota sul fondo valle (≈ HAND)",
+    fonte:
+      "Limen dal DTM IRPI-CNR 5 m: quota media della cella meno la più bassa entro ~3 km; approssima l'altezza sul drenaggio (HAND)",
+    scheda: {
+      unita: { it: "metri sopra il fondo valle", en: "metres above the valley floor" },
+      risoluzione: { it: "cella 1 km", en: "1 km cell" },
+      crs: TILE,
+    },
+    layerIds: ["ovl-fondo-valle-fill"],
+    // Ogni cella della finestra, anche quelle senza dato: a zoom 7 una tile ne
+    // legge decine di migliaia (revisione della migrazione 137).
+    minzoom: 8,
+    maxzoom: 14,
+    classi: [
+      ...CLASSI_FONDO_VALLE.map((c) => ({ colore: c.colore, label: c.it })),
+      { colore: COLORE_IGNOTO, label: "non calcolato" },
+    ],
+    en: {
+      label: "Height above the valley floor (≈ HAND)",
+      fonte:
+        "Limen from the IRPI-CNR 5 m DTM: mean cell elevation minus the lowest within ~3 km; approximates height above nearest drainage (HAND)",
+      classi: [...CLASSI_FONDO_VALLE.map((c) => c.en), "not computed"],
+    },
+    cadenza: STATICO,
+    dato: "quota_sul_fondo",
+  },
+  {
     id: "bruciate",
     gruppo: "wildfire",
     label: "Aree bruciate",
@@ -474,6 +577,7 @@ export function zoomLivello(layerId: string): { minzoom?: number } {
 export const NOME_GRUPPO: Record<Lingua, Record<GruppoOverlay, string>> = {
   it: {
     limen: "Limen, per comune",
+    dati: "Dati di Limen, per cella",
     ufficiale: "Allertamento ufficiale",
     landslide: "Frane",
     flood: "Allagamenti",
@@ -482,6 +586,7 @@ export const NOME_GRUPPO: Record<Lingua, Record<GruppoOverlay, string>> = {
   },
   en: {
     limen: "Limen, per municipality",
+    dati: "Limen's data, per cell",
     ufficiale: "Official warnings",
     landslide: "Landslides",
     flood: "Floods",

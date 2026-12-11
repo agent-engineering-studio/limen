@@ -31,6 +31,8 @@ import {
 import {
   COLORE_ALLERTA,
   COLORE_TEMPORALE,
+  coloreCopertura,
+  coloreFondoValle,
   coloreRarita,
   IFFI_PMTILES_LAYER_ID,
   OVERLAYS,
@@ -569,6 +571,18 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         ...zoomSorgente("rarita"),
         attribution: "DPC radar (CC BY-SA 4.0)",
       },
+      // La quota sul fondo valle e la copertura dei dati per cella (migrazione 137).
+      "ovl-fondo-valle": {
+        type: "vector",
+        tiles: [`${tileserv}/public.valley_height_at/{z}/{x}/{y}.pbf`],
+        ...zoomSorgente("fondo-valle"),
+        attribution: "IRPI-CNR HR-DTM (CC-BY 4.0)",
+      },
+      "ovl-copertura": {
+        type: "vector",
+        tiles: [`${tileserv}/public.data_coverage_at/{z}/{x}/{y}.pbf`],
+        ...zoomSorgente("copertura"),
+      },
       // Le allerte ufficiali di oggi (migrazione 063): 187 zone, leggere.
       "ovl-dpc": {
         type: "vector",
@@ -890,6 +904,30 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
           "fill-opacity": 0.7,
         },
         layout: { visibility: visibile("ovl-rarita-fill") },
+      },
+      {
+        id: "ovl-fondo-valle-fill",
+        ...zoomLivello("ovl-fondo-valle-fill"),
+        type: "fill",
+        source: "ovl-fondo-valle",
+        "source-layer": "public.valley_height_at",
+        paint: {
+          "fill-color": coloreFondoValle() as never,
+          "fill-opacity": 0.7,
+        },
+        layout: { visibility: visibile("ovl-fondo-valle-fill") },
+      },
+      {
+        id: "ovl-copertura-fill",
+        ...zoomLivello("ovl-copertura-fill"),
+        type: "fill",
+        source: "ovl-copertura",
+        "source-layer": "public.data_coverage_at",
+        paint: {
+          "fill-color": coloreCopertura() as never,
+          "fill-opacity": 0.7,
+        },
+        layout: { visibility: visibile("ovl-copertura-fill") },
       },
       {
         id: "ovl-bruciate-fill",
