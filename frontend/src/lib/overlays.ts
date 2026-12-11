@@ -136,6 +136,27 @@ export const COLORE_TEMPORALE = "#7fd6ff";
 const fmt = (n: number, lingua: Lingua): string =>
   n.toLocaleString(lingua === "it" ? "it-IT" : "en-GB", { minimumFractionDigits: 2 });
 
+/** Le classi della rarità della pioggia: anni di tempo di ritorno, dal basso.
+ *  Sono classi di disegno, non soglie del punteggio: 2 e 20 coincidono con
+ *  `pluvial.observed.rarity` di `flood.yaml` (da dove la rarità comincia a
+ *  contare a dove conta tutta), 5 e 10 la scala abituale dei periodi di
+ *  ritorno; 50 è il tetto della climatologia di dpc-radar. */
+export const CLASSI_RARITA: readonly { da: number; colore: string; it: string; en: string }[] = [
+  { da: 0, colore: "#1f3b63", it: "meno di 2 anni (ordinaria)", en: "under 2 years (ordinary)" },
+  { da: 2, colore: "#2f6db5", it: "2–5 anni", en: "2–5 years" },
+  { da: 5, colore: "#4fa3e0", it: "5–10 anni", en: "5–10 years" },
+  { da: 10, colore: "#9fd4f5", it: "10–20 anni", en: "10–20 years" },
+  { da: 20, colore: "#f0f8ff", it: "20 anni e oltre (tetto 50)", en: "20 years or more (cap 50)" },
+];
+
+/** Il colore della cella dalla proprietà `years` della tile; grigio dove
+ *  `measured` è falso: senza tempo di ritorno non si sa, non è «ordinaria». */
+export function coloreRarita(): unknown[] {
+  const step: unknown[] = ["step", ["get", "years"], CLASSI_RARITA[0]?.colore];
+  for (const c of CLASSI_RARITA.slice(1)) step.push(c.da, c.colore);
+  return ["case", ["==", ["get", "measured"], false], COLORE_IGNOTO, step];
+}
+
 /** Le cinque classi con il loro intervallo, più il grigio «non misurato». */
 const CLASSI_COMUNI_ALLERTA = [
   ...RISK_CLASSES.map((c) => ({
@@ -343,6 +364,39 @@ export const OVERLAYS: readonly Overlay[] = [
     cadenza: {
       it: "a ogni nuova attivazione Copernicus EMS caricata",
       en: "on every new Copernicus EMS activation loaded",
+    },
+  },
+  {
+    // Il tempo di ritorno della pioggia caduta, cella per cella: lo calcola il
+    // giro orario dell'alluvione dal radar DPC (`pluvial.observed.rarity`) e lo
+    // serve `rain_rarity_at` (migrazione 136). Niente climatologia nuova.
+    id: "rarita",
+    gruppo: "flood",
+    label: "Rarità della pioggia caduta (adesso)",
+    fonte:
+      "Limen dal radar DPC «Merging» (CC BY-SA 4.0): tempo di ritorno nel posto, climatologia radar 2018-2025 di dpc-radar",
+    scheda: {
+      unita: { it: "anni (tempo di ritorno, tetto 50)", en: "years (return period, cap 50)" },
+      risoluzione: { it: "cella 1 km", en: "1 km cell" },
+      crs: TILE,
+    },
+    layerIds: ["ovl-rarita-fill"],
+    // Celle da 1 km: lo stesso zoom delle celle dei pericoli non predefiniti.
+    minzoom: 7,
+    maxzoom: 14,
+    classi: [
+      ...CLASSI_RARITA.map((c) => ({ colore: c.colore, label: c.it })),
+      { colore: COLORE_IGNOTO, label: "non misurato" },
+    ],
+    en: {
+      label: "Rarity of the rain fallen (now)",
+      fonte:
+        "Limen from the DPC «Merging» radar (CC BY-SA 4.0): return period at the place, dpc-radar's 2018-2025 radar climatology",
+      classi: [...CLASSI_RARITA.map((c) => c.en), "not measured"],
+    },
+    cadenza: {
+      it: "a ogni giro orario dell'alluvione",
+      en: "on every hourly flood sweep",
     },
   },
   {

@@ -76,7 +76,11 @@ const ORE_VECCHIO = { rischio: 3, previsione: 12 } as const;
 
 /** Le fonti della pagina «Salute» che dicono l'ultimo aggiornamento di un
  *  livello di contesto. */
-const SALUTE_DI: Readonly<Record<string, string>> = { temporali: "dpc", bruciate: "effis" };
+const SALUTE_DI: Readonly<Record<string, string>> = {
+  temporali: "dpc",
+  rarita: "dpc",
+  bruciate: "effis",
+};
 
 const T = testi(
   {

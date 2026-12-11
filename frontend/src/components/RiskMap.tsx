@@ -31,6 +31,7 @@ import {
 import {
   COLORE_ALLERTA,
   COLORE_TEMPORALE,
+  coloreRarita,
   IFFI_PMTILES_LAYER_ID,
   OVERLAYS,
   PAI_PMTILES_LAYER_ID,
@@ -561,6 +562,13 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         ...zoomSorgente("alluvioni"),
         attribution: "Copernicus EMS",
       },
+      // Il tempo di ritorno della pioggia caduta per cella (migrazione 136).
+      "ovl-rarita": {
+        type: "vector",
+        tiles: [`${tileserv}/public.rain_rarity_at/{z}/{x}/{y}.pbf`],
+        ...zoomSorgente("rarita"),
+        attribution: "DPC radar (CC BY-SA 4.0)",
+      },
       // Le allerte ufficiali di oggi (migrazione 063): 187 zone, leggere.
       "ovl-dpc": {
         type: "vector",
@@ -870,6 +878,18 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         "source-layer": "public.flood_events",
         paint: { "line-color": "#6fd3ee", "line-width": 1 },
         layout: { visibility: visibile("ovl-alluvioni-line") },
+      },
+      {
+        id: "ovl-rarita-fill",
+        ...zoomLivello("ovl-rarita-fill"),
+        type: "fill",
+        source: "ovl-rarita",
+        "source-layer": "public.rain_rarity_at",
+        paint: {
+          "fill-color": coloreRarita() as never,
+          "fill-opacity": 0.7,
+        },
+        layout: { visibility: visibile("ovl-rarita-fill") },
       },
       {
         id: "ovl-bruciate-fill",
