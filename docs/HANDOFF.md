@@ -20,6 +20,9 @@ dell'epica #618: [`esercizio-e-comunita.md`](./esercizio-e-comunita.md),
 I residui dell'epica master #884 (servizi esterni giù, librerie da
 rilasciare e adottare, misure da fare, cancelli UI, verità nel laboratorio):
 [`residui-master.md`](./residui-master.md).
+La verifica della SPA nel browser (G0/G1/G5 dell'epica #848: screenshot per
+viewport e tema, tastiera, axe-core, tempi), con i difetti trovati e non
+ancora corretti: [`verifica-ui-2026-12.md`](./verifica-ui-2026-12.md).
 
 1. **Una sola radice per i dati (#302)**: `DATA_ROOT` nel `.env`
    (assoluta), con sotto `datasets/ reports/ mlruns/ models/ geoserver/ osm/

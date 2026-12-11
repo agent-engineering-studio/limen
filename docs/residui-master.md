@@ -393,6 +393,13 @@ decisione, non un difetto, perché la risposta resta corretta.
 riguardano il contenuto e sono coperti dai test delle PR; G0, G1, G5 e G6
 chiedono una verifica che i test non fanno.
 
+**Prima passata (11/12).** [`verifica-ui-2026-12.md`](./verifica-ui-2026-12.md),
+con lo script `frontend/e2e/verifica-ui.mjs` (Playwright nel container):
+13 viste su desktop nei due temi, mappa, scheda cella, laboratorio e dossier
+anche su tablet e mobile, IT/EN su due viste, tastiera, axe-core e i tempi che
+fanno da base per G5. Non copre ancora tutte le route dell'elenco sotto, e i
+difetti trovati sono lì come cose da fare.
+
 **Chi sblocca.** Una sessione con un browser vero su un'istanza con dati
 (produzione o una copia), da una persona o da Claude con un browser. Sull'host
 non c'è Node: i gate della SPA girano in `node:22` (non alpine).

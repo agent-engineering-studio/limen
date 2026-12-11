@@ -1,0 +1,14 @@
+{
+  "name": "limen-frontend-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Verifica della SPA nel browser (G0/G1/G5 di #848): screenshot, tastiera, axe-core, tempi. Fuori da npm test.",
+  "scripts": {
+    "verifica-ui": "node verifica-ui.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.10.1",
+    "playwright": "1.49.0"
+  }
+}
