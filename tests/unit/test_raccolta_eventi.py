@@ -7,7 +7,9 @@ from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any, cast
 
+import httpx
 import pytest
+import respx
 
 from limen.agents.chat_agents.estrattore_eventi import (
     EstrattoreEventi,
@@ -756,3 +758,99 @@ async def test_senza_comuni_radar_il_database_non_si_tocca(
     monkeypatch.setattr(job, "cerca", cerca)
     monkeypatch.setattr(job.radar_piogge_rare_repo, "comuni_recenti", vietato)
     await job.titoli_per_pericolo(giorni=3, massimi=10)
+
+
+# ----------------------------------------------------------------- l'estrattore in chat
+
+
+class _FabbricaVietata:
+    provider = "vietata"
+
+    def create(self, agent_role: str) -> Any:
+        raise AssertionError("con l'estrattore batch la fabbrica non si tocca")
+
+
+async def test_con_l_estrattore_batch_la_fabbrica_non_si_usa() -> None:
+    impostazioni = cast(Any, Settings)(_env_file=None, llm=LLMSettings())
+    assert impostazioni.llm.events_extractor == "batch"
+    out = await raccogli(impostazioni, cast(Any, _FabbricaVietata()))
+    assert out == {"status": "skipped", "reason": "LLM__MODELS__EVENTI non dichiarato"}
+
+
+@respx.mock
+async def test_l_estrattore_chat_passa_dal_ruolo_del_gateway_e_ne_registra_la_spesa(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+    from decimal import Decimal
+
+    from limen.agents.llm_factory import budget, llamacpp_factory
+    from limen.agents.llm_factory.resolver import resolve_llm_factory
+    from limen.api.jobs import raccolta_eventi as job
+    from limen.data.repos import spesa_llm_repo
+    from limen.integrations._http import SharedHttpClient
+
+    gateway = "http://gateway.test:8091"
+    # Profilo solo locale e nessuna chiave Claude: la raccolta in chat parte lo stesso.
+    impostazioni = cast(Any, Settings)(
+        _env_file=None,
+        llm=LLMSettings(
+            provider="llamacpp",
+            local_only=True,
+            llamacpp_base_url=gateway,
+            events_extractor="chat",
+            models={"extractor": "extract"},
+        ),
+    )
+    righe: list[dict[str, Any]] = []
+
+    async def spesa() -> Decimal:
+        return Decimal(0)
+
+    async def registra(**kw: Any) -> None:
+        righe.append(kw)
+
+    titolo = Titolo(
+        "Frana a Lacedonia", "Ottopagine", "https://x/1", datetime.now(UTC) - timedelta(hours=3)
+    )
+
+    async def titoli_per_pericolo(**kw: object) -> dict[HazardType, list[Titolo]]:
+        return {HazardType.LANDSLIDE: [titolo]}
+
+    async def in_sospeso() -> list[tuple[HazardType, Any]]:
+        return []
+
+    monkeypatch.setattr(llamacpp_factory, "get_settings", lambda: impostazioni)
+    monkeypatch.setattr(budget, "get_settings", lambda: impostazioni)
+    monkeypatch.setattr(budget, "_tetto", budget._nuovo_tetto())
+    monkeypatch.setattr(llamacpp_factory, "_pagati_osservati", set())
+    monkeypatch.setattr(spesa_llm_repo, "spesa_del_mese", spesa)
+    monkeypatch.setattr(spesa_llm_repo, "registra", registra)
+    monkeypatch.setattr(job, "connessione_dedicata", _lock(True))
+    monkeypatch.setattr(job.candidati_eventi_repo, "in_sospeso", in_sospeso)
+    monkeypatch.setattr(job, "titoli_per_pericolo", titoli_per_pericolo)
+    route = respx.post(f"{gateway}/v1/chat/completions").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "model": "extract",
+                "choices": [{"message": {"content": '{"events": []}'}}],
+                "usage": {"prompt_tokens": 800, "completion_tokens": 20},
+            },
+            headers={"x-litellm-model-name": "openai/extract-8b"},
+        )
+    )
+    await SharedHttpClient.aclose()
+    try:
+        out = await raccogli(impostazioni, resolve_llm_factory(impostazioni))
+    finally:
+        await SharedHttpClient.aclose()
+
+    assert route.called
+    assert {json.loads(c.request.content)["model"] for c in route.calls} == {"extract"}
+    # Una riga per chiamata, scritta dal client del gateway con il suo ruolo:
+    # nessun batch, nessun consumo registrato dal job.
+    assert len(righe) == route.call_count
+    assert {r["origine"] for r in righe} == {job.RUOLO_CHAT}
+    assert out["estrattore"] == "chat"
+    assert out["titoli"] == {"landslide": 1}

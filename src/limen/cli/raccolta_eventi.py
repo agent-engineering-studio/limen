@@ -1,7 +1,8 @@
 """``limen collect-events`` — la raccolta degli eventi dalla stampa, a mano.
 
 Lo stesso lavoro del job `limen-raccolta-eventi` (#347), con le stesse regole:
-gira solo se `LLM__MODELS__EVENTI` e `ANTHROPIC_API_KEY` sono dichiarati.
+gira solo se `LLM__MODELS__EVENTI` e `ANTHROPIC_API_KEY` sono dichiarati, o
+con `LLM__EVENTS_EXTRACTOR=chat` sul ruolo `Extractor` della fabbrica.
 """
 
 from __future__ import annotations

@@ -71,6 +71,8 @@ _ROLE_FIELDS: dict[str, str] = {
     "Planner": "planner",
     # Il decisore AI del laboratorio (131): decide dentro i gate, non tocca i punteggi.
     "Decider": "decider",
+    # L'estrattore degli eventi dalla stampa in chat: scrive candidati, non tocca i punteggi.
+    "Extractor": "extractor",
 }
 
 

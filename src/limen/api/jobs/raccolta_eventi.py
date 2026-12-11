@@ -8,7 +8,9 @@ in tempo non è più misurabile. Ogni mattina, a ``LLM__EVENTI_ORA_UTC``:
 1. **ricerca** — Google News RSS per le parole di ogni pericolo, sugli ultimi
    ``LLM__EVENTI_GIORNI``;
 2. **estrazione** — un batch di Claude dice quali titoli raccontano un evento
-   nuovo, dove e quando (``EstrattoreEventi``);
+   nuovo, dove e quando (``EstrattoreEventi``); con
+   ``LLM__EVENTS_EXTRACTOR=chat`` lo fa il ruolo ``Extractor`` della fabbrica,
+   dal gateway (``EstrattoreEventiChat``);
 3. **verifica**, in codice — due testate diverse e un comune che si risolve.
    Un evento con una testata sola ha una ricerca mirata per comune (la
    ricerca larga trova spesso un articolo per evento: 12 eventi su 15 il
@@ -29,6 +31,7 @@ import asyncio
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Awaitable, Callable
 from datetime import date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -38,9 +41,11 @@ import asyncpg
 from limen.agents.chat_agents.estrattore_eventi import (
     NOME_PERICOLO,
     EstrattoreEventi,
+    EstrattoreEventiChat,
     EventoEstratto,
 )
 from limen.agents.llm_factory import budget
+from limen.agents.llm_factory.base import ChatClient, LlmClientFactory
 from limen.api.jobs.ids import JOB_RACCOLTA_EVENTI
 from limen.cli.registra_verifica import frana_da_verifica
 from limen.config.settings import Settings
@@ -299,8 +304,23 @@ async def _verifica(
 _UNA_ALLA_VOLTA = 347_084
 
 
-async def raccogli(settings: Settings) -> dict[str, Any]:
+#: Il ruolo della fabbrica che estrae in chat (``LLM__MODELS__EXTRACTOR``).
+RUOLO_CHAT = "Extractor"
+
+
+async def raccogli(
+    settings: Settings, llm_factory: LlmClientFactory | None = None
+) -> dict[str, Any]:
+    """``llm_factory`` serve solo con ``LLM__EVENTS_EXTRACTOR=chat``; senza, la
+    risolve dall'ambiente (il comando a mano)."""
     llm = settings.llm
+    if llm.events_extractor == "chat":
+        if llm_factory is None:
+            from limen.agents.llm_factory.resolver import resolve_llm_factory
+
+            llm_factory = resolve_llm_factory(settings)
+        client = llm_factory.create(RUOLO_CHAT)
+        return await _una_alla_volta(lambda: _raccolta_chat(settings, client))
     modello = llm.models.eventi.strip()
     # Vuota conta come assente, come per il revisore di fedeltà.
     if "eventi" not in llm.models.model_fields_set or not modello:
@@ -308,25 +328,60 @@ async def raccogli(settings: Settings) -> dict[str, Any]:
     # Va solo a Claude, fuori dal resolver: nel profilo solo locale non parte (#878).
     if llm.local_only:
         return {"status": "skipped", "reason": "LLM__LOCAL_ONLY=true", "model": modello}
+    return await _una_alla_volta(lambda: _raccolta(settings, modello))
+
+
+async def _una_alla_volta(
+    raccolta: Callable[[], Awaitable[dict[str, Any]]],
+) -> dict[str, Any]:
     async with connessione_dedicata() as conn:
         if not await conn.fetchval("SELECT pg_try_advisory_lock($1)", _UNA_ALLA_VOLTA):
             return {"status": "skipped", "reason": "un'altra raccolta è in corso"}
         try:
-            return await _raccolta(settings, modello)
+            return await raccolta()
         finally:
             await conn.execute("SELECT pg_advisory_unlock($1)", _UNA_ALLA_VOLTA)
 
 
-async def _raccolta(settings: Settings, modello: str) -> dict[str, Any]:
-    llm = settings.llm
-    esiti: Counter[str] = Counter()
+async def _riprendi_interrotte(esiti: Counter[str]) -> dict[str, int]:
     # Prima le registrazioni interrotte, e prima del budget: non chiamano il
     # modello, e i loro titoli possono essere già usciti dalla finestra delle
     # notizie. Rimandate al mese dopo, la ritenzione avrebbe già tolto le
     # valutazioni e la misura diventerebbe «non verificabile».
     for h, salvato in await candidati_eventi_repo.in_sospeso():
         await _verifica(h, salvato, esiti)
-    ripresi = dict(esiti)
+    return dict(esiti)
+
+
+async def _titoli(settings: Settings) -> dict[HazardType, list[Titolo]]:
+    llm = settings.llm
+    return await titoli_per_pericolo(
+        giorni=llm.eventi_giorni,
+        massimi=llm.eventi_titoli_massimi,
+        comuni_radar=llm.eventi_comuni_radar,
+    )
+
+
+async def _raccolta_chat(settings: Settings, client: ChatClient) -> dict[str, Any]:
+    """L'estrazione sul ruolo ``Extractor`` della fabbrica: ogni chiamata passa
+    dal client del gateway, che controlla il tetto prima e scrive ``spesa_llm``
+    dopo; ``LLM__LOCAL_ONLY`` lo applica il resolver. Un pericolo che il modello
+    non estrae resta senza eventi, come un batch scaduto."""
+    esiti: Counter[str] = Counter()
+    await _riprendi_interrotte(esiti)
+    titoli = await _titoli(settings)
+    estrattore = EstrattoreEventiChat(client)
+    estratti = await estrattore.extract(titoli)
+    modello = str(getattr(client, "model", RUOLO_CHAT))
+    return await _conferma_e_registra(
+        titoli, estratti, estrattore.confirm, esiti, modello=modello, estrattore="chat"
+    )
+
+
+async def _raccolta(settings: Settings, modello: str) -> dict[str, Any]:
+    llm = settings.llm
+    esiti: Counter[str] = Counter()
+    ripresi = await _riprendi_interrotte(esiti)
     chiave = settings.anthropic_api_key
     if chiave is None or not chiave.get_secret_value().strip():
         return {
@@ -347,11 +402,7 @@ async def _raccolta(settings: Settings, modello: str) -> dict[str, Any]:
         await budget.verifica(modello)
     except budget.BudgetSuperatoError as exc:
         return {"status": "skipped", "reason": str(exc), "model": modello, "ripresi": ripresi}
-    titoli = await titoli_per_pericolo(
-        giorni=llm.eventi_giorni,
-        massimi=llm.eventi_titoli_massimi,
-        comuni_radar=llm.eventi_comuni_radar,
-    )
+    titoli = await _titoli(settings)
     estrattore = EstrattoreEventi(
         api_key=chiave, model=modello, max_wait_s=llm.eventi_attesa_massima_minuti * 60
     )
@@ -373,6 +424,35 @@ async def _raccolta(settings: Settings, modello: str) -> dict[str, Any]:
 
     await registra_consumi()
 
+    async def conferma(
+        casi: list[tuple[HazardType, EventoEstratto, list[Titolo]]],
+    ) -> list[list[int]]:
+        # L'estrazione può aver finito il tetto, o un altro job durante la sua
+        # attesa: allora i candidati restano a una testata, senza comprare conferme.
+        try:
+            await budget.verifica(modello)
+        except budget.BudgetSuperatoError:
+            await estrattore.confirm([])
+            await registra_consumi()
+            return [[] for _ in casi]
+        confermati = await estrattore.confirm(casi)
+        await registra_consumi()
+        return confermati
+
+    return await _conferma_e_registra(titoli, estratti, conferma, esiti, modello=modello)
+
+
+async def _conferma_e_registra(
+    titoli: dict[HazardType, list[Titolo]],
+    estratti: dict[HazardType, list[EventoEstratto]],
+    conferma: Callable[
+        [list[tuple[HazardType, EventoEstratto, list[Titolo]]]], Awaitable[list[list[int]]]
+    ],
+    esiti: Counter[str],
+    *,
+    modello: str,
+    estrattore: str | None = None,
+) -> dict[str, Any]:
     casi = [(h, e, [titoli[h][i] for i in e.titoli]) for h, ev in estratti.items() for e in ev]
     # Una testata sola: ricerca mirata per comune, e il modello dice quali dei
     # titoli trovati raccontano proprio quell'evento — un «lavori contro la
@@ -383,16 +463,7 @@ async def _raccolta(settings: Settings, modello: str) -> dict[str, Any]:
             trovati = await cerca_conferme(h, e, propri)
             if trovati:
                 da_confermare.append((k, trovati))
-    # L'estrazione può aver finito il tetto, o un altro job durante la sua
-    # attesa: allora i candidati restano a una testata, senza comprare conferme.
-    try:
-        await budget.verifica(modello)
-    except budget.BudgetSuperatoError:
-        da_confermare = []
-    confermati = await estrattore.confirm(
-        [(casi[k][0], casi[k][1], trovati) for k, trovati in da_confermare]
-    )
-    await registra_consumi()
+    confermati = await conferma([(casi[k][0], casi[k][1], trovati) for k, trovati in da_confermare])
     for (k, trovati), scelti in zip(da_confermare, confermati, strict=True):
         casi[k][2].extend(trovati[j] for j in scelti)
 
@@ -415,9 +486,11 @@ async def _raccolta(settings: Settings, modello: str) -> dict[str, Any]:
         "estratti": {h.value: len(e) for h, e in estratti.items()},
         **esiti,
     }
+    if estrattore is not None:
+        out["estrattore"] = estrattore
     log.info("job.raccolta_eventi.summary", model=modello, **out)
     return out
 
 
 async def run_raccolta_eventi(deps: LabAgentsDependencies) -> dict[str, Any]:
-    return await raccogli(deps.settings)
+    return await raccogli(deps.settings, deps.llm_factory)
