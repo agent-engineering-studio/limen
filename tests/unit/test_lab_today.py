@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -209,3 +209,116 @@ async def test_letture_ai_decisions_toglie_le_prove(monkeypatch: pytest.MonkeyPa
     assert "evidence" not in rows[0]
     assert rows[0]["summary"]["before_after"]["lead_recall"] == 0.7
     assert rows[0]["summary"]["confidence_level"] == "medium"
+
+
+_MONTHS = ["2026-10", "2026-11", "2026-12"]
+
+
+def _fa(
+    days: list[tuple[str, date]],
+    events: list[tuple[str, datetime]],
+    *,
+    measured: dict[str, int] | None = None,
+    now: datetime = _NOW,
+    months: list[str] = _MONTHS,
+) -> list[dict[str, Any]]:
+    return lab_today.false_alarms_monthly(
+        days,
+        {"2026-12": 100} if measured is None else measured,
+        events,
+        months,
+        now=now,
+        window_hours=72,
+        lag_hours=48,
+    )
+
+
+def test_a_month_without_measured_days_is_not_measured_never_zero() -> None:
+    out = _fa([], [], measured={"2026-11": 0, "2026-12": 30})
+    for month in out[:2]:
+        assert {k: v for k, v in month.items() if k != "month"} == dict.fromkeys(
+            ("measured_days", "alerts", "false_alarms", "pending", "share")
+        )
+    # Misurato e senza allerte: zero vero, ma nessuna quota.
+    assert out[2] == {
+        "month": "2026-12",
+        "measured_days": 30,
+        "alerts": 0,
+        "false_alarms": 0,
+        "pending": 0,
+        "share": None,
+    }
+
+
+def test_an_event_in_the_comune_within_the_window_confirms_the_alert() -> None:
+    now = datetime(2026, 12, 20, tzinfo=UTC)
+    days = [
+        ("001", date(2026, 12, 8)),  # evento due giorni dopo: confermata
+        ("002", date(2026, 12, 8)),  # evento in un altro comune: inutile
+        ("003", date(2026, 12, 8)),  # evento oltre la finestra: inutile
+        ("004", date(2026, 12, 8)),  # evento il giorno prima: inutile
+        ("005", date(2026, 12, 15)),  # finestra chiusa, ritardo no: da giudicare
+        ("006", date(2026, 12, 18)),  # finestra aperta ma evento già arrivato: confermata
+    ]
+    events = [
+        ("001", datetime(2026, 12, 10, 12, tzinfo=UTC)),
+        ("999", datetime(2026, 12, 8, 12, tzinfo=UTC)),
+        ("003", datetime(2026, 12, 14, tzinfo=UTC)),
+        ("004", datetime(2026, 12, 7, 12, tzinfo=UTC)),
+        ("006", datetime(2026, 12, 18, 12, tzinfo=UTC)),
+    ]
+    [dec] = _fa(days, events, now=now, months=["2026-12"])
+    assert dec == {
+        "month": "2026-12",
+        "measured_days": 100,
+        "alerts": 5,
+        "false_alarms": 3,
+        "pending": 1,
+        "share": 0.6,
+    }
+
+
+def test_the_alert_day_is_the_italian_day() -> None:
+    # 8 dicembre italiano = dal 7 dicembre 23:00 UTC: un evento alle 23:30 UTC del 7 conta.
+    [dec] = _fa(
+        [("001", date(2026, 12, 8))],
+        [("001", datetime(2026, 12, 7, 23, 30, tzinfo=UTC))],
+        now=datetime(2026, 12, 20, tzinfo=UTC),
+        months=["2026-12"],
+    )
+    assert dec["false_alarms"] == 0
+
+
+def test_trials_end_runs_one_after_another() -> None:
+    runs = [
+        {
+            "state": "in_corso",
+            "command": "backtest",
+            "progress": 0.75,
+            "started_at": (_NOW - timedelta(hours=3)).isoformat(),
+        },
+        {"state": "in_coda", "command": "backtest", "progress": None, "started_at": None},
+        {"state": "in_coda", "command": "nuovo", "progress": None, "started_at": None},
+        {"state": "fallito", "command": "backtest", "progress": None, "started_at": None},
+    ]
+    out = lab_today.trials_end(runs, {"backtest": 6.0}, _NOW)
+    # 1 ora alla corsa in corso (3 h per il 75 %), 6 alla mediana della coda.
+    assert out == {"at": (_NOW + timedelta(hours=7)).isoformat(), "runs": 3, "unestimated": 1}
+
+
+def test_trials_end_without_progress_uses_the_median_and_never_goes_negative() -> None:
+    late = {
+        "state": "in_corso",
+        "command": "backtest",
+        "progress": None,
+        "started_at": (_NOW - timedelta(hours=9)).isoformat(),
+    }
+    assert lab_today.trials_end([late], {"backtest": 6.0}, _NOW)["at"] == _NOW.isoformat()
+    assert lab_today.trials_end([late], {}, _NOW) == {"at": None, "runs": 1, "unestimated": 1}
+    assert lab_today.trials_end([], {}, _NOW) == {"at": None, "runs": 0, "unestimated": 0}
+
+
+@pytest.mark.parametrize("level", ["cell", "comune"])
+def test_the_applications_note_follows_the_alert_level(level: str) -> None:
+    nota = letture.NOTA_APPLICAZIONI[level]
+    assert ("non cambiano" in nota) is (level == "cell")

@@ -11,6 +11,11 @@
 # evento e nessun livello raggiunto è 0; senza eventi la regione è «non
 # ancora misurata», mai 0.
 hit_window_hours: 72
+# La vista «Oggi» conta un'allerta per comune senza un evento come inutile solo
+# quando, chiusa la finestra, è passato anche il tempo che un evento impiega ad
+# arrivare nel catalogo: la raccolta dalla stampa e le sincronie EFFIS/EMS
+# sono giornaliere, il fact-check può aggiungere un giorno (#1020).
+verification_lag_hours: 48
 levels:
   - level: 1
     min_events: 3

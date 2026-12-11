@@ -377,6 +377,41 @@ def day_bounds(day: date) -> tuple[datetime, datetime]:
     return start, end
 
 
+async def alert_days(
+    hazard: HazardType, since: date
+) -> tuple[date | None, list[tuple[str, date]], dict[str, int]]:
+    """Da ``since``, all'orizzonte 0: il primo giorno misurato, i comuni-giorno
+    in allerta e, per mese (``YYYY-MM``), quanti comuni-giorno misurati (#1020).
+
+    Una riga non misurata (``alert`` nullo) non è un'allerta né un giorno
+    misurato: un mese senza righe misurate resta «non misurato»."""
+    async with acquire() as conn:
+        per_month = await conn.fetch(
+            """
+            SELECT to_char(day, 'YYYY-MM') AS month, min(day) AS first, count(*) AS days
+            FROM comune_alerts
+            WHERE hazard_type = $1 AND horizon_h = 0 AND day >= $2 AND alert IS NOT NULL
+            GROUP BY 1
+            """,
+            hazard.value,
+            since,
+        )
+        rows = await conn.fetch(
+            """
+            SELECT istat_code, day FROM comune_alerts
+            WHERE hazard_type = $1 AND horizon_h = 0 AND day >= $2 AND alert
+            """,
+            hazard.value,
+            since,
+        )
+    first = min((r["first"] for r in per_month), default=None)
+    return (
+        first,
+        [(r["istat_code"], r["day"]) for r in rows],
+        {r["month"]: int(r["days"]) for r in per_month},
+    )
+
+
 async def _observed(
     conn: Any, hazard: HazardType, start: datetime, end: datetime
 ) -> dict[str, dict[datetime, float | None]]:

@@ -330,6 +330,22 @@ export interface LabMonth {
   lift: number | null;
 }
 
+/** Un mese delle allerte senza evento: tutti null = non misurato (nessun
+ *  comune-giorno misurato), mai zero. */
+export interface LabFalseAlarmMonth {
+  month: string;
+  /** Comuni-giorno con un valore misurato; null = nessuno, il mese non è misurato. */
+  measured_days: number | null;
+  /** Comuni-giorno in allerta già giudicabili (finestra chiusa). */
+  alerts: number | null;
+  /** Di questi, quanti senza un evento verificato nello stesso comune. */
+  false_alarms: number | null;
+  /** In allerta, ma la finestra per l'evento non è ancora chiusa. */
+  pending: number | null;
+  /** false_alarms / alerts; null senza allerte giudicate. */
+  share: number | null;
+}
+
 export interface LabToday {
   generated_at: string;
   observation_days: number;
@@ -342,8 +358,12 @@ export interface LabToday {
     service: number;
   };
   runs: LabTodayRun[];
+  /** Quando finiscono le prove, una dopo l'altra; at null = non stimabile. */
+  trials_end?: { at: string | null; runs: number; unestimated: number };
   hit_window_hours: number;
   monthly: Partial<Record<HazardType, LabMonth[]>>;
+  /** Per pericolo; since = primo giorno dell'allerta per comune (null: mai scritta). */
+  false_alarms?: Partial<Record<HazardType, { since: string | null; months: LabFalseAlarmMonth[] }>>;
 }
 
 /** L'attore delle decisioni del cancello automatico, non di un modello. */

@@ -119,6 +119,17 @@ const TODAY: LabToday = {
     flood: [],
     wildfire: [],
   },
+  trials_end: { at: "2026-12-14T10:00:00+00:00", runs: 2, unestimated: 1 },
+  false_alarms: {
+    landslide: {
+      since: "2026-12-08",
+      months: [
+        { month: "2026-10", measured_days: null, alerts: null, false_alarms: null, pending: null, share: null },
+        { month: "2026-11", measured_days: null, alerts: null, false_alarms: null, pending: null, share: null },
+        { month: "2026-12", measured_days: 7900, alerts: 20, false_alarms: 15, pending: 4, share: 0.75 },
+      ],
+    },
+  },
 };
 
 function mockApi(today: LabToday = TODAY, decisions: LabAiDecision[] = DECISIONS): void {
@@ -197,8 +208,8 @@ describe("la vista «Oggi» di #/lab", () => {
     expect(screen.getByText("Non si può ancora dire")).toBeInTheDocument();
     expect(screen.getByText(/Controllo non superato: dice quante allerte/)).toBeInTheDocument();
     expect(screen.getByLabelText("Arrivata al passaggio 2 di 5: Prova sul passato, fermata qui")).toBeInTheDocument();
-    // Il mese senza eventi del grafico.
-    expect(screen.getByRole("img", { name: "Novembre 2026: non misurato" })).toBeInTheDocument();
+    // Il mese senza eventi, in tutti e due i grafici.
+    expect(screen.getAllByRole("img", { name: "Novembre 2026: non misurato" })).toHaveLength(2);
     expect(
       screen.getByText("Dicembre 2026: 5 su 10 avvisati in anticipo; a caso se ne prenderebbero 3 su 10"),
     ).toBeInTheDocument();
@@ -226,6 +237,32 @@ describe("la vista «Oggi» di #/lab", () => {
     expect(await screen.findByText("Frane: cercare una regola d'allerta che avvisi prima")).toBeInTheDocument();
     expect(screen.getByText("60 %")).toBeInTheDocument();
     expect(screen.getByText("Una prova del laboratorio")).toBeInTheDocument();
+  });
+
+  it("le allerte senza evento hanno il totale accanto, e prima dell'allerta per comune sono non misurate", async () => {
+    mockApi();
+    render(<LabTodayPage />);
+    const grafico = await screen.findByRole("figure", { name: "Su 10 allerte, quante senza un evento" });
+    expect(
+      within(grafico).getByRole("img", {
+        name: "Dicembre 2026: 24 allerte, 15 senza un evento su 20 già giudicabili (8 su 10); 4 ancora da giudicare",
+      }),
+    ).toBeInTheDocument();
+    expect(within(grafico).getByRole("img", { name: "Novembre 2026: non misurato" })).toBeInTheDocument();
+    expect(within(grafico).getAllByText("24")).toHaveLength(2);
+    expect(within(grafico).getByText("7900")).toBeInTheDocument();
+    expect(screen.getByText(/Si contano dal 8 dicembre 2026/)).toBeInTheDocument();
+  });
+
+  it("dice quando finiscono le prove, e quante non si sanno stimare", async () => {
+    mockApi();
+    render(<LabTodayPage />);
+    expect(
+      await screen.findByText(
+        "Le 2 prove, una dopo l'altra, dovrebbero finire verso 14 dicembre 2026. Una non ha ancora una durata nota: può volerci di più.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("fine stimata 14 dicembre 2026")).toBeInTheDocument();
   });
 
   it("non nomina mai AI, modelli, token né GO, in italiano e in inglese", async () => {

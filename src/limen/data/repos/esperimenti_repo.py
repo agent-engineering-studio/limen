@@ -303,6 +303,26 @@ async def durate_recenti(ore: float) -> dict[str | None, float]:
     return {r["hazard"]: float(r["s"] or 0.0) for r in righe}
 
 
+async def median_hours_by_command(days: int) -> dict[str, float]:
+    """La durata mediana, in ore, delle corse finite negli ultimi ``days`` giorni,
+    per comando: la base della fine stimata delle prove (#1020)."""
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            """
+            SELECT comando,
+                   percentile_cont(0.5) WITHIN GROUP (
+                       ORDER BY extract(epoch FROM finito_at - iniziato_at)
+                   ) / 3600.0 AS ore
+            FROM esperimenti
+            WHERE stato = 'finito' AND iniziato_at IS NOT NULL
+              AND finito_at > now() - make_interval(days => $1)
+            GROUP BY 1
+            """,
+            days,
+        )
+    return {r["comando"]: float(r["ore"]) for r in righe if r["ore"] is not None}
+
+
 @dataclass(frozen=True, slots=True)
 class Risultato:
     """Dove sono i file di una corsa finita: l'ultimo tentativo riuscito (#871)."""
@@ -1122,6 +1142,7 @@ __all__ = [
     "interrotti",
     "latest_by_names",
     "lista",
+    "median_hours_by_command",
     "osservabilita",
     "picchi_gb",
     "picco_in_corso",

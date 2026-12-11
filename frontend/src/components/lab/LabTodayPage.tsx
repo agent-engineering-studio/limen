@@ -26,6 +26,7 @@ import {
 } from "../../lib/lab-today";
 import type {
   LabAiDecision,
+  LabFalseAlarmMonth,
   LabMonth,
   LabPlainCheckId,
   LabToday,
@@ -176,8 +177,32 @@ const T = testi(
     eventiMese: "Eventi verificati",
     avvisatiMese: "Avvisati in anticipo, su 10",
     casoMese: "A caso, su 10",
+    falsiTitolo: "Su 10 allerte, quante senza un evento",
+    falsiSub: (h: number) =>
+      `Un comune in allerta per un giorno conta come allerta inutile se in quel comune non c'è stato nessun evento fino a ${h} ore dopo. Gli eventi arrivano con qualche giorno di ritardo: le allerte recenti si giudicano dopo. Sotto ogni colonna, quante allerte in tutto. Più bassa è la colonna, meglio è.`,
+    falsiDal: (d: string) => `Si contano dal ${d}, da quando c'è l'allerta per comune.`,
+    falsiMai: "L'allerta per comune non è ancora stata calcolata: non misurato.",
+    falsiLettura: (m: string, tot: number | null, falsi: number | null, attesa: number | null, quota: number | null) =>
+      tot == null
+        ? `${m}: non misurato`
+        : `${m}: ${tot + (attesa ?? 0) === 1 ? "1 allerta" : `${tot + (attesa ?? 0)} allerte`}${
+            tot === 0
+              ? ""
+              : `, ${falsi} senza un evento su ${tot} già giudicabili${quota == null ? "" : ` (${quota} su 10)`}`
+          }${attesa ? `; ${attesa} ancora da giudicare` : ""}`,
+    legendaFalsi: "Allerte senza un evento, su 10",
+    falsiMisurati: "Comuni-giorno misurati",
+    falsiMese: "Allerte (comuni-giorno)",
+    falsiSenza: "Senza un evento",
+    falsiAttesa: "Ancora da giudicare",
     proveTitolo: "Prove in corso",
     nessunaProva: "Nessuna prova in corso o in coda.",
+    fineProve: (d: string, n: number) =>
+      `${n === 1 ? "La prova dovrebbe finire" : `Le ${n} prove, una dopo l'altra, dovrebbero finire`} verso ${d}.`,
+    fineProveIgnote: (n: number) =>
+      n === 1 ? " Una non ha ancora una durata nota: può volerci di più." : ` ${n} non hanno ancora una durata nota: può volerci di più.`,
+    fineNonStimabile: "Quando finiranno non si può ancora stimare: mancano durate di prove simili.",
+    fineBreve: (d: string) => `fine stimata ${d}`,
     inCorso: "In corso",
     inCoda: "In coda",
     comandi: {
@@ -332,8 +357,32 @@ const T = testi(
     eventiMese: "Verified events",
     avvisatiMese: "Warned in advance, out of 10",
     casoMese: "By chance, out of 10",
+    falsiTitolo: "Out of 10 alerts, how many without an event",
+    falsiSub: (h: number) =>
+      `A comune on alert for a day counts as a needless alert if no event happened in that comune up to ${h} hours later. Events arrive a few days late: recent alerts are judged later. Under each column, how many alerts in all. The lower the column, the better.`,
+    falsiDal: (d: string) => `Counted since ${d}, when the per-comune alert started.`,
+    falsiMai: "The per-comune alert has not been computed yet: not measured.",
+    falsiLettura: (m: string, tot: number | null, falsi: number | null, attesa: number | null, quota: number | null) =>
+      tot == null
+        ? `${m}: not measured`
+        : `${m}: ${tot + (attesa ?? 0) === 1 ? "1 alert" : `${tot + (attesa ?? 0)} alerts`}${
+            tot === 0
+              ? ""
+              : `, ${falsi} without an event out of ${tot} that can be judged${quota == null ? "" : ` (${quota} out of 10)`}`
+          }${attesa ? `; ${attesa} still to judge` : ""}`,
+    legendaFalsi: "Alerts without an event, out of 10",
+    falsiMisurati: "Comune-days measured",
+    falsiMese: "Alerts (comune-days)",
+    falsiSenza: "Without an event",
+    falsiAttesa: "Still to judge",
     proveTitolo: "Trials in progress",
     nessunaProva: "No trial running or queued.",
+    fineProve: (d: string, n: number) =>
+      `${n === 1 ? "The trial should end" : `The ${n} trials, one after another, should end`} around ${d}.`,
+    fineProveIgnote: (n: number) =>
+      n === 1 ? " One has no known duration yet: it may take longer." : ` ${n} have no known duration yet: it may take longer.`,
+    fineNonStimabile: "When they will end cannot be estimated yet: there are no durations of similar trials.",
+    fineBreve: (d: string) => `estimated end ${d}`,
     inCorso: "Running",
     inCoda: "Queued",
     comandi: {
@@ -435,8 +484,10 @@ function Riquadro({ h, t }: { h: LabTodayHazard; t: Testi }): JSX.Element {
 }
 
 function Percorso({ today, t }: { today: LabToday; t: Testi }): JSX.Element {
+  const f = useData();
   const p = today.pipeline;
   const conti = [p.idea, p.trial, p.checks, p.observation, p.service];
+  const fine = p.trial > 0 && today.trials_end?.at ? f.giorno(today.trials_end.at) : null;
   return (
     <section id="percorso" className="today-section" aria-labelledby="percorso-title">
       <h2 id="percorso-title">{t.percorsoTitolo}</h2>
@@ -452,6 +503,7 @@ function Percorso({ today, t }: { today: LabToday; t: Testi }): JSX.Element {
                 </div>
                 <div className="today-step-text">{i === 3 ? t.osservazioneGiorni(today.observation_days) : testo}</div>
                 <div className="today-step-count">{t.adesso(conti[i] ?? 0)}</div>
+                {i === 1 && fine ? <div className="today-muted">{t.fineBreve(fine)}</div> : null}
               </div>
               {i < STEP_COUNT - 1 ? (
                 <svg className="today-arrow" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
@@ -863,14 +915,121 @@ function Andamento({ today, t }: { today: LabToday; t: Testi }): JSX.Element {
           </tbody>
         </table>
       </details>
+      <AllerteSenzaEvento today={today} hazard={hazard} t={t} />
     </section>
   );
 }
 
+function AllerteSenzaEvento({ today, hazard, t }: { today: LabToday; hazard: HazardType; t: Testi }): JSX.Element {
+  const f = useData();
+  const [hover, setHover] = useState<number | null>(null);
+  const serie = today.false_alarms?.[hazard];
+  const mesi: LabFalseAlarmMonth[] = serie?.months ?? [];
+  const at = hover ?? mesi.length - 1;
+  const quota = (m: LabFalseAlarmMonth | undefined): number | null =>
+    m?.share == null ? null : outOfTen(m.share);
+  const lettura = (m: LabFalseAlarmMonth): string =>
+    t.falsiLettura(f.mese(m.month), m.alerts, m.false_alarms, m.pending, quota(m));
+  const corrente = mesi[at];
+  return (
+    <figure className="today-chart" aria-labelledby="falsi-title">
+      <figcaption>
+        <strong id="falsi-title">{t.falsiTitolo}</strong>
+        <span className="today-muted">{t.falsiSub(today.hit_window_hours)}</span>
+        <span className="today-muted">{serie?.since ? t.falsiDal(f.giorno(serie.since)) : t.falsiMai}</span>
+      </figcaption>
+      <div className="today-readout" aria-live="polite">
+        {corrente ? lettura(corrente) : t.nonMisurato}
+      </div>
+      <div className="today-plot">
+        <div className="today-axis" aria-hidden="true">
+          <span>10</span>
+          <span>5</span>
+          <span>0</span>
+        </div>
+        <div className="today-cols">
+          {mesi.map((m, i) => {
+            const v = quota(m);
+            return (
+              <div
+                key={m.month}
+                className={`today-col${i === at ? " is-current" : ""}`}
+                tabIndex={0}
+                role="img"
+                aria-label={lettura(m)}
+                onMouseEnter={() => setHover(i)}
+                onMouseLeave={() => setHover(null)}
+                onFocus={() => setHover(i)}
+                onBlur={() => setHover(null)}
+              >
+                {v == null ? (
+                  <span className="today-col-empty" aria-hidden="true">–</span>
+                ) : (
+                  <div className="today-col-bar is-false" style={{ height: `${v * 10}%` }} />
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className="today-months" aria-hidden="true">
+        {mesi.map((m) => (
+          <span key={m.month}>{f.mese(m.month).slice(0, 3)}</span>
+        ))}
+      </div>
+      <div className="today-months today-counts" aria-hidden="true">
+        {mesi.map((m) => (
+          <span key={m.month}>{m.alerts == null ? "–" : m.alerts + (m.pending ?? 0)}</span>
+        ))}
+      </div>
+      <ul className="today-legend">
+        <li>
+          <span className="today-legend-bar is-false" aria-hidden="true" />
+          {t.legendaFalsi}
+        </li>
+      </ul>
+      <details className="today-table">
+        <summary>{t.tabella}</summary>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{t.mese}</th>
+              <th scope="col">{t.falsiMisurati}</th>
+              <th scope="col">{t.falsiMese}</th>
+              <th scope="col">{t.falsiSenza}</th>
+              <th scope="col">{t.falsiAttesa}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {mesi.map((m) => (
+              <tr key={m.month}>
+                <th scope="row">{f.mese(m.month)}</th>
+                <td>{m.measured_days ?? t.nonMisurato}</td>
+                <td>{m.alerts == null ? t.nonMisurato : m.alerts + (m.pending ?? 0)}</td>
+                <td>{m.false_alarms ?? t.nonMisurato}</td>
+                <td>{m.pending ?? t.nonMisurato}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </figure>
+  );
+}
+
 function Prove({ today, t }: { today: LabToday; t: Testi }): JSX.Element {
+  const f = useData();
   return (
     <section id="prove" className="today-section" aria-labelledby="prove-title">
       <h2 id="prove-title">{t.proveTitolo}</h2>
+      {today.trials_end && today.trials_end.runs > 0 ? (
+        <p className="today-lede">
+          {today.trials_end.at
+            ? t.fineProve(f.giorno(today.trials_end.at), today.trials_end.runs) +
+              (today.trials_end.unestimated > 0 ? t.fineProveIgnote(today.trials_end.unestimated) : "")
+            : t.fineNonStimabile}
+        </p>
+      ) : null}
       {today.runs.length === 0 ? (
         <p className="today-state">{t.nessunaProva}</p>
       ) : (

@@ -1520,6 +1520,8 @@ export interface ApplicazioniLab {
   apply?: boolean;
   applicazioni: ApplicazioneLab[];
   audit?: DecisioneLab[];
+  /** Quale allerta è pubblica (`ALERT__LEVEL`): la nota dice cosa cambia una versione attiva. */
+  alert_level?: "cell" | "comune";
   nota?: string;
 }
 
