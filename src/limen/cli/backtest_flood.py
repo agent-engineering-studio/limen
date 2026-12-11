@@ -61,6 +61,12 @@ mappe e senza quelle «to check» — più l'hit rate sulle sole celle d'acqua
 confermata dal radar su mappe indipendenti. Senza verdetti le metriche sono
 quelle di prima; l'area allagata per attivazione nella tabella del truth set
 non somma più i prodotti di monitoraggio della stessa AOI (#713).
+
+**Correzioni (#884).** Una data corretta in ``event_corrections`` su un evento
+EMS (``ems:<attivazione>:<istat>``, o una segnalazione del suo gruppo) sposta
+della stessa differenza i poligoni di quell'attivazione in quel comune. Un
+doppione o un comune corretto non toccano i poligoni: l'acqua è stata vista lì.
+Senza correzioni la verità è quella di prima, e il report lo dice nel truth set.
 """
 
 from __future__ import annotations
@@ -99,6 +105,11 @@ from limen.core.scoring.regional_thresholds import (
 from limen.data.db import acquire, lifespan_pool
 from limen.data.migrate import run_migrations
 from limen.data.repos import ems_verdetti_repo, flood_events_repo, pioggia_climatologia_repo
+from limen.data.repos.catalogo_verita_repo import (
+    PolygonOverlay,
+    overlaid_floods,
+    polygon_overlay,
+)
 from limen.data.repos.ems_verdetti_repo import VerdettoBacktest
 from limen.data.repos.flood_events_repo import ActivationSummary
 from limen.integrations._http import SharedHttpClient
@@ -319,7 +330,9 @@ async def _aois_with_events() -> list[str]:
     return [str(r["aoi_id"]) for r in rows]
 
 
-async def _event_windows(aoi_id: str) -> list[tuple[datetime, datetime]]:
+async def _event_windows(
+    aoi_id: str, overlay: PolygonOverlay | None = None
+) -> list[tuple[datetime, datetime]]:
     """Una finestra per evento, sovrapposizioni unite.
 
     Non una finestra continua dal primo all'ultimo evento. Sull'Emilia-Romagna
@@ -330,18 +343,22 @@ async def _event_windows(aoi_id: str) -> list[tuple[datetime, datetime]]:
     se un passaggio satellitare lo copre entro l'orizzonte, e i passaggi ci
     sono soltanto attorno agli eventi. La finestra continua comprerebbe mesi
     di giornate `non verificabili`, che sono già escluse dal denominatore.
+
+    ``overlay``: le date corrette da ``event_corrections`` (#884).
     """
+    sql, extra = overlaid_floods(
+        """
+        SELECT DISTINCT e.event_time
+        FROM flood_events e
+        JOIN grid_cells g ON ST_Intersects(g.geom, e.geom)
+        WHERE g.aoi_id = $1
+        ORDER BY 1
+        """,
+        overlay,
+        2,
+    )
     async with acquire() as conn:
-        rows = await conn.fetch(
-            """
-            SELECT DISTINCT e.event_time
-            FROM flood_events e
-            JOIN grid_cells g ON ST_Intersects(g.geom, e.geom)
-            WHERE g.aoi_id = $1
-            ORDER BY 1
-            """,
-            aoi_id,
-        )
+        rows = await conn.fetch(sql, aoi_id, *extra)
     spans = [
         (
             r["event_time"] - timedelta(days=_PAD_BEFORE_DAYS),
@@ -1318,6 +1335,7 @@ def _write_report(
     nodi_con_portata: tuple[int, int],
     idrometri_nodi: tuple[int, tuple[float, float]] | None = None,
     vaglio: Vaglio | None = None,
+    correzioni: PolygonOverlay | None = None,
 ) -> Path:
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     variante = "_idrometri" if idrometri_nodi is not None else ""
@@ -1346,6 +1364,7 @@ def _write_report(
         f"- Credenziali richieste: **{provenance['credentials']}**",
         f"- Geometria: {provenance['geometry']}",
         f"- Copertura: {provenance['coverage_note']}",
+        *([f"- Correzioni: {correzioni.describe()}"] if correzioni and correzioni.times else []),
         "",
         f"> **Limite noto.** {provenance['known_limit']}",
         "",
@@ -1578,6 +1597,8 @@ async def run() -> int:
                 )
                 return 0
 
+            # Le date corrette dal registro (#884): senza, la verità è quella di prima.
+            correzioni = await polygon_overlay(HazardType.FLOOD)
             activations = await flood_events_repo.activations_summary()
             # Senza verdetti nel database ogni ramo qui sotto resta spento e il
             # backtest è quello di prima.
@@ -1594,7 +1615,7 @@ async def run() -> int:
                     prodotti={m: list(v.flag_codes) for m, v in esclusi.items()},
                 )
             for aoi_id in aois:
-                windows = await _event_windows(aoi_id)
+                windows = await _event_windows(aoi_id, correzioni)
                 forced_start = _parse_dt(_START_ENV)
                 forced_end = _parse_dt(_END_ENV)
                 if forced_start and forced_end:
@@ -1616,6 +1637,7 @@ async def run() -> int:
                     aoi_id,
                     start=min(w[0] for w in windows),
                     end=max(w[1] for w in windows),
+                    overlay=correzioni,
                 )
                 keep = set(observed) | set(span_truth)
                 cells = await _fetch_cells(aoi_id, floor=thresholds.susceptibility.floor, keep=keep)
@@ -1716,7 +1738,7 @@ async def run() -> int:
                         truth_senza: dict[str, datetime] = {}
                         if verdetti:
                             per_prodotto = await flood_events_repo.truth_cells_per_prodotto(
-                                aoi_id, start=window_lo, end=hi
+                                aoi_id, start=window_lo, end=hi, overlay=correzioni
                             )
                             window_truth = verita_senza(per_prodotto, ())
                             truth_senza = verita_senza(per_prodotto, esclusi)
@@ -1724,7 +1746,7 @@ async def run() -> int:
                             prodotti_verita.update({c: set(p) for c, p in per_prodotto.items()})
                         else:
                             window_truth = await flood_events_repo.truth_cells(
-                                aoi_id, start=window_lo, end=hi
+                                aoi_id, start=window_lo, end=hi, overlay=correzioni
                             )
                         series = await _fetch_node_series(
                             nodes, start=window_lo.date(), end=hi.date()
@@ -1793,6 +1815,7 @@ async def run() -> int:
                     thresholds=thresholds,
                     nodi_con_portata=(con_portata, len(nodes)),
                     idrometri_nodi=(len(idro), soglie_idrometri) if con_arpae else None,
+                    correzioni=correzioni,
                     vaglio=Vaglio(
                         esclusi=esclusi,
                         esclusi_qui=frozenset(m for m in esclusi if m in toccati),

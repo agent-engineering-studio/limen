@@ -17,19 +17,24 @@ data diversa.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 import asyncpg
 
 from limen.core.catalogo_verita import Segnalazione, configurazione
 from limen.core.event_corrections import (
+    POLYGON_SOURCES,
+    RELOCATED_GEOGRAPHIC_ACCURACY,
     CellPlace,
     Correction,
     ReportOverlay,
     corrections_digest,
+    polygon_date_moves,
     report_id,
     report_overlays,
+    shifted_polygons,
 )
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
@@ -185,13 +190,15 @@ class LandslideOverlay:
 #: di misura: le righe toccate escono dalla lettura grezza e rientrano, se non
 #: sono doppioni né spostate in un comune senza celle, con la data corretta e,
 #: per un comune corretto, sul centroide della cella di ``relocated`` (la
-#: stessa cella di ``overlay_event_cells``). ``{p}`` è il primo parametro libero.
+#: stessa cella di ``overlay_event_cells``) con la precisione del comune
+#: (``RELOCATED_GEOGRAPHIC_ACCURACY``): il punto della fonte stava in un altro
+#: comune. ``{p}`` è il primo parametro libero.
 _SQL_OVERLAID = """(
     SELECT e.id, e.source, e.event_time, e.temporal_accuracy, e.geographic_accuracy, e.geom
     FROM landslide_events e WHERE NOT (e.id = ANY(${p0}::text[]))
     UNION ALL
     SELECT e.id, e.source, coalesce(u.event_time, e.event_time), e.temporal_accuracy,
-           e.geographic_accuracy,
+           CASE WHEN u.lon IS NULL THEN e.geographic_accuracy ELSE '{relocated}' END,
            coalesce(ST_SetSRID(ST_MakePoint(u.lon, u.lat), 4326), e.geom)
     FROM unnest(${p1}::text[], ${p2}::timestamptz[], ${p3}::float8[], ${p4}::float8[])
          AS u(id, event_time, lon, lat)
@@ -252,7 +259,10 @@ def overlaid(
     correzioni la query e gli argomenti sono quelli di prima, tali e quali."""
     if overlay is None or not overlay.overlays:
         return sql, []
-    sub = _SQL_OVERLAID.format(**{f"p{i}": first_param + i for i in range(5)})
+    sub = _SQL_OVERLAID.format(
+        relocated=RELOCATED_GEOGRAPHIC_ACCURACY,
+        **{f"p{i}": first_param + i for i in range(5)},
+    )
     s = substitutes(overlay)
     return _TABLE.sub(lambda _m: sub, sql), [s.excluded, s.ids, s.times, s.lons, s.lats]
 
@@ -269,6 +279,24 @@ CROSS JOIN LATERAL (
     ORDER BY g.geom <-> e.geom, g.id LIMIT 1
 ) g
 """
+
+
+def staying_put(
+    reports: Sequence[Segnalazione], by_report: Mapping[str, ReportOverlay]
+) -> dict[str, ReportOverlay]:
+    """Pure: per chiave di riga, l'effetto delle correzioni; una riga del gruppo
+    che sta già nel comune corretto non si sposta, e tiene punto e precisione."""
+    out: dict[str, ReportOverlay] = {}
+    for r in reports:
+        ov = by_report.get(report_id(r))
+        if ov is None:
+            continue
+        if ov.istat is not None and ov.istat == r.istat:
+            ov = replace(ov, istat=None, region=None)
+            if ov == ReportOverlay():
+                continue
+        out[r.chiave] = ov
+    return out
 
 
 async def landslide_overlay() -> LandslideOverlay:
@@ -289,7 +317,7 @@ async def landslide_overlay() -> LandslideOverlay:
             return LandslideOverlay()
         reports = _reports(await conn.fetch(_SQL_FRANE))
         by_report = report_overlays(reports, configurazione(), mine, HazardType.LANDSLIDE)
-        overlays = {r.chiave: by_report[report_id(r)] for r in reports if report_id(r) in by_report}
+        overlays = staying_put(reports, by_report)
         moves = {k: ov.istat for k, ov in overlays.items() if ov.istat is not None}
         relocated: dict[str, CellPlace] = {}
         if moves:
@@ -302,6 +330,107 @@ async def landslide_overlay() -> LandslideOverlay:
                     lat=float(r["lat"]),
                 )
     return LandslideOverlay(overlays, relocated, corrections_digest(mine))
+
+
+@dataclass(frozen=True, slots=True)
+class PolygonOverlay:
+    """Le date corrette dei poligoni di verità di un backtest per cella.
+
+    ``times``: per id del poligono (``flood_events.id``, ``catasti_incendi.id``)
+    il momento corretto dell'evento; vuoto: nessuna correzione di data li
+    tocca, le righe valgono com'erano. Le regole in
+    :func:`~limen.core.event_corrections.polygon_date_moves`."""
+
+    hazard: HazardType
+    times: dict[str, datetime] = field(default_factory=dict)
+    #: SHA-256 delle correzioni del pericolo in vigore, per la provenienza.
+    digest: str | None = None
+
+    def describe(self) -> str:
+        """Le correzioni applicate alla verità, per la provenienza del report."""
+        return (
+            f"{len(self.times)} poligoni con la data corretta da event_corrections"
+            f" (impronta {(self.digest or '')[:12]})"
+        )
+
+
+_SQL_EMS_POLYGONS = """
+SELECT f.id, coalesce(f.activation_code, f.id) || ':' || c.istat_code AS chiave, f.event_time
+FROM flood_events f
+JOIN LATERAL (
+    SELECT istat_code FROM comuni c
+    WHERE ST_Intersects(c.geom, ST_PointOnSurface(f.geom)) ORDER BY istat_code LIMIT 1
+) c ON true
+WHERE coalesce(f.activation_code, f.id) = ANY($1::text[])
+"""
+
+
+async def polygon_overlay(hazard: HazardType) -> PolygonOverlay:
+    """Le correzioni di data sui poligoni di ``hazard`` (alluvione: EMS; incendio:
+    catasti regionali), in una transazione di sola lettura.
+
+    Senza correzioni di data del pericolo torna vuoto senza leggere le
+    segnalazioni: la verità del backtest è quella di prima, tale e quale."""
+    from limen.data.repos import event_corrections_repo
+
+    source = POLYGON_SOURCES.get(hazard)
+    if source is None:
+        return PolygonOverlay(hazard)
+    async with acquire() as conn, conn.transaction(readonly=True):
+        corrections, invalid = await event_corrections_repo.load(conn)
+        if invalid:
+            log.warning("catalogo_verita.corrections_invalid", ids=invalid)
+        mine = [c for c in corrections if c.hazard is hazard and c.field != "independent"]
+        if not any(c.field == "occurred_at" for c in mine):
+            return PolygonOverlay(hazard)
+        reports = _reports(
+            await conn.fetch(f"SELECT * FROM ({_SQL}) s WHERE s.hazard = $1", hazard.value)
+        )
+        moves = polygon_date_moves(reports, configurazione(), mine, hazard)
+        if not moves:
+            return PolygonOverlay(hazard, digest=corrections_digest(mine))
+        prefix = f"{source}:"
+        if hazard is HazardType.FLOOD:
+            activations = sorted({k[len(prefix) :].rsplit(":", 1)[0] for k in moves})
+            rows = [
+                (str(r["id"]), prefix + str(r["chiave"]), r["event_time"])
+                for r in await conn.fetch(_SQL_EMS_POLYGONS, activations)
+            ]
+        else:
+            rows = [
+                (r.chiave, report_id(r), r.quando)
+                for r in reports
+                if r.fonte == source and report_id(r) in moves
+            ]
+    return PolygonOverlay(hazard, shifted_polygons(rows, moves), corrections_digest(mine))
+
+
+#: ``flood_events <alias>`` con le date corrette, al posto della tabella in una
+#: query di verità: solo le colonne che servono a dire dove e quando.
+_SQL_FLOODS_OVERLAID = """(
+    SELECT f.id, f.activation_code, coalesce(u.event_time, f.event_time) AS event_time, f.geom
+    FROM flood_events f
+    LEFT JOIN unnest(${p0}::text[], ${p1}::timestamptz[]) AS u(id, event_time) ON u.id = f.id
+)"""
+
+_FLOOD_TABLE = re.compile(r"\bflood_events(?=\s+[a-z_]+\b)")
+
+
+def overlaid_floods(
+    sql: str, overlay: PolygonOverlay | None, first_param: int
+) -> tuple[str, list[object]]:
+    """``sql`` che legge ``flood_events`` con le date corrette, e i parametri da
+    aggiungere in coda (da ``$first_param``). Senza correzioni la query e gli
+    argomenti sono quelli di prima, tali e quali."""
+    if overlay is None or not overlay.times:
+        return sql, []
+    sub = _SQL_FLOODS_OVERLAID.format(p0=first_param, p1=first_param + 1)
+    ids = sorted(overlay.times)
+    out, n = _FLOOD_TABLE.subn(lambda _m: sub, sql)
+    if n == 0:
+        # Una query senza alias resterebbe grezza in silenzio: è un errore di codice.
+        raise ValueError("flood_events senza alias: la query non passa dalle correzioni")
+    return out, [ids, [overlay.times[i] for i in ids]]
 
 
 async def leggi() -> Lettura:
@@ -323,10 +452,14 @@ async def leggi() -> Lettura:
 __all__ = [
     "LandslideOverlay",
     "Lettura",
+    "PolygonOverlay",
     "Substitutes",
     "landslide_overlay",
     "leggi",
     "overlaid",
+    "overlaid_floods",
+    "polygon_overlay",
     "segnalazioni",
+    "staying_put",
     "substitutes",
 ]

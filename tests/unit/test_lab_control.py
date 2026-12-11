@@ -269,7 +269,9 @@ async def test_every_action_recorded(monkeypatch: pytest.MonkeyPatch, registro: 
         "lab_correct_event",
         "lab_correct_event",
     ]
-    assert {r[0] for r in registro} == {"mcp"}
+    # La correzione dall'MCP vale come AI: limite sulla data e periodo sigillato.
+    assert {r[0] for r in registro[:-2]} == {"mcp"}
+    assert {r[0] for r in registro[-2:]} == {"ai:mcp"}
     # Anche l'azione rifiutata e quella che non ha fatto niente lasciano la riga, col suo esito.
     assert [r[3]["code"] for r in registro] == [0, 0, 1, 0, 1, 0, 0, 0, 0, 2]
     assert registro.scritture.count("correct=independent") == 1

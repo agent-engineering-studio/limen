@@ -23,6 +23,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import Any
 
+from limen.core.event_corrections import RELOCATED_GEOGRAPHIC_ACCURACY
 from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
 from limen.data.repos import verifiche_eventi_repo as verifiche
@@ -93,15 +94,25 @@ async def verified_events(*, dal: datetime | None, al: datetime | None) -> list[
     def _inside(r: EventRow) -> bool:
         return (dal is None or r.evento_at >= dal) and (al is None or r.evento_at < al)
 
-    overlays = verifiche.overlays_of(rows, corrections)
+    overlays = await verifiche.overlays_for(rows, corrections)
     if not overlays:
         return [r for r in rows if _inside(r)]
     out = [r for r in verifiche.corrected(rows, overlays) if _inside(r)]
     before = {r.slug: r.comuni[:1] for r in rows}
     moves = {r.slug: r.comuni[0] for r in out if r.comuni[:1] != before[r.slug] and r.comuni}
     points = await verifiche.relocate(moves)
+    # Spostata di comune: il punto è la cella del comune nuovo, e se ne sa il
+    # comune, non il punto (#884).
     out = [
-        replace(r, lon=p.lon, lat=p.lat, aoi_id=p.aoi_id) if (p := points.get(r.slug)) else r
+        replace(
+            r,
+            lon=p.lon,
+            lat=p.lat,
+            aoi_id=p.aoi_id,
+            precisione_luogo=RELOCATED_GEOGRAPHIC_ACCURACY,
+        )
+        if (p := points.get(r.slug))
+        else r
         for r in out
     ]
     # L'ordine della query: pericolo (l'ordine dell'enum SQL), data, slug.

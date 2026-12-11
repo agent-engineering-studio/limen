@@ -158,7 +158,7 @@ async def _verificati(dal: date, al: date) -> list[Evento]:
         )
         for r in rows
     ]
-    overlays = verifiche.overlays_of(letti, corrections) if corrections else {}
+    overlays = await verifiche.overlays_for(letti, corrections) if corrections else {}
     if not overlays:
         return [x.evento for x in letti if inizio <= x.evento.at < fine]
     corretti = verifiche.corrected(letti, overlays)

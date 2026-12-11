@@ -968,7 +968,11 @@ def aggiungi_parser(sub: Any) -> None:
         "correct-event",
         help="corregge un fatto del catalogo della verità, con registro (#884)",
     )
-    cor.add_argument("id", help="una segnalazione dell'evento, <fonte>:<chiave>")
+    cor.add_argument(
+        "id",
+        help="una segnalazione dell'evento, <fonte>:<chiave>: stampa:stampa:<slug>, IR:<id>,"
+        " cronaca:<slug>:<istat>, ems:<attivazione>:<istat>, effis:<id>, catasti:<id>",
+    )
     cor.add_argument(
         "--field",
         required=True,
@@ -978,7 +982,8 @@ def aggiungi_parser(sub: Any) -> None:
         "--value",
         required=True,
         help="occurred_at: ISO con fuso; istat_code: un comune dell'evento; duplicate_of:"
-        " <fonte>:<chiave> o '' per separarlo; independent: true/false, la fonte è o non è"
+        " <fonte>:<chiave> dello stesso pericolo, anche di un altro registro, o '' per"
+        " separarlo; independent: true/false, la fonte è o non è"
         " indipendente dalla taratura (LIMEN_TRUTH_INDEPENDENT_ONLY)",
     )
     cor.add_argument("--reason", required=True)
