@@ -95,6 +95,7 @@ def registro(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         righe.append(kw)
 
     monkeypatch.setattr(budget, "_tetto", budget._nuovo_tetto())
+    monkeypatch.setattr(llamacpp_factory, "_pagati_osservati", set())
     monkeypatch.setattr(spesa_llm_repo, "spesa_del_mese", _spesa)
     monkeypatch.setattr(spesa_llm_repo, "registra", _registra)
     return righe
@@ -142,6 +143,21 @@ async def test_un_fallback_del_gateway_verso_claude_si_scarta_e_si_paga(
 
 
 @respx.mock
+async def test_un_nome_visto_andare_a_claude_non_si_richiama(
+    monkeypatch: pytest.MonkeyPatch, registro: list[dict[str, Any]], gateway: None
+) -> None:
+    # Il profilo CPU del gateway con il profilo locale: `chat` è Claude.
+    route = respx.post(f"{_GATEWAY}/v1/chat/completions").mock(
+        return_value=_risposta("anthropic/claude-haiku-5-5")
+    )
+    client = _client(monkeypatch, local_only=True)
+    for _ in range(2):
+        with pytest.raises(LocalOnlyError):
+            await client.chat(_MSG)
+    assert route.call_count == 1
+
+
+@respx.mock
 async def test_anche_l_alias_a_pagamento_si_scarta(
     monkeypatch: pytest.MonkeyPatch, registro: list[dict[str, Any]], gateway: None
 ) -> None:
@@ -154,7 +170,9 @@ async def test_anche_l_alias_a_pagamento_si_scarta(
 async def test_due_chiamate_concorrenti_non_si_scambiano_il_modello(
     monkeypatch: pytest.MonkeyPatch, registro: list[dict[str, Any]], gateway: None
 ) -> None:
-    risposte = iter([_risposta("anthropic/claude-haiku-5-5"), _risposta("openai/chat-8b")])
+    # Prima la risposta locale: un nome già visto andare a Claude non si
+    # richiamerebbe, e la seconda chiamata non arriverebbe al gateway.
+    risposte = iter([_risposta("openai/chat-8b"), _risposta("anthropic/claude-haiku-5-5")])
     respx.post(f"{_GATEWAY}/v1/chat/completions").mock(side_effect=lambda _r: next(risposte))
     client = _client(monkeypatch, local_only=True)
     esiti = await asyncio.gather(client.chat(_MSG), client.chat(_MSG), return_exceptions=True)

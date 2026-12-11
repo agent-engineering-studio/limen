@@ -129,7 +129,12 @@ applicato, e LiteLLM lo dice all'avvio.
   `LLM__ANTHROPIC_PREZZI_USD_MTOK` (un modello senza prezzo è locale e costa
   zero; il batch paga `LLM__ANTHROPIC_SCONTO_BATCH`).
 * **Prima di ogni chiamata che può finire su Claude** —
-  `LLM__ANTHROPIC_MODELLI_GATEWAY` dal gateway, ogni chiamata dei client
+  `LLM__ANTHROPIC_MODELLI_GATEWAY` dal gateway (con il profilo CPU,
+  `litellm.cpu.yaml`, anche `fast`, `chat` ed `extract`: il valore è
+  nell'intestazione del file e in `.env.example`; un nome dimenticato entra
+  nel tetto dalla sua prima risposta a pagamento, per il resto del processo, e
+  il log dice `llm.budget.nome_non_dichiarato`: le chiamate partite prima di
+  quella risposta sfuggono, quindi la correzione vera resta il `.env`), ogni chiamata dei client
   Anthropic diretti, il revisore — `agents/llm_factory/budget.py` somma il
   mese solare in UTC (al più ogni 30 s). A tetto raggiunto solleva
   `BudgetSuperatoError` e scrive `llm.budget_superato`: i chiamanti ripiegano

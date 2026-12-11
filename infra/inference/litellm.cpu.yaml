@@ -6,6 +6,11 @@
 # L'embedding resta locale: llama.cpp su CPU, ~600 MB di modello in
 # LIMEN_MODELS_DIR/gguf.
 #
+# Il tetto mensile di Limen controlla prima della chiamata solo i nomi di
+# LLM__ANTHROPIC_MODELLI_GATEWAY: con questo profilo il .env di Limen deve dire
+# (tests/unit/test_gateway_budget.py lo confronta con model_list qui sotto)
+# LLM__ANTHROPIC_MODELLI_GATEWAY='["fast","chat","extract","fast-cloud","quality-cloud"]'
+#
 # Senza ANTHROPIC_API_KEY nel file dei segreti le chiamate falliscono, e
 # Limen pubblica il testo deterministico: la mappa e le allerte non dipendono
 # da un LLM.
