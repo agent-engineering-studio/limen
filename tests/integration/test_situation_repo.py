@@ -161,5 +161,8 @@ async def test_situazione_di_cella_e_regione(
     assert frana.forecast_unmeasured_cells == 1
     jsonschema.validate(regione.model_dump(mode="json"), schema)
 
+    from limen.data.repos import situation_repo
+
+    assert await situation_repo.latest_computed_at() is not None
     assert await load_area_situation("cell", "it-sit|9|9", settings=Settings()) is None
     assert await load_area_situation("aoi", "it-nessuna", settings=Settings()) is None

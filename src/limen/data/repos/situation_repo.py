@@ -14,11 +14,14 @@ from __future__ import annotations
 
 import json
 import math
+from datetime import datetime
 from typing import Any
 
 from limen.data.db import acquire
 
-#: Per pericolo abilitato: le celle, quante senza il dato, l'ultimo calcolo.
+#: Per pericolo abilitato: le celle, quante senza il dato, l'ultimo calcolo e la
+#: cella peggiore **misurata**, in una sola passata su ``latest_risk`` (prima
+#: erano due letture con lo stesso join: una per i conteggi, una per la peggiore).
 #: ``{filtro}`` è ``g.id = $1`` o ``g.aoi_id = $1``, scelto qui sotto.
 _CORRENTE = """
 SELECT h.hazard::text AS hazard,
@@ -26,7 +29,13 @@ SELECT h.hazard::text AS hazard,
        count(*) FILTER (
            WHERE lr.cell_id IS NULL OR lr.score IS NULL OR lr.measured IS FALSE
        ) AS unmeasured_cells,
-       max(lr.computed_at) AS computed_at
+       max(lr.computed_at) AS computed_at,
+       max(lr.score) FILTER (
+           WHERE lr.score IS NOT NULL AND lr.measured IS NOT FALSE
+       ) AS worst_score,
+       (array_agg(lr.class ORDER BY lr.score DESC, lr.cell_id) FILTER (
+           WHERE lr.score IS NOT NULL AND lr.measured IS NOT FALSE
+       ))[1] AS worst_class
 FROM grid_cells g
 CROSS JOIN hazards h
 LEFT JOIN latest_risk lr ON lr.cell_id = g.id AND lr.hazard_type = h.hazard
@@ -34,28 +43,20 @@ WHERE {filtro} AND h.enabled
 GROUP BY 1
 """
 
-_PEGGIORE = """
-SELECT DISTINCT ON (lr.hazard_type) lr.hazard_type::text AS hazard, lr.score, lr.class
-FROM latest_risk lr
-JOIN grid_cells g ON g.id = lr.cell_id
-JOIN hazards h ON h.hazard = lr.hazard_type AND h.enabled
-WHERE {filtro} AND lr.score IS NOT NULL AND COALESCE(lr.measured, true)
-ORDER BY lr.hazard_type, lr.score DESC, lr.cell_id
-"""
-
-#: Il picco previsto sulle sole righe misurate, come la previsione del comune.
-_PICCO = """
-SELECT DISTINCT ON (lf.hazard_type) lf.hazard_type::text AS hazard,
-       lf.score, lf.class, lf.horizon_h, lf.target_at
-FROM latest_forecast lf
-JOIN grid_cells g ON g.id = lf.cell_id
-WHERE {filtro} AND lf.target_at > now() AND lf.measured IS NOT FALSE
-ORDER BY lf.hazard_type, lf.score DESC, lf.horizon_h
-"""
-
-_CORSA = """
-SELECT lf.hazard_type::text AS hazard, max(lf.run_at) AS run_at,
-       count(*) FILTER (WHERE lf.measured IS FALSE) AS unmeasured
+#: L'ultima corsa, le righe non misurate e il picco previsto sulle sole righe
+#: misurate (come la previsione del comune), in una sola passata su
+#: ``latest_forecast``: con il meteo giù la tabella ha milioni di righe.
+_PREVISIONE = """
+SELECT lf.hazard_type::text AS hazard,
+       max(lf.run_at) AS run_at,
+       count(*) FILTER (WHERE lf.measured IS FALSE) AS unmeasured,
+       max(lf.score) FILTER (WHERE lf.measured IS NOT FALSE) AS peak_score,
+       (array_agg(lf.class ORDER BY lf.score DESC, lf.horizon_h, lf.cell_id)
+           FILTER (WHERE lf.measured IS NOT FALSE))[1] AS peak_class,
+       (array_agg(lf.horizon_h ORDER BY lf.score DESC, lf.horizon_h, lf.cell_id)
+           FILTER (WHERE lf.measured IS NOT FALSE))[1] AS peak_horizon_h,
+       (array_agg(lf.target_at ORDER BY lf.score DESC, lf.horizon_h, lf.cell_id)
+           FILTER (WHERE lf.measured IS NOT FALSE))[1] AS peak_target_at
 FROM latest_forecast lf
 JOIN grid_cells g ON g.id = lf.cell_id
 WHERE {filtro} AND lf.target_at > now()
@@ -63,19 +64,24 @@ GROUP BY 1
 """
 
 
+async def latest_computed_at() -> datetime | None:
+    """L'ora dell'ultimo calcolo scritto in ``latest_risk``, da qualunque sweep:
+    legge l'indice ``latest_risk_computed_idx``, non la tabella."""
+    async with acquire() as conn:
+        value = await conn.fetchval("SELECT max(computed_at) FROM latest_risk")
+    return value if isinstance(value, datetime) else None
+
+
 async def _per_pericolo(conn: Any, filtro: str, key: str) -> dict[str, Any]:
     corrente = await conn.fetch(_CORRENTE.format(filtro=filtro), key)
-    peggiori = {str(r["hazard"]): r for r in await conn.fetch(_PEGGIORE.format(filtro=filtro), key)}
-    picchi = await conn.fetch(_PICCO.format(filtro=filtro), key)
-    corse = await conn.fetch(_CORSA.format(filtro=filtro), key)
+    previsione = await conn.fetch(_PREVISIONE.format(filtro=filtro), key)
     hazards: dict[str, dict[str, Any]] = {}
     for r in corrente:
-        hazard = str(r["hazard"])
-        p = peggiori.get(hazard)
-        hazards[hazard] = {
-            "measured": p is not None,
-            "class": str(p["class"]) if p is not None else None,
-            "score": round(float(p["score"]), 3) if p is not None else None,
+        measured = r["worst_score"] is not None
+        hazards[str(r["hazard"])] = {
+            "measured": measured,
+            "class": str(r["worst_class"]) if measured else None,
+            "score": round(float(r["worst_score"]), 3) if measured else None,
             "cells": int(r["cells"]),
             "unmeasured_cells": int(r["unmeasured_cells"]),
         }
@@ -87,22 +93,22 @@ async def _per_pericolo(conn: Any, filtro: str, key: str) -> dict[str, Any]:
         }
         for r in corrente
     }
-    for r in corse:
+    forecast: dict[str, dict[str, Any]] = {}
+    for r in previsione:
+        hazard = str(r["hazard"])
         t = timing.setdefault(
-            str(r["hazard"]),
+            hazard,
             {"computed_at": None, "forecast_run_at": None, "forecast_unmeasured_cells": 0},
         )
         t["forecast_run_at"] = r["run_at"]
         t["forecast_unmeasured_cells"] = int(r["unmeasured"])
-    forecast = {
-        str(r["hazard"]): {
-            "score": round(float(r["score"]), 3),
-            "class": str(r["class"]),
-            "horizon_h": int(r["horizon_h"]),
-            "target_at": r["target_at"].isoformat(),
-        }
-        for r in picchi
-    }
+        if r["peak_score"] is not None:
+            forecast[hazard] = {
+                "score": round(float(r["peak_score"]), 3),
+                "class": str(r["peak_class"]),
+                "horizon_h": int(r["peak_horizon_h"]),
+                "target_at": r["peak_target_at"].isoformat(),
+            }
     return {"hazards": hazards, "forecast": forecast, "timing": timing}
 
 

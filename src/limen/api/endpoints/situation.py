@@ -2,7 +2,8 @@
 lettura per OpenDecision (#768, #618).
 
 Solo il passaggio: la situazione la compone :mod:`limen.core.situation` dai
-repo, lo schema è quello del modello e il CAP lo costruisce
+repo (quella di una regione passa da ``app_cache``), lo schema è quello del
+modello e il CAP lo costruisce
 :mod:`limen.core.standard.cap` dalla situazione. Niente si invia: il CAP si
 restituisce a chi lo chiede.
 """
@@ -59,7 +60,9 @@ async def get_aoi_situation(
     deps: DepsDep,
     aoi_id: str = Path(pattern=situation_core.ID_PATTERNS["aoi"]),
 ) -> situation_core.Situation:
-    situation = await situation_core.load_area_situation("aoi", aoi_id, settings=deps.settings)
+    situation = await situation_core.cached_aoi_situation(
+        deps.cache, aoi_id, settings=deps.settings
+    )
     return _found(situation, response, "regione")
 
 
@@ -73,7 +76,9 @@ async def get_situation_cap(
     kind: Literal["comune", "cell", "aoi"],
     object_id: str = Path(max_length=200),
 ) -> Response:
-    situation = await situation_core.load_object_situation(kind, object_id, settings=deps.settings)
+    situation = await situation_core.load_object_situation(
+        kind, object_id, settings=deps.settings, cache=deps.cache
+    )
     if situation is None:
         raise HTTPException(status_code=404, detail="oggetto non trovato")
     return Response(

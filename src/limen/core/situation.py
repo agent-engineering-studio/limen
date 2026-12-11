@@ -45,10 +45,19 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from limen.config.settings import Settings, get_settings
 from limen.core.eventi import AVVERTENZA, attribuzione
+from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
+from limen.data.caching.postgres_cache import DistributedCache
+
+log = get_logger(__name__)
 
 FORMAT: Literal["limen.situation"] = "limen.situation"
 VERSION: Literal["1.1"] = "1.1"
+
+AOI_CACHE_KEY = "situation:aoi:v1"
+#: Quanto può invecchiare la previsione di una regione tra uno sweep e l'altro;
+#: lo stesso ``max-age`` che l'endpoint dà ai client.
+AOI_CACHE_TTL_SECONDS = 300
 
 HAZARD_LABEL_IT: dict[str, str] = {
     HazardType.LANDSLIDE.value: "Frana",
@@ -556,8 +565,57 @@ async def load_area_situation(
     return situation
 
 
+def aoi_cache_key(aoi_id: str, latest_computed_at: datetime, limen_version: str) -> str:
+    """La chiave porta l'ora dell'ultimo calcolo: uno sweep nuovo cambia chiave,
+    e la versione, così un deploy non serve il documento della forma vecchia."""
+    return f"{AOI_CACHE_KEY}:{limen_version}:{aoi_id}:{latest_computed_at.isoformat()}"
+
+
+async def cached_aoi_situation(
+    cache: DistributedCache | None, aoi_id: str, *, settings: Settings | None = None
+) -> Situation | None:
+    """La situazione di una regione da ``app_cache``, o calcolata e salvata.
+
+    La lettura di una regione grande scandisce decine di migliaia di celle
+    (3-5 s misurati su Puglia e Sicilia). Uno sweep più recente cambia chiave
+    e invalida subito; la previsione (4 corse al giorno) e il «picco nelle
+    prossime 72 ore» invecchiano al più di :data:`AOI_CACHE_TTL_SECONDS`.
+    La cache è un acceleratore, non una fonte: se non risponde (in lettura,
+    in scrittura o sull'ora dello sweep) la situazione si calcola e basta.
+    """
+    from limen import __version__
+    from limen.data.repos import situation_repo
+
+    if cache is None:
+        return await load_area_situation("aoi", aoi_id, settings=settings)
+    key: str | None = None
+    try:
+        computed_at = await situation_repo.latest_computed_at()
+        if computed_at is not None:
+            key = aoi_cache_key(aoi_id, computed_at, __version__)
+            hit = await cache.get_json(key)
+            if isinstance(hit, dict):
+                return Situation.model_validate(hit)
+    except Exception as exc:
+        log.warning("integration.degraded", label="situation.aoi.cache_read", error=str(exc))
+        key = None
+    situation = await load_area_situation("aoi", aoi_id, settings=settings)
+    if situation is not None and key is not None:
+        try:
+            await cache.set_json(
+                key, situation.model_dump(mode="json"), ttl_seconds=AOI_CACHE_TTL_SECONDS
+            )
+        except Exception as exc:
+            log.warning("integration.degraded", label="situation.aoi.cache_write", error=str(exc))
+    return situation
+
+
 async def load_object_situation(
-    kind: str, object_id: str, *, settings: Settings | None = None
+    kind: str,
+    object_id: str,
+    *,
+    settings: Settings | None = None,
+    cache: DistributedCache | None = None,
 ) -> Situation | None:
     """La situazione di un oggetto del protocollo; ``None`` se tipo o id non sono di Limen."""
     pattern = ID_PATTERNS.get(kind)
@@ -565,9 +623,9 @@ async def load_object_situation(
         return None
     if kind == "comune":
         return await load_situation(object_id, settings=settings)
-    return await load_area_situation(
-        "cell" if kind == "cell" else "aoi", object_id, settings=settings
-    )
+    if kind == "aoi":
+        return await cached_aoi_situation(cache, object_id, settings=settings)
+    return await load_area_situation("cell", object_id, settings=settings)
 
 
 async def load_situation(
@@ -607,13 +665,17 @@ async def load_situation(
 
 
 __all__ = [
+    "AOI_CACHE_KEY",
+    "AOI_CACHE_TTL_SECONDS",
     "AVVERTENZA",
     "DISCLAIMER",
     "FORMAT",
     "VERSION",
     "Situation",
+    "aoi_cache_key",
     "build_area_situation",
     "build_situation",
+    "cached_aoi_situation",
     "load_area_situation",
     "load_object_situation",
     "load_situation",
