@@ -38,7 +38,7 @@ log = get_logger(__name__)
 #: Il ruolo con cui il job chiede il client: è l'origine delle righe in `spesa_llm`.
 ROLE = "LiveEval"
 
-_NON_MISURATO = "tetto mensile di Claude raggiunto: non misurato"
+_NON_MISURATO = "tetto mensile del modello raggiunto: non misurato"
 
 
 async def run_live_eval(deps: LabAgentsDependencies) -> dict[str, Any]:

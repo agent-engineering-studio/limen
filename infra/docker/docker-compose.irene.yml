@@ -4,6 +4,10 @@
 # alla fine, dopo lo stack operativo; LIMEN_IRENE=0 nel .env lo toglie da
 # `make up`, e se non parte `make up` va avanti senza.
 #
+# Sull'host di produzione attuale (CPU, 16 GB, Docker a 8 GB) è SPENTO:
+# LIMEN_IRENE=0 dal 12/12/2026, perché riservava 7 GB per zero chiamate. Non
+# è un LLM: spegnerlo non tocca l'AI di lab-agents.
+#
 #   scripts/stack.sh compose --profile irene up -d --build irene
 #                                  scarica i pesi (la prima volta), li verifica e avvia
 #   curl -s http://127.0.0.1:8086/health          (e /model/info)

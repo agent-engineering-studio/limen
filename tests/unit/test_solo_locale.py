@@ -36,6 +36,10 @@ _GATEWAY = "http://gateway.test:8091"
 _MSG = [ChatMessage(role="user", content="ciao")]
 
 
+async def _nessuna_spesa_openai(_modelli: object) -> Decimal:
+    return Decimal(0)
+
+
 def _settings(*, chiave: str | None = None, **llm: Any) -> Settings:
     return cast(
         Settings,
@@ -97,6 +101,7 @@ def registro(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     monkeypatch.setattr(budget, "_tetto", budget._nuovo_tetto())
     monkeypatch.setattr(llamacpp_factory, "_pagati_osservati", set())
     monkeypatch.setattr(spesa_llm_repo, "spesa_del_mese", _spesa)
+    monkeypatch.setattr(spesa_llm_repo, "spesa_del_mese_dei_modelli", _nessuna_spesa_openai)
     monkeypatch.setattr(spesa_llm_repo, "registra", _registra)
     return righe
 

@@ -24,6 +24,10 @@ _GATEWAY = "http://gateway.test:8091"
 _MSG = [ChatMessage(role="user", content="ciao")]
 
 
+async def _nessuna_spesa_openai(_modelli: object) -> Decimal:
+    return Decimal(0)
+
+
 class Registro:
     """Il repo della spesa in memoria."""
 
@@ -48,6 +52,7 @@ def registro(monkeypatch: pytest.MonkeyPatch) -> Registro:
     monkeypatch.setattr(budget, "_tetto", budget._nuovo_tetto())
     monkeypatch.setattr(llamacpp_factory, "_pagati_osservati", set())
     monkeypatch.setattr(spesa_llm_repo, "spesa_del_mese", r.spesa_del_mese)
+    monkeypatch.setattr(spesa_llm_repo, "spesa_del_mese_dei_modelli", _nessuna_spesa_openai)
     monkeypatch.setattr(spesa_llm_repo, "registra", r.registra)
     return r
 
@@ -69,6 +74,7 @@ async def test_senza_database_il_tetto_resta_chiuso(monkeypatch: pytest.MonkeyPa
 
     monkeypatch.setattr(budget, "_tetto", budget._nuovo_tetto())
     monkeypatch.setattr(spesa_llm_repo, "spesa_del_mese", _rotto)
+    monkeypatch.setattr(spesa_llm_repo, "spesa_del_mese_dei_modelli", _nessuna_spesa_openai)
     with pytest.raises(budget.BudgetSuperatoError, match="non leggibile"):
         await budget.verifica("claude-haiku-5-5")
 
