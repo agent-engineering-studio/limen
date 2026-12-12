@@ -574,6 +574,14 @@ Tre aggiunti il 2026-09-03 (dettaglio in `docs/inference.md`):
   modello, tetto di spesa e fallback locale→cloud vivono lì; una porta diretta li
   aggira. `:8081` è **GeoServer**, non un motore LLM. Dai container l'host è
   `host.docker.internal`, mai `127.0.0.1` (che è il container stesso).
+  **Sull'host attuale (12/12/2026: i9 CPU, 16 GB, Docker a 8 GB, niente GPU)
+  nessun modello locale gira**: né gateway su `:8091` né llama-swap su `:8083`.
+  `lab-agents` chiama direttamente un'API cloud — Claude (`LLM__PROVIDER=anthropic`,
+  il predefinito) o OpenAI (`LLM__PROVIDER=openai`), ognuna col suo tetto
+  mensile (`LLM__ANTHROPIC_BUDGET_MENSILE_USD`, `LLM__OPENAI_BUDGET_MENSILE_USD`);
+  `core`/`api`/`mcp` restano a `LLM__PROVIDER=none`. Il percorso gateway resta
+  nel codice. Anche **IRENE è spento** (`LIMEN_IRENE=0`): riservava 7 GB per
+  zero chiamate.
 - **Porte pubblicate su loopback**: Docker scrive nelle proprie catene iptables
   *prima* di quelle di ufw, quindi il `default deny incoming` dell'host non
   protegge una porta pubblicata. Ogni `ports:` usa una variabile `LIMEN_*_BIND`

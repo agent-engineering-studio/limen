@@ -28,6 +28,10 @@ INGRESSO = (
 )
 
 
+async def _nessuna_spesa_openai(_modelli: object) -> Decimal:
+    return Decimal(0)
+
+
 def _parole(n: int) -> str:
     return " ".join(["parola"] * n)
 
@@ -229,6 +233,9 @@ def _spesa(monkeypatch: pytest.MonkeyPatch, *, gia: str = "0") -> list[dict[str,
 
     monkeypatch.setattr(fr.budget, "_tetto", fr.budget._nuovo_tetto())
     monkeypatch.setattr(fr.budget.spesa_llm_repo, "spesa_del_mese", _del_mese)
+    monkeypatch.setattr(
+        fr.budget.spesa_llm_repo, "spesa_del_mese_dei_modelli", _nessuna_spesa_openai
+    )
     monkeypatch.setattr(fr.budget.spesa_llm_repo, "registra", _registra)
     return registrate
 

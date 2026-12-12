@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -48,16 +48,45 @@ async def spesa_del_mese() -> Decimal:
     return Decimal(totale)
 
 
-async def budget_exceeded(limit_usd: Decimal) -> bool:
-    """Vero se la spesa del mese ha raggiunto il tetto ``limit_usd``.
+_DEL_MESE = "registrata_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
+
+
+async def spesa_del_mese_dei_modelli(modelli: Collection[str]) -> Decimal:
+    """Il totale del mese dei soli ``modelli``, con o senza prefisso del provider."""
+    async with acquire() as conn:
+        totale = await conn.fetchval(
+            f"""
+            SELECT coalesce(sum(costo_usd), 0)
+            FROM spesa_llm
+            WHERE {_DEL_MESE}
+              AND regexp_replace(modello, '^.*/', '') = ANY($1::text[])
+            """,
+            list(modelli),
+        )
+    return Decimal(totale)
+
+
+async def spesa_per_fornitore(modelli_openai: Collection[str]) -> dict[str, Decimal]:
+    """La spesa del mese divisa fra i due tetti: OpenAI, e tutto il resto su Claude.
+
+    Il resto comprende i nomi del gateway e i modelli locali (che costano zero):
+    è com'era prima che ci fosse OpenAI.
+    """
+    totale = await spesa_del_mese()
+    openai = await spesa_del_mese_dei_modelli(modelli_openai)
+    return {"anthropic": totale - openai, "openai": openai}
+
+
+async def budget_exceeded(
+    limit_usd: Decimal, openai_limit_usd: Decimal, modelli_openai: Collection[str]
+) -> bool:
+    """Vero se la spesa del mese ha raggiunto uno dei due tetti.
 
     La stessa regola di ``llm_factory/budget.py`` (spesa >= tetto), per chi
     legge lo stato senza importare la fabbrica (l'API).
     """
-    return await spesa_del_mese() >= limit_usd
-
-
-_DEL_MESE = "registrata_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
+    spesa = await spesa_per_fornitore(modelli_openai)
+    return spesa["anthropic"] >= limit_usd or spesa["openai"] >= openai_limit_usd
 
 
 @dataclass(frozen=True, slots=True)

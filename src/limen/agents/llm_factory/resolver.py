@@ -33,6 +33,7 @@ variables an operator sets.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import cast
 
@@ -126,11 +127,37 @@ def _build_anthropic(settings: Settings) -> AnthropicFactory:
     )
 
 
+#: Un id OpenAI (``gpt-6-luna``, ``o4-mini``), non un id Claude né un nome del gateway.
+_ID_OPENAI = re.compile(r"^(gpt-|o\d|chatgpt-)")
+
+
+def openai_role_models(settings: Settings) -> dict[str, str]:
+    """Il modello OpenAI di ogni ruolo: il ``LLM__MODELS__*`` dichiarato, se è un id
+    OpenAI, altrimenti ``LLM__OPENAI_ROLE_MODELS`` (Haiku → ``gpt-6-luna``,
+    Sonnet → ``gpt-6.2-sol``).
+
+    Le variabili per ruolo del compose e del ``.env`` portano nomi del gateway
+    (``chat``) o id Claude: passati a OpenAI sarebbero un 404 a ogni chiamata.
+    Un id OpenAI dichiarato vince anche se non ha prezzo: è il tetto a
+    rifiutarlo, e il log dice perché.
+    """
+    llm = settings.llm
+    dichiarati = _declared_role_models(settings)
+    out: dict[str, str] = {}
+    for role, field in _ROLE_FIELDS.items():
+        modello = dichiarati.get(role, "").strip()
+        if _ID_OPENAI.match(modello):
+            out[role] = modello
+        elif field in llm.openai_role_models:
+            out[role] = llm.openai_role_models[field]
+    return out
+
+
 def _build_openai(settings: Settings) -> OpenAIFactory:
     assert settings.openai_api_key is not None
     return OpenAIFactory(
         api_key=settings.openai_api_key,
-        role_models=role_models(settings),
+        role_models=openai_role_models(settings),
     )
 
 

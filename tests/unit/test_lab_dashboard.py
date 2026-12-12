@@ -37,6 +37,10 @@ from limen.lab_api.rest import router
 _ORA = datetime(2026, 12, 8, 12, 30, tzinfo=UTC)
 
 
+async def _nessuna_spesa_openai(_modelli: object) -> Decimal:
+    return Decimal(0)
+
+
 def _impostazioni(monkeypatch: pytest.MonkeyPatch, **valori: Any) -> Settings:
     s = Settings.model_validate(valori)
     monkeypatch.setattr(dashboard, "get_settings", lambda: s)
@@ -140,6 +144,7 @@ def _consumi(monkeypatch: pytest.MonkeyPatch, spesa: str) -> None:
         return [spesa_llm_repo.Consumo(f"{per}-x", 3, 100, 50, Decimal("7.77"))]
 
     monkeypatch.setattr(spesa_llm_repo, "spesa_del_mese", _spesa)
+    monkeypatch.setattr(spesa_llm_repo, "spesa_del_mese_dei_modelli", _nessuna_spesa_openai)
     monkeypatch.setattr(spesa_llm_repo, "consumi_del_mese", _per)
 
 

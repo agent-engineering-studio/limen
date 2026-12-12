@@ -351,20 +351,79 @@ class LLMSettings(BaseSettings):
     # partite prima di quella sfuggono.
     anthropic_modelli_gateway: frozenset[str] = frozenset({"fast-cloud", "quality-cloud"})
 
-    def costo_usd(
-        self, modello: str, input_tokens: int, output_tokens: int, *, batch: bool = False
-    ) -> Decimal | None:
-        """Il costo di una chiamata, o ``None`` se il modello non ha prezzo.
+    # Il tetto mensile, in dollari, di quello che Limen spende su OpenAI
+    # (`LLM__PROVIDER=openai`). Stessa regola di quello su Claude: controllato
+    # prima di ogni chiamata, spesa illeggibile ⇒ la chiamata non parte, a tetto
+    # raggiunto `BudgetSuperatoError` e testo deterministico. I due tetti sono
+    # separati: la spesa su OpenAI non consuma quello di Claude, né il contrario.
+    openai_budget_mensile_usd: Decimal = Field(default=Decimal("10"), ge=0)
+    # Listino OpenAI (developers.openai.com/api/docs/pricing, 12/12/2026), in
+    # dollari per milione di token, (ingresso, uscita), fino a 272K token
+    # d'ingresso. L'ingresso in cache non si distingue: si conta a prezzo
+    # pieno, il conto sbaglia per eccesso. Un id OpenAI che qui non c'è **non
+    # parte**: un modello senza prezzo sfuggirebbe al tetto.
+    openai_prezzi_usd_mtok: dict[str, tuple[Decimal, Decimal]] = Field(
+        default_factory=lambda: {
+            "gpt-6.3-astra": (Decimal("8"), Decimal("40")),
+            "gpt-6.2-astra": (Decimal("8"), Decimal("40")),
+            "gpt-6.2-sol": (Decimal("2"), Decimal("10")),
+            "gpt-6.1-sol": (Decimal("2"), Decimal("10")),
+            "gpt-6.1-terra": (Decimal("1"), Decimal("5")),
+            "gpt-6-luna": (Decimal("0.10"), Decimal("0.50")),
+            "gpt-6-sol": (Decimal("2"), Decimal("10")),
+            "gpt-6-astra": (Decimal("10"), Decimal("50")),
+        }
+    )
+    openai_sconto_batch: Decimal = Field(default=Decimal("0.5"), gt=0, le=1)
+    # Il modello di ogni ruolo quando il provider è OpenAI, per campo di
+    # `LLMModels`: i ruoli che su Claude vanno a Haiku qui vanno a `gpt-6-luna`,
+    # quelli che vanno a Sonnet a `gpt-6.2-sol`. Un `LLM__MODELS__<RUOLO>`
+    # dichiarato con un id OpenAI vince; un id Claude o un nome del gateway
+    # (`chat`, `extract`: i valori del compose) non vale per OpenAI e lascia il
+    # ruolo su questo valore.
+    openai_role_models: dict[str, str] = Field(
+        default_factory=lambda: {
+            "risk_analyst": "gpt-6-luna",
+            "briefing": "gpt-6-luna",
+            "summarizer": "gpt-6-luna",
+            "orchestrator": "gpt-6-luna",
+            "scorer": "gpt-6-luna",
+            "live_eval": "gpt-6-luna",
+            "planner": "gpt-6.2-sol",
+            "decider": "gpt-6.2-sol",
+            "extractor": "gpt-6.2-sol",
+        }
+    )
+
+    def fornitore(self, modello: str) -> Literal["anthropic", "openai"] | None:
+        """Chi fa pagare ``modello``: il listino in cui sta, o ``None`` (locale).
 
         ``modello`` può arrivare con il prefisso del provider, come lo riporta
         il gateway (`anthropic/claude-haiku-5-5`).
         """
-        prezzi = self.anthropic_prezzi_usd_mtok.get(modello.rsplit("/", 1)[-1])
-        if prezzi is None:
+        nome = modello.rsplit("/", 1)[-1]
+        if nome in self.anthropic_prezzi_usd_mtok:
+            return "anthropic"
+        if nome in self.openai_prezzi_usd_mtok:
+            return "openai"
+        return None
+
+    def costo_usd(
+        self, modello: str, input_tokens: int, output_tokens: int, *, batch: bool = False
+    ) -> Decimal | None:
+        """Il costo di una chiamata, o ``None`` se il modello non ha prezzo."""
+        nome = modello.rsplit("/", 1)[-1]
+        fornitore = self.fornitore(nome)
+        if fornitore is None:
             return None
-        ingresso, uscita = prezzi
+        if fornitore == "anthropic":
+            ingresso, uscita = self.anthropic_prezzi_usd_mtok[nome]
+            sconto = self.anthropic_sconto_batch
+        else:
+            ingresso, uscita = self.openai_prezzi_usd_mtok[nome]
+            sconto = self.openai_sconto_batch
         lordo = (input_tokens * ingresso + output_tokens * uscita) / Decimal(1_000_000)
-        return lordo * self.anthropic_sconto_batch if batch else lordo
+        return lordo * sconto if batch else lordo
 
     # La raccolta degli eventi dalla stampa (#347): a che ora (UTC), quanti
     # giorni all'indietro — meno dei 14 di retention di risk_assessments, o la

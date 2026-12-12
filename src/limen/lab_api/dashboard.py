@@ -154,16 +154,23 @@ def cap_share_percent(spesa: Decimal, tetto: Decimal) -> int | None:
 async def ai_usage(oggi: datetime | None = None) -> dict[str, Any]:
     """Chiamate e token del mese per ruolo e per modello, e la quota del tetto.
 
-    Mai dollari: né la spesa né il tetto escono da qui, solo il percento."""
+    Mai dollari: né la spesa né il tetto escono da qui, solo il percento. Con
+    due tetti (Claude, OpenAI) la quota è quella del più consumato, e la pausa
+    vale se uno dei due è raggiunto."""
     giorno = (oggi or datetime.now(UTC)).date()
-    tetto = get_settings().llm.anthropic_budget_mensile_usd
-    spesa = await spesa_llm_repo.spesa_del_mese()
+    llm = get_settings().llm
+    spesa = await spesa_llm_repo.spesa_per_fornitore(llm.openai_prezzi_usd_mtok)
+    tetti = {
+        "anthropic": llm.anthropic_budget_mensile_usd,
+        "openai": llm.openai_budget_mensile_usd,
+    }
     per_ruolo = await spesa_llm_repo.consumi_del_mese("origine")
     per_modello = await spesa_llm_repo.consumi_del_mese("modello")
-    in_pausa = spesa >= tetto
+    in_pausa = any(spesa[f] >= tetti[f] for f in tetti)
+    quote = [q for f in tetti if (q := cap_share_percent(spesa[f], tetti[f])) is not None]
     return {
         "month": giorno.strftime("%Y-%m"),
-        "cap_used_percent": cap_share_percent(spesa, tetto),
+        "cap_used_percent": max(quote, default=None),
         "paused": in_pausa,
         "resumes_on": spesa_llm_repo.primo_del_mese_prossimo(giorno).isoformat()
         if in_pausa

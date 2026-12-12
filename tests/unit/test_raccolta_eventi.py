@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -29,6 +30,10 @@ RSS = """<?xml version="1.0"?><rss><channel>
 <item><title>Senza testata</title><link>https://x</link>
 <pubDate>Fri, 10 Oct 2026 08:00:00 GMT</pubDate></item>
 </channel></rss>"""
+
+
+async def _nessuna_spesa_openai(_modelli: object) -> Decimal:
+    return Decimal(0)
 
 
 def _lock(libero: bool) -> Any:
@@ -825,6 +830,7 @@ async def test_l_estrattore_chat_passa_dal_ruolo_del_gateway_e_ne_registra_la_sp
     monkeypatch.setattr(budget, "_tetto", budget._nuovo_tetto())
     monkeypatch.setattr(llamacpp_factory, "_pagati_osservati", set())
     monkeypatch.setattr(spesa_llm_repo, "spesa_del_mese", spesa)
+    monkeypatch.setattr(spesa_llm_repo, "spesa_del_mese_dei_modelli", _nessuna_spesa_openai)
     monkeypatch.setattr(spesa_llm_repo, "registra", registra)
     monkeypatch.setattr(job, "connessione_dedicata", _lock(True))
     monkeypatch.setattr(job.candidati_eventi_repo, "in_sospeso", in_sospeso)

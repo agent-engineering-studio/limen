@@ -167,6 +167,10 @@ x-api-env: &api-env
   #   host Ollama:  LLM__PROVIDER=ollama + LLM__OLLAMA_BASE_URL=...:11434
   #   Ollama Cloud: LLM__PROVIDER=ollama + https://ollama.com + API key
   #   Claude:       ANTHROPIC_API_KEY (or LLM__PROVIDER=anthropic)
+  #   OpenAI:       OPENAI_API_KEY + LLM__PROVIDER=openai
+  # On the CPU host (no GPU, Docker at 8 GB) lab-agents calls a cloud API
+  # directly — Claude by default, OpenAI as the alternative — and neither
+  # the gateway nor llama-swap runs.
   # The provider follows the keys, as in the code: ANTHROPIC_API_KEY →
   # Claude, else OPENAI_API_KEY → OpenAI, else FOUNDRY_* → Foundry, else
   # the inference server at LLM__LLAMACPP_BASE_URL (a gateway on the host
@@ -234,6 +238,13 @@ x-api-env: &api-env
   LLM__FEDELTA_ORA_UTC: ${LLM__FEDELTA_ORA_UTC:-21}
   LLM__FEDELTA_ATTESA_MASSIMA_MINUTI: ${LLM__FEDELTA_ATTESA_MASSIMA_MINUTI:-120}
   LLM__ANTHROPIC_BUDGET_MENSILE_USD: ${LLM__ANTHROPIC_BUDGET_MENSILE_USD:-10}
+  # Con LLM__PROVIDER=openai: il tetto della sola spesa OpenAI. I modelli per
+  # ruolo vengono da LLM__OPENAI_ROLE_MODELS (Haiku → gpt-6-luna, Sonnet →
+  # gpt-6.2-sol): i nomi del gateway e gli id Claude qui sotto non valgono per OpenAI.
+  LLM__OPENAI_BUDGET_MENSILE_USD: ${LLM__OPENAI_BUDGET_MENSILE_USD:-10}
+  # `batch` (Message Batch su Claude) o `chat` (ruolo Extractor del provider
+  # scelto, OpenAI compreso).
+  LLM__EVENTS_EXTRACTOR: ${LLM__EVENTS_EXTRACTOR:-batch}
   # La raccolta quotidiana degli eventi dalla stampa (#347), anche lei in
   # batch all'API di Claude con ANTHROPIC_API_KEY. Vuota = spenta.
   LLM__MODELS__EVENTI: ${LLM__MODELS__EVENTI:-}
