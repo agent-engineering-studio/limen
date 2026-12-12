@@ -28,6 +28,8 @@ JOB_INGV_SYNC = "limen-ingv-sync"
 JOB_FEDELTA_RACCONTI = "limen-fedelta-racconti"
 JOB_RACCOLTA_EVENTI = "limen-raccolta-eventi"
 JOB_VERIFICA_EEA = "limen-verifica-eea"
+#: Le serie temporali EGMS che mancano sul disco, una volta a settimana.
+JOB_EGMS_SERIES = "limen-egms-series"
 #: La qualità dei dati, già un passo della notte: ora un job del servizio `lab-agents`.
 JOB_QUALITA_DATI = "limen-qualita-dati"
 #: Una sessione al giorno del planner del laboratorio, dentro i tetti di `lab_planner.yaml`.
@@ -51,6 +53,7 @@ __all__ = [
     "JOB_DAILY_REPORT",
     "JOB_DPC_BOLLETTINI",
     "JOB_DRIFT_MONITOR",
+    "JOB_EGMS_SERIES",
     "JOB_FEDELTA_RACCONTI",
     "JOB_FIRMS_MONITORING",
     "JOB_FORECAST_HISTORY",
