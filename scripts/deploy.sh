@@ -29,6 +29,9 @@ git -C "$DEPLOY_DIR" diff --quiet HEAD || die "$DEPLOY_DIR ha modifiche non comm
 if pgrep -f load_static_data.sh >/dev/null; then
   die "load_static_data.sh è in corso: un riavvio di Postgres o di core lo interromperebbe"
 fi
+# Il deploy riavvia solo i servizi dell'app: dopo un `make down` manca tutto il resto.
+[ "$(docker inspect -f '{{.State.Running}}' limen-postgres 2>/dev/null)" = true ] \
+  || die "lo stack è fermo (limen-postgres non gira): prima make up, poi make deploy"
 
 git fetch -q "$origin" main:refs/remotes/origin/main
 sha=$(git rev-parse "$DEPLOY_REF^{commit}")
