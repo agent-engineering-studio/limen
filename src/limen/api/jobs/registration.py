@@ -18,6 +18,7 @@ from limen.api.jobs._tracking import track_job
 from limen.api.jobs.alert_digest import run_alert_digest
 from limen.api.jobs.daily_report import run_daily_report
 from limen.api.jobs.dpc_bollettini import run_dpc_bollettini
+from limen.api.jobs.egms_series import run_egms_series
 from limen.api.jobs.firms_monitoring import run_firms_monitoring
 from limen.api.jobs.forecast_history import run_forecast_history_job
 from limen.api.jobs.forecast_monitoring import run_forecast_monitoring
@@ -41,6 +42,7 @@ from limen.api.jobs.ids import (  # noqa: E402
     JOB_ALERT_DIGEST,
     JOB_DAILY_REPORT,
     JOB_DPC_BOLLETTINI,
+    JOB_EGMS_SERIES,
     JOB_FIRMS_MONITORING,
     JOB_FORECAST_HISTORY,
     JOB_FORECAST_MONITORING,
@@ -326,6 +328,19 @@ async def register_jobs(scheduler: AsyncScheduler, deps: AppDependencies) -> lis
     )
     registered.append(JOB_VERIFICA_EEA)
     log.info("scheduler.registered", job=JOB_VERIFICA_EEA, cron="05:40 UTC")
+
+    # Le serie temporali EGMS che mancano (le misure as-of, limen-core#42): una
+    # tile completa non chiede niente, quindi a regime non scarica byte; con
+    # l'API CLMS giù il job avvisa e riprova la settimana dopo.
+    await scheduler.add_schedule(
+        track_job(JOB_EGMS_SERIES)(run_egms_series),
+        args=(deps,),
+        trigger=CronTrigger(day_of_week="sat", hour=3, minute=15),
+        id=JOB_EGMS_SERIES,
+        conflict_policy=ConflictPolicy.replace,
+    )
+    registered.append(JOB_EGMS_SERIES)
+    log.info("scheduler.registered", job=JOB_EGMS_SERIES, cron="sab 03:15 UTC")
 
     # La notte in un job solo: shadow, drift, retrain, forecast history,
     # partizioni, retention. Gli schedule autonomi dei primi quattro non
