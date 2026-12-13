@@ -32,6 +32,11 @@
   <img src="docs/images/screenshots/home.webp" alt="Limen home page: 'Territorial risk, cell by cell' — 312,550 cells monitored, 20 regions, updated every hour, 1 km² grid" width="100%">
 </p>
 
+<p align="center">
+  <a href="https://raw.githubusercontent.com/agent-engineering-studio/limen/main/docs/videos/limen-demo.mp4">▶ <strong>Watch the demo</strong></a><br>
+  Example data · 42 seconds · Italian
+</p>
+
 ---
 
 ## Contents

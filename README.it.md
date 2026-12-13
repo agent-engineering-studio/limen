@@ -36,6 +36,11 @@
   <img src="docs/images/screenshots/home.it.webp" alt="Home di Limen: «Il rischio del territorio, cella per cella» — 312.550 celle monitorate, 20 regioni, aggiornamento ogni ora, griglia di 1 km²" width="100%">
 </p>
 
+<p align="center">
+  <a href="https://raw.githubusercontent.com/agent-engineering-studio/limen/main/docs/videos/limen-demo.mp4">▶ <strong>Guarda la demo</strong></a><br>
+  Dati di esempio · 42 secondi · italiano
+</p>
+
 ---
 
 ## Indice
