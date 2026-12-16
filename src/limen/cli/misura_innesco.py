@@ -47,6 +47,7 @@ from rainfall_thresholds import (
     PowerLawThreshold,
     Skill,
     auc,
+    best_cutoff,
     cutoff_at_budget,
     latest_event,
     reconstruct_events,
@@ -441,6 +442,38 @@ def nazionale(
     return soglia, applica(taratura), applica(verifica)
 
 
+def migliore(
+    misurate: Sequence[Misurata], lettura: str, filtro: Filtro
+) -> tuple[Skill, Skill] | None:
+    """La soglia col TSS più alto in taratura, e cosa fa in verifica.
+
+    ``best_cutoff`` sceglie sulle finestre di taratura messe insieme; la stessa
+    soglia si applica poi a quelle di verifica, come in :func:`nazionale`. Per
+    ``caine`` la lettura «senza evento» non è una soglia da scegliere.
+    ``None`` quando in taratura non c'è niente da scegliere.
+    """
+    taratura = [m for m in misurate if m.finestra.taratura]
+    verifica = [m for m in misurate if not m.finestra.taratura]
+    scelta = best_cutoff(
+        [fr.letture[lettura] for m in taratura for fr in m.frane if filtro(fr)],
+        [v for m in taratura for v in m.ordinarie[lettura]],
+        floor=_SENZA_EVENTO if lettura == "caine" else None,
+    )
+    if scelta is None:
+        return None
+    applicata = _somma(
+        [
+            skill(
+                [fr.letture[lettura] for fr in m.frane if filtro(fr)],
+                m.ordinarie[lettura],
+                scelta.cutoff,
+            )
+            for m in verifica
+        ]
+    )
+    return scelta, applicata
+
+
 def auc_media(gruppo: Sequence[Misurata], lettura: str, filtro: Filtro) -> float | None:
     valori = [
         a
@@ -487,6 +520,27 @@ def _sezione(misurate: Sequence[Misurata], titolo: str, filtro: Filtro) -> list[
                 f"| {lettura} | {carico:.0%} | {_num(soglia)} | {_cella(t)} | {_cella(v)} "
                 f"| {_pct(v.alert_share)} |"
             )
+    righe += [
+        "",
+        "### Soglia col TSS più alto in taratura, applicata alla verifica",
+        "",
+        "TSS = frane colte meno quota in allerta: 0 è il caso, 1 è perfetto. La soglia "
+        "è scelta sui dati della taratura: conta il TSS in verifica.",
+        "",
+        "| Lettura | Soglia | TSS taratura | TSS verifica | Verifica | "
+        "Verifica: quota in allerta |",
+        "|---|---|---|---|---|---|",
+    ]
+    for lettura in LETTURE:
+        esito = migliore(misurate, lettura, filtro)
+        if esito is None:
+            righe.append(f"| {lettura} | — | — | — | — | — |")
+            continue
+        scelta, applicata = esito
+        righe.append(
+            f"| {lettura} | {_num(scelta.cutoff)} | {_num(scelta.tss)} | {_num(applicata.tss)} "
+            f"| {_cella(applicata)} | {_pct(applicata.alert_share)} |"
+        )
     righe += [
         "",
         "### AUC media per finestra",
@@ -571,7 +625,7 @@ def scrivi(misurate: Sequence[Misurata], *, sorgenti: list[str], quantile: float
         + ", ".join(f"{x} {non_misurate[x]}" for x in LETTURE)
         + ". Restano fuori, mai contate come zero.",
         "- Misure: `rainfall_thresholds.measure` (`skill_at_budget`, `cutoff_at_budget`, "
-        "`skill`, `auc`).",
+        "`skill`, `auc`, `best_cutoff` e il TSS).",
         f"- Una riga per frana in `{nome}.csv`.",
         "",
     ]

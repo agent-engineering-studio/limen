@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
 from rainfall_thresholds import PowerLawThreshold
@@ -11,13 +11,16 @@ from rainfall_thresholds import PowerLawThreshold
 from limen.cli.misura_innesco import (
     FINESTRE_122,
     TARATURA,
+    Finestra,
     Frana,
+    Misurata,
     fine_finestra_frana,
     finestre,
     istanti,
     lettura_caine,
     lettura_cumulata,
     massimo,
+    migliore,
     nodo_piu_vicino,
     relativa,
 )
@@ -109,3 +112,37 @@ def test_una_data_senza_ora_guarda_tutto_il_giorno() -> None:
     assert fine_finestra_frana(frana(None)) == t + timedelta(hours=23)
     assert fine_finestra_frana(frana("T1")) == t
     assert frana("T2").al_giorno and not frana("T3").al_giorno
+
+
+def _misurata(aoi_id: str, frane: list[float | None], ordinarie: list[float | None]) -> Misurata:
+    istante = datetime(2020, 1, 1, tzinfo=UTC)
+    return Misurata(
+        finestra=Finestra(aoi_id, date(2020, 1, 1), date(2020, 1, 31)),
+        frane=[
+            Frana(aoi_id, 16.0, 40.0, istante, None, None, letture={"cumulata": v}) for v in frane
+        ],
+        ordinarie={"cumulata": ordinarie},
+        nodi=1,
+    )
+
+
+def test_la_soglia_migliore_si_sceglie_in_taratura_e_si_verifica_altrove() -> None:
+    tarata = sorted(TARATURA)[0]
+    altra = next(f.aoi_id for f in finestre(FINESTRE_122) if f.aoi_id not in TARATURA)
+    misurate = [
+        _misurata(tarata, [30.0, 40.0, None], [0.0, 5.0, 10.0, 35.0]),
+        _misurata(altra, [25.0, 50.0], [0.0, 31.0, 2.0, 1.0]),
+    ]
+    esito = migliore(misurate, "cumulata", lambda _: True)
+    assert esito is not None
+    scelta, applicata = esito
+    assert scelta.cutoff == 30.0  # 2 frane su 2, 1 ordinaria su 4: TSS 0,75
+    assert scelta.tss == 0.75
+    assert (applicata.caught, applicata.landslides) == (1, 2)
+    assert (applicata.alerts, applicata.ordinary) == (1, 4)
+    assert applicata.tss == 0.25
+
+
+def test_senza_frane_in_taratura_non_si_sceglie() -> None:
+    tarata = sorted(TARATURA)[0]
+    assert migliore([_misurata(tarata, [], [1.0, 2.0])], "cumulata", lambda _: True) is None

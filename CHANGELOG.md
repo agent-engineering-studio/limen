@@ -8,6 +8,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+* **rainfall-thresholds 0.8.0 e limen-core 0.17.3.** `limen measure-trigger`
+  (#676) ha una tabella in più: per ogni lettura, la soglia col TSS più alto
+  sulle finestre di taratura (`best_cutoff`), e il suo TSS e le frane colte
+  sulle finestre di verifica. La soglia è letta sui dati del passato: conta il
+  TSS in verifica. Per `caine` la lettura «senza evento» non è una soglia da
+  scegliere. Nessun punteggio cambia: è solo il report della misura.
 * **limen-core 0.16.0**, con limen-agents 0.6.5 e limen-ml 0.1.10. Le
   novità di limen-core (pioggia radar per l'innesco, affidabilità IFFI,
   modello unico di piena, mappe ShakeMap automatiche e stime, predittori
