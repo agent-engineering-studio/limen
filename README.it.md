@@ -795,8 +795,12 @@ git clone https://github.com/agent-engineering-studio/limen.git && cd limen
 La pagina `#/installazione` mostra i dati da caricare. L'API meteo pubblica non
 regge gli sweep nazionali (#142): con `--meteo autonomous` l'installazione
 prosegue solo se il canary del meteo locale passa. Se fallisce, il comando
-esce con errore e mantiene il profilo precedente; correggerlo e rilanciare,
-anziché considerare pronta la mappa. Il percorso lungo resta disponibile:
+esce con errore prima dell'avvio dello stack completo e mantiene il profilo precedente;
+correggerlo e rilanciare (il canary si verifica anche quando autonomous era già impostato),
+anziché considerare pronta la mappa. Il pilota va su una macchina, VM o daemon
+Docker separato: progetto e volumi Compose hanno nomi fissi, quindi un clone
+separato o `COMPOSE_PROJECT_NAME` non isolano un'installazione esistente.
+Il percorso lungo resta disponibile:
 
 ```sh
 git clone https://github.com/agent-engineering-studio/limen.git && cd limen
