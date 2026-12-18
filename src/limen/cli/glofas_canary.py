@@ -295,6 +295,39 @@ def version_criteria(
     return out, verified
 
 
+# ECMWF EWDS API (Medium-Range Reforecast, version 5.0):
+# https://confluence.ecmwf.int/spaces/CEMS/pages/242067432/EWDS%2BAPI
+REFORECAST_V5_FIRST_CYCLE = date(2026, 12, 13)
+REFORECAST_V5_VERSION = "version_5_0"
+
+
+def reforecast_v5_plan(area: Any) -> Probe:
+    """Piano documentato; il lettore NetCDF corrente non legge GRIB/zip."""
+    reference = REFORECAST_V5_FIRST_CYCLE
+    hindcast = reference.replace(year=2022)
+    leads = tuple(24.0 * d for d in range(1, FORECAST_DAYS + 1))
+    request = {
+        "system_version": [REFORECAST_V5_VERSION],
+        "product_type": ["control_reforecast"],
+        "timespan": ["time_mean"],
+        "variable": ["average_river_discharge_in_the_last_24_hours"],
+        "year": [str(reference.year)],
+        "month": [f"{reference.month:02d}"],
+        "day": [f"{reference.day:02d}"],
+        "hyear": [str(hindcast.year)],
+        "hmonth": [f"{hindcast.month:02d}"],
+        "hday": [f"{hindcast.day:02d}"],
+        "leadtime_hour": [str(int(h)) for h in leads],
+        "data_format": "grib",
+        "download_format": "zip",
+        "area": list(area),
+    }
+    return Probe(
+        "reforecast", REFORECAST_DATASET, request, _midnight(hindcast),
+        leads, hindcast, _reader_reforecast(hindcast),
+    )
+
+
 def plan(
     kind: Kind,
     form: ewds_glofas.FormaRichiesta,
@@ -306,6 +339,8 @@ def plan(
     if kind == "forecast":
         return forecast_probe(now.date() - timedelta(days=1), cfg.area, form)
     if kind == "reforecast":
+        if form.nome == "v5":
+            return reforecast_v5_plan(cfg.area)
         year, month = REFORECAST_YEARS[1], now.month
         day = int(sorted(offered or ["01"])[0])
         return reforecast_probe(date(year, month, day), cfg.area, form)
@@ -383,11 +418,14 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
     copernicus = get_settings().copernicus
     offered = (
         await ewds_glofas.giorni_offerti(copernicus.ewds_url, now.month)
-        if kind == "reforecast"
+        if kind == "reforecast" and form.nome != "v5"
         else None
     )
     probe = plan(kind, form, now, cfg.canary, offered)
-    skip = before_cutover(probe, form.nome, cfg.canary)
+    # #1044: la documentazione API conferma GRIB/zip; il lettore presente
+    # legge NetCDF. Non inviare una richiesta che non possiamo verificare.
+    reforecast_blocked = kind == "reforecast" and form.nome == "v5"
+    skip = reforecast_blocked or before_cutover(probe, form.nome, cfg.canary)
     if client is None and not skip:
         if copernicus.ewds_key is None or not copernicus.attivo:
             log.error("glofas_canary.manca_chiave", hint="imposta COPERNICUS__EWDS_KEY")
@@ -402,7 +440,22 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
         if skip or client is None
         else await asyncio.to_thread(fetch, client, probe, cfg.canary.node)
     )
-    criteria, details = evaluate(probe, form.nome, cfg.canary, fetched)
+    if reforecast_blocked:
+        reason = (
+            "ciclo di riferimento non ancora raggiunto"
+            if now.date() < REFORECAST_V5_FIRST_CYCLE
+            else "formato GRIB/zip documentato; lettore e prova di provenienza v5 non disponibili"
+        )
+        criteria = [_c("reforecast_v5_reader", "inconclusive", reason)]
+        details = {
+            "stage": "plan",
+            "reference_cycle": REFORECAST_V5_FIRST_CYCLE.isoformat(),
+            "data_version": {
+                "requested": REFORECAST_V5_VERSION, "markers": {}, "verified": False,
+            },
+        }
+    else:
+        criteria, details = evaluate(probe, form.nome, cfg.canary, fetched)
     outcome, reasons = lab_evidence.combine(criteria)
     upper = _UPPER[outcome]
     doc: dict[str, Any] = {
