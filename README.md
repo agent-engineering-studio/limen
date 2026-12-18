@@ -885,13 +885,16 @@ The short way, one command from the clone to a link in the browser (#405):
 
 ```sh
 git clone https://github.com/agent-engineering-studio/limen.git && cd limen
-./scripts/installa.sh                  # or: ./scripts/installa.sh --dominio limen.example.org
+./scripts/installa.sh --regioni puglia,basilicata --meteo autonomous
+# Add --dominio limen.example.org for a public domain.
 ```
 
 It checks the prerequisites (Docker), creates the `.env` with
-working defaults, starts the stack and the local Open-Meteo, prepares the
-twenty regions (~312,000 cells, about twenty minutes) and prints the link to
-`#/installazione`. From that page you choose what to download; `limen-core`
+working defaults, starts the stack and (when requested) local Open-Meteo,
+prepares the requested regions (all twenty if no region is specified) and prints the link to
+`#/installazione`. Without an existing profile or an explicit selection the installer may use the public weather API, which is not sufficient for Italy-wide sweeps (#142). `--meteo autonomous` selects the local source only after its canary passes; if it fails, installation exits non-zero, leaving the previous weather profile unchanged. Check the source and retry rather than treating an incomplete map as ready.
+
+From that page you choose what to download; `limen-core`
 downloads it and then loads it into the cells by itself. Before starting or
 downloading anything it stops if a variable in `.env` is empty, naming it. Re-running never
 overwrites a value already in `.env`, except `LIMEN_IMAGE_TAG`, which follows
