@@ -144,8 +144,7 @@ def evaluate(
         dates = {start.date() + timedelta(days=index) for index in range((end - start).days + 1)}
         truth_all = {c: _instant(t) for c, t in episode["truth"].items()}
         observed_all = {
-            c: [_instant(value) for value in times]
-            for c, times in episode["observed"].items()
+            c: [_instant(value) for value in times] for c, times in episode["observed"].items()
         }
         baseline_cells: list[tuple[StaticFactors, float, float]] = []
         updated_cells: list[tuple[StaticFactors, float, float]] = []

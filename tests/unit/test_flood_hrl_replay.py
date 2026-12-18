@@ -104,8 +104,7 @@ def test_no_rain_does_not_create_pluvial_alert() -> None:
     document["episodes"][0]["nodes"][0]["rain_issued"]["2026-06-12"] = 0.0
     variants = evaluate(document, _thresholds(), RiskLevel.Moderate)["episodes"][0]["variants"]
     assert all(
-        v["giorni_veri"] == v["giorni_falsi"] == v["da_pioggia"] == 0
-        for v in variants.values()
+        v["giorni_veri"] == v["giorni_falsi"] == v["da_pioggia"] == 0 for v in variants.values()
     )
 
 
