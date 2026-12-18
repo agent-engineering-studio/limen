@@ -460,6 +460,9 @@ services:
 
   lab:
     logging: *log
+    # Peso CPU relativo: precedenza al motore e alla UI sotto contesa,
+    # senza rinunciare alla CPU libera. Non è un tetto né una riserva.
+    cpu_shares: ${LIMEN_LAB_CPU_SHARES:-256}
     # Il laboratorio degli esperimenti (#834): esegue la coda di `esperimenti`
     # una corsa alla volta, ognuna un `limen backtest` in un processo figlio, e
     # la pagina #/laboratorio la mostra mentre avanza. Un container a parte e
@@ -533,6 +536,8 @@ services:
 
   lab-agents:
     logging: *log
+    # La narrativa e gli agenti non competono a parità di peso con il core.
+    cpu_shares: ${LIMEN_LAB_CPU_SHARES:-256}
     # Tutta l'AI di Limen (Task 5): narrativa delle regioni, revisore di
     # fedeltà, raccolta degli eventi, qualità dei dati e la sessione giornaliera
     # del planner. `limen-core` non ha chiavi e non scrive prosa: se questo
