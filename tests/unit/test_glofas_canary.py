@@ -186,9 +186,7 @@ async def test_ri_previsione_v5_piano_separato_senza_download(
 
     monkeypatch.setattr(eg, "giorni_offerti", vietato)
     client = _Ewds()
-    assert await glofas_canary.run(
-        datetime(2026, 12, day, 6, tzinfo=UTC), client=client
-    ) == 0
+    assert await glofas_canary.run(datetime(2026, 12, day, 6, tzinfo=UTC), client=client) == 0
     assert client.calls == []
     m = _metrics(reports)
     assert m["dataset_kind"] == "reforecast"
@@ -210,9 +208,7 @@ async def test_skill_v4_non_riparte_dopo_cutover(
     legacy.mkdir(parents=True)
     (legacy / "legacy.json").write_text("{}", encoding="utf-8")
     client = _Ewds()
-    assert await glofas_skill.run(
-        datetime(2026, 12, 18, 6, tzinfo=UTC), client=client
-    ) == 0
+    assert await glofas_skill.run(datetime(2026, 12, 18, 6, tzinfo=UTC), client=client) == 0
     m = _metrics(reports)
     assert client.calls == []
     assert m["stopped"] == "reforecast_v5_unverified"
