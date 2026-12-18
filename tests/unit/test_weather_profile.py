@@ -254,3 +254,35 @@ def test_lo_script_rifiuta_un_profilo_sconosciuto(tmp_path: Path) -> None:
     env.write_text("")
     assert _script(env, "cloud").returncode == 2
     assert env.read_text() == ""
+
+@pytest.mark.parametrize("esito_canary", [0, 1])
+def test_preflight_senza_worker_controlla_in_compose(tmp_path: Path, esito_canary: int) -> None:
+    env = tmp_path / ".env"
+    env.write_text("OPENMETEO__PROFILE=public\n")
+    docker = tmp_path / "docker"
+    docker.write_text('#!/bin/sh\necho "$@"\nexit "$CANARY_ESITO"\n')
+    docker.chmod(0o700)
+    risultato = subprocess.run(
+        ["bash", str(_SCRIPT), "autonomous"],
+        env=os.environ
+        | {
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "WEATHER_ENV_FILE": str(env),
+            "LIMEN_COMPOSE": "-p limen-test",
+            "WEATHER_RECREATE": "0",
+            "LIMEN_WEATHER_PREFLIGHT": "1",
+            "CANARY_ESITO": str(esito_canary),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert "compose -p limen-test run -T --rm --no-deps core limen weather-profile check" in (
+        risultato.stdout
+    )
+    assert "exec" not in risultato.stdout
+    assert risultato.returncode == esito_canary
+    assert (
+        env.read_text()
+        == f"OPENMETEO__PROFILE={'public' if esito_canary else 'autonomous'}\n"
+    )
