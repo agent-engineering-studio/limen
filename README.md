@@ -892,7 +892,7 @@ git clone https://github.com/agent-engineering-studio/limen.git && cd limen
 It checks the prerequisites (Docker), creates the `.env` with
 working defaults, starts the stack and (when requested) local Open-Meteo,
 prepares the requested regions (all twenty if no region is specified) and prints the link to
-`#/installazione`. Without an existing profile or an explicit selection the installer may use the public weather API, which is not sufficient for Italy-wide sweeps (#142). `--meteo autonomous` selects the local source only after its canary passes; if it fails, installation exits non-zero, leaving the previous weather profile unchanged. Check the source and retry rather than treating an incomplete map as ready.
+`#/installazione`. Without an existing profile or an explicit selection the installer may use the public weather API, which is not sufficient for Italy-wide sweeps (#142). `--meteo autonomous` selects the local source only after its canary passes; if it fails, installation exits non-zero before starting the full stack, leaving the previous weather profile unchanged. This check also runs when autonomous was already configured. Use a separate machine, VM or Docker daemon for a pilot: the Compose project and volumes have fixed names, so a separate clone or `COMPOSE_PROJECT_NAME` alone does not isolate an existing installation. Check the source and retry rather than treating an incomplete map as ready.
 
 From that page you choose what to download; `limen-core`
 downloads it and then loads it into the cells by itself. Before starting or
