@@ -3,6 +3,7 @@
 The input is a frozen, local JSON export. No database or weather calls are
 made here. The replay is diagnostic: it cannot authorize a production change.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -124,11 +125,7 @@ def evaluate(
             raise ValueError("duplicate episode id")
         identifiers.add(identifier)
         start, end = (_instant(episode[key]) for key in ("start", "end"))
-        if (
-            start > end
-            or start.time() != datetime.min.time()
-            or end.time() != datetime.min.time()
-        ):
+        if start > end or start.time() != datetime.min.time() or end.time() != datetime.min.time():
             raise ValueError("episode replay requires UTC midnight window boundaries")
         row: dict[str, Any] = {"id": identifier, "aoi": episode["aoi"], "status": "excluded"}
         results.append(row)
@@ -144,10 +141,7 @@ def evaluate(
             _NodeSeries(_days(n["rain_issued"]), {}, _days(n["soil"]), _days(n["discharge_ratio"]))
             for n in episode["nodes"]
         ]
-        dates = {
-            start.date() + timedelta(days=index)
-            for index in range((end - start).days + 1)
-        }
+        dates = {start.date() + timedelta(days=index) for index in range((end - start).days + 1)}
         truth_all = {c: _instant(t) for c, t in episode["truth"].items()}
         observed_all = {
             c: [_instant(value) for value in times]
@@ -240,6 +234,14 @@ def evaluate(
                 runs=[measured],
                 model_version=str(document["model_version"]),
             )["per_modalita"]["issued"]
+            false_cells = measured.celle.false_alarms
+            csi_denominator = measured.hits + measured.misses + false_cells
+            precision_denominator = measured.hits + false_cells
+            rates["cells_false_alarms"] = false_cells
+            rates["cells_csi"] = measured.hits / csi_denominator if csi_denominator else None
+            rates["cells_precision"] = (
+                measured.hits / precision_denominator if precision_denominator else None
+            )
             rates["municipalities_truth"] = len({municipalities[c] for c in truth})
             rates["municipalities_alert_days"] = len(
                 {(municipalities[c], day) for c, days in tally.alert_days.items() for day in days}
