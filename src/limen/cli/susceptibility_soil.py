@@ -74,10 +74,11 @@ def _cv(
     )
 
 
-def _interval(cv: Any, cfg: lab.LabConfig, *, versus: Any = None) -> dict[str, Any]:
+def _interval(cv: Any, cfg: lab.LabConfig, *, versus: Any = None, where: Any = None) -> dict[str, Any]:
     result = block_bootstrap(
         cv,
         versus=versus,
+        where=where,
         resamples=cfg.bootstrap.resamples,
         level=cfg.bootstrap.level,
         seed=cfg.bootstrap.seed,
@@ -132,6 +133,16 @@ def _comparison(
                     for s in cfg.rate_curve.area_shares
                 ],
                 "unscored": sum(s is None for s in scores),
+                "strata": {
+                    st: {
+                        "auc": _interval(cv, cfg, where=lambda i, st=st: cells[i].stratum == st),
+                        "minus_fr_base": _interval(
+                            cv, cfg, versus=base_cv, where=lambda i, st=st: cells[i].stratum == st
+                        ),
+                    }
+                    for st in lab.STRATA
+                    if any(c.stratum == st for c in cells)
+                },
             }
     except ValueError as exc:
         return {"status": "INCONCLUSIVE", "reason": str(exc), "models": {}}
@@ -211,14 +222,71 @@ def evaluate(
     }
 
 
+def attach_artifacts(
+    document: dict[str, Any], density: Mapping[str, Any], change: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Join phase-1 1km artifacts to exactly aligned EPSG:3035 centroids.
+
+    The caller must attest the lab export CRS. Misaligned geometries require
+    a separate zonal aggregation; never silently snap the wrong cell.
+    """
+    if document.get("crs") != "EPSG:3035":
+        raise ValueError("lab cells must be EPSG:3035")
+    for field, artifact, kind, unit in (
+        ("density", density, "density", "percent"),
+        ("change", change, "physical_change", "percentage_points"),
+    ):
+        manifest = artifact["manifest"]
+        if (
+            artifact["schema_version"] != 1
+            or manifest["product"] != kind
+            or manifest["unit"] != unit
+            or manifest["crs"] != "EPSG:3035"
+            or manifest["cell_size_m"] != 1000
+        ):
+            raise ValueError(f"{field}: incompatible phase-1 artifact")
+        product = document["products"][field]
+        if any(product[k] != manifest[k] for k in ("release_date", "sha256")):
+            raise ValueError(f"{field}: manifest mismatch")
+        index = {}
+        for cell in artifact["cells"]:
+            key = (float(cell["x_min"]) + 500.0, float(cell["y_min"]) + 500.0)
+            if key in index:
+                raise ValueError(f"{field}: duplicate artifact grid cell")
+            index[key] = cell
+        for row in document["cells"]:
+            item = index.get((row["x"], row["y"]))
+            target = row.setdefault("soil", {})
+            target.pop(field, None)
+            if item is not None and item["eligible"] and item["status"] == "AVAILABLE":
+                value = _number(item["mean"])
+                target[field] = {
+                    "value": value / 100.0 if field == "density" and value is not None else value,
+                    "coverage": item["valid_fraction"],
+                }
+    return document
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--min-coverage", type=float, default=0.8)
+    parser.add_argument("--density", type=Path)
+    parser.add_argument("--change", type=Path)
     args = parser.parse_args()
     raw = args.input.read_bytes()
-    result = evaluate(json.loads(raw), cfg=lab.config(), min_coverage=args.min_coverage)
+    document = json.loads(raw)
+    artifact_hashes = {}
+    if args.density is not None or args.change is not None:
+        if args.density is None or args.change is None:
+            parser.error("--density and --change are required together")
+        d_raw, c_raw = args.density.read_bytes(), args.change.read_bytes()
+        artifact_hashes = {"density": hashlib.sha256(d_raw).hexdigest(),
+                           "change": hashlib.sha256(c_raw).hexdigest()}
+        document = attach_artifacts(document, json.loads(d_raw), json.loads(c_raw))
+    result = evaluate(document, cfg=lab.config(), min_coverage=args.min_coverage)
+    result["sha256_artifacts"] = artifact_hashes
     result["sha256_input"] = hashlib.sha256(raw).hexdigest()
     args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     return 0
