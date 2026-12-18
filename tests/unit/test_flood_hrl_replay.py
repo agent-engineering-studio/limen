@@ -135,6 +135,10 @@ def test_cli_mode_precedes_db(tmp_path, monkeypatch, capsys) -> None:
         raise AssertionError("offline replay accessed DB")
 
     monkeypatch.setattr(backtest_flood, "lifespan_pool", fail)
+    # This test invokes the CLI in pytest's process, unlike a real CLI
+    # invocation. Do not bind process-global loggers to the captured stream.
+    monkeypatch.setattr("limen.cli.main.configure_logging", lambda **kwargs: None)
+    monkeypatch.setattr("limen.cli.main._load_dotenv", lambda: None)
     assert main(["backtest-flood", "--hrl-input", str(path)]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["paired_episodes"] == 1
