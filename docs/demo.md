@@ -23,7 +23,7 @@ docker compose -f infra/docker/docker-compose.dev.yml up -d --build
 
 # 2. Migrazioni + seed delle sole AOI pilota (Puglia + Basilicata) + griglia 1 km.
 #    NON scarica il catalogo nazionale né e-ITALICA.
-uv run limen seed
+INSTALLAZIONE__REGIONI=puglia,basilicata uv run limen seed
 
 # 3. Un ciclo di scoring su UNA regione, poche celle (veloce).
 LIMEN_MONITOR_AOI=it-basilicata LIMEN_MONITOR_CELL_LIMIT=25 uv run limen monitor-once
