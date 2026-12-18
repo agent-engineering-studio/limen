@@ -298,7 +298,8 @@ if [ "$MODO" = "--solo-stack" ]; then
   # Il profilo meteo (#862): l'istanza serve se è già il profilo, se lo usano
   # gli URL singoli di prima, o se installa.sh l'ha appena scelto
   # (LIMEN_WEATHER_PROFILE). In quel caso il profilo si scrive solo dopo il
-  # canary: se fallisce, l'installazione prosegue sull'API pubblica e lo dice.
+  # canary: se fallisce, una richiesta esplicita autonomous non è soddisfatta.
+  # Fermiamo l'installazione senza scrivere il profilo e senza cambiare gli URL.
   meteo_locale=""
   case "$(dotenv OPENMETEO__FORECAST_URL)" in *openmeteo:*) meteo_locale=1 ;; esac
   [ "$(dotenv OPENMETEO__PROFILE)" = autonomous ] && meteo_locale=1
@@ -310,7 +311,7 @@ if [ "$MODO" = "--solo-stack" ]; then
   if [ "${LIMEN_WEATHER_PROFILE:-}" = autonomous ] && [ "$(dotenv OPENMETEO__PROFILE)" != autonomous ]; then
     say "profilo meteo autonomous (canary, poi scripts/weather_profile.sh autonomous)"
     scripts/weather_profile.sh autonomous ||
-      no "canary non passato: il meteo resta sull'API pubblica. Guarda sopra, poi scripts/weather_profile.sh autonomous"
+      stop "canary non passato: profilo meteo autonomous non attivato. Lo stack resta avviato con il profilo precedente; guarda sopra e rilancia installa.sh --meteo autonomous"
   fi
   case "$(dotenv BACKUP__ENDPOINT_URL)" in
     http://minio:*)
