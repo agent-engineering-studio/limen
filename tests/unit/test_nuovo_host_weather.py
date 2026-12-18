@@ -63,7 +63,16 @@ exit 0""",
 
 
 @pytest.mark.parametrize("esito_canary", [0, 1])
-def test_installazione_autonomous_richiede_canary(clone: Path, esito_canary: int) -> None:
+@pytest.mark.parametrize("profilo_precedente", ["public", "autonomous"])
+def test_installazione_autonomous_richiede_canary(
+    clone: Path, esito_canary: int, profilo_precedente: str
+) -> None:
+    env = clone / ".env"
+    env.write_text(
+        env.read_text().replace(
+            "OPENMETEO__PROFILE=public", f"OPENMETEO__PROFILE={profilo_precedente}"
+        )
+    )
     ambiente = os.environ | {
         "PATH": f"{clone.parent / 'finti'}:{os.environ['PATH']}",
         "HOME": str(clone.parent),
@@ -87,8 +96,10 @@ def test_installazione_autonomous_richiede_canary(clone: Path, esito_canary: int
         assert "profilo meteo autonomous non attivato" in risultato.stderr
         assert "Fatto." not in risultato.stdout
         assert "VERIFICA" not in risultato.stdout
-        assert "OPENMETEO__PROFILE=public" in (clone / ".env").read_text()
+        assert "STACK up" not in risultato.stdout
+        assert f"OPENMETEO__PROFILE={profilo_precedente}" in env.read_text()
     else:
         assert risultato.returncode == 0, risultato.stderr
         assert "VERIFICA exec limen-core limen data-status" in risultato.stdout
         assert "Fatto." in risultato.stdout
+        assert risultato.stdout.index("CANARY autonomous") < risultato.stdout.index("STACK up")
