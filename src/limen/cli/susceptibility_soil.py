@@ -10,12 +10,12 @@ import argparse
 import hashlib
 import json
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-from limen_core.susceptibility import bins, block_bootstrap, spatial_cv
+from limen_core.susceptibility import SpatialCV, bins, block_bootstrap, spatial_cv
 
 from limen.core import susceptibility_lab as lab
 
@@ -60,8 +60,8 @@ def _eligible_value(
 def _cv(
     rows: Sequence[lab.LabCell],
     cfg: lab.LabConfig,
-    factors: Mapping[str, Any],
-) -> Any:
+    factors: Mapping[str, Callable[[lab.LabCell], str | None]],
+) -> SpatialCV:
     return spatial_cv(
         rows,
         position=lambda c: (c.x, c.y),
@@ -74,7 +74,13 @@ def _cv(
     )
 
 
-def _interval(cv: Any, cfg: lab.LabConfig, *, versus: Any = None, where: Any = None) -> dict[str, Any]:
+def _interval(
+    cv: SpatialCV,
+    cfg: lab.LabConfig,
+    *,
+    versus: SpatialCV | None = None,
+    where: Callable[[int], bool] | None = None,
+) -> dict[str, Any]:
     result = block_bootstrap(
         cv,
         versus=versus,
@@ -93,11 +99,25 @@ def _interval(cv: Any, cfg: lab.LabConfig, *, versus: Any = None, where: Any = N
     }
 
 
-def _comparison(
-    cells: Sequence[lab.LabCell], cfg: lab.LabConfig
-) -> dict[str, Any]:
+def _candidate(field: str) -> Callable[[lab.LabCell], str | None]:
+    of = bins(EDGES[field])
+
+    def classify(c: lab.LabCell) -> str | None:
+        return of(_number(c.values.get(f"hrl_{field}")))
+
+    return classify
+
+
+def _in_stratum(cells: Sequence[lab.LabCell], stratum: str) -> Callable[[int], bool]:
+    def contains(i: int) -> bool:
+        return cells[i].stratum == stratum
+
+    return contains
+
+
+def _comparison(cells: Sequence[lab.LabCell], cfg: lab.LabConfig) -> dict[str, Any]:
     base = lab.fr_factors(cfg.fr)
-    variants = {
+    variants: dict[str, tuple[str, ...]] = {
         "fr_base": (),
         "fr_density": ("density",),
         "fr_change": ("change",),
@@ -113,10 +133,7 @@ def _comparison(
         for name, additions in variants.items():
             factors = dict(base)
             for field in additions:
-                of = bins(EDGES[field])
-                factors[field] = (
-                    lambda c, f=field, classify=of: classify(_number(c.values.get(f"hrl_{f}")))
-                )
+                factors[field] = _candidate(field)
             cv = _cv(cells, cfg, factors) if additions else base_cv
             if [(h.index, h.fold, h.block) for h in cv.held_out] != [
                 (h.index, h.fold, h.block) for h in base_cv.held_out
@@ -135,7 +152,7 @@ def _comparison(
                 "unscored": sum(s is None for s in scores),
                 "strata": {
                     st: {
-                        "auc": _interval(cv, cfg, where=lambda i, st=st: cells[i].stratum == st),
+                        "auc": _interval(cv, cfg, where=_in_stratum(cells, st)),
                         "minus_fr_base": _interval(
                             cv, cfg, versus=base_cv, where=lambda i, st=st: cells[i].stratum == st
                         ),
@@ -277,18 +294,22 @@ def main() -> int:
     args = parser.parse_args()
     raw = args.input.read_bytes()
     document = json.loads(raw)
-    artifact_hashes = {}
+    artifact_hashes: dict[str, str] = {}
     if args.density is not None or args.change is not None:
         if args.density is None or args.change is None:
             parser.error("--density and --change are required together")
         d_raw, c_raw = args.density.read_bytes(), args.change.read_bytes()
-        artifact_hashes = {"density": hashlib.sha256(d_raw).hexdigest(),
-                           "change": hashlib.sha256(c_raw).hexdigest()}
+        artifact_hashes = {
+            "density": hashlib.sha256(d_raw).hexdigest(),
+            "change": hashlib.sha256(c_raw).hexdigest(),
+        }
         document = attach_artifacts(document, json.loads(d_raw), json.loads(c_raw))
     result = evaluate(document, cfg=lab.config(), min_coverage=args.min_coverage)
     result["sha256_artifacts"] = artifact_hashes
     result["sha256_input"] = hashlib.sha256(raw).hexdigest()
-    args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    args.output.write_text(
+        json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+    )
     return 0
 
 
