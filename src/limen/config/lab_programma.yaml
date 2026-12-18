@@ -657,6 +657,7 @@ issue:
         priorita: 5
         parametri:
           LIMEN_GLOFAS_CANARY_DATASET: reforecast
+          LIMEN_GLOFAS_CANARY_FORM: v5
       - nome: "#978 GloFAS · storico"
         comando: glofas-canary
         pericolo: flood
