@@ -39,11 +39,21 @@ def _fraction(value: Any) -> float | None:
 def _manifest(value: Mapping[str, Any]) -> datetime:
     if (
         value["product"] != "density"
-        or not isinstance(value["year"], int)
+        or value["unit"] != "percent"
+        or not isinstance(value["reference_end"], int)
         or not re.fullmatch(r"[a-fA-F0-9]{64}", value["sha256"])
     ):
-        raise ValueError("density manifest requires year and SHA-256")
-    return _instant(value["available_at"])
+        raise ValueError("density manifest requires reference_end year, percent and SHA-256")
+    # The artifact date has no publication hour; conservatively use the
+    # next UTC midnight unless a precise independently verified time is given.
+    release = date.fromisoformat(value["release_date"])
+    conservative = datetime.combine(release + timedelta(days=1), datetime.min.time(), tzinfo=UTC)
+    if "available_at" not in value:
+        return conservative
+    instant = _instant(value["available_at"])
+    if instant.date() < release:
+        raise ValueError("availability precedes release date")
+    return instant
 
 
 def _days(value: Mapping[str, Any]) -> dict[date, float]:
@@ -80,11 +90,11 @@ def evaluate(
     """Run paired, issued-only windows, omitting uncovered cases from all variants."""
     # Import lazily to avoid a cycle with the normal backtest entry point.
     from limen.cli.backtest_flood import (
+        FloodScoringEngine,
         _metrics,
         _NodeSeries,
         _replay,
         conta_hit,
-        FloodScoringEngine,
         metriche_report,
     )
 
@@ -98,7 +108,7 @@ def evaluate(
         raise ValueError("min_episodes must be a positive integer")
     baseline_release = _manifest(document["baseline_manifest"])
     updated_release = _manifest(document["updated_manifest"])
-    if document["updated_manifest"]["year"] <= document["baseline_manifest"]["year"]:
+    if document["updated_manifest"]["reference_end"] <= document["baseline_manifest"]["reference_end"]:
         raise ValueError("candidate must be newer")
     results: list[dict[str, Any]] = []
     identifiers: set[str] = set()
@@ -179,8 +189,12 @@ def evaluate(
             raise ValueError("truth or observation cell not exported")
         truth = {c: t for c, t in truth_all.items() if c in included}
         observed = {c: t for c, t in observed_all.items() if c in included}
-        row.update(cells=len(included), excluded_cells=len(seen - included),
-                   truth_cells=len(truth), excluded_truth_cells=len(truth_all.keys() - included))
+        row.update(
+            cells=len(included),
+            excluded_cells=len(seen - included),
+            truth_cells=len(truth),
+            excluded_truth_cells=len(truth_all.keys() - included),
+        )
         if not truth or not included:
             row["reason"] = "no jointly covered positive truth"
             continue
@@ -208,12 +222,20 @@ def evaluate(
                 quantili_nodo=quantiles,
             )
             measured = _metrics(
-                aoi_id=episode["aoi"], mode="issued", tally=tally, observed=observed,
-                cells_scored=len(included), window_start=start.date(), thresholds=config,
+                aoi_id=episode["aoi"],
+                mode="issued",
+                tally=tally,
+                observed=observed,
+                cells_scored=len(included),
+                window_start=start.date(),
+                thresholds=config,
             )
             rates = metriche_report(
-                aoi_id=episode["aoi"], start=start, end=end,
-                runs=[measured], model_version=str(document["model_version"]),
+                aoi_id=episode["aoi"],
+                start=start,
+                end=end,
+                runs=[measured],
+                model_version=str(document["model_version"]),
             )["per_modalita"]["issued"]
             rates["municipalities_truth"] = len({municipalities[c] for c in truth})
             rates["municipalities_alert_days"] = len({
