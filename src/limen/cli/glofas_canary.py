@@ -323,8 +323,13 @@ def reforecast_v5_plan(area: Any) -> Probe:
         "area": list(area),
     }
     return Probe(
-        "reforecast", REFORECAST_DATASET, request, _midnight(hindcast),
-        leads, hindcast, _reader_reforecast(hindcast),
+        "reforecast",
+        REFORECAST_DATASET,
+        request,
+        _midnight(hindcast),
+        leads,
+        hindcast,
+        _reader_reforecast(hindcast),
     )
 
 
@@ -447,11 +452,13 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
             else "formato GRIB/zip documentato; lettore e prova di provenienza v5 non disponibili"
         )
         criteria = [_c("reforecast_v5_reader", "inconclusive", reason)]
-        details = {
+        details: dict[str, Any] = {
             "stage": "plan",
             "reference_cycle": REFORECAST_V5_FIRST_CYCLE.isoformat(),
             "data_version": {
-                "requested": REFORECAST_V5_VERSION, "markers": {}, "verified": False,
+                "requested": REFORECAST_V5_VERSION,
+                "markers": {},
+                "verified": False,
             },
         }
     else:
