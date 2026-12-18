@@ -22,6 +22,7 @@ from urllib.parse import urlsplit
 import numpy as np
 import rasterio
 from imageserver_export import valid_mask
+from numpy.typing import NDArray
 from rasterio.windows import Window
 
 Product = Literal["density", "physical_change", "technical_change"]
@@ -47,15 +48,18 @@ class ProductMetadata:
             if self.reference_start != self.reference_end or self.encoding != "percent":
                 raise ValueError("density requires one year and percent encoding")
         elif self.reference_start >= self.reference_end or self.encoding not in (
-            "signed", "offset201"
+            "signed",
+            "offset201",
         ):
             raise ValueError("change requires two years and explicit change encoding")
         if self.release_date.year <= self.reference_end:
             raise ValueError("release date must follow the reference year")
         # Earliest public announcement, not proof of the particular version.
         lower_bounds = {2021: date(2025, 9, 19), 2024: date(2026, 6, 11)}
-        if (self.reference_end in lower_bounds
-                and self.release_date < lower_bounds[self.reference_end]):
+        if (
+            self.reference_end in lower_bounds
+            and self.release_date < lower_bounds[self.reference_end]
+        ):
             raise ValueError("release precedes the public product announcement")
         if self.retrieval_date is not None and self.retrieval_date < self.release_date:
             raise ValueError("retrieval precedes release")
@@ -70,16 +74,22 @@ class ProductMetadata:
         return self.release_date <= day
 
 
-def decode(values: np.ndarray, encoding: Encoding) -> np.ndarray:
+def decode(values: NDArray[Any], encoding: Encoding) -> NDArray[np.float64]:
     """Decode percentages or signed percentage point changes; unknown is NaN."""
     a = values.astype(np.float64)
     if encoding == "percent":
-        return np.where(valid_mask(a, valid_range=(0, 100), nodata=None), a, np.nan)
+        return np.asarray(
+            np.where(valid_mask(a, valid_range=(0, 100), nodata=None), a, np.nan),
+            dtype=np.float64,
+        )
     if encoding == "signed":
-        return np.where((a >= -100) & (a <= 100), a, np.nan)
+        return np.asarray(np.where((a >= -100) & (a <= 100), a, np.nan), dtype=np.float64)
     if encoding == "offset201":
         # CLMS offset coding: 0..200 maps to -100..+100; 201 unchanged unsealed.
-        return np.where(a == 201, 0, np.where((a >= 0) & (a <= 200), a - 100, np.nan))
+        return np.asarray(
+            np.where(a == 201, 0, np.where((a >= 0) & (a <= 200), a - 100, np.nan)),
+            dtype=np.float64,
+        )
     raise ValueError("unknown encoding")
 
 
@@ -113,8 +123,13 @@ def snapshot(
         t = src.transform
         res = t.a
         if (
-            src.crs is None or src.crs.to_epsg() != 3035 or src.count != 1
-            or res <= 0 or t.e != -res or t.b != 0 or t.d != 0
+            src.crs is None
+            or src.crs.to_epsg() != 3035
+            or src.count != 1
+            or res <= 0
+            or t.e != -res
+            or t.b != 0
+            or t.d != 0
             or not math.isclose(cell_size_m / res, round(cell_size_m / res))
             or not math.isclose(t.c / cell_size_m, round(t.c / cell_size_m))
             or not math.isclose(t.f / cell_size_m, round(t.f / cell_size_m))
@@ -132,7 +147,8 @@ def snapshot(
         for row in range(nrows):
             for col in range(ncols):
                 window = Window(
-                    col * factor, row * factor,
+                    col * factor,
+                    row * factor,
                     min(factor, src.width - col * factor),
                     min(factor, src.height - row * factor),
                 )
@@ -144,14 +160,16 @@ def snapshot(
                 coverage = n / factor**2
                 mean = float(decoded[valid].mean()) if n else None
                 eligible = mean is not None and coverage >= min_coverage
-                rows.append({
-                    "x_min": t.c + col * cell_size_m,
-                    "y_min": t.f - (row + 1) * cell_size_m,
-                    "mean": mean,
-                    "valid_fraction": coverage,
-                    "eligible": eligible,
-                    "status": "AVAILABLE" if eligible else "INCONCLUSIVE",
-                })
+                rows.append(
+                    {
+                        "x_min": t.c + col * cell_size_m,
+                        "y_min": t.f - (row + 1) * cell_size_m,
+                        "mean": mean,
+                        "valid_fraction": coverage,
+                        "eligible": eligible,
+                        "status": "AVAILABLE" if eligible else "INCONCLUSIVE",
+                    }
+                )
     if sha256_file(path) != checksum:
         raise ValueError("source changed during aggregation")
     return {
@@ -203,8 +221,9 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--raster", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
-    p.add_argument("--product", choices=("density", "physical_change", "technical_change"),
-                   required=True)
+    p.add_argument(
+        "--product", choices=("density", "physical_change", "technical_change"), required=True
+    )
     p.add_argument("--reference-start", type=int, required=True)
     p.add_argument("--reference-end", type=int, required=True)
     p.add_argument("--version", required=True)
@@ -217,12 +236,20 @@ def main() -> int:
     p.add_argument("--cutoff", type=date.fromisoformat)
     args = p.parse_args()
     metadata = ProductMetadata(
-        args.product, args.reference_start, args.reference_end, args.version,
-        args.release_date, args.source, args.license, args.encoding, args.retrieval_date,
+        args.product,
+        args.reference_start,
+        args.reference_end,
+        args.version,
+        args.release_date,
+        args.source,
+        args.license,
+        args.encoding,
+        args.retrieval_date,
     )
-    write_snapshot(args.output, snapshot(
-        args.raster, metadata, min_coverage=args.min_coverage, cutoff=args.cutoff
-    ))
+    write_snapshot(
+        args.output,
+        snapshot(args.raster, metadata, min_coverage=args.min_coverage, cutoff=args.cutoff),
+    )
     return 0
 
 
