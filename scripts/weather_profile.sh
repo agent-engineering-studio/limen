@@ -18,6 +18,7 @@
 # Variabili:
 #   WEATHER_ENV_FILE         il file da scrivere (.env)
 #   WEATHER_RECREATE=0       scrive il profilo senza ricreare api e worker
+#   LIMEN_WEATHER_PREFLIGHT=1  canary in un core usa-e-getta, prima dello stack
 #   LIMEN_COMPOSE            le opzioni di compose (default: quelle di scripts/stack.sh)
 #   LIMEN_WORKER_CONTAINER   il container di limen-core (limen-core)
 set -euo pipefail
@@ -74,7 +75,10 @@ scrivi_profilo() {
 }
 
 if [ "$PROFILO" = autonomous ]; then
-  if worker_attivo; then
+  if [ "${LIMEN_WEATHER_PREFLIGHT:-0}" = 1 ]; then
+    # shellcheck disable=SC2086 # COMPOSE sono opzioni da dividere
+    docker compose $COMPOSE run -T --rm --no-deps core limen weather-profile check
+  elif worker_attivo; then
     docker exec "$WORKER" limen weather-profile check
   else
     uv run limen weather-profile check --base-url "$BASE"
