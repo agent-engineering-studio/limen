@@ -154,7 +154,7 @@ def _comparison(cells: Sequence[lab.LabCell], cfg: lab.LabConfig) -> dict[str, A
                     st: {
                         "auc": _interval(cv, cfg, where=_in_stratum(cells, st)),
                         "minus_fr_base": _interval(
-                            cv, cfg, versus=base_cv, where=lambda i, st=st: cells[i].stratum == st
+                            cv, cfg, versus=base_cv, where=_in_stratum(cells, st)
                         ),
                     }
                     for st in lab.STRATA
@@ -169,14 +169,14 @@ def _comparison(cells: Sequence[lab.LabCell], cfg: lab.LabConfig) -> dict[str, A
 def evaluate(
     document: Mapping[str, Any], *, cfg: lab.LabConfig, min_coverage: float
 ) -> dict[str, Any]:
-    """Valuta un export firmato da checksum; non interpreta celle ignote come 0."""
+    """Valuta un export con checksum; non interpreta celle ignote come 0."""
     if not 0.0 < min_coverage <= 1.0:
         raise ValueError("min_coverage must be in (0,1]")
     cutoff = date.fromisoformat(document["cutoff"])
     if document.get("truth") not in {"iffi_inventory", "independent_dated"}:
         raise ValueError("truth must declare inventory or independent dated events")
     manifests = document["products"]
-    available = {}
+    available: dict[str, bool] = {}
     for field in EDGES:
         product = manifests[field]
         digest = product["sha256"]
@@ -213,9 +213,7 @@ def evaluate(
             values[f"hrl_{field}"] = value
             ok &= value is not None
         if ok:
-            complete.append(
-                lab.LabCell(cell_id, x, y, row["landslide"], row["stratum"], values)
-            )
+            complete.append(lab.LabCell(cell_id, x, y, row["landslide"], row["stratum"], values))
     complete.sort(key=lambda c: c.cell_id)
     return {
         "status": "INCONCLUSIVE",
@@ -265,7 +263,7 @@ def attach_artifacts(
         product = document["products"][field]
         if any(product[k] != manifest[k] for k in ("release_date", "sha256")):
             raise ValueError(f"{field}: manifest mismatch")
-        index = {}
+        index: dict[tuple[float, float], Any] = {}
         for cell in artifact["cells"]:
             key = (float(cell["x_min"]) + 500.0, float(cell["y_min"]) + 500.0)
             if key in index:
