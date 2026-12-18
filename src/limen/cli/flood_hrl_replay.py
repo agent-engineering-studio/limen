@@ -92,8 +92,8 @@ def evaluate(
     """Run paired, issued-only windows, omitting uncovered cases from all variants."""
     # Import lazily to avoid a cycle with the normal backtest entry point.
     from limen.cli.backtest_flood import (
-        _NodeSeries,
         _metrics,
+        _NodeSeries,
         _replay,
         conta_hit,
         metriche_report,

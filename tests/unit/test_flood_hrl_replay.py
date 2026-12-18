@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 
 from limen.cli import backtest_flood
 from limen.cli.flood_hrl_replay import evaluate
+from limen.cli.main import main
 from limen.core.models.hazard import HazardType
 from limen.core.models.risk import RiskLevel
 from limen.core.scoring.regional_thresholds import FloodThresholds, load_hazard_thresholds
@@ -131,13 +131,12 @@ def test_fluvial_path_unchanged_in_all_variants() -> None:
 def test_cli_mode_precedes_db(tmp_path, monkeypatch, capsys) -> None:
     path = tmp_path / "input.json"
     path.write_text(json.dumps(_document()))
-    monkeypatch.setenv("LIMEN_BACKTEST_FLOOD_HRL_INPUT", str(path))
 
     def fail() -> None:
         raise AssertionError("offline replay accessed DB")
 
     monkeypatch.setattr(backtest_flood, "lifespan_pool", fail)
-    assert asyncio.run(backtest_flood.run()) == 0
+    assert main(["backtest-flood", "--hrl-input", str(path)]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["paired_episodes"] == 1
     assert len(result["input_sha256"]) == 64

@@ -6,13 +6,14 @@ interrogato, nessun raster è stato scaricato, nessuna misura reale né nuova
 calibrazione è attestata qui.
 
 ```bash
-LIMEN_BACKTEST_FLOOD_HRL_INPUT=/dati/esperimento/frozen.json \
-  LIMEN_BACKTEST_FLOOD_LEVEL=moderate limen backtest-flood \
+LIMEN_BACKTEST_FLOOD_LEVEL=moderate limen backtest-flood \
+  --hrl-input /dati/esperimento/frozen.json \
   > reports/pluvial_hrl.metriche.json
 ```
 
-La modalità esplicita, senza l'input non cambia il comportamento normale,
-precede il pool DB, le migrazioni e le richieste HTTP. Il runner usa le
+L'opzione CLI esplicita precede il pool DB, le migrazioni e le richieste HTTP.
+Senza l'opzione il comportamento normale non cambia. Non è una variabile
+accessibile allo scheduler o alla ricerca autonoma del Lab. Il runner usa le
 funzioni `_replay`, `_metrics`, `conta_hit` e `metriche_report` dello
 stesso backtest. Tiene distinti gli episodi anche se toccano la stessa
 cella. Configurazione e SHA-256 dell'export sono nel report.
