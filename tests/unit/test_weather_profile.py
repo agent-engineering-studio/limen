@@ -255,6 +255,7 @@ def test_lo_script_rifiuta_un_profilo_sconosciuto(tmp_path: Path) -> None:
     assert _script(env, "cloud").returncode == 2
     assert env.read_text() == ""
 
+
 @pytest.mark.parametrize("esito_canary", [0, 1])
 def test_preflight_senza_worker_controlla_in_compose(tmp_path: Path, esito_canary: int) -> None:
     env = tmp_path / ".env"
@@ -282,7 +283,5 @@ def test_preflight_senza_worker_controlla_in_compose(tmp_path: Path, esito_canar
     )
     assert "exec" not in risultato.stdout
     assert risultato.returncode == esito_canary
-    assert (
-        env.read_text()
-        == f"OPENMETEO__PROFILE={'public' if esito_canary else 'autonomous'}\n"
-    )
+    atteso = "public" if esito_canary else "autonomous"
+    assert env.read_text() == f"OPENMETEO__PROFILE={atteso}\n"
