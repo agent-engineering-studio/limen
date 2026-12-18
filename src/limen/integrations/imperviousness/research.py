@@ -178,7 +178,8 @@ def snapshot(
             **asdict(metadata),
             "release_date": metadata.release_date.isoformat(),
             "retrieval_date": metadata.retrieval_date.isoformat()
-            if metadata.retrieval_date else None,
+            if metadata.retrieval_date
+            else None,
             "provenance_status": "operator_asserted_not_independently_verified",
             "sha256": checksum,
             "raster_resolution_m": res,
