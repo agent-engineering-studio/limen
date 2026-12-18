@@ -305,9 +305,7 @@ def main() -> int:
     result = evaluate(document, cfg=lab.config(), min_coverage=args.min_coverage)
     result["sha256_artifacts"] = artifact_hashes
     result["sha256_input"] = hashlib.sha256(raw).hexdigest()
-    args.output.write_text(
-        json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8"
-    )
+    args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     return 0
 
 
