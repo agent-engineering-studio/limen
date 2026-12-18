@@ -175,51 +175,51 @@ async def test_errori_della_richiesta(reports: Path, error: str, outcome: str) -
     assert (m["retry"] is not None) == (outcome == "INCONCLUSIVE")
 
 
-async def test_ri_previsione_a_parte_senza_la_forma_della_previsione(
-    reports: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("day", [11, 18])
+async def test_ri_previsione_v5_piano_separato_senza_download(
+    reports: Path, monkeypatch: pytest.MonkeyPatch, day: int
 ) -> None:
     monkeypatch.setenv("LIMEN_GLOFAS_CANARY_DATASET", "reforecast")
 
-    async def offerti(url: str, mese: int) -> list[str]:
-        return ["15", "04"]
+    async def vietato(url: str, mese: int) -> list[str]:
+        raise AssertionError("non interrogare i vincoli v4")
 
-    monkeypatch.setattr(eg, "giorni_offerti", offerti)
+    monkeypatch.setattr(eg, "giorni_offerti", vietato)
     client = _Ewds()
-    assert await glofas_canary.run(AFTER, client=client) == 0
-    ((name, request),) = client.calls
-    assert name == "cems-glofas-reforecast"
-    assert request["hday"] == ["04"] and request["hyear"] == ["2023"]
-    # La forma v5 non tocca la ri-previsione.
-    assert request["variable"] == ["river_discharge_in_the_last_24_hours"]
-    assert "timespan" not in request
+    assert await glofas_canary.run(
+        datetime(2026, 12, day, 6, tzinfo=UTC), client=client
+    ) == 0
+    assert client.calls == []
     m = _metrics(reports)
     assert m["dataset_kind"] == "reforecast"
-    assert m["request_compatibility"] == "GO"
-    # Versione v5 non accertata sulla ri-previsione v4: niente v5.
+    assert m["request"]["system_version"] == ["version_5_0"]
+    assert m["request"]["year"] == ["2026"]
+    assert m["request"]["hyear"] == ["2022"]
+    assert m["request"]["day"] == m["request"]["hday"] == ["13"]
+    assert m["reference_cycle"] == "2026-12-13"
+    assert m["request_compatibility"] is None
     assert m["outcome"] == "INCONCLUSIVE"
     assert m["v5_proven"] is False
 
 
-async def test_ri_previsione_incompatibile(reports: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LIMEN_GLOFAS_CANARY_DATASET", "reforecast")
-
-    async def offerti(url: str, mese: int) -> list[str]:
-        return ["04"]
-
-    monkeypatch.setattr(eg, "giorni_offerti", offerti)
-
-    class _Rotta(_Ewds):
-        def retrieve(self, name: str, request: dict[str, Any], target: str) -> None:
-            self.calls.append((name, request))
-            with nc.Dataset(target, "w") as ds:
-                _grid(ds)
-                ds.createDimension("x", 3)
-                ds.createVariable("dis24", "f4", ("x",))[:] = [1, 2, 3]
-
-    assert await glofas_canary.run(AFTER, client=_Rotta()) == 0
+async def test_skill_v4_non_riparte_dopo_cutover(
+    reports: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GLOFAS_EWDS_DATA_DIR", str(reports / "data"))
+    legacy = glofas_skill.data_folder("version_4_0")
+    legacy.mkdir(parents=True)
+    (legacy / "legacy.json").write_text("{}", encoding="utf-8")
+    client = _Ewds()
+    assert await glofas_skill.run(
+        datetime(2026, 12, 18, 6, tzinfo=UTC), client=client
+    ) == 0
     m = _metrics(reports)
-    assert m["outcome"] == "NO-GO"
-    assert m["stage"] == "read"
+    assert client.calls == []
+    assert m["stopped"] == "reforecast_v5_unverified"
+    assert m["requests"] == 0
+    assert m["fetched"] == []
+    assert m["glofas_version"] == "version_5_0"
+    assert (legacy / "legacy.json").read_text(encoding="utf-8") == "{}"
 
 
 async def test_storico_a_parte(reports: Path, monkeypatch: pytest.MonkeyPatch) -> None:
