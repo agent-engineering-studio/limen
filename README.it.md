@@ -785,6 +785,19 @@ A Limen serve **solo Docker** sull'host, più il repository e un `.env`. I
 comandi `limen` girano dentro il container del worker; i job periodici stanno
 nel worker, non nel crontab dell'host.
 
+Per una prima installazione regionale, su un host di prova:
+
+```sh
+git clone https://github.com/agent-engineering-studio/limen.git && cd limen
+./scripts/installa.sh --regioni puglia,basilicata --meteo autonomous
+```
+
+La pagina `#/installazione` mostra i dati da caricare. L'API meteo pubblica non
+regge gli sweep nazionali (#142): con `--meteo autonomous` l'installazione
+prosegue solo se il canary del meteo locale passa. Se fallisce, il comando
+esce con errore e mantiene il profilo precedente; correggerlo e rilanciare,
+anziché considerare pronta la mappa. Il percorso lungo resta disponibile:
+
 ```sh
 git clone https://github.com/agent-engineering-studio/limen.git && cd limen
 cp .env.example .env                   # almeno DATA_ROOT (assoluto)
