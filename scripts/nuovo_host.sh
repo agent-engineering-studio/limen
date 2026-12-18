@@ -258,6 +258,19 @@ if [ "$MODO" = "--ripristina" ]; then
   fi
 fi
 
+# Una richiesta esplicita di meteo autonomous va verificata prima di avviare
+# il worker: il vecchio profilo (anche public) non deve servire uno sweep nel
+# frattempo. Il canary usa un container usa-e-getta sulla rete dello stack,
+# senza dipendere da uv sull'host o avviare lo scheduler. Anche un profilo
+# autonomous già presente va ricontrollato quando l'operatore lo richiede.
+if [ "$MODO" = "--solo-stack" ] && [ "${LIMEN_WEATHER_PROFILE:-}" = autonomous ]; then
+  say "Open-Meteo locale e canary prima dello stack"
+  scripts/stack.sh compose up -d --no-deps openmeteo openmeteo-sync-ifs openmeteo-sync-icon ||
+    stop "Open-Meteo locale non è partito: guarda sopra, poi rilancia"
+  LIMEN_WEATHER_PREFLIGHT=1 WEATHER_RECREATE=0 scripts/weather_profile.sh autonomous ||
+    stop "canary non passato: profilo meteo autonomous non attivato. Lo stack non è stato avviato da questo comando; correggi la sorgente e rilancia installa.sh --meteo autonomous"
+fi
+
 # Lo stack è obbligatorio: se non parte, lo script si ferma (Codex, #314).
 # I dati statici no: senza i fattori per cella restano quelli del backup o
 # vuoti, che è un degrado. Senza uv sull'host girano nel container del worker.
@@ -292,27 +305,6 @@ if [ "$MODO" = "--da-zero" ]; then
 fi
 
 if [ "$MODO" = "--solo-stack" ]; then
-  # Dopo lo stack: si attacca alla sua rete. Si ferma se non parte: api e core
-  # hanno già questo indirizzo, e senza istanza ogni sweep darebbe alluvione e
-  # incendio «non misurati» su tutta Italia dietro un'installazione riuscita.
-  # Il profilo meteo (#862): l'istanza serve se è già il profilo, se lo usano
-  # gli URL singoli di prima, o se installa.sh l'ha appena scelto
-  # (LIMEN_WEATHER_PROFILE). In quel caso il profilo si scrive solo dopo il
-  # canary: se fallisce, una richiesta esplicita autonomous non è soddisfatta.
-  # Fermiamo l'installazione senza scrivere il profilo e senza cambiare gli URL.
-  meteo_locale=""
-  case "$(dotenv OPENMETEO__FORECAST_URL)" in *openmeteo:*) meteo_locale=1 ;; esac
-  [ "$(dotenv OPENMETEO__PROFILE)" = autonomous ] && meteo_locale=1
-  [ "${LIMEN_WEATHER_PROFILE:-}" = autonomous ] && meteo_locale=1
-  if [ -n "$meteo_locale" ]; then
-    say "Open-Meteo locale"
-    scripts/stack.sh compose up -d --no-deps openmeteo openmeteo-sync-ifs openmeteo-sync-icon || stop "Open-Meteo locale non è partito: guarda sopra, poi rilancia"
-  fi
-  if [ "${LIMEN_WEATHER_PROFILE:-}" = autonomous ] && [ "$(dotenv OPENMETEO__PROFILE)" != autonomous ]; then
-    say "profilo meteo autonomous (canary, poi scripts/weather_profile.sh autonomous)"
-    scripts/weather_profile.sh autonomous ||
-      stop "canary non passato: profilo meteo autonomous non attivato. Lo stack resta avviato con il profilo precedente; guarda sopra e rilancia installa.sh --meteo autonomous"
-  fi
   case "$(dotenv BACKUP__ENDPOINT_URL)" in
     http://minio:*)
       say "MinIO locale per il backup"
