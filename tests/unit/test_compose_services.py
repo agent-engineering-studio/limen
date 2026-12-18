@@ -134,3 +134,14 @@ def test_core_api_lab_e_lab_api_non_hanno_chiavi_llm() -> None:
     for nome, servizio in senza_chiavi.items():
         for chiave in _CHIAVI_LLM:
             assert servizio["environment"].get(chiave) == "", f"{nome}: {chiave}"
+
+
+def test_i_worker_lab_hanno_peso_cpu_relativo_ridotto() -> None:
+    workers = {"lab", "lab-agents"}
+    for nome, servizio in BACKEND["services"].items():
+        if nome in workers:
+            assert servizio["cpu_shares"] == "${LIMEN_LAB_CPU_SHARES:-256}"
+            assert "cpus" not in servizio
+        else:
+            assert "cpu_shares" not in servizio
+    assert "cpu_shares" not in FRONTEND["services"]["api"]
