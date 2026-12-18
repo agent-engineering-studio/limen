@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from limen.core.models.risk import RiskLevel, StaticFactors
+from limen.core.scoring.flood.engine import FloodScoringEngine
 from limen.core.scoring.regional_thresholds import FloodThresholds
 
 
@@ -90,9 +91,8 @@ def evaluate(
     """Run paired, issued-only windows, omitting uncovered cases from all variants."""
     # Import lazily to avoid a cycle with the normal backtest entry point.
     from limen.cli.backtest_flood import (
-        FloodScoringEngine,
-        _metrics,
         _NodeSeries,
+        _metrics,
         _replay,
         conta_hit,
         metriche_report,
@@ -108,7 +108,10 @@ def evaluate(
         raise ValueError("min_episodes must be a positive integer")
     baseline_release = _manifest(document["baseline_manifest"])
     updated_release = _manifest(document["updated_manifest"])
-    if document["updated_manifest"]["reference_end"] <= document["baseline_manifest"]["reference_end"]:
+    if (
+        document["updated_manifest"]["reference_end"]
+        <= document["baseline_manifest"]["reference_end"]
+    ):
         raise ValueError("candidate must be newer")
     results: list[dict[str, Any]] = []
     identifiers: set[str] = set()
@@ -238,15 +241,18 @@ def evaluate(
                 model_version=str(document["model_version"]),
             )["per_modalita"]["issued"]
             rates["municipalities_truth"] = len({municipalities[c] for c in truth})
-            rates["municipalities_alert_days"] = len({
-                (municipalities[c], day) for c, days in tally.alert_days.items() for day in days
-            })
+            rates["municipalities_alert_days"] = len(
+                {(municipalities[c], day) for c, days in tally.alert_days.items() for day in days}
+            )
             rates["municipalities_days"] = len(set(municipalities.values())) * len(dates)
             rates["municipalities_hits_by_lead"] = {
-                str(hours): len({
-                    municipalities[c] for c in truth
-                    if conta_hit({c: truth[c]}, tally.alert_days, lead_max_hours=hours)[0]
-                })
+                str(hours): len(
+                    {
+                        municipalities[c]
+                        for c in truth
+                        if conta_hit({c: truth[c]}, tally.alert_days, lead_max_hours=hours)[0]
+                    }
+                )
                 for hours in (24, 48, 72)
             }
             per_variant[name] = rates
@@ -256,7 +262,8 @@ def evaluate(
         "schema": document["schema"],
         "scientific_verdict": "INCONCLUSIVE",
         "verdict_reason": (
-            "insufficient paired episodes" if paired < minimum_episodes
+            "insufficient paired episodes"
+            if paired < minimum_episodes
             else "descriptive paired replay; independent gate and uncertainty not evaluated"
         ),
         "paired_episodes": paired,
