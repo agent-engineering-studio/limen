@@ -20,16 +20,27 @@ from limen.integrations.imperviousness.research import (
 
 def metadata() -> ProductMetadata:
     return ProductMetadata(
-        "density", 2024, 2024, "fixture", date(2026, 6, 11),
+        "density",
+        2024,
+        2024,
+        "fixture",
+        date(2026, 6, 11),
         "https://doi.org/10.2909/982010c7-1efa-441f-a758-7ecb20bdaac4",
-        "synthetic fixture", "percent",
+        "synthetic fixture",
+        "percent",
     )
 
 
 def raster(path: Path, values: np.ndarray, *, res: int = 100) -> None:
     with rasterio.open(
-        path, "w", driver="GTiff", width=values.shape[1], height=values.shape[0],
-        count=1, dtype=values.dtype, crs="EPSG:3035",
+        path,
+        "w",
+        driver="GTiff",
+        width=values.shape[1],
+        height=values.shape[0],
+        count=1,
+        dtype=values.dtype,
+        crs="EPSG:3035",
         transform=from_origin(4000000, 2000000, res, res),
     ) as dst:
         dst.write(values, 1)
@@ -38,15 +49,18 @@ def raster(path: Path, values: np.ndarray, *, res: int = 100) -> None:
 def test_density_zero_and_change_encoding() -> None:
     assert np.allclose(
         decode(np.array([0, 100, 240, 255]), "percent"),
-        [0, 100, np.nan, np.nan], equal_nan=True,
+        [0, 100, np.nan, np.nan],
+        equal_nan=True,
     )
     assert np.allclose(
         decode(np.array([80, 100, 115, 201, 255]), "offset201"),
-        [-20, 0, 15, 0, np.nan], equal_nan=True,
+        [-20, 0, 15, 0, np.nan],
+        equal_nan=True,
     )
     assert np.allclose(
         decode(np.array([-20, 0, 30, 255]), "signed"),
-        [-20, 0, 30, np.nan], equal_nan=True,
+        [-20, 0, 30, np.nan],
+        equal_nan=True,
     )
 
 
