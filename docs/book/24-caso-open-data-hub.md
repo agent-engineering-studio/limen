@@ -8,7 +8,7 @@
     della piena?
 
 !!! note "Stato: episodio documentato, dataset da verificare"
-    La piena dell'agosto 2021 è documentata dalla Provincia. Il dataset
+    La piena del 4–5 agosto 2021 è documentata dalla Provincia. Il dataset
     non è ancora acquisito né validato. Le figure geografiche sono schemi;
     i grafici numerici sono **sintetici**, non misure del 2021.
     Limen non emette allerte ufficiali e questo studio non modifica il motore.
@@ -20,12 +20,21 @@ Nel primo compaiono le barre della pioggia; poco dopo si muove la linea nel
 secondo. È una sequenza plausibile, ma non basta per dire che abbiamo previsto
 un'alluvione. Prima serve mettere in ordine luogo, orari e fonti.
 
-Il candidato è l'**alto Isarco, nell'area di Vipiteno**, a partire dalla
-piena documentata dalla [Provincia di Bolzano nell'agosto 2021](https://news.provincia.bz.it/it/news/piena-resta-il-livello-di-allerta).
-La Provincia documenta il transito dell'onda lungo Isarco e Adige; questo
-non fornisce un perimetro di allagamento per ogni comune. La
-[stazione Isarco a Vipiteno](https://meteo.provincia.bz.it/it/stazioni-idrometriche/32470PG)
-è un punto di partenza, non la prova che il suo archivio copra l'episodio.
+Il caso parte dalla **piena del 4–5 agosto 2021** nell'Isarco. Il
+[rapporto provinciale](https://assets-eu-01.kc-usercontent.com/f25c3e79-d836-0158-96a2-5418035fd6a5/4e19f413-3db0-4627-9d76-a24672b32c99/Report_Pericoli_Naturali_2021.pdf#page=24)
+la documenta con l'evento ED30 **2021046** e mostra il passaggio della piena
+a Chiusa, a valle. È un riscontro storico, non un perimetro di allagamento
+del tratto di Vipiteno. Il successivo episodio del 7–8 agosto nell'alta
+valle è distinto e non va usato per completare questa serie.
+
+Per l'audit dell'alto bacino il primo candidato è
+[Campo di Trens](https://meteo.provincia.bz.it/it/stazioni-idrometriche/37230PG);
+[Vipiteno](https://meteo.provincia.bz.it/it/stazioni-idrometriche/32470PG)
+resta da verificare per quella finestra. Per vedere una misura effettiva
+dell'evento si può consultare il grafico di livello di **Bressanone** nel
+[Climareport provinciale E19](https://wetter.provinz.bz.it/publikationen.asp?publ_action=300&publ_image_id=606811#page=4):
+è un contesto a valle, non una serie di Vipiteno né un dato già acquisito
+da Limen Lab.
 
 ![Schema concettuale: un pluviometro misura la pioggia, un idrometro legge il livello del corso d'acqua, un rapporto indipendente descrive eventuali impatti.](figure/odh-bacino.svg)
 
@@ -36,9 +45,11 @@ non fornisce un perimetro di allagamento per ogni comune. La
 Limen aveva già censito le serie idrometriche dell'Open Data Hub nella
 [ricognizione delle reti regionali](https://github.com/agent-engineering-studio/limen/issues/501).
 Si confronteranno il [catalogo Open Data Hub](https://discovery.opendatahub.com/)
-e il [portale provinciale delle misure meteo e idrografiche](https://dati.retecivica.bz.it/it/dataset/misure-meteo-e-idrografiche).
+e il [portale provinciale delle misure meteo e idrografiche](https://data.civis.bz.it/it/dataset/misure-meteo-e-idrografiche).
 Il [regime di accesso e licenza](https://docs.opendatahub.com/licensing/) va
 controllato per le misure effettive, non dedotto dai metadati della stazione.
+La [risorsa storica provinciale](https://data.civis.bz.it/it/dataset/misure-meteo-e-idrografiche/resource/8cc47a38-1a93-47bf-871d-07b49dce56d0)
+è catalogata CC0; non ne segue la stessa licenza per ogni serie del Hub.
 
 ![Schema: Provincia e Open Data Hub possono esporre la stessa misura; dopo il confronto di identità e timestamp si conserva un dato con provenienza tracciabile.](figure/odh-fonti.svg)
 
