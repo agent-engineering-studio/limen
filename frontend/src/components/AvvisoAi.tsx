@@ -11,6 +11,7 @@ import { useInterval } from "@mantine/hooks";
 import { defaultApiClient } from "../lib/api-client";
 import { testi, useLocale, useTesti } from "../lib/i18n";
 import type { LlmStatusResponse } from "../types";
+import { config } from "../lib/env";
 
 const T = testi(
   {
@@ -28,6 +29,11 @@ const T = testi(
 );
 
 export default function AvvisoAi(): JSX.Element | null {
+  // La demo non ha consumi da leggere.
+  return config.demo ? null : <Avviso />;
+}
+
+function Avviso(): JSX.Element | null {
   const t = useTesti(T);
   const loc = useLocale();
   const [stato, setStato] = useState<LlmStatusResponse | null>(null);

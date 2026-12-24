@@ -8541,3 +8541,50 @@ html[lang="en"] .app-nav a {
     bottom: calc(var(--map-fondo) + 156px);
   }
 }
+
+/* --- Demo statica: fascia e funzioni che chiedono un server. Colori del
+   tema, mai della scala del rischio --- */
+.fascia-demo {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 14px;
+  padding: 6px 12px;
+  background: var(--panel-raised);
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+}
+.link-demo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 14px;
+}
+.link-demo a,
+.riga-demo a,
+.solo-installata a {
+  color: var(--accent);
+}
+/* In home la pagina scorre: resta fissa la fascia, non la testata. */
+.app-shell.is-home > .fascia-demo {
+  position: sticky;
+  top: 0;
+  z-index: 21;
+}
+.app-shell.is-home:has(> .fascia-demo) > .app-header {
+  position: static;
+}
+.riga-demo {
+  margin: 6px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.solo-installata {
+  max-width: 60ch;
+  padding: 16px 0;
+}

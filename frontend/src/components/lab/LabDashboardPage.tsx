@@ -47,9 +47,13 @@ import { CycleDiagram, Legend, LearningCurve, RunsPerDay, StackedBars, StateBar 
 import { LabMaturityMap } from "./LabMaturityMap";
 import { LabObjectives } from "./LabObjectives";
 import { LabScheduledChecks, STATO_TONO } from "./LabScheduledChecks";
+import { config } from "../../lib/env";
+import { RigaSoloInstallata } from "../SoloInstallata";
 
 const T = testi(
   {
+    demo: "Non incluso nella demo",
+    demoConsumi: "I consumi dell'AI non sono nella demo.",
     tornaOggi: "← Torna a «Oggi»",
     occhiello: "Geo intelligence · laboratorio",
     titolo: "Ogni evento misurato rende Limen più esperto",
@@ -229,6 +233,8 @@ const T = testi(
     } as Record<string, string>,
   },
   {
+    demo: "Not part of the demo",
+    demoConsumi: "AI usage is not part of the demo.",
     tornaOggi: "← Back to «Today»",
     occhiello: "Geo intelligence · laboratory",
     titolo: "Every measured event makes Limen more expert",
@@ -943,8 +949,13 @@ export function LabDashboardPage(): JSX.Element {
 
   const stato = useLoad("stato", (s) => labApi.getStatoLab(s), LAB_REFRESH_MS);
   const jobs = useLoad("jobs", (s) => labApi.getLabAiJobs(s), LAB_REFRESH_MS);
-  const usage = useLoad("usage", (s) => labApi.getLabAiUsage(s));
-  const activity = useLoad("activity", (s) => labApi.getLabAiActivity(30, s));
+  // In demo i consumi non ci sono: le due letture non partono.
+  const usage = useLoad("usage", (s) =>
+    config.demo ? new Promise<never>(() => {}) : labApi.getLabAiUsage(s),
+  );
+  const activity = useLoad("activity", (s) =>
+    config.demo ? new Promise<never>(() => {}) : labApi.getLabAiActivity(30, s),
+  );
   const overview = useLoad("overview", (s) => labApi.getLabOverview(s));
   const territory = useLoad(`territory-${hazard}`, (s) => labApi.getLabTerritory(hazard, s));
   const champion = useLoad("champion", (s) => labApi.getLabChampion(s));
@@ -1049,9 +1060,11 @@ export function LabDashboardPage(): JSX.Element {
           />
           <Kpi
             label={t.tokenMese}
-            value={token != null ? compactTokens(token, loc) : attesa(usage)}
+            value={config.demo ? "—" : token != null ? compactTokens(token, loc) : attesa(usage)}
             sub={
-              usage.data?.paused && usage.data.resumes_on
+              config.demo
+                ? t.demo
+                : usage.data?.paused && usage.data.resumes_on
                 ? `${t.tettoPausa} ${usage.data.resumes_on}`
                 : usage.data?.cap_used_percent != null
                   ? t.tettoSub(usage.data.cap_used_percent)
@@ -1152,9 +1165,13 @@ export function LabDashboardPage(): JSX.Element {
               {(d) => <LavoriAi jobs={d.jobs} t={t} />}
             </Stato>
             <h3 className="lab-h3">{t.attivita}</h3>
-            <Stato l={activity} t={t} vuoto={(a) => a.rows.length === 0} empty={t.attivitaVuota}>
-              {(a) => <StackedBars activity={a} roleLabel={(r) => t.ruoli[r] ?? r} title={t.attivita} />}
-            </Stato>
+            {config.demo ? (
+              <RigaSoloInstallata testo={t.demoConsumi} />
+            ) : (
+              <Stato l={activity} t={t} vuoto={(a) => a.rows.length === 0} empty={t.attivitaVuota}>
+                {(a) => <StackedBars activity={a} roleLabel={(r) => t.ruoli[r] ?? r} title={t.attivita} />}
+              </Stato>
+            )}
             <h3 className="lab-h3">{t.sessioni}</h3>
             <Stato l={sessions} t={t} vuoto={(s) => s.sessions.length === 0} empty={t.sessioniVuote}>
               {(s) => <Sessioni s={s.sessions} t={t} />}

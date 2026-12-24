@@ -10,6 +10,8 @@ import { durata, risorse } from "./LabStato";
 import { defaultApiClient } from "../lib/api-client";
 import { testi, useLocale, useTesti } from "../lib/i18n";
 import type { EsperimentoStoriaLab, StoriaLab } from "../types";
+import { config } from "../lib/env";
+import { RigaSoloInstallata } from "./SoloInstallata";
 
 export type ChiaveStoria = { issue: number } | { impronta: string };
 
@@ -45,6 +47,7 @@ function secondi(da: string | null, a: string | null): number | null {
 
 const T = testi(
   {
+    demo: "Questa storia non è nella demo: ci sono solo le issue del programma.",
     lede: "Le corse di un'issue o di un'impronta, dalla più recente: i tentativi con commit, durata e risorse, e la decisione GO/NO-GO con la nota di chi l'ha presa. Un'impronta trova anche la stessa misura su un altro codice o su altri dati.",
     campo: "Issue o impronta",
     aiuto:
@@ -76,6 +79,7 @@ const T = testi(
     giorno: "g",
   },
   {
+    demo: "This history is not part of the demo: only the issues of the programme are.",
     lede: "The runs of an issue or a fingerprint, newest first: attempts with commit, duration and resources, and the GO/NO-GO decision with the note of whoever took it. A fingerprint also finds the same measurement on other code or other data.",
     campo: "Issue or fingerprint",
     aiuto: "An issue number (712) or at least six hex digits of a fingerprint.",
@@ -232,7 +236,7 @@ function Voce({ e }: { e: EsperimentoStoriaLab }): JSX.Element {
           </table>
         </div>
       )}
-      {e.metrics && (
+      {!config.demo && e.metrics && (
         <details>
           <summary>{t.metriche}</summary>
           <pre className="lab-json">{JSON.stringify(e.metrics, null, 2)}</pre>
@@ -240,6 +244,19 @@ function Voce({ e }: { e: EsperimentoStoriaLab }): JSX.Element {
       )}
     </li>
   );
+}
+
+/** La demo ha solo le storie delle issue del programma: `null` = non c'è, e
+ *  la richiesta non parte. */
+async function storiaDellaDemo(
+  k: ChiaveStoria,
+  signal: AbortSignal,
+): Promise<StoriaLab | null> {
+  if (!("issue" in k)) return null;
+  const programma = await defaultApiClient.getProgrammaLab(signal);
+  return programma.issue.some((i) => i.numero === k.issue)
+    ? defaultApiClient.getStoriaLab(k, signal)
+    : null;
 }
 
 export default function LabStoria({ hash }: { hash: string }): JSX.Element {
@@ -254,17 +271,21 @@ export default function LabStoria({ hash }: { hash: string }): JSX.Element {
   const [nonValida, setNonValida] = useState(false);
   const [dati, setDati] = useState<StoriaLab | null>(null);
   const [errore, setErrore] = useState(false);
+  const [fuoriDemo, setFuoriDemo] = useState(false);
 
   useEffect(() => {
     setTesto(chiaveTesto);
     setDati(null);
     setErrore(false);
+    setFuoriDemo(false);
     const k = chiaveDaTesto(chiaveTesto);
     if (!k) return;
     const ctl = new AbortController();
-    defaultApiClient
-      .getStoriaLab(k, ctl.signal)
-      .then(setDati)
+    const lettura = config.demo
+      ? storiaDellaDemo(k, ctl.signal)
+      : defaultApiClient.getStoriaLab(k, ctl.signal);
+    lettura
+      .then((r) => (r ? setDati(r) : setFuoriDemo(true)))
       .catch((err: unknown) => {
         if ((err as Error).name !== "AbortError") setErrore(true);
       });
@@ -305,7 +326,8 @@ export default function LabStoria({ hash }: { hash: string }): JSX.Element {
               : t.titoloImpronta(chiave.impronta)}
           </h3>
           {errore && <p role="alert">{t.errore}</p>}
-          {dati == null && !errore && (
+          {fuoriDemo && <RigaSoloInstallata testo={t.demo} />}
+          {dati == null && !errore && !fuoriDemo && (
             <p className="shadow-muted">{t.caricamento}</p>
           )}
           {dati && dati.esperimenti.length === 0 && (

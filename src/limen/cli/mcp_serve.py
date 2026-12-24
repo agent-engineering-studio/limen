@@ -7,9 +7,12 @@ import os
 from limen.mcp.server import run_mcp_server
 
 
+def trasporto() -> str:
+    return os.getenv("LIMEN_MCP_TRANSPORT", "stdio").strip() or "stdio"
+
+
 async def run() -> int:
-    transport = os.getenv("LIMEN_MCP_TRANSPORT", "stdio").strip() or "stdio"
-    return await run_mcp_server(transport=transport)
+    return await run_mcp_server(transport=trasporto())
 
 
 def main() -> int:

@@ -5,6 +5,7 @@ import { useInterval } from "@mantine/hooks";
 
 import { useNomiAoi } from "../lib/aoi-nomi";
 import { defaultApiClient } from "../lib/api-client";
+import { config } from "../lib/env";
 import { RISK_COLOR_BY_LEVEL, useEtichetteRischio } from "../lib/risk-colors";
 import { testi, useLingua, useLocale, useTesti, type Lingua } from "../lib/i18n";
 import { useForecastSchedule } from "../lib/forecast-schedule";
@@ -145,7 +146,9 @@ export default function PrevisioneTesta(): JSX.Element {
 
   const corseCelle = schedule?.cells.last_run_by_hazard ?? {};
   const ultimaCella = Object.values(corseCelle).sort().pop() ?? null;
-  const prossimaCella = traQuanto(schedule?.cells.next_run_at ?? null, adesso, lingua);
+  // La demo è una fotografia: nessuna corsa la aggiornerà, quindi nessuna «prossima».
+  const prossimaCorsa = config.demo ? null : (schedule?.cells.next_run_at ?? null);
+  const prossimaCella = traQuanto(prossimaCorsa, adesso, lingua);
   const prossimaRegione = traQuanto(schedule?.next_run_at ?? null, adesso, lingua);
   const conPrevisione = Object.keys(corseCelle).map((h) => NOME[lingua][h] ?? h);
 
@@ -216,13 +219,15 @@ export default function PrevisioneTesta(): JSX.Element {
           ? t.perComune(
               quantoFa(ultimaCella, adesso, lingua),
               oraLocale(ultimaCella, loc),
-              schedule?.cells.next_run_at ? oraLocale(schedule.cells.next_run_at, loc) : null,
+              prossimaCorsa ? oraLocale(prossimaCorsa, loc) : null,
             )
           : t.nessunaComune}
         {conPrevisione.length > 0 && conPrevisione.length < 3
           ? t.disponibile(conPrevisione.join(", "))
           : ""}{" "}
-        {schedule?.running_since
+        {config.demo
+          ? null
+          : schedule?.running_since
           ? t.inCorso(
               durata(schedule.running_since, adesso, lingua) ??
                 quantoFa(schedule.running_since, adesso, lingua),

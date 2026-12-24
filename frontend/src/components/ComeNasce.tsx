@@ -17,9 +17,12 @@ import type {
   RainModelRequested,
   RainModelsResponse,
 } from "../types";
+import { config } from "../lib/env";
+import { RigaSoloInstallata } from "./SoloInstallata";
 
 const T = testi(
   {
+    modelliDemo: "Il confronto fra i modelli meteo non è nella demo.",
     rigaFormule: "Calcolata dalle ",
     formule: "formule",
     rigaMeteo: " sul meteo previsto.",
@@ -58,6 +61,7 @@ const T = testi(
     motivoIgnoto: "non era utilizzabile",
   },
   {
+    modelliDemo: "The comparison of weather models is not part of the demo.",
     rigaFormule: "Computed by the ",
     formule: "formulas",
     rigaMeteo: " on the forecast weather.",
@@ -225,7 +229,7 @@ export default function ComeNasce({
 
   useEffect(() => {
     setModelli(null);
-    if (!conPioggia) return;
+    if (config.demo || !conPioggia) return;
     const ctrl = new AbortController();
     defaultApiClient
       .getCellRainModels(cellId, ctrl.signal)
@@ -257,6 +261,7 @@ export default function ComeNasce({
         </dd>
       </dl>
       {modelli ? <Forbice dati={modelli} /> : null}
+      {config.demo && conPioggia ? <RigaSoloInstallata testo={t.modelliDemo} /> : null}
     </section>
   );
 }

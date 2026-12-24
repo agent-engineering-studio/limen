@@ -2,7 +2,9 @@
 // AbortSignal-aware so callers (React effects) can cancel in-flight
 // requests on unmount.
 
-import { sullOrigine } from "./env";
+import { baseDati } from "./demo";
+import { creaFetchDemo } from "./demo-fetch";
+import { config, sullOrigine } from "./env";
 import type {
   ComuneAlertsResponse,
   ForecastAlertsResponse,
@@ -702,4 +704,6 @@ export class ApiClient {
   }
 }
 
-export const defaultApiClient = new ApiClient();
+export const defaultApiClient = new ApiClient(
+  config.demo ? { fetchImpl: creaFetchDemo(baseDati()) } : {},
+);

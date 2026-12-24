@@ -56,9 +56,12 @@ import type {
 import { ApiClientError } from "../lib/api-client";
 import CoperturaDati from "./CoperturaDati";
 import { tempoFa } from "./SourceHealthPanel";
+import { RigaSoloInstallata } from "./SoloInstallata";
 
 const T = testi(
   {
+    pdfDemo: "I PDF non sono nella demo.",
+    odDemo: "Il collegamento a OpenDecision non è nella demo.",
     pagina: "Workspace territoriale",
     occhiello: "Analisi · workspace",
     titolo: "I tuoi comuni, affiancati",
@@ -155,6 +158,8 @@ const T = testi(
     apriOpenDecision: "Apri in OpenDecision",
   },
   {
+    pdfDemo: "PDF files are not part of the demo.",
+    odDemo: "The OpenDecision link is not part of the demo.",
     pagina: "Territorial workspace",
     occhiello: "Analysis · workspace",
     titolo: "Your municipalities, side by side",
@@ -403,6 +408,7 @@ function useOpenDecisionUrl(istat: string): string | null {
   useEffect(() => {
     const ctrl = new AbortController();
     setUrl(null);
+    if (config.demo) return;
     defaultApiClient
       .getComuneSituation(istat, ctrl.signal)
       .then((s: ComuneSituationLinks) => setUrl(s.opendecision_url ?? null))
@@ -822,10 +828,13 @@ function Elenco({ shared, t }: { shared: string[] | null; t: Testi }): JSX.Eleme
               >
                 {t.esportaGeojson}
               </button>
-              <a href={dossierPdfUrl(config.apiUrl, pins)} download>
-                {t.scaricaPdfInsieme}
-              </a>
+              {config.demo ? null : (
+                <a href={dossierPdfUrl(config.apiUrl, pins)} download>
+                  {t.scaricaPdfInsieme}
+                </a>
+              )}
             </div>
+            {config.demo ? <RigaSoloInstallata testo={t.pdfDemo} /> : null}
             {esclusi > 0 && <p className="ws-muto">{t.esclusi(esclusi)}</p>}
             {partial && <p className="ws-muto">{t.provenienzaParziale}</p>}
           </section>
@@ -941,9 +950,11 @@ function Dossier({ istat, t }: { istat: string; t: Testi }): JSX.Element {
     <article className="ws-dossier" aria-labelledby="ws-dossier-titolo">
       <nav className="ws-azioni ws-non-stampa">
         <a href={WORKSPACE_ROUTE}>← {t.torna}</a>
-        <a href={dossierPdfUrl(config.apiUrl, [istat])} download title={t.pdfNota}>
-          {t.scaricaPdf}
-        </a>
+        {config.demo ? null : (
+          <a href={dossierPdfUrl(config.apiUrl, [istat])} download title={t.pdfNota}>
+            {t.scaricaPdf}
+          </a>
+        )}
         <button type="button" onClick={() => window.print()}>
           {t.stampa}
         </button>
@@ -954,6 +965,7 @@ function Dossier({ istat, t }: { istat: string; t: Testi }): JSX.Element {
           {t.esportaGeojson}
         </button>
       </nav>
+      {config.demo ? <RigaSoloInstallata testo={t.pdfDemo} /> : null}
       <h2 id="ws-dossier-titolo">{t.dossierDi(c.name)}</h2>
       <p className="ws-disclaimer" role="note">
         <strong>{t.avvertenza}:</strong> {provenance.disclaimer}
@@ -992,6 +1004,11 @@ function Dossier({ istat, t }: { istat: string; t: Testi }): JSX.Element {
           <li>
             <a href="#/lab">{t.apriLab}</a>
           </li>
+          {config.demo ? (
+            <li>
+              <RigaSoloInstallata testo={t.odDemo} />
+            </li>
+          ) : null}
           {odUrl && (
             <li>
               <a href={odUrl} target="_blank" rel="noopener noreferrer">

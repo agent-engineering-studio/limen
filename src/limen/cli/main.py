@@ -14,6 +14,7 @@ Usage:
     limen ems-sentinel1      Sentinel-1 / EMS label pairs for flood ML (CDSE, PU budget).
     limen ems-verdicts       Radar verdicts on EMS maps (copernicus-ems reports) → DB.
     limen ems-pai-compare    Acqua osservata EMS per classe idraulica ISPRA, sola lettura (#713).
+    limen export-demo        La fotografia dei dati per la demo statica.
     limen record-verification Fact check: un evento verificato entra nel registro (074).
     limen radar-event-report Il radar DPC di un evento verificato, in quattro file (#643).
     limen verifications-report Eventi verificati contro le previsioni, col tasso di base.
@@ -155,6 +156,7 @@ from limen.cli.lab import run as _run_lab
 from limen.cli.llm_check import run as _run_llm_check
 from limen.cli.llm_spesa import run as _run_llm_spesa
 from limen.cli.mcp_serve import run as _run_mcp_serve
+from limen.cli.mcp_serve import trasporto as trasporto_mcp
 from limen.cli.measure_graph import build_subparser as _build_measure_graph_subparser
 from limen.cli.measure_graph import run as _run_measure_graph
 from limen.cli.migrate import run as _run_migrate
@@ -731,6 +733,13 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     dem_tiles.add_argument("--aoi", default=None, help="AOI regionale (default: l'Italia)")
     dem_tiles.add_argument("--zoom-max", type=int, default=11)
+    export_demo = sub.add_parser(
+        "export-demo",
+        help="la fotografia dei dati per la demo statica: JSON, tile e manifest (sola lettura)",
+    )
+    export_demo.add_argument("--output", required=True, help="cartella; si scrive in DIR/data")
+    export_demo.add_argument("--aoi", default=None, help="AOI separate da virgole (default: tutte)")
+    export_demo.add_argument("--senza-tile", action="store_true", help="solo i JSON")
     resoconto = sub.add_parser(
         "radar-event-report",
         help="il radar DPC di un evento verificato: fatti, testo, mappa e grafico orario (#643)",
@@ -848,7 +857,13 @@ def main(argv: list[str] | None = None) -> int:
     _load_dotenv()
     renamed_env = translate_env(os.environ)
     settings = get_settings()
-    configure_logging(level=settings.log_level, json_output=settings.log_json)
+    # Con stdio stdout è il protocollo MCP: una riga di log lì rompe il client.
+    protocollo_su_stdout = args.command == "mcp-serve" and trasporto_mcp() == "stdio"
+    configure_logging(
+        level=settings.log_level,
+        json_output=settings.log_json,
+        stream=sys.stderr if protocollo_su_stdout else None,
+    )
     for old, new in renamed:
         log.warning("cli.deprecated_alias", old=old, new=new)
     for old, new in renamed_env:
@@ -1068,6 +1083,16 @@ def main(argv: list[str] | None = None) -> int:
         from limen.cli.dem_tiles import run as run_dem_tiles
 
         return run_dem_tiles(args.aoi, zoom_max=args.zoom_max)
+    if args.command == "export-demo":
+        from limen.cli.export_demo import run as run_export_demo
+
+        aoi = [a.strip() for a in args.aoi.split(",") if a.strip()] if args.aoi else None
+        try:
+            return asyncio.run(
+                run_export_demo(Path(args.output), aoi=aoi, senza_tile=args.senza_tile)
+            )
+        except KeyboardInterrupt:  # pragma: no cover
+            return 130
     if args.command == "import-events":
         from limen.cli.importa_eventi import run as run_importa_eventi
 

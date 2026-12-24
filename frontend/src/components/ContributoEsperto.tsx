@@ -11,6 +11,8 @@ import type { FormEvent, JSX } from "react";
 import { ApiClientError, defaultApiClient } from "../lib/api-client";
 import { testi, useTesti } from "../lib/i18n";
 import type { HazardType, TipoContributo } from "../types";
+import { config } from "../lib/env";
+import { RigaSoloInstallata } from "./SoloInstallata";
 
 const ORDINE_TIPI: readonly TipoContributo[] = [
   "valutazione",
@@ -22,6 +24,7 @@ const ORDINE_TIPI: readonly TipoContributo[] = [
 
 const T = testi(
   {
+    demo: "Il modulo «Sei un esperto?» non è nella demo.",
     tipi: {
       valutazione: "La valutazione di questa cella non torna",
       frana_non_censita: "C'è una frana che non è nei dati",
@@ -74,6 +77,7 @@ const T = testi(
     annulla: "annulla",
   },
   {
+    demo: "The «Are you an expert?» form is not part of the demo.",
     tipi: {
       valutazione: "The assessment of this cell is wrong",
       frana_non_censita: "There is a landslide missing from the data",
@@ -156,7 +160,19 @@ function vuotoANull(v: string): string | null {
   return t ? t : null;
 }
 
-export default function ContributoEsperto({
+export default function ContributoEsperto(props: {
+  cellId: string;
+  hazard: HazardType | null;
+}): JSX.Element {
+  return config.demo ? <Assente /> : <Modulo {...props} />;
+}
+
+function Assente(): JSX.Element {
+  const t = useTesti(T);
+  return <RigaSoloInstallata testo={t.demo} />;
+}
+
+function Modulo({
   cellId,
   hazard,
 }: {

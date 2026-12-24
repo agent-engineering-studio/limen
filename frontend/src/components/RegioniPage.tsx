@@ -13,17 +13,20 @@ import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 import { defaultApiClient } from "../lib/api-client";
+import { AVVISO_DI_PIENA, copernicusModificato } from "../lib/attribuzioni";
 import { BASEMAP_LAYER, BASEMAP_SOURCE } from "../lib/basemap";
 import { config } from "../lib/env";
 import { COLORE_ALLERTA } from "../lib/overlays";
 import { LOCALE_MAPPA, testi, useLingua, useLocale, useTesti } from "../lib/i18n";
 import { RISK_COLOR_BY_LEVEL, RISK_SCURE, useEtichetteRischio } from "../lib/risk-colors";
 import type { HazardType, RegioneMonitorata, RiskLevel } from "../types";
+import { RigaSoloInstallata } from "./SoloInstallata";
 
 const ROUTE = "#/regioni";
 
 const T = testi(
   {
+    pdfDemo: "I PDF non sono nella demo.",
     pericolo: { landslide: "Frane", flood: "Allagamenti", wildfire: "Incendi" } as Record<
       HazardType,
       string
@@ -73,6 +76,7 @@ const T = testi(
     caricamento: "Caricamento delle regioni…",
   },
   {
+    pdfDemo: "PDF files are not part of the demo.",
     pericolo: { landslide: "Landslides", flood: "Floods", wildfire: "Wildfires" },
     lettera: { landslide: "L", flood: "F", wildfire: "W" },
     allerta: ["none", "yellow", "orange", "red"],
@@ -249,13 +253,15 @@ function Scheda({
         {r.allerta?.domani != null ? t.allerta[r.allerta.domani] : t.nonEmessa}
       </p>
 
-      <a
-        className="reg-pdf-regione"
-        href={`${config.apiUrl.replace(/\/+$/, "")}/api/regioni/rapporto.pdf?aoi=${encodeURIComponent(r.aoi_id)}`}
-        download
-      >
-        {t.pdfRegione}
-      </a>
+      {config.demo ? null : (
+        <a
+          className="reg-pdf-regione"
+          href={`${config.apiUrl.replace(/\/+$/, "")}/api/regioni/rapporto.pdf?aoi=${encodeURIComponent(r.aoi_id)}`}
+          download
+        >
+          {t.pdfRegione}
+        </a>
+      )}
       {r.comuni.length > 0 ? (
         <p className="reg-comuni">
           {t.comuniDaGuardare}{" "}
@@ -444,6 +450,7 @@ function MappaRegioni({
 
 export default function RegioniPage(): JSX.Element {
   const t = useTesti(T);
+  const { lingua } = useLingua();
   const [regioni, setRegioni] = useState<RegioneMonitorata[] | null>(null);
   const [errore, setErrore] = useState(false);
   const [scelta, setScelta] = useState<string | null>(() => regioneDaHash(window.location.hash));
@@ -481,16 +488,19 @@ export default function RegioniPage(): JSX.Element {
         <p className="exp-eyebrow">{t.eyebrow}</p>
         <div className="reg-titolo">
           <h2>{t.titolo}</h2>
-          <a
-            className="reg-pdf"
-            href={`${config.apiUrl.replace(/\/+$/, "")}/api/regioni/rapporto.pdf`}
-            download
-          >
-            {t.scarica}
-          </a>
+          {config.demo ? null : (
+            <a
+              className="reg-pdf"
+              href={`${config.apiUrl.replace(/\/+$/, "")}/api/regioni/rapporto.pdf`}
+              download
+            >
+              {t.scarica}
+            </a>
+          )}
           <span className="reg-ai-marchio">{t.marchio}</span>
         </div>
         <p className="reg-sotto">{t.sotto}</p>
+        {config.demo ? <RigaSoloInstallata testo={t.pdfDemo} /> : null}
       </header>
       {errore ? (
         <p role="alert">{t.errore}</p>
@@ -512,6 +522,9 @@ export default function RegioniPage(): JSX.Element {
           </div>
         </div>
       )}
+      <p className="exp-note">
+        {copernicusModificato(undefined, lingua)}. {AVVISO_DI_PIENA[lingua]}
+      </p>
     </div>
   );
 }

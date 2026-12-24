@@ -16,9 +16,14 @@ import { useInterval } from "@mantine/hooks";
 import { defaultApiClient } from "../lib/api-client";
 import { testi, useLocale, useTesti } from "../lib/i18n";
 import type { JobStatusResponse } from "../types";
+import { useManifest } from "../lib/demo";
+import { config } from "../lib/env";
+import { dataIstantanea } from "./FasciaDemo";
 
 const T = testi(
   {
+    foto: (quando: string) => `fotografia del ${quando}`,
+    senzaFoto: "fotografia dei dati",
     statico: "agg. 1h · 20 regioni",
     titolo: "Fine dell'ultimo sweep nazionale",
     fermo: "FERMO",
@@ -26,6 +31,8 @@ const T = testi(
     regioni: (n: number) => ` · ${n} regioni`,
   },
   {
+    foto: (quando: string) => `snapshot of ${quando}`,
+    senzaFoto: "data snapshot",
     statico: "upd. 1h · 20 regions",
     titolo: "End of the last national sweep",
     fermo: "STALE",
@@ -46,6 +53,27 @@ export function formatSweepTime(
 }
 
 export default function FreshnessBadge(): JSX.Element {
+  return config.demo ? <Fotografia /> : <UltimoSweep />;
+}
+
+/** In demo: la data della fotografia, mai «LIVE». */
+function Fotografia(): JSX.Element {
+  const t = useTesti(T);
+  const loc = useLocale();
+  const manifest = useManifest();
+  return (
+    <span className="header-meta">
+      <span className="live-dot is-unknown" aria-hidden />
+      <span>
+        {manifest
+          ? t.foto(dataIstantanea(manifest.istantanea, Date.now(), loc))
+          : t.senzaFoto}
+      </span>
+    </span>
+  );
+}
+
+function UltimoSweep(): JSX.Element {
   const t = useTesti(T);
   const loc = useLocale();
   const [status, setStatus] = useState<JobStatusResponse | null>(null);

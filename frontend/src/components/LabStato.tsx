@@ -19,6 +19,7 @@ import type {
   SaluteLab,
   StatoLab,
 } from "../types";
+import { config } from "../lib/env";
 
 /** Ogni quanto si rilegge lo stato: il battito di una corsa arriva ogni 30 secondi. */
 export const AGGIORNA_STATO_MS = 30_000;
@@ -591,7 +592,7 @@ export default function LabStato(): JSX.Element {
         });
     };
     leggi();
-    const timer = window.setInterval(leggi, AGGIORNA_STATO_MS);
+    const timer = config.demo ? undefined : window.setInterval(leggi, AGGIORNA_STATO_MS);
     return () => {
       window.clearInterval(timer);
       ctl.abort();

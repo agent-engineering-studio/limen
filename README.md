@@ -50,7 +50,7 @@
 - [The companion libraries](#the-companion-libraries)
 - [Architecture](#architecture)
 - [Does it work? What we measured](#does-it-work-what-we-measured)
-- [Installing on a server](#installing-on-a-server) · [on Azure](./infra/cloud/azure/README.md)
+- [Installing on a server](#installing-on-a-server) · [on a Mac with an external disk](#installing-on-a-mac-with-an-external-disk) · [on Azure](./infra/cloud/azure/README.md)
 - [Operations](#operations) · [Backup and restore](#backup-and-restore)
 - [Testing and quality gates](#testing-and-quality-gates)
 - [Status and roadmap](#status-and-roadmap)
@@ -922,6 +922,32 @@ times out. The other two modes are re-runnable and end with
 the hour. The per-cell forecast: 02, 08, 14 and 20:20 UTC. The FWI chain
 needs a month of spin-up after `fwi-backfill`; a restore brings it back
 settled. The GloFAS references: a share of nodes every night, weeks for all.
+
+### Installing on a Mac with an external disk
+
+For a Mac with Apple Silicon that computes and keeps the heavy data on an
+external drive. Checked so far on an M4 Pro: the Python dependencies, the unit
+and integration tests with the arm64 PostGIS image, the MCP server. The whole
+stack with real data on the external disk is **not measured yet**: times,
+memory and any fix will be written here with phase 0
+([#1070](https://github.com/agent-engineering-studio/limen/issues/1070)).
+
+1. The disk must be **APFS**. This only reads:
+   `diskutil info /Volumes/NAME | grep "File System Personality"`. If it is
+   something else, stop: changing it means erasing the disk.
+2. Before the first start, put the data on it: `cp .env.example .env`, then
+   `DATA_ROOT=/Volumes/NAME/limen` in `.env` (absolute, no spaces). The
+   installer keeps a value it finds.
+3. `./scripts/nuovo_host.sh --controlla` checks Docker, free space and disk
+   latency without changing anything.
+4. Run the installer as above, with the regions you need.
+
+`DATA_ROOT` holds the downloads, reports and models. The **database** lives in
+a Docker volume, so on the disk where Docker keeps its own data. Keep the drive
+plugged in while Limen runs, and stop it with `make down` before ejecting.
+
+To ask Limen questions from Claude, see [`docs/claude-mcp.md`](./docs/claude-mcp.md)
+(in Italian).
 
 ### Pitfalls met on a real install (macOS host)
 

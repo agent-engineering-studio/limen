@@ -3,6 +3,7 @@
 // link e l'aggancio delle due camere — così si provano senza WebGL.
 
 import type { HazardType } from "../types";
+import { config } from "./env";
 
 export const COMPARE_HAZARDS: readonly HazardType[] = ["landslide", "flood", "wildfire"];
 
@@ -14,7 +15,12 @@ export const COMPARE_PAST: readonly number[] = [-48, -24, -6];
 export const COMPARE_FORECAST: readonly number[] = [24, 48, 72];
 
 /** Tutti i momenti che un lato può mostrare, dal più vecchio al più lontano. */
-export const COMPARE_OFFSETS: readonly number[] = [...COMPARE_PAST, 0, ...COMPARE_FORECAST];
+export const COMPARE_OFFSETS: readonly number[] = [
+  // La demo è una fotografia: non porta lo storico.
+  ...(config.demo ? [] : COMPARE_PAST),
+  0,
+  ...COMPARE_FORECAST,
+];
 
 export interface CompareSide {
   hazard: HazardType;
@@ -37,6 +43,8 @@ export function parseOffset(raw: string): number | null {
   if (s === "now") return 0;
   if (!/^[+-]\d{1,3}$/.test(s)) return null;
   const n = Number(s);
+  // Un link condiviso da un'installazione, con le ore passate, apre l'adesso.
+  if (config.demo && COMPARE_PAST.includes(n)) return 0;
   return COMPARE_OFFSETS.includes(n) && n !== 0 ? n : null;
 }
 

@@ -11,6 +11,8 @@ import { BMC_PAGINA } from "../lib/buymeacoffee";
 import { testi, useLocale, useTesti } from "../lib/i18n";
 import { RISK_CLASSES } from "../lib/risk-colors";
 import type { NationalReportResponse } from "../types";
+import { config } from "../lib/env";
+import { LinkDemo } from "./FasciaDemo";
 
 // La home della sala operativa (#155, fase 4).
 //
@@ -526,6 +528,11 @@ export function HomePage(): JSX.Element {
         <p>
           <a href="#/privacy">{t.privacyLink}</a>
         </p>
+        {config.demo ? (
+          <p>
+            <LinkDemo />
+          </p>
+        ) : null}
         <p className="footer-disclaimer">{t.disclaimer}</p>
       </footer>
     </div>

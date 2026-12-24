@@ -110,6 +110,8 @@ lavoro, e il lavoro resta libero per tutti.
     - Commit nello stile *Conventional Commits*; una dipendenza nuova va
       giustificata nella descrizione della PR.
     - Prova in locale dell'intero sistema: `make up`.
+    - Fare domande alla propria installazione da Claude:
+      [guida al server MCP](https://github.com/agent-engineering-studio/limen/blob/main/docs/claude-mcp.md).
     - Issue aperte: <https://github.com/agent-engineering-studio/limen/issues>.
       I primi lavori sono etichettati
       [`good first issue`](https://github.com/agent-engineering-studio/limen/labels/good%20first%20issue):

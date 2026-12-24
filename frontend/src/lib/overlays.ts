@@ -56,7 +56,8 @@ export interface Overlay {
    *  catalogo. Un campo assente si scrive «—»: mai un numero inventato. */
   scheda: SchedaOverlay;
   /** `false` quando questa build non ha la sorgente (un PMTiles non
-   *  configurato): l'interruttore sparisce, il catalogo dice «non caricato». */
+   *  configurato, o la demo): l'interruttore sparisce, il catalogo dice «non
+   *  caricato». */
   disponibile?: () => boolean;
 }
 
@@ -85,6 +86,21 @@ export function schedaOverlay(
 const TILE = "EPSG:3857";
 const GEOJSON = "EPSG:4326";
 const CLASSE_PERICOLOSITA = { it: "classe di pericolosità", en: "hazard class" };
+
+export const MOTIVO_DEMO: Record<Lingua, string> = {
+  it: "Non incluso nella demo: disponibile installando Limen",
+  en: "Not included in the demo: available by installing Limen",
+};
+
+/** La demo statica non porta questo livello: pesa troppo, chiede GeoServer o
+ *  è un dato dal vivo. */
+const installata = (): boolean => !config.demo;
+
+/** Perché il livello manca dalla demo, o `null` se non è la demo a toglierlo. */
+export function motivoOverlayAssente(o: Overlay, lingua: Lingua): string | null {
+  const incluso = o.id === "comuni-allerta" || o.id === "dpc" || o.id === "bruciate";
+  return config.demo && !incluso ? MOTIVO_DEMO[lingua] : null;
+}
 
 /** Se il livello ha una sorgente in questa build. */
 export function overlayDisponibile(o: Overlay): boolean {
@@ -259,6 +275,7 @@ export const OVERLAYS: readonly Overlay[] = [
     // servite da `data_coverage_at` (migrazione 137). Dice dove la mappa
     // lavora con meno dati, non quanto è pericoloso il posto.
     id: "copertura",
+    disponibile: installata,
     gruppo: "dati",
     label: "Qualità della copertura dei dati",
     fonte:
@@ -314,6 +331,7 @@ export const OVERLAYS: readonly Overlay[] = [
     // I temporali dell'ultimo fotogramma radar (#643): li scrive la sveglia del
     // worker, l'API li legge dal database — nessuna richiesta al DPC per pagina.
     id: "temporali",
+    disponibile: installata,
     gruppo: "ufficiale",
     label: "Temporali dal radar (adesso)",
     fonte: "DPC, radar SRI (CC BY-SA 4.0), letto con dpc-radar",
@@ -339,6 +357,7 @@ export const OVERLAYS: readonly Overlay[] = [
   },
   {
     id: "pai",
+    disponibile: installata,
     gruppo: "landslide",
     label: "Pericolosità frana (PAI)",
     fonte: "ISPRA",
@@ -354,6 +373,7 @@ export const OVERLAYS: readonly Overlay[] = [
   },
   {
     id: "iffi",
+    disponibile: installata,
     gruppo: "landslide",
     label: "Frane censite (IFFI)",
     fonte: "ISPRA",
@@ -379,7 +399,7 @@ export const OVERLAYS: readonly Overlay[] = [
     en: { label: "Landslide hazard (PAI, PMTiles)", fonte: "ISPRA IdroGEO, PAI mosaic (CC BY 4.0)" },
     cadenza: STATICO,
     dato: "pai_frana",
-    disponibile: () => Boolean(config.paiPmtilesUrl),
+    disponibile: () => installata() && Boolean(config.paiPmtilesUrl),
   },
   {
     id: "iffi-pmtiles",
@@ -392,10 +412,11 @@ export const OVERLAYS: readonly Overlay[] = [
     en: { label: "Mapped landslides (IFFI, PMTiles)", fonte: "ISPRA IdroGEO, IFFI inventory (CC BY-SA 4.0)" },
     cadenza: STATICO,
     dato: "iffi",
-    disponibile: () => Boolean(config.iffiPmtilesUrl),
+    disponibile: () => installata() && Boolean(config.iffiPmtilesUrl),
   },
   {
     id: "idraulica",
+    disponibile: installata,
     gruppo: "flood",
     label: "Pericolosità idraulica",
     fonte: "ISPRA, mosaico PGRA",
@@ -423,6 +444,7 @@ export const OVERLAYS: readonly Overlay[] = [
   },
   {
     id: "alluvioni",
+    disponibile: installata,
     gruppo: "flood",
     label: "Alluvioni osservate",
     fonte: "Copernicus EMS, 2023-2026",
@@ -441,6 +463,7 @@ export const OVERLAYS: readonly Overlay[] = [
     // giro orario dell'alluvione dal radar DPC (`pluvial.observed.rarity`) e lo
     // serve `rain_rarity_at` (migrazione 136). Niente climatologia nuova.
     id: "rarita",
+    disponibile: installata,
     gruppo: "flood",
     label: "Rarità della pioggia caduta (adesso)",
     fonte:
@@ -478,6 +501,7 @@ export const OVERLAYS: readonly Overlay[] = [
     // servita da `valley_height_at` (migrazione 137). È l'approssimazione
     // dell'HAND che Limen calcola, non l'HAND sul reticolo: il nome lo dice.
     id: "fondo-valle",
+    disponibile: installata,
     gruppo: "flood",
     label: "Quota sul fondo valle (≈ HAND)",
     fonte:
@@ -529,6 +553,7 @@ export const OVERLAYS: readonly Overlay[] = [
     // Dall'API e non da pg_tileserv (#255): la posizione di un privato esce
     // già arrotondata, e il ruolo delle tile non deve vedere i dispositivi.
     id: "stazioni",
+    disponibile: installata,
     gruppo: "cittadini",
     label: "Stazioni dei cittadini",
     fonte: "Limen, misure CC BY 4.0",

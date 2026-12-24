@@ -14,9 +14,14 @@ import type { FormEvent, JSX } from "react";
 import { ApiClientError, defaultApiClient } from "../lib/api-client";
 import { testi, useTesti } from "../lib/i18n";
 import type { CollegamentoSensore, TipoSensore } from "../types";
+import { config } from "../lib/env";
+import SoloInstallata from "./SoloInstallata";
 
 const T = testi(
   {
+    demoTitolo: "Registrare un sensore",
+    demoTesto:
+      "Il modulo manda per email, a chi gestisce l'installazione, la richiesta di registrare un sensore. La richiesta da sola non crea nessun dispositivo.",
     sezione: "Registra un sensore",
     chiusa:
       "Le registrazioni dei sensori non sono ancora aperte: questa pagina " +
@@ -81,6 +86,9 @@ const T = testi(
     },
   },
   {
+    demoTitolo: "Register a sensor",
+    demoTesto:
+      "The form emails the person who runs the installation a request to register a sensor. The request alone creates no device.",
     sezione: "Register a sensor",
     chiusa:
       "Sensor registration is not open yet: this page already explains how " +
@@ -180,6 +188,15 @@ function base64(file: File): Promise<string> {
 }
 
 export default function RegistrazioneSensore(): JSX.Element | null {
+  return config.demo ? <Descritta /> : <Modulo />;
+}
+
+function Descritta(): JSX.Element {
+  const t = useTesti(T);
+  return <SoloInstallata titolo={t.demoTitolo} descrizione={t.demoTesto} />;
+}
+
+function Modulo(): JSX.Element | null {
   const t = useTesti(T);
   const [aperta, setAperta] = useState<boolean | null>(null);
   const [indirizzo, setIndirizzo] = useState(true);

@@ -32,6 +32,7 @@ import type {
   QuotaOss,
   TassoBaseOss,
 } from "../types";
+import { RigaSoloInstallata } from "./SoloInstallata";
 
 const ISSUE_URL = "https://github.com/agent-engineering-studio/limen/issues/";
 
@@ -74,6 +75,7 @@ export function periodo(
 
 const T = testi(
   {
+    reportDemo: "I report degli esperimenti non sono nella demo.",
     pagina: "Osservatorio scientifico",
     eyebrow: "Ricerca · in sola lettura",
     titolo: "Osservatorio scientifico",
@@ -170,6 +172,7 @@ const T = testi(
     laboratorio: "Apri il Laboratorio",
   },
   {
+    reportDemo: "Experiment reports are not part of the demo.",
     pagina: "Scientific observatory",
     eyebrow: "Research · read-only",
     titolo: "Scientific observatory",
@@ -633,6 +636,7 @@ function Registro({
         {t.registroLede} {t.vediLaboratorio}{" "}
         <a href="#/laboratorio">{t.laboratorio}</a>
       </p>
+      {config.demo ? <RigaSoloInstallata testo={t.reportDemo} /> : null}
       {esperimenti.length === 0 ? (
         <p className="shadow-muted">{t.nessunEsperimento}</p>
       ) : (

@@ -3,13 +3,15 @@
 // (blu↔grigio↔viola), deliberatamente diversa dalla YlOrRd del rischio: qui
 // il colore significa "disaccordo tra modelli", non "pericolo".
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 import { config } from "../lib/env";
 import { testi, useTesti } from "../lib/i18n";
+import { assicuraPmtiles } from "../lib/pmtiles";
+import { maxzoomSorgente, urlTile, ZOOM_ARCHIVI } from "../lib/risk-tiles";
 
 const SOURCE_ID = "limen-divergence";
 const LAYER_ID = "limen-divergence-fill";
@@ -32,6 +34,8 @@ const DIVERGENCE_COLOR: maplibregl.ExpressionSpecification = [
 
 const T = testi(
   {
+    ingrandisci: "Ingrandisci la mappa per vedere le celle",
+    senzaDati: "Dati della demo non disponibili",
     mappa: "Mappa della divergenza tra sistema ufficiale e modello IA",
     legenda: "Legenda della divergenza",
     vede: "l'IA vede ",
@@ -41,6 +45,8 @@ const T = testi(
     accordo: "d'accordo",
   },
   {
+    ingrandisci: "Zoom in to see the cells",
+    senzaDati: "Demo data not available",
     mappa: "Map of the divergence between the official system and the AI model",
     legenda: "Divergence legend",
     vede: "the AI sees ",
@@ -59,10 +65,13 @@ export default function DivergenceMap(props: DivergenceMapProps): JSX.Element {
   const t = useTesti(T);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const tileserv = (props.tileservUrl ?? config.tileservUrl).replace(/\/+$/, "");
-  const tilesUrl = `${tileserv}/${TILE_LAYER}/{z}/{x}/{y}.pbf`;
+  const tilesUrl = urlTile(tileserv, TILE_LAYER);
+  const [zoom, setZoom] = useState(config.defaultZoom);
+  const [assente, setAssente] = useState(false);
 
   useEffect(() => {
     if (!containerRef.current) return;
+    if (config.demo) assicuraPmtiles();
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: {
@@ -77,8 +86,8 @@ export default function DivergenceMap(props: DivergenceMapProps): JSX.Element {
           [SOURCE_ID]: {
             type: "vector",
             tiles: [tilesUrl],
-            minzoom: 5,
-            maxzoom: 14,
+            minzoom: config.demo ? ZOOM_ARCHIVI.divergenza[0] : 5,
+            maxzoom: maxzoomSorgente("divergenza", 14),
           },
         },
         layers: [
@@ -100,12 +109,30 @@ export default function DivergenceMap(props: DivergenceMapProps): JSX.Element {
       zoom: config.defaultZoom,
     });
     map.addControl(new maplibregl.NavigationControl(), "top-right");
+    if (config.demo) {
+      map.on("zoom", () => setZoom(map.getZoom()));
+      map.on("error", (e: unknown) => {
+        if ((e as { sourceId?: string }).sourceId === SOURCE_ID) setAssente(true);
+      });
+      map.on("sourcedata", (e: maplibregl.MapSourceDataEvent) => {
+        if (e.sourceId === SOURCE_ID && e.isSourceLoaded) setAssente(false);
+      });
+    }
     return () => map.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tileserv]);
 
   return (
     <div className="divergence-map-wrap">
+      {!config.demo ? null : assente ? (
+        <p className="riga-demo" role="alert">
+          {t.senzaDati}
+        </p>
+      ) : zoom < ZOOM_ARCHIVI.divergenza[0] ? (
+        <p className="riga-demo" role="status">
+          {t.ingrandisci}
+        </p>
+      ) : null}
       <div
         ref={containerRef}
         className="divergence-map"

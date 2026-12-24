@@ -9,6 +9,7 @@ import { useMemo } from "react";
 
 import { config, impostaRilievo, sullOrigine } from "./env";
 import { testi, useLingua, type Lingua } from "./i18n";
+import { MOTIVO_DEMO } from "./overlays";
 
 export const DEM_SOURCE_ID = "limen-dem";
 export const HILLSHADE_LAYER_ID = "limen-rilievo-ombre";
@@ -64,6 +65,7 @@ export function motivoSenzaRilievo(
   demUrl: string | undefined = config.demPmtilesUrl,
   webgl2: () => boolean = supportaWebgl2,
 ): string | null {
+  if (config.demo) return MOTIVO_DEMO[lingua];
   if (!demUrl) return T[lingua].senzaDem;
   if (!webgl2()) return T[lingua].senzaWebgl2;
   return null;
@@ -83,7 +85,7 @@ export async function trovaRilievo(
   attesaMs = 2000,
   daBuild: string | undefined = import.meta.env.VITE_DEM_PMTILES_URL as string | undefined,
 ): Promise<void> {
-  if (config.demPmtilesUrl || daBuild === "off") return;
+  if (config.demo || config.demPmtilesUrl || daBuild === "off") return;
   const fermo = new AbortController();
   const timer = setTimeout(() => fermo.abort(), attesaMs);
   try {

@@ -36,6 +36,7 @@ import type {
 } from "../types";
 import SourceHistoryTimeline, { GIORNI_STORICO } from "./SourceHistoryTimeline";
 import { SEMAFORO, SourceStatusBadge } from "./SourceStatusBadge";
+import { config } from "../lib/env";
 
 const PERICOLI: HazardType[] = ["landslide", "flood", "wildfire"];
 
@@ -268,7 +269,7 @@ export default function SourceHealthPanel(): JSX.Element {
         });
     };
     leggi();
-    const id = window.setInterval(leggi, AGGIORNA_OGNI_MS);
+    const id = config.demo ? undefined : window.setInterval(leggi, AGGIORNA_OGNI_MS);
     return () => {
       ctrl.abort();
       window.clearInterval(id);
