@@ -28,11 +28,14 @@ import type {
 import { ConceptHint } from "./ConceptHint";
 import { tempoFa } from "./SourceHealthPanel";
 import { config } from "../lib/env";
+import SoloInstallata from "./SoloInstallata";
 
 const AGGIORNA_OGNI_MS = 5 * 60_000;
 
 const T = testi(
   {
+    demoTesto:
+      "Mostra quali modelli meteo usa l'installazione, l'ultima corsa di ciascuno e se gli indirizzi del meteo rispondono. Sono controlli dal vivo, che si fanno su un'installazione di Limen.",
     pagina: "Meteo",
     occhiello: "Ricerca · meteo",
     titolo: "Il meteo che muove la mappa",
@@ -92,6 +95,8 @@ const T = testi(
     attribuzioni: "Attribuzioni",
   },
   {
+    demoTesto:
+      "It shows which weather models the installation uses, the latest run of each and whether the weather endpoints answer. These are live checks, made on a Limen installation.",
     pagina: "Weather",
     occhiello: "Research · weather",
     titolo: "The weather that moves the map",
@@ -173,6 +178,19 @@ export function testoStato(
 }
 
 export default function WeatherPage(): JSX.Element {
+  return config.demo ? <Descritta /> : <StatoMeteo />;
+}
+
+function Descritta(): JSX.Element {
+  const t = useTesti(T);
+  return (
+    <div className="explainer sci">
+      <SoloInstallata titolo={t.titolo} descrizione={t.demoTesto} />
+    </div>
+  );
+}
+
+function StatoMeteo(): JSX.Element {
   const t = useTesti(T);
   const loc = useLocale();
   const [stato, setStato] = useState<WeatherStatusResponse | null>(null);
@@ -194,7 +212,7 @@ export default function WeatherPage(): JSX.Element {
         });
     };
     leggi();
-    const id = config.demo ? undefined : window.setInterval(leggi, AGGIORNA_OGNI_MS);
+    const id = window.setInterval(leggi, AGGIORNA_OGNI_MS);
     return () => {
       ctrl.abort();
       window.clearInterval(id);

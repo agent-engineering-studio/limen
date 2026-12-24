@@ -1477,7 +1477,8 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
   // I comuni in allerta cambiano a ogni giro orario: finché il livello è
   // acceso si rilegge ogni quarto d'ora, senza aspettare che si ricostruisca la mappa.
   useEffect(() => {
-    if (!overlayAttivi.has("comuni-allerta")) return;
+    // In demo la fotografia non cambia: resta la prima lettura.
+    if (config.demo || !overlayAttivi.has("comuni-allerta")) return;
     const id = window.setInterval(() => {
       const map = props.mapRef?.current;
       if (map) void aggiornaComuneAllerte(map, hazardRef.current, defaultApiClient);

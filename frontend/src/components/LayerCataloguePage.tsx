@@ -24,6 +24,9 @@ import { useMapState } from "../lib/map-state";
 import { useMotivoSenzaRilievo } from "../lib/rilievo";
 import type { HazardType, LayersCoverageResponse, SourceHealth } from "../types";
 import { tempoFa } from "./SourceHealthPanel";
+import { config } from "../lib/env";
+import { motivoOverlayAssente, OVERLAYS } from "../lib/overlays";
+import { InstallaLimen } from "./SoloInstallata";
 
 const TUTTI_I_PERICOLI: readonly HazardType[] = ["landslide", "flood", "wildfire"];
 
@@ -121,8 +124,21 @@ function Interruttore({ voce }: { voce: VoceCatalogo }): JSX.Element {
   const { overlayAttivi, commutaOverlay, vista, impostaVista, orizzonte, impostaOrizzonte } =
     useMapState();
   const { view, select } = useHazard();
+  const { lingua } = useLingua();
   const a = voce.azione;
   if (a === null) {
+    if (config.demo) {
+      const overlay = OVERLAYS.find((o) => voce.id === `overlay-${o.id}`);
+      const motivo = overlay ? motivoOverlayAssente(overlay, lingua) : null;
+      // Il rilievo ha già il motivo nella descrizione: resta il collegamento.
+      if (motivo || voce.id === "rilievo") {
+        return (
+          <p className="liv-nota">
+            {motivo} <InstallaLimen />
+          </p>
+        );
+      }
+    }
     return (
       <p className="liv-nota">
         {voce.stato === "non_caricato" && !voce.nelPunteggio ? t.nonDisponibile : t.senzaDisegno}

@@ -62,6 +62,9 @@ function distanzaEn(d: string): string {
 
 const T = testi(
   {
+    nonValutata: "non valutata",
+    nonValutataSpiega:
+      "Questo pericolo non è stato calcolato su questa cella: non vuol dire che sia assente.",
     ridotta: "Dettagli non inclusi nella demo per questa cella",
     pioggiaDemo: "La pioggia a 48 ore non è nella demo.",
     schede: {
@@ -239,6 +242,9 @@ const T = testi(
     picco: "picco",
   },
   {
+    nonValutata: "not assessed",
+    nonValutataSpiega:
+      "This hazard has not been computed for this cell: it does not mean it is absent.",
     ridotta: "Details not included in the demo for this cell",
     pioggiaDemo: "The 48-hour rain is not part of the demo.",
     schede: { landslide: "Landslide", flood: "Flood", wildfire: "Wildfire" },
@@ -788,7 +794,13 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
             >
               <span
                 className="popup-scheda-chip"
-                style={{ background: RISK_COLOR_BY_LEVEL[livello] }}
+                // In demo senza valore è grigio, mai il colore di «nessuno».
+                style={{
+                  background:
+                    config.demo && v?.score == null
+                      ? "var(--muted)"
+                      : RISK_COLOR_BY_LEVEL[livello],
+                }}
                 aria-hidden
               />
               {t.schede[h]}{" "}
@@ -842,17 +854,34 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
 
   if (!cellId) return null;
 
+  // In demo un 404 è un pericolo non calcolato su questa cella, non un guasto.
+  if (error && config.demo && error.tipo === "404") {
+    return (
+      <aside className="popup-card" role="dialog" aria-labelledby="cell-id">
+        {schede}
+        <h3 id="cell-id">{t.cella(cellId)}</h3>
+        <p>
+          <span className="level-chip is-unknown">{t.nonValutata}</span>
+        </p>
+        <p className="verdict verdict-neutral" role="status">
+          {t.nonValutataSpiega}
+        </p>
+        {ridotta ? <RigaSoloInstallata testo={t.ridotta} /> : null}
+        {onDismiss ? (
+          <button type="button" onClick={onDismiss}>
+            {t.chiudi}
+          </button>
+        ) : null}
+      </aside>
+    );
+  }
   if (error) {
-    // In demo un 404 è un dato non esportato, non un guasto.
-    const assente = config.demo && error.tipo === "404";
     return (
       <aside className="popup-card" role="dialog" aria-labelledby="cell-id">
         <h3 id="cell-id">{t.cella(cellId)}</h3>
-        <p style={{ color: assente ? "var(--muted)" : "var(--warn)" }}>
+        <p style={{ color: "var(--warn)" }}>
           {error.tipo === "404"
-            ? assente
-              ? t.ridotta
-              : t.nonRivalutata
+            ? t.nonRivalutata
             : error.tipo === "api"
               ? t.errore(error.status, error.message)
               : error.tipo === "msg"

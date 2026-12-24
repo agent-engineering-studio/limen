@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import AvvisoAi from "../components/AvvisoAi";
 import CellPopup from "../components/CellPopup";
+import DivergenceMap from "../components/DivergenceMap";
+import LayerCataloguePage from "../components/LayerCataloguePage";
 import ComeNasce from "../components/ComeNasce";
 import ConsumiAi from "../components/ConsumiAi";
 import ContributoEsperto from "../components/ContributoEsperto";
@@ -21,9 +23,11 @@ import RegioniPage from "../components/RegioniPage";
 import RegistrazioneSensore from "../components/RegistrazioneSensore";
 import RiskMap from "../components/RiskMap";
 import SourceHealthPanel from "../components/SourceHealthPanel";
+import WeatherPage from "../components/WeatherPage";
 import WorkspacePage from "../components/WorkspacePage";
 import { ApiClient, ApiClientError, defaultApiClient } from "../lib/api-client";
 import { copernicusModificato, meteoEcmwf } from "../lib/attribuzioni";
+import { INTERVALLO_COMUNE_ALLERTE_MS } from "../lib/comune-alerts-layer";
 import { LINK_CLAUDE, LINK_INSTALLA } from "../lib/demo";
 import { config } from "../lib/env";
 import { HazardProvider } from "../lib/hazard";
@@ -94,6 +98,7 @@ const FUORI = [
   /^\/api\/lab\/esperimenti\//,
   /impronta=/,
   /^\/api\/contributi/,
+  /^\/api\/weather\/status/,
   /\.pdf/,
 ];
 const fuori = (percorsi: string[]): string[] =>
@@ -366,14 +371,25 @@ describe("scheda della cella in demo", () => {
     expect(container.querySelector(".level-chip.is-unknown")).not.toBeNull();
   });
 
-  it("un pericolo non esportato non è un errore", async () => {
+  it("un pericolo non calcolato è «non valutata», mai calma", async () => {
     annotaRichieste();
-    monta();
+    vi.spyOn(defaultApiClient, "getCellMultiHazard").mockResolvedValue({
+      scope: "cell",
+      cell_id: CELLA,
+      worst_hazard: "flood",
+      per_hazard: [{ hazard: "landslide", score: 0.2, level: "Low" }],
+    } as never);
+    const { container } = monta();
 
-    expect(
-      await screen.findByText("Dettagli non inclusi nella demo per questa cella"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("non valutata")).toHaveClass("is-unknown");
+    expect(screen.getByText(/non è stato calcolato su questa cella/)).toBeInTheDocument();
     expect(screen.queryByText(/Riprova/)).toBeNull();
+    expect(container.querySelector(".popup-score")).toBeNull();
+    // Le schede restano, e quelle senza valore non hanno il colore di «nessuno».
+    const schede = screen.getAllByRole("tab");
+    expect(schede).toHaveLength(3);
+    const chip = schede[1]!.querySelector<HTMLElement>(".popup-scheda-chip")!;
+    expect(chip.style.background).toBe("var(--muted)");
   });
 
   it("un 502 resta un errore", async () => {
@@ -494,5 +510,122 @@ describe("App", () => {
         .filter((m) => !m.includes("ApiClientError: 404")),
     ).toEqual([]);
     unmount();
+  });
+});
+
+describe("lo stato del meteo", () => {
+  it("in demo è descritto e non si chiede", () => {
+    const meteo = vi.spyOn(defaultApiClient, "getWeatherStatus");
+    renderLingua(<WeatherPage />);
+
+    expect(screen.getByRole("link", { name: "Installa Limen" })).toHaveAttribute(
+      "href",
+      LINK_INSTALLA,
+    );
+    expect(screen.queryByText(/caricamento|lettura/i)).toBeNull();
+    expect(meteo).not.toHaveBeenCalled();
+  });
+});
+
+/** Gli ascoltatori che i componenti registrano sulla mappa finta. */
+function ascolti(): Map<string, (e: unknown) => void> {
+  const su = new Map<string, (e: unknown) => void>();
+  const finta = maplibregl.Map.prototype as unknown as {
+    on: (tipo: string, a: unknown) => unknown;
+  };
+  vi.spyOn(finta, "on").mockImplementation(function (this: unknown, tipo, a) {
+    if (typeof a === "function") su.set(tipo, a as (e: unknown) => void);
+    return this;
+  });
+  return su;
+}
+
+describe("livelli che la demo non ha", () => {
+  it("il catalogo dice perché e porta a Installa Limen", async () => {
+    annotaRichieste();
+    renderLingua(
+      <HazardProvider>
+        <MapStateProvider>
+          <LayerCataloguePage />
+        </MapStateProvider>
+      </HazardProvider>,
+    );
+
+    const motivi = await screen.findAllByText(
+      /^Non incluso nella demo: disponibile installando Limen/,
+      { selector: ".liv-nota" },
+    );
+    expect(motivi.length).toBeGreaterThan(0);
+    for (const m of motivi) {
+      expect(m.querySelector("a")).toHaveAttribute("href", LINK_INSTALLA);
+    }
+    expect(screen.queryByText("Non disponibile su questo sito.")).toBeNull();
+  });
+
+  it("un link con un livello assente non lo conta fra quelli attivi", async () => {
+    const errori = vi.spyOn(console, "error").mockImplementation(() => {});
+    annotaRichieste();
+    window.location.hash = "#/dashboard?livelli=pai,dpc";
+    const { container, unmount } = renderLingua(
+      <HazardProvider>
+        <MapStateProvider>
+          <App />
+        </MapStateProvider>
+      </HazardProvider>,
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+
+    expect(container.querySelector(".map-conta")?.textContent).toBe("1");
+    expect(
+      errori.mock.calls
+        .map((c) => c.map(String).join(" "))
+        .filter((m) => !m.includes("ApiClientError: 404")),
+    ).toEqual([]);
+    unmount();
+  });
+
+  it("la divergenza chiede di ingrandire sotto zoom 7 e dice se l'archivio manca", () => {
+    const su = ascolti();
+    renderLingua(<DivergenceMap />);
+    expect(screen.queryByText("Ingrandisci la mappa per vedere le celle")).toBeNull();
+
+    // La mappa finta sta a zoom 6.
+    act(() => su.get("zoom")?.({}));
+    expect(screen.getByText("Ingrandisci la mappa per vedere le celle")).toBeInTheDocument();
+
+    act(() => su.get("error")?.({ sourceId: "limen-divergence" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Dati della demo non disponibili");
+  });
+
+  it("fuori dalla demo la divergenza non aggiunge avvisi", () => {
+    demo(false);
+    const su = ascolti();
+    renderLingua(<DivergenceMap />);
+
+    expect(su.has("zoom")).toBe(false);
+    expect(su.has("error")).toBe(false);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    [true, 0],
+    [false, 1],
+  ])("i comuni in allerta si rileggono a tempo solo fuori dalla demo (%s)", (acceso, volte) => {
+    demo(acceso);
+    annotaRichieste();
+    const intervalli = vi.spyOn(window, "setInterval");
+    renderLingua(
+      <HazardProvider>
+        <MapStateProvider>
+          <RiskMap overlayAttivi={new Set(["comuni-allerta"])} />
+        </MapStateProvider>
+      </HazardProvider>,
+    );
+
+    expect(
+      intervalli.mock.calls.filter((c) => c[1] === INTERVALLO_COMUNE_ALLERTE_MS),
+    ).toHaveLength(volte);
   });
 });

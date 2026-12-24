@@ -54,7 +54,7 @@ import { defaultCompare } from "./lib/map-compare";
 import { pageFromHash, redirectOf, type Page } from "./lib/navigation";
 import { useHazard, useNomePericolo } from "./lib/hazard";
 import { config } from "./lib/env";
-import { OVERLAYS, testoOverlay } from "./lib/overlays";
+import { OVERLAYS, overlayDisponibile, testoOverlay } from "./lib/overlays";
 import { useLivelloAllerta } from "./lib/comune-alerts-layer";
 import FasciaDemo from "./components/FasciaDemo";
 
@@ -466,7 +466,10 @@ export function App(): JSX.Element {
     });
   }, [page, cellaLink, setSelected]);
 
-  const attiviNomi = OVERLAYS.filter((o) => overlayAttivi.has(o.id)).map(
+  // In demo un link può chiedere un livello che non c'è: non si elenca.
+  const attiviNomi = OVERLAYS.filter(
+    (o) => overlayAttivi.has(o.id) && (!config.demo || overlayDisponibile(o)),
+  ).map(
     (o) => testoOverlay(o, lingua, livelloAllerta).label,
   );
 
