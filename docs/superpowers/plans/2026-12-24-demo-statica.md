@@ -45,9 +45,9 @@
 data/manifest.json          letto dalla SPA e dall'Action
 data/file.json              {percorso: {byte, sha256}} di tutti gli altri file, manifest escluso
 data/api/<nome>.json        una risposta per richiesta
-data/comuni/<istat>.json    {"/api/comune/…": payload, …}
+data/comuni/<istat>.json    {chiave(richiesta): payload}, per esempio "/api/comune/072006/geometry"
 data/comuni/indice.json     [{istat_code, name, aoi_id}]
-data/celle/<aoi>/<r//16>_<c//16>.json   {cell_id: {"completa": bool, "risposte": {richiesta: payload}}}
+data/celle/<aoi>/<r//16>_<c//16>.json   {cell_id: {"completa": bool, "risposte": {chiave(richiesta): payload}}}
 data/tiles/<nome>.pmtiles
 ```
 
@@ -63,6 +63,12 @@ data/tiles/<nome>.pmtiles
 `istantanea` è l'istante **più vecchio** fra gli ultimi aggiornamenti delle regioni esportate: la demo non si dichiara mai più fresca di quanto è.
 
 Nome di una richiesta: si toglie `/api/`, le query si ordinano, `/` diventa `_`, `?` diventa `__`, `=` e `&` diventano `-`. `/api/report/national?hazard=flood` → `report_national__hazard-flood.json`.
+
+Chiave di una risposta raggruppata: percorso e query ordinata; per una cella solo la parte dopo il suo id (`breakdown?hazard=flood`). `fwi-normale` non porta la query: ne esiste una per cella. I casi condivisi fra Python e TypeScript sono in `tests/fixtures/demo_nomi.json` (`file` e `chiavi`).
+
+Un campo in `ammessi` esce; uno in `esclusi` sparisce, o resta vuoto se è una mappa o una lista; qualunque altro ferma l'esportazione. I testi in `vietati` non devono comparire in nessun file.
+
+Una cella è **completa** se, per almeno un pericolo, adesso o in una scadenza della previsione, è da Moderato in su o non è misurata. Le altre hanno solo le voci con `ridotta: true`.
 
 Nome di una vista: `celle_<pericolo|multi>_<0|24|48|72>`, oppure `regioni`, `comuni`, `dpc`, `bruciate`, `divergenza`. Dentro le tile restano i nomi di layer e gli attributi di oggi.
 
@@ -103,8 +109,9 @@ Il tech lead fa il commit di ogni ondata su `feat/demo-statica` prima che parta 
 **Interfaces — Produces:**
 - `nome_file(richiesta: str) -> str`
 - `file_cella(cell_id: str) -> str` (id `aoi|riga|colonna`)
-- `filtra(payload: Any, ammessi: Sequence[str], esclusi: Sequence[str], *, dove: str) -> Any`; percorsi con i punti, `*` per ogni elemento di lista o chiave di mappa, `**` per un intero sottoalbero; solleva `CampoNonDichiarato(dove, percorso)`
-- `carica_contratto() -> Contratto`, pydantic `extra="forbid"`: `nazionali`, `per_aoi`, `per_comune`, `per_cella`, `lab`, ciascuna lista di `{richiesta, parametri, ammessi, esclusi}`; più `tetto_mb: 200`, `zoom_celle: [7, 10]`, `lato_blocco: 16`
+- `filtra(payload: Any, ammessi: Sequence[str], esclusi: Sequence[str], *, dove: str) -> Any`; percorsi con i punti, `*` per ogni elemento di lista o chiave di mappa, `**` per un intero sottoalbero; solleva `CampoNonDichiaratoError(dove, percorso)`
+- `chiave(richiesta: str) -> str`, la chiave nei file raggruppati
+- `carica_contratto() -> Contratto`: `nazionali`, `per_aoi` (`{aoi}`), `per_comune` (`{istat}`), `per_cella` (`{cella}`), `lab`, tuple di `Voce`; `tetto_mb`, `zoom_celle`, `vietati`, `fuori`. `Voce`: `richieste`, `parametri` (valori fissi o `Da(da, percorso)`), `ridotta`, `facoltativa` (un 404 è atteso). `Contratto.campi(voce) -> (ammessi, esclusi)`
 
 - [ ] **Step 1: test che falliscono**
 
@@ -117,14 +124,14 @@ def test_file_cella():
     assert file_cella("it-puglia|33|15") == "celle/it-puglia/2_0.json"
 
 def test_un_campo_nuovo_ferma_l_esportazione():
-    with pytest.raises(CampoNonDichiarato, match="comuni.*.telefono"):
+    with pytest.raises(CampoNonDichiaratoError, match="comuni.*.telefono"):
         filtra({"comuni": [{"name": "Bari", "telefono": "x"}]}, ["comuni.*.name"], [], dove="/api/comuni")
 
 def test_un_campo_escluso_sparisce():
     assert filtra({"a": 1, "b": 2}, ["a"], ["b"], dove="x") == {"a": 1}
 
 def test_il_contratto_non_nomina_dati_vietati():
-    richieste = [v.richiesta for v in tutte(carica_contratto())]
+    richieste = [r for v in carica_contratto().voci() for r in v.richieste]
     vietate = ("telegram", "sensori", "installazione", "contributi", "ai-usage", "status/llm", "rain-outlook", "rain-models")
     assert not [r for r in richieste if any(v in r for v in vietate)]
 ```
@@ -163,7 +170,7 @@ async def test_la_cella_bassa_ha_classe_e_componenti(esportato):
     assert not any("history" in r for r in bassa["risposte"])
 
 async def test_uno_sweep_a_meta_ferma_l_esportazione(...):
-    with pytest.raises(FotografiaMossa):
+    with pytest.raises(FotografiaMossaError):
         await esporta(...)          # l'ultimo aggiornamento cambia fra inizio e fine
     assert not (uscita / "data").exists()
 
@@ -176,7 +183,7 @@ async def test_il_manifest_descrive_i_file(esportato): ...
 ```
 
 - [ ] **Step 2:** lanciarli e vederli fallire.
-- [ ] **Step 3:** implementare. Celle complete dalle app, al massimo 8 richieste insieme; per le altre una sola lettura in blocco di `latest_risk`, resa con `CellBreakdownResponse`. Si scrive in `DIR/data.tmp` e si rinomina alla fine. L'ultimo aggiornamento per regione si legge prima e dopo, e se cambia si solleva `FotografiaMossa`. `scheduler` spento e nessun client HTTP reale nelle app.
+- [ ] **Step 3:** implementare. Celle complete dalle app, al massimo 8 richieste insieme; per le altre una sola lettura in blocco di `latest_risk`, resa con `CellBreakdownResponse`. Si scrive in `DIR/data.tmp` e si rinomina alla fine. L'ultimo aggiornamento per regione si legge prima e dopo, e se cambia si solleva `FotografiaMossaError`. `scheduler` spento e nessun client HTTP reale nelle app.
 - [ ] **Step 4:** il comando registra con `structlog` file, celle, byte e durata, ed esce 1 se il peso supera `tetto_mb`, dicendo quali cartelle pesano di più. Non taglia nulla da solo.
 - [ ] **Step 5:** test del compito, `tests/unit/test_service_boundaries.py`, ruff e mypy verdi; commit.
 
@@ -314,7 +321,7 @@ Il README è in inglese e resta in inglese; la guida nuova è in italiano. Il pe
 
 **Files:** Create `scripts/verifica_demo.py` (solo libreria standard), `scripts/pubblica_demo.sh`; Modify `.github/workflows/docs.yml`; Test `tests/unit/test_verifica_demo.py`
 
-**Interfaces — Produces:** `verifica(archivio: Path, destinazione: Path, *, tetto_mb: int, adesso: datetime) -> list[str]`, solleva `PacchettoNonValido`.
+**Interfaces — Produces:** `verifica(archivio: Path, destinazione: Path, *, tetto_mb: int, adesso: datetime) -> list[str]`, solleva `PacchettoNonValidoError`.
 
 - [ ] **Step 1: test che falliscono**
 

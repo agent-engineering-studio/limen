@@ -1,0 +1,21 @@
+{
+  "file": {
+    "/api/regioni": "regioni.json",
+    "/api/report/national": "report_national.json",
+    "/api/report/national?hazard=flood": "report_national__hazard-flood.json",
+    "/api/comuni/alerts?horizon=24&hazard=wildfire": "comuni_alerts__hazard-wildfire-horizon-24.json",
+    "/api/comuni/alerts?hazard=wildfire&horizon=24": "comuni_alerts__hazard-wildfire-horizon-24.json",
+    "/api/aoi/it-puglia/spiegazione?hazard=landslide": "aoi_it-puglia_spiegazione__hazard-landslide.json",
+    "/api/sources/health/openmeteo.forecast/history?days=7": "sources_health_openmeteo.forecast_history__days-7.json",
+    "/api/alerts/forecast?since_hours=72": "alerts_forecast__since_hours-72.json"
+  },
+  "chiavi": {
+    "/api/comune/072006": "/api/comune/072006",
+    "/api/comune/072006/history?hours=168": "/api/comune/072006/history?hours=168",
+    "/api/layers/coverage?istat=072006": "/api/layers/coverage?istat=072006",
+    "/api/cell/it-puglia%7C33%7C15/breakdown?hazard=flood": "breakdown?hazard=flood",
+    "/api/cell/it-puglia|33|15/history?hours=72&hazard=flood": "history?hazard=flood&hours=72",
+    "/api/cell/it-puglia%7C33%7C15/multi-hazard": "multi-hazard",
+    "/api/cell/it-puglia%7C33%7C15/fwi-normale?fwi=12.30&month=7": "fwi-normale"
+  }
+}
