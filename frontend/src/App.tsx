@@ -56,6 +56,7 @@ import { useHazard, useNomePericolo } from "./lib/hazard";
 import { config } from "./lib/env";
 import { OVERLAYS, testoOverlay } from "./lib/overlays";
 import { useLivelloAllerta } from "./lib/comune-alerts-layer";
+import FasciaDemo from "./components/FasciaDemo";
 
 const T = testi(
   {
@@ -625,9 +626,10 @@ export function App(): JSX.Element {
       >
         {t.saltaAlContenuto}
       </a>
+      {config.demo ? <FasciaDemo /> : null}
       <header className="app-header">
         <a className="brand" href="#/">
-          <img src="/logo.png" alt="" className="app-logo" height={36} />
+          <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" className="app-logo" height={36} />
           <span className="brand-name">Limen</span>
           <span className="brand-tag">{t.tag}</span>
         </a>

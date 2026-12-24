@@ -11,6 +11,7 @@ import type {
   LabAiActivity,
   LabTimelineRun,
 } from "./lab-types";
+import { config } from "./env";
 
 export interface Loadable<T> {
   data: T | null;
@@ -50,7 +51,9 @@ export function useLoad<T>(
     };
     setState((s) => ({ ...s, loading: true }));
     run();
-    const timer = refreshMs ? window.setInterval(run, refreshMs) : undefined;
+    // In demo la fotografia non cambia.
+    const timer =
+      refreshMs && !config.demo ? window.setInterval(run, refreshMs) : undefined;
     return () => {
       ctrl.abort();
       if (timer !== undefined) window.clearInterval(timer);

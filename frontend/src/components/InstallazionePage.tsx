@@ -24,6 +24,8 @@ import type {
   LivelloDato,
   VoceDato,
 } from "../types";
+import { config } from "../lib/env";
+import SoloInstallata from "./SoloInstallata";
 
 const CHIAVE_TOKEN = "limen-installazione-token";
 const AGGIORNA_OGNI_MS = 5000;
@@ -68,6 +70,9 @@ function peso(byte: number): string {
 
 const T = testi(
   {
+    demoTitolo: "Installazione e salute",
+    demoTesto:
+      "Mostra quali dati ha l'installazione, a che punto sono i download e lo stato del server: fonti, celle non misurate, disco e backup. Con il token di installazione si avviano i download e si aggiungono regioni da monitorare.",
     occhiello: "Installazione",
     titolo: "Limen è pronto?",
     titoloInstallato: "Come sta Limen",
@@ -130,6 +135,9 @@ const T = testi(
     erroreAzione: "La richiesta non è andata a buon fine.",
   },
   {
+    demoTitolo: "Installation and health",
+    demoTesto:
+      "It shows which data the installation has, how the downloads are going and how the server is doing: sources, unmeasured cells, disk and backup. With the installation token you start downloads and add regions to monitor.",
     occhiello: "Installation",
     titolo: "Is Limen ready?",
     titoloInstallato: "How Limen is doing",
@@ -215,6 +223,19 @@ function tokenDalLink(): string {
 }
 
 export function InstallazionePage(): JSX.Element {
+  return config.demo ? <Descritta /> : <Installazione />;
+}
+
+function Descritta(): JSX.Element {
+  const t = useTesti(T);
+  return (
+    <main className="installazione">
+      <SoloInstallata titolo={t.demoTitolo} descrizione={t.demoTesto} />
+    </main>
+  );
+}
+
+function Installazione(): JSX.Element {
   const t = useTesti(T);
   const { lingua } = useLingua();
   const [stato, setStato] = useState<InstallazioneStato | null>(null);

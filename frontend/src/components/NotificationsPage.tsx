@@ -12,9 +12,13 @@ import type { JSX } from "react";
 import { defaultApiClient } from "../lib/api-client";
 import { testi, useLingua, useTesti } from "../lib/i18n";
 import type { TelegramNotificationsResponse } from "../types";
+import { config } from "../lib/env";
+import SoloInstallata from "./SoloInstallata";
 
 const T = testi(
   {
+    demoTesto:
+      "Un bot Telegram avvisa chi si iscrive quando il pericolo di frana, allagamento o incendio sale nei comuni scelti. Il bot e le iscrizioni stanno in un'installazione di Limen: la demo non ne ha.",
     pagina: "Notifiche",
     occhiello: "Monitoraggio · notifiche",
     titolo: "Le allerte del tuo comune su Telegram",
@@ -57,6 +61,8 @@ const T = testi(
       "Ricarica questa pagina: deve dire «Notifiche Telegram attive». Il token resta nel .env: questa pagina e l'API non lo mostrano mai.",
   },
   {
+    demoTesto:
+      "A Telegram bot writes to subscribers when the landslide, flood or wildfire hazard rises in the municipalities they chose. The bot and its subscriptions live in a Limen installation: the demo has none.",
     pagina: "Notifications",
     occhiello: "Monitoring · notifications",
     titolo: "Your municipality's alerts on Telegram",
@@ -107,6 +113,19 @@ const ENV_BOT = [
 const RICREA = "docker compose up -d --no-deps api core";
 
 export default function NotificationsPage(): JSX.Element {
+  return config.demo ? <Descritta /> : <Notifiche />;
+}
+
+function Descritta(): JSX.Element {
+  const t = useTesti(T);
+  return (
+    <div className="explainer sci">
+      <SoloInstallata titolo={t.titolo} descrizione={t.demoTesto} />
+    </div>
+  );
+}
+
+function Notifiche(): JSX.Element {
   const t = useTesti(T);
   const [stato, setStato] = useState<TelegramNotificationsResponse | null>(null);
   const [errore, setErrore] = useState(false);

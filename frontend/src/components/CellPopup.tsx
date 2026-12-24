@@ -31,6 +31,8 @@ import type {
   HazardType,
   RiskLevel,
 } from "../types";
+import { config } from "../lib/env";
+import { RigaSoloInstallata } from "./SoloInstallata";
 
 export interface CellPopupProps {
   readonly cellId: string | null;
@@ -60,6 +62,8 @@ function distanzaEn(d: string): string {
 
 const T = testi(
   {
+    ridotta: "Dettagli non inclusi nella demo per questa cella",
+    pioggiaDemo: "La pioggia a 48 ore non è nella demo.",
     schede: {
       landslide: "Frana",
       flood: "Allagamento",
@@ -235,6 +239,8 @@ const T = testi(
     picco: "picco",
   },
   {
+    ridotta: "Details not included in the demo for this cell",
+    pioggiaDemo: "The 48-hour rain is not part of the demo.",
     schede: { landslide: "Landslide", flood: "Flood", wildfire: "Wildfire" },
     esposizione: {
       abitato: "a built-up area",
@@ -686,7 +692,8 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
   // punteggio.
   useEffect(() => {
     setOutlook(null);
-    if (!cellId) return;
+    // In demo è una chiamata dal vivo che non c'è.
+    if (!cellId || config.demo) return;
     const ctrl = new AbortController();
     defaultApiClient
       .getCellRainOutlook(cellId, ctrl.signal)
@@ -704,10 +711,13 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
   // barre delle frane senza dire che ce n'era un altro peggiore.
   const [quadro, setQuadro] = useState<CellMultiHazardResponse | null>(null);
   const [scheda, setScheda] = useState<HazardType | null>(null);
+  // In demo una cella senza il quadro dei pericoli ha solo i breakdown.
+  const [ridotta, setRidotta] = useState(false);
 
   useEffect(() => {
     setQuadro(null);
     setScheda(null);
+    setRidotta(false);
     if (!cellId) return;
     const ctrl = new AbortController();
     defaultApiClient
@@ -721,8 +731,10 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
         // altri pericoli restano a un clic nelle schede.
         setScheda(q.worst_hazard ?? selected);
       })
-      .catch(() => {
-        if (!ctrl.signal.aborted) setScheda(selected);
+      .catch((err: unknown) => {
+        if (ctrl.signal.aborted) return;
+        setRidotta(config.demo && err instanceof ApiClientError && err.status === 404);
+        setScheda(selected);
       });
     return () => ctrl.abort();
   }, [cellId, selected]);
@@ -831,12 +843,16 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
   if (!cellId) return null;
 
   if (error) {
+    // In demo un 404 è un dato non esportato, non un guasto.
+    const assente = config.demo && error.tipo === "404";
     return (
       <aside className="popup-card" role="dialog" aria-labelledby="cell-id">
         <h3 id="cell-id">{t.cella(cellId)}</h3>
-        <p style={{ color: "var(--warn)" }}>
+        <p style={{ color: assente ? "var(--muted)" : "var(--warn)" }}>
           {error.tipo === "404"
-            ? t.nonRivalutata
+            ? assente
+              ? t.ridotta
+              : t.nonRivalutata
             : error.tipo === "api"
               ? t.errore(error.status, error.message)
               : error.tipo === "msg"
@@ -889,11 +905,14 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
           )}
         </p>
         <CellSourcesNotice hazard={rowHazard} />
+        {ridotta ? <RigaSoloInstallata testo={t.ridotta} /> : null}
         <p className="verdict verdict-neutral" role="status">
           {t.spiegaNonMisurato}
         </p>
         <SegnaliMancanti ids={data.completezza?.segnali_mancanti ?? []} />
-        <CellHorizons data={data} hazard={rowHazard} place={props.place} />
+        {ridotta ? null : (
+          <CellHorizons data={data} hazard={rowHazard} place={props.place} />
+        )}
         {(() => {
           const righe = letturaRadar(data.radar, lingua);
           return righe ? (
@@ -938,6 +957,7 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
         )}
       </p>
       <CellSourcesNotice hazard={rowHazard} />
+      {ridotta ? <RigaSoloInstallata testo={t.ridotta} /> : null}
       {(() => {
         const v = verdict(t, level, props.exposure);
         return (
@@ -969,7 +989,10 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
         </p>
       ) : null}
       <PercheQuestoNumero data={data} hazard={rowHazard} />
-      <CellHorizons data={data} hazard={rowHazard} place={props.place} />
+      {ridotta ? null : (
+        <CellHorizons data={data} hazard={rowHazard} place={props.place} />
+      )}
+      {config.demo && !ridotta ? <RigaSoloInstallata testo={t.pioggiaDemo} /> : null}
       {outlook ? (
         <p className="rain-outlook">
           <span className="eyebrow" style={{ marginBottom: 2 }}>
@@ -1001,15 +1024,19 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
       ) : null}
       <Provenienza data={data} hazard={rowHazard} place={props.place} />
       <DatiDiBase dati={data.dati_di_base} completezza={data.completezza} />
-      {rowHazard === "landslide" ? (
-        <SuscettibilitaSperimentale cellId={data.cell_id} />
-      ) : null}
-      <ComeNasce cellId={data.cell_id} hazard={rowHazard} />
-      <ContributoEsperto
-        key={`${data.cell_id}|${rowHazard}`}
-        cellId={data.cell_id}
-        hazard={rowHazard}
-      />
+      {ridotta ? null : (
+        <>
+          {rowHazard === "landslide" ? (
+            <SuscettibilitaSperimentale cellId={data.cell_id} />
+          ) : null}
+          <ComeNasce cellId={data.cell_id} hazard={rowHazard} />
+          <ContributoEsperto
+            key={`${data.cell_id}|${rowHazard}`}
+            cellId={data.cell_id}
+            hazard={rowHazard}
+          />
+        </>
+      )}
 
       {onDismiss ? (
         <button type="button" onClick={onDismiss} style={{ marginTop: 8 }}>

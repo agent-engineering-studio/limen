@@ -18,6 +18,8 @@ import type {
   MetrichePerComune,
   ProgrammaLab,
 } from "../types";
+import { config } from "../lib/env";
+import { RigaSoloInstallata } from "./SoloInstallata";
 
 const ISSUE_URL = "https://github.com/agent-engineering-studio/limen/issues/";
 
@@ -78,6 +80,7 @@ export function obiettivoRaggiunto(
 
 const T = testi(
   {
+    reportDemo: "Il report di questa corsa non è nella demo.",
     pagina: "Laboratorio",
     eyebrow: "Laboratorio · sperimentale",
     titolo: "Esperimenti sul motore",
@@ -153,6 +156,7 @@ const T = testi(
     ),
   },
   {
+    reportDemo: "The report of this run is not part of the demo.",
     pagina: "Laboratory",
     eyebrow: "Laboratory · experimental",
     titolo: "Experiments on the engine",
@@ -365,7 +369,7 @@ function Dettagli({ e }: { e: Esperimento }): JSX.Element {
   const [aperto, setAperto] = useState(false);
   const [report, setReport] = useState<string | null>(null);
   useEffect(() => {
-    if (!aperto || report != null || e.stato !== "finito") return;
+    if (config.demo || !aperto || report != null || e.stato !== "finito") return;
     const ctl = new AbortController();
     defaultApiClient
       .getEsperimento(e.id, ctl.signal)
@@ -395,6 +399,9 @@ function Dettagli({ e }: { e: Esperimento }): JSX.Element {
       </p>
       {e.errore && <pre className="lab-report">{e.errore}</pre>}
       {report && <pre className="lab-report">{report}</pre>}
+      {config.demo && e.stato === "finito" ? (
+        <RigaSoloInstallata testo={t.reportDemo} />
+      ) : null}
     </details>
   );
 }
@@ -527,7 +534,8 @@ function Esperimenti(): JSX.Element {
         });
     };
     leggi();
-    const timer = window.setInterval(leggi, AGGIORNA_MS);
+    // La fotografia della demo non cambia: si legge una volta.
+    const timer = config.demo ? undefined : window.setInterval(leggi, AGGIORNA_MS);
     return () => {
       window.clearInterval(timer);
       ctl.abort();

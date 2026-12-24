@@ -18,6 +18,7 @@ import { isStale, relativeTime } from "../lib/panel-state";
 import { verdictFromTotals, type VerdictTone } from "../lib/verdict";
 import type { HazardType, NationalHazardBlock, SaluteStato } from "../types";
 import { LETTERE } from "./HazardSelector";
+import { config } from "../lib/env";
 
 const ORDINE: HazardType[] = ["landslide", "flood", "wildfire"];
 
@@ -25,6 +26,7 @@ type StatoChip = VerdictTone | "unknown";
 
 const T = testi(
   {
+    fontiDemo: "non nella demo",
     regione: "Situazione",
     pericoli: "Classe più alta per pericolo",
     classe: {
@@ -48,6 +50,7 @@ const T = testi(
     stima: "Pericolo stimato, non allerta ufficiale",
   },
   {
+    fontiDemo: "not in the demo",
     regione: "Situation",
     pericoli: "Highest class per hazard",
     classe: {
@@ -102,6 +105,16 @@ export function lastComputed(blocks: Pick<NationalHazardBlock, "computed_at">[])
     }
   }
   return ultimo;
+}
+
+function FontiAssenti(): JSX.Element {
+  const t = useTesti(T);
+  return (
+    <a href="#/installazione" className="sb-fonti tone-unknown">
+      <span className="sb-etichetta">{t.fonti}</span>
+      <span className="sb-valore">{t.fontiDemo}</span>
+    </a>
+  );
 }
 
 function StatoFonti(): JSX.Element {
@@ -232,7 +245,7 @@ export function SituationBar(): JSX.Element {
           <span className="mono">{t.mai}</span>
         )}
       </p>
-      <StatoFonti />
+      {config.demo ? <FontiAssenti /> : <StatoFonti />}
       <p className="sb-stima">{t.stima}</p>
     </section>
   );

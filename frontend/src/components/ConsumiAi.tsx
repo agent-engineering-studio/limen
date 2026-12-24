@@ -8,9 +8,12 @@ import type { JSX } from "react";
 import { defaultApiClient } from "../lib/api-client";
 import { testi, useLocale, useTesti } from "../lib/i18n";
 import type { LlmStatusResponse } from "../types";
+import { config } from "../lib/env";
+import { RigaSoloInstallata } from "./SoloInstallata";
 
 const T = testi(
   {
+    demo: "I consumi dell'AI non sono nella demo.",
     titolo: "L'AI che scrive le spiegazioni, questo mese",
     intro:
       "Ogni chiamata a un modello linguistico, locale o in cloud, lascia i suoi token: quelli che legge " +
@@ -32,6 +35,7 @@ const T = testi(
       "Tutti i testi sono il ripiego deterministico: l'AI non risponde (chiave, tetto o motore spento).",
   },
   {
+    demo: "AI usage is not part of the demo.",
     titolo: "The AI writing the explanations, this month",
     intro:
       "Every call to a language model, local or cloud, leaves its tokens: those it reads (the assessment " +
@@ -54,6 +58,20 @@ const T = testi(
 );
 
 export default function ConsumiAi(): JSX.Element {
+  return config.demo ? <ConsumiAssenti /> : <Consumi />;
+}
+
+function ConsumiAssenti(): JSX.Element {
+  const t = useTesti(T);
+  return (
+    <section aria-label={t.titolo}>
+      <h3>{t.titolo}</h3>
+      <RigaSoloInstallata testo={t.demo} />
+    </section>
+  );
+}
+
+function Consumi(): JSX.Element {
   const t = useTesti(T);
   const loc = useLocale();
   const [stato, setStato] = useState<LlmStatusResponse | null>(null);

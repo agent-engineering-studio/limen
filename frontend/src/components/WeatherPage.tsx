@@ -27,6 +27,7 @@ import type {
 } from "../types";
 import { ConceptHint } from "./ConceptHint";
 import { tempoFa } from "./SourceHealthPanel";
+import { config } from "../lib/env";
 
 const AGGIORNA_OGNI_MS = 5 * 60_000;
 
@@ -193,7 +194,7 @@ export default function WeatherPage(): JSX.Element {
         });
     };
     leggi();
-    const id = window.setInterval(leggi, AGGIORNA_OGNI_MS);
+    const id = config.demo ? undefined : window.setInterval(leggi, AGGIORNA_OGNI_MS);
     return () => {
       ctrl.abort();
       window.clearInterval(id);

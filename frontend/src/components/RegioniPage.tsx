@@ -19,11 +19,13 @@ import { COLORE_ALLERTA } from "../lib/overlays";
 import { LOCALE_MAPPA, testi, useLingua, useLocale, useTesti } from "../lib/i18n";
 import { RISK_COLOR_BY_LEVEL, RISK_SCURE, useEtichetteRischio } from "../lib/risk-colors";
 import type { HazardType, RegioneMonitorata, RiskLevel } from "../types";
+import { RigaSoloInstallata } from "./SoloInstallata";
 
 const ROUTE = "#/regioni";
 
 const T = testi(
   {
+    pdfDemo: "I PDF non sono nella demo.",
     pericolo: { landslide: "Frane", flood: "Allagamenti", wildfire: "Incendi" } as Record<
       HazardType,
       string
@@ -73,6 +75,7 @@ const T = testi(
     caricamento: "Caricamento delle regioni…",
   },
   {
+    pdfDemo: "PDF files are not part of the demo.",
     pericolo: { landslide: "Landslides", flood: "Floods", wildfire: "Wildfires" },
     lettera: { landslide: "L", flood: "F", wildfire: "W" },
     allerta: ["none", "yellow", "orange", "red"],
@@ -249,13 +252,15 @@ function Scheda({
         {r.allerta?.domani != null ? t.allerta[r.allerta.domani] : t.nonEmessa}
       </p>
 
-      <a
-        className="reg-pdf-regione"
-        href={`${config.apiUrl.replace(/\/+$/, "")}/api/regioni/rapporto.pdf?aoi=${encodeURIComponent(r.aoi_id)}`}
-        download
-      >
-        {t.pdfRegione}
-      </a>
+      {config.demo ? null : (
+        <a
+          className="reg-pdf-regione"
+          href={`${config.apiUrl.replace(/\/+$/, "")}/api/regioni/rapporto.pdf?aoi=${encodeURIComponent(r.aoi_id)}`}
+          download
+        >
+          {t.pdfRegione}
+        </a>
+      )}
       {r.comuni.length > 0 ? (
         <p className="reg-comuni">
           {t.comuniDaGuardare}{" "}
@@ -481,16 +486,19 @@ export default function RegioniPage(): JSX.Element {
         <p className="exp-eyebrow">{t.eyebrow}</p>
         <div className="reg-titolo">
           <h2>{t.titolo}</h2>
-          <a
-            className="reg-pdf"
-            href={`${config.apiUrl.replace(/\/+$/, "")}/api/regioni/rapporto.pdf`}
-            download
-          >
-            {t.scarica}
-          </a>
+          {config.demo ? null : (
+            <a
+              className="reg-pdf"
+              href={`${config.apiUrl.replace(/\/+$/, "")}/api/regioni/rapporto.pdf`}
+              download
+            >
+              {t.scarica}
+            </a>
+          )}
           <span className="reg-ai-marchio">{t.marchio}</span>
         </div>
         <p className="reg-sotto">{t.sotto}</p>
+        {config.demo ? <RigaSoloInstallata testo={t.pdfDemo} /> : null}
       </header>
       {errore ? (
         <p role="alert">{t.errore}</p>
