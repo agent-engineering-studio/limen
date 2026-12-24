@@ -8,6 +8,7 @@
 #   scripts/stack.sh build      immagini: da GHCR con LIMEN_IMAGE_PREFIX, altrimenti costruite qui
 #   scripts/stack.sh db         solo Postgres, finché non è sano (ripristino da zero, #306)
 #   scripts/stack.sh compose …  docker compose sul progetto, es. `compose logs -f core`
+#   scripts/stack.sh disco      il disco esterno dei dati, se c'è, è montato?
 #   scripts/stack.sh args       le opzioni di compose (file, .env, progetto)
 #
 # Incluso (`. scripts/stack.sh`) non fa niente: definisce `compose`,
@@ -125,7 +126,7 @@ build() {
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 set -euo pipefail
 
-case "${1:-}" in up | build | db | compose) controlla_disco || exit 1 ;; esac
+case "${1:-}" in up | build | db | compose | disco) controlla_disco || exit 1 ;; esac
 
 case "${1:-}" in
   up)
@@ -149,6 +150,7 @@ case "${1:-}" in
     ;;
   down) compose --profile irene down ;;
   build) volumes; build ;;
+  disco) ;;  # solo il controllo qui sopra
   db)
     [ -z "$registry" ] || compose pull postgres
     compose up -d $([ -n "$registry" ] && echo --no-build) postgres
@@ -160,5 +162,5 @@ case "${1:-}" in
     ;;
   compose) shift; compose "$@" ;;
   args) echo "$LIMEN_COMPOSE" ;;
-  *) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

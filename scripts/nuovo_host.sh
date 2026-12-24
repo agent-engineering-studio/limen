@@ -37,6 +37,8 @@ say "prerequisiti"
 # Il Docker di Limen, se ne ha uno suo (scripts/mac.sh): lo stesso di stack.sh.
 docker_limen="$({ grep -s '^LIMEN_DOCKER_HOST=' .env || true; } | tail -n 1 | cut -d= -f2-)"
 [ -z "$docker_limen" ] || export DOCKER_HOST="$docker_limen"
+# Prima di creare cartelle: su un disco scollegato finirebbero su quello interno.
+scripts/stack.sh disco || exit 1
 command -v docker >/dev/null || stop "manca Docker"
 docker info >/dev/null 2>&1 || stop "Docker non risponde (servizio fermo, o utente fuori dal gruppo docker)"
 ok "Docker $(docker version --format '{{.Server.Version}}')"
@@ -324,6 +326,7 @@ if [ "$MODO" = "--da-zero" ]; then
   say "eventi, calibrazione e catena FWI (in limen-core)"
   limen ingest-events || no "ingest-events: riprova più tardi, è idempotente"
   limen ingest-events --hazard flood || no "ingest-events --hazard flood: riprova più tardi, è idempotente; il passo notturno lo rifà"
+  limen seed-municipalities || no "seed-municipalities: senza, niente mappa né allerta per comune; riprova"
   limen calibrate || no "calibrate: riprova dopo i dati statici"
   # La catena FWI parte da ERA5: un mese di spin-up prima che l'incendio
   # abbia numeri stabili. Con un backup c'è già (fwi_state).

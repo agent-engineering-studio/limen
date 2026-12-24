@@ -95,6 +95,9 @@ case "${1:-}" in
       scripts/stack.sh down
       colima stop limen
     fi
+    # `status` esce con errore anche se non è riuscito a chiedere.
+    ! colima list | grep -Eq '^limen +Running' ||
+      stop "la macchina è ancora accesa: non espellere il disco, guarda scripts/mac.sh stato"
     echo "[mac] fermo: il disco si può espellere"
     ;;
   stato)

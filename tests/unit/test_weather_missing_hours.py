@@ -294,6 +294,7 @@ class _Client:
 
 
 def test_provenienza_api_pubblica(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENMETEO__PROFILE", "")
     monkeypatch.setenv("OPENMETEO__FORECAST_URL", "")
     monkeypatch.setenv("OPENMETEO__MODELS", "")
     get_settings.cache_clear()

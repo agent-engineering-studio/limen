@@ -127,12 +127,13 @@ async def riempi(
     )
     client = client or OpenMeteoFloodClient()
     url = flood_url()
+    propria = url != FLOOD_URL
     fine = (oggi or datetime.now(UTC).date()) - timedelta(days=1)
     salvati = con_fiume = 0
     for i in range(0, len(nodi), lotto_n):
         if i:
             await attendi(pausa_dopo(lotto_n * peso))
-        if url == FLOOD_URL and await _in_pausa():
+        if not propria and await _in_pausa():
             log.info("glofas.riferimenti.pausa", salvati=salvati, mancanti=len(nodi) - i)
             break
         lotto = nodi[i : i + lotto_n]
@@ -150,8 +151,22 @@ async def riempi(
         righe: list[tuple[glofas_repo.Nodo, float | None]] = []
         for nodo, punto in zip(lotto, punti, strict=True):
             risposto, portata = riferimento_del_punto(punto, percentile=percentile)
+            # Una serie tutta vuota dall'istanza propria è il suo guasto tipico
+            # (bucket irraggiungibile), non un nodo senza fiume.
+            if propria and not _floats((punto.get("daily") or {}).get("river_discharge")):
+                continue
             if risposto:
                 righe.append((nodo, portata))
+        if propria and not righe:
+            # Il resto della coda chiederebbe la stessa storia che non c'è.
+            log.warning(
+                "integration.degraded",
+                source="glofas",
+                op="riferimenti",
+                error="l'istanza Open-Meteo propria non ha la storia per il riferimento",
+                mancanti=len(nodi) - i,
+            )
+            break
         salvati += await glofas_repo.salva(righe, percentile=percentile, window_days=window_days)
         con_fiume += sum(1 for _, p in righe if p is not None)
     log.info(

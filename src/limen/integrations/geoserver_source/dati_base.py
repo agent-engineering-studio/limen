@@ -141,7 +141,7 @@ async def corine(idrogeo: IdroGEO, dove: Path) -> bool:
             try:
                 await _corine_dal_servizio(appoggio / "CLC18_IT.shp")
             except Exception as riserva:
-                log.warning("geodati.corine_riserva_fallita", error=str(riserva)[:300])
+                log.warning("geodati.corine_riserva_fallita", error=repr(riserva)[:300])
                 raise exc from riserva
         # I file del raster per cella (`clc2018_it_100m.tif`) stanno nella
         # stessa cartella: si aggiungono i file dello shapefile, non si
@@ -184,8 +184,10 @@ async def _corine_dal_servizio(shp: Path) -> None:
         resp.raise_for_status()
         return resp.content
 
-    pagine = await asyncio.gather(*(pagina(i) for i in range(0, totale, _CORINE_PAGINA)))
-    await asyncio.to_thread(_corine_a_shapefile, pagine, totale, shp)
+    # Al primo errore le altre pagine si annullano, invece di restare in volo.
+    async with asyncio.TaskGroup() as gruppo:
+        pagine = [gruppo.create_task(pagina(i)) for i in range(0, totale, _CORINE_PAGINA)]
+    await asyncio.to_thread(_corine_a_shapefile, [p.result() for p in pagine], totale, shp)
 
 
 def _corine_a_shapefile(pagine: list[bytes], totale: int, shp: Path) -> None:

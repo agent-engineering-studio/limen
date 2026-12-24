@@ -170,3 +170,25 @@ def test_init_data_carica_anche_i_comuni(clone: Path) -> None:
     assert esito.returncode == 0, esito.stderr
     passi = [r.removeprefix("uv run limen ").strip() for r in chiamate.splitlines()]
     assert passi[-3:] == ["load_static_data.sh", "seed-municipalities", "calibrate"]
+
+
+def test_nuovo_host_non_crea_cartelle_senza_disco(clone: Path) -> None:
+    disco = clone.parent / "disco"
+    disco.mkdir()
+    env = f"LIMEN_DISCO_DATI={disco}\nDATA_ROOT={disco}/dati\n"
+    esito, chiamate = _lancia(clone, env, "scripts/nuovo_host.sh", "--solo-stack")
+    assert esito.returncode != 0
+    assert "non è montato" in esito.stderr
+    assert chiamate == ""
+    assert list(disco.iterdir()) == []
+
+
+def test_mac_non_dice_espelli_a_macchina_accesa(clone: Path) -> None:
+    finto = clone.parent / "finti" / "colima"
+    finto.write_text(
+        '#!/bin/sh\n[ "$1" = list ] && echo "limen      Running    aarch64" && exit 0\nexit 1\n'
+    )
+    env = "LIMEN_DISCO_DATI=/\nLIMEN_DOCKER_HOST=unix:///limen/colima/limen/docker.sock\n"
+    esito, _ = _lancia(clone, env, "scripts/mac.sh", "ferma", LIMEN_MAC_PROVA="1")
+    assert esito.returncode != 0
+    assert "si può espellere" not in esito.stdout

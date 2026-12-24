@@ -317,7 +317,9 @@ jobs:
 
   docker-tag:
     name: docker (${{ matrix.immagine }}, tag)
-    if: github.event_name == 'push'
+    # Un'immagine fallita non toglie il tag alle altre: a lei manca un digest e
+    # si ferma da sola.
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.docker.result != 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs: docker
