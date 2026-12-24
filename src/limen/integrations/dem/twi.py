@@ -215,6 +215,10 @@ class _CellAggregate:
         self._values: dict[int, list[NDArray[np.float32]]] = {}
 
     def add(self, cell_idx: NDArray[np.int64], values: Grid) -> None:
+        # Un riquadro di costa può toccare una cella senza un pixel valido dentro:
+        # np.split di un vettore vuoto dà un pezzo, non zero.
+        if not cell_idx.size:
+            return
         self._count += np.bincount(cell_idx, minlength=self._n)
         if self._how == "mean":
             self._sum += np.bincount(cell_idx, weights=values, minlength=self._n)
