@@ -13,6 +13,7 @@ import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 import { defaultApiClient } from "../lib/api-client";
+import { AVVISO_DI_PIENA, copernicusModificato } from "../lib/attribuzioni";
 import { BASEMAP_LAYER, BASEMAP_SOURCE } from "../lib/basemap";
 import { config } from "../lib/env";
 import { COLORE_ALLERTA } from "../lib/overlays";
@@ -449,6 +450,7 @@ function MappaRegioni({
 
 export default function RegioniPage(): JSX.Element {
   const t = useTesti(T);
+  const { lingua } = useLingua();
   const [regioni, setRegioni] = useState<RegioneMonitorata[] | null>(null);
   const [errore, setErrore] = useState(false);
   const [scelta, setScelta] = useState<string | null>(() => regioneDaHash(window.location.hash));
@@ -520,6 +522,9 @@ export default function RegioniPage(): JSX.Element {
           </div>
         </div>
       )}
+      <p className="exp-note">
+        {copernicusModificato(undefined, lingua)}. {AVVISO_DI_PIENA[lingua]}
+      </p>
     </div>
   );
 }

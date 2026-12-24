@@ -3,6 +3,7 @@ import type { JSX } from "react";
 
 import { useNomiAoi } from "../lib/aoi-nomi";
 import { defaultApiClient } from "../lib/api-client";
+import { config } from "../lib/env";
 import { useHazard, useNomePericolo } from "../lib/hazard";
 import { locale, testi, useLingua, useTesti } from "../lib/i18n";
 import { describeFailure, isStale, relativeTime } from "../lib/panel-state";
@@ -164,7 +165,8 @@ export function NationalStrip(): JSX.Element {
           ) : null}
         </div>
       )}
-      {vecchio ? (
+      {/* In demo l'età la dice la fascia: lì il calcolo non deve girare. */}
+      {vecchio && !config.demo ? (
         // Numeri fermi da ore mostrati senza dirlo sono peggio di nessun
         // numero: chi guarda li legge come «adesso».
         <p className="verdict-stale">

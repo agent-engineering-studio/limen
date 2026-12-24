@@ -445,6 +445,8 @@ describe("attribuzioni in demo", () => {
     await waitFor(() =>
       expect(JSON.stringify((FakeMap.ultimeOpzioni as { style?: unknown } | null)?.style)).toContain("OpenStreetMap"),
     );
+    // Le classi di alluvione delle regioni vengono anche da GloFAS.
+    expect(document.body.textContent).toContain(copernicusModificato());
   });
 });
 
