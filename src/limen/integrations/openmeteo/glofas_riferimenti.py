@@ -80,12 +80,18 @@ def pausa_dopo(chiamate_lotto: float) -> float:
 
 
 def riferimento_del_punto(punto: dict[str, Any], *, percentile: float) -> tuple[bool, float | None]:
-    """``(risposto, portata)``: ``risposto`` è falso per un punto di un lotto fallito."""
+    """``(risposto, portata)``: ``risposto`` è falso per un punto di un lotto fallito.
+
+    Falso anche con pochi giorni e gli altri vuoti: il fiume c'è, manca la storia
+    (l'istanza propria tiene ~50 giorni). Salvarla come «senza fiume» spegnerebbe
+    il segnale fluviale di quel nodo per sempre.
+    """
     if "daily" not in punto:
         return False, None
-    valori = _floats((punto.get("daily") or {}).get("river_discharge"))
+    grezzi = (punto.get("daily") or {}).get("river_discharge") or []
+    valori = _floats(grezzi)
     if len(valori) < MIN_REFERENCE_DAYS:
-        return True, None
+        return not valori or len(valori) == len(grezzi), None
     return True, percentile_of(valori, percentile)
 
 

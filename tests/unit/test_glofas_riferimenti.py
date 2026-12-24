@@ -154,3 +154,11 @@ async def test_in_pausa_non_chiede_niente(monkeypatch: pytest.MonkeyPatch) -> No
 
     esito = await gr.riempi(chiamate=3000, soglia_pioggia_mm=40.0, client=_Client())  # type: ignore[arg-type]  # finto, #200
     assert esito["salvati"] == 0
+
+
+def test_una_storia_troppo_corta_non_vuol_dire_nessun_fiume() -> None:
+    """L'istanza propria tiene ~50 giorni: il nodo resta da chiedere."""
+    corta = {"daily": {"river_discharge": [12.0] * 51 + [None] * 680}}
+    assert gr.riferimento_del_punto(corta, percentile=0.9) == (False, None)
+    vuota = {"daily": {"river_discharge": [None] * 731}}
+    assert gr.riferimento_del_punto(vuota, percentile=0.9) == (True, None)
