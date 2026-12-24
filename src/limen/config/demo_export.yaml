@@ -5,7 +5,8 @@
 # vuoto, perché la SPA la scorre.
 #
 # Percorsi: `*` = ogni elemento di una lista o ogni chiave di una mappa,
-# `**` in coda = tutto il sottoalbero. Un parametro `{da, percorso}` prende i
+# `**` in coda = tutto il sottoalbero. Il nome esatto vince su `*`: un `*` fra
+# gli `esclusi` toglie tutto ciò che `ammessi` non nomina. Un parametro `{da, percorso}` prende i
 # valori da una risposta già esportata.
 tetto_mb: 200
 zoom_celle: [7, 10]
@@ -13,11 +14,18 @@ zoom_celle: [7, 10]
 # Testo che non deve comparire in nessun file: ferma l'esportazione.
 vietati:
   - "/Users/"
+  - "/Volumes/"
+  - "/private/"
+  - "(?<![\\w.])/(home|tmp|app)/"
   - "/srv/"
   - "/var/lib/"
   - "postgres(ql)?://"
   - "localhost|127\\.0\\.0\\.1|host\\.docker\\.internal"
   - "chat_id"
+  # Chi ha dato un comando: `cli:<utente del sistema>`.
+  - "\\bcli:\\w"
+  - "[\\w.+-]+@[\\w-]+\\.[a-z]{2,}"
+  - "\\b(10\\.\\d+|192\\.168|172\\.(1[6-9]|2\\d|3[01]))\\.\\d+\\.\\d+\\b"
 
 nazionali:
   - richieste:
@@ -426,7 +434,6 @@ nazionali:
       - "hazards.*.benchmark.calibration_period.from"
       - "hazards.*.benchmark.calibration_period.to"
       - "hazards.*.benchmark.calibration_period.days"
-      - "hazards.*.benchmark.manifest"
       - "hazards.*.benchmark.champion"
       - "hazards.*.benchmark.engines.*.engine"
       - "hazards.*.benchmark.engines.*.role"
@@ -539,6 +546,7 @@ nazionali:
       - "experiments.*.decision_at"
       - "experiments.*.commit"
     esclusi:
+      - "hazards.*.benchmark.manifest"
       - "experiments.*.report_url"
   - richieste:
       - /api/sources/health
@@ -1041,12 +1049,6 @@ lab:
       - "esperimenti.*.metriche.motore"
       - "esperimenti.*.metriche.configurazione"
       - "esperimenti.*.metriche.celle"
-      - "esperimenti.*.metriche.per_cella.eventi"
-      - "esperimenti.*.metriche.per_cella.colti"
-      - "esperimenti.*.metriche.per_cella.hit_rate"
-      - "esperimenti.*.metriche.per_cella.far"
-      - "esperimenti.*.metriche.per_cella.anticipo_medio_ore"
-      - "esperimenti.*.metriche.per_cella.quota_celle_in_allerta"
       - "esperimenti.*.metriche.per_comune.eventi"
       - "esperimenti.*.metriche.per_comune.finestra_ore"
       - "esperimenti.*.metriche.per_comune.colti_classe"
@@ -1067,6 +1069,17 @@ lab:
       - "esperimenti.*.argomenti"
       - "esperimenti.*.errore"
       - "esperimenti.*.report"
+      - "esperimenti.*.identita"
+      - "esperimenti.*.tentativo"
+      - "esperimenti.*.runner"
+      - "esperimenti.*.battito_at"
+      - "esperimenti.*.dipende_da"
+      - "esperimenti.*.in_coda_da"
+      # Ogni comando ha le sue metriche: esce solo ciò che la pagina mostra.
+      - "esperimenti.*.metriche.*"
+      - "esperimenti.*.metriche.aoi.*"
+      - "esperimenti.*.metriche.per_comune.*"
+      - "esperimenti.*.provenienza.*"
   - richieste:
       - /api/lab/programma
     ammessi:
@@ -1134,13 +1147,18 @@ lab:
       - "benchmark.*.metriche.confronti.*.non_regredisce"
       - "benchmark.*.metriche.gate.*.outcome"
       - "benchmark.*.metriche.gate.*.reasons.*"
+    esclusi:
+      - "benchmark.*.metriche.*"
+      - "benchmark.*.metriche.motori.*.*"
+      - "benchmark.*.metriche.motori.*.a_carico.*"
+      - "benchmark.*.metriche.motori.*.pubblica.*"
+      - "benchmark.*.metriche.gate.*.checks"
   - richieste:
       - /api/lab/stato
     ammessi:
       - generated_at
       - control.paused
       - control.changed_at
-      - control.changed_by
       - health.state
       - health.last_heartbeat_at
       - health.last_started_at
@@ -1206,7 +1224,6 @@ lab:
       - "planner.sessions.*.requests"
       - "planner.sessions.*.registered"
       - "planner.sessions.*.enqueued"
-      - "planner.sessions.*.reasons.*"
       - "planner.sessions.*.recorded_at"
       - "planner.proposals.*.id"
       - "planner.proposals.*.hazard"
@@ -1219,10 +1236,13 @@ lab:
       - "planner.proposals.*.evidence.*"
       - "planner.proposals.*.reasons.*"
       - "planner.proposals.*.experiment_id"
-      - "planner.proposals.*.decided_by"
       - "planner.proposals.*.decided_at"
       - "planner.proposals.*.created_at"
     esclusi:
+      - control.changed_by
+      # Riporta gli errori della sessione, testuali.
+      - "planner.sessions.*.reasons"
+      - "planner.proposals.*.decided_by"
       - "runs.*.runner"
       - "runs.*.error"
   - richieste:
@@ -1243,7 +1263,6 @@ lab:
       - "esperimenti.*.state"
       - "esperimenti.*.created_at"
       - "esperimenti.*.finished_at"
-      - "esperimenti.*.metrics.**"
       - "esperimenti.*.decision"
       - "esperimenti.*.decision_note"
       - "esperimenti.*.decided_at"
@@ -1253,13 +1272,15 @@ lab:
       - "esperimenti.*.attempts.*.finished_at"
       - "esperimenti.*.attempts.*.commit"
       - "esperimenti.*.attempts.*.exit_code"
-      - "esperimenti.*.attempts.*.metrics.**"
       - "esperimenti.*.attempts.*.resources.*"
       - "esperimenti.*.attempts.*.fingerprint"
     esclusi:
       - "esperimenti.*.parameters"
       - "esperimenti.*.arguments"
       - "esperimenti.*.error"
+      - "esperimenti.*.metrics"
+      - "esperimenti.*.review"
+      - "esperimenti.*.attempts.*.metrics"
       - "esperimenti.*.attempts.*.runner"
       - "esperimenti.*.attempts.*.error"
   - richieste:
@@ -1504,11 +1525,15 @@ lab:
       - "audit.*.kind"
       - "audit.*.action"
       - "audit.*.dry_run"
-      - "audit.*.actor"
       - "audit.*.reasons.*"
       - "audit.*.at"
       - alert_level
       - nota
+    esclusi:
+      - "applicazioni.*.gate.*"
+      # `cli:<utente>: <nota>` per le decisioni a mano.
+      - "audit.*.actor"
+      - "audit.*.checks"
 
 # Le letture della SPA che la demo non ha, e perché.
 fuori:

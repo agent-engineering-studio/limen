@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from limen.demo.contratto import Voce
+from limen.demo.contratto import Voce, carica_contratto
 from limen.demo.esporta import (
     EsportazioneError,
     RegioneSenzaValutazioniError,
@@ -116,9 +116,47 @@ def test_l_istantanea_e_il_pericolo_aggiornato_meno_di_recente() -> None:
         ("b", "adesso", "landslide"): ora(7),
         ("b", "previsione", "landslide"): ora(2),
     }
-    assert _istantanea(["a", "b"], aggiornamenti) == "2026-12-24T05:00:00Z"
+    frane = ["landslide"]
+    assert _istantanea(["a"], ["flood", *frane], aggiornamenti) == "2026-12-24T05:00:00Z"
+    # Una previsione ferma invecchia la fotografia anche con le celle di adesso fresche.
+    assert _istantanea(["a", "b"], frane, aggiornamenti) == "2026-12-24T02:00:00Z"
     with pytest.raises(RegioneSenzaValutazioniError, match="it-vuota"):
-        _istantanea(["a", "it-vuota"], aggiornamenti)
+        _istantanea(["a", "it-vuota"], frane, aggiornamenti)
+
+
+def test_un_pericolo_mai_valutato_in_una_regione_ferma_l_esportazione() -> None:
+    ora = datetime(2026, 12, 24, 9, tzinfo=UTC)
+    aggiornamenti = {
+        ("a", "adesso", "landslide"): ora,
+        ("a", "previsione", "flood"): ora,
+        ("b", "adesso", "landslide"): ora,
+        ("b", "adesso", "flood"): ora,
+    }
+    with pytest.raises(RegioneSenzaValutazioniError, match=r": a \(flood\)$"):
+        _istantanea(["a", "b"], ["flood", "landslide"], aggiornamenti)
+
+
+@pytest.mark.parametrize(
+    "testo",
+    [
+        "cli:mario",
+        "/Volumes/Disco/limen",
+        "vedi /home/limen/x",
+        "'/app/reports/a.md'",
+        "scrivi a nome.cognome@example.it",
+        "http://192.168.1.20:8080",
+    ],
+)
+def test_i_testi_interni_sono_vietati(testo: str) -> None:
+    assert cerca_vietato(testo, carica_contratto().vietati)
+
+
+@pytest.mark.parametrize(
+    "testo",
+    ["https://idrogeo.isprambiente.it/app/iffi", "v. 4.0, 2020-2021", "it-puglia|10|192"],
+)
+def test_i_testi_pubblici_passano(testo: str) -> None:
+    assert cerca_vietato(testo, carica_contratto().vietati) is None
 
 
 def test_una_cartella_data_che_non_e_un_esportazione_non_si_tocca(tmp_path: Path) -> None:

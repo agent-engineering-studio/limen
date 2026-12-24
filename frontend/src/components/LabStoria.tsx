@@ -236,7 +236,7 @@ function Voce({ e }: { e: EsperimentoStoriaLab }): JSX.Element {
           </table>
         </div>
       )}
-      {e.metrics && (
+      {!config.demo && e.metrics && (
         <details>
           <summary>{t.metriche}</summary>
           <pre className="lab-json">{JSON.stringify(e.metrics, null, 2)}</pre>

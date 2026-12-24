@@ -6,6 +6,7 @@ import type { JSX } from "react";
 
 import { caricaManifest, LINK_CLAUDE, LINK_INSTALLA } from "../lib/demo";
 import type { ManifestDemo } from "../lib/demo";
+import { useNomiAoi } from "../lib/aoi-nomi";
 import { testi, useLocale, useTesti } from "../lib/i18n";
 
 const T = testi(
@@ -14,6 +15,10 @@ const T = testi(
     vecchia:
       "Questa fotografia ha più di 24 ore: la situazione può essere cambiata",
     mancante: "Dati della demo non disponibili",
+    solo: (regioni: string) =>
+      `Solo ${regioni}: altrove la mappa vuota non vuol dire assenza di pericolo`,
+    senzaBollettino:
+      "Manca il bollettino di oggi della Protezione Civile: non vuol dire nessuna allerta",
     installa: "Installa Limen",
     claude: "Parla con Limen da Claude",
   },
@@ -21,10 +26,16 @@ const T = testi(
     dati: (quando: string) => `Demo, data from ${quando}, not an official warning`,
     vecchia: "This snapshot is over 24 hours old: the situation may have changed",
     mancante: "Demo data not available",
+    solo: (regioni: string) =>
+      `Only ${regioni}: elsewhere an empty map does not mean there is no hazard`,
+    senzaBollettino:
+      "Today's Civil Protection bulletin is missing: this does not mean there are no warnings",
     installa: "Install Limen",
     claude: "Talk to Limen from Claude",
   },
 );
+
+const REGIONI_ITALIANE = 20;
 
 export function eVecchia(istantanea: string, adesso: number): boolean {
   return adesso - Date.parse(istantanea) > 24 * 3600_000;
@@ -62,6 +73,7 @@ export function LinkDemo(): JSX.Element {
 export default function FasciaDemo(): JSX.Element {
   const t = useTesti(T);
   const loc = useLocale();
+  const nome = useNomiAoi();
   // `undefined` = in lettura, `null` = non si legge.
   const [manifest, setManifest] = useState<ManifestDemo | null | undefined>(undefined);
   const [adesso, setAdesso] = useState(() => Date.now());
@@ -89,6 +101,10 @@ export default function FasciaDemo(): JSX.Element {
       {manifest && eVecchia(manifest.istantanea, adesso) ? (
         <strong className="fascia-vecchia">{t.vecchia}</strong>
       ) : null}
+      {manifest && manifest.aoi.length < REGIONI_ITALIANE ? (
+        <span>{t.solo(manifest.aoi.map(nome).join(", "))}</span>
+      ) : null}
+      {manifest && !manifest.bollettino_dpc ? <span>{t.senzaBollettino}</span> : null}
       <LinkDemo />
     </div>
   );

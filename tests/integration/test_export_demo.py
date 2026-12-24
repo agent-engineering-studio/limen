@@ -20,8 +20,11 @@ from fastapi import FastAPI
 from limen.api.dependencies import AppDependencies
 from limen.api.main import build_app_with_deps
 from limen.cli import export_demo
+from limen.cli.backtest import metriche_report
+from limen.cli.provenienza import provenienza
 from limen.cli.seed import run as run_seed
 from limen.config.settings import Settings
+from limen.core.lab import programma
 from limen.data.db import acquire, get_pool
 from limen.demo.esporta import (
     FotografiaMossaError,
@@ -251,6 +254,7 @@ async def test_il_manifest_descrive_i_file(esportato: Path) -> None:
     assert manifest["aoi"] == [SEED_SMALL_AOI]
     assert manifest["formato"] == 1
     assert manifest["zoom_celle"] == [7, 10]
+    assert manifest["bollettino_dpc"] is False
 
 
 async def test_due_esportazioni_differiscono_solo_per_gli_orari_delle_risposte(
@@ -301,3 +305,124 @@ async def test_il_comando_esporta_ed_esce_zero(
     indice = _json(tmp_path / "data" / "file.json")
     assert {f"tiles/{v}.pmtiles" for v in VISTE} <= set(indice)
     assert uscite_http == []
+
+
+async def _riempi_il_laboratorio() -> None:
+    """Righe con la forma vera di ogni tabella; ``SEGRETO`` dove non deve uscire."""
+    punteggio = {"soglia": 0.5, "recall": 0.7, "precisione": 0.4, "fuori_serie": 1}
+    intervallo = {"stima": 0.1, "basso": 0.0, "alto": 0.2}
+    motore = {
+        "soglia_calibrata": 0.5,
+        "budget_calibrazione": {"budget": 3, "non_misurati": 1},
+        "a_carico": {**punteggio, "colti_con_anticipo": {"1": 2}},
+        "recall_a_carico": intervallo,
+        "pubblica": {**punteggio, "colti_con_anticipo": {"1": 2}},
+        "recall_pubblica": intervallo,
+        "note": ["poche prove"],
+    }
+    backtest_frane = metriche_report(
+        aoi_id=SEED_SMALL_AOI,
+        start=ADESSO,
+        end=ADESSO,
+        motore="deterministic",
+        configurazione="base",
+        cells_scored=4,
+        truth_events=1,
+        alerts_total=2,
+        hits=1,
+        false_alarms=1,
+        misses=0,
+        hit_rate=1.0,
+        far=0.5,
+        mean_lead=3.0,
+        quota_allertate=0.1,
+        a_carico=(0.5, 0.1, 1),
+        comuni=None,
+        metro_comuni=None,
+    )
+    corse = {
+        "backtest": backtest_frane,
+        "production-check": {"aoi": ["a", "b"], "per_comune": {"altro": {"x": 1}}},
+        "benchmark": {
+            "pericolo": "landslide",
+            "manifest": "SEGRETO.json",
+            "champion": "v1",
+            "giorni_prova": ["2026-01-01", "2026-02-01", 31],
+            "motori": {"v1": motore},
+            "confronti": {"v2": {"differenza": intervallo, "non_regredisce": None}},
+            "gate": {"v2": {"outcome": "NO-GO", "checks": {"SEGRETO": 1}, "reasons": ["load"]}},
+        },
+    }
+    origine = {**provenienza(), "comando": "limen SEGRETO", "ambiente": {"SEGRETO": "1"}}
+    async with acquire() as conn:
+        for comando, metriche in corse.items():
+            esperimento = await conn.fetchval(
+                """
+                INSERT INTO esperimenti (nome, comando, hazard_type, issue, stato, iniziato_at,
+                                         finito_at, metriche, provenienza, report, errore,
+                                         parametri, argomenti, runner, decisione, decisione_at)
+                VALUES ($1, $1, 'landslide', $4, 'finito', now(), now(), $2::jsonb, $3::jsonb,
+                        'SEGRETO', 'SEGRETO', '{"LIMEN_X": "SEGRETO"}', '{SEGRETO}', 'SEGRETO',
+                        'NO-GO', now())
+                RETURNING id
+                """,
+                comando,
+                json.dumps(metriche),
+                json.dumps(origine),
+                programma().issue[0].numero,
+            )
+            await conn.execute(
+                """
+                INSERT INTO esperimenti_tentativi (esperimento_id, numero, stato, runner,
+                                                   cartella, finito_at, errore, metriche,
+                                                   provenienza, risorse)
+                VALUES ($1, 1, 'finito', 'SEGRETO', 'SEGRETO', now(), 'SEGRETO', $2::jsonb,
+                        $3::jsonb, '{"max_rss_mb": 10}')
+                """,
+                esperimento,
+                json.dumps(metriche),
+                json.dumps(origine),
+            )
+        await conn.execute(
+            """
+            INSERT INTO lab_planner_sessions (hazard_type, proposer, model, outcome, errors)
+            VALUES ('flood', 'model', 'm', 'call_error', '["call: SEGRETO"]')
+            """
+        )
+        await conn.execute(
+            """
+            INSERT INTO lab_proposte (hazard_type, comando, parametri, identita, nome, ipotesi,
+                                      spazio_sha256, stato, deciso_da, deciso_at)
+            VALUES ('flood', 'backtest', '{}', 'i', 'n', '{}', 's', 'rifiutata', 'SEGRETO', now())
+            """
+        )
+        await conn.execute("UPDATE lab_control SET paused = true, changed_by = 'cli:SEGRETO'")
+        await conn.execute(
+            """
+            INSERT INTO lab_parameter_audit (hazard_type, kind, action, dry_run, actor, reasons,
+                                             checks)
+            VALUES ('landslide', 'alert_rule', 'hold', true, 'cli:SEGRETO: nota', '["evidence"]',
+                    '{"SEGRETO": true}')
+            """
+        )
+
+
+async def test_il_laboratorio_pieno_esce_senza_dati_interni(
+    tmp_path: Path, clienti: Clienti
+) -> None:
+    await _riempi_il_laboratorio()
+    try:
+        await _esporta(tmp_path, clienti)
+    finally:
+        async with acquire() as conn:
+            await conn.execute("UPDATE lab_control SET paused = false, changed_by = 'init'")
+    data = tmp_path / "data"
+    esperimenti = _json(data / "api" / "lab_esperimenti.json")["esperimenti"]
+    assert len(esperimenti) == 3
+    assert {e["metriche"].get("pericolo") for e in esperimenti} == {None}
+    benchmark = _json(data / "api" / "lab_benchmark.json")["benchmark"][0]["metriche"]
+    assert benchmark["motori"]["v1"]["a_carico"]["recall"] == 0.7
+    assert benchmark["gate"]["v2"]["reasons"] == ["load"]
+    assert _json(data / "api" / "lab_stato.json")["control"]["paused"] is True
+    assert _json(data / "api" / "lab_applicazioni.json")["audit"][0]["reasons"] == ["evidence"]
+    assert not [p for p in data.rglob("*.json*") if "SEGRETO" in _testo(p)]

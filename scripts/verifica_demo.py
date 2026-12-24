@@ -52,6 +52,7 @@ _CHIAVI_MANIFEST = frozenset(
         "byte_totali",
         "sha256_file_json",
         "zoom_celle",
+        "bollettino_dpc",
         "attribuzioni",
     }
 )

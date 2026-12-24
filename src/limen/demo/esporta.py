@@ -70,7 +70,22 @@ SELECT g.aoi_id, 'previsione', lf.hazard_type::text, max(lf.run_at)
 FROM latest_forecast lf JOIN grid_cells g ON g.id = lf.cell_id
 WHERE g.aoi_id = ANY($1::text[])
 GROUP BY 1, 3
+UNION ALL
+SELECT aoi_id, 'comuni', hazard_type::text, max(computed_at)
+FROM mv_comune_risk
+WHERE aoi_id = ANY($1::text[]) AND computed_at IS NOT NULL
+GROUP BY 1, 3
+UNION ALL
+SELECT c.aoi_id, 'allerte', a.hazard_type::text, max(a.computed_at)
+FROM comune_alerts a JOIN comuni c USING (istat_code)
+WHERE c.aoi_id = ANY($1::text[])
+GROUP BY 1, 3
 """
+
+_PERICOLI = "SELECT hazard::text AS hazard FROM hazards WHERE enabled ORDER BY 1"
+
+#: Senza righe manca il bollettino: le zone senza allerta hanno livello 0.
+_BOLLETTINO = "SELECT EXISTS (SELECT 1 FROM v_dpc_allerte_oggi)"
 
 #: Complete le celle da Moderato in su o non misurate, adesso o in una scadenza
 #: futura.
@@ -118,7 +133,7 @@ class RispostaInattesaError(EsportazioneError):
 
 
 class RegioneSenzaValutazioniError(EsportazioneError):
-    """Una regione chiesta non ha nessun punteggio."""
+    """Un pericolo attivo non è valutato in una regione chiesta."""
 
 
 class FotografiaMossaError(EsportazioneError):
@@ -148,6 +163,7 @@ class Manifest:
     byte_totali: int
     sha256_file_json: str
     zoom_celle: list[int]
+    bollettino_dpc: bool
     attribuzioni: list[str]
 
 
@@ -231,21 +247,24 @@ async def _aggiornamenti(aoi: Sequence[str]) -> dict[tuple[str, str, str], datet
     return {(r["aoi_id"], r["quale"], r["hazard"]): r["quando"] for r in righe}
 
 
-def _istantanea(aoi: Sequence[str], aggiornamenti: Mapping[tuple[str, str, str], datetime]) -> str:
+def _istantanea(
+    aoi: Sequence[str],
+    pericoli: Sequence[str],
+    aggiornamenti: Mapping[tuple[str, str, str], datetime],
+) -> str:
     """Il più vecchio fra gli ultimi aggiornamenti, per regione e pericolo.
 
-    Anche per pericolo: uno fermo da giorni non deve sembrare di adesso.
+    Contano anche la previsione e i comuni: una corsa ferma da giorni non deve
+    sembrare di adesso. Un pericolo attivo mai valutato in una regione ferma
+    tutto, perché sulla mappa sembrerebbe calma.
     """
-    ultimi: list[datetime] = []
-    senza: list[str] = []
-    for regione in aoi:
-        propri = [
-            q for (a, quale, _), q in aggiornamenti.items() if a == regione and quale == "adesso"
-        ]
-        if propri:
-            ultimi.append(min(propri))
-        else:
-            senza.append(regione)
+    ultimi = [q for (a, _, _), q in aggiornamenti.items() if a in aoi]
+    senza = [
+        f"{regione} ({pericolo})"
+        for regione in aoi
+        for pericolo in pericoli
+        if (regione, "adesso", pericolo) not in aggiornamenti
+    ]
     if senza or not ultimi:
         raise RegioneSenzaValutazioniError(
             "nessuna valutazione per: " + (", ".join(senza) or "nessuna regione nel database")
@@ -373,8 +392,11 @@ async def esporta(
     if aoi is None:
         async with acquire() as conn:
             aoi = [r["id"] for r in await conn.fetch(_REGIONI)]
+    async with acquire() as conn:
+        pericoli = [r["hazard"] for r in await conn.fetch(_PERICOLI)]
+        bollettino = bool(await conn.fetchval(_BOLLETTINO))
     prima = await _aggiornamenti(aoi)
-    istantanea = _istantanea(aoi, prima)
+    istantanea = _istantanea(aoi, pericoli, prima)
 
     shutil.rmtree(provvisoria, ignore_errors=True)
     provvisoria.mkdir(parents=True)
@@ -413,6 +435,7 @@ async def esporta(
             byte_totali=sum(f["byte"] for f in scritti.indice.values()),
             sha256_file_json=hashlib.sha256(indice).hexdigest(),
             zoom_celle=list(contratto.zoom_celle),
+            bollettino_dpc=bollettino,
             attribuzioni=_attribuzioni(adesso.year),
         )
         (provvisoria / "manifest.json").write_bytes(compatto(asdict(manifest)))

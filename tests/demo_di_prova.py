@@ -60,6 +60,7 @@ def scrivi_dati(dati: Path, istantanea: datetime) -> dict[str, Any]:
         "aoi": ["it-puglia", "it-basilicata"],
         "celle": {"totale": 0, "complete": 0, "non_misurate": 0},
         "zoom_celle": [7, 10],
+        "bollettino_dpc": True,
         "attribuzioni": ["Pacchetto di prova"],
     }
     indicizza(dati, manifest)

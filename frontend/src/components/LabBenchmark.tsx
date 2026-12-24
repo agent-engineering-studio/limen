@@ -288,8 +288,8 @@ export default function LabBenchmark(): JSX.Element {
                   {d.at.slice(0, 16).replace("T", " ")} · {d.hazard} ·{" "}
                   <strong>{d.action}</strong>
                   {d.dry_run && <> ({t.inProva})</>}
-                  {d.reasons.length > 0 && <> · {d.reasons.join(", ")}</>} ·{" "}
-                  {d.actor}
+                  {d.reasons.length > 0 && <> · {d.reasons.join(", ")}</>}
+                  {d.actor && <> · {d.actor}</>}
                 </li>
               ))}
             </ul>

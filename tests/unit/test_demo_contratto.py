@@ -108,8 +108,11 @@ def test_il_contratto_non_nomina_dati_vietati() -> None:
 
 def test_testi_liberi_e_parametri_del_laboratorio_non_escono() -> None:
     sospetti = {"errore", "error", "errors", "argomenti", "arguments", "parameters", "report"}
+    sospetti |= {"actor", "changed_by", "decided_by", "runner", "ambiente", "metrics"}
     for voce in carica_contratto().voci():
         for campo in voce.ammessi:
+            if campo == "decisions.*.actor":  # il decisore AI o il cancello, mai una persona
+                continue
             assert not sospetti & set(campo.split(".")), (voce.richieste, campo)
             assert "briefing_it" not in campo
 
@@ -123,8 +126,6 @@ def test_il_sottoalbero_libero_e_raro() -> None:
         "properties.**",
         "features.*.geometry.**",
         "features.*.properties.**",
-        "esperimenti.*.metrics.**",
-        "esperimenti.*.attempts.*.metrics.**",
         "*.parametri.**",
         "applicazioni.*.params.**",
     }

@@ -36,7 +36,11 @@ import { render as renderLingua } from "../test-utils";
 import type { CellBreakdownResponse } from "../types";
 import { comune } from "./fixtures-workspace";
 
-const manifest = vi.hoisted(() => ({ letto: null as { istantanea: string } | null }));
+const manifest = vi.hoisted(() => ({ letto: null as {
+    istantanea: string;
+    aoi: string[];
+    bollettino_dpc: boolean;
+  } | null }));
 
 vi.mock("../lib/demo", async (originale) => ({
   ...(await originale<typeof import("../lib/demo")>()),
@@ -120,7 +124,11 @@ const RIGA: CellBreakdownResponse = {
 beforeEach(() => {
   vi.restoreAllMocks();
   demo(true);
-  manifest.letto = { istantanea: ISTANTANEA };
+  manifest.letto = {
+    istantanea: ISTANTANEA,
+    aoi: Array.from({ length: 20 }, (_, i) => `it-r${i}`),
+    bollettino_dpc: true,
+  };
   window.location.hash = "";
 });
 
@@ -419,6 +427,28 @@ describe("scheda della cella in demo", () => {
     expect(screen.queryByText("Dettagli non inclusi nella demo per questa cella")).toBeNull();
     expect(container.textContent).toContain(meteoEcmwf());
     expect(fuori(percorsi)).toEqual([]);
+  });
+});
+
+describe("fascia: ciò che la fotografia non copre", () => {
+  it("tace quando ci sono tutte le regioni e il bollettino", async () => {
+    renderLingua(<FasciaDemo />);
+    await screen.findByText(/^Demo, dati del/);
+    expect(screen.queryByText(/altrove la mappa vuota/)).toBeNull();
+    expect(screen.queryByText(/Manca il bollettino/)).toBeNull();
+  });
+
+  it("nomina le regioni presenti e il bollettino mancante", async () => {
+    manifest.letto = {
+      istantanea: ISTANTANEA,
+      aoi: ["it-puglia", "it-basilicata"],
+      bollettino_dpc: false,
+    };
+    renderLingua(<FasciaDemo />);
+    expect(
+      await screen.findByText(/^Solo Puglia, Basilicata: altrove la mappa vuota/),
+    ).toBeTruthy();
+    expect(screen.getByText(/Manca il bollettino.*non vuol dire nessuna allerta/)).toBeTruthy();
   });
 });
 

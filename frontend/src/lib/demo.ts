@@ -26,6 +26,7 @@ export interface ManifestDemo {
   byte_totali: number;
   sha256_file_json: string;
   zoom_celle: [number, number];
+  bollettino_dpc: boolean;
   attribuzioni: string[];
 }
 

@@ -22,6 +22,7 @@ from typing import Any
 from pmtiles.tile import Compression, TileType, zxy_to_tileid
 from pmtiles.writer import Writer
 
+from limen.config.catalogo_dati import carica_catalogo
 from limen.core.logging import get_logger
 from limen.data.db import acquire
 from limen.integrations.dem.terrain_tiles import riquadro_aoi, tile_del_riquadro
@@ -43,7 +44,7 @@ _METEO = (
     "od omissioni nei dati: «ECMWF does not accept any liability whatsoever for any error "
     "or omission in the data»"
 )
-_FRANE = "ISPRA IdroGEO — mosaico PAI (CC BY 4.0) e inventario IFFI (CC BY-SA 4.0)"
+_FRANE = "ISPRA IdroGEO — mosaico PAI ({pai}) e inventario IFFI (CC BY-SA 4.0)"
 _IDRAULICA = "ISPRA pericolosità idraulica (CC BY-SA 4.0)"
 _RADAR = "DPC radar (CC BY-SA 4.0)"
 _ISTAT = "Confini: ISTAT (CC BY 4.0)"
@@ -65,7 +66,9 @@ class Vista:
     parametri: tuple[object, ...] = ()
 
     def attribuzione(self, anno: int) -> str:
-        parti = [fonte.format(anno=anno) for fonte in self.fonti]
+        # La licenza del mosaico cambia con la versione scelta.
+        pai = next(v.licenza for v in carica_catalogo().voci if v.id == "pai_frana")
+        parti = [fonte.format(anno=anno, pai=pai) for fonte in self.fonti]
         if self.copernicus:
             parti.insert(0, attribuzione_copernicus(anno))
         return " · ".join(parti)
@@ -218,8 +221,9 @@ async def _archivio(
     """Scrive l'archivio (atomico) e torna il numero di tile con un contenuto.
 
     Senza righe si scrive una sola tile vuota, perché il formato non ammette un
-    archivio vuoto: così «nessuna allerta» è un file che c'è, e un file che
-    manca è sempre un guasto. Le celle di adesso invece non possono mancare.
+    archivio vuoto: così un file che manca è sempre un guasto. Se è vuoto il
+    bollettino della Protezione Civile, lo dice il manifest.
+    Le celle di adesso invece non possono mancare.
     """
     zoom_min, zoom_max = min(t[1] for t in tile), max(t[1] for t in tile)
     lon0 = min(r[0] for r in riquadri)
