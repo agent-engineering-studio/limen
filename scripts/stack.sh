@@ -117,7 +117,8 @@ build() {
     compose pull
   else
     compose build ${NOCACHE:+--no-cache}
-    compose pull --ignore-buildable
+    # Solo ciò che manca: `limen/api`, che il laboratorio usa senza `build:`, è già qui.
+    compose pull --policy missing --ignore-buildable
   fi
 }
 

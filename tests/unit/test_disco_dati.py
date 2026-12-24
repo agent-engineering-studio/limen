@@ -145,3 +145,11 @@ def test_mac_si_ferma_senza_disco(clone: Path) -> None:
     )
     assert esito.returncode != 0
     assert chiamate == ""
+
+
+def test_build_non_scarica_le_immagini_appena_costruite(clone: Path) -> None:
+    """`lab` e `lab-api` usano `limen/api` senza `build:`: su Docker Hub non c'è."""
+    esito, chiamate = _lancia(clone, "", "scripts/stack.sh", "build")
+    assert esito.returncode == 0, esito.stderr
+    scarico = next(r for r in chiamate.splitlines() if " pull " in r)
+    assert "--policy missing" in scarico
