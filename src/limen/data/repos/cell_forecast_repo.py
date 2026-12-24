@@ -37,7 +37,7 @@ FROM job_runs
 WHERE job_id = $1
   AND scope = $2::text
   AND status IN ('ok', 'error')
-  AND started_at >= $3 - interval '3 days'
+  AND started_at >= $3::timestamptz - interval '3 days'
 ORDER BY started_at DESC
 """
 
