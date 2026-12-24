@@ -180,6 +180,14 @@ VISTE: dict[str, Vista] = {
     ),
 }
 
+#: Le celle di adesso: vuote, sulla mappa sembrerebbero calma.
+ADESSO = frozenset(nome for nome in VISTE if nome.startswith("celle_") and nome.endswith("_0"))
+
+
+class VistaVuotaError(RuntimeError):
+    """Una vista che deve avere celle non ne ha nessuna."""
+
+
 Tile = tuple[int, int, int, int]
 Lettore = Callable[[int, int, int], Awaitable[bytes | None]]
 
@@ -207,8 +215,12 @@ async def _archivio(
     leggi: Lettore,
     insieme: int,
 ) -> int:
-    """Scrive l'archivio (atomico) e torna il numero di tile; senza tile niente
-    file: il formato non ammette un archivio vuoto."""
+    """Scrive l'archivio (atomico) e torna il numero di tile con un contenuto.
+
+    Senza righe si scrive una sola tile vuota, perché il formato non ammette un
+    archivio vuoto: così «nessuna allerta» è un file che c'è, e un file che
+    manca è sempre un guasto. Le celle di adesso invece non possono mancare.
+    """
     zoom_min, zoom_max = min(t[1] for t in tile), max(t[1] for t in tile)
     lon0 = min(r[0] for r in riquadri)
     lat0 = min(r[1] for r in riquadri)
@@ -226,37 +238,37 @@ async def _archivio(
                 if contenuto:
                     writer.write_tile(tile_id, gzip.compress(contenuto, mtime=0))
                     scritte += 1
-        if scritte:
-            writer.finalize(
-                {
-                    "tile_type": TileType.MVT,
-                    "tile_compression": Compression.GZIP,
-                    "min_lon_e7": int(lon0 * 1e7),
-                    "min_lat_e7": int(lat0 * 1e7),
-                    "max_lon_e7": int(lon1 * 1e7),
-                    "max_lat_e7": int(lat1 * 1e7),
-                    "center_zoom": zoom_min,
-                    "center_lon_e7": int((lon0 + lon1) / 2 * 1e7),
-                    "center_lat_e7": int((lat0 + lat1) / 2 * 1e7),
-                },
-                {
-                    "name": nome,
-                    "attribution": vista.attribuzione(datetime.now(UTC).year),
-                    "vector_layers": [
-                        {
-                            "id": vista.layer,
-                            "fields": dict(vista.campi),
-                            "minzoom": zoom_min,
-                            "maxzoom": zoom_max,
-                        }
-                    ],
-                },
-            )
-    if scritte:
-        provvisorio.replace(percorso)
-    else:
-        provvisorio.unlink()
-        percorso.unlink(missing_ok=True)
+        if not scritte and nome in ADESSO:
+            provvisorio.unlink()
+            raise VistaVuotaError(f"{nome}: nessuna cella valutata adesso, niente fotografia")
+        if not scritte:
+            writer.write_tile(tile[0][0], gzip.compress(b"", mtime=0))
+        writer.finalize(
+            {
+                "tile_type": TileType.MVT,
+                "tile_compression": Compression.GZIP,
+                "min_lon_e7": int(lon0 * 1e7),
+                "min_lat_e7": int(lat0 * 1e7),
+                "max_lon_e7": int(lon1 * 1e7),
+                "max_lat_e7": int(lat1 * 1e7),
+                "center_zoom": zoom_min,
+                "center_lon_e7": int((lon0 + lon1) / 2 * 1e7),
+                "center_lat_e7": int((lat0 + lat1) / 2 * 1e7),
+            },
+            {
+                "name": nome,
+                "attribution": vista.attribuzione(datetime.now(UTC).year),
+                "vector_layers": [
+                    {
+                        "id": vista.layer,
+                        "fields": dict(vista.campi),
+                        "minzoom": zoom_min,
+                        "maxzoom": zoom_max,
+                    }
+                ],
+            },
+        )
+    provvisorio.replace(percorso)
     return scritte
 
 
@@ -311,7 +323,7 @@ async def _da_vista(
 
 
 async def scrivi_tile(uscita: Path, aoi: Sequence[str], zoom: tuple[int, int]) -> list[Path]:
-    """Scrive ``uscita/<nome>.pmtiles`` per ogni vista che ha almeno una tile.
+    """Scrive ``uscita/<nome>.pmtiles`` per ogni vista.
 
     Le tile coprono i riquadri delle ``aoi`` chieste, l'Italia se è vuota;
     ``zoom`` è quello delle celle e della divergenza.
@@ -326,7 +338,6 @@ async def scrivi_tile(uscita: Path, aoi: Sequence[str], zoom: tuple[int, int]) -
         scritte = await scrittore(percorso, nome, vista, tile, riquadri)
         if not scritte:
             log.warning("demo.tile.vuota", vista=nome)
-            continue
         log.info("demo.tile.scritta", vista=nome, tile=scritte, byte=percorso.stat().st_size)
         scritti.append(percorso)
     return scritti

@@ -92,10 +92,22 @@ async def test_due_esportazioni_danno_gli_stessi_byte(
         assert primo.read_bytes() == (tmp_path / "b" / primo.name).read_bytes()
 
 
-async def test_una_vista_senza_tile_non_lascia_file(
+async def test_una_vista_senza_righe_e_un_archivio_vuoto_non_un_file_che_manca(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     _finto(monkeypatch, b"")
-    (tmp_path / "dpc.pmtiles").write_bytes(b"di ieri")
-    assert await demo_tile.scrivi_tile(tmp_path, _AOI, (7, 8)) == []
+    monkeypatch.setattr(demo_tile, "ADESSO", frozenset())
+    scritti = await demo_tile.scrivi_tile(tmp_path, _AOI, (7, 8))
+    assert {p.stem for p in scritti} == set(demo_tile.VISTE)
+    with (tmp_path / "dpc.pmtiles").open("rb") as f:
+        sorgente = MmapSource(f)
+        assert [gzip.decompress(d) for _, d in all_tiles(sorgente)] == [b""]
+
+
+async def test_senza_celle_valutate_adesso_l_esportazione_si_ferma(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _finto(monkeypatch, b"")
+    with pytest.raises(demo_tile.VistaVuotaError, match="celle_landslide_0"):
+        await demo_tile.scrivi_tile(tmp_path, _AOI, (7, 8))
     assert list(tmp_path.iterdir()) == []
