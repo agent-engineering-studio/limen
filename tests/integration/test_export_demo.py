@@ -91,8 +91,6 @@ async def celle(reset_db: None) -> dict[str, str]:
                     json.dumps({"slope_deg": 12.5}),
                     misurata,
                 )
-        # `latest_forecast` non ha FK: `reset_db` non la svuota.
-        await conn.execute("DELETE FROM latest_forecast")
         await conn.execute(
             """
             INSERT INTO latest_forecast (cell_id, hazard_type, horizon_h, score, class,
