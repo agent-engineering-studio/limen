@@ -180,6 +180,9 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
         "lab_prospective_evidence",
         # Le decisioni del decisore AI (131): nessuna FK, si svuota a parte.
         "lab_ai_decisions",
+        # Nessuna FK verso le celle: il CASCADE non le raggiunge.
+        "latest_forecast",
+        "dpc_allerte",
         "risk_assessments",
         "susceptibility",
         "cell_static_factors",
