@@ -8,7 +8,9 @@ da fonti pubbliche, senza account:
   ripartizioni), lo ZIP ufficiale. ``seed-municipalities`` e il nome del comune nelle
   allerte leggono ``com01012023_g``;
 * **CORINE Land Cover 2018** (``CLC18_IT``), lo shapefile che SINAnet ISPRA
-  pubblica un file alla volta. Alla HEAD risponde 404, al GET no;
+  pubblica un file alla volta. Alla HEAD risponde 404, al GET no. Se SINAnet
+  non risponde (in manutenzione dal 24/12/2026) lo stesso dato si legge dal
+  servizio ArcGIS di ISPRA, ``sinacloud``;
 * **Carta geolitologica d'Italia 1:500.000** dal WFS del Geoportale
   Nazionale (MASE), che parla solo GML e scrive le coordinate lat/lon: si
   scarica con ``fetch_with_retry`` e si converte qui in shapefile, con gli
@@ -63,6 +65,15 @@ CORINE: tuple[Dataset, ...] = tuple(
         ("clc18_it-1", "cpg"),
     )
 )
+
+#: Lo stesso CORINE 2018 (III livello, tutta l'Italia) sul servizio di ISPRA.
+_CORINE_SERVIZIO = (
+    "https://sinacloud.isprambiente.it/arcgisina/rest/services/"
+    "corine_land_cover/CorineLandCover/MapServer/5/query"
+)
+_CORINE_PAGINA = 1000
+#: Pagine chieste insieme: poche, è un server pubblico.
+_CORINE_INSIEME = 4
 
 GEOLITOLOGIA_URL = "http://wms.pcn.minambiente.it/ogc"
 GEOLITOLOGIA_PARAMETRI = {
@@ -122,8 +133,16 @@ async def corine(idrogeo: IdroGEO, dove: Path) -> bool:
     appoggio = dove / f"{CORINE_CARTELLA}.part"
     appoggio.mkdir(parents=True, exist_ok=True)
     try:
-        for ds in CORINE:
-            await call_with_retry(partial(idrogeo.download, ds, appoggio))
+        try:
+            for ds in CORINE:
+                await call_with_retry(partial(idrogeo.download, ds, appoggio))
+        except Exception as exc:
+            log.warning("geodati.corine_riserva", error=str(exc)[:300])
+            try:
+                await _corine_dal_servizio(appoggio / "CLC18_IT.shp")
+            except Exception as riserva:
+                log.warning("geodati.corine_riserva_fallita", error=str(riserva)[:300])
+                raise exc from riserva
         # I file del raster per cella (`clc2018_it_100m.tif`) stanno nella
         # stessa cartella: si aggiungono i file dello shapefile, non si
         # sostituisce la cartella.
@@ -135,6 +154,57 @@ async def corine(idrogeo: IdroGEO, dove: Path) -> bool:
         # `clc2018_it_part` in PostGIS, che geoserver-init non toglie più.
         shutil.rmtree(appoggio, ignore_errors=True)
     return True
+
+
+async def _corine_dal_servizio(shp: Path) -> None:
+    """CORINE 2018 dal servizio ArcGIS di ISPRA, scritto come lo shapefile di SINAnet."""
+    tutto = {"where": "1=1", "f": "json"}
+    resp = await fetch_with_retry(
+        "GET", _CORINE_SERVIZIO, params={**tutto, "returnCountOnly": "true"}
+    )
+    resp.raise_for_status()
+    totale = int(resp.json()["count"])
+    insieme = asyncio.Semaphore(_CORINE_INSIEME)
+
+    async def pagina(inizio: int) -> bytes:
+        async with insieme:
+            resp = await fetch_with_retry(
+                "GET",
+                _CORINE_SERVIZIO,
+                params={
+                    **tutto,
+                    "outFields": "objectid_1,clc18",
+                    "orderByFields": "objectid_1",
+                    "resultOffset": str(inizio),
+                    "resultRecordCount": str(_CORINE_PAGINA),
+                    "outSR": "32632",
+                    "geometryPrecision": "2",
+                },
+            )
+        resp.raise_for_status()
+        return resp.content
+
+    pagine = await asyncio.gather(*(pagina(i) for i in range(0, totale, _CORINE_PAGINA)))
+    await asyncio.to_thread(_corine_a_shapefile, pagine, totale, shp)
+
+
+def _corine_a_shapefile(pagine: list[bytes], totale: int, shp: Path) -> None:
+    import pandas as pd
+    import pyogrio
+
+    # Senza paging, o GDAL chiederebbe da sé la pagina dopo: rete fuori da _http.
+    tabella = pd.concat(
+        [pyogrio.read_dataframe(p, FEATURE_SERVER_PAGING="NO") for p in pagine],
+        ignore_index=True,
+    )
+    # ArcGIS dà gli errori con stato 200: un pezzo d'Italia mancante sarebbe
+    # «nessun combustibile», non un errore.
+    if len(tabella) != totale or tabella["objectid_1"].nunique() != totale:
+        raise RuntimeError(f"CORINE da sinacloud: {len(tabella)} poligoni su {totale}")
+    if not tabella["clc18"].str.fullmatch(r"[1-5]\d\d").all():
+        raise RuntimeError("CORINE da sinacloud: codici di classe non validi")
+    tabella = tabella.rename(columns={"clc18": "CODE_18"})[["CODE_18", "geometry"]]
+    pyogrio.write_dataframe(tabella, shp, encoding="UTF-8")
 
 
 async def corine_raster(dove: Path) -> bool:
@@ -153,6 +223,7 @@ def _rasterizza_corine(shp: Path, tif: Path) -> None:
     import rasterio
     from rasterio.features import rasterize
     from rasterio.transform import from_origin
+    from shapely import transform
 
     tabella = pyogrio.read_dataframe(shp, columns=["CODE_18"])
     passo = _CORINE_PASSO_M
@@ -165,10 +236,14 @@ def _rasterizza_corine(shp: Path, tif: Path) -> None:
     altezza = int(0.5 + (y1 - y0) / passo)
     trasformata = from_origin(x0, y1, passo, passo)
     codici = tabella["CODE_18"].astype(int)
+    # Coordinate relative all'angolo della griglia: con quelle UTM (milioni di
+    # metri) un centro di pixel sul bordo si arrotonda in modo diverso su arm64
+    # e amd64. Così il raster è identico sui due (Italia intera, 24/12/2026).
+    relative = transform(tabella.geometry.values, lambda xy: xy - [x0, y1])
     banda = rasterize(
-        zip(tabella.geometry.values, codici, strict=True),
+        zip(relative, codici, strict=True),
         out_shape=(altezza, larghezza),
-        transform=trasformata,
+        transform=from_origin(0, 0, passo, passo),
         fill=0,
         dtype="int16",
     )
