@@ -307,7 +307,7 @@ it("fuori dalla demo la fascia non c'è", …);
 
 ### Task 7: le guide su GitHub
 
-**Files:** Modify `README.md` (dopo «Installing on a server»: «Installing on a Mac with an external disk»), `docs/book/10-partecipare.md` (link alla demo); Create `docs/claude-mcp.md`
+**Files:** Modify `README.md` (dopo «Installing on a server»: «Installing on a Mac with an external disk»), `docs/book/10-partecipare.md` (link alla guida MCP; il link alla demo si aggiunge solo a demo pubblicata); Create `docs/claude-mcp.md`
 
 Il README è in inglese e resta in inglese; la guida nuova è in italiano. Il percorso Mac documenta solo comandi provati: ciò che la fase 0 non ha ancora misurato si scrive come tale.
 
