@@ -187,12 +187,40 @@ prompt in the body. Delegate to them to keep verbose output (test logs, grep
 dumps, SQL results) out of the main context; invoke explicitly with
 `@agent-<name>`.
 
+### Tech lead and implementers
+
+The main session (Opus 5.6) is the **tech lead**: it writes plans and
+contracts, assigns tasks, reads every diff, integrates, commits, opens the PR
+and talks to the user. Small, isolated tasks go to implementers on smaller
+models, in parallel.
+
+1. **Contract first.** File names, signatures, formats and tests are fixed in
+   the plan before any implementer starts: an agent missing a decision stops
+   and reports, it does not choose.
+2. **One file, one agent.** Tasks running together touch disjoint files, each
+   in its own worktree (`isolation: "worktree"`), **three at most**. Agents
+   that depend on each other run in successive waves, never together. A new
+   worktree starts from `main`: the lead commits the contract and each wave on
+   the phase branch, and the brief names that branch, which the agent merges first.
+3. **Heavy tests one at a time.** Implementers run only their task's tests; the
+   full gate (`make check` plus the SPA) goes to a single `gate-runner`, on the
+   integrated tree. `SALTATO` is not green.
+4. **Short hand-off**: files touched, commands with their real outcome,
+   deviations, doubts. The lead checks the diff, not the summary.
+5. **Two failed attempts** on the same problem ⇒ the task returns to the lead.
+6. **Never delegated**: anything in `src/limen/config/` and any threshold, a change to
+   an invariant, security and secrets, anything that needs the user's yes.
+   A task of a handful of tool calls is done by the lead: a brief costs more.
+
 **The model follows the kind of work, not the importance of the task:**
 
 | Sub-agent | Model | Why that model | Tools | Use it when |
 |-----------|-------|----------------|-------|-------------|
 | `code-searcher` | `haiku`, effort low | Mechanical: grep and list `file:riga`, no judgement | Read, Grep, Glob — no CLAUDE.md | Before renaming or changing a signature; any "where is X used" |
-| `gate-runner` | `haiku`, effort low | Runs commands and compresses output; never decides a fix | Bash, Read, Grep, Glob — no CLAUDE.md | After every change, before a commit (ruff, mypy, pytest unit, SPA in `node:22`) |
+| `gate-runner` | `haiku`, effort low | Runs commands and compresses output; never decides a fix | Bash, Read, Grep, Glob — no CLAUDE.md | After every change, before a commit (ruff, mypy, pytest unit, SPA) |
+| `mechanic` | `haiku`, effort low | Applies text already decided, no judgement | Read, Grep, Glob, Edit, Write, Bash — no CLAUDE.md | Renames over a given list, IT/EN strings given verbatim, links, fixtures |
+| `py-implementer` | `sonnet`, effort medium | Writes code against a fixed contract and a given test | Read, Grep, Glob, Bash, Edit, Write | One Python/SQL task of an approved plan |
+| `spa-implementer` | `sonnet`, effort medium | Same, for the SPA | Read, Grep, Glob, Bash, Edit, Write | One `frontend/` task of an approved plan |
 | `migration-reviewer` | `sonnet`, effort high | Checklist review with SQL reasoning, narrow scope | read-only + git | Every new `NNN_*.sql` |
 | `db-inspector` | `sonnet`, effort medium | Writes correct SQL against a known schema; read-only transaction | Bash (psql via `docker exec`), read-only | When a number from the DB beats a guess. **Operational DB: needs user approval** |
 | `source-prober` | `sonnet`, effort medium | Reads the client, reproduces the call, compares formats | Bash (curl), WebFetch, read-only | An integration returns empty/zero — before blaming credentials or quota |
@@ -201,8 +229,9 @@ dumps, SQL results) out of the main context; invoke explicitly with
 
 Rules for adding or changing one:
 
-- `haiku` only for work with no judgement (search, run, summarise output);
-  `sonnet` for bounded analysis with a checklist; `opus` only where a wrong
+- `haiku` only for work with no judgement (search, run, summarise output,
+  apply given text); `sonnet` for bounded analysis with a checklist or code
+  against a fixed contract; `opus` only where a wrong
   verdict costs a release (invariants, scoring). Never `opus` for search or runs.
 - Mechanical agents set `omitClaudeMd: true`: a grep does not need this
   file. Reviewers and analysts keep it — it is their metro.
@@ -307,9 +336,9 @@ make typecheck              # mypy --strict on src/
 make check                  # lint + typecheck + test + doc links
 ```
 
-**This host (x86, `/srv/appdata/git/limen`)**: there is no Node — the SPA
-gates run in `node:22` (not alpine) with `--user`, which is what
-`gate-runner` does. Integration tests use the official `postgis/postgis`
+**On the x86 server (`/srv/appdata/git/limen`)** there is no Node — the SPA
+gates run in `node:22` (not alpine) with `--user`; on the development Mac they
+run with the local Node. `gate-runner` picks the right one. Integration tests use the official `postgis/postgis`
 image; on Apple Silicon override with `LIMEN_TEST_POSTGIS_IMAGE`
 (`imresamu/postgis-arm64:16-3.5`). If `docker run hello-world` times out,
 a red integration run is the disk, not the code.
