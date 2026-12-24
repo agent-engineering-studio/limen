@@ -4,6 +4,8 @@
 
 interface ViteEnv {
   readonly VITE_API_URL?: string;
+  /** `1` = build statica che legge la fotografia dei dati (lib/demo.ts). */
+  readonly VITE_DEMO?: string;
   readonly VITE_TILESERV_URL?: string;
   readonly VITE_ENABLE_TIMELINE?: string;
   readonly VITE_ENABLE_GRAPH?: string;
@@ -75,6 +77,7 @@ export function impostaRilievo(url: string | undefined): void {
 }
 
 export const config = {
+  demo: bool(env.VITE_DEMO, false),
   apiUrl: sullOrigine(env.VITE_API_URL ?? "http://localhost:8080"),
   tileservUrl: sullOrigine(env.VITE_TILESERV_URL ?? "http://localhost:7800"),
   enableGraph: bool(env.VITE_ENABLE_GRAPH, false),
