@@ -77,7 +77,7 @@ export function fileCella(cellId: string): string {
   if (!m) throw new Error(`id di cella non valido: ${cellId}`);
   const [, aoi, riga, colonna] = m;
   const blocco = (n: string | undefined) => Math.floor(Number(n) / LATO_BLOCCO);
-  return `celle/${aoi}/${blocco(riga)}_${blocco(colonna)}.json`;
+  return `celle/${aoi}/${blocco(riga)}_${blocco(colonna)}.json.gz`;
 }
 
 /** L'indirizzo assoluto dei dati: MapLibre li legge anche da un worker. */

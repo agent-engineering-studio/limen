@@ -45,9 +45,9 @@
 data/manifest.json          letto dalla SPA e dall'Action
 data/file.json              {percorso: {byte, sha256}} di tutti gli altri file, manifest escluso
 data/api/<nome>.json        una risposta per richiesta
-data/comuni/<istat>.json    {chiave(richiesta): payload}, per esempio "/api/comune/072006/geometry"
+data/comuni/<istat>.json.gz {chiave(richiesta): payload}, per esempio "/api/comune/072006/geometry"
 data/comuni/indice.json     [{istat_code, name, aoi_id, attention}]
-data/celle/<aoi>/<r//16>_<c//16>.json   {cell_id: {"completa": bool, "risposte": {chiave(richiesta): payload}}}
+data/celle/<aoi>/<r//16>_<c//16>.json.gz   {cell_id: {"completa": bool, "risposte": {chiave(richiesta): payload}}}
 data/tiles/<nome>.pmtiles
 ```
 
@@ -61,6 +61,8 @@ data/tiles/<nome>.pmtiles
 ```
 
 `istantanea` è l'istante **più vecchio** fra gli ultimi aggiornamenti delle regioni esportate: la demo non si dichiara mai più fresca di quanto è.
+
+I file `.json.gz` sono JSON compressi: le schede ripetono in ogni cella i testi di fonti e licenze (misura su 3453 celle quasi vuote: 12 KB l'una, circa 40 volte meno da compresse). La SPA li apre da sé e accetta anche un server che li decomprime.
 
 Nome di una richiesta: si toglie `/api/`, le query si ordinano, `/` diventa `_`, `?` diventa `__`, `=` e `&` diventano `-`. `/api/report/national?hazard=flood` → `report_national__hazard-flood.json`.
 

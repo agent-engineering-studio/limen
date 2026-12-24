@@ -131,6 +131,27 @@ nazionali:
       - model.post_fire.peak_months
       - model.post_fire.curve_denominator
       - model.post_fire.window_months_max
+      - model.api.baseline_sigma_min_mm
+      - model.fluvial.normal_ratio
+      - model.fluvial.saturation_ratio
+      - model.fwi.normalisation_max
+      - model.fwi.spinup_days
+      - model.imperviousness.max_multiplier
+      - model.pluvial.saturation_mm
+      - model.pluvial.threshold_mm
+      - model.pluvial.window_hours
+      - model.pluvial_susceptibility.flat_slope_deg
+      - model.pluvial_susceptibility.impervious_full
+      - model.pluvial_susceptibility.max
+      - model.slope.saturation_deg
+      - model.susceptibility.floor
+      - model.susceptibility.unmapped
+      - model.terrain
+      - model.very_high
+      - model.water_wetness
+      - model.weights.base
+      - model.weights.fuel
+      - model.weights.slope
   - richieste:
       - /api/report/national
       - /api/report/national?hazard={hazard}
@@ -154,6 +175,7 @@ nazionali:
       - "top_cells.*.score"
       - "top_cells.*.level"
       - "top_cells.*.computed_at"
+      - "top_cells.*.place"
       - "ml_top_cells.*.cell_id"
       - "ml_top_cells.*.aoi_id"
       - "ml_top_cells.*.probability"
@@ -179,6 +201,7 @@ nazionali:
       - "hazards.*.top_cells.*.score"
       - "hazards.*.top_cells.*.level"
       - "hazards.*.top_cells.*.computed_at"
+      - "hazards.*.top_cells.*.place"
       - cascades.post_fire_flood.window_months
       - cascades.post_fire_flood.cells
       - cascades.post_fire_flood.max_multiplier
@@ -589,40 +612,6 @@ nazionali:
       - "hazards.*.last_assessed_at"
       - "hazards.*.last_forecast_at"
   - richieste:
-      - /api/weather/status
-    ammessi:
-      - checked_at
-      - operational_model
-      - "spread_models.*"
-      - "fallback_models.*"
-      - "spread_excluded.*"
-      - "models.*.id"
-      - "models.*.name"
-      - "models.*.roles.*"
-      - "models.*.domain"
-      - "models.*.status"
-      - "models.*.last_run"
-      - "models.*.run_available"
-      - "models.*.run_age_hours"
-      - "models.*.data_until"
-      - "models.*.stalled_since"
-      - "endpoints.*.id"
-      - "endpoints.*.host"
-      - "consumers.*.name"
-      - "consumers.*.consumer"
-      - "consumers.*.endpoint"
-      - "consumers.*.required"
-      - "consumers.*.models.*"
-      - "consumers.*.ok"
-      - "consumers.*.series.*.series"
-      - "consumers.*.series.*.known"
-      - "consumers.*.series.*.total"
-      - "consumers.*.series.*.ok"
-    esclusi:
-      - "consumers.*.error"
-      - profile
-      - public_only
-  - richieste:
       - /api/events-atlas?days={days}
     parametri:
       days: [30, 90, 365]
@@ -869,6 +858,7 @@ per_cella:
     parametri:
       hazard: [landslide, flood, wildfire]
     ridotta: true
+    facoltativa: true
     ammessi:
       - cell_id
       - hazard_type
@@ -1089,6 +1079,9 @@ lab:
       - "issue.*.corse.*.pericolo"
       - "issue.*.corse.*.priorita"
       - "issue.*.corse.*.descrizione"
+      - "issue.*.corse.*.dopo.*"
+      - "issue.*.corse.*.every"
+      - "issue.*.corse.*.not_before"
     esclusi:
       - "issue.*.corse.*.parametri"
       - "issue.*.corse.*.argomenti"
@@ -1524,6 +1517,7 @@ fuori:
   /api/alerts: nessuna pagina la usa
   /api/cell/{cella}/rain-outlook: chiamata dal vivo al meteo
   /api/cell/{cella}/rain-models: chiamata dal vivo al meteo
+  /api/weather/status: interroga dal vivo i servizi meteo
   /api/situation/{istat}: collegamento a un servizio dell'installazione
   /api/sensori/registrazione: registrazioni di sensori
   /api/sensori/stazioni: registrazioni di sensori

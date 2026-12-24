@@ -78,7 +78,7 @@ def file_cella(cell_id: str) -> str:
     if m is None:
         raise ValueError(f"id di cella non valido: {cell_id!r}")
     aoi, riga, colonna = m[1], int(m[2]), int(m[3])
-    return f"celle/{aoi}/{riga // LATO_BLOCCO}_{colonna // LATO_BLOCCO}.json"
+    return f"celle/{aoi}/{riga // LATO_BLOCCO}_{colonna // LATO_BLOCCO}.json.gz"
 
 
 @dataclass(slots=True)

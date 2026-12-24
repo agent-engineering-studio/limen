@@ -8,6 +8,7 @@ o esce intera o non esce: si scrive in ``data.tmp`` e si rinomina alla fine.
 from __future__ import annotations
 
 import asyncio
+import gzip
 import hashlib
 import shutil
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -55,9 +56,6 @@ ScriviTile = Callable[[Path, Sequence[str], tuple[int, int]], Awaitable[list[Pat
 
 FORMATO = 1
 INSIEME = 8
-#: Endpoint che per rispondere chiamano una fonte esterna: l'esportazione non
-#: esce dalla macchina.
-DAL_VIVO = frozenset({"/api/weather/status"})
 
 _REGIONI = "SELECT id FROM aoi WHERE kind = 'region' ORDER BY id"
 
@@ -162,6 +160,10 @@ class _Uscita:
 
     def scrivi(self, percorso: str, valore: Any) -> None:
         dati = compatto(valore)
+        if percorso.endswith(".gz"):
+            # GitHub Pages non comprime ciò che pesa sul tetto del sito, e le
+            # schede ripetono in ogni cella gli stessi testi di fonti e licenze.
+            dati = gzip.compress(dati, mtime=0)
         file = self.radice / percorso
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(dati)
@@ -215,9 +217,6 @@ class _Lettore:
                     else:
                         valori[nome] = valore
                 for richiesta in espandi(modello, valori):
-                    if richiesta.split("?")[0] in DAL_VIVO:
-                        log.warning("demo.export.richiesta_dal_vivo", richiesta=richiesta)
-                        continue
                     intera = await _leggi(client, richiesta, voce)
                     if intera is None:
                         continue
@@ -233,7 +232,10 @@ async def _aggiornamenti(aoi: Sequence[str]) -> dict[tuple[str, str, str], datet
 
 
 def _istantanea(aoi: Sequence[str], aggiornamenti: Mapping[tuple[str, str, str], datetime]) -> str:
-    """Il più vecchio fra gli ultimi aggiornamenti delle regioni."""
+    """Il più vecchio fra gli ultimi aggiornamenti, per regione e pericolo.
+
+    Anche per pericolo: uno fermo da giorni non deve sembrare di adesso.
+    """
     ultimi: list[datetime] = []
     senza: list[str] = []
     for regione in aoi:
@@ -241,7 +243,7 @@ def _istantanea(aoi: Sequence[str], aggiornamenti: Mapping[tuple[str, str, str],
             q for (a, quale, _), q in aggiornamenti.items() if a == regione and quale == "adesso"
         ]
         if propri:
-            ultimi.append(max(propri))
+            ultimi.append(min(propri))
         else:
             senza.append(regione)
     if senza or not ultimi:
@@ -319,7 +321,7 @@ async def _comuni(
         """Scrive il file del comune e ne restituisce l'attenzione."""
         voci = lettore.contratto.per_comune
         uscite = await lettore.sezione(client, voci, {"istat": istat}, {})
-        uscita.scrivi(f"comuni/{istat}.json", {chiave(r): p for r, p in uscite.items()})
+        uscita.scrivi(f"comuni/{istat}.json.gz", {chiave(r): p for r, p in uscite.items()})
         # `None` se niente è misurato: la SPA ordina come il server, mai su 0.
         return uscite[f"/api/comune/{istat}"]["comune"]["attention"]
 
@@ -340,8 +342,10 @@ def _attribuzioni(anno: int) -> list[str]:
 
 
 def _controlla_testi(radice: Path, vietati: Sequence[str]) -> None:
-    for file in sorted(radice.rglob("*.json")):
-        if trovato := cerca_vietato(file.read_text("utf-8"), vietati):
+    for file in sorted([*radice.rglob("*.json"), *radice.rglob("*.json.gz")]):
+        dati = file.read_bytes()
+        testo = (gzip.decompress(dati) if file.suffix == ".gz" else dati).decode()
+        if trovato := cerca_vietato(testo, vietati):
             nome = file.relative_to(radice).as_posix()
             raise TestoVietatoError(f"data/{nome} contiene un testo vietato: {trovato!r}")
 
@@ -387,7 +391,7 @@ async def esporta(
         await _comuni(lettore, client, aoi, scritti)
         celle = await _celle(lettore, client, aoi, scritti)
         if tile is not None:
-            for file in await tile(provvisoria, aoi, contratto.zoom_celle):
+            for file in await tile(provvisoria / "tiles", aoi, contratto.zoom_celle):
                 scritti.aggiungi(file)
 
         if await _aggiornamenti(aoi) != prima:

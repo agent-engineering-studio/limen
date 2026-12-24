@@ -106,7 +106,7 @@ async def test_il_404_di_una_voce_facoltativa_si_salta() -> None:
         assert await _leggi(client, "/api/x", voce) is None
 
 
-def test_l_istantanea_e_la_regione_piu_vecchia() -> None:
+def test_l_istantanea_e_il_pericolo_aggiornato_meno_di_recente() -> None:
     def ora(h: int) -> datetime:
         return datetime(2026, 12, 24, h, tzinfo=UTC)
 
@@ -116,7 +116,7 @@ def test_l_istantanea_e_la_regione_piu_vecchia() -> None:
         ("b", "adesso", "landslide"): ora(7),
         ("b", "previsione", "landslide"): ora(2),
     }
-    assert _istantanea(["a", "b"], aggiornamenti) == "2026-12-24T07:00:00Z"
+    assert _istantanea(["a", "b"], aggiornamenti) == "2026-12-24T05:00:00Z"
     with pytest.raises(RegioneSenzaValutazioniError, match="it-vuota"):
         _istantanea(["a", "it-vuota"], aggiornamenti)
 

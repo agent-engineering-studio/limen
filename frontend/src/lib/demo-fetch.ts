@@ -36,6 +36,15 @@ function voce(dato: unknown, nome: string): Esito {
   return Object.hasOwn(dato, nome) ? { stato: 200, dato: dato[nome] } : NON_C_E;
 }
 
+/** Il testo di un file, anche compresso. Alcuni server decomprimono i `.gz` da
+ *  sé: decidono i primi due byte, non il nome. */
+async function testo(risposta: Response): Promise<string> {
+  const byte = new Uint8Array(await risposta.arrayBuffer());
+  if (byte[0] !== 0x1f || byte[1] !== 0x8b) return new TextDecoder().decode(byte);
+  const aperto = new Response(byte).body?.pipeThrough(new DecompressionStream("gzip"));
+  return new Response(aperto).text();
+}
+
 function annullabile<T>(promessa: () => Promise<T>, segnale?: AbortSignal | null): Promise<T> {
   if (!segnale) return promessa();
   const annullata = () => new DOMException("richiesta annullata", "AbortError");
@@ -64,7 +73,7 @@ export function creaFetchDemo(
     if (risposta.status === 404) return NON_C_E;
     if (!risposta.ok) return ROTTO;
     try {
-      return { stato: 200, dato: JSON.parse(await risposta.text()) as unknown };
+      return { stato: 200, dato: JSON.parse(await testo(risposta)) as unknown };
     } catch {
       return ROTTO;
     }
@@ -97,7 +106,7 @@ export function creaFetchDemo(
   }
 
   const fileComune = (istat: string) =>
-    leggi(`comuni/${istat}.json`, comuni, LIMITE_BLOCCHI);
+    leggi(`comuni/${istat}.json.gz`, comuni, LIMITE_BLOCCHI);
 
   async function delComune(istat: string, richiesta: string): Promise<Esito> {
     if (!ISTAT.test(istat)) return NON_C_E;

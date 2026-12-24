@@ -19,6 +19,7 @@ from limen.data.db import get_pool, lifespan_pool
 from limen.demo.contratto import CampoNonDichiaratoError, carica_contratto
 from limen.demo.esporta import EsportazioneError, ScriviTile, esporta
 from limen.demo.risposte import CacheAssente
+from limen.demo.tile import VistaVuotaError, scrivi_tile
 from limen.lab_api import rest
 
 log = get_logger(__name__)
@@ -46,9 +47,7 @@ async def run(output: Path, *, aoi: Sequence[str] | None, senza_tile: bool) -> i
     settings = settings.model_copy(
         update={"api": settings.api.model_copy(update={"otel_otlp_endpoint": None})}
     )
-    # Segnaposto: il tech lead collega qui limen.demo.tile.scrivi_tile (compito 3).
-    scrivi_tile: ScriviTile | None = None
-    tile = None if senza_tile else scrivi_tile
+    tile: ScriviTile | None = None if senza_tile else scrivi_tile
 
     async with lifespan_pool():
         deps = replace(
@@ -63,7 +62,7 @@ async def run(output: Path, *, aoi: Sequence[str] | None, senza_tile: bool) -> i
         try:
             async with _cliente(app) as client, _cliente(lab_app) as lab:
                 manifest = await esporta(output, aoi=aoi, client=client, lab=lab, tile=tile)
-        except (EsportazioneError, CampoNonDichiaratoError) as exc:
+        except (EsportazioneError, CampoNonDichiaratoError, VistaVuotaError) as exc:
             log.error("demo.export.fallita", error=str(exc), error_type=type(exc).__name__)
             return 1
 
@@ -78,7 +77,7 @@ async def run(output: Path, *, aoi: Sequence[str] | None, senza_tile: bool) -> i
         durata_s=round(time.monotonic() - inizio, 1),
     )
     tetto_mb = carica_contratto().tetto_mb
-    if manifest.byte_totali > tetto_mb * 1024 * 1024:
+    if manifest.byte_totali > tetto_mb * 1_000_000:
         log.error(
             "demo.export.oltre_il_tetto",
             byte=manifest.byte_totali,

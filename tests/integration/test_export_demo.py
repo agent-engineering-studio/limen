@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import re
@@ -22,9 +23,6 @@ from limen.cli import export_demo
 from limen.cli.seed import run as run_seed
 from limen.config.settings import Settings
 from limen.data.db import acquire, get_pool
-from limen.data.repos import cell_forecast_repo
-from limen.demo import esporta as modulo_esporta
-from limen.demo.contratto import Contratto, carica_contratto
 from limen.demo.esporta import (
     FotografiaMossaError,
     Manifest,
@@ -32,6 +30,7 @@ from limen.demo.esporta import (
     esporta,
 )
 from limen.demo.risposte import CacheAssente
+from limen.demo.tile import VISTE
 from limen.integrations._http import SharedHttpClient
 from limen.lab_api import rest
 from tests.conftest import SEED_SMALL_AOI
@@ -40,46 +39,8 @@ pytestmark = pytest.mark.integration
 
 PERICOLI = ("landslide", "flood", "wildfire")
 ADESSO = datetime.now(UTC).replace(microsecond=0)
-VECCHIO = ADESSO - timedelta(hours=3)
 
 Clienti = tuple[httpx.AsyncClient, httpx.AsyncClient]
-
-
-#: DA TOGLIERE: campi che le risposte vere portano e `demo_export.yaml` non
-#: dichiara ancora. Qui solo in memoria, per provare il resto.
-NON_DICHIARATI = {
-    "/api/legend": ("model.**",),
-    "/api/report/national": ("top_cells.*.place", "hazards.*.top_cells.*.place"),
-    "/api/lab/programma": (
-        "issue.*.corse.*.dopo.**",
-        "issue.*.corse.*.every",
-        "issue.*.corse.*.not_before",
-    ),
-}
-
-
-def _contratto_allargato() -> Contratto:
-    contratto = carica_contratto()
-    sezioni = {
-        nome: tuple(
-            v.model_copy(update={"ammessi": v.ammessi + NON_DICHIARATI.get(v.richieste[0], ())})
-            for v in getattr(contratto, nome)
-        )
-        for nome in ("nazionali", "lab")
-    }
-    return contratto.model_copy(update=sezioni)
-
-
-@pytest.fixture(autouse=True)
-def rimedi_provvisori(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(modulo_esporta, "carica_contratto", _contratto_allargato)
-    # DA TOGLIERE: senza il cast `/forecast-horizons` risponde 500 su un
-    # database vero (asyncpg deduce `$3` come intervallo).
-    monkeypatch.setattr(
-        cell_forecast_repo,
-        "_RUNS_SQL",
-        cell_forecast_repo._RUNS_SQL.replace("$3 - interval", "$3::timestamptz - interval"),
-    )
 
 
 @pytest.fixture
@@ -184,8 +145,8 @@ async def _esporta(uscita: Path, clienti: Clienti, **extra: Any) -> Manifest:
 
 
 async def _tile_finte(uscita: Path, aoi: Sequence[str], zoom: tuple[int, int]) -> list[Path]:
-    file = uscita / "tiles" / "regioni.pmtiles"
-    file.parent.mkdir()
+    file = uscita / "regioni.pmtiles"
+    uscita.mkdir()
     file.write_bytes(b"PMTiles")
     return [file]
 
@@ -197,12 +158,17 @@ async def esportato(tmp_path: Path, clienti: Clienti, uscite_http: list[str]) ->
     return tmp_path / "data"
 
 
+def _testo(file: Path) -> str:
+    dati = file.read_bytes()
+    return (gzip.decompress(dati) if file.suffix == ".gz" else dati).decode()
+
+
 def _json(file: Path) -> Any:
-    return json.loads(file.read_text("utf-8"))
+    return json.loads(_testo(file))
 
 
 def cella(data: Path, cell_id: str) -> dict[str, Any]:
-    for file in (data / "celle" / SEED_SMALL_AOI).glob("*.json"):
+    for file in (data / "celle" / SEED_SMALL_AOI).glob("*.json.gz"):
         if cell_id in (blocco := _json(file)):
             return dict(blocco[cell_id])
     raise AssertionError(f"cella non esportata: {cell_id}")
@@ -250,7 +216,7 @@ async def test_i_comuni_e_l_indice_con_l_attenzione(esportato: Path) -> None:
     indice = _json(esportato / "comuni" / "indice.json")
     assert [set(v) for v in indice] == [{"istat_code", "name", "aoi_id", "attention"}] * 2
     for voce in indice:
-        file = _json(esportato / "comuni" / f"{voce['istat_code']}.json")
+        file = _json(esportato / "comuni" / f"{voce['istat_code']}.json.gz")
         assert voce["attention"] == file[f"/api/comune/{voce['istat_code']}"]["comune"]["attention"]
     # Niente di misurato: l'attenzione resta nulla, mai zero.
     assert indice[1]["attention"] is None
@@ -264,7 +230,7 @@ async def test_le_richieste_nazionali_hanno_il_loro_file(esportato: Path) -> Non
 
 
 async def test_nessun_dato_interno_nei_file(esportato: Path) -> None:
-    testo = "".join(p.read_text() for p in esportato.rglob("*.json"))
+    testo = "".join(_testo(p) for p in esportato.rglob("*.json*"))
     assert not re.search(r"/Users/|/srv/|postgres(ql)?://|chat_id|[\w.]+@[\w.]+\.\w+", testo)
 
 
@@ -297,7 +263,7 @@ async def test_due_esportazioni_differiscono_solo_per_gli_orari_delle_risposte(
     assert set(primo) == set(secondo)
     orari = re.compile(r'"(generated_at|checked_at|waiting_s|idle_s)":')
     diversi = {p for p in primo if primo[p] != secondo[p]}
-    assert not [p for p in diversi if not orari.search((tmp_path / "a" / "data" / p).read_text())]
+    assert not [p for p in diversi if not orari.search(_testo(tmp_path / "a" / "data" / p))]
 
 
 async def test_l_esportazione_non_scrive_nel_database(esportato: Path) -> None:
@@ -331,6 +297,7 @@ async def test_il_comando_esporta_ed_esce_zero(
 ) -> None:
     # Il pool è quello della sessione di test: il comando non lo deve chiudere.
     monkeypatch.setattr(export_demo, "lifespan_pool", nullcontext)
-    assert await export_demo.run(tmp_path, aoi=[SEED_SMALL_AOI], senza_tile=True) == 0
-    assert (tmp_path / "data" / "manifest.json").is_file()
+    assert await export_demo.run(tmp_path, aoi=[SEED_SMALL_AOI], senza_tile=False) == 0
+    indice = _json(tmp_path / "data" / "file.json")
+    assert {f"tiles/{v}.pmtiles" for v in VISTE} <= set(indice)
     assert uscite_http == []

@@ -44,10 +44,10 @@ const FILE: Record<string, unknown> = {
     { ...riga("076063", "Potenza", "it-basilicata"), attention: 0.1 },
     { ...riga("072004", "Alberobello"), attention: null },
   ],
-  "comuni/072006.json": comune("072006", "Bari"),
-  "comuni/072011.json": comune("072011", "Binetto"),
-  "comuni/072004.json": comune("072004", "Alberobello"),
-  "celle/it-puglia/2_0.json": {
+  "comuni/072006.json.gz": comune("072006", "Bari"),
+  "comuni/072011.json.gz": comune("072011", "Binetto"),
+  "comuni/072004.json.gz": comune("072004", "Alberobello"),
+  "celle/it-puglia/2_0.json.gz": {
     "it-puglia|33|15": {
       completa: true,
       risposte: {
@@ -62,14 +62,22 @@ const FILE: Record<string, unknown> = {
   },
 };
 
+async function comprimi(testo: string): Promise<Uint8Array<ArrayBuffer>> {
+  const flusso = new Response(testo).body?.pipeThrough(new CompressionStream("gzip"));
+  return new Uint8Array(await new Response(flusso).arrayBuffer());
+}
+
 /** Un server statico finto: come GitHub Pages, per un file mancante risponde 404 con HTML. */
-function server(file: Record<string, unknown> = FILE) {
+function server(file: Record<string, unknown> = FILE, comprime = true) {
   return vi.fn<typeof fetch>(async (input) => {
     const nome = String(input).slice(BASE.length);
     if (!(nome in file)) return new Response("<html>404</html>", { status: 404 });
     const corpo = file[nome];
     if (corpo instanceof Response) return corpo.clone();
-    return new Response(JSON.stringify(corpo), { status: 200 });
+    const testo = JSON.stringify(corpo);
+    return new Response(comprime && nome.endsWith(".gz") ? await comprimi(testo) : testo, {
+      status: 200,
+    });
   });
 }
 
@@ -111,7 +119,7 @@ describe("i nomi", () => {
   });
 
   it("mette le celle nello stesso blocco dell'esportatore e rifiuta gli id estranei", () => {
-    expect(fileCella("it-puglia|33|15")).toBe("celle/it-puglia/2_0.json");
+    expect(fileCella("it-puglia|33|15")).toBe("celle/it-puglia/2_0.json.gz");
     expect(() => fileCella("../x|1|1")).toThrow();
     expect(() => nomeFile("/api/../segreto")).toThrow();
     expect(() => nomeFile("/health")).toThrow();
@@ -188,8 +196,23 @@ describe("comuni e celle", () => {
     });
   });
 
+  it("legge un file compresso anche se il server lo ha già aperto", async () => {
+    for (const comprime of [true, false]) {
+      const { api } = cliente(server(FILE, comprime));
+      expect((await api.getComune("072006")).comune.name).toBe("Bari");
+    }
+  });
+
+  it("un file compresso troncato è un errore", async () => {
+    const intero = await comprimi(JSON.stringify(comune("072006", "Bari")));
+    const { api } = cliente(
+      server({ "comuni/072006.json.gz": new Response(intero.subarray(0, 40)) }),
+    );
+    expect(await stato(api.getComune("072006"))).toBe(502);
+  });
+
   it("un confine danneggiato non diventa un comune mancante", async () => {
-    const { api } = cliente(server({ "comuni/072006.json": new Response("<html>") }));
+    const { api } = cliente(server({ "comuni/072006.json.gz": new Response("<html>") }));
     expect(await stato(api.getComuniBoundaries(["072006"]))).toBe(502);
   });
 
@@ -203,7 +226,7 @@ describe("comuni e celle", () => {
     expect(b.cell_id).toBe("it-puglia|34|2");
     await api.getCellFwiNormale("it-puglia|33|15", 12.3, 7);
     expect(scarica).toHaveBeenCalledTimes(1);
-    expect(scarica).toHaveBeenCalledWith(`${BASE}celle/it-puglia/2_0.json`);
+    expect(scarica).toHaveBeenCalledWith(`${BASE}celle/it-puglia/2_0.json.gz`);
   });
 
   it("tiene in memoria al più 32 blocchi di celle", async () => {
@@ -211,7 +234,7 @@ describe("comuni e celle", () => {
       server(
         Object.fromEntries(
           Array.from({ length: 33 }, (_, i) => [
-            `celle/it-puglia/${i}_0.json`,
+            `celle/it-puglia/${i}_0.json.gz`,
             { [`it-puglia|${i * 16}|0`]: { risposte: { "multi-hazard": {} } } },
           ]),
         ),

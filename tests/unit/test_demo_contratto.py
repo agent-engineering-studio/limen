@@ -40,7 +40,7 @@ def test_un_nome_che_esce_dalla_cartella_non_si_costruisce(cattiva: str) -> None
 
 
 def test_file_cella() -> None:
-    assert file_cella("it-puglia|33|15") == "celle/it-puglia/2_0.json"
+    assert file_cella("it-puglia|33|15") == "celle/it-puglia/2_0.json.gz"
 
 
 @pytest.mark.parametrize("cattiva", ["it-puglia|33", "../x|1|2", "it-puglia|a|2"])
