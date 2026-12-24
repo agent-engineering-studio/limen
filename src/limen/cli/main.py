@@ -155,6 +155,7 @@ from limen.cli.lab import run as _run_lab
 from limen.cli.llm_check import run as _run_llm_check
 from limen.cli.llm_spesa import run as _run_llm_spesa
 from limen.cli.mcp_serve import run as _run_mcp_serve
+from limen.cli.mcp_serve import trasporto as trasporto_mcp
 from limen.cli.measure_graph import build_subparser as _build_measure_graph_subparser
 from limen.cli.measure_graph import run as _run_measure_graph
 from limen.cli.migrate import run as _run_migrate
@@ -848,7 +849,13 @@ def main(argv: list[str] | None = None) -> int:
     _load_dotenv()
     renamed_env = translate_env(os.environ)
     settings = get_settings()
-    configure_logging(level=settings.log_level, json_output=settings.log_json)
+    # Con stdio stdout è il protocollo MCP: una riga di log lì rompe il client.
+    protocollo_su_stdout = args.command == "mcp-serve" and trasporto_mcp() == "stdio"
+    configure_logging(
+        level=settings.log_level,
+        json_output=settings.log_json,
+        stream=sys.stderr if protocollo_su_stdout else None,
+    )
     for old, new in renamed:
         log.warning("cli.deprecated_alias", old=old, new=new)
     for old, new in renamed_env:
