@@ -159,3 +159,14 @@ def test_gli_script_sono_eseguibili() -> None:
     """`init_data.sh` e `nuovo_host.sh` li chiamano per percorso, senza `bash`."""
     senza = [p.name for p in (_RADICE / "scripts").glob("*.sh") if not os.access(p, os.X_OK)]
     assert senza == []
+
+
+def test_init_data_carica_anche_i_comuni(clone: Path) -> None:
+    """Senza `seed-municipalities` non c'è allerta per comune: dopo i confini ISTAT."""
+    for percorso in (clone.parent / "finti" / "uv", clone / "scripts" / "load_static_data.sh"):
+        percorso.write_text('#!/bin/sh\necho "$(basename "$0") $*" >>"$REGISTRO"\n')
+        percorso.chmod(0o755)
+    esito, chiamate = _lancia(clone, "", "scripts/init_data.sh")
+    assert esito.returncode == 0, esito.stderr
+    passi = [r.removeprefix("uv run limen ").strip() for r in chiamate.splitlines()]
+    assert passi[-3:] == ["load_static_data.sh", "seed-municipalities", "calibrate"]

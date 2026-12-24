@@ -262,7 +262,8 @@ flowchart LR
     S --> I[ingest-events<br/>e-ITALICA<br/>landslide catalogue]
     I --> D[static data<br/>download ISPRA, ISTAT,<br/>CORINE, geology, DTM]
     D --> B[per-cell factors<br/>slope, past landslides,<br/>flood maps, fuel]
-    B --> C[calibrate<br/>per-region<br/>normalisation]
+    B --> E[seed-municipalities<br/>ISTAT borders,<br/>cells per comune]
+    E --> C[calibrate<br/>per-region<br/>normalisation]
 ```
 
 The static-data step (`scripts/load_static_data.sh`, the one path for
