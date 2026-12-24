@@ -16,6 +16,8 @@ interface VoceIndice {
   istat_code: string;
   name: string;
   aoi_id: string;
+  /** Null: nessun pericolo misurato, in coda come sul server. */
+  attention: number | null;
 }
 
 const NON_C_E: Esito = { stato: 404 };
@@ -149,7 +151,10 @@ export function creaFetchDemo(
     const trovati = (indice.dato as VoceIndice[])
       .filter((c) => !aoi || c.aoi_id === aoi)
       .filter((c) => c.name.toLowerCase().includes(cercato) || c.istat_code === q)
-      .sort((a, b) => a.name.localeCompare(b.name, "it"))
+      .sort(
+        (a, b) =>
+          (b.attention ?? -1) - (a.attention ?? -1) || a.name.localeCompare(b.name, "it"),
+      )
       .slice(0, limite);
     const dettagli = await Promise.all(
       trovati.map((c) => delComune(c.istat_code, `/api/comune/${c.istat_code}`)),

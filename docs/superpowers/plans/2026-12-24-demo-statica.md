@@ -46,7 +46,7 @@ data/manifest.json          letto dalla SPA e dall'Action
 data/file.json              {percorso: {byte, sha256}} di tutti gli altri file, manifest escluso
 data/api/<nome>.json        una risposta per richiesta
 data/comuni/<istat>.json    {chiave(richiesta): payload}, per esempio "/api/comune/072006/geometry"
-data/comuni/indice.json     [{istat_code, name, aoi_id}]
+data/comuni/indice.json     [{istat_code, name, aoi_id, attention}]
 data/celle/<aoi>/<r//16>_<c//16>.json   {cell_id: {"completa": bool, "risposte": {chiave(richiesta): payload}}}
 data/tiles/<nome>.pmtiles
 ```

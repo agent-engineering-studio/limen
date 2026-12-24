@@ -39,10 +39,10 @@ const FILE: Record<string, unknown> = {
   "api/comuni__limit-200.json": { comuni: CLASSIFICA },
   "api/comuni__hazard-flood-limit-200-order-forecast.json": { comuni: CLASSIFICA.slice(5) },
   "comuni/indice.json": [
-    riga("072006", "Bari"),
-    riga("072011", "Binetto"),
-    riga("076063", "Potenza", "it-basilicata"),
-    riga("072004", "Alberobello"),
+    { ...riga("072006", "Bari"), attention: 0.4 },
+    { ...riga("072011", "Binetto"), attention: null },
+    { ...riga("076063", "Potenza", "it-basilicata"), attention: 0.1 },
+    { ...riga("072004", "Alberobello"), attention: null },
   ],
   "comuni/072006.json": comune("072006", "Bari"),
   "comuni/072011.json": comune("072011", "Binetto"),
@@ -151,10 +151,12 @@ describe("la classifica e la ricerca", () => {
     expect(perCodice.comuni[0]?.name).toBe("Bari");
   });
 
-  it("ordina la ricerca per nome e la taglia al limite", async () => {
+  it("ordina la ricerca per attenzione, i non misurati in coda per nome", async () => {
     const { api } = cliente();
-    const r = await api.getTopComuni(undefined, 2, undefined, "b");
-    expect(r.comuni.map((c) => c.name)).toEqual(["Alberobello", "Bari"]);
+    const r = await api.getTopComuni(undefined, 3, undefined, "b");
+    expect(r.comuni.map((c) => c.name)).toEqual(["Bari", "Alberobello", "Binetto"]);
+    const uno = await api.getTopComuni(undefined, 1, undefined, "b");
+    expect(uno.comuni.map((c) => c.name)).toEqual(["Bari"]);
   });
 
   it("una ricerca senza risultati è un elenco vuoto, senza indice è un errore", async () => {
