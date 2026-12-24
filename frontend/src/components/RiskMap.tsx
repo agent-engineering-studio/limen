@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { Protocol } from "pmtiles";
 
 import { defaultApiClient } from "../lib/api-client";
 import {
@@ -52,7 +51,8 @@ import { posizioneInItalia, ZOOM_POSIZIONE } from "../lib/posizione";
 import { COLORE_LIVELLO, popupStazione, RAGGIO_LIVELLO } from "../lib/stazioni";
 import type { ProprietaStazione } from "../lib/stazioni";
 import { maplibreColorMatch, maplibreWorstHazardLine } from "../lib/risk-colors";
-import { riskTileSource } from "../lib/risk-tiles";
+import { assicuraPmtiles } from "../lib/pmtiles";
+import { maxzoomSorgente, riskTileSource, urlTile } from "../lib/risk-tiles";
 import { LETTERE } from "./HazardSelector";
 
 const SOURCE_ID = "limen-risk";
@@ -191,20 +191,6 @@ const PAI_LAYER_ID = PAI_PMTILES_LAYER_ID;
 const IFFI_SOURCE_ID = "limen-iffi";
 const IFFI_LAYER_ID = IFFI_PMTILES_LAYER_ID;
 
-// pmtiles registers a custom `pmtiles://` URL scheme. The protocol is a
-// singleton — calling `addProtocol` twice would throw, so we guard with a
-// module-level flag.
-let pmtilesProtocolRegistered = false;
-function ensurePmtilesProtocol(): void {
-  if (pmtilesProtocolRegistered) return;
-  // `metadata`: la TileJSON porta l'attribuzione scritta nell'archivio, che
-  // per il DEM la imposta `limen dem-tiles`. Un'attribuzione scritta nella
-  // sorgente (PAI, IFFI) vince comunque su quella della TileJSON.
-  const protocol = new Protocol({ metadata: true });
-  maplibregl.addProtocol("pmtiles", protocol.tile);
-  pmtilesProtocolRegistered = true;
-}
-
 // PAI 5-class colour ladder — matches docs/scoring-model.md's
 // ColorBrewer YlOrRd palette so PAI overlays are legible on top of the
 // risk choropleth.
@@ -325,6 +311,8 @@ function caricaStazioni(
   if (attivi.has("comuni-allerta") && pericolo) {
     void aggiornaComuneAllerte(map, pericolo, defaultApiClient);
   }
+  // In demo stazioni e temporali non ci sono: sono dati dal vivo.
+  if (config.demo) return;
   if (attivi.has("stazioni")) {
     (
       map.getSource("ovl-stazioni") as maplibregl.GeoJSONSource | undefined
@@ -488,13 +476,15 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
   useEffect(() => {
     if (!containerRef.current) return;
 
-    // Register the `pmtiles://` protocol once — required only when the
-    // PAI / IFFI overlays are configured, but cheap to do unconditionally.
-    if (config.paiPmtilesUrl || config.iffiPmtilesUrl || config.demPmtilesUrl) {
-      ensurePmtilesProtocol();
+    // In demo PAI, IFFI e rilievo non ci sono, qualunque cosa dica la build.
+    const paiUrl = config.demo ? undefined : config.paiPmtilesUrl;
+    const iffiUrl = config.demo ? undefined : config.iffiPmtilesUrl;
+    const demUrl = config.demo ? undefined : config.demPmtilesUrl;
+    if (config.demo || paiUrl || iffiUrl || demUrl) {
+      assicuraPmtiles();
     }
 
-    const tilesUrl = `${tileserv}/${tileLayer}/{z}/{x}/{y}.pbf${tileQuery}`;
+    const tilesUrl = urlTile(tileserv, tileLayer, tileQuery);
     const conFiltro = (
       layerId: string,
     ): { filter?: maplibregl.FilterSpecification } => {
@@ -532,113 +522,117 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         // Prima partiva da 5: il browser scaricava tile da 1,85 MB che poi
         // non mostrava a nessuno, e intanto il tile server andava in timeout.
         minzoom: cellMinZoom,
-        maxzoom: 14,
+        maxzoom: maxzoomSorgente("celle", 14),
       },
       [REGION_SOURCE_ID]: {
         type: "vector",
-        tiles: [`${tileserv}/public.v_region_tiles/{z}/{x}/{y}.pbf`],
+        tiles: [urlTile(tileserv, "public.v_region_tiles")],
         minzoom: 0,
-        maxzoom: 10,
+        maxzoom: maxzoomSorgente("regioni", 10),
       },
       [COMUNE_SOURCE_ID]: {
         type: "vector",
-        tiles: [`${tileserv}/public.v_comune_tiles/{z}/{x}/{y}.pbf`],
+        tiles: [urlTile(tileserv, "public.v_comune_tiles")],
         minzoom: 6,
-        maxzoom: 12,
-      },
-      // Livelli di contesto per alluvione e incendio, dalle tabelle che
-      // pg_tileserv pubblicava già. Solo gli attributi usati: le tile pesano
-      // meno, e il resto delle colonne non serve a disegnare.
-      "ovl-idraulica": {
-        type: "vector",
-        // La versione suddivisa: quella intera va in timeout a zoom 8.
-        tiles: [
-          `${tileserv}/public.flood_hazard_subdiv/{z}/{x}/{y}.pbf?properties=hazard_class`,
-        ],
-        // Gli zoom stanno in OVERLAYS, insieme al pannello che li dice.
-        ...zoomSorgente("idraulica"),
-        attribution: t.fonteIdraulica,
-      },
-      "ovl-alluvioni": {
-        type: "vector",
-        tiles: [
-          `${tileserv}/public.flood_events/{z}/{x}/{y}.pbf?properties=event_time,source`,
-        ],
-        ...zoomSorgente("alluvioni"),
-        attribution: "Copernicus EMS",
-      },
-      // Il tempo di ritorno della pioggia caduta per cella (migrazione 136).
-      "ovl-rarita": {
-        type: "vector",
-        tiles: [`${tileserv}/public.rain_rarity_at/{z}/{x}/{y}.pbf`],
-        ...zoomSorgente("rarita"),
-        attribution: "DPC radar (CC BY-SA 4.0)",
-      },
-      // La quota sul fondo valle e la copertura dei dati per cella (migrazione 137).
-      "ovl-fondo-valle": {
-        type: "vector",
-        tiles: [`${tileserv}/public.valley_height_at/{z}/{x}/{y}.pbf`],
-        ...zoomSorgente("fondo-valle"),
-        attribution: "IRPI-CNR HR-DTM (CC-BY 4.0)",
-      },
-      "ovl-copertura": {
-        type: "vector",
-        tiles: [`${tileserv}/public.data_coverage_at/{z}/{x}/{y}.pbf`],
-        ...zoomSorgente("copertura"),
+        maxzoom: maxzoomSorgente("comuni", 12),
       },
       // Le allerte ufficiali di oggi (migrazione 063): 187 zone, leggere.
       "ovl-dpc": {
         type: "vector",
-        tiles: [
-          `${tileserv}/public.v_dpc_allerte_oggi/{z}/{x}/{y}.pbf?properties=zona,livello`,
-        ],
+        tiles: [urlTile(tileserv, "public.v_dpc_allerte_oggi", "?properties=zona,livello")],
         ...zoomSorgente("dpc"),
+        maxzoom: maxzoomSorgente("dpc", zoomSorgente("dpc").maxzoom ?? 14),
         attribution: t.fonteDpc,
       },
       "ovl-bruciate": {
         type: "vector",
-        tiles: [
-          `${tileserv}/public.v_fire_perimeters/{z}/{x}/{y}.pbf?properties=fire_date,area_ha`,
-        ],
+        tiles: [urlTile(tileserv, "public.v_fire_perimeters", "?properties=fire_date,area_ha")],
         ...zoomSorgente("bruciate"),
+        maxzoom: maxzoomSorgente("bruciate", zoomSorgente("bruciate").maxzoom ?? 14),
         attribution: "EFFIS",
-      },
-      // Le stazioni dei sensori (#255): poche centinaia di punti, dall'API,
-      // con la posizione dei privati già arrotondata.
-      "ovl-stazioni": {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
       },
       // I comuni in allerta (#884): punti dal centroide, dall'API.
       [COMUNE_ALERT_SOURCE_ID]: {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
       },
-      // I temporali del radar (#643): centri e linea fino a dove saranno fra un'ora.
-      "ovl-temporali": {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
-        attribution: "DPC radar (CC BY-SA 4.0)",
-      },
-      "wms-pai": {
-        type: "raster",
-        tiles: [wmsTileUrl(config.geoserverWmsUrl, WMS_PAI_LAYER)],
-        tileSize: 256,
-        ...zoomSorgente("pai"),
-        attribution: "ISPRA PAI (CC BY 4.0)",
-      },
-      "wms-iffi": {
-        type: "raster",
-        tiles: [wmsTileUrl(config.geoserverWmsUrl, WMS_IFFI_LAYERS)],
-        tileSize: 256,
-        ...zoomSorgente("iffi"),
-        attribution: "ISPRA IFFI (CC BY-SA 4.0)",
-      },
+      // I livelli che la demo non include: niente sorgente, quindi nessuna
+      // richiesta. Con loro cadono, sotto, i livelli che la leggono.
+      ...(config.demo
+        ? {}
+        : ({
+        // Livelli di contesto per alluvione e incendio, dalle tabelle che
+        // pg_tileserv pubblicava già. Solo gli attributi usati: le tile pesano
+        // meno, e il resto delle colonne non serve a disegnare.
+        "ovl-idraulica": {
+          type: "vector",
+          // La versione suddivisa: quella intera va in timeout a zoom 8.
+          tiles: [
+            urlTile(tileserv, "public.flood_hazard_subdiv", "?properties=hazard_class"),
+          ],
+          // Gli zoom stanno in OVERLAYS, insieme al pannello che li dice.
+          ...zoomSorgente("idraulica"),
+          attribution: t.fonteIdraulica,
+        },
+        "ovl-alluvioni": {
+          type: "vector",
+          tiles: [
+            urlTile(tileserv, "public.flood_events", "?properties=event_time,source"),
+          ],
+          ...zoomSorgente("alluvioni"),
+          attribution: "Copernicus EMS",
+        },
+        // Il tempo di ritorno della pioggia caduta per cella (migrazione 136).
+        "ovl-rarita": {
+          type: "vector",
+          tiles: [urlTile(tileserv, "public.rain_rarity_at")],
+          ...zoomSorgente("rarita"),
+          attribution: "DPC radar (CC BY-SA 4.0)",
+        },
+        // La quota sul fondo valle e la copertura dei dati per cella (migrazione 137).
+        "ovl-fondo-valle": {
+          type: "vector",
+          tiles: [urlTile(tileserv, "public.valley_height_at")],
+          ...zoomSorgente("fondo-valle"),
+          attribution: "IRPI-CNR HR-DTM (CC-BY 4.0)",
+        },
+        "ovl-copertura": {
+          type: "vector",
+          tiles: [urlTile(tileserv, "public.data_coverage_at")],
+          ...zoomSorgente("copertura"),
+        },
+        // Le stazioni dei sensori (#255): poche centinaia di punti, dall'API,
+        // con la posizione dei privati già arrotondata.
+        "ovl-stazioni": {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
+        },
+        // I temporali del radar (#643): centri e linea fino a dove saranno fra un'ora.
+        "ovl-temporali": {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
+          attribution: "DPC radar (CC BY-SA 4.0)",
+        },
+        "wms-pai": {
+          type: "raster",
+          tiles: [wmsTileUrl(config.geoserverWmsUrl, WMS_PAI_LAYER)],
+          tileSize: 256,
+          ...zoomSorgente("pai"),
+          attribution: "ISPRA PAI (CC BY 4.0)",
+        },
+        "wms-iffi": {
+          type: "raster",
+          tiles: [wmsTileUrl(config.geoserverWmsUrl, WMS_IFFI_LAYERS)],
+          tileSize: 256,
+          ...zoomSorgente("iffi"),
+          attribution: "ISPRA IFFI (CC BY-SA 4.0)",
+        },
+          } satisfies maplibregl.StyleSpecification["sources"])),
     };
-    if (config.demPmtilesUrl) {
+    if (demUrl) {
       sources[DEM_SOURCE_ID] = {
         type: "raster-dem",
-        url: `pmtiles://${config.demPmtilesUrl}`,
+        url: `pmtiles://${demUrl}`,
         encoding: "mapbox",
         tileSize: 256,
         maxzoom: 11,
@@ -649,7 +643,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       // Subito sopra la base e sotto tutto il resto: il rischio si dipinge
       // sopra il rilievo, mai il contrario. Spento fuori da «Rilievo», e un
       // livello spento non scarica tile.
-      ...(config.demPmtilesUrl
+      ...(demUrl
         ? [
             {
               id: HILLSHADE_LAYER_ID,
@@ -1117,10 +1111,10 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       },
     ];
 
-    if (config.paiPmtilesUrl) {
+    if (paiUrl) {
       sources[PAI_SOURCE_ID] = {
         type: "vector",
-        url: `pmtiles://${config.paiPmtilesUrl}`,
+        url: `pmtiles://${paiUrl}`,
         attribution: "ISPRA IdroGEO — PAI mosaic (CC BY 4.0)",
       };
       // Solo il livello: le tile di un PMTiles non costano al server, e lo
@@ -1140,10 +1134,10 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         layout: { visibility: visibile(PAI_LAYER_ID) },
       });
     }
-    if (config.iffiPmtilesUrl) {
+    if (iffiUrl) {
       sources[IFFI_SOURCE_ID] = {
         type: "vector",
-        url: `pmtiles://${config.iffiPmtilesUrl}`,
+        url: `pmtiles://${iffiUrl}`,
         attribution: "ISPRA IdroGEO — IFFI inventory (CC BY-SA 4.0)",
       };
       layers.push({
@@ -1163,8 +1157,9 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       });
     }
 
-    basiOpacitaRef.current = basiOpacita(layers);
-    const layersConOpacita = layers.map((l) =>
+    const presenti = layers.filter((l) => !("source" in l) || l.source in sources);
+    basiOpacitaRef.current = basiOpacita(presenti);
+    const layersConOpacita = presenti.map((l) =>
       conOpacita(l, fattoreDi(l.id, opacitaRef.current)),
     );
 
@@ -1365,7 +1360,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
     const src = map?.getSource(SOURCE_ID) as
       | maplibregl.VectorTileSource
       | undefined;
-    src?.setTiles([`${tileserv}/${tileLayer}/{z}/{x}/{y}.pbf${tileQuery}`]);
+    src?.setTiles([urlTile(tileserv, tileLayer, tileQuery)]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tileQuery]);
 
@@ -1543,7 +1538,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         ref={containerRef}
         className="map-container"
         data-testid="risk-map"
-        data-tile-url={`${tileserv}/${tileLayer}/{z}/{x}/{y}.pbf${tileQuery}`}
+        data-tile-url={urlTile(tileserv, tileLayer, tileQuery)}
         style={{ width: "100%", height: "100%" }}
         aria-label={t.mappa(hazardLabel)}
       />

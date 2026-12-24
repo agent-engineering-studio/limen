@@ -11,6 +11,8 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { BASEMAP_LAYER, BASEMAP_SOURCE } from "../../lib/basemap";
 import { config } from "../../lib/env";
 import { maturityColor, UNMEASURED_COLOR } from "../../lib/lab-dashboard";
+import { assicuraPmtiles } from "../../lib/pmtiles";
+import { urlTile } from "../../lib/risk-tiles";
 import type { LabRegion } from "../../lib/lab-types";
 
 const SOURCE = "lab-regioni";
@@ -43,7 +45,7 @@ export function LabMaturityMap({
 
   useEffect(() => {
     if (!box.current) return;
-    const tileserv = config.tileservUrl.replace(/\/+$/, "");
+    if (config.demo) assicuraPmtiles();
     const m = new maplibregl.Map({
       container: box.current,
       style: {
@@ -52,7 +54,7 @@ export function LabMaturityMap({
           osm: BASEMAP_SOURCE,
           [SOURCE]: {
             type: "vector",
-            tiles: [`${tileserv}/public.v_region_tiles/{z}/{x}/{y}.pbf?properties=aoi_id,name`],
+            tiles: [urlTile(config.tileservUrl, "public.v_region_tiles", "?properties=aoi_id,name")],
             minzoom: 0,
             maxzoom: 8,
           },

@@ -10,6 +10,8 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 import { config } from "../lib/env";
 import { testi, useTesti } from "../lib/i18n";
+import { assicuraPmtiles } from "../lib/pmtiles";
+import { maxzoomSorgente, urlTile, ZOOM_ARCHIVI } from "../lib/risk-tiles";
 
 const SOURCE_ID = "limen-divergence";
 const LAYER_ID = "limen-divergence-fill";
@@ -59,10 +61,11 @@ export default function DivergenceMap(props: DivergenceMapProps): JSX.Element {
   const t = useTesti(T);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const tileserv = (props.tileservUrl ?? config.tileservUrl).replace(/\/+$/, "");
-  const tilesUrl = `${tileserv}/${TILE_LAYER}/{z}/{x}/{y}.pbf`;
+  const tilesUrl = urlTile(tileserv, TILE_LAYER);
 
   useEffect(() => {
     if (!containerRef.current) return;
+    if (config.demo) assicuraPmtiles();
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: {
@@ -77,8 +80,8 @@ export default function DivergenceMap(props: DivergenceMapProps): JSX.Element {
           [SOURCE_ID]: {
             type: "vector",
             tiles: [tilesUrl],
-            minzoom: 5,
-            maxzoom: 14,
+            minzoom: config.demo ? ZOOM_ARCHIVI.divergenza[0] : 5,
+            maxzoom: maxzoomSorgente("divergenza", 14),
           },
         },
         layers: [

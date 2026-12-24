@@ -4,6 +4,8 @@
 // una seconda copia li ripeterebbe.
 
 import type { HazardType } from "../types";
+import { baseDati } from "./demo";
+import { config } from "./env";
 import { maplibreColorMatch, maplibreMultiHazardColorMatch } from "./risk-colors";
 
 /** Il pericolo di `v_risk_tiles`, fissato in SQL (migrazione 028). */
@@ -18,6 +20,23 @@ const CELL_MIN_ZOOM_DEFAULT = 8;
 const CELL_MIN_ZOOM_OTHER = 7;
 const CELL_MIN_ZOOM_PREVISIONE = 7;
 const CELL_MIN_ZOOM_PASSATO = 8;
+
+/** Gli zoom `[min, max]` degli archivi PMTiles della demo, come li scrive
+ *  l'esportatore (`src/limen/demo/tile.py`). */
+export const ZOOM_ARCHIVI = {
+  celle: [7, 10],
+  divergenza: [7, 10],
+  regioni: [0, 8],
+  comuni: [6, 10],
+  dpc: [4, 9],
+  bruciate: [6, 10],
+} as const satisfies Record<string, readonly [number, number]>;
+
+/** Il `maxzoom` di una sorgente: in demo mai oltre l'archivio, o MapLibre
+ *  chiederebbe tile che non ci sono invece di ingrandire l'ultima. */
+export function maxzoomSorgente(vista: keyof typeof ZOOM_ARCHIVI, installata: number): number {
+  return config.demo ? Math.min(installata, ZOOM_ARCHIVI[vista][1]) : installata;
+}
 
 export interface RiskTileSource {
   /** Il percorso su pg_tileserv: vista o funzione. */
@@ -54,12 +73,15 @@ export function riskTileSource(
   offset: number,
 ): RiskTileSource {
   const copernicus = multi || hazard === "flood";
+  // In demo le celle partono tutte dallo zoom minimo degli archivi.
+  const minimo = (installata: number): number =>
+    config.demo ? ZOOM_ARCHIVI.celle[0] : installata;
   if (offset > 0) {
     return {
       tileLayer: "public.forecast_at",
       tileQuery: `?p_horizon=${offset}${multi ? "" : `&p_hazard=${encodeURIComponent(hazard)}`}`,
       sourceLayer: "public.v_forecast_tiles",
-      cellMinZoom: CELL_MIN_ZOOM_PREVISIONE,
+      cellMinZoom: minimo(CELL_MIN_ZOOM_PREVISIONE),
       classAttribute: "risk_level",
       fillColor: maplibreColorMatch("risk_level", hazard),
       copernicus,
@@ -70,7 +92,7 @@ export function riskTileSource(
       tileLayer: "public.multi_hazard_at",
       tileQuery: "",
       sourceLayer: "public.v_multi_hazard",
-      cellMinZoom: CELL_MIN_ZOOM_OTHER,
+      cellMinZoom: minimo(CELL_MIN_ZOOM_OTHER),
       classAttribute: "worst_level",
       fillColor: maplibreMultiHazardColorMatch(),
       copernicus,
@@ -81,7 +103,7 @@ export function riskTileSource(
       tileLayer: "public.risk_at",
       tileQuery: `?hours_ago=${-offset}&p_hazard=${encodeURIComponent(hazard)}`,
       sourceLayer: "public.v_risk_tiles",
-      cellMinZoom: CELL_MIN_ZOOM_PASSATO,
+      cellMinZoom: minimo(CELL_MIN_ZOOM_PASSATO),
       classAttribute: "risk_level",
       fillColor: maplibreColorMatch("risk_level", hazard),
       copernicus,
@@ -92,14 +114,53 @@ export function riskTileSource(
     tileLayer: vista ? "public.v_risk_tiles" : "public.risk_at",
     tileQuery: vista ? "" : `?p_hazard=${encodeURIComponent(hazard)}`,
     sourceLayer: "public.v_risk_tiles",
-    cellMinZoom: vista ? CELL_MIN_ZOOM_DEFAULT : CELL_MIN_ZOOM_OTHER,
+    cellMinZoom: minimo(vista ? CELL_MIN_ZOOM_DEFAULT : CELL_MIN_ZOOM_OTHER),
     classAttribute: "risk_level",
     fillColor: maplibreColorMatch("risk_level", hazard),
     copernicus,
   };
 }
 
-/** L'URL delle tile di una sorgente, nel formato di MapLibre. */
+const PERICOLI: readonly string[] = ["landslide", "flood", "wildfire"];
+const SCADENZE: readonly string[] = ["24", "48", "72"];
+const VISTE_SEMPLICI: Readonly<Record<string, string>> = {
+  "public.v_region_tiles": "regioni",
+  "public.v_comune_tiles": "comuni",
+  "public.v_dpc_allerte_oggi": "dpc",
+  "public.v_fire_perimeters": "bruciate",
+  "public.v_shadow_divergence_tiles": "divergenza",
+};
+
+/** L'archivio della demo che risponde a un layer di pg_tileserv. Ciò che non
+ *  è stato esportato è un errore: mai la richiesta di un file che non esiste. */
+function nomeArchivio(layer: string, query: string): string {
+  const p = new URLSearchParams(query.replace(/^\?/, ""));
+  const pericolo = p.get("p_hazard");
+  const noto = pericolo !== null && PERICOLI.includes(pericolo);
+  const semplice = VISTE_SEMPLICI[layer];
+  if (semplice) return semplice;
+  if (layer === "public.v_risk_tiles") return `celle_${PERICOLO_DELLA_VISTA}_0`;
+  if (layer === "public.risk_at" && noto && (p.get("hours_ago") ?? "0") === "0") {
+    return `celle_${pericolo}_0`;
+  }
+  if (layer === "public.forecast_at") {
+    const h = p.get("p_horizon") ?? "";
+    if (SCADENZE.includes(h) && (pericolo === null || noto)) return `celle_${pericolo ?? "multi"}_${h}`;
+  }
+  if (layer === "public.multi_hazard_at") return "celle_multi_0";
+  throw new Error(`layer non incluso nella demo: ${layer}${query}`);
+}
+
+/** L'indirizzo delle tile di un layer, nel formato di MapLibre: l'unico posto
+ *  che lo compone. In demo punta all'archivio PMTiles della fotografia. */
+export function urlTile(tileserv: string, layer: string, query = ""): string {
+  if (config.demo) {
+    return `pmtiles://${baseDati()}tiles/${nomeArchivio(layer, query)}.pmtiles/{z}/{x}/{y}`;
+  }
+  return `${tileserv.replace(/\/+$/, "")}/${layer}/{z}/{x}/{y}.pbf${query}`;
+}
+
+/** L'URL delle tile di una sorgente. */
 export function riskTileUrl(tileserv: string, src: Pick<RiskTileSource, "tileLayer" | "tileQuery">): string {
-  return `${tileserv.replace(/\/+$/, "")}/${src.tileLayer}/{z}/{x}/{y}.pbf${src.tileQuery}`;
+  return urlTile(tileserv, src.tileLayer, src.tileQuery);
 }

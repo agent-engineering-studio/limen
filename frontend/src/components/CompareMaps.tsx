@@ -30,7 +30,8 @@ import {
   riskClassesFor,
   useEtichetteRischio,
 } from "../lib/risk-colors";
-import { riskTileSource, riskTileUrl } from "../lib/risk-tiles";
+import { assicuraPmtiles } from "../lib/pmtiles";
+import { maxzoomSorgente, riskTileSource, riskTileUrl } from "../lib/risk-tiles";
 import type { HazardType, LegendClass } from "../types";
 import { filtroSoglia } from "./RiskMap";
 
@@ -198,6 +199,7 @@ function Lato({ indice, side, partenza, onMappa, onCambia, zoom }: LatoProps): J
     setAssente(false);
     const c = partenzaRef.current();
     const filtro = filtroSoglia(sorgente.classAttribute, sogliaRef.current);
+    if (config.demo) assicuraPmtiles();
     const map = new maplibregl.Map({
       container: container.current,
       style: {
@@ -214,7 +216,7 @@ function Lato({ indice, side, partenza, onMappa, onCambia, zoom }: LatoProps): J
               meteoEcmwf(undefined, lingua),
             ].join(" · "),
             minzoom: sorgente.cellMinZoom,
-            maxzoom: 14,
+            maxzoom: maxzoomSorgente("celle", 14),
           },
         },
         layers: [
