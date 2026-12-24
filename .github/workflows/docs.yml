@@ -1,8 +1,10 @@
 name: docs
 
-# Il libro di Limen (docs/book/, zensical.toml) su GitHub Pages.
-# Su una PR che lo tocca: solo il build --strict, come controllo.
-# Su main: build e pubblicazione.
+# Il sito su GitHub Pages: il libro di Limen (docs/book/, zensical.toml) e in
+# /demo/ la SPA sulla fotografia dei dati della Release `demo-data`.
+# Su una PR: libro e demo con il pacchetto di prova, senza pubblicare.
+# Su main: build e pubblicazione. Senza la Release esce il solo libro; con un
+# pacchetto guasto il job fallisce e resta online il sito di prima.
 
 on:
   push:
@@ -11,11 +13,19 @@ on:
       - "docs/book/**"
       - "zensical.toml"
       - ".github/workflows/docs.yml"
+      - "frontend/**"
+      - "scripts/verifica_demo.py"
+      - "scripts/pubblica_demo.sh"
+      - "tests/demo_di_prova.py"
   pull_request:
     paths:
       - "docs/book/**"
       - "zensical.toml"
       - ".github/workflows/docs.yml"
+      - "frontend/**"
+      - "scripts/verifica_demo.py"
+      - "scripts/pubblica_demo.sh"
+      - "tests/demo_di_prova.py"
   workflow_dispatch:
 
 permissions:
@@ -43,11 +53,68 @@ jobs:
       - name: Build
         run: uv run --no-sync zensical build --strict --clean
 
+      - name: Pacchetto di prova
+        id: prova
+        if: github.event_name == 'pull_request'
+        run: |
+          python3 tests/demo_di_prova.py "$RUNNER_TEMP/demo-data.tar.gz"
+          echo "presente=true" >> "$GITHUB_OUTPUT"
+
+      # Solo la Release che non c'è lascia uscire il libro da solo: un errore di
+      # rete, o una Release senza il pacchetto, toglierebbe la demo online.
+      - name: Scarica la fotografia
+        id: release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if errore=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/demo-data" 2>&1 >/dev/null); then
+            gh release download demo-data --repo "$GITHUB_REPOSITORY" \
+              --pattern demo-data.tar.gz --dir "$RUNNER_TEMP"
+            echo "presente=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$errore" == *"HTTP 404"* ]]; then
+            echo "::warning::La Release demo-data non esiste: si pubblica solo il libro."
+          else
+            echo "$errore" >&2
+            exit 1
+          fi
+
+      - name: Verifica il pacchetto
+        if: steps.prova.outputs.presente == 'true' || steps.release.outputs.presente == 'true'
+        run: python3 scripts/verifica_demo.py "$RUNNER_TEMP/demo-data.tar.gz" "$RUNNER_TEMP/demo-data"
+
+      - if: steps.prova.outputs.presente == 'true' || steps.release.outputs.presente == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build della demo
+        if: steps.prova.outputs.presente == 'true' || steps.release.outputs.presente == 'true'
+        working-directory: frontend
+        env:
+          VITE_DEMO: "1"
+        run: |
+          npm ci
+          npx vite build --base=/demo/
+
+      - name: Aggiungi la demo al sito
+        if: steps.prova.outputs.presente == 'true' || steps.release.outputs.presente == 'true'
+        run: |
+          test ! -e site/demo
+          cp -R frontend/dist site/demo
+          cp -R "$RUNNER_TEMP/demo-data" site/demo/data
+          test -f site/demo/index.html
+          test -f site/demo/data/manifest.json
+
+      - name: Il libro c'è
+        run: test -f site/index.html
+
       - if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v6
 
-      - if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
