@@ -50,6 +50,7 @@ RADICE="${DATA_ROOT:-${LIMEN_DATA_ROOT:-$(pwd)/data}}"
 if [ -z "${LIMEN_COMPOSE:-}" ] && [ "${LIMEN_STATICI:-}" != qui ]; then
   # shellcheck source=stack.sh
   . "$(dirname "$0")/stack.sh"
+  controlla_disco || exit 1
 fi
 # I dati di GeoServer stanno dove li monta il compose.
 GEOSERVER_DATI="${GEOSERVER_SHAPEFILE_DIR:-$RADICE/geoserver}"

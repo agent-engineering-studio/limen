@@ -22,10 +22,28 @@
 #   LIMEN_IRENE=0                           niente IRENE (7 GB di memoria, 770 MB di pesi)
 #   LIMEN_SENSORI_DIR                       core monta il certificato dell'ingestore (#252)
 #   LIMEN_LAB_IMAGE_TAG (con il registro)   lab e lab-api seguono main (lab-updater)
+#   LIMEN_DISCO_DATI                        disco esterno dei dati: senza, niente parte (#1070)
+#   LIMEN_DOCKER_HOST                       il Docker di Limen, se non è quello di default (#1070)
 # STACK_ROOT: il checkout dello stack (deploy.sh lo punta al worktree di produzione).
 STACK_ROOT=${STACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 
 env_value() { [ -f "$STACK_ROOT/.env" ] && sed -n "s/^$1=//p" "$STACK_ROOT/.env" | tail -n 1 || true; }
+
+# Con un Docker suo (scripts/mac.sh) ogni comando va lì, anche con un altro
+# contesto attivo: mai i container di Limen nel Docker di altri progetti.
+docker_limen=$(env_value LIMEN_DOCKER_HOST)
+[ -z "$docker_limen" ] || export DOCKER_HOST="$docker_limen"
+
+# Montato davvero: scollegato, un disco può lasciare la sua cartella vuota, e i
+# dati finirebbero sul disco interno.
+controlla_disco() {
+  local disco
+  disco=$(env_value LIMEN_DISCO_DATI)
+  [ -n "$disco" ] || return 0
+  [ "$(df -P "$disco" 2>/dev/null | sed -n '2s/.*%  *//p')" != "$disco" ] || return 0
+  echo "[disco] $disco non è montato: collegalo e rilancia. Non parte niente." >&2
+  return 1
+}
 
 # Upstream postgis/postgis non ha arm64: su Apple Silicon l'immagine multi-arch.
 if [ "$(uname -m)" = arm64 ]; then POSTGIS_BASE=${POSTGIS_BASE:-imresamu/postgis:16-3.5}; fi
@@ -106,6 +124,8 @@ build() {
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 set -euo pipefail
 
+case "${1:-}" in up | build | db | compose) controlla_disco || exit 1 ;; esac
+
 case "${1:-}" in
   up)
     grep -qs '^DB__TILES_PASSWORD=[0-9a-f]\{32,\}$' "$STACK_ROOT/.env" || {
@@ -139,5 +159,5 @@ case "${1:-}" in
     ;;
   compose) shift; compose "$@" ;;
   args) echo "$LIMEN_COMPOSE" ;;
-  *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
