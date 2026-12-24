@@ -34,6 +34,9 @@ esac
 
 # --- 1. Prerequisiti ----------------------------------------------------------
 say "prerequisiti"
+# Il Docker di Limen, se ne ha uno suo (scripts/mac.sh): lo stesso di stack.sh.
+docker_limen="$({ grep -s '^LIMEN_DOCKER_HOST=' .env || true; } | tail -n 1 | cut -d= -f2-)"
+[ -z "$docker_limen" ] || export DOCKER_HOST="$docker_limen"
 command -v docker >/dev/null || stop "manca Docker"
 docker info >/dev/null 2>&1 || stop "Docker non risponde (servizio fermo, o utente fuori dal gruppo docker)"
 ok "Docker $(docker version --format '{{.Server.Version}}')"
