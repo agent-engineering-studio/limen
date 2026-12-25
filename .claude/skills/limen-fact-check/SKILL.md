@@ -30,7 +30,7 @@ Il contenuto della pagina entra nel bundle a build time (`import.meta.glob`): pe
 
 ## Vincolo duro: la retention
 
-`risk_assessments` tiene **14 giorni** (`ASSESSMENTS_RETENTION_DAYS`), poi la partizione viene cancellata. Un evento più vecchio di ~13 giorni non è più verificabile: lo storico delle previsioni non esiste più. La query restituisce `storico_dal`; se l'evento è precedente, l'esito è `non_verificabile` — non `mancata` — e l'evento **non ha articolo** (resta nel riepilogo all'utente e nel registro, §8b). Per la stessa ragione il registro va scritto **nella stessa passata** del fact check: due settimane dopo, la misura da congelare non esiste più.
+`risk_assessments` tiene **30 giorni** (`ASSESSMENTS_RETENTION_DAYS`), poi la partizione viene cancellata. Un evento più vecchio di ~20 giorni (30 meno i 10 dello sfondo) non è più verificabile: lo storico delle previsioni non esiste più. La query restituisce `storico_dal`; se l'evento è precedente, l'esito è `non_verificabile` — non `mancata` — e l'evento **non ha articolo** (resta nel riepilogo all'utente e nel registro, §8b). Per la stessa ragione il registro va scritto **nella stessa passata** del fact check: due settimane dopo, la misura da congelare non esiste più.
 
 ## Procedura
 
@@ -115,7 +115,7 @@ Mette l'evento accanto alle due previsioni uscite **prima** che cominciasse il s
 
 | Campo | Significato |
 |---|---|
-| `limen.avviso` | almeno un comune sopra soglia; `null` = previsione assente o scritta a giorno iniziato |
+| `limen.avviso` | almeno un comune sopra soglia; `null` = manca una previsione valida (`comuni[].stato` dice se è assente o scritta a giorno iniziato) |
 | `limen.comuni[].valore` | il valore previsto; `null` con `avviso: false` = sotto Moderato |
 | `bollettino.stato` | `disponibile`, `non disponibile` (mai «verde»), `non coperto` (incendi) |
 | `bollettino.avviso` | giallo o più: rischio idrogeologico per le frane, idraulico o idrogeologico per gli allagamenti |
@@ -125,9 +125,9 @@ Limen ha spesso qualche ora in più del bollettino: confronta `calcolata` ed `em
 
 ### 5. Decidere l'esito
 
-Nell'ordine, il primo che vale:
+`limen lead-time` stampa già `esito` e `motivo`, decisi dal codice: usa quelli. Le regole, per capirli e raccontarli, nell'ordine:
 
-1. **`non_verificabile`** (nessun file, solo nel riepilogo) — evento prima di `storico_dal`; comune fuori copertura; oppure nessuna corsa di quel pericolo girata nei giorni prima; oppure `adesso_non_misurato` > 0 e nessun'altra riga misurata (il dato non c'era: «non misurato» non è «nessun pericolo»).
+1. **`non_verificabile`** (nessun file, solo nel riepilogo) — evento prima di `storico_dal`; comune fuori copertura; oppure nessuna corsa di quel pericolo girata nei giorni prima; oppure `pericolo_valutato` o `fondo_valutato` falsi; oppure `partizioni_dal` a meno di 10 giorni dall'evento (lo sfondo non è più in archivio); oppure `adesso_non_misurato` > 0 e nessun'altra riga misurata (il dato non c'era: «non misurato» non è «nessun pericolo»).
 2. **`anticipata`** — `anticipo_ore_moderato` ≥ 6 **e** `classe_prevista_max` è sopra `fondo_classe_max`. Se la classe prevista è la stessa che il comune aveva tutti i giorni prima, l'anticipo è lo sfondo, non un segnale: in quel caso l'anticipo che conta è `anticipo_ore_alto` (se il fondo è Moderato) e, se è `null`, si passa alle regole sotto.
 3. **`contemporanea`** — nessuna previsione utile, ma lo sweep orario era salito sopra il fondo prima dell'evento (`adesso_classe_max` sopra `fondo_classe_max`, con `adesso_primo_moderato` prima dell'evento).
 4. **`non_verificabile`** anche qui se `previsione_valutata` è `false` e `corse` è vuoto: nessuna corsa previsionale riuscita puntava all'evento (worker fermo dal 13 al 19/11/2026), e il vuoto non è una previsione calma.
@@ -247,7 +247,7 @@ Per **ogni** evento che ha superato il §2 — `anticipata`, `contemporanea`, `m
 - `slug`: come al §8, anche per gli eventi che non avranno un articolo.
 - `precisione_ora` è la scala di ITALICA: `T1` ora nota, `T2` mezza giornata, `T3` solo il giorno (ora ignota, mezzogiorno convenzionale).
 - `lon`/`lat` solo se la notizia nomina una località precisa (frazione, strada, ponte) di cui conosci le coordinate da una fonte, con `precisione_luogo` `P1` (entro ~1 km). Altrimenti omettili: il comando usa il centroide dei comuni a `P10` (uno) o `P100` (più d'uno). Non inventare coordinate, e **non** usare la cella peggiore della query: renderebbe la verità figlia della previsione.
-- `misura` è l'oggetto JSON di anticipo.sql **intero**, più la chiave `confronto` con l'uscita intera di `limen bulletin-check` (§4b): è il motivo per cui il registro esiste. Se `non disponibile`, si registra così: rilanciare il giorno dopo aggiorna la riga.
+- `misura` è l'oggetto JSON di anticipo.sql **intero**, più la chiave `confronto` con l'uscita intera di `limen bulletin-check` (§4b): è il motivo per cui il registro esiste. Se il bollettino è `non disponibile` si registra così: l'archivio ufficiale resta, e il confronto si può rifare.
 
 ```bash
 uv run limen record-verification <scratchpad>/<slug>.registro.json [altri file…]
@@ -295,10 +295,17 @@ Idempotente (la chiave è lo slug): rilanciarlo dopo un aggiornamento riscrive l
 Gira da sola, dopo `limen-refresh`: nessuno risponde alle domande.
 
 1. Finestra: ultimi 3 giorni. Se l'ultimo evento registrato è più vecchio, allarga fino a 13 giorni: il Mac può essere rimasto spento.
-2. Fai §1–§5, §4b e §8b per ogni evento verificato. Il registro si scrive senza chiedere: è l'unica scrittura ammessa.
-3. **Niente articoli, niente commit, niente pubblicazione.** Per gli `anticipata` di' quali articoli si possono scrivere: li prepara una sessione con l'utente.
-4. Controlla che il bollettino di ieri si legga. Se per un evento lo stato è `non disponibile`, dillo.
-5. Chiudi con un riepilogo breve: eventi trovati, per ognuno il `caso` e l'esito, quanti registrati, quanti scartati e perché. Se non è successo niente, una riga.
+2. Fai §0–§4b per ogni evento. L'esito è quello che stampa `limen lead-time`: non deciderlo tu.
+3. Registra **solo** così:
+
+   ```bash
+   uv run limen record-verification --new-only <file…>
+   ```
+
+   Non applica migrazioni, salta un evento già registrato (stesso pericolo, un comune in comune, un giorno di differenza) e ricalcola l'esito con la regola. Scrive in `verifiche_eventi` e, per le frane, in `landslide_events`: sono le uniche scritture ammesse. Mai lo stesso comando senza `--new-only`.
+4. **Niente articoli, niente commit, niente pubblicazione**, e niente modifiche ai file del repository. Per gli `anticipata` di' quali articoli si possono scrivere: li prepara una sessione con l'utente.
+5. Anche senza eventi, controlla che il bollettino di ieri si legga: `uv run limen bulletin-check 072006 landslide <oggi>T12:00+01:00` (`+02:00` con l'ora legale) deve dare `bollettino.stato` = `disponibile`. Se no, dillo.
+6. Chiudi con un riepilogo breve: eventi trovati, per ognuno il `caso` e l'esito, quanti registrati, quanti già presenti, quanti scartati e perché. Se non è successo niente, una riga.
 
 Nessun evento trovato non vuol dire che non sia successo niente: scrivi quali ricerche hai fatto. Se la ricerca sul web non funziona, è un fallimento, non una giornata calma.
 

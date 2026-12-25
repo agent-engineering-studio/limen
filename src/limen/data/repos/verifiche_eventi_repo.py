@@ -133,6 +133,28 @@ async def esiste(slug: str) -> bool:
         return bool(await conn.fetchval("SELECT 1 FROM verifiche_eventi WHERE slug = $1", slug))
 
 
+async def gia_registrato(v: VerificaEvento) -> str | None:
+    """Lo slug di una verifica dello stesso evento: stesso pericolo, un comune in
+    comune e un giorno italiano entro ±1; ``None`` se non c'è."""
+    async with acquire() as conn:
+        slug = await conn.fetchval(
+            """
+            SELECT slug FROM verifiche_eventi
+            WHERE slug = $1
+               OR (hazard_type = $2::hazard_type AND comuni && $3::text[]
+                   AND abs((evento_at AT TIME ZONE 'Europe/Rome')::date
+                           - ($4::timestamptz AT TIME ZONE 'Europe/Rome')::date) <= 1)
+            ORDER BY slug = $1 DESC, verificato_at
+            LIMIT 1
+            """,
+            v.slug,
+            v.hazard.value,
+            list(v.comuni),
+            v.evento_at,
+        )
+    return None if slug is None else str(slug)
+
+
 async def comuni_noti(codici: list[str]) -> set[str]:
     """I codici ISTAT fra ``codici`` che Limen conosce."""
     async with acquire() as conn:

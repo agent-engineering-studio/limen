@@ -10,12 +10,13 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
-from dpc_radar.bulletins import Bulletin, Zone
-
 from limen.core.models.hazard import HazardType
+
+if TYPE_CHECKING:
+    from dpc_radar.bulletins import Bulletin, Zone
 
 ROMA = ZoneInfo("Europe/Rome")
 
@@ -32,6 +33,8 @@ class PrevisioneComune:
     soglia: float | None
     avviso: bool | None
     calcolata: datetime | None
+    #: La versione dei parametri della regola; ``None`` = quella di base.
+    versione: int | None = None
 
 
 def giorno_italiano(quando: datetime) -> date:
@@ -86,11 +89,17 @@ def confronta(
             {
                 "istat": p.istat,
                 "nome": p.nome,
+                "stato": "assente"
+                if p.calcolata is None
+                else "valida"
+                if valida
+                else "scritta a giorno iniziato",
                 "avviso": p.avviso if valida else None,
                 # In `comune_alerts` lo 0 di una previsione vuol dire «sotto
                 # Moderato», non un punteggio calcolato: non si scrive come numero.
                 "valore": (p.valore or None) if valida else None,
                 "soglia": p.soglia if valida else None,
+                "versione_parametri": p.versione if valida else None,
                 "calcolata": p.calcolata.isoformat() if valida and p.calcolata else None,
             }
         )

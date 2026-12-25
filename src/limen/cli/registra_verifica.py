@@ -16,15 +16,17 @@ Idempotente: la chiave è lo slug, rieseguire riscrive la stessa riga.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from shapely.geometry import Point
 
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
+from limen.core.verifiche.esito import esito
 from limen.data.db import lifespan_pool
 from limen.data.migrate import run_migrations
 from limen.data.repos import verifiche_eventi_repo
@@ -113,19 +115,35 @@ def frana_da_verifica(
     )
 
 
-async def run(paths: list[str]) -> int:
+def _con_esito_della_regola(v: VerificaEvento) -> VerificaEvento:
+    deciso, motivo = esito(v.misura)
+    if deciso != v.esito:
+        log.warning("registra_verifica.esito_corretto", slug=v.slug, era=v.esito, esito=deciso)
+    return replace(v, esito=deciso, motivo=motivo)
+
+
+async def run(paths: list[str], *, solo_nuovi: bool = False) -> int:
+    """Con ``solo_nuovi`` (attività non sorvegliata) non applica migrazioni, non
+    riscrive un evento già registrato e l'esito lo decide la regola in codice."""
     verifiche: list[VerificaEvento] = []
     for p in paths:
         try:
-            verifiche.append(leggi(Path(p)))
-        except (OSError, ValidationError) as exc:
+            v = leggi(Path(p))
+            verifiche.append(_con_esito_della_regola(v) if solo_nuovi else v)
+        except (OSError, KeyError, ValueError) as exc:
             log.error("registra_verifica.file_non_valido", path=p, error=str(exc))
             return 2
 
     async with lifespan_pool():
-        await run_migrations()
+        if not solo_nuovi:
+            await run_migrations()
         frane: list[LandslideEvent] = []
+        registrate = 0
         for v in verifiche:
+            if solo_nuovi and (gia := await verifiche_eventi_repo.gia_registrato(v)) is not None:
+                log.info("registra_verifica.gia_registrata", slug=v.slug, come=gia)
+                continue
+            registrate += 1
             luogo = await verifiche_eventi_repo.upsert(v)
             log.info("registra_verifica.registrata", slug=v.slug, esito=v.esito)
             if v.hazard is not HazardType.LANDSLIDE:
@@ -136,5 +154,5 @@ async def run(paths: list[str]) -> int:
             frane.append(frana_da_verifica(v, *luogo))
         await landslide_upsert(frane)
         totali = await verifiche_eventi_repo.count_by_esito()
-    log.info("registra_verifica.done", registrate=len(verifiche), frane=len(frane), **totali)
+    log.info("registra_verifica.done", registrate=registrate, frane=len(frane), **totali)
     return 0

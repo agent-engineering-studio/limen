@@ -43,4 +43,7 @@ Con il rapporto pubblicato. INCONCLUSIVE è ammesso dalla issue solo se i casi s
 ## Limiti da scrivere nel rapporto
 - Gli eventi vengono dalla stampa: quelli piccoli o in zone poco abitate mancano. I falsi allarmi sono sovrastimati per entrambi.
 - L'ultima previsione di Limen può essere di qualche ora più recente del bollettino: si riportano le due ore.
+- La riga a +24 ore guarda un'ora sola, quella dell'ultima corsa del giorno prima; il bollettino vale per tutto il giorno. Per una frana delle 3 di notte Limen parte svantaggiato.
+- Una corsa finita dopo mezzanotte sostituisce la previsione valida: quei casi si contano come «scritta a giorno iniziato».
+- Il rischio temporali del bollettino non conta come avviso, ma si registra: può gonfiare «solo Limen».
 - Il motore può cambiare durante la raccolta: ogni riga porta la versione dei parametri con cui è nata.

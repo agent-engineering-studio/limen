@@ -99,7 +99,10 @@ def test_una_previsione_scritta_il_giorno_stesso_non_conta() -> None:
     tardi = replace(LIMEN, calcolata=datetime(2026, 12, 25, 23, 1, tzinfo=UTC))
     esito = confronta(F, QUANDO, [tardi], _bollettino(_zona(1)))
     assert esito["limen"]["avviso"] is None
-    assert esito["limen"]["comuni"][0]["valore"] is None
+    [riga] = esito["limen"]["comuni"]
+    assert (riga["valore"], riga["stato"]) == (None, "scritta a giorno iniziato")
+    mai = replace(LIMEN, avviso=None, valore=None, calcolata=None)
+    assert confronta(F, QUANDO, [mai], None)["limen"]["comuni"][0]["stato"] == "assente"
 
 
 def test_sotto_moderato_non_diventa_un_punteggio_zero() -> None:

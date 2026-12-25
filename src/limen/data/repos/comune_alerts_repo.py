@@ -321,7 +321,7 @@ async def fetch_run_alerts(
 
 _GIORNO_PRIMA_SQL = """
 SELECT c.istat_code, c.name, ST_X(c.centroid) AS lon, ST_Y(c.centroid) AS lat,
-       ca.value, ca.cutoff, ca.alert, ca.computed_at
+       ca.value, ca.cutoff, ca.alert, ca.computed_at, ca.params_version_id
 FROM comuni c
 LEFT JOIN comune_alerts ca
        ON ca.istat_code = c.istat_code AND ca.hazard_type = $1::hazard_type
@@ -347,6 +347,7 @@ async def previsione_del_giorno_prima(
             soglia=r["cutoff"],
             avviso=r["alert"],
             calcolata=r["computed_at"],
+            versione=r["params_version_id"],
         )
         for r in rows
     ]
