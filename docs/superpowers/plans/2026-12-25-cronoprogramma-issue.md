@@ -27,7 +27,7 @@ Una issue si chiude in tre modi: **fatta**; **misurata**, anche con esito NO-GO 
 
 - **Limen** calcola i punteggi e offre i dati e i comandi dal server MCP. Dentro non ha modelli né chiavi.
 - **Claude** si collega al server MCP con la skill `limen-refresh`: aggiorna i dati, scrive i testi, prepara la pubblicazione.
-- **Skill programmate**: `limen-refresh` (una volta al giorno, alle 7:00) aggiorna prima i dati reali dell'installazione, poi i dati statici del sito; `limen-fact-check` (ogni mattina) verifica gli eventi, li confronta con previsione e bollettino e registra ogni esito, anche i mancati. Se il calcolo fallisce il sito non si ripubblica.
+- **Skill programmate**: `limen-refresh` (una volta al giorno, alle 10:00) aggiorna prima i dati reali dell'installazione, poi i dati statici del sito; `limen-fact-check` (ogni mattina) verifica gli eventi, li confronta con previsione e bollettino e registra ogni esito, anche i mancati. Se il calcolo fallisce il sito non si ripubblica.
 - **Gli agenti dedicati** sono un secondo client dello **stesso** server MCP: un framework di agenti con LLM propri, su GPU, per compiti specifici. Spenti, Limen funziona come prima.
 - Per tutti vale la stessa regola: leggono e propongono, non cambiano un punteggio, una classe o un'allerta. Gli strumenti che scrivono chiedono il token.
 

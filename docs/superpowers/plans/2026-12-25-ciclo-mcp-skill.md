@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** ogni mattina alle 7:00 il sito pubblico si aggiorna da solo, e ogni mattina gli eventi reali si confrontano con la previsione di Limen e con il bollettino ufficiale.
+**Goal:** ogni mattina alle 10:00 il sito pubblico si aggiorna da solo, e ogni mattina gli eventi reali si confrontano con la previsione di Limen e con il bollettino ufficiale.
 
 **Architecture:** `limen cycle` porta i dati in pari, `limen export-demo` li fotografa, `scripts/pubblica_demo.sh` li pubblica. Il server MCP offre gli stessi passi a Claude, protetti da token. Due skill, avviate dalle attività pianificate di Claude Desktop, mettono in fila i passi e riferiscono. Nessun modello e nessuna chiave dentro Limen.
 
@@ -21,7 +21,7 @@
 
 ## Review Focus
 
-- Il Mac dormiva alle 7:00: la corsa si recupera una volta sola, non una per ogni giorno perso.
+- Il Mac dormiva alle 10:00: la corsa si recupera una volta sola, non una per ogni giorno perso.
 - Il worker è acceso ma fermo da ore: non deve bastare «è vivo» per dire «dati freschi».
 - Una regione su venti manca: si ferma tutto e si dice quale.
 - La pioggia fa ripartire il calcolo durante l'esportazione (successo il 25/12): si riprova, al massimo tre volte.
@@ -73,7 +73,7 @@ I container restano accesi: il worker aggiorna i dati ogni ora.
 ### Task 4: attività pianificata
 
 - [ ] Una corsa vera a mano, seguita dall'inizio alla fine.
-- [ ] Attività «limen-refresh» alle 7:00 in Claude Desktop, con recupero della corsa persa.
+- [ ] Attività «limen-refresh» alle 10:00 in Claude Desktop, con recupero della corsa persa.
 
 ## PR B — Strumenti MCP e testi delle regioni
 
@@ -99,7 +99,7 @@ Pubblicare non è uno strumento MCP: resta nello script della skill, con il `gh`
 - [ ] `limen bulletin-check ISTAT PERICOLO QUANDO` stampa tre voci: cosa è successo, cosa prevedeva Limen prima, quale livello dava il bollettino di quel giorno per la zona. Senza bollettino archiviato risponde «non disponibile», mai «verde». Per gli incendi risponde «non coperto».
 - [ ] La skill registra ogni evento verificato, anche i mancati, con le tre voci dentro `misura`.
 - [ ] Il bollettino si scarica ogni giorno dal job che esiste già: `limen-refresh` controlla che quello di oggi ci sia.
-- [ ] Attività «limen-fact-check» ogni mattina alle 8:00, dopo l'aggiornamento.
+- [ ] Attività «limen-fact-check» ogni mattina alle 11:00, dopo l'aggiornamento.
 
 La raccolta dei bollettini dal 2020 e il conteggio dei casi restano nella #1053.
 
@@ -107,7 +107,7 @@ La raccolta dei bollettini dal 2020 e il conteggio dei casi restano nella #1053.
 
 UI snella per gli operatori, fiumi via EWDS, neve nel motore frane, agenti dedicati su GPU: ognuno ha il suo piano.
 
-## Decisioni per l'utente
+## Decisioni dell'utente (approvate il 25/12/2026)
 
-1. **Pubblicazione automatica.** Ogni mattina il sito va online senza chiedere un sì ogni volta, se tutti i controlli passano. Consigliato: sì.
-2. **Il Mac.** Alle 7:00 deve essere sveglio, con CrucialHD collegato e Claude Desktop aperto. Se dorme, la corsa si recupera al risveglio.
+1. **Pubblicazione automatica.** Ogni mattina il sito va online senza chiedere un sì ogni volta, se tutti i controlli passano. Approvato.
+2. **Il Mac.** Alle 10:00 deve essere sveglio, con CrucialHD collegato e Claude Desktop aperto. Se dorme, la corsa si recupera al risveglio.
