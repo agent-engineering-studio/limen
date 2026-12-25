@@ -130,6 +130,39 @@ def test_load_static_data_si_ferma(clone: Path) -> None:
     assert list(disco.iterdir()) == []
 
 
+@pytest.mark.parametrize(
+    ("righe", "atteso"),
+    [
+        ("OPENMETEO__PROFILE=autonomous\n", "http://127.0.0.1:8085"),
+        (
+            "OPENMETEO__PROFILE=autonomous\nOPENMETEO__INSTANCE_URL=http://openmeteo:8080\n",
+            "http://127.0.0.1:8085",
+        ),
+        (
+            "OPENMETEO__PROFILE=autonomous\nOPENMETEO__INSTANCE_URL=http://meteo.lan:9000\n",
+            "http://meteo.lan:9000",
+        ),
+        ("", "nessuno"),
+    ],
+)
+def test_sull_host_l_istanza_meteo_ha_un_indirizzo_raggiungibile(
+    clone: Path, righe: str, atteso: str
+) -> None:
+    """`openmeteo` esiste solo nella rete di Docker: 18 regioni senza riferimento della pioggia."""
+    uv = clone.parent / "finti" / "uv"
+    uv.write_text('#!/bin/sh\necho "$3 ${OPENMETEO__INSTANCE_URL:-nessuno}" >>"$REGISTRO"\n')
+    uv.chmod(0o755)
+    esito, chiamate = _lancia(
+        clone,
+        f"DATA_ROOT={clone.parent}/dati\n{righe}",
+        "scripts/load_static_data.sh",
+        LIMEN_STATICI="host",
+        LIMEN_STATICI_SCARICA="0",
+    )
+    assert esito.returncode == 0, esito.stderr
+    assert f"bootstrap-static {atteso}" in chiamate.splitlines()
+
+
 def test_mac_non_cambia_contesto(clone: Path) -> None:
     esito, chiamate = _lancia(
         clone, "LIMEN_DISCO_DATI=/\n", "scripts/mac.sh", "macchina", LIMEN_MAC_PROVA="1"

@@ -188,6 +188,14 @@ if [ "$MODO" = docker ]; then
 elif [ "$MODO" = qui ]; then
   limen() { command limen "$@"; }
 else
+  # `openmeteo` è un nome della rete di Docker: dall'host l'istanza risponde
+  # sulla porta pubblicata, o ogni serie degrada a vuoto.
+  if [ "${OPENMETEO__PROFILE:-}" = autonomous ]; then
+    case "${OPENMETEO__INSTANCE_URL:-}" in
+      '' | http://openmeteo:8080 | http://openmeteo:8080/)
+        export OPENMETEO__INSTANCE_URL="http://${LIMEN_OPENMETEO_BIND:-127.0.0.1}:8085" ;;
+    esac
+  fi
   limen() { $UV run limen "$@"; }
 fi
 
