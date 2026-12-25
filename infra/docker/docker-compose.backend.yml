@@ -295,7 +295,7 @@ services:
         # the multi-arch imresamu image on Apple Silicon. Default keeps amd64.
         POSTGIS_BASE: ${POSTGIS_BASE:-postgis/postgis:16-3.5}
     # Costruita qui, oppure tirata da GHCR con LIMEN_IMAGE_PREFIX e
-    # LIMEN_IMAGE_TAG (#303): vedi «Immagini» nel README.
+    # LIMEN_IMAGE_TAG (#303): vedi «Immagini» in docs/manuale.md.
     image: ${LIMEN_IMAGE_PREFIX:-limen/}postgres:${LIMEN_IMAGE_TAG:-16-3.5}
     container_name: limen-postgres
     restart: unless-stopped

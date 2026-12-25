@@ -250,7 +250,7 @@ Rules for adding or changing one:
 
 ```bash
 # The Makefile has only build / up / down / deploy + the gates; the rest is
-# README «Operations». `scripts/stack.sh compose …` = docker compose on the stack.
+# docs/manual.md «Operations». `scripts/stack.sh compose …` = docker compose on the stack.
 make build                  # images: from GHCR with LIMEN_IMAGE_PREFIX, else built here
 make up                     # the whole stack (meteo; IRENE unless LIMEN_IRENE=0, as on this host), waits for /ready, runs limen seed
 make down                   # stops the stack, volumes stay
@@ -439,7 +439,8 @@ to advance.
 
 ## Where to look
 
-- **README.md** — public-facing overview, architecture diagram, schema
+- **README.md** — short public page: text, screenshots, button to the public map.
+- **docs/manual.md** (IT: `docs/manuale.md`) — full manual: architecture diagram, schema
   highlights, configuration reference.
 - **`.env.example`** — the few env vars to get started; every other one is in
   one template per context, `env/*.env.example`. `.env` and `env/*.env` are read

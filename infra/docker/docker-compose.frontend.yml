@@ -401,7 +401,7 @@ services:
     logging: *log
     # Phase 6 — Vite dev server. In production, build with
     # `npm run build` and either copy `dist/` into the api image
-    # (FastAPI can serve it statically — see README) or front it with
+    # (FastAPI can serve it statically — see docs/manual.md) or front it with
     # nginx; this service is a convenience for local iteration.
     image: node:22-bookworm-slim
     container_name: limen-frontend

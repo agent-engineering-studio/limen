@@ -337,7 +337,7 @@ abita, ma tutti sanno in che comune.
 | Movimento del suolo | Copernicus EGMS (radar da satellite) | 100 m | aggiornamento annuale | dati Copernicus | modello in ombra della frana |
 | Sensori sul territorio | enti e cittadini | un punto | ogni pochi minuti | CC BY 4.0 per i sensori dei cittadini | frana (solo i sensori istituzionali) |
 
-*Fonte: README del progetto, pagina «Fonti» della mappa, issue #406.*
+*Fonte: manuale del progetto, pagina «Fonti» della mappa, issue #406.*
 
 ### La pioggia prevista e il meteo
 

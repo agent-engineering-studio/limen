@@ -205,7 +205,7 @@ sei, cioè circa 0,17[^saito].
 ![Il modello batte la formula sia per le frane sia per gli incendi, ma resta lontano da 1](figure/cap06/misure_ml.svg)
 
 *Fonti: frana, addestramento del luglio 2026 su 37.476 esempi (issue #5:
-0,597 ± 0,042) e misura della formula sullo stesso esame (README, tabella
+0,597 ± 0,042) e misura della formula sullo stesso esame (manuale, tabella
 delle misure: 0,28); incendio, una stagione estiva 2024, 30.066 esempi di
 cui 4.814 incendi (issue #68).*
 
