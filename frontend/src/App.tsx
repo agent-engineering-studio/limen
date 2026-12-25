@@ -8,6 +8,10 @@ import CompareMaps from "./components/CompareMaps";
 import ComuniBoard from "./components/ComuniBoard";
 import ErroreLocale from "./components/ErroreLocale";
 import GuidaPage from "./components/GuidaPage";
+import AlgoritmiPage from "./components/AlgoritmiPage";
+import CollegamentiPage from "./components/CollegamentiPage";
+import InstallarePage from "./components/InstallarePage";
+import WikiPage from "./components/WikiPage";
 import RegioniPage from "./components/RegioniPage";
 import { defaultApiClient } from "./lib/api-client";
 import { RISK_TEXT_BY_LEVEL, useEtichetteRischio } from "./lib/risk-colors";
@@ -688,6 +692,22 @@ export function App(): JSX.Element {
           <div className="explainer-area">
             <SoloItaliano />
             <GuidaPage />
+          </div>
+        ) : page === "wiki" ? (
+          <div className="explainer-area">
+            <WikiPage />
+          </div>
+        ) : page === "algoritmi" ? (
+          <div className="explainer-area">
+            <AlgoritmiPage />
+          </div>
+        ) : page === "collegamenti" ? (
+          <div className="explainer-area">
+            <CollegamentiPage />
+          </div>
+        ) : page === "installare" ? (
+          <div className="explainer-area">
+            <InstallarePage />
           </div>
         ) : page === "science" ? (
           <div className="explainer-area">

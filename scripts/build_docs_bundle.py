@@ -29,6 +29,8 @@ PAGES: tuple[tuple[str, str, str], ...] = (
     ("sensori.md", "sensori.ts", "SENSORI"),
     ("privacy.md", "privacy.ts", "PRIVACY"),
     ("partecipare.md", "partecipare.ts", "PARTECIPARE"),
+    ("algoritmi.md", "algoritmi.ts", "ALGORITMI"),
+    ("installare.md", "installare.ts", "INSTALLARE"),
 )
 
 

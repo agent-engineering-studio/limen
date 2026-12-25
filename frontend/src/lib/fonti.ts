@@ -39,6 +39,20 @@ export interface Logo {
   nota: Testo;
 }
 
+/** Come ci si procura il dato: la scheda «Come ottenerla» della pagina Fonti. */
+export interface Ottenere {
+  /** `libero` senza iscrizione; `registrazione` iscrizione gratuita; `richiesta` serve un consenso. */
+  accesso: "libero" | "registrazione" | "richiesta";
+  /** In ordine, dal sito al dato in Limen. */
+  passi: readonly Testo[];
+  /** La pagina d'iscrizione: obbligatoria se `accesso` non è `libero`. */
+  registrazione?: string;
+  /** La variabile di Limen che porta la chiave o il file. */
+  variabile?: string;
+  /** Il comando di Limen che lo scarica. */
+  comando?: string;
+}
+
 export interface Fonte {
   id: string;
   ente: string;
@@ -55,6 +69,9 @@ export interface Fonte {
   /** La dicitura che la licenza chiede, quando ne chiede una precisa. */
   attribuzione?: Testo;
   url: string;
+  ottenere?: Ottenere;
+  /** Cosa succede al calcolo o alla mappa se manca. */
+  senza?: Testo;
   /** Gira solo dove chi ospita Limen ha il file o la chiave. */
   facoltativa?: boolean;
   /** Dato aperto del programma europeo Copernicus. */
