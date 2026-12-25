@@ -94,6 +94,34 @@ def scheda_ridotta(riga: Mapping[str, Any]) -> dict[str, Any]:
     ).model_dump(mode="json")
 
 
+def esempio_migliore(
+    esempi: dict[str, dict[str, Any]],
+    cell_id: str,
+    centroide: tuple[float, float],
+    risposte: Mapping[str, Any],
+) -> None:
+    """Tiene in ``esempi``, per pericolo, la cella misurata col punteggio più alto.
+
+    A parità vince il ``cell_id`` minore, qualunque sia l'ordine di lettura.
+    ``risposte`` sono quelle esportate: l'esempio non dice niente di diverso.
+    """
+    for nome, scheda in risposte.items():
+        prefisso, _, pericolo = nome.partition("?hazard=")
+        if prefisso != "breakdown" or scheda.get("measured") is not True:
+            continue
+        vecchio = esempi.get(pericolo)
+        if vecchio and (-vecchio["score"], vecchio["cell_id"]) < (-scheda["score"], cell_id):
+            continue
+        lon, lat = centroide
+        esempi[pericolo] = {
+            "cell_id": cell_id,
+            "lon": round(lon, 4),
+            "lat": round(lat, 4),
+            "score": scheda["score"],
+            "level": scheda["level"],
+        }
+
+
 def _oggetto(valore: Any) -> dict[str, Any]:
     if valore is None:
         return {}
