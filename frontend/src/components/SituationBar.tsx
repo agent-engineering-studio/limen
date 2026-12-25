@@ -26,7 +26,8 @@ type StatoChip = VerdictTone | "unknown";
 
 const T = testi(
   {
-    fontiDemo: "non nella demo",
+    tutti: "Tutti",
+    nomi: { landslide: "Frane", flood: "Allagamenti", wildfire: "Incendi" } satisfies Record<HazardType, string>,
     regione: "Situazione",
     pericoli: "Classe più alta per pericolo",
     classe: {
@@ -50,7 +51,8 @@ const T = testi(
     stima: "Pericolo stimato, non allerta ufficiale",
   },
   {
-    fontiDemo: "not in the demo",
+    tutti: "All",
+    nomi: { landslide: "Landslides", flood: "Floods", wildfire: "Wildfires" },
     regione: "Situation",
     pericoli: "Highest class per hazard",
     classe: {
@@ -105,16 +107,6 @@ export function lastComputed(blocks: Pick<NationalHazardBlock, "computed_at">[])
     }
   }
   return ultimo;
-}
-
-function FontiAssenti(): JSX.Element {
-  const t = useTesti(T);
-  return (
-    <a href="#/installazione" className="sb-fonti tone-unknown">
-      <span className="sb-etichetta">{t.fonti}</span>
-      <span className="sb-valore">{t.fontiDemo}</span>
-    </a>
-  );
 }
 
 function StatoFonti(): JSX.Element {
@@ -179,6 +171,45 @@ export function SituationBar(): JSX.Element {
     (h) => available.some((a) => a.hazard === h) || blocchi?.some((b) => b.hazard === h),
   );
   const ultimo = blocchi ? lastComputed(blocchi) : null;
+
+  // Sul sito pubblico solo la scelta del pericolo. «Non calcolato» resta:
+  // senza, un pericolo che non gira si leggerebbe come calmo.
+  if (config.demo) {
+    return (
+      <div className="zen-pericoli" role="group" aria-label={t.pericoli}>
+        {available.length === 1 ? null : (
+          <button type="button" aria-pressed={view === "multi"} onClick={() => select("multi")}>
+            {t.tutti}
+          </button>
+        )}
+        {pericoli.map((h) => {
+          const b = blocchi?.find((x) => x.hazard === h);
+          return (
+            <button
+              key={h}
+              type="button"
+              aria-pressed={view === h}
+              onClick={() => select(h)}
+              disabled={!available.some((a) => a.hazard === h)}
+            >
+              {t.nomi[h]}
+              {blocchi && (!b || hazardChipState(b) === "unknown") ? (
+                <small> {t.classe.unknown}</small>
+              ) : null}
+            </button>
+          );
+        })}
+        {errore ? (
+          <p role="status">
+            {t.nonDisponibile}{" "}
+            <button type="button" onClick={riprova}>
+              {t.riprova}
+            </button>
+          </p>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <section className="situation-bar" aria-label={t.regione}>
@@ -245,7 +276,7 @@ export function SituationBar(): JSX.Element {
           <span className="mono">{t.mai}</span>
         )}
       </p>
-      {config.demo ? <FontiAssenti /> : <StatoFonti />}
+      <StatoFonti />
       <p className="sb-stima">{t.stima}</p>
     </section>
   );

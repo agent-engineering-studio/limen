@@ -1,0 +1,486 @@
+/* Il sito pubblico (`config.demo`): stessi colori della sala operativa, una
+   colonna di testo, un solo accento, niente ombre né riquadri. Ogni regola
+   sta sotto `data-sito="pubblico"`: la UI installata non cambia. */
+html[data-sito="pubblico"] {
+  .app-shell .app-header {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px 32px;
+    height: auto;
+    padding: 18px 40px 10px;
+    background: transparent;
+    border: 0;
+  }
+  .brand-name {
+    font-size: 18px;
+  }
+  .zen-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 32px;
+    margin-left: auto;
+    font-size: 15px;
+  }
+  .zen-nav a {
+    color: var(--muted);
+    text-decoration: none;
+    padding: 4px 0;
+    border-bottom: 2px solid transparent;
+  }
+  .zen-nav a:hover {
+    color: var(--ink);
+  }
+  .zen-nav a[aria-current="page"] {
+    color: var(--ink);
+    border-bottom-color: var(--accent);
+  }
+  .app-header .lingua-switch {
+    margin: 0;
+    border: 0;
+    background: transparent;
+  }
+  .app-header .lingua-switch button {
+    min-width: 26px;
+    min-height: 26px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .app-header .lingua-switch button.on {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  /* La riga dei dati e i suoi avvisi. */
+  .app-shell .fascia-demo {
+    position: static;
+    justify-content: flex-start;
+    gap: 2px 18px;
+    padding: 0 40px 10px;
+    background: transparent;
+    border: 0;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: left;
+  }
+  .fascia-demo .fascia-vecchia {
+    color: var(--ink);
+  }
+
+  /* Le pagine scorrono intere: il piè di pagina sta in fondo al testo. */
+  .app-shell:not(.is-home):not(.is-dashboard) {
+    height: auto;
+    min-height: 100dvh;
+  }
+  .app-shell:not(.is-home):not(.is-dashboard) > .app-main {
+    display: block;
+  }
+  .app-shell:not(.is-dashboard) .explainer-area {
+    overflow: visible;
+    overflow-x: auto;
+  }
+  /* Niente scorrimento orizzontale a 360 px: parole lunghe a capo, schede
+     in una colonna. */
+  .explainer code,
+  .fonte-meta dd {
+    overflow-wrap: anywhere;
+  }
+  .fonti-elenco {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fonte-meta {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+  /* Una tabella larga scorre da sola, non la pagina. */
+  .guida > .explainer {
+    width: 100%;
+  }
+  .explainer table {
+    position: relative;
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  /* Home. */
+  .zen-colonna,
+  .zen-pie {
+    max-width: 660px;
+    margin: 0 auto;
+    padding-inline: 24px;
+  }
+  .zen-colonna {
+    padding-block: 64px 24px;
+    font-size: 17px;
+    line-height: 1.7;
+  }
+  .zen-colonna h1 {
+    margin: 0 0 24px;
+    font-size: 42px;
+    font-weight: 600;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  .zen-colonna p {
+    margin: 0 0 18px;
+    color: var(--ink-soft);
+  }
+  .zen-colonna .zen-inviti {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 28px;
+    margin-top: 36px;
+  }
+  .zen-inviti a {
+    color: var(--ink);
+    text-decoration: none;
+    border-bottom: 2px solid var(--accent);
+    padding-bottom: 4px;
+  }
+  .zen-pie {
+    padding-block: 40px 48px;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  .zen-pie p {
+    margin: 0 0 8px;
+  }
+  .zen-pie a,
+  .zen-pie .link-demo a {
+    color: var(--ink-soft);
+  }
+  .zen-pie-link {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+  }
+  .zen-pie .link-demo {
+    justify-content: flex-start;
+  }
+
+  /* Mappa a tutta pagina: la testata le sta sopra, su un fondo scuro. */
+  .app-shell.is-dashboard {
+    position: relative;
+    overflow: hidden;
+  }
+  .is-dashboard > .zen-testata {
+    position: absolute;
+    inset: 0 0 auto 0;
+    z-index: 25;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+  }
+  .zen-pericoli {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 20px;
+    padding: 0 40px 10px;
+    font-size: 15px;
+  }
+  .zen-pericoli button {
+    padding: 2px 0;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    cursor: pointer;
+  }
+  .zen-pericoli button[aria-pressed="true"] {
+    color: var(--ink);
+    border-bottom-color: var(--accent);
+  }
+  .zen-pericoli button:disabled {
+    cursor: default;
+  }
+  .zen-pericoli small,
+  .zen-pericoli p {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .app-shell:not(.is-home) > .app-main.is-dashboard {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .app-shell:not(.is-home) > .app-main.is-dashboard:has(> .sidebar.is-aperto) {
+    grid-template-columns: min(380px, 40vw) minmax(0, 1fr);
+  }
+  .app-main.is-dashboard > .sidebar {
+    width: auto;
+    padding: calc(var(--zen-testa, 110px) + 8px) 20px 20px;
+    background: var(--panel);
+    box-shadow: none;
+    transition: none;
+  }
+  .app-main.is-dashboard > .sidebar.is-chiuso {
+    display: none;
+  }
+  .sidebar > .foglio-maniglia {
+    position: static;
+    min-height: 32px;
+  }
+  .sidebar > section,
+  .sidebar .legend-panel {
+    border-width: 0 0 1px;
+    border-radius: 0;
+    background: transparent;
+    padding-inline: 0;
+  }
+  .sidebar .cerca-comune {
+    order: 0;
+    flex: none;
+  }
+  .sidebar .header-cerca {
+    width: 100%;
+  }
+
+  .map-area {
+    --ispettore-top: calc(
+      var(--zen-testa, 110px) + var(--map-margine) + var(--map-pila-alto-h, 0px) + var(--map-spazio)
+    );
+  }
+  .map-pila-alto {
+    top: calc(var(--zen-testa, 110px) + var(--map-spazio));
+    right: 40px;
+  }
+  /* La prima riga della pila sta all'altezza dei pericoli. */
+  @media (min-width: 901px) {
+    .map-pila-alto {
+      top: calc(var(--zen-testa, 110px) - 40px);
+      z-index: 26;
+    }
+    .map-area {
+      --ispettore-top: calc(
+        var(--zen-testa, 110px) - 40px + var(--map-pila-alto-h, 0px) + var(--map-spazio)
+      );
+    }
+  }
+  .map-area .comune-chip {
+    top: calc(var(--zen-testa, 110px) + 96px);
+  }
+  .confronto {
+    top: var(--zen-testa, 110px);
+  }
+  .confronto-lato:last-child .confronto-testa {
+    top: var(--map-margine);
+  }
+
+  .map-bottone,
+  .map-vista {
+    height: 34px;
+    border: 0;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: none;
+  }
+  .map-bottone[aria-expanded="true"] {
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+    text-underline-offset: 6px;
+  }
+  .zen-altro {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    max-height: 60dvh;
+    overflow-y: auto;
+    box-shadow: none;
+  }
+  .zen-altro .map-bottone,
+  .zen-altro .map-vista {
+    flex: none;
+    align-self: flex-start;
+    padding-inline: 0;
+    background: transparent;
+  }
+
+  /* Il momento: solo testo, la scelta sottolineata. */
+  .map-pila > .timeline {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 0;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: none;
+  }
+  .timeline-tappa {
+    min-width: 52px;
+    height: 34px;
+    padding: 0 4px;
+    border-radius: 0;
+    border-bottom: 2px solid transparent;
+  }
+  .timeline-tappa.on {
+    background: transparent;
+    border-bottom-color: var(--accent);
+  }
+  .timeline-play {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    background: transparent;
+    color: var(--ink);
+  }
+  .timeline-play:disabled {
+    background: transparent;
+    color: var(--muted);
+  }
+  .timeline-corsa {
+    max-width: 150px;
+    text-align: right;
+  }
+  .timeline-pericoli {
+    display: none;
+  }
+
+  /* Legenda sempre aperta, in basso a sinistra. */
+  .map-pila-basso {
+    left: 40px;
+  }
+  .map-legenda {
+    max-width: min(340px, 100%);
+  }
+  .zen-legenda {
+    width: fit-content;
+    margin: 0;
+    padding: 6px 10px;
+    list-style: none;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--ink);
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+  }
+  .zen-legenda li {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .zen-legenda span {
+    width: 11px;
+    height: 11px;
+    outline: 1px solid var(--line-contrast);
+  }
+  .map-legenda .map-testa {
+    position: static;
+    max-width: 340px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    backdrop-filter: none;
+  }
+  .map-legenda .map-testa-occhiello,
+  .map-legenda .map-testa-titolo {
+    display: none;
+  }
+  .map-legenda .map-testa-nota {
+    padding: 4px 10px;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+  }
+  .maplibregl-ctrl-attrib,
+  .maplibregl-ctrl-attrib.maplibregl-compact {
+    background: color-mix(in srgb, var(--bg) 82%, transparent) !important;
+  }
+
+  @media (max-width: 900px) {
+    .app-shell .app-header {
+      padding: 14px 20px 8px;
+    }
+    .zen-nav {
+      order: 3;
+      flex: 1 1 100%;
+      margin: 0;
+      gap: 4px 20px;
+      font-size: 14px;
+    }
+    .app-header .lingua-switch {
+      margin-left: auto;
+    }
+    .app-shell .fascia-demo {
+      padding: 0 20px 8px;
+      font-size: 12.5px;
+    }
+    .zen-pericoli {
+      gap: 4px 14px;
+      padding: 0 20px 8px;
+      font-size: 14px;
+    }
+    .zen-colonna {
+      padding-block: 36px 16px;
+    }
+    .zen-colonna,
+    .zen-pie {
+      padding-inline: 20px;
+    }
+    .zen-colonna h1 {
+      font-size: 31px;
+    }
+    .app-shell:not(.is-home) > .app-main.is-dashboard:has(> .sidebar.is-aperto) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .app-shell:not(.is-home) > .app-main.is-dashboard {
+      display: block;
+    }
+    .app-main.is-dashboard > .sidebar.is-aperto {
+      max-height: 60%;
+      padding: 0 16px 16px;
+    }
+    .map-area {
+      --map-fondo: calc(var(--map-attrib-h, 0px) + var(--map-spazio));
+    }
+    .app-main.is-dashboard .map-area .maplibregl-ctrl-bottom-right,
+    .app-main.is-dashboard .map-area .maplibregl-ctrl-bottom-left {
+      bottom: 0;
+    }
+    .map-pila-alto {
+      right: var(--map-margine);
+    }
+    .confronto {
+      top: calc(var(--zen-testa, 110px) + var(--map-pila-alto-h, 0px) + 2 * var(--map-margine));
+    }
+    .map-pila > .timeline {
+      align-self: stretch;
+      justify-content: flex-start;
+      gap: 2px 6px;
+    }
+    /* Senza tastiera l'aiuto non serve; «Copia link» accanto alla corsa. */
+    .timeline-aiuto {
+      display: none;
+    }
+    .timeline-corsa {
+      order: -2;
+      flex: 1 1 0;
+      max-width: none;
+      text-align: left;
+    }
+    .map-pila > .timeline::after {
+      content: "";
+      order: -1;
+      flex-basis: 100%;
+    }
+    .timeline-azioni {
+      order: -2;
+    }
+    .zen-altro {
+      max-height: 42dvh;
+    }
+    .map-pila-alto > .map-strumenti {
+      align-self: flex-end;
+    }
+    .map-pila-basso > .map-legenda {
+      left: 12px;
+      right: auto;
+      bottom: var(--map-fondo);
+    }
+  }
+}

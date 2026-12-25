@@ -37,7 +37,7 @@ import NationalStrip from "./components/NationalStrip";
 import OverlayControl from "./components/OverlayControl";
 import PrevisioneTesta from "./components/PrevisioneTesta";
 import RicercaComune, { eCodiceIstat } from "./components/RicercaComune";
-import MapSidePanel from "./components/MapSidePanel";
+import MapSidePanel, { SIDE_PANEL_ID } from "./components/MapSidePanel";
 import RiskMap from "./components/RiskMap";
 import SelettoreVista from "./components/SelettoreVista";
 import SituationBar from "./components/SituationBar";
@@ -53,14 +53,17 @@ import VerifichePage from "./components/VerifichePage";
 import { useForecastSchedule } from "./lib/forecast-schedule";
 import { useBuyMeACoffee } from "./lib/buymeacoffee";
 import { useAttributionHeight, useTopStackHeight } from "./lib/map-stack";
-import { MOBILE_PANEL_QUERY, useMapState, type CellaPrevista } from "./lib/map-state";
+import { MOBILE_PANEL_QUERY, statoDaHash, useMapState, type CellaPrevista } from "./lib/map-state";
 import { defaultCompare } from "./lib/map-compare";
 import { pageFromHash, redirectOf, type Page } from "./lib/navigation";
 import { useHazard, useNomePericolo } from "./lib/hazard";
 import { config } from "./lib/env";
 import { OVERLAYS, overlayDisponibile, testoOverlay } from "./lib/overlays";
 import { useLivelloAllerta } from "./lib/comune-alerts-layer";
-import FasciaDemo from "./components/FasciaDemo";
+import FasciaDemo, { LinkDemo } from "./components/FasciaDemo";
+import LegendaZen from "./components/zen/LegendaZen";
+import PiePagina from "./components/zen/PiePagina";
+import TestataZen from "./components/zen/TestataZen";
 
 const T = testi(
   {
@@ -92,6 +95,8 @@ const T = testi(
     nomeLingua: { it: "Italiano", en: "English" },
     soloItaliano: "",
     saltaAlContenuto: "Salta al contenuto",
+    altro: "Altro",
+    elenco: "Elenco",
     trovato: (nome: string) => `Mappa su ${nome}`,
     trovatoCodice: (nome: string, codice: string) => `Mappa su ${nome} (codice ISTAT ${codice})`,
     nessunComune: (q: string) => `Nessun comune trovato per «${q}»`,
@@ -128,6 +133,8 @@ const T = testi(
     soloItaliano:
       "This page is available in Italian only for now. The English version is on its way.",
     saltaAlContenuto: "Skip to content",
+    altro: "More",
+    elenco: "List",
     trovato: (nome: string) => `Map on ${nome}`,
     trovatoCodice: (nome: string, codice: string) => `Map on ${nome} (ISTAT code ${codice})`,
     nessunComune: (q: string) => `No municipality found for “${q}”`,
@@ -321,6 +328,7 @@ export function App(): JSX.Element {
     impostaOrizzonte: setOrizzonte,
     link,
     area,
+    panelOpen,
     setPanelOpen,
     confronta,
     impostaConfronta,
@@ -335,6 +343,14 @@ export function App(): JSX.Element {
   } | null>(null);
 
   useBuyMeACoffee(page !== "dashboard");
+
+  // Sul sito pubblico il pannello parte chiuso, salvo un link che lo chiede.
+  const pannelloChiuso = useRef(false);
+  useEffect(() => {
+    if (!config.demo || pannelloChiuso.current) return;
+    pannelloChiuso.current = true;
+    if (statoDaHash(window.location.hash).panel === undefined) setPanelOpen(false);
+  }, [setPanelOpen]);
 
   const cellaLink = link.cella;
 
@@ -477,9 +493,93 @@ export function App(): JSX.Element {
     (o) => testoOverlay(o, lingua, livelloAllerta).label,
   );
 
+  const selettoreVista = confronta ? null : <SelettoreVista />;
+  const bottoni = (
+    <>
+      <UnstyledButton
+        className="map-bottone"
+        onClick={() =>
+          impostaConfronta(confronta ? null : defaultCompare(view === "multi" ? null : view))
+        }
+        aria-pressed={confronta !== null}
+        title={t.confrontaSpiega}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+          <rect x="3" y="4" width="8" height="16" rx="1" stroke="currentColor" strokeWidth="2" />
+          <rect x="13" y="4" width="8" height="16" rx="1" stroke="currentColor" strokeWidth="2" />
+        </svg>
+        {t.confronta}
+      </UnstyledButton>
+      <InterruttoreSoglia
+        attivo={soloSoglia}
+        onCambia={impostaSoloSoglia}
+        etichetta={t.soloSoglia}
+      />
+    </>
+  );
+  const controlloLivelli = (
+    <OverlayControl
+      attivi={overlayAttivi}
+      onToggle={toggleOverlay}
+      opacita={opacitaOverlay}
+      onOpacita={impostaOpacita}
+      zoom={area?.zoom ?? config.defaultZoom}
+    />
+  );
+
+  const cercaComune = (
+    <RicercaComune
+      valore={cerca}
+      onCambia={(v) => {
+        setCerca(v);
+        setEsitoRicerca(null);
+        // Si cerca un comune per vederlo: la lista è sulla dashboard.
+        if (v && page !== "dashboard") window.location.hash = "#/dashboard";
+      }}
+      onInvio={cercaEVai}
+      esito={esitoRicerca}
+    />
+  );
+
+  // Sul sito pubblico i comandi oltre a pericolo e momento stanno qui.
+  const comandiZen = (
+    <>
+      <Popover position="bottom-end" width={300} withinPortal={false}>
+        <Popover.Target>
+          <UnstyledButton className="map-bottone">
+            {t.altro}
+            {attiviNomi.length > 0 ? (
+              <span className="map-conta mono">{attiviNomi.length}</span>
+            ) : null}
+          </UnstyledButton>
+        </Popover.Target>
+        <Popover.Dropdown className="map-livelli zen-altro">
+          {selettoreVista}
+          {bottoni}
+          {confronta ? null : (
+            <>
+              {controlloLivelli}
+              <LegendPanel />
+            </>
+          )}
+          <LinkDemo />
+        </Popover.Dropdown>
+      </Popover>
+      <UnstyledButton
+        className="map-bottone"
+        aria-expanded={panelOpen}
+        aria-controls={SIDE_PANEL_ID}
+        onClick={() => setPanelOpen(!panelOpen)}
+      >
+        {t.elenco}
+      </UnstyledButton>
+    </>
+  );
+
   const dashboard = (
     <>
       <MapSidePanel mapRef={mapRef}>
+        {config.demo ? cercaComune : null}
         <NationalStrip />
         <PrevisioneTesta />
         <ComuniBoard
@@ -495,78 +595,39 @@ export function App(): JSX.Element {
         ) : (
           <>
             <RiskMap mapRef={mapRef} zoomSlotRef={zoomSlotRef} attribuzioneRef={attribuzione.ref} />
-            <LivelloAttivo orizzonte={orizzonte} />
+            {config.demo ? null : <LivelloAttivo orizzonte={orizzonte} />}
           </>
         )}
         {/* In alto a destra la navigazione: vista, soglia, livelli, zoom. */}
         <div ref={pilaAlta.ref} className="map-pila map-pila-alto">
+          {config.demo && !confronta ? (
+            <Timeline orizzonte={orizzonte} onCambia={setOrizzonte} />
+          ) : null}
           <div className="map-strumenti">
-            {confronta ? null : <SelettoreVista />}
-            <UnstyledButton
-              className="map-bottone"
-              onClick={() =>
-                impostaConfronta(confronta ? null : defaultCompare(view === "multi" ? null : view))
-              }
-              aria-pressed={confronta !== null}
-              title={t.confrontaSpiega}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
-                <rect x="3" y="4" width="8" height="16" rx="1" stroke="currentColor" strokeWidth="2" />
-                <rect x="13" y="4" width="8" height="16" rx="1" stroke="currentColor" strokeWidth="2" />
-              </svg>
-              {t.confronta}
-            </UnstyledButton>
-            <InterruttoreSoglia
-              attivo={soloSoglia}
-              onCambia={impostaSoloSoglia}
-              etichetta={t.soloSoglia}
-            />
-            {confronta ? null : (
-            <Popover
-              position="bottom-end"
-              width={300}
-              shadow="md"
-              withinPortal={false}
-            >
-              <Popover.Target>
-                <UnstyledButton
-                  className="map-bottone"
-                  aria-label={t.livelliContesto}
-                >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    aria-hidden
-                  >
-                    <path
-                      d="M12 3l9 5-9 5-9-5 9-5z"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                    />
-                    <path
-                      d="M3 13l9 5 9-5"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                    />
-                  </svg>
-                  {t.livelli}
-                  <span className="map-conta mono">
-                    {attiviNomi.length === 0 ? t.nessuno : attiviNomi.length}
-                  </span>
-                </UnstyledButton>
-              </Popover.Target>
-              <Popover.Dropdown className="map-livelli">
-                <OverlayControl
-                  attivi={overlayAttivi}
-                  onToggle={toggleOverlay}
-                  opacita={opacitaOverlay}
-                  onOpacita={impostaOpacita}
-                  zoom={area?.zoom ?? config.defaultZoom}
-                />
-              </Popover.Dropdown>
-            </Popover>
+            {config.demo ? (
+              comandiZen
+            ) : (
+              <>
+                {selettoreVista}
+                {bottoni}
+                {confronta ? null : (
+                  <Popover position="bottom-end" width={300} shadow="md" withinPortal={false}>
+                    <Popover.Target>
+                      <UnstyledButton className="map-bottone" aria-label={t.livelliContesto}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+                          <path d="M12 3l9 5-9 5-9-5 9-5z" stroke="currentColor" strokeWidth="2" />
+                          <path d="M3 13l9 5 9-5" stroke="currentColor" strokeWidth="2" />
+                        </svg>
+                        {t.livelli}
+                        <span className="map-conta mono">
+                          {attiviNomi.length === 0 ? t.nessuno : attiviNomi.length}
+                        </span>
+                      </UnstyledButton>
+                    </Popover.Target>
+                    <Popover.Dropdown className="map-livelli">{controlloLivelli}</Popover.Dropdown>
+                  </Popover>
+                )}
+              </>
             )}
           </div>
           <div ref={zoomSlotRef} className="map-zoom" />
@@ -590,9 +651,16 @@ export function App(): JSX.Element {
         {confronta ? null : (
         <div className="map-pila map-pila-basso">
           <div className="map-legenda">
-            <LegendPanel />
+            {config.demo ? (
+              <>
+                <LivelloAttivo orizzonte={orizzonte} />
+                <LegendaZen />
+              </>
+            ) : (
+              <LegendPanel />
+            )}
           </div>
-          <Timeline orizzonte={orizzonte} onCambia={setOrizzonte} />
+          {config.demo ? null : <Timeline orizzonte={orizzonte} onCambia={setOrizzonte} />}
         </div>
         )}
         {selected && !confronta ? (
@@ -633,33 +701,38 @@ export function App(): JSX.Element {
       >
         {t.saltaAlContenuto}
       </a>
-      {config.demo ? <FasciaDemo /> : null}
-      <header className="app-header">
-        <a className="brand" href="#/">
-          <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" className="app-logo" height={36} />
-          <span className="brand-name">Limen</span>
-          <span className="brand-tag">{t.tag}</span>
-        </a>
-        <AppNav page={page} />
-        <div className="header-spazio" />
-        <RicercaComune
-          valore={cerca}
-          onCambia={(v) => {
-            setCerca(v);
-            setEsitoRicerca(null);
-            // Si cerca un comune per vederlo: la lista è sulla dashboard.
-            if (v && page !== "dashboard") window.location.hash = "#/dashboard";
-          }}
-          onInvio={cercaEVai}
-          esito={esitoRicerca}
-        />
-        <FreshnessBadge />
-        <AvvisoAi />
-        <SelettoreLingua />
-        <SelettoreTema />
-      </header>
+      {config.demo ? (
+        <TestataZen>
+          <header className="app-header">
+            <a className="brand" href="#/">
+              <span className="brand-name">Limen</span>
+            </a>
+            <AppNav page={page} />
+            <SelettoreLingua />
+          </header>
+          <FasciaDemo />
+          {page === "dashboard" ? <SituationBar /> : null}
+        </TestataZen>
+      ) : (
+        <>
+          <header className="app-header">
+            <a className="brand" href="#/">
+              <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" className="app-logo" height={36} />
+              <span className="brand-name">Limen</span>
+              <span className="brand-tag">{t.tag}</span>
+            </a>
+            <AppNav page={page} />
+            <div className="header-spazio" />
+            {cercaComune}
+            <FreshnessBadge />
+            <AvvisoAi />
+            <SelettoreLingua />
+            <SelettoreTema />
+          </header>
+          {page === "dashboard" ? <SituationBar /> : null}
+        </>
+      )}
 
-      {page === "dashboard" ? <SituationBar /> : null}
       <main
         id="contenuto"
         tabIndex={-1}
@@ -767,6 +840,7 @@ export function App(): JSX.Element {
           dashboard
         )}
       </ErroreLocale>
+      {config.demo && page !== "home" && page !== "dashboard" ? <PiePagina /> : null}
       </main>
     </div>
   );
