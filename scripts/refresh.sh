@@ -72,8 +72,7 @@ export OPENMETEO__INSTANCE_URL="http://${meteo:-127.0.0.1}:8085"
 dico "porto in pari punteggi e previsione"
 if ! stato=$("$LIMEN" cycle 2>>"$LOG"); then fermo "dati non pronti: ${stato:-vedi $LOG}"; fi
 
-FOTO="$DEMO/$OGGI-$(date +%H%M%S)"
-mkdir "$FOTO"
+FOTO=$(mktemp -d "$DEMO/$OGGI-$(date +%H%M%S)-XXXX")
 touch "$FOTO/.limen-refresh"
 dico "preparo la fotografia dei dati"
 fatta=0
