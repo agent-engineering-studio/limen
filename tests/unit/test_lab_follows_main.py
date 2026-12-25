@@ -48,17 +48,25 @@ def test_lab_agents_segue_il_tag_di_core_non_quello_del_laboratorio() -> None:
     assert "lab-agents" not in script.split("up -d --no-deps", 1)[1].split("\n", 1)[0]
 
 
-@pytest.mark.parametrize("env_leggibile", [True, False])
-def test_senza_env_leggibile_non_ricrea_il_laboratorio(tmp_path: Path, env_leggibile: bool) -> None:
-    """Un `.env` collegato fuori dal montaggio: con i default di compose il
-    laboratorio girerebbe da proprietario del database."""
+@pytest.mark.parametrize("env", ["file", "link", "link_rotto"])
+def test_l_aggiornatore_legge_gli_stessi_env_degli_script(tmp_path: Path, env: str) -> None:
+    """`env/` sta accanto al `.env` vero, come in `scripts/env.sh`. Con un `.env`
+    collegato fuori dal montaggio non si ricrea niente: con i default di compose
+    il laboratorio girerebbe da proprietario del database."""
     radice = Path(__file__).resolve().parents[2]
     repo, finti = tmp_path / "repo", tmp_path / "finti"
     (repo / "env").mkdir(parents=True)
     finti.mkdir()
     (repo / "env" / "lab.env").write_text("LAB__APPLY=true\n")
-    if env_leggibile:
+    contesto = repo / "env" / "lab.env"
+    if env == "file":
         (repo / ".env").write_text("X=1\n")
+    elif env == "link":
+        contesto = repo / "segreti" / "env" / "lab.env"
+        contesto.parent.mkdir(parents=True)
+        contesto.write_text("LAB__APPLY=false\n")
+        (repo / "segreti" / "main.env").write_text("X=1\n")
+        (repo / ".env").symlink_to("segreti/main.env")
     else:
         (repo / ".env").symlink_to(tmp_path / "non-montato")
     (finti / "docker").write_text(
@@ -85,9 +93,10 @@ case "$1" in image) echo nuova ;; inspect) echo vecchia ;; exec) echo 0 ;; esac
     compose = [
         r for r in (tmp_path / "chiamate").read_text().splitlines() if r.startswith("compose")
     ]
-    if env_leggibile:
+    if env != "link_rotto":
         assert len(compose) == 1
-        assert compose[0].startswith("compose --env-file env/lab.env --env-file .env ")
+        atteso = f"compose --env-file {contesto.resolve()} --env-file .env "
+        assert compose[0].startswith(atteso)
     else:
         assert compose == []
         assert ".env non leggibile" in esito.stderr

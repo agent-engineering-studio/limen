@@ -22,8 +22,10 @@ while true; do
         echo "lab-updater: .env non leggibile in $LIMEN_REPO_DIR, non ricreo niente" >&2
       elif [ "$occupato" = "0" ]; then
         echo "lab-updater: nuova immagine $img, ricreo il laboratorio"
+        # Come `scripts/env.sh`: `env/` sta accanto al .env vero, anche se è un link.
+        contesti="$(dirname "$(readlink -f .env)")/env"
         set --
-        for f in env/*.env .env; do if [ -f "$f" ]; then set -- "$@" --env-file "$f"; fi; done
+        for f in "$contesti"/*.env .env; do if [ -f "$f" ]; then set -- "$@" --env-file "$f"; fi; done
         docker compose "$@" -f infra/docker/docker-compose.demo.yml -f infra/docker/docker-compose.geoserver.yml \
           -f infra/docker/docker-compose.meteo.yml -f infra/docker/docker-compose.irene.yml \
           -p limen up -d --no-deps lab lab-api
