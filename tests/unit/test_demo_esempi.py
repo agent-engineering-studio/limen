@@ -56,7 +56,8 @@ class _Conn:
             return [{"hazard": "landslide"}]
         if query == modulo._AGGIORNAMENTI:
             return [
-                {"aoi_id": "it-puglia", "quale": "adesso", "hazard": "landslide", "quando": QUANDO}
+                {"aoi_id": "it-puglia", "quale": "adesso", "hazard": "landslide", "quando": QUANDO},
+                {"aoi_id": "it-puglia", "quale": "comuni", "hazard": "landslide", "quando": QUANDO},
             ]
         if query == modulo._CELLE:
             return [

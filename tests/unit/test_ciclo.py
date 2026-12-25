@@ -26,6 +26,7 @@ def _stato(**cambi: Any) -> StatoCiclo:
         "scadenze": ORE,
         "valutate": {(a, p): fresca for a in REGIONI for p in PERICOLI},
         "quote": {(a, p): 1.0 for a in REGIONI for p in PERICOLI},
+        "comuni_indietro": [],
         "allerte": {(p, h): fresca for p in PERICOLI for h in (0, *ORE)},
         "previsioni": dict.fromkeys(PERICOLI, completa),
         "battito": ADESSO - timedelta(seconds=50),
@@ -98,6 +99,13 @@ def test_le_quote_si_possono_saltare_solo_se_i_punteggi_sono_vecchi() -> None:
     assert not _stato(quote=None, valutate={}).pronto
     with pytest.raises(ValueError, match="quota"):
         _stato(quote=None)
+
+
+def test_i_comuni_rimasti_al_giro_prima_non_sono_pronti() -> None:
+    stato = _stato(comuni_indietro=[("it-veneto", "flood"), ("it-altrove", "flood")])
+
+    assert stato.comuni_indietro == (("it-veneto", "flood"),)
+    assert not stato.pronto
 
 
 def test_le_allerte_per_comune_ferme_si_vedono() -> None:

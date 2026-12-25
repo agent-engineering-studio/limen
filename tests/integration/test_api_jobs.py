@@ -19,6 +19,7 @@ from limen.api.jobs.hourly_monitoring import run_hourly_monitoring
 from limen.cli.seed import run as run_seed
 from limen.config.settings import Settings
 from limen.data.db import acquire, get_pool
+from limen.data.repos import ciclo_repo
 from limen.integrations._http import SharedHttpClient
 from limen.integrations.openmeteo.client import ARCHIVE_URL, FORECAST_URL
 from tests.conftest import SEED_SMALL_AOI, register_flood_mocks
@@ -71,6 +72,8 @@ async def test_hourly_monitoring_runs_against_seeded_aois(
     # solo piu' dell'intero budget del job di CI.
     await run_seed(only=[SEED_SMALL_AOI])
     async with acquire() as conn:
+        # Altri test ne spengono qualcuno, e la tabella non si azzera.
+        await conn.execute("UPDATE hazards SET enabled = true")
         # Trim the grids FIRST: this test needs six cells. Deleting with a
         # `NOT IN` anti-join used to blow past the pool's 30 s command
         # timeout, and pre-seeding cell_static_factors before the trim meant
@@ -92,6 +95,14 @@ async def test_hourly_monitoring_runs_against_seeded_aois(
             ON CONFLICT (cell_id) DO NOTHING
             """
         )
+        await conn.execute(
+            "INSERT INTO comuni (istat_code, name, aoi_id, geom)"
+            " SELECT '999001', 'Prova', $1, ST_Multi(ST_Union(geom)) FROM grid_cells",
+            SEED_SMALL_AOI,
+        )
+        await conn.execute(
+            "INSERT INTO cell_comune (cell_id, istat_code) SELECT id, '999001' FROM grid_cells"
+        )
 
     deps = await _build_deps()
     with respx.mock(assert_all_called=False) as mock:
@@ -102,6 +113,9 @@ async def test_hourly_monitoring_runs_against_seeded_aois(
 
     # At least one AOI got at least one cell scored.
     assert sum(result.values()) > 0
+    # Il riepilogo per comune è allo stesso giro delle celle per ogni pericolo,
+    # non solo per il primo che lo ha rinfrescato.
+    assert await ciclo_repo.comuni_indietro() == []
 
 
 async def test_cache_cleanup_runs(reset_db: None, pg_pool: object) -> None:

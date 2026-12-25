@@ -26,6 +26,7 @@ from limen.cli.seed import run as run_seed
 from limen.config.settings import Settings
 from limen.core.lab import programma
 from limen.data.db import acquire, get_pool
+from limen.data.repos import ciclo_repo, map_views_repo
 from limen.demo.esporta import (
     FotografiaMossaError,
     Manifest,
@@ -64,6 +65,8 @@ async def celle(reset_db: None) -> dict[str, str]:
     """Quattro celle: Moderata, Low, non misurata, Low con previsione High."""
     await run_seed(only=[SEED_SMALL_AOI])
     async with acquire() as conn:
+        # Altri test ne spengono qualcuno, e la tabella non si azzera.
+        await conn.execute("UPDATE hazards SET enabled = true")
         ids = [
             r["id"]
             for r in await conn.fetch(
@@ -305,6 +308,38 @@ async def test_uno_sweep_a_meta_ferma_l_esportazione(tmp_path: Path, clienti: Cl
         await _esporta(tmp_path, clienti, tile=sweep)
     assert not (tmp_path / "data").exists()
     assert not (tmp_path / "data.tmp").exists()
+
+
+async def test_i_comuni_rimasti_al_giro_prima_fermano_e_il_refresh_li_allinea(
+    tmp_path: Path, clienti: Clienti
+) -> None:
+    async with acquire() as conn:
+        await conn.execute("UPDATE latest_risk SET computed_at = computed_at + interval '1h'")
+        # Entro cinque minuti dal precedente il refresh normale si salta.
+        assert await conn.fetchval("SELECT refresh_mv_latest_risk()") == 0
+    assert await ciclo_repo.comuni_indietro()
+    with pytest.raises(FotografiaMossaError, match="comuni"):
+        await _esporta(tmp_path, clienti)
+
+    await map_views_repo.refresh_after_run()
+
+    assert await ciclo_repo.comuni_indietro() == []
+    await _esporta(tmp_path, clienti)
+
+
+async def test_uno_sweep_all_inizio_si_scopre_prima_delle_tile(
+    tmp_path: Path, clienti: Clienti, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def comuni(*_: object) -> None:
+        async with acquire() as conn:
+            await conn.execute("UPDATE latest_risk SET computed_at = computed_at + interval '1h'")
+
+    async def tile(_u: Path, _a: Sequence[str], _z: tuple[int, int]) -> list[Path]:
+        raise AssertionError("le tile non andavano scritte")
+
+    monkeypatch.setattr("limen.demo.esporta._comuni", comuni)
+    with pytest.raises(FotografiaMossaError):
+        await _esporta(tmp_path, clienti, tile=tile)
 
 
 async def test_una_regione_senza_valutazioni_fa_fallire(tmp_path: Path, clienti: Clienti) -> None:

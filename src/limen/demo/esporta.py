@@ -81,6 +81,11 @@ SELECT c.aoi_id, 'allerte', a.hazard_type::text, max(a.computed_at)
 FROM comune_alerts a JOIN comuni c USING (istat_code)
 WHERE c.aoi_id = ANY($1::text[])
 GROUP BY 1, 3
+UNION ALL
+SELECT c.aoi_id, 'previsione_comuni', f.hazard_type::text, max(f.run_at)
+FROM latest_forecast_comune f JOIN comuni c USING (istat_code)
+WHERE c.aoi_id = ANY($1::text[])
+GROUP BY 1, 3
 """
 
 _PERICOLI = "SELECT hazard::text AS hazard FROM hazards WHERE enabled ORDER BY 1"
@@ -382,6 +387,21 @@ def _cartella_sostituibile(data: Path) -> None:
         raise EsportazioneError(f"{data} esiste e non è un'esportazione: non la sostituisco")
 
 
+def _comuni_indietro(aggiornamenti: Mapping[tuple[str, str, str], datetime]) -> list[str]:
+    """Regioni con il riepilogo per comune di un giro prima delle celle.
+
+    Fermo ma vecchio: confrontarlo con sé stesso non lo scopre.
+    """
+    return [
+        f"{regione} ({pericolo})"
+        for (regione, quale, pericolo), quando in sorted(aggiornamenti.items())
+        if quale == "adesso"
+        and (
+            (comuni := aggiornamenti.get((regione, "comuni", pericolo))) is None or comuni < quando
+        )
+    ]
+
+
 async def esporta(
     uscita: Path,
     *,
@@ -402,6 +422,15 @@ async def esporta(
         bollettino = bool(await conn.fetchval(_BOLLETTINO))
     prima = await _aggiornamenti(aoi)
     istantanea = _istantanea(aoi, pericoli, prima)
+    if indietro := _comuni_indietro(prima):
+        raise FotografiaMossaError(f"i comuni sono più vecchi delle celle: {', '.join(indietro)}")
+
+    async def ferma() -> None:
+        # Dopo ogni parte: un ricalcolo a metà si scopre subito, non alla fine.
+        if await _aggiornamenti(aoi) != prima:
+            raise FotografiaMossaError(
+                "le valutazioni sono cambiate durante l'esportazione: rilanciala"
+            )
 
     shutil.rmtree(provvisoria, ignore_errors=True)
     provvisoria.mkdir(parents=True)
@@ -415,16 +444,15 @@ async def esporta(
         nazionali |= await lettore.sezione(lab, contratto.lab, {}, lette)
         for richiesta, payload in nazionali.items():
             scritti.scrivi(f"api/{nome_file(richiesta)}", payload)
+        await ferma()
         await _comuni(lettore, client, aoi, scritti)
+        await ferma()
         celle, esempi = await _celle(lettore, client, aoi, scritti)
+        await ferma()
         if tile is not None:
             for file in await tile(provvisoria / "tiles", aoi, contratto.zoom_celle):
                 scritti.aggiungi(file)
-
-        if await _aggiornamenti(aoi) != prima:
-            raise FotografiaMossaError(
-                "le valutazioni sono cambiate durante l'esportazione: rilanciala"
-            )
+        await ferma()
 
         indice = compatto(dict(sorted(scritti.indice.items())))
         (provvisoria / "file.json").write_bytes(indice)

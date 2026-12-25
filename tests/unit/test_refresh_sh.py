@@ -71,6 +71,7 @@ class Refresh:
             env={
                 "PATH": f"{self.finti}:/usr/bin:/bin:/usr/sbin:/sbin",
                 "LIMEN_COMANDO": str(self.finti / "limen"),
+                "LIMEN_FOTO_PAUSA": "0",
             },
             capture_output=True,
             text=True,
@@ -128,14 +129,25 @@ def test_dati_non_pronti_niente_pubblicazione(refresh: Refresh) -> None:
     assert refresh.passi == ["backup", "cycle"]
 
 
-@pytest.mark.parametrize(("errore", "tentativi"), [("FotografiaMossaError", 3), ("altro", 1)])
+@pytest.mark.parametrize(("errore", "tentativi"), [("FotografiaMossaError", 6), ("altro", 1)])
 def test_la_fotografia_si_ritenta_solo_se_i_dati_si_sono_mossi(
     refresh: Refresh, errore: str, tentativi: int
 ) -> None:
     refresh.limen(export=f"echo {errore}; exit 1")
 
     assert refresh.lancia().returncode == 1
-    assert refresh.passi == ["backup", "cycle", *["export-demo"] * tentativi]
+    assert refresh.passi == ["backup", *["cycle", "export-demo"] * tentativi]
+    assert refresh.fotografie == []
+
+
+def test_se_i_dati_nuovi_non_sono_pronti_la_fotografia_a_meta_sparisce(refresh: Refresh) -> None:
+    refresh.limen(
+        cycle=f'[ "$(grep -c cycle "{refresh.registro}")" = 1 ] || exit 1',
+        export="echo FotografiaMossaError; exit 1",
+    )
+
+    assert refresh.lancia().returncode == 1
+    assert refresh.passi == ["backup", "cycle", "export-demo", "cycle"]
     assert refresh.fotografie == []
 
 

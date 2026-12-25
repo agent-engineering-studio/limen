@@ -16,7 +16,7 @@ from limen.core.logging import get_logger
 from limen.core.models.context import MonitoringContext
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.data.db import acquire
-from limen.data.repos import comune_alerts_repo
+from limen.data.repos import comune_alerts_repo, map_views_repo
 from limen.notifications.comune_dispatch import dispatch_comune_alerts
 
 log = get_logger(__name__)
@@ -310,16 +310,18 @@ async def dispatch_comune_safe(deps: AppDependencies, hazard: HazardType) -> Non
 async def comune_alerts_after_trigger(
     deps: AppDependencies, hazard: HazardType, start: datetime
 ) -> None:
-    """Dopo una corsa fuori orario (radar, FIRMS) con ``ALERT__LEVEL=comune``.
+    """Dopo una corsa fuori orario (radar, FIRMS): il rollup per comune, sempre,
+    e le allerte con ``ALERT__LEVEL=comune``.
 
     Il workflow non spedisce più per soglia a quel livello: senza questo, una
     regione svegliata dal radar aspetterebbe lo sweep orario per l'allerta.
     """
-    if deps.settings.alert.level != "comune":
-        return
-    async with comune_lock:
-        await _comune_alerts(hazard, start, datetime.now(UTC))
-        await dispatch_comune_safe(deps, hazard)
+    if deps.settings.alert.level == "comune":
+        async with comune_lock:
+            await _comune_alerts(hazard, start, datetime.now(UTC))
+            await dispatch_comune_safe(deps, hazard)
+    # Dopo l'allerta, che non legge il rollup e non deve aspettarlo.
+    await map_views_repo.refresh_after_run()
 
 
 async def _run_sweep(deps: AppDependencies) -> dict[str, int]:
@@ -397,6 +399,7 @@ async def _run_sweep(deps: AppDependencies) -> dict[str, int]:
         async with comune_lock:
             await _comune_alerts(hazard, inizio, datetime.now(UTC))
             await dispatch_comune_safe(deps, hazard)
+    await map_views_repo.refresh_after_run()
     log.info(
         "job.hourly_monitoring.done",
         hazards=[h.value for h in hazards],
