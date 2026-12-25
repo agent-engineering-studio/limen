@@ -11,7 +11,7 @@
 
 `./scripts/nuovo_host.sh --controlla`, poi `--ripristina` (dal backup
 notturno, #304) o `--da-zero` (#306): fa da solo i passi sotto che riguardano
-cartelle, volumi, ripristino e avvio. README, «Installing on a new server».
+cartelle, volumi, ripristino e avvio. `docs/manual.md`, «Installing on a new server».
 Per la pubblicazione su una VPS con dominio (preventivo, go/no-go del disco,
 ripristino, gateway senza GPU, settimana in parallelo, cutover e rollback):
 [`pubblicazione-vps.md`](./pubblicazione-vps.md). Le altre azioni rimaste
@@ -255,7 +255,7 @@ Prossima: **#252**, l'ingestore del protocollo v2 (SenML su `limen/v2/{id}/obs`)
   con lei le credenziali di broker e ingestore, l'ACL e la CRL) e il broker
   (`docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.sensori.yml --profile sensori up -d`). Se la perdi devi ricertificare tutti i dispositivi.
 - Lo **stato del database** si salva ogni notte sullo stesso bucket (#304):
-  README, «Backup and restore». Senza `BACKUP__BUCKET` nel `.env` il notturno
+  `docs/manual.md`, «Backup and restore». Senza `BACKUP__BUCKET` nel `.env` il notturno
   lo salta, e dopo 36 ore lo sweep logga `integration.degraded label=backup.stale`.
 - La CRL dalla #306 vale dieci anni e si rigenera a ogni revoca: niente più
   cron mensile. Una volta dopo il deploy `scripts/sensori_ca.sh crl`, poi si toglie la

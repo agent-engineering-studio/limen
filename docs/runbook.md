@@ -334,7 +334,7 @@ Lo fa il passo `backup` del notturno (`limen-nightly`, riga `job_runs` con
 dati dello stato (~2 GB su 31), ruoli senza password, cartelle di
 `BACKUP__CARTELLE`, manifest con sha256. Retention `BACKUP__RETENTION_GIORNI`,
 tenendo sempre gli ultimi `BACKUP__TIENI_ALMENO`. Dettagli e procedura da
-zero: README, «Backup and restore».
+zero: `docs/manual.md`, «Backup and restore».
 
 Controlli:
 
@@ -753,7 +753,7 @@ provisionate:
 * I dataset esterni sono etichettati da
   `dataset_versions(source, dataset, version)`.
 * Le licenze open-data e l'attribuzione di Open-Meteo / ISPRA / INGV /
-  EFFIS sono documentate nella sezione "Attribution" del README —
+  EFFIS sono documentate nella sezione «Licences and attribution» di `docs/manual.md` —
   propagarle a qualsiasi rendering pubblico.
 
 ## Deploy

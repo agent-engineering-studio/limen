@@ -251,7 +251,7 @@ corta.
 ![Quanti eventi veri prende la classe alta e quanto spesso si accende comunque, per incendio, alluvione e frana](figure/cap01/misure.svg)
 
 *Barre scure: eventi veri presi in anticipo. Barre chiare: momenti qualunque
-con l'allerta accesa. Fonti: sezione «Does it work?» del README (incendio,
+con l'allerta accesa. Fonti: sezione «Does it work?» del manuale (incendio,
 Basilicata, perimetri delle aree bruciate dal satellite); prova sulle
 alluvioni dell'8 novembre 2026 con la previsione come fu emessa, contro le
 aree allagate cartografate dal servizio europeo di emergenza (Emilia-Romagna

@@ -522,7 +522,7 @@ tiles into another application must add it.
 says so: derived data is distributed under the same licence, citing the source.
 
 The full list, with each source's conditions, is in the
-[README](https://github.com/agent-engineering-studio/limen/blob/main/README.md#attribution-and-open-licences).
+[manual](https://github.com/agent-engineering-studio/limen/blob/main/docs/manual.md#licences-and-attribution).
 
 ## Quick setup
 

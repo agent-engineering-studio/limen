@@ -1,6 +1,6 @@
 # Limen — pochi comandi. Lo stack sta in scripts/stack.sh, il deploy in
 # scripts/deploy.sh: qui si chiamano soltanto. Tutto il resto (dati statici,
-# meteo, sensori, backup, inferenza) è nel README, «Operazioni».
+# meteo, sensori, backup, inferenza) è in docs/manuale.md, «Operazioni».
 
 UV ?= uv
 

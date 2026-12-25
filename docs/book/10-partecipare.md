@@ -38,7 +38,7 @@ Dove siamo oggi, rispetto a quel bersaglio:
 
 ![Dove sono le misure di Limen rispetto all'obiettivo](figure/cap10/obiettivo-345.svg)
 
-*Fonte: issue #345; README, sezione «Does it work?»; backtest dell'alluvione
+*Fonte: issue #345; manuale, sezione «Does it work?»; backtest dell'alluvione
 dell'8 novembre 2026 (sola pioggia, previsione come fu emessa). Le misure non
 usano tutte la stessa unità (celle, comuni, giorni): la figura dà un ordine di
 grandezza.*

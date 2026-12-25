@@ -531,7 +531,7 @@ PDF dentro ogni ZIP: i dati derivati si distribuiscono con la stessa licenza,
 citando la fonte.
 
 L'elenco completo, con le condizioni di ciascuna fonte, è nel
-[README](https://github.com/agent-engineering-studio/limen/blob/main/README.md#attribution-and-open-licences).
+[manuale](https://github.com/agent-engineering-studio/limen/blob/main/docs/manuale.md#licenze-e-attribuzioni).
 
 ## Setup rapido
 
