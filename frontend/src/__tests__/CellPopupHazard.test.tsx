@@ -13,7 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import CellPopup from "../components/CellPopup";
 import { defaultApiClient } from "../lib/api-client";
 import { HazardProvider } from "../lib/hazard";
-import type { CellBreakdownResponse, HazardsResponse } from "../types";
+import type { CellBreakdownResponse, CellMultiHazardResponse, HazardsResponse } from "../types";
 
 // Il selettore resta sul default. È voluto: il popup deve seguire il
 // **pericolo della riga letta**, non quello selezionato — le due cose
@@ -280,5 +280,28 @@ describe("CellPopup in inglese", () => {
     expect(screen.getByText(/FWI weather index 47\.9: Very High \(38–50\) class/)).toBeInTheDocument();
     expect(screen.queryByText("Combustibile")).toBeNull();
     expect(screen.getByRole("button", { name: /Are you an expert/ })).toBeInTheDocument();
+  });
+});
+
+describe("CellPopup aperto da un link che dice il pericolo", () => {
+  it("apre quella scheda, non la peggiore della cella", async () => {
+    vi.spyOn(defaultApiClient, "getHazards").mockResolvedValue(HAZARDS);
+    vi.spyOn(defaultApiClient, "getCellMultiHazard").mockResolvedValue({
+      cell_id: "it-basilicata|1|1",
+      worst_hazard: "landslide",
+      per_hazard: [],
+    } as unknown as CellMultiHazardResponse);
+    const chiesto = vi
+      .spyOn(defaultApiClient, "getCellBreakdown")
+      .mockResolvedValue(WILDFIRE_ROW);
+
+    render(
+      <HazardProvider>
+        <CellPopup cellId="it-basilicata|1|1" apriSu="wildfire" />
+      </HazardProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByText("Combustibile")).toBeInTheDocument());
+    expect(chiesto.mock.calls.map((c) => c[2])).toEqual(["wildfire"]);
   });
 });

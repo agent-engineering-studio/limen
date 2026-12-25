@@ -44,6 +44,8 @@ export interface CellPopupProps {
   readonly exposure?: string | null;
   readonly place?: string | null;
   readonly onDismiss?: () => void;
+  /** La scheda chiesta da un link: vince sul pericolo peggiore della cella. */
+  readonly apriSu?: HazardType;
 }
 
 /** I tag con distanza OSM ("statale a 250 m") arrivano in italiano dal
@@ -674,6 +676,7 @@ function asLevel(level: string): RiskLevel {
 export function CellPopup(props: CellPopupProps): JSX.Element | null {
   const cellId = props.cellId;
   const onDismiss = props.onDismiss;
+  const apriSu = props.apriSu;
   const [data, setData] = useState<CellBreakdownResponse | null>(null);
   // L'errore si salva come motivo e non come frase: cambiando lingua il
   // messaggio si riscrive senza rifare la richiesta.
@@ -735,15 +738,15 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
         // dire che una cella con l'incendio alto mostrava le barre delle
         // frane: il popup serve a dire cosa minaccia questo punto, e gli
         // altri pericoli restano a un clic nelle schede.
-        setScheda(q.worst_hazard ?? selected);
+        setScheda(apriSu ?? q.worst_hazard ?? selected);
       })
       .catch((err: unknown) => {
         if (ctrl.signal.aborted) return;
         setRidotta(config.demo && err instanceof ApiClientError && err.status === 404);
-        setScheda(selected);
+        setScheda(apriSu ?? selected);
       });
     return () => ctrl.abort();
-  }, [cellId, selected]);
+  }, [cellId, selected, apriSu]);
 
   const hazard: HazardType = scheda ?? selected;
 

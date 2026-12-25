@@ -360,9 +360,15 @@ export function App(): JSX.Element {
       const nuovo = redirectOf();
       if (nuovo) window.location.replace(nuovo);
       setPage(pageFromHash());
-      // Sul telefono il foglio si richiude a ogni cambio di pagina; un link
-      // che dice `panel=1` lo riapre subito dopo (MapStateProvider).
-      if (window.matchMedia(MOBILE_PANEL_QUERY).matches) setPanelOpen(false);
+      // Sul telefono il foglio si richiude a ogni cambio di pagina, salvo un
+      // link che dice come lo vuole. Dopo, e non subito: la mappa riscriverebbe
+      // l'URL prima che MapStateProvider lo legga, e il link perdeva `hazard`.
+      if (
+        window.matchMedia(MOBILE_PANEL_QUERY).matches &&
+        statoDaHash(window.location.hash).panel === undefined
+      ) {
+        window.setTimeout(() => setPanelOpen(false));
+      }
     };
     const iniziale = redirectOf();
     if (iniziale) window.location.replace(iniziale);
@@ -677,6 +683,7 @@ export function App(): JSX.Element {
               priority={selected.priority}
               exposure={selected.exposure}
               place={selected.place}
+              apriSu={link.cella?.cellId === selected.cellId ? link.pericolo : undefined}
               onDismiss={() => setSelected(null)}
             />
           </div>
