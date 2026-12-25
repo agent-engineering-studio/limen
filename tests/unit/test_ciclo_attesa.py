@@ -17,6 +17,7 @@ _VUOTO: dict[str, Any] = {
     "worker_vivo": True,
     "punteggi_vecchi": (),
     "non_misurati": (),
+    "comuni_indietro": (),
     "allerte_vecchie": (),
     "previsioni_vecchie": (),
     "fwi_fermo_giorni": 0,

@@ -22,6 +22,7 @@ from limen.api.jobs import alert_digest as digest
 from limen.api.jobs import nowcast_monitoring as nowcast
 from limen.core.models.hazard import HazardType
 from limen.core.models.risk import RiskLevel
+from limen.data.repos import map_views_repo
 from limen.notifications.governance import ComuneAggregate
 
 
@@ -235,6 +236,11 @@ def _nowcast(
     monkeypatch.setattr(nowcast, "acquire", _acquire)
     monkeypatch.setattr(nowcast, "assessed_within", _assessed_within)
     monkeypatch.setattr(nowcast, "tracked", _tracked)
+
+    async def _rollup() -> None:
+        workflow.ran.append("rollup")
+
+    monkeypatch.setattr(map_views_repo, "refresh_after_run", _rollup)
     deps = SimpleNamespace(
         settings=SimpleNamespace(
             nowcast=SimpleNamespace(
@@ -279,7 +285,7 @@ async def test_radar_triggers_only_real_storms_outside_cooldown(
     triggered = await nowcast.run_nowcast_monitoring(deps)
 
     assert triggered == {"it-basilicata": 52.3}
-    assert workflow.ran == ["it-basilicata"]
+    assert workflow.ran == ["it-basilicata", "rollup"]
     # Profilo orario: nessun LLM sincrono dentro un tick event-driven (#78).
     assert profiles == ["hourly"]
     assert rows[0]["scope"] == "it-basilicata"
@@ -293,7 +299,7 @@ async def test_a_failing_aoi_does_not_stop_the_others(monkeypatch: pytest.Monkey
     triggered = await nowcast.run_nowcast_monitoring(deps)
 
     assert triggered == {"it-molise": 35.0}
-    assert workflow.ran == ["it-molise"]
+    assert workflow.ran == ["it-molise", "rollup"]
 
 
 @pytest.mark.parametrize("level", ["cell", "comune"])

@@ -71,6 +71,7 @@ class Refresh:
             env={
                 "PATH": f"{self.finti}:/usr/bin:/bin:/usr/sbin:/sbin",
                 "LIMEN_COMANDO": str(self.finti / "limen"),
+                "LIMEN_FOTO_PAUSA": "0",
             },
             capture_output=True,
             text=True,
@@ -135,7 +136,7 @@ def test_la_fotografia_si_ritenta_solo_se_i_dati_si_sono_mossi(
     refresh.limen(export=f"echo {errore}; exit 1")
 
     assert refresh.lancia().returncode == 1
-    assert refresh.passi == ["backup", "cycle", *["export-demo"] * tentativi]
+    assert refresh.passi == ["backup", *["cycle", "export-demo"] * tentativi]
     assert refresh.fotografie == []
 
 

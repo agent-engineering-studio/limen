@@ -90,17 +90,15 @@ async def leggi_stato(
         JOB_FORECAST_HISTORY, hours=limiti.eta_massima_previsione_ore, rilancia=True
     )
     battiti = await job_runs_repo.recent(JOB_WORKER_HEARTBEAT, limit=5, rilancia=True)
+    # Quote e comuni leggono tutta `latest_risk`: solo quando la risposta serve.
+    vecchi = punteggi_vecchi(regioni, pericoli, valutate, adesso, limiti)
     return valuta(
         regioni=regioni,
         pericoli=pericoli,
         scadenze=FORECAST_HORIZONS,
         valutate=valutate,
-        # Legge tutta `latest_risk`: solo quando la risposta serve.
-        quote=(
-            None
-            if punteggi_vecchi(regioni, pericoli, valutate, adesso, limiti)
-            else await ciclo_repo.quote_misurate()
-        ),
+        quote=None if vecchi else await ciclo_repo.quote_misurate(),
+        comuni_indietro=() if vecchi else await ciclo_repo.comuni_indietro(),
         allerte=await ciclo_repo.allerte_calcolate(),
         previsioni={p: c for p in pericoli if (c := _previsione(corse, p)) is not None},
         battito=next((b.started_at for b in battiti if b.status == "ok"), None),

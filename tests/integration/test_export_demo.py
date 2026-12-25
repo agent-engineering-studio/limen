@@ -26,6 +26,7 @@ from limen.cli.seed import run as run_seed
 from limen.config.settings import Settings
 from limen.core.lab import programma
 from limen.data.db import acquire, get_pool
+from limen.data.repos import ciclo_repo, map_views_repo
 from limen.demo.esporta import (
     FotografiaMossaError,
     Manifest,
@@ -305,6 +306,23 @@ async def test_uno_sweep_a_meta_ferma_l_esportazione(tmp_path: Path, clienti: Cl
         await _esporta(tmp_path, clienti, tile=sweep)
     assert not (tmp_path / "data").exists()
     assert not (tmp_path / "data.tmp").exists()
+
+
+async def test_i_comuni_rimasti_al_giro_prima_fermano_e_il_refresh_li_allinea(
+    tmp_path: Path, clienti: Clienti
+) -> None:
+    async with acquire() as conn:
+        await conn.execute("UPDATE latest_risk SET computed_at = computed_at + interval '1h'")
+        # Entro cinque minuti dal precedente il refresh normale si salta.
+        assert await conn.fetchval("SELECT refresh_mv_latest_risk()") == 0
+    assert await ciclo_repo.comuni_indietro()
+    with pytest.raises(FotografiaMossaError, match="comuni"):
+        await _esporta(tmp_path, clienti)
+
+    await map_views_repo.refresh_after_run()
+
+    assert await ciclo_repo.comuni_indietro() == []
+    await _esporta(tmp_path, clienti)
 
 
 async def test_uno_sweep_all_inizio_si_scopre_prima_delle_tile(

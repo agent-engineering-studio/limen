@@ -25,6 +25,32 @@ async def quote_misurate() -> dict[tuple[str, str], float]:
     return {(r["aoi_id"], r["pericolo"]): r["quota"] for r in righe}
 
 
+async def comuni_indietro() -> list[tuple[str, str]]:
+    """(regione, pericolo) con il riepilogo per comune più vecchio delle celle.
+
+    Vale anche da segno di uno sweep in corso: il riepilogo si allinea alla fine.
+    """
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            """
+            WITH celle AS (
+                SELECT g.aoi_id, l.hazard_type, max(l.computed_at) AS quando
+                FROM latest_risk l JOIN grid_cells g ON g.id = l.cell_id
+                GROUP BY 1, 2
+            ), comuni AS (
+                SELECT aoi_id, hazard_type, max(computed_at) AS quando
+                FROM mv_comune_risk WHERE computed_at IS NOT NULL
+                GROUP BY 1, 2
+            )
+            SELECT c.aoi_id, c.hazard_type::text AS pericolo
+            FROM celle c LEFT JOIN comuni m USING (aoi_id, hazard_type)
+            WHERE m.quando IS NULL OR m.quando < c.quando
+            ORDER BY 1, 2
+            """
+        )
+    return [(r["aoi_id"], r["pericolo"]) for r in righe]
+
+
 async def allerte_calcolate() -> dict[tuple[str, int], datetime]:
     """Per (pericolo, orizzonte) quando è stata scritta l'ultima allerta per comune."""
     async with acquire() as conn:

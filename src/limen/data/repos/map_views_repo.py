@@ -30,3 +30,25 @@ async def refresh_latest_risk() -> int:
     code = int(result) if result is not None else -1
     log.info("map_views.refresh", code=code)
     return code
+
+
+async def refresh_after_run() -> None:
+    """Il rollup per comune in pari con l'ultima regione di un giro.
+
+    Durante lo sweep il refresh si salta per cinque minuti dopo il primo, e lo
+    sweep ne dura due: senza questo le altre regioni resterebbero all'ora
+    prima, anche col rischio in salita. Best effort come nel persist.
+    """
+    try:
+        async with acquire() as conn, conn.transaction():
+            await conn.execute(
+                "UPDATE mv_refresh_state SET refreshed_at = to_timestamp(0)"
+                " WHERE view_name = 'mv_latest_risk'"
+            )
+            code = await conn.fetchval("SELECT refresh_mv_latest_risk()")
+        if code != 1:
+            log.error("map_views.refresh_after_run_failed", code=code)
+    except Exception as exc:
+        log.error(
+            "map_views.refresh_after_run_failed", error=str(exc), error_type=type(exc).__name__
+        )

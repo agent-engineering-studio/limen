@@ -81,6 +81,11 @@ SELECT c.aoi_id, 'allerte', a.hazard_type::text, max(a.computed_at)
 FROM comune_alerts a JOIN comuni c USING (istat_code)
 WHERE c.aoi_id = ANY($1::text[])
 GROUP BY 1, 3
+UNION ALL
+SELECT c.aoi_id, 'previsione_comuni', f.hazard_type::text, max(f.run_at)
+FROM latest_forecast_comune f JOIN comuni c USING (istat_code)
+WHERE c.aoi_id = ANY($1::text[])
+GROUP BY 1, 3
 """
 
 _PERICOLI = "SELECT hazard::text AS hazard FROM hazards WHERE enabled ORDER BY 1"
@@ -382,6 +387,18 @@ def _cartella_sostituibile(data: Path) -> None:
         raise EsportazioneError(f"{data} esiste e non è un'esportazione: non la sostituisco")
 
 
+def _comuni_indietro(aggiornamenti: Mapping[tuple[str, str, str], datetime]) -> list[str]:
+    """Regioni con il riepilogo per comune di un giro prima delle celle.
+
+    Fermo ma vecchio: confrontarlo con sé stesso non lo scopre.
+    """
+    return [
+        f"{regione} ({pericolo})"
+        for (regione, quale, pericolo), quando in sorted(aggiornamenti.items())
+        if quale == "comuni" and quando < aggiornamenti[regione, "adesso", pericolo]
+    ]
+
+
 async def esporta(
     uscita: Path,
     *,
@@ -402,6 +419,8 @@ async def esporta(
         bollettino = bool(await conn.fetchval(_BOLLETTINO))
     prima = await _aggiornamenti(aoi)
     istantanea = _istantanea(aoi, pericoli, prima)
+    if indietro := _comuni_indietro(prima):
+        raise FotografiaMossaError(f"i comuni sono più vecchi delle celle: {', '.join(indietro)}")
 
     async def ferma() -> None:
         # Dopo ogni parte: un ricalcolo a metà si scopre subito, non alla fine.

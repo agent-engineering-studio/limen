@@ -49,6 +49,8 @@ class StatoCiclo:
     #: Coppie (regione, pericolo) valutate ma con troppe celle non misurate; si
     #: guardano solo quando non c'è più niente di vecchio.
     non_misurati: tuple[tuple[str, str], ...]
+    #: Coppie (regione, pericolo) con i comuni ancora al giro prima delle celle.
+    comuni_indietro: tuple[tuple[str, str], ...]
     #: Pericoli senza l'allerta di oggi per comune ricalcolata di recente.
     allerte_vecchie: tuple[str, ...]
     #: Pericoli senza una previsione recente e completa, allerte per comune comprese.
@@ -62,7 +64,12 @@ class StatoCiclo:
 
     @property
     def punteggi_pronti(self) -> bool:
-        return not (self.punteggi_vecchi or self.non_misurati or self.allerte_vecchie)
+        return not (
+            self.punteggi_vecchi
+            or self.non_misurati
+            or self.comuni_indietro
+            or self.allerte_vecchie
+        )
 
     def come_json(self) -> dict[str, Any]:
         return {"pronto": self.pronto, **asdict(self)}
@@ -91,6 +98,7 @@ def valuta(
     scadenze: Iterable[int],
     valutate: Mapping[tuple[str, str], datetime],
     quote: Mapping[tuple[str, str], float] | None,
+    comuni_indietro: Iterable[tuple[str, str]],
     allerte: Mapping[tuple[str, int], datetime],
     previsioni: Mapping[str, CorsaPrevisione],
     battito: datetime | None,
@@ -131,6 +139,7 @@ def valuta(
             for aoi in regioni
             if quote is not None and quote.get((aoi, pericolo), 0.0) < limiti.quota_minima_misurata
         ),
+        comuni_indietro=tuple(c for c in comuni_indietro if c[0] in attese and c[1] in pericoli),
         allerte_vecchie=tuple(p for p in pericoli if not allertata(p, 0, minimo)),
         previsioni_vecchie=tuple(p for p in pericoli if not prevista(p)),
         fwi_fermo_giorni=None if fwi_ultimo is None else (adesso.date() - fwi_ultimo).days,

@@ -16,7 +16,7 @@ from limen.config.settings import get_settings
 from limen.core.ciclo import carica_limiti
 from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
-from limen.data.repos import job_runs_repo
+from limen.data.repos import job_runs_repo, map_views_repo
 
 pytestmark = pytest.mark.integration
 
@@ -56,8 +56,8 @@ async def test_lo_stato_viene_dalle_corse_riuscite(reset_db: None, pg_pool: obje
         )
         # Una cella su quattro non misurata; NULL vale misurata.
         await conn.execute(
-            "INSERT INTO latest_risk (cell_id, hazard_type, computed_at, measured)"
-            " SELECT 'c' || i, p::hazard_type, now(), CASE WHEN i = 1 THEN false END"
+            "INSERT INTO latest_risk (cell_id, hazard_type, computed_at, score, class, measured)"
+            " SELECT 'c' || i, p::hazard_type, now(), 0.1, 'None', CASE WHEN i = 1 THEN false END"
             " FROM generate_series(1, 4) i, unnest(ARRAY['landslide', 'wildfire']) p"
         )
 
@@ -80,9 +80,23 @@ async def test_lo_stato_viene_dalle_corse_riuscite(reset_db: None, pg_pool: obje
     async with acquire() as conn:
         await conn.execute("UPDATE latest_risk SET measured = true")
         await conn.execute(
+            "INSERT INTO comuni (istat_code, name, aoi_id, geom) VALUES ('072006', 'c', 'it-prova',"
+            " ST_Multi(ST_MakeEnvelope(15, 41, 15.1, 41.1, 4326)))"
+        )
+        await conn.execute(
+            "INSERT INTO cell_comune (cell_id, istat_code)"
+            " SELECT 'c' || i, '072006' FROM generate_series(1, 4) i"
+        )
+        await conn.execute(
             "INSERT INTO comune_alerts (istat_code, hazard_type, day, horizon_h, cutoff)"
             " SELECT '072006', p::hazard_type, CURRENT_DATE, h, 0.5"
             " FROM unnest(ARRAY[0, 24, 48, 72]) h, unnest(ARRAY['landslide', 'wildfire']) p"
         )
+
+    senza_rollup = await leggi_stato(settings, carica_limiti())
+    assert senza_rollup.comuni_indietro == (("it-prova", "landslide"), ("it-prova", "wildfire"))
+    assert not senza_rollup.pronto
+
+    await map_views_repo.refresh_after_run()
 
     assert (await leggi_stato(settings, carica_limiti(), datetime.now(UTC))).pronto

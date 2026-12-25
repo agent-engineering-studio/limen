@@ -135,8 +135,12 @@ fine() {
 }
 if fatto_oggi "$SITO_FATTO"; then fine; fi
 
+in_pari() {
+  local stato
+  if ! stato=$(entro 9000 "$LIMEN" cycle 2>>"$LOG"); then fermo "dati non pronti: ${stato:-vedi $LOG}"; fi
+}
 dico "porto in pari punteggi e previsione"
-if ! stato=$(entro 9000 "$LIMEN" cycle 2>>"$LOG"); then fermo "dati non pronti: ${stato:-vedi $LOG}"; fi
+in_pari
 
 FOTO=$(mktemp -d "$DEMO/$OGGI-$(date +%H%M%S)-XXXX")
 touch "$FOTO/.limen-refresh"
@@ -148,11 +152,11 @@ find "$DEMO" -mindepth 2 -maxdepth 2 -name .limen-refresh | sort -r | tail -n +$
 
 dico "preparo la fotografia dei dati"
 fatta=0
-# Il nowcast ricalcola ogni quarto d'ora dove piove e lo sweep ogni ora: chi
-# riparte subito dopo ha una finestra libera, ma può servirne più d'una.
+# Il nowcast ricalcola ogni quarto d'ora dove piove e lo sweep ogni ora: può
+# servire più di un tentativo.
 for tentativo in 1 2 3 4 5 6; do
   giro="$BASE/log/export-$OGGI.log"
-  if entro 3600 "$LIMEN" export-demo --output "$FOTO" >"$giro" 2>&1; then
+  if entro 1200 "$LIMEN" export-demo --output "$FOTO" >"$giro" 2>&1; then
     fatta=1
     cat "$giro" >>"$LOG"
     break
@@ -161,6 +165,12 @@ for tentativo in 1 2 3 4 5 6; do
   # Solo questo errore passa da sé: un ricalcolo è partito a metà esportazione.
   grep -q FotografiaMossaError "$giro" || break
   dico "i dati sono cambiati durante la fotografia (tentativo $tentativo di 6)"
+  # Il ricalcolo è appena cominciato: lascialo finire, poi ricontrolla i dati
+  # nuovi come si è fatto con i primi.
+  if [ "$tentativo" -lt 6 ]; then
+    sleep "${LIMEN_FOTO_PAUSA:-120}"
+    in_pari
+  fi
 done
 if [ "$fatta" != 1 ]; then
   rm -rf "$FOTO"
