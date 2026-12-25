@@ -84,7 +84,7 @@ Il disco deve essere montato **prima** dell'avvio di MinIO, e allo stesso
 percorso a ogni avvio (una riga in `/etc/fstab`): se manca, Docker crea la
 cartella sul disco di sistema e il backup torna sulla stessa macchina senza
 avvisare. Poi il MinIO locale (avvia MinIO e prepara bucket e utente):
-`docker compose --env-file .env -f infra/docker/docker-compose.backup.yml --profile backup up -d --wait minio`,
+`docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.backup.yml --profile backup up -d --wait minio`,
 poi lo stesso compose con `run --rm minio-init`. Le
 copie già fatte si spostano copiando la vecchia `LIMEN_BACKUP_DIR` sul disco
 con MinIO fermo.
@@ -184,7 +184,7 @@ dopo lo stesso problema la aggiorna invece di aprirne una nuova.
 `dcatapit:Distribution` per file con dimensione e SHA-256, in Turtle
 (`catalogo-dcat-ap_it.ttl`). Il pacchetto si costruisce con
 `limen static-snapshot package`. **Nessuna release è pubblicata**: `gh release
-list` è vuoto all'11/12/2026, e `LIMEN_PACCHETTO_URL` in `.env.example` è
+list` è vuoto all'11/12/2026, e `LIMEN_PACCHETTO_URL` in `env/static-data.env.example` è
 vuota.
 
 **Resta.**
@@ -215,7 +215,7 @@ docker exec limen-core limen static-snapshot package \
 
 Poi: controllo del Turtle con il validatore semantico di AgID (`dcat.py` dice
 che è il formato che accetta), caricamento dei file sul record, pubblicazione,
-e `LIMEN_PACCHETTO_URL` nel `.env.example` verso il `manifest.json` pubblicato,
+e `LIMEN_PACCHETTO_URL` in `env/static-data.env.example` verso il `manifest.json` pubblicato,
 così `nuovo_host.sh --da-zero` lo usa (riga «pacchetto rapido» dello script).
 
 **Chi:** curatore (account Zenodo, release), un ente (dati.gov.it).
@@ -315,4 +315,4 @@ credenziale (vedi [opendecision.md](./opendecision.md) §4, stesso problema).
   [finanziare-limen.md](./finanziare-limen.md),
   [analisi-costi-cloud.md](./analisi-costi-cloud.md)
 - `scripts/load_static_data.sh`, `infra/docker/docker-compose.backup.yml`,
-  `.env.example` (sezioni del backup, degli LLM e degli agenti)
+  `env/backup.env.example`, `env/ai.env.example`, `env/agents.env.example`

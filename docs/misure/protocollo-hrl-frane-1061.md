@@ -1,0 +1,34 @@
+# #1061 — HRL e suscettibilità statica (sperimentale)
+
+Il comando offline riutilizza classificatori, frequency ratio, validazione spaziale a blocchi e bootstrap del laboratorio di suscettibilità. Confronta FR base, +IMD, +IMDC e +entrambi sul *medesimo* insieme di celle con copertura valida dei due prodotti. È un'ablazione preliminare, non cambia il laboratorio di produzione, la S o lo sfidante ML.
+
+```sh
+uv run python -m limen.cli.susceptibility_soil --input export.json \
+  --density hrl-density.json --change hrl-physical-change.json \
+  --output report.json --min-coverage 0.8
+uv run pytest tests/unit/test_susceptibility_soil.py
+```
+
+Nessuna rete/DB, né download impliciti. I file sono locali e non si committano. Congelare export, parametri del protocollo, date e soglia di copertura prima di osservare i dati. Il comando produce gli SHA256 degli input e manifest. Schema input (valori fittizi, NON misure):
+
+```json
+{
+  "crs": "EPSG:3035",
+  "cutoff": "2026-12-01",
+  "truth": "iffi_inventory",
+  "products": {
+    "density": {"sha256": "<sha256 raster>", "release_date": "2026-06-11", "available_date": "2026-06-12"},
+    "change": {"sha256": "<sha256 raster>", "release_date": "2026-06-11", "available_date": "2026-06-12"}
+  },
+  "cells": [
+    {"cell_id": "example", "x": 4500500, "y": 2500500, "landslide": true, "stratum": "thin",
+     "values": {"slope_deg": 20, "elevation_m": 200, "twi": 6, "lithology": "clay", "landuse_code": "311"}}
+  ]
+}
+```
+
+L'export delle celle deve avere id unici e centroidi nella griglia EPSG:3035 da 1 km esattamente allineata agli artefatti #1060. Non si arrotondano i centroidi. Se non coincidono, preparare zonali per le geometrie vere e passare il dato già associato nell'export: omettere le due opzioni di artefatto e inserire in ogni cella `soil: {"density":{"value":0.4,"coverage":0.95},"change":{"value":-2,"coverage":0.93}}`. IMD è in [0,1], change fisico in punti percentuali con segno. Metadati e data di effettiva disponibilità devono essere verificati a monte, non inferiti dal nome o anno del prodotto. Le date del fixture sono illustrative, non prova dei rilasci.
+
+Il confronto è statico ed esplorativo: output top-level sempre INCONCLUSIVE. Una cella senza frana censita non è un negativo certo e gli strati IFFI non sono etichette indipendenti. Il comando non verifica ancora separazione di poligoni/episodi correlati fra fold, recupero di eventi indipendenti datati, parità train/serve ML, score a 72 ore, fattori di versante o perdita di vegetazione. Tali attività e i veri campioni Bologna/Daunia devono seguire dopo #1060, senza promozione automatica. Riutilizzare il laboratorio #824 per S, S senza IFFI e confronti esistenti, e #568 per lo sfidante, prima di estendere il modello.
+
+Non dedurre causalità da una maggiore AUC e non interpretare FR come probabilità. La prova non autorizza alcuna modifica a pesi/allerte.

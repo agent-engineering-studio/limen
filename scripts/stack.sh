@@ -15,7 +15,7 @@
 # `stack_args`, `stack_profiles` e LIMEN_COMPOSE ed esporta le variabili che i
 # file compose interpolano. Non cambia la cartella né le opzioni della shell.
 #
-# Interruttori nel .env:
+# Interruttori nel .env (o in env/*.env, scripts/env.sh):
 #   LIMEN_IMAGE_PREFIX (+ LIMEN_IMAGE_TAG)  immagini da GHCR invece che costruite (#303)
 #   LIMEN_DOMINIO                           reverse proxy Caddy e SPA statica (#306)
 #   LIMEN_GEOSERVER=1                       GeoServer, solo per i WMS di PAI e IFFI (#426)
@@ -28,7 +28,9 @@
 # STACK_ROOT: il checkout dello stack (deploy.sh lo punta al worktree di produzione).
 STACK_ROOT=${STACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 
-env_value() { [ -f "$STACK_ROOT/.env" ] && sed -n "s/^$1=//p" "$STACK_ROOT/.env" | tail -n 1 || true; }
+# shellcheck source=env.sh
+. "$(dirname "${BASH_SOURCE[0]}")/env.sh"
+env_value() { env_leggi "$STACK_ROOT" "$1"; }
 
 # Con un Docker suo (scripts/mac.sh) ogni comando va lì, anche con un altro
 # contesto attivo: mai i container di Limen nel Docker di altri progetti.
@@ -71,8 +73,8 @@ fi
 # Meteo e IRENE stanno in ogni comando: un `up --remove-orphans` senza i loro
 # file ne cancellerebbe i container (un profilo spento invece no).
 d="$STACK_ROOT/infra/docker"
-stack_args=()
-[ ! -f "$STACK_ROOT/.env" ] || stack_args+=(--env-file "$STACK_ROOT/.env")
+env_args "$STACK_ROOT"
+stack_args=(${ENV_ARGS[@]+"${ENV_ARGS[@]}"})
 stack_args+=(-f "$d/docker-compose.demo.yml" -f "$d/docker-compose.geoserver.yml"
              -f "$d/docker-compose.meteo.yml" -f "$d/docker-compose.irene.yml")
 [ -z "$(env_value LIMEN_SENSORI_DIR)" ] || stack_args+=(-f "$d/docker-compose.sensori-worker.yml")
@@ -130,7 +132,7 @@ case "${1:-}" in up | build | db | compose | disco) controlla_disco || exit 1 ;;
 
 case "${1:-}" in
   up)
-    grep -qs '^DB__TILES_PASSWORD=[0-9a-f]\{32,\}$' "$STACK_ROOT/.env" || {
+    [[ "$(env_value DB__TILES_PASSWORD)" =~ ^[0-9a-f]{32,}$ ]] || {
       echo "[up] manca DB__TILES_PASSWORD nel .env: senza, la mappa resta senza tile (#269)."
       echo "     echo DB__TILES_PASSWORD=\$(openssl rand -hex 24) >> .env"; exit 1; }
     volumes

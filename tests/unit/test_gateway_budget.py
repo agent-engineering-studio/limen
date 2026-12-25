@@ -34,7 +34,7 @@ def _nomi_verso_claude(config: Path) -> frozenset[str]:
 def _valore_documentato(testo: str) -> frozenset[str]:
     valori = [frozenset(json.loads(m["valore"])) for m in _RIGA.finditer(testo)]
     assert valori, "nessun valore di LLM__ANTHROPIC_MODELLI_GATEWAY"
-    # In `.env.example` l'ultimo è quello del profilo CPU.
+    # In `env/ai.env.example` l'ultimo è quello del profilo CPU.
     return valori[-1]
 
 
@@ -53,7 +53,7 @@ def test_profilo_gpu_coperto_dal_default() -> None:
 
 @pytest.mark.parametrize(
     "fonte",
-    [_INFERENZA / "litellm.cpu.yaml", _RADICE / ".env.example"],
+    [_INFERENZA / "litellm.cpu.yaml", _RADICE / "env" / "ai.env.example"],
     ids=["intestazione", "env-example"],
 )
 def test_profilo_cpu_coperto_dal_valore_documentato(fonte: Path) -> None:

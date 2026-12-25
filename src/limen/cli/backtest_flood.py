@@ -1576,10 +1576,15 @@ def _modes() -> list[Mode]:
     return ["issued", "observed"]
 
 
-async def run() -> int:
+async def run(*, hrl_input: Path | None = None) -> int:
     thresholds = load_hazard_thresholds(HazardType.FLOOD)
     assert isinstance(thresholds, FloodThresholds)
     alert_level = _parse_level()
+    if hrl_input is not None:
+        from limen.cli.flood_hrl_replay import run_file
+
+        # This deliberately precedes pool setup, migrations and HTTP.
+        return run_file(hrl_input, thresholds, alert_level)
     node_deg = float(os.getenv(_NODE_ENV, str(_DEFAULT_NODE_DEG)))
     modes = _modes()
     con_arpae = os.getenv(_IDROMETRI_ENV, "").strip().lower() == "arpae"

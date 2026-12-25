@@ -34,12 +34,14 @@ FOCUS="${1:-tutti}"
 # quella della shell andrebbe persa con l'ambiente pulito del container
 # (Codex, #367).
 egms_chiave_shell="${EGMS_SERVICE_KEY:-${EGMS__SERVICE_KEY:-}}"
-if [ -f .env ]; then
-  set -a
-  # shellcheck disable=SC1091
-  . ./.env
-  set +a
-fi
+# shellcheck source=env.sh
+. "$(dirname "$0")/env.sh"
+set -a
+while IFS= read -r f; do
+  # shellcheck disable=SC1090
+  . "$f"
+done < <(env_files .)
+set +a
 
 # Una sola radice per i dati (#302): una sorgente non impostata si cerca lì,
 # al nome che le producono `gdalbuildvrt` sulle tessere del DTM,

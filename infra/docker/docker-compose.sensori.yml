@@ -6,7 +6,7 @@
 # `mosquitto-sensori:8883`.
 #
 #   scripts/sensori_ca.sh init         CA, certificato del server, ingestore, healthcheck
-#   docker compose --env-file .env -f infra/docker/docker-compose.sensori.yml \
+#   docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.sensori.yml \
 #     --profile sensori up -d          avvia
 #   scripts/sensori_broker_check.sh    anonimo, CA estranea, ACL e revoca: tutto rifiutato?
 #
@@ -44,7 +44,7 @@ services:
       # arriva da qui, copiata da `sensori-ca-init` con permessi 0600:
       # Mosquitto avvisa che rifiutera' un'ACL leggibile da tutti, e git non
       # conserva i permessi.
-      - ${LIMEN_SENSORI_DIR:?imposta LIMEN_SENSORI_DIR (vedi .env.example)}/broker:/mosquitto/broker:ro
+      - ${LIMEN_SENSORI_DIR:?imposta LIMEN_SENSORI_DIR (vedi env/sensors.env.example)}/broker:/mosquitto/broker:ro
       - ${LIMEN_SENSORI_DIR}/data:/mosquitto/data
     networks:
       - limen

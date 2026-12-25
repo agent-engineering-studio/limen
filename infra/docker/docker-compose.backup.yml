@@ -6,7 +6,7 @@
 # sulla stessa macchina, quindi protegge da un errore o da un database rotto,
 # non da un guasto del disco. LIMEN_BACKUP_DIR su un disco esterno lo avvicina.
 #
-#   docker compose --env-file .env -f infra/docker/docker-compose.backup.yml \
+#   docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.backup.yml \
 #     --profile backup up -d --wait minio                     avvia MinIO
 #   docker compose … --profile backup run --rm minio-init     bucket e utente del backup
 #   docker exec limen-core limen backup                      un backup adesso, dal worker

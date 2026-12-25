@@ -39,7 +39,8 @@ ripristino dal backup notturno o uno stack nuovo. Dettagli nel README,
 | `ALERT__DEDUP_WINDOW_MINUTES` | default 180. |
 | `ALERT__MAP_BASE_URL` | Destinazione dei deep link degli alert. |
 
-Il file `.env.example` completo si trova nella root del repository.
+Le variabili per partire sono in `.env.example`, nella root del repository; le
+altre in un modello per contesto, `env/*.env.example`.
 
 ## Target A — Neon (dev / test)
 
@@ -124,7 +125,7 @@ Servizi esposti:
 | OTLP HTTP | 4318 | Come sopra. |
 
 Tutte sono pubblicate su `127.0.0.1` (una variabile `LIMEN_*_BIND` per servizio,
-elencate in `.env.example`): Docker scavalca ufw, quindi da fuori si passa
+elencate in `env/network.env.example`): Docker scavalca ufw, quindi da fuori si passa
 dal reverse proxy su 443. `tests/unit/test_compose_porte.py` fallisce se un
 compose pubblica una porta senza indirizzo esplicito.
 

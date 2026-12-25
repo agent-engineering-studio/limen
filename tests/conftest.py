@@ -130,6 +130,28 @@ def postgres_container() -> Iterator[str]:
         container.stop()
 
 
+@pytest.fixture(autouse=True)
+def _nessun_database_di_casa(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[None]:
+    """Un test di integrazione non legge il database acceso su questa macchina.
+
+    Chi apre una connessione propria (il loader delle tabelle ISPRA) usa la
+    stringa delle impostazioni, e il default è ``localhost:5432``: con lo stack
+    di Limen acceso sono i dati nazionali veri. Una porta chiusa dà a tutti
+    ciò che trova la CI.
+    """
+    if request.node.get_closest_marker("integration") is None:
+        yield
+        return
+    from limen.config.settings import get_settings
+
+    monkeypatch.setenv("DB__CONNECTION_STRING", "postgresql://limen:limen@127.0.0.1:1/limen")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 @pytest.fixture(scope="session")
 async def pg_pool(postgres_container: str) -> AsyncIterator[asyncpg.Pool]:
     """Initialise the Limen pool against the testcontainer and apply migrations.

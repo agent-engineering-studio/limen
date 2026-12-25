@@ -16,9 +16,17 @@ while true; do
     if [ "$nuova" != "$attuale" ]; then
       occupato=$(docker exec limen-postgres psql -U "${POSTGRES_USER:-limen}" -d "${POSTGRES_DB:-limen}" -Atc \
         "SELECT count(*) FROM esperimenti WHERE stato = 'in_corso'" 2>/dev/null || echo "?")
-      if [ "$occupato" = "0" ]; then
+      if [ ! -f .env ]; then
+        # Mancante, o un link fuori dalla cartella montata: senza, compose userebbe
+        # i default e il laboratorio girerebbe da proprietario del database.
+        echo "lab-updater: .env non leggibile in $LIMEN_REPO_DIR, non ricreo niente" >&2
+      elif [ "$occupato" = "0" ]; then
         echo "lab-updater: nuova immagine $img, ricreo il laboratorio"
-        docker compose --env-file .env -f infra/docker/docker-compose.demo.yml -f infra/docker/docker-compose.geoserver.yml \
+        # Come `scripts/env.sh`: `env/` sta accanto al .env vero, anche se è un link.
+        contesti="$(dirname "$(readlink -f .env)")/env"
+        set --
+        for f in "$contesti"/*.env .env; do if [ -f "$f" ]; then set -- "$@" --env-file "$f"; fi; done
+        docker compose "$@" -f infra/docker/docker-compose.demo.yml -f infra/docker/docker-compose.geoserver.yml \
           -f infra/docker/docker-compose.meteo.yml -f infra/docker/docker-compose.irene.yml \
           -p limen up -d --no-deps lab lab-api
       else

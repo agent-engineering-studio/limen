@@ -45,7 +45,7 @@ import numpy.typing as npt
 from glofas_ewds import Retriever, discharge_by_day, download_history, download_reforecast
 from glofas_ewds.glofas import reforecast_members
 
-from limen.cli import provenienza
+from limen.cli import glofas_canary, provenienza
 from limen.config.settings import get_settings
 from limen.core import glofas_skill as gs
 from limen.core.logging import get_logger
@@ -181,9 +181,39 @@ def _env_int(name: str, default: int) -> int:
     return int(raw) if raw else default
 
 
+def _blocked_v5_report(now: datetime, cfg: gs.SkillConfig) -> int:
+    """La skill v4 non può acquisire v5 con il planner e le soglie legacy."""
+    out = reports_dir()
+    out.mkdir(parents=True, exist_ok=True)
+    name = f"glofas_skill_{now:%Y%m%dT%H%MZ}"
+    reason = "Mancano la prova del reforecast v5, il planner e il lettore compatibili."
+    doc = {
+        "protocol": cfg.version,
+        "config_sha256": hashlib.sha256(gs.config_text().encode("utf-8")).hexdigest(),
+        "outcome": "inconclusive",
+        "gate": {"outcome": "inconclusive", "reason": reason},
+        "stopped": "reforecast_v5_unverified",
+        "fetched": [],
+        "glofas_version": glofas_canary.REFORECAST_V5_VERSION,
+        "library_version": glofas_ewds.__version__,
+        "data_folder": str(data_folder(glofas_canary.REFORECAST_V5_VERSION)),
+        "requests": 0,
+    }
+    _write_json(out / f"{name}.metriche.json", doc)
+    provenienza.scrivi_report(
+        out / f"{name}.md",
+        f"# Skill GloFAS (#1044)\n\n**INCONCLUSIVE**: {reason}\n\n"
+        "Nessuna richiesta EWDS; i frammenti legacy restano intatti.\n",
+    )
+    log.info("glofas_skill.reforecast_v5_unverified", reason=reason)
+    return 0
+
+
 async def run(now: datetime | None = None, client: Retriever | None = None) -> int:
     now = now or datetime.now(UTC)
     cfg = gs.config()
+    if now.date() >= glofas_canary.REFORECAST_V5_FIRST_CYCLE:
+        return _blocked_v5_report(now, cfg)
     try:
         years = gs.parse_years(os.getenv("LIMEN_GLOFAS_SKILL_YEARS", ""), cfg.years)
         per_run = _env_int("LIMEN_GLOFAS_SKILL_MONTHS", cfg.months_per_run)

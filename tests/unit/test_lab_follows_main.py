@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 from limen.data import migrate
@@ -43,3 +46,57 @@ def test_lab_agents_segue_il_tag_di_core_non_quello_del_laboratorio() -> None:
     assert "LIMEN_LAB_IMAGE_TAG" not in image
     script = (radice / "infra/docker/lab-updater.sh").read_text()
     assert "lab-agents" not in script.split("up -d --no-deps", 1)[1].split("\n", 1)[0]
+
+
+@pytest.mark.parametrize("env", ["file", "link", "link_rotto"])
+def test_l_aggiornatore_legge_gli_stessi_env_degli_script(tmp_path: Path, env: str) -> None:
+    """`env/` sta accanto al `.env` vero, come in `scripts/env.sh`. Con un `.env`
+    collegato fuori dal montaggio non si ricrea niente: con i default di compose
+    il laboratorio girerebbe da proprietario del database."""
+    radice = Path(__file__).resolve().parents[2]
+    repo, finti = tmp_path / "repo", tmp_path / "finti"
+    (repo / "env").mkdir(parents=True)
+    finti.mkdir()
+    (repo / "env" / "lab.env").write_text("LAB__APPLY=true\n")
+    contesto = repo / "env" / "lab.env"
+    if env == "file":
+        (repo / ".env").write_text("X=1\n")
+    elif env == "link":
+        contesto = repo / "segreti" / "env" / "lab.env"
+        contesto.parent.mkdir(parents=True)
+        contesto.write_text("LAB__APPLY=false\n")
+        (repo / "segreti" / "main.env").write_text("X=1\n")
+        (repo / ".env").symlink_to("segreti/main.env")
+    else:
+        (repo / ".env").symlink_to(tmp_path / "non-montato")
+    (finti / "docker").write_text(
+        f"""#!/bin/sh
+echo "$@" >> {tmp_path}/chiamate
+case "$1" in image) echo nuova ;; inspect) echo vecchia ;; exec) echo 0 ;; esac
+"""
+    )
+    (finti / "sleep").write_text("#!/bin/sh\nkill $PPID\n")
+    for f in finti.iterdir():
+        f.chmod(0o755)
+    esito = subprocess.run(
+        ["sh", str(radice / "infra/docker/lab-updater.sh")],
+        env={
+            "PATH": f"{finti}:{os.environ['PATH']}",
+            "LIMEN_REPO_DIR": str(repo),
+            "LIMEN_LAB_IMAGE_TAG": "latest",
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    compose = [
+        r for r in (tmp_path / "chiamate").read_text().splitlines() if r.startswith("compose")
+    ]
+    if env != "link_rotto":
+        assert len(compose) == 1
+        atteso = f"compose --env-file {contesto.resolve()} --env-file .env "
+        assert compose[0].startswith(atteso)
+    else:
+        assert compose == []
+        assert ".env non leggibile" in esito.stderr

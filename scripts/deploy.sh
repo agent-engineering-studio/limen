@@ -47,6 +47,7 @@ else
 fi
 
 env_file=$(cd "$DEPLOY_DIR" && readlink -f .env)
+grep -q '^LIMEN_IMAGE_TAG=' "$env_file" || die "manca LIMEN_IMAGE_TAG in $env_file: il deploy la aggiorna lì, non in env/*.env"
 current=$(sed -n 's/^LIMEN_IMAGE_TAG=sha-//p' "$env_file")
 if [ -n "$current" ] && git cat-file -e "$current^{commit}" 2>/dev/null; then
   from="$current"

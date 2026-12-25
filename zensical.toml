@@ -45,6 +45,7 @@ nav = [
     { "17. AI e memoria del territorio" = "17-ai-memoria.md" },
     { "18. Anatomia degli eventi e delle prove reali" = "18-atlante-eventi.md" },
     { "23. Laboratorio di ricerca AI" = "23-laboratorio-ricerca-ai.md" },
+    { "24. Quando sale il fiume: il caso Open Data Hub" = "24-caso-open-data-hub.md" },
   ] },
   { "V. Costruire la piattaforma" = [
     { "7. Come gira" = "07-come-gira.md" },

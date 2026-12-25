@@ -436,8 +436,9 @@ to advance.
 
 - **README.md** — public-facing overview, architecture diagram, schema
   highlights, configuration reference.
-- **`.env.example`** — every env var with comments (Neon + MinIO
-  examples).
+- **`.env.example`** — the few env vars to get started; every other one is in
+  one template per context, `env/*.env.example`. `.env` and `env/*.env` are read
+  together (`scripts/env.sh`, `ENV_FILES` in `settings.py`), `.env` wins.
 - **`docs/`** — `architecture.md`, `scoring-model.md`, `warning-logic.md`,
   `data-model.md`, `inference.md`, `runbook.md`, `deployment.md`, `ml.md`,
   `grounding.md`; `docs/guida/` feeds the SPA wiki.

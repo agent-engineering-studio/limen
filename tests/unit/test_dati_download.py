@@ -548,7 +548,10 @@ def test_gli_script_chiamati_dai_dati_statici_sono_nell_immagine() -> None:
         for nome in re.findall(r"scripts/([a-z_]+\.sh)", riga)
     }
     # `. stack.sh` si include solo sull'host (mai con LIMEN_STATICI=qui): non è
-    # nell'immagine e non deve esserci.
+    # nell'immagine e non deve esserci. Gli altri inclusi sì.
+    inclusi = set(re.findall(r'\. "\$\(dirname "\$0"\)/([a-z_]+\.sh)"', script))
+    assert "stack.sh" in inclusi
+    assert inclusi - {"stack.sh"} <= copiati
     eseguiti = set(re.findall(r'(?<!\. )"\$\(dirname "\$0"\)/([a-z_]+\.sh)"', script))
     assert eseguiti, "nessuno script chiamato accanto a load_static_data.sh"
     assert eseguiti <= copiati

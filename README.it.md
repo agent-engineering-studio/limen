@@ -304,8 +304,13 @@ uv run limen report build                               # report HTML statico �
 ## Configurazione: il file `.env`, passo per passo
 
 Tutto si configura con variabili d'ambiente, di solito in un file `.env` nella
-radice del repository. [`.env.example`](./.env.example) elenca ogni variabile
-con i commenti: copialo e cambia solo quello che ti serve.
+radice del repository. [`.env.example`](./.env.example) contiene solo le poche
+variabili per partire: copialo e cambia quello che ti serve. Tutto il resto ha un
+valore predefinito e sta in un modello commentato per contesto, in
+[`env/`](./env): copia solo quelli che ti servono (`install -m 600
+env/notifications.env.example env/notifications.env`: contengono segreti) e Limen li legge insieme al
+`.env`, che vince se una chiave è in tutti e due. `scripts/env.sh files` elenca i
+file in uso.
 
 **Una regola per leggerlo:** il doppio trattino basso vuol dire «sezione →
 campo». `FIRMS__INTERVAL_MINUTES` è il campo `interval_minutes` della
@@ -380,7 +385,8 @@ Sono tutte **gratuite**. Nessuna serve per partire.
 | `BACKUP__*` | _vuoto_ | Bucket S3-compatibile per il backup notturno ([più sotto](#backup-e-ripristino)). |
 | `LIMEN_*_BIND` | `127.0.0.1` | Indirizzo di ogni porta pubblicata ([più sotto](#porte-pubblicate-docker-scavalca-ufw)). |
 
-L'elenco completo, con i commenti, è in [`.env.example`](./.env.example).
+L'elenco completo, con i commenti, è in [`.env.example`](./.env.example) e nei
+modelli di [`env/`](./env).
 
 </details>
 
@@ -887,7 +893,7 @@ mcp-geo-server al suo commit).
 
 ### Gateway LLM senza GPU
 
-`LIMEN_LITELLM_CONFIG=../inference/litellm.cpu.yaml docker compose --env-file .env -f infra/docker/docker-compose.inference.yml up -d`
+`LIMEN_LITELLM_CONFIG=../inference/litellm.cpu.yaml docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.inference.yml up -d`
 avvia LiteLLM e un servizio di embedding su CPU, con
 gli stessi nomi di modello dello stack GPU. Senza una chiave cloud le sintesi
 ripiegano su un testo deterministico: **la mappa e gli avvisi non dipendono
@@ -953,13 +959,13 @@ dello stack; `uv run limen …` sull'host, su un server, può essere
 | istanza propria o API pubblica | `scripts/weather_profile.sh autonomous` / `public`; stato: `docker exec limen-core limen weather-profile status` |
 | **IRENE** — parte con `make up` (`LIMEN_IRENE=0` per saltarlo) | salute: `curl -s http://127.0.0.1:8086/health`; log: `scripts/stack.sh compose --profile irene logs -f irene` |
 | **Sensori** — CA, CRL, controllo del broker | `scripts/sensori_ca.sh init`, `scripts/sensori_ca.sh crl`, `scripts/sensori_broker_check.sh` |
-| broker dei sensori | `docker compose --env-file .env -f infra/docker/docker-compose.sensori.yml --profile sensori up -d` (`down`, `logs -f mosquitto-sensori`) |
+| broker dei sensori | `docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.sensori.yml --profile sensori up -d` (`down`, `logs -f mosquitto-sensori`) |
 | **Backup** — adesso, elenco | `docker exec limen-core limen backup`, `docker exec limen-core limen backup list` |
 | ripristino ([sotto](#backup-e-ripristino)) | `scripts/stack.sh compose stop api core mcp pg_tileserv && scripts/stack.sh compose run --rm --no-deps core limen restore --confirm [--key K]` |
-| MinIO locale per il bucket | `docker compose --env-file .env -f infra/docker/docker-compose.backup.yml --profile backup up -d --wait minio`, poi `… run --rm minio-init` (`down` per fermarlo) |
+| MinIO locale per il bucket | `docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.backup.yml --profile backup up -d --wait minio`, poi `… run --rm minio-init` (`down` per fermarlo) |
 | solo Postgres (ripristino da zero) | `scripts/stack.sh db` |
-| **Inferenza** — LiteLLM con GPU | `docker compose --env-file .env -f infra/docker/docker-compose.inference.yml --profile gpu up -d` (`down`, `logs -f`) |
-| LiteLLM su CPU | `LIMEN_LITELLM_CONFIG=../inference/litellm.cpu.yaml docker compose --env-file .env -f infra/docker/docker-compose.inference.yml up -d` |
+| **Inferenza** — LiteLLM con GPU | `docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.inference.yml --profile gpu up -d` (`down`, `logs -f`) |
+| LiteLLM su CPU | `LIMEN_LITELLM_CONFIG=../inference/litellm.cpu.yaml docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.inference.yml up -d` |
 | controllare il gateway | `curl -s http://127.0.0.1:8091/v1/models` |
 | **GeoServer** (WMS di PAI e IFFI) | `LIMEN_GEOSERVER=1` nel `.env`, poi `make up` |
 | pubblicare gli strati | `scripts/stack.sh compose --profile geoserver run --rm geoserver-init` (`GEO_INIT_FORCE=true` per ricaricare) |

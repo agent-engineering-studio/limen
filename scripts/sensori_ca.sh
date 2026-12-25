@@ -23,19 +23,21 @@ set -euo pipefail
 # `make` non esporta il .env: se le variabili non sono nell'ambiente, le si
 # legge da li' (solo le LIMEN_SENSORI_* e LIMEN_MQTT_SENSORI_*).
 RADICE="$(cd "$(dirname "$0")/.." && pwd)"
-if [ -f "$RADICE/.env" ]; then
-  while IFS='=' read -r k v; do
-    [ -z "${!k:-}" ] && export "$k=$v"
-  done < <(grep -E '^(LIMEN_SENSORI_|LIMEN_MQTT_SENSORI_)[A-Z_]+=' "$RADICE/.env")
-fi
+# shellcheck source=env.sh
+. "$RADICE/scripts/env.sh"
+while IFS= read -r k; do
+  [ -n "${!k:-}" ] || export "$k=$(env_leggi "$RADICE" "$k")"
+done < <(env_files "$RADICE" | while IFS= read -r f; do
+  sed -nE 's/^(LIMEN_(MQTT_)?SENSORI_[A-Z_]+)=.*/\1/p' "$f"
+done | sort -u)
 
-DIR="${LIMEN_SENSORI_DIR:?imposta LIMEN_SENSORI_DIR (vedi .env.example)}"
+DIR="${LIMEN_SENSORI_DIR:?imposta LIMEN_SENSORI_DIR (vedi env/sensors.env.example)}"
 # Il nome del broker nel certificato del server, cioe' l'host a cui si
 # collegano i sensori: LIMEN_SENSORI_HOST, altrimenti l'host di PUBBLICO__URL
 # (#517). Serve solo a `init`; senza, `init` si ferma invece di firmare un
 # certificato per il server di un'altra installazione.
-if [ -z "${LIMEN_SENSORI_HOST:-}${PUBBLICO__URL:-}" ] && [ -f "$RADICE/.env" ]; then
-  PUBBLICO__URL="$(grep -E '^PUBBLICO__URL=' "$RADICE/.env" | tail -n 1 | cut -d= -f2- | tr -d "\"'" || true)"
+if [ -z "${LIMEN_SENSORI_HOST:-}${PUBBLICO__URL:-}" ]; then
+  PUBBLICO__URL="$(env_leggi "$RADICE" PUBBLICO__URL | tr -d "\"'")"
 fi
 HOST="${LIMEN_SENSORI_HOST:-}"
 if [ -z "$HOST" ] && [ -n "${PUBBLICO__URL:-}" ]; then
