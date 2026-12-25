@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { Tooltip, UnstyledButton } from "@mantine/core";
 import { useInterval, useReducedMotion } from "@mantine/hooks";
@@ -210,7 +210,9 @@ export function Timeline({
     e.stopPropagation();
     vaiA(verso);
   };
-  useEffect(() => {
+  // Prima del disegno: con un effetto passivo un tasto premuto appena le
+  // scadenze si accendono leggeva ancora quelle spente.
+  useLayoutEffect(() => {
     tastoRef.current = tasto;
   });
   useEffect(() => {

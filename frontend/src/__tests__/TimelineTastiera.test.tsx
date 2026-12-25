@@ -109,6 +109,27 @@ describe("scorciatoie da tastiera", () => {
     expect(h()).toBe("0");
   });
 
+  it("il tasto vale dal momento in cui le scadenze si accendono", async () => {
+    render(
+      <HazardProvider>
+        <Area />
+      </HazardProvider>,
+    );
+    const pulsante = screen.getByRole("button", { name: /\+24 h/ });
+    expect(pulsante).toBeDisabled();
+    // Il tasto parte appena il DOM cambia, prima degli effetti passivi di React.
+    await new Promise<void>((fatto) => {
+      const o = new MutationObserver(() => {
+        if (pulsante.hasAttribute("disabled")) return;
+        o.disconnect();
+        fireEvent.keyDown(screen.getByTestId("canvas"), { key: "ArrowRight" });
+        fatto();
+      });
+      o.observe(pulsante, { attributes: true });
+    });
+    await waitFor(() => expect(screen.getByTestId("orizzonte").textContent).toBe("24"));
+  });
+
   it("dentro un campo, o con un modificatore, i tasti non sono della timeline", async () => {
     render(
       <HazardProvider>
