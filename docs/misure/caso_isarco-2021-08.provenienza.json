@@ -1,8 +1,8 @@
 {
   "report": "caso_isarco-2021-08.md",
-  "generato": "2026-12-25T23:39:39+00:00",
+  "generato": "2026-12-25T23:44:59+00:00",
   "limen": "0.1.0",
-  "commit": "3edcecbfa674e7ec77c347f335966dcaa6bd54ae",
+  "commit": "33c568f32792e7d5dab9fd2e8fc30585dc0d8ea4",
   "versioni": {
     "landslide": "limen-deterministic-v1.1",
     "flood": "flood-v1.4.0",
