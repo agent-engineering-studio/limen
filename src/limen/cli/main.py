@@ -14,6 +14,7 @@ Usage:
     limen ems-sentinel1      Sentinel-1 / EMS label pairs for flood ML (CDSE, PU budget).
     limen ems-verdicts       Radar verdicts on EMS maps (copernicus-ems reports) → DB.
     limen ems-pai-compare    Acqua osservata EMS per classe idraulica ISPRA, sola lettura (#713).
+    limen cycle              Punteggi e previsione in pari, poi termina.
     limen export-demo        La fotografia dei dati per la demo statica.
     limen record-verification Fact check: un evento verificato entra nel registro (074).
     limen radar-event-report Il radar DPC di un evento verificato, in quattro file (#643).
@@ -745,6 +746,17 @@ def _build_parser() -> argparse.ArgumentParser:
     export_demo.add_argument("--output", required=True, help="cartella; si scrive in DIR/data")
     export_demo.add_argument("--aoi", default=None, help="AOI separate da virgole (default: tutte)")
     export_demo.add_argument("--senza-tile", action="store_true", help="solo i JSON")
+    cycle = sub.add_parser(
+        "cycle",
+        help="porta punteggi e previsione in pari, poi termina (0 se sono pronti da pubblicare)",
+    )
+    cycle.add_argument("--stato", action="store_true", help="solo lo stato in JSON; non calcola")
+    cycle.add_argument(
+        "--worker-spento", action="store_true", help="calcola qui: rifiutato se il worker è acceso"
+    )
+    cycle.add_argument(
+        "--attesa-minuti", type=int, default=75, help="quanto aspettare il worker (default 75)"
+    )
     resoconto = sub.add_parser(
         "radar-event-report",
         help="il radar DPC di un evento verificato: fatti, testo, mappa e grafico orario (#643)",
@@ -866,7 +878,10 @@ def main(argv: list[str] | None = None) -> int:
     renamed_env = translate_env(os.environ)
     settings = get_settings()
     # Con stdio stdout è il protocollo MCP: una riga di log lì rompe il client.
-    protocollo_su_stdout = args.command == "mcp-serve" and trasporto_mcp() == "stdio"
+    # Lo stesso per `cycle`, che su stdout scrive un JSON.
+    protocollo_su_stdout = args.command == "cycle" or (
+        args.command == "mcp-serve" and trasporto_mcp() == "stdio"
+    )
     configure_logging(
         level=settings.log_level,
         json_output=settings.log_json,
@@ -960,6 +975,19 @@ def main(argv: list[str] | None = None) -> int:
         "verify": _run_verify,
         "forecast-history": _run_forecast_history,
     }
+    if args.command == "cycle":
+        from limen.cli.cycle import run as run_cycle
+
+        try:
+            return asyncio.run(
+                run_cycle(
+                    solo_stato=args.stato,
+                    attesa_minuti=args.attesa_minuti,
+                    worker_spento=args.worker_spento,
+                )
+            )
+        except KeyboardInterrupt:  # pragma: no cover
+            return 130
     if args.command in ("backup", "restore"):
         try:
             return asyncio.run(_run_backup(args))

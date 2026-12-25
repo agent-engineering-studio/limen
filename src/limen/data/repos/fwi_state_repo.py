@@ -93,6 +93,13 @@ async def latest_before(lon: float, lat: float, day: date) -> StoredChain | None
     )
 
 
+async def ultimo_giorno() -> date | None:
+    """L'ultimo giorno scritto nella catena, su qualunque nodo."""
+    async with acquire() as conn:
+        giorno: date | None = await conn.fetchval("SELECT max(day) FROM fwi_state")
+    return giorno
+
+
 async def read_day(nodes: list[tuple[float, float]], day: date) -> list[FireWeatherState | None]:
     """The stored chain of each node on ``day``, in the order given.
 
