@@ -668,6 +668,10 @@ Una sequenza che usa tutto quello che Limen sa fare:
 - **Terremoto e fuoco** valgono insieme il 22% del punteggio frane e in
   condizioni ordinarie sono zero: la classe alta è difficile da raggiungere
   con la sola pioggia.
+- **La neve è contata come pioggia.** Il motore frane usa la precipitazione
+  totale: d'inverno in montagna una nevicata può alzare il punteggio come se
+  fosse pioggia. Quando la neve si scioglie senza che piova, invece, il motore
+  non lo vede e il punteggio può essere troppo basso.
 - **La previsione dipende da un modello meteorologico**, e su un temporale
   localizzato può sbagliare parecchio; la pioggia dei controlli (ERA5) non è
   quella con cui il sistema lavora ogni giorno.

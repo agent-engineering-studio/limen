@@ -681,6 +681,10 @@ A sequence that uses everything Limen can do:
 - **Earthquake and fire** together account for 22% of the landslide score
   and are zero in ordinary conditions: the high class is hard to reach with
   rain alone.
+- **Snow is counted as rain.** The landslide engine uses total
+  precipitation: in the mountains in winter a snowfall can raise the score as
+  if it were rain. When the snow melts without rain, instead, the engine does
+  not see it and the score may be too low.
 - **The forecast depends on a weather model**, and on a localised
   thunderstorm it can be quite wrong; the rain used in the checks (ERA5) is
   not the rain the system works with every day.

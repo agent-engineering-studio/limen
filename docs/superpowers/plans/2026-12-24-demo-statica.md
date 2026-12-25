@@ -17,7 +17,7 @@
 - Due link a GitHub, nella fascia e nel piè di pagina: «Installa Limen» e «Parla con Limen da Claude».
 - «Non misurato» resta grigio, mai tranquillo. Le attribuzioni restano su ogni pagina che usa i dati.
 - La mappa delle ore passate resta fuori.
-- Tetto di peso: 200 MB, da confermare con la misura. Limite di Pages: 1 GB.
+- Tetto di peso: 300 MB (dal 25/12/2026; era 200, da confermare con la misura: il pacchetto dell'Italia intera pesa 200,2 MB). Limite di Pages: 1 GB.
 - Nessun token nei container; la Release la carica l'host con il `gh` dell'utente.
 - Testi della SPA in italiano e in inglese (`testi()` / `useTesti()`).
 - Nessuna dipendenza nuova, nessuna migrazione, nessun cambio a soglie o a `config/hazards/`.

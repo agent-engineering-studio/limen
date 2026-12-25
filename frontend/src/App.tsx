@@ -79,7 +79,12 @@ const T = testi(
     nonCalcolata: (nomi: string) => ` · ${nomi}: previsione non calcolata`,
     notaMulti:
       "pericolo stimato, non allerta · il peggiore in ogni cella, la lettera dice quale (A allagamento, F frana, I incendio) · gli allagamenti guardano la pioggia delle prossime 72 h",
-    notaFlood: "calcolata sulla pioggia prevista, non su quella che cade ora",
+    notaFlood: "calcolata sulla pioggia prevista e su quella già caduta",
+    notaNeve: "frane in montagna: la neve che cade è contata come pioggia (punteggio troppo alto), quella che si scioglie no (troppo basso)",
+    troppoLontano:
+      "Da questa distanza la previsione non si vede: avvicina la mappa, o scegli la scadenza nell'elenco dei comuni. Vuota non vuol dire calma.",
+    soloFrane:
+      "Da questa distanza i colori sono delle sole frane, la cella peggiore di ogni regione. Allagamenti e incendi si vedono avvicinando la mappa.",
     previsto: (h: number, quando: string) => `Previsto a +${h} h · ${quando}`,
     valoriAdesso: "Qui sotto i valori di adesso.",
     soloSoglia: "Solo sopra soglia",
@@ -116,7 +121,12 @@ const T = testi(
     nonCalcolata: (nomi: string) => ` · ${nomi}: forecast not computed`,
     notaMulti:
       "estimated hazard, not a warning · the worst in each cell, the letter tells which (F flood, L landslide, W wildfire) · floods look at the rain of the next 72 h",
-    notaFlood: "computed on the forecast rain, not on the rain falling now",
+    notaFlood: "computed on the forecast rain and the rain already fallen",
+    notaNeve: "landslides in the mountains: falling snow is counted as rain (score too high), melting snow is not (too low)",
+    troppoLontano:
+      "The forecast is not visible from this far: zoom in, or pick the lead time in the list of municipalities. Empty does not mean calm.",
+    soloFrane:
+      "From this far the colours are for landslides only, the worst cell of each region. Floods and wildfires show when you zoom in.",
     previsto: (h: number, quando: string) => `Forecast at +${h} h · ${quando}`,
     valoriAdesso: "Below, the values for now.",
     soloSoglia: "Above threshold only",
@@ -178,10 +188,14 @@ function SelettoreLingua(): JSX.Element {
   );
 }
 
+/** Sotto questo zoom le celle non si disegnano (`risk-tiles.ts`): restano le
+ *  regioni, e per la previsione niente. */
+const ZOOM_CELLE = 7;
+
 /** Il riquadro «Livello attivo»: cosa colora la mappa, detto a parole. Con
  *  la vista d'insieme come default, senza questa riga non si saprebbe se il
  *  rosso di una cella è un incendio o una frana. */
-function LivelloAttivo({ orizzonte }: { orizzonte: number }): JSX.Element {
+function LivelloAttivo({ orizzonte, zoom }: { orizzonte: number; zoom: number }): JSX.Element {
   const { multi, selected, available } = useHazard();
   const t = useTesti(T);
   const nomePericolo = useNomePericolo();
@@ -193,6 +207,7 @@ function LivelloAttivo({ orizzonte }: { orizzonte: number }): JSX.Element {
   const senza = available
     .filter((h) => !(h.hazard in corse))
     .map((h) => nomePericolo(h.hazard).toLowerCase());
+  const lontano = zoom < ZOOM_CELLE;
   return (
     <div className="map-testa" aria-live="polite">
       <span className="map-testa-occhiello">{t.livelloAttivo}</span>
@@ -210,12 +225,22 @@ function LivelloAttivo({ orizzonte }: { orizzonte: number }): JSX.Element {
           {multi ? t.notaLettera : ""}
           {multi && senza.length > 0 ? t.nonCalcolata(senza.join(", ")) : ""}
         </span>
+      ) : lontano ? (
+        // Le regioni (`v_region_tiles`) hanno solo le frane, qualunque sia
+        // il pericolo scelto: senza dirlo, un'alluvione sembrerebbe «basso».
+        <strong className="map-testa-nota">{t.soloFrane}</strong>
       ) : multi ? (
         <span className="map-testa-nota">{t.notaMulti}</span>
       ) : selected === "flood" ? (
-        // L'alluvione si calcola sulla pioggia attesa, non su quella che
-        // cade: «adesso» faceva leggere 0,80 su Trieste sotto il sole.
+        // L'alluvione guarda le prossime ore: «adesso» faceva leggere 0,80
+        // su Trieste sotto il sole.
         <span className="map-testa-nota">{t.notaFlood}</span>
+      ) : null}
+      {orizzonte > 0 && lontano ? (
+        <strong className="map-testa-nota">{t.troppoLontano}</strong>
+      ) : null}
+      {multi || selected === "landslide" ? (
+        <span className="map-testa-nota">{t.notaNeve}</span>
       ) : null}
     </div>
   );
@@ -602,7 +627,9 @@ export function App(): JSX.Element {
         ) : (
           <>
             <RiskMap mapRef={mapRef} zoomSlotRef={zoomSlotRef} attribuzioneRef={attribuzione.ref} />
-            {config.demo ? null : <LivelloAttivo orizzonte={orizzonte} />}
+            {config.demo ? null : (
+              <LivelloAttivo orizzonte={orizzonte} zoom={area?.zoom ?? config.defaultZoom} />
+            )}
           </>
         )}
         {/* In alto a destra la navigazione: vista, soglia, livelli, zoom. */}
@@ -660,7 +687,7 @@ export function App(): JSX.Element {
           <div className="map-legenda">
             {config.demo ? (
               <>
-                <LivelloAttivo orizzonte={orizzonte} />
+                <LivelloAttivo orizzonte={orizzonte} zoom={area?.zoom ?? config.defaultZoom} />
                 <LegendaZen />
               </>
             ) : (
