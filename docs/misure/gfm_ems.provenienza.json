@@ -1,8 +1,8 @@
 {
   "report": "gfm_ems.md",
-  "generato": "2026-12-25T23:50:51+00:00",
+  "generato": "2026-12-25T23:57:08+00:00",
   "limen": "0.1.0",
-  "commit": "8f4955b33878ddc8dd4eb02a15fd05743107df23",
+  "commit": "88fac52a892f5aef8510951a90a8349a0bb7a83b",
   "versioni": {
     "landslide": "limen-deterministic-v1.1",
     "flood": "flood-v1.4.0",

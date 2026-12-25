@@ -6,7 +6,7 @@ riscrive questo indice: non modificarlo a mano.
 
 | generato | report | versioni | commit | comando |
 |---|---|---|---|---|
-| 2026-12-25 | [gfm_ems.md](gfm_ems.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `8f4955b33878` | `limen gfm-coverage` |
+| 2026-12-25 | [gfm_ems.md](gfm_ems.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `88fac52a892f` | `limen gfm-coverage` |
 | 2026-12-07 | [failure_report_2026-12-07.md](failure_report_2026-12-07.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `ede8c1b311a6` | `limen failure-report` |
 | 2026-12-07 | [catalogo_verita_2026-12-07.md](catalogo_verita_2026-12-07.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `d796bc5a899c` | `limen catalogo-verita` |
 | 2026-12-05 | [catalogo_verita_2026-12-05.md](catalogo_verita_2026-12-05.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `8ba21c65120a` | `main.py catalogo-verita` |
