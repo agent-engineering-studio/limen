@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -38,49 +39,55 @@ def _percento(x: float | None) -> str:
     return "—" if x is None else f"{100 * x:.0f}%"
 
 
-def riconta(area: gfm.Area, misura: gfm.Misura, cartella: Path) -> tuple[int, int, int, int]:
-    """I pixel di un'area rifatti dalle finestre raster, dopo averne verificato le impronte."""
+def _leggi(cartella: Path, r: gfm.Raster) -> tuple[Any, Any, Any]:
     import rasterio
+
+    percorso = cartella / r.file
+    if hashlib.sha256(percorso.read_bytes()).hexdigest() != r.sha256:
+        raise RuntimeError(f"{r.file}: il file non è quello dello snapshot")
+    with rasterio.open(percorso) as d:
+        return d.read(1), d.transform, d.crs
+
+
+def riconta(
+    prodotto: gfm.Prodotto, finestre: Sequence[gfm.FinestraItem], cartella: Path
+) -> tuple[int, int, int, int, int]:
+    """I pixel di un perimetro rifatti dai raster, dopo averne verificato le impronte."""
     import shapely
     from pyproj import Transformer
     from rasterio.features import geometry_mask
 
-    letti: dict[str, Any] = {}
-    for f in misura.finestre:
-        percorso = cartella / f.file
-        if hashlib.sha256(percorso.read_bytes()).hexdigest() != f.sha256:
-            raise RuntimeError(f"{f.file}: il file non è quello dello snapshot")
-        with rasterio.open(percorso) as d:
-            letti[f.file] = (d.read(1), d.transform, d.crs)
+    # Le scene della stessa tessera hanno la stessa griglia: si uniscono pixel per pixel.
     griglie: dict[tuple[Any, ...], list[Any]] = defaultdict(list)
-    for nome, (estensione, trasformata, crs) in letti.items():
-        if nome.endswith("_ensemble_flood_extent.tif"):
-            gemello = nome.replace("_ensemble_flood_extent.tif", "_exclusion_mask.tif")
-            chiave = (tuple(trasformata), estensione.shape, crs.to_wkt())
-            griglie[chiave].append((estensione, letti[gemello][0], trasformata, crs))
-    totali = [0, 0, 0, 0]
+    for f in finestre:
+        piena, trasformata, crs = _leggi(cartella, f.piena)
+        esclusione, acqua = (_leggi(cartella, r)[0] for r in (f.esclusione, f.acqua))
+        chiave = (tuple(trasformata), piena.shape, crs.to_wkt())
+        griglie[chiave].append((piena, esclusione, acqua, trasformata, crs))
+    totali = (0, 0, 0, 0, 0)
     for pezzi in griglie.values():
-        forma, trasformata, crs = pezzi[0][0].shape, pezzi[0][2], pezzi[0][3]
+        forma, trasformata, crs = pezzi[0][0].shape, pezzi[0][3], pezzi[0][4]
         a_griglia = Transformer.from_crs(4326, crs, always_xy=True)
         perimetro = shapely.transform(
-            shapely.from_wkt(area.perimetro), a_griglia.transform, interleaved=False
+            shapely.from_wkt(prodotto.perimetro), a_griglia.transform, interleaved=False
         )
         dentro = geometry_mask([perimetro], forma, trasformata, invert=True)
-        for i, n in enumerate(gfm.conta([(e, x) for e, x, _, _ in pezzi], dentro)):
-            totali[i] += n
-    return totali[0], totali[1], totali[2], totali[3]
+        a, b, c, d, e = gfm.conta([(p, x, w) for p, x, w, _, _ in pezzi], dentro)
+        totali = (totali[0] + a, totali[1] + b, totali[2] + c, totali[3] + d, totali[4] + e)
+    return totali
 
 
 def verifica_campione(s: gfm.Snapshot, cartella: Path) -> int:
     """Quante misure sono state rifatte uguali; una diversa ferma il comando."""
     fatte = 0
     for e in s.eventi:
-        for a in e.aree:
-            for m in a.misure:
-                trovati = riconta(a, m, cartella)
-                if trovati != (m.pixel, m.visti, m.osservabili, m.piena):
-                    raise RuntimeError(f"{e.codice} {a.nome}: pixel diversi {trovati}")
-                fatte += 1
+        for p in e.prodotti:
+            if (m := p.misura) is None:
+                continue
+            trovati = riconta(p, m.finestre, cartella)
+            if trovati != (m.pixel, m.visti, m.osservabili, m.permanente, m.allagati):
+                raise RuntimeError(f"{e.codice} {p.nome}: pixel diversi {trovati}")
+            fatte += 1
     return fatte
 
 
@@ -92,8 +99,9 @@ def testo(s: gfm.Snapshot, righe: list[gfm.Riga], rifatte: int | None) -> str:
     r = [
         "# Che cosa vede Copernicus GFM sui casi EMS",
         "",
-        f"Esito: **{finale}**, solo come riferimento osservativo e solo per le coppie "
-        "utilizzabili qui sotto. Non è una misura di accuratezza e non cambia nessun punteggio.",
+        f"Esito complessivo: **{finale}**. Vale evento per evento, e un GO vuol dire solo che GFM "
+        "si può usare lì come riferimento osservativo, per le coppie indicate sotto. Non è una "
+        "misura di accuratezza e non cambia nessun punteggio.",
         "",
         "| Evento | Esito | Perché |",
         "|---|---|---|",
@@ -104,14 +112,19 @@ def testo(s: gfm.Snapshot, righe: list[gfm.Riga], rifatte: int | None) -> str:
         "",
         "## Criteri",
         "",
-        f"Una coppia è utilizzabile se l'etichetta EMS è indipendente, il passaggio è entro "
-        f"{gfm.MAX_SCARTO / timedelta(hours=1):.0f} ore, il satellite riprende almeno il "
-        f"{_percento(gfm.MIN_RIPRESA)} dell'area e GFM può giudicarne almeno il "
-        f"{_percento(gfm.MIN_OSSERVABILE)}. I criteri sono stati fissati dopo aver visto tempi, "
-        "impronte e la sola area di Forlì, prima di misurare le altre.",
+        f"Una coppia è utilizzabile se l'etichetta EMS è un allagamento e viene da un'altra "
+        f"immagine, il passaggio è entro {gfm.MAX_SCARTO / timedelta(hours=1):.0f} ore, il "
+        f"satellite riprende almeno il {_percento(gfm.MIN_RIPRESA)} del perimetro EMS e GFM può "
+        f"giudicarne almeno il {_percento(gfm.MIN_OSSERVABILE)}. Un evento è GO con almeno una "
+        "coppia utilizzabile, NO-GO se GFM esclude più di metà di ogni perimetro indipendente. "
+        "L'esito complessivo è GO o NO-GO solo se tutti gli eventi concordano.",
         "",
-        "«Osservabile» vuol dire ripreso e non escluso da GFM. Il resto **non è asciutto**: "
-        "non si sa.",
+        "Le soglie sono state scelte dopo aver visto tempi, impronte e l'area di Forlì, prima di "
+        "misurare le altre; le regole su perimetro, tipo di evento ed esito complessivo dopo una "
+        "revisione, a misure note.",
+        "",
+        "«Osservabile» vuol dire ripreso, non escluso da GFM e non già acqua di norma. Il resto "
+        "**non è asciutto**: non si sa.",
         "",
         "## Ogni prodotto EMS",
         "",
@@ -121,9 +134,9 @@ def testo(s: gfm.Snapshot, righe: list[gfm.Riga], rifatte: int | None) -> str:
     ]
     for x in righe:
         p, q = x.prodotto, x.passaggio
-        ems = f"{p.sensore} {p.acquisito:%Y-%m-%d %H:%M}" if p.acquisito else "—"
+        ems = ", ".join(f"{i.sensore} {i.acquisita:%Y-%m-%d %H:%M}" for i in p.immagini) or "—"
         r.append(
-            f"| {x.evento} | {x.area.numero} {x.area.nome} | {p.tipo} {p.numero} | {ems} "
+            f"| {x.evento} | {p.area} {p.nome} | {p.tipo} {p.numero} | {ems} "
             + (
                 f"| {q.satellite} {q.inizio:%Y-%m-%d %H:%M} | {q.orbita_relativa} "
                 f"| {_ore(x.scarto, segno=True)} | {_percento(q.ripresa)} "
@@ -137,18 +150,21 @@ def testo(s: gfm.Snapshot, righe: list[gfm.Riga], rifatte: int | None) -> str:
         "",
         "## Pixel misurati",
         "",
-        "| Evento | Area | km² | Orbita assoluta | Ripresi | Osservabili | Acqua GFM (km²) |",
-        "|---|---|---|---|---|---|---|",
+        "| Evento | Area | Prodotto | km² | Ripresi | Osservabili | Acqua di norma "
+        "| Allagato per GFM |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for e in s.eventi:
-        for a in e.aree:
-            for m in a.misure:
-                piena = f"{m.piena * 400 / 1e6:.1f}".replace(".", ",")
-                r.append(
-                    f"| {e.codice} | {a.numero} {a.nome} | {gfm.area_km2(a):.0f} | {m.orbita} "
-                    f"| {_percento(m.visti / m.pixel)} | {_percento(m.osservabili / m.pixel)} "
-                    f"| {piena} |"
-                )
+        for p in e.prodotti:
+            if (m := p.misura) is None:
+                continue
+            allagati = f"{m.allagati * 400 / 1e6:.2f}".replace(".", ",")
+            r.append(
+                f"| {e.codice} | {p.area} {p.nome} | {p.tipo} {p.numero} "
+                f"| {gfm.area_km2(p):.0f} | {_percento(m.visti / m.pixel)} "
+                f"| {_percento(m.quota_osservabile)} | {_percento(m.permanente / m.pixel)} "
+                f"| {allagati} km² |"
+            )
     r += [
         "",
         f"In questa corsa {rifatte} misure sono state rifatte dai raster e tornano identiche."
@@ -157,8 +173,8 @@ def testo(s: gfm.Snapshot, righe: list[gfm.Riga], rifatte: int | None) -> str:
         "",
         "## Ritardi",
         "",
-        "| Evento | Passaggio GFM (UTC) | Pubblicato dopo | Versione |",
-        "|---|---|---|---|",
+        "| Evento | Passaggio GFM (UTC) | Pubblicato dopo | Elaborato il | Versione |",
+        "|---|---|---|---|---|",
     ]
     visti: set[tuple[str, int]] = set()
     versioni = {i.id: i.versione for e in s.eventi for sc in e.scene for i in sc.item}
@@ -167,21 +183,24 @@ def testo(s: gfm.Snapshot, righe: list[gfm.Riga], rifatte: int | None) -> str:
         if q is None or (x.evento, q.orbita) in visti:
             continue
         visti.add((x.evento, q.orbita))
-        attesa = _ore(q.ritardo) if q.ritardo else f"riprocessato il {q.pubblicato:%Y-%m-%d}"
+        attesa = _ore(q.ritardo) if q.ritardo else "riprocessamento"
         versione = ", ".join(sorted({versioni[i] for i in q.item}))
-        r.append(f"| {x.evento} | {q.inizio:%Y-%m-%d %H:%M} | {attesa} | {versione} |")
+        r.append(
+            f"| {x.evento} | {q.inizio:%Y-%m-%d %H:%M} | {attesa} "
+            f"| {q.elaborato:%Y-%m-%d} | {versione} |"
+        )
     r += [
         "",
         "## Limiti",
         "",
-        "- L'impronta della singola immagine EMS dentro l'area non è pubblicata qui: si assume "
-        "che copra l'area.",
+        "- Il perimetro EMS è quello del prodotto, non la nuvolosità o il bordo della singola "
+        "immagine.",
         "- Il passaggio utile in Romagna è del 22 maggio 2023: vede la piena che resta, "
         "non il picco.",
         "- Il prodotto GFM del 2023 è un riprocessamento: non dice in quanto tempo "
         "sarebbe arrivato allora.",
-        "- A Sesto Fiorentino GFM copre l'area ma nel passaggio indipendente vede quasi niente "
-        "acqua: come confronto vale poco. Il caso solido è la Romagna.",
+        "- «Utilizzabile» non vuol dire ricco: dove GFM vede quasi niente acqua (ultima colonna) "
+        "il confronto dice poco. Il caso solido è la Romagna.",
         "- Tre eventi non descrivono tutta l'Italia.",
         "- Quanto GFM ed EMS concordino non è misurato qui.",
         "",

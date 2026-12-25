@@ -5,11 +5,13 @@ chiede, per ogni prodotto EMS: c'è un passaggio vicino nel tempo? riprende
 l'area? quanta ne può giudicare la maschera di esclusione? E l'etichetta EMS è
 indipendente, o è disegnata sulla stessa immagine?
 
-Tre regole:
+Quattro regole:
 
 * l'impronta di una scena dice dove il satellite ha guardato, non dove GFM sa
   rispondere: conta la quota **osservabile**, misurata sui raster;
 * un pixel escluso o fuori scena è «non osservabile», mai asciutto;
+* si misura il perimetro di **quel** prodotto EMS, che può essere una piccola parte
+  dell'area dell'attivazione;
 * un'etichetta EMS tratta dalla stessa scena non prova niente di indipendente.
 """
 
@@ -33,8 +35,7 @@ if TYPE_CHECKING:
 
 SNAPSHOT = Path(__file__).resolve().parents[1] / "data" / "casi" / "gfm-ems" / "snapshot.json.gz"
 
-#: Criteri di lettura, fissati prima di misurare la quota osservabile di tutte le
-#: aree. Non entrano in nessun punteggio.
+#: Criteri di lettura. Non entrano in nessun punteggio.
 MAX_SCARTO = timedelta(hours=24)
 MIN_RIPRESA = 0.90
 MIN_OSSERVABILE = 0.50
@@ -42,6 +43,11 @@ MIN_OSSERVABILE = 0.50
 STESSA_SCENA = timedelta(minutes=5)
 #: Un prodotto uscito mesi dopo è un riprocessamento: non dice il ritardo operativo.
 RIPROCESSATO = timedelta(days=30)
+
+#: Ciò che EMS conta come acqua; una frana o una colata non lo è.
+FENOMENI_ACQUA = frozenset({"Flooded area", "Flood trace"})
+NON_MISURATA = "quota osservabile non misurata"
+STESSA_IMMAGINE = "l'etichetta EMS viene dalla stessa immagine"
 
 Referenza = Literal["indipendente", "stessa scena", "non verificabile"]
 
@@ -52,6 +58,7 @@ class _Rigido(BaseModel):
 
 class Item(_Rigido):
     id: str
+    elaborato: AwareDatetime
     pubblicato: AwareDatetime
     versione: str
     estensione: bool
@@ -67,43 +74,60 @@ class Scena(_Rigido):
     item: list[Item]
 
 
-class Prodotto(_Rigido):
-    tipo: str
-    numero: int
-    sensore: str | None
-    acquisito: AwareDatetime | None
-    consegnato: AwareDatetime | None
-    evento_osservato: bool
+class Immagine(_Rigido):
+    sensore: str
+    acquisita: AwareDatetime
 
 
-class FinestraRaster(_Rigido):
+class Raster(_Rigido):
     file: str
     sha256: str
 
 
+class FinestraItem(_Rigido):
+    """I tre ritagli di un item GFM: allagato, esclusione, acqua di riferimento."""
+
+    item: str
+    piena: Raster
+    esclusione: Raster
+    acqua: Raster
+
+
 class Misura(_Rigido):
-    """I pixel da 20 m dell'area per un passaggio: totali, ripresi, osservabili, allagati."""
+    """I pixel da 20 m del perimetro, per un passaggio."""
 
     orbita: int
     pixel: int = Field(gt=0)
     visti: int
     osservabili: int
-    piena: int
-    finestre: list[FinestraRaster]
+    permanente: int
+    allagati: int
+    finestre: list[FinestraItem]
+
+    @property
+    def quota_osservabile(self) -> float:
+        return self.osservabili / self.pixel
 
 
-class Area(_Rigido):
-    numero: int
+class Prodotto(_Rigido):
+    """Un prodotto EMS su una sua area, con il perimetro che ha davvero analizzato."""
+
+    area: int
     nome: str
+    tipo: str
+    numero: int
+    immagini: list[Immagine]
+    consegnato: AwareDatetime | None
     perimetro: str
-    prodotti: list[Prodotto]
-    misure: list[Misura]
+    disegnato: bool
+    fenomeni: list[str]
+    misura: Misura | None
 
 
 class Evento(_Rigido):
     codice: str
     luogo: str
-    aree: list[Area]
+    prodotti: list[Prodotto]
     scene: list[Scena]
 
 
@@ -123,6 +147,7 @@ class Passaggio:
     orbita: int
     inizio: AwareDatetime
     ripresa: float
+    elaborato: AwareDatetime
     pubblicato: AwareDatetime
     completo: bool
     """Ogni item ha estensione, maschera di esclusione e acqua di riferimento."""
@@ -143,7 +168,6 @@ class Passaggio:
 @dataclass(frozen=True, slots=True)
 class Riga:
     evento: str
-    area: Area
     prodotto: Prodotto
     passaggio: Passaggio | None
     scarto: timedelta | None
@@ -164,13 +188,13 @@ def _metrico(g: shapely.Geometry) -> shapely.Geometry:
     return shapely.transform(g, lambda x, y: _A_METRI.transform(x, y), interleaved=False)
 
 
-def area_km2(area: Area) -> float:
-    return float(_metrico(shapely.from_wkt(area.perimetro)).area) / 1e6
+def area_km2(p: Prodotto) -> float:
+    return float(_metrico(shapely.from_wkt(p.perimetro)).area) / 1e6
 
 
-def passaggi(area: Area, scene: Sequence[Scena]) -> list[Passaggio]:
-    """I passaggi che toccano l'area, ognuno con la quota che ne riprende."""
-    perimetro = _metrico(shapely.from_wkt(area.perimetro))
+def passaggi(prodotto: Prodotto, scene: Sequence[Scena]) -> list[Passaggio]:
+    """I passaggi che toccano il perimetro, ognuno con la quota che ne riprende."""
+    perimetro = _metrico(shapely.from_wkt(prodotto.perimetro))
     per_orbita: dict[tuple[str, int], list[tuple[Scena, shapely.Geometry]]] = defaultdict(list)
     for s in scene:
         comune = perimetro.intersection(_metrico(shapely.Polygon(s.impronta)))
@@ -185,6 +209,7 @@ def passaggi(area: Area, scene: Sequence[Scena]) -> list[Passaggio]:
                 orbita,
                 min(s.inizio for s, _ in pezzi),
                 shapely.union_all([g for _, g in pezzi]).area / perimetro.area,
+                max(i.elaborato for i in item),
                 max(i.pubblicato for i in item),
                 all(i.estensione and i.esclusione and i.acqua for i in item),
                 tuple(sorted({i.id for i in item})),
@@ -210,26 +235,33 @@ def _percento(x: float) -> str:
     return f"{100 * x:.0f}%"
 
 
-def _riga(evento: str, area: Area, p: Prodotto, trovati: Sequence[Passaggio]) -> Riga:
+def valuta(evento: Evento, p: Prodotto) -> Riga:
     def esclusa(motivo: str) -> Riga:
-        return Riga(evento, area, p, None, None, "non verificabile", None, motivo)
+        return Riga(evento.codice, p, None, None, "non verificabile", None, motivo)
 
-    if not p.evento_osservato:
-        return esclusa("EMS non ha disegnato l'allagamento")
-    if p.acquisito is None or p.sensore is None:
-        return esclusa("immagine EMS senza sensore o senza ora")
-    if p.sensore == "aerial":
-        return esclusa("foto aerea con il giorno ma senza l'ora")
-    scelto = _scegli(trovati, p.acquisito)
+    if not p.disegnato:
+        return esclusa("EMS non ha disegnato l'evento")
+    if not FENOMENI_ACQUA & set(p.fenomeni):
+        return esclusa("EMS ha mappato frane o colate, non un allagamento")
+    if not p.immagini:
+        return esclusa("nessuna immagine EMS dichiarata")
+    if any(i.sensore == "aerial" for i in p.immagini):
+        return esclusa("una foto aerea ha il giorno ma non l'ora")
+    trovati = passaggi(p, evento.scene)
+    # Con più immagini conta la più lontana dal passaggio: i poligoni non dicono da quale vengono.
+    scelto = _scegli(trovati, p.immagini[0].acquisita)
     if scelto is None:
         return esclusa("nessun passaggio GFM sull'area")
-    scarto = scelto.inizio - p.acquisito
-    stessa = p.sensore == "Sentinel-1" and abs(scarto) <= STESSA_SCENA
-    misura = next((m for m in area.misure if m.orbita == scelto.orbita), None)
-    osservabile = misura.osservabili / misura.pixel if misura else None
+    scarto = max((scelto.inizio - i.acquisita for i in p.immagini), key=abs)
+    stessa = any(
+        i.sensore == "Sentinel-1" and abs(scelto.inizio - i.acquisita) <= STESSA_SCENA
+        for i in p.immagini
+    )
+    misura = p.misura if p.misura and p.misura.orbita == scelto.orbita else None
+    osservabile = misura.quota_osservabile if misura else None
     motivo: str | None = None
     if stessa:
-        motivo = "l'etichetta EMS viene dalla stessa immagine"
+        motivo = STESSA_IMMAGINE
     elif abs(scarto) > MAX_SCARTO:
         motivo = f"passaggio più vicino a {abs(scarto) / timedelta(hours=1):.0f} ore"
     elif scelto.ripresa < MIN_RIPRESA:
@@ -237,28 +269,23 @@ def _riga(evento: str, area: Area, p: Prodotto, trovati: Sequence[Passaggio]) ->
     elif not scelto.completo:
         motivo = "manca una maschera di GFM"
     elif osservabile is None:
-        motivo = "quota osservabile non misurata"
+        motivo = NON_MISURATA
     elif osservabile < MIN_OSSERVABILE:
         motivo = f"osservabile solo al {_percento(osservabile)}"
     referenza: Referenza = "stessa scena" if stessa else "indipendente"
-    return Riga(evento, area, p, scelto, scarto, referenza, osservabile, motivo)
+    return Riga(evento.codice, p, scelto, scarto, referenza, osservabile, motivo)
 
 
 def confronta(s: Snapshot) -> list[Riga]:
     """Una riga per ogni prodotto EMS, utilizzabile o esclusa con il suo motivo."""
-    out = []
-    for e in s.eventi:
-        for a in e.aree:
-            trovati = passaggi(a, e.scene)
-            out += [_riga(e.codice, a, p, trovati) for p in a.prodotti]
-    return out
+    return [valuta(e, p) for e in s.eventi for p in e.prodotti]
 
 
 def esito_evento(righe: Sequence[Riga]) -> tuple[str, str]:
     """GO, NO-GO o INCONCLUSIVE per un evento, con il motivo."""
     buone = [r for r in righe if r.esclusa is None]
     if buone:
-        aree = sorted({r.area.nome for r in buone})
+        aree = sorted({r.prodotto.nome for r in buone})
         return "GO", f"coppie indipendenti utilizzabili: {len(buone)} ({', '.join(aree)})"
     cieche = [r for r in righe if r.osservabile is not None and r.referenza == "indipendente"]
     if cieche and all((r.osservabile or 0.0) < MIN_OSSERVABILE for r in cieche):
@@ -267,25 +294,29 @@ def esito_evento(righe: Sequence[Riga]) -> tuple[str, str]:
 
 
 def esito(per_evento: Sequence[str]) -> str:
-    """GO solo se la maggioranza degli eventi lo è; il GO vale come riferimento osservativo."""
-    if 2 * sum(1 for e in per_evento if e == "GO") > len(per_evento):
-        return "GO"
-    return "NO-GO" if per_evento and all(e == "NO-GO" for e in per_evento) else "INCONCLUSIVE"
+    """GO o NO-GO solo se tutti gli eventi concordano, altrimenti INCONCLUSIVE."""
+    return per_evento[0] if per_evento and len(set(per_evento)) == 1 else "INCONCLUSIVE"
 
 
 def conta(
-    pezzi: Sequence[tuple[NDArray[np.uint8], NDArray[np.uint8]]], dentro: NDArray[np.bool_]
-) -> tuple[int, int, int, int]:
-    """(pixel, visti, osservabili, allagati) di un'area, da più scene sulla stessa griglia.
+    pezzi: Sequence[tuple[NDArray[np.uint8], NDArray[np.uint8], NDArray[np.uint8]]],
+    dentro: NDArray[np.bool_],
+) -> tuple[int, int, int, int, int]:
+    """(pixel, visti, osservabili, acqua permanente, allagati) di un perimetro.
 
-    Ogni pezzo è (estensione, esclusione). 255 è «nessun dato»; un pixel è
-    osservabile se almeno una scena lo vede e non lo esclude.
+    Ogni pezzo è (allagato, esclusione, acqua di riferimento) di una scena, sulla
+    stessa griglia. 255 è «nessun dato». Un pixel è osservabile se almeno una scena
+    lo vede, non lo esclude e non è acqua già di norma: lì GFM può dire «allagato».
     """
-    visti, osservabili, piena = (dentro & False for _ in range(3))
-    for estensione, esclusione in pezzi:
-        vista = dentro & (estensione != 255)
-        buona = vista & (esclusione == 0)
+    visti, osservabili, permanente, allagati = (dentro & False for _ in range(4))
+    for piena, esclusione, acqua in pezzi:
+        vista = dentro & (piena != 255)
+        giudicabile = vista & (esclusione == 0)
+        di_norma = giudicabile & (acqua != 0)
         visti = visti | vista
-        osservabili = osservabili | buona
-        piena = piena | (buona & (estensione == 1))
-    return int(dentro.sum()), int(visti.sum()), int(osservabili.sum()), int(piena.sum())
+        permanente = permanente | di_norma
+        osservabili = osservabili | (giudicabile & ~di_norma)
+        allagati = allagati | (giudicabile & (piena == 1))
+    conti = (dentro, visti, osservabili, permanente, allagati)
+    pixel, v, o, p, a = (int(c.sum()) for c in conti)
+    return pixel, v, o, p, a
