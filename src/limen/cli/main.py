@@ -25,6 +25,7 @@ Usage:
     limen susceptibility-validate Suscettibilità senza IFFI contro S, a blocchi spaziali (#815).
     limen susceptibility-lab S di produzione contro frequency ratio, per affidabilità IFFI (#824).
     limen analogs            Gli analoghi storici di un comune o di una cella, JSON (#829).
+    limen case-report        La piena dell'Isarco del 2021 da uno snapshot, senza rete (#1075).
     limen failure-report     Perché un evento è stato mancato, dal breakdown; sola lettura (#832).
     limen data-quality       Job fermi o falliti e celle non misurate, in parole (#421).
     limen glofas-thresholds  Soglie GloFAS dei periodi di ritorno per nodo (#522).
@@ -118,6 +119,7 @@ from limen.cli.calibrate import run as _run_calibrate
 from limen.cli.campaign_report import run as _run_campaign_report
 from limen.cli.carica_vettori import FORZA_ENV as VETTORI_FORZA_ENV
 from limen.cli.carica_vettori import run as _run_carica_vettori
+from limen.cli.case_report import run as _run_case_report
 from limen.cli.catalogo_verita import run as _run_catalogo_verita
 from limen.cli.catasti_incendi import run as _run_catasti_incendi
 from limen.cli.clima_pioggia import run as _run_clima_pioggia
@@ -590,6 +592,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "(env: LIMEN_VERIFICHE_DAL / _AL)",
     )
     sub.add_parser(
+        "case-report",
+        help="la piena dell'Isarco del 4-5 agosto 2021 da uno snapshot congelato: copertura, "
+        "massimi, figura; senza rete né database (#1075)",
+    )
+    sub.add_parser(
         "failure-report",
         help="perché un evento è stato mancato o un'allerta è partita senza evento, dal "
         "breakdown salvato; sola lettura (env: LIMEN_FAILURE_DAL / _AL / _RADIUS_KM) (#832)",
@@ -991,6 +998,7 @@ def main(argv: list[str] | None = None) -> int:
         "verifications-report": _run_verifiche_report,
         "truth-catalog": _run_catalogo_verita,
         "truth-audit": _run_truth_audit,
+        "case-report": _run_case_report,
         "failure-report": _run_failure_report,
         "benchmark": _run_benchmark,
         "eo-quality-report": _run_eo_quality_report,

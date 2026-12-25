@@ -7,10 +7,12 @@
     dimostrare con quel dato? E che cosa avremmo potuto sapere **prima**
     della piena?
 
-!!! note "Stato: episodio documentato, dataset da verificare"
-    La piena del 4–5 agosto 2021 è documentata dalla Provincia. Il dataset
-    non è ancora acquisito né validato. Le figure geografiche sono schemi;
-    i grafici numerici sono **sintetici**, non misure del 2021.
+!!! note "Stato: osservazioni acquisite, nessun replay di previsione"
+    Le misure del 4–5 agosto 2021 sono congelate nel repository e si
+    rileggono senza rete. Come **archivio di osservazioni** l'esito è GO;
+    come **replay di una previsione** è INCONCLUSIVE, perché di allora non
+    abbiamo nessuna previsione emessa. La figura 5 mostra misure vere; le
+    figure 1–4 sono schemi ed esempi sintetici.
     Limen non emette allerte ufficiali e questo studio non modifica il motore.
 
 ## 1. La scena: un bacino, una piena
@@ -27,14 +29,13 @@ a Chiusa, a valle. È un riscontro storico, non un perimetro di allagamento
 del tratto di Vipiteno. Il successivo episodio del 7–8 agosto nell'alta
 valle è distinto e non va usato per completare questa serie.
 
-Per l'audit dell'alto bacino il primo candidato è
-[Campo di Trens](https://meteo.provincia.bz.it/it/stazioni-idrometriche/37230PG);
-[Vipiteno](https://meteo.provincia.bz.it/it/stazioni-idrometriche/32470PG)
-resta da verificare per quella finestra. Per vedere una misura effettiva
-dell'evento si può consultare il grafico di livello di **Bressanone** nel
-[Climareport provinciale E19](https://wetter.provinz.bz.it/publikationen.asp?publ_action=300&publ_image_id=606811#page=4):
-è un contesto a valle, non una serie di Vipiteno né un dato già acquisito
-da Limen Lab.
+Le stazioni scelte nell'alto bacino sono tre idrometri,
+[Campo di Trens](https://meteo.provincia.bz.it/it/stazioni-idrometriche/37230PG),
+[Vipiteno](https://meteo.provincia.bz.it/it/stazioni-idrometriche/32470PG) e
+Rio Ridanna a Vipiteno, più il pluviometro di Vipiteno. Che cosa hanno
+misurato è nel paragrafo 5. Più a valle, il
+[Climareport provinciale E19](https://wetter.provinz.bz.it/publikationen.asp?publ_action=300&publ_image_id=606811#page=4)
+riporta il livello a **Bressanone**: è contesto, e non fa parte dei nostri dati.
 
 ![Schema concettuale: un pluviometro misura la pioggia, un idrometro legge il livello del corso d'acqua, un rapporto indipendente descrive eventuali impatti.](figure/odh-bacino.svg)
 
@@ -94,15 +95,44 @@ punto interrogativo non dice nulla sul livello del rischio.*
 | Previsioni archiviate, se esistono | Emissione, validità, versione, sorgente e anticipo | Ripetere solo un confronto davvero possibile a quella data |
 | Manifest | Finestra UTC, licenza, attribuzione, versioni, checksum e trasformazioni | Ripetere la prova sulla stessa copia senza dipendere da API live |
 
-L'audit cerca **due o tre stazioni** nello stesso bacino per una finestra
-breve. Una volta verificata la licenza, congela file e manifest; se la
-redistribuzione non è consentita, si pubblicano schema e procedura, non
-i record. `limen-core` integra i dati delle librerie; `limen-lab` conduce
-le misure con i worker esistenti, offline e su CPU. Limen potrà mostrare
-provenienza e risultati nella propria UI; non servono `limen-gpu`, né
-un giudizio di `limen-agents` per stabilire se i dati bastano.
+La licenza è CC0 in entrambi i cataloghi, quindi pubblichiamo i record e non
+solo lo schema. Lo snapshot è nella cartella `src/limen/data/casi/isarco-2021-08/`:
+le risposte originali, compresse, e un manifest con indirizzi, orari di
+scarico e impronte. Un comando rilegge tutto, senza rete e senza database:
 
-## 5. Che cosa ci portiamo a casa
+```bash
+uv run limen case-report
+```
+
+Se un file cambia, il comando si ferma. Non servono GPU né modelli.
+
+## 5. Che cosa hanno visto le stazioni
+
+![Pioggia oraria a Vipiteno e portata in tre stazioni fra il 4 e il 6 agosto 2021: la pioggia si concentra fra il pomeriggio del 4 e l'una di notte del 5; le portate salgono dalla sera e hanno il massimo intorno a mezzanotte.](figure/odh-piena-2021.svg)
+
+*Figura 5. Misure della Provincia autonoma di Bolzano, licenza CC0, grezze e
+non validate. Una lettura mancante interromperebbe la linea; qui non ne manca
+nessuna.*
+
+| Stazione | Letture | Massimo | Quando |
+| --- | --- | --- | --- |
+| Isarco a Campo di Trens | 288 su 288 | 192 m³/s | 5 agosto, 00:20 |
+| Rio Ridanna a Vipiteno | 288 su 288 | 111 m³/s | 5 agosto, 00:10 |
+| Isarco a Vipiteno | 288 su 288 | 42,9 m³/s | 4 agosto, 22:20 |
+| Pioggia a Vipiteno | 576 su 576 | 60,1 mm in due giorni | — |
+
+Dove i due canali hanno la stessa stazione, ogni istante comune ha lo stesso
+valore: è lo stesso sensore, visto da due porte. Due trappole trovate per strada:
+
+- l'Open Data Hub tiene insieme letture da 5 minuti e totali giornalieri di
+  pioggia. Sommandoli, 60,1 mm diventano 127,4;
+- l'ora di registrazione dell'Hub è circa due ore dopo la misura, quanto il
+  fuso estivo. Può essere un vero ritardo, o un'ora locale scritta come UTC.
+  Per questo non certifichiamo che cosa si sapesse quella sera.
+
+Il [rapporto completo](../misure/caso_isarco-2021-08.md) ha coperture, limiti e impronte.
+
+## 6. Che cosa ci portiamo a casa
 
 - **Esito osservativo:** un dataset con provenienza, copertura e buchi
   tracciati è utile per ricostruire questa piena. Una misura di livello

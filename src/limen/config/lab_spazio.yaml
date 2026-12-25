@@ -137,6 +137,9 @@ commands:
     rules:
       - {order: [LIMEN_VERIFICHE_DAL, LIMEN_VERIFICHE_AL]}
 
+  case-report:
+    variables: {}
+
   failure-report:
     variables:
       LIMEN_FAILURE_DAL: {type: datetime}

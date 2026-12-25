@@ -106,6 +106,8 @@ _COMANDI: dict[str, Comando] = {
     # e le allerte fino a oggi, non sceglie niente; le metriche portano i
     # gruppi da cui `lab propose-from-failures` ricava le ipotesi.
     "failure-report": Comando(("LIMEN_FAILURE_",)),
+    # Un caso di piena congelato nel pacchetto (#1075): niente database né rete.
+    "case-report": Comando(()),
     "benchmark": Comando(("LIMEN_BENCHMARK_", "LIMEN_TRUTH_")),
     # La qualità delle evidenze satellitari (#830): legge il catalogo e, se le
     # ha, le serie di un backtest con la soglia del benchmark; divide la misura
