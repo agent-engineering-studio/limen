@@ -11,7 +11,7 @@ import pytest
 from limen.agents import testi_regione
 from limen.agents.testi_regione import TestoRifiutatoError as Rifiutato
 from limen.api.dependencies import AppDependencies
-from limen.api.jobs.ids import JOB_HOURLY_MONITORING
+from limen.api.jobs.ids import JOB_HOURLY_MONITORING, JOB_NOWCAST_MONITORING
 from limen.api.main import build_app_with_deps
 from limen.config.settings import Settings
 from limen.core.models.hazard import DEFAULT_HAZARD
@@ -23,22 +23,25 @@ from tests.integration.test_briefing_enrichment_db import _AOI_ID, _RUN_ID, _see
 pytestmark = pytest.mark.integration
 
 _IT = "Il versante resta da guardare con attenzione anche nelle prossime ore di oggi. " * 20
-_EN = "The slope still deserves attention over the coming hours."
+_EN = "The slope still deserves close attention over the next few hours of today. " * 20
 
 
-async def _corsa(assessment_id: int = _RUN_ID) -> None:
+async def _corsa(
+    assessment_id: int = _RUN_ID, *, job: str = JOB_HOURLY_MONITORING, metriche: str = "hazard"
+) -> None:
     async with acquire() as conn:
         await conn.execute(
             """
             INSERT INTO job_runs (job_id, scope, started_at, finished_at, status, metrics, host)
             VALUES ($1, $2, $3, $3, 'ok',
-                    jsonb_build_object('hazard', $4::text, 'assessment_id', $5::int), 'prova')
+                    jsonb_build_object($6::text, $4::text, 'assessment_id', $5::int), 'prova')
             """,
-            JOB_HOURLY_MONITORING,
+            job,
             _AOI_ID,
             datetime.now(UTC),
             DEFAULT_HAZARD.value,
             assessment_id,
+            metriche,
         )
 
 
@@ -92,7 +95,7 @@ async def test_il_giro_intero_non_tocca_un_punteggio(seeded: None) -> None:
         False,
         _RUN_ID,
     )
-    assert en.testo == _EN and en.scritta >= it.scritta
+    assert en.testo == _EN.strip() and en.scritta >= it.scritta
     assert voce not in await testi_regione.elenco()
     assert await _punteggi() == prima
 
@@ -116,7 +119,7 @@ async def test_un_testo_rifiutato_non_si_salva(seeded: None) -> None:
     assert await spiegazioni_repo.leggi(_AOI_ID, DEFAULT_HAZARD) is None
 
 
-async def test_un_testo_su_una_classe_passata_non_si_mostra(seeded: None) -> None:
+async def test_un_testo_scaduto_o_su_una_classe_passata_non_si_mostra(seeded: None) -> None:
     await _corsa()
     await _salva()
     deps = await AppDependencies.build(
@@ -138,7 +141,28 @@ async def test_un_testo_su_una_classe_passata_non_si_mostra(seeded: None) -> Non
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         assert await visti(c) == (True, True, True)
+        async with acquire() as conn:
+            await conn.execute("UPDATE spiegazioni_regione SET scritta = now() - interval '25 h'")
+        assert await visti(c) == (False, False, False)
+        await _salva()
+        assert await visti(c) == (True, True, True)
         await _declassa()
         assert await visti(c) == (False, False, False)
     await SharedHttpClient.aclose()
     assert [v["livello"] for v in await testi_regione.elenco()] == ["High"]
+
+
+async def test_l_inglese_di_prima_non_accompagna_l_italiano_nuovo(seeded: None) -> None:
+    await _corsa()
+    await _salva()
+    await _salva(testo_en="")
+    regione = next(r for r in await regioni_repo.monitoraggio() if r["aoi_id"] == _AOI_ID)
+    assert regione["spiegazioni"][DEFAULT_HAZARD.value]["traduzioni"] == {}
+
+
+async def test_vale_anche_un_ricalcolo_dal_radar(seeded: None) -> None:
+    """Il nowcast non scrive il pericolo nelle metriche: sono sempre frane."""
+    await _corsa(_RUN_ID + 1, job=JOB_NOWCAST_MONITORING, metriche="altro")
+    await _salva()
+    it = await spiegazioni_repo.leggi(_AOI_ID, DEFAULT_HAZARD)
+    assert it is not None and it.run_id == _RUN_ID + 1

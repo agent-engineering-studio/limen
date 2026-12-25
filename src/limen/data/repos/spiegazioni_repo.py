@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from limen.config.settings import get_settings
 from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
 
@@ -124,14 +125,22 @@ async def classe_attuale(aoi_id: str, hazard: HazardType) -> str | None:
     return classe
 
 
+def scaduta(scritta: datetime) -> bool:
+    """Passata l'età in cui un testo va riscritto, non si mostra più."""
+    return datetime.now(UTC) - scritta > timedelta(hours=get_settings().llm.briefing_min_hours)
+
+
 async def leggi_attuale(aoi_id: str, hazard: HazardType) -> Spiegazione | None:
-    """La spiegazione dell'AI, solo se parla della classe di adesso.
+    """La spiegazione dell'AI, solo se è fresca e parla della classe di adesso.
 
     Un testo scritto quando la regione era calma, letto quando non lo è più,
-    rassicura a torto; al suo posto si mostra quello deterministico.
+    rassicura a torto; uno di ieri racconta la pioggia di ieri. Al loro posto si
+    mostra quello deterministico.
     """
     s = await leggi(aoi_id, hazard)
-    if s is None or s.ripiego or s.livello != await classe_attuale(aoi_id, hazard):
+    if s is None or s.ripiego or scaduta(s.scritta):
+        return None
+    if s.livello != await classe_attuale(aoi_id, hazard):
         return None
     return s
 

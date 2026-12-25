@@ -13,8 +13,12 @@ from limen.agents.testi_regione import controlla
 from limen.mcp import lavori, server
 from limen.mcp.tools import ADMIN_TOKEN_ENV
 
-_NUMERI = "Celle: 23214; high+: 12\n- c score=0.669 pioggia_mm=84.5 ore=36"
-_FRASE = "Sul versante la pioggia di 84,5 mm pesa sul terreno già fragile e bagnato. "
+_NUMERI = (
+    "Aoi: it-liguria\nModel: v1.1\nCelle: 23214; high+: 12\n"
+    "- it-liguria|12|140 score=0.669 pioggia_evento_mm=84 durata_evento_h=36"
+)
+_PIOGGIA = [{"cumulated_mm": 84.0, "duration_h": 36.0}]
+_FRASE = "Sul versante la pioggia di 84 mm in 36 ore pesa sul terreno già fragile e bagnato. "
 
 
 def _testo(frase: str = _FRASE) -> str:
@@ -67,7 +71,10 @@ async def test_il_lavoro_parte_in_sottofondo_e_l_esito_si_legge_dopo(
     script = tmp_path / "scripts" / "refresh.sh"
     script.parent.mkdir()
     via = tmp_path / "via"
-    script.write_text(f'while [ ! -e "{via}" ]; do sleep 0.05; done; echo "modo $1"; exit 1\n')
+    script.write_text(
+        f'while [ ! -e "{via}" ]; do sleep 0.05; done; '
+        'echo "[refresh] modo $1, vedi /Volumes/X/a.log"; echo "/Users/x"; exit 1\n'
+    )
     monkeypatch.setattr(lavori, "SCRIPT", script)
 
     assert (await lavori.avvia("export"))["avviato"] == "export"
@@ -78,10 +85,10 @@ async def test_il_lavoro_parte_in_sottofondo_e_l_esito_si_legge_dopo(
     via.touch()
     esito = await _finito("export")
     assert esito["riuscito"] is False
-    assert esito["ultime_righe"] == ["modo --prova"]
+    assert esito["ultime_righe"] == ["[refresh] modo --prova, vedi …"]
 
     await lavori.avvia("cycle")
-    assert (await _finito("cycle"))["ultime_righe"] == ["modo --dati"]
+    assert (await _finito("cycle"))["ultime_righe"] == ["[refresh] modo --dati, vedi …"]
 
 
 async def test_nel_container_lo_dice(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -90,22 +97,64 @@ async def test_nel_container_lo_dice(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     assert lavori.stato() == {}
 
 
+def _inglese(frase: str = "The 84 mm of rain in 36 hours weighs on the slope. ") -> str:
+    return frase + "The ground still deserves attention today as well. " * 28
+
+
+def _motivi(testo: str, inglese: str = "") -> list[str]:
+    return controlla(testo, inglese, _NUMERI, pioggia=_PIOGGIA)
+
+
 def test_un_testo_con_i_numeri_veri_passa() -> None:
-    assert controlla(_testo(), "The 84.5 mm of rain weighs on the slope.", _NUMERI) == []
-    assert controlla(_testo(), "", _NUMERI) == []
+    assert _motivi(_testo(), _inglese()) == []
+    assert _motivi(_testo()) == []
 
 
 @pytest.mark.parametrize(
-    ("testo", "inglese"),
+    "frase",
     [
-        (_testo("Sono caduti 91,3 mm di pioggia. "), ""),
-        (_testo() + "\n\nFonti:\n- 91,3 mm", ""),
-        ("Troppo corto.", ""),
-        (_testo("È un'emergenza per la regione. "), ""),
-        (_testo(), "The 91.3 mm of rain weighs on the slope."),
-        (_testo(), _testo()),
+        "Sono caduti 91,3 mm di pioggia. ",
+        "Sono caduti 90 mm di pioggia. ",
+        "Ha piovuto per 48 ore. ",
+        "Sono caduti 140 mm di pioggia. ",
+        "Sono caduti 36 mm di pioggia. ",
+        "Sono caduti cento millimetri. ",
+        "Piove da tre ore. ",
+        "È un'emergenza per la regione. ",
+        "Non c'è alcun pericolo. ",
+        "Si può stare tranquilli. ",
+        "Scrivete a info@example.it per saperne di più. ",
+        "Leggete https://example.it/allerta per saperne di più. ",
     ],
-    ids=["inventato", "nelle-fonti", "corto", "allarme", "inglese-diverso", "inglese-non-tradotto"],
 )
-def test_un_testo_che_non_torna_si_rifiuta(testo: str, inglese: str) -> None:
-    assert controlla(testo, inglese, _NUMERI)
+def test_una_frase_che_non_torna_fa_rifiutare_il_testo(frase: str) -> None:
+    assert _motivi(_testo(frase))
+
+
+def test_numeri_nascosti_nelle_fonti_e_testo_corto() -> None:
+    assert _motivi(_testo() + "\n\nFonti:\n- 91,3 mm")
+    assert _motivi("Troppo corto.")
+
+
+def test_fuori_dalle_frane_i_numeri_fissi_e_gli_id_non_passano() -> None:
+    for numero in ("90", "140", "1,1"):
+        assert controlla(_testo(f"Il valore è {numero}. "), "", _NUMERI)
+    assert controlla(_testo("Nelle prossime 72 ore. "), "", "pioggia_prevista_72h_mm=30") == []
+
+
+@pytest.mark.parametrize(
+    "inglese",
+    [
+        "ok",
+        _testo(),
+        _inglese("The 91.3 mm of rain in 36 hours. "),
+        '{"testo": "' + _inglese() + '"}',
+        _inglese() + "\n- a list",
+        _inglese() + "This is an emergency.",
+        _inglese() + "There is no danger.",
+        _inglese() + "A hundred towns.",
+        _inglese() + "See www.example.com.",
+    ],
+)
+def test_una_versione_inglese_che_non_torna_si_rifiuta(inglese: str) -> None:
+    assert _motivi(_testo(), inglese)

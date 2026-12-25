@@ -195,6 +195,7 @@ def test_i_soli_dati_non_fotografano_e_non_segnano_la_giornata(refresh: Refresh)
     assert refresh.passi == ["cycle", "backup", "cycle", "export-demo", "pubblica --si"]
     assert refresh.lancia("--dati").returncode == 0
     assert refresh.passi[-1] == "cycle"
+    assert refresh.lancia("--dati", "--prova").returncode == 64
 
 
 def test_la_pulizia_tocca_solo_cio_che_ha_creato(refresh: Refresh) -> None:

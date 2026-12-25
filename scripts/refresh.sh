@@ -38,6 +38,8 @@ for a in "$@"; do
   esac
 done
 
+if [ "$DATI$PROVA" = 11 ]; then echo "[refresh] --dati e --prova insieme non hanno senso" >&2; exit 64; fi
+
 dico() { echo "[refresh] $(date +%H:%M:%S) $*"; }
 fermo() { echo "[refresh] FERMO: $*" >&2; exit 1; }
 

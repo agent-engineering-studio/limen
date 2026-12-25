@@ -715,7 +715,7 @@ parole le scrive il laboratorio.
 
 ??? note "Per chi sviluppa"
     - MCP: `src/limen/mcp/server.py` (`limen-ops`), ventinove strumenti
-      `tool_*`: ventuno in sola lettura (`STRUMENTI_LETTURA`) e tre
+      `tool_*`: ventitré in sola lettura (`STRUMENTI_LETTURA`) e sei
       amministrativi (`tool_run_monitor`, `tool_build_report`,
       `tool_forecast_history`, `tool_cycle_start`, `tool_text_save`,
       `tool_export`) dietro `MCP_ADMIN_TOKEN`, spenti se la

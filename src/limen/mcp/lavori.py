@@ -8,6 +8,7 @@ meteo visto dall'host. Nel container lo script non c'è: lì si rifiuta.
 from __future__ import annotations
 
 import asyncio
+import re
 import tempfile
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -29,6 +30,9 @@ class _Lavoro:
     uscita: Path
     avviato: datetime
 
+
+#: Lo stato si legge senza token: niente percorsi della macchina.
+_PERCORSO = re.compile(r"(?<!\w)/\S+")
 
 _lavori: dict[str, _Lavoro] = {}
 
@@ -70,6 +74,8 @@ def stato() -> dict[str, Any]:
             "avviato": lavoro.avviato.isoformat(),
             "in_corso": codice is None,
             "riuscito": None if codice is None else codice == 0,
-            "ultime_righe": righe[-5:],
+            "ultime_righe": [_PERCORSO.sub("…", r) for r in righe if r.startswith("[refresh]")][
+                -5:
+            ],
         }
     return out

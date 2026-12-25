@@ -96,7 +96,7 @@ Scelte fatte scrivendo il codice:
 
 - La skill usa `limen region-text`, la stessa logica da riga di comando: l'attività pianificata non dipende da un server MCP acceso né da un token.
 - I lavori lunghi passano da `scripts/refresh.sh` (`--dati`, `--prova`), che ha già lucchetto, controllo del disco e tetti di tempo. Nel container lo script non c'è e gli strumenti rispondono con un errore.
-- Un testo che parla di una classe diversa da quella di adesso non si mostra più, né nell'API né sul sito: al suo posto c'è quello deterministico.
+- Un testo più vecchio di `LLM__BRIEFING_MIN_HOURS`, o su una classe diversa da quella di adesso, non si mostra più, né nell'API né sul sito.
 - Un testo si riscrive ogni giorno anche a classe ferma, se la regione è da Moderato in su: la pioggia di ieri non è quella di oggi.
 
 ## PR C — Fact check con il bollettino
