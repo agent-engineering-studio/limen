@@ -15,11 +15,12 @@ condizione per far girare il resto.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 import httpx
 from dpc_radar import DpcRadarError
-from dpc_radar.bulletins import API, Bulletin, fetch, issued, latest_name
+from dpc_radar.bulletins import API, Bulletin, fetch, issued, latest_name, name_on
 from tenacity import RetryError
 
 from limen.core.logging import get_logger
@@ -76,3 +77,9 @@ async def scarica(nome: str) -> Bulletin | None:
     except _DEGRADO as exc:
         log.warning("integration.degraded", source="dpc_bollettini", file=nome, error=str(exc))
         return None
+
+
+async def del_giorno(giorno: date) -> Bulletin | None:
+    """L'ultimo bollettino emesso in ``giorno`` (ora italiana), o ``None``."""
+    nome = name_on(await nomi(), giorno)
+    return None if nome is None else await scarica(nome)

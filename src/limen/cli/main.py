@@ -34,6 +34,7 @@ Usage:
     limen collect-events     Gli eventi della stampa, dai titoli al registro (#347).
     limen import-events      Gli eventi datati di un ente (CSV o GeoJSON) nel registro (#509).
     limen lead-time          Quanto prima Limen ha visto un evento, in JSON.
+    limen bulletin-check     Un evento contro Limen e il bollettino del giorno prima, in JSON.
     limen sensor             Registro dei sensori dei cittadini: approve, revoke (#253).
     limen measure            AUC e osservate/attese di una feature per cella (#480).
     limen measure-crop-burning I roghi agricoli anticipano gli incendi? Sola lettura (#714).
@@ -793,6 +794,15 @@ def _build_parser() -> argparse.ArgumentParser:
     anticipo.add_argument(
         "--tolerance", dest="tolleranza", type=int, default=12, help="ore attorno all'evento"
     )
+    confronto = sub.add_parser(
+        "bulletin-check",
+        help="un evento contro Limen e il bollettino DPC del giorno prima (JSON, sola lettura)",
+    )
+    confronto.add_argument("istat", help="codici ISTAT dei comuni, separati da virgola")
+    confronto.add_argument("pericolo", metavar="hazard", choices=[h.value for h in HazardType])
+    confronto.add_argument(
+        "quando", metavar="when", help="ora dell'evento con il fuso, 2026-10-10T15:00+02:00"
+    )
     sub.add_parser(
         "ingest-fire-history",
         help=(
@@ -1108,6 +1118,10 @@ def main(argv: list[str] | None = None) -> int:
             return 130
     if args.command == "lead-time":
         return asyncio.run(_run_anticipo(args.istat, args.pericolo, args.quando, args.tolleranza))
+    if args.command == "bulletin-check":
+        from limen.cli import confronto_bollettino
+
+        return asyncio.run(confronto_bollettino.run(args.istat, args.pericolo, args.quando))
     if args.command == "ems-sentinel1":
         from limen.cli import ems_sentinel1
 
