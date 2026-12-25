@@ -255,6 +255,28 @@ async def test_il_manifest_descrive_i_file(esportato: Path) -> None:
     assert manifest["bollettino_dpc"] is False
 
 
+async def test_gli_esempi_sono_celle_misurate_col_loro_centroide(
+    esportato: Path, celle: dict[str, str]
+) -> None:
+    esempi = _json(esportato / "manifest.json")["esempi"]
+    assert set(esempi) == set(PERICOLI)
+    assert esempi["landslide"]["cell_id"] == celle["moderata"]
+    assert esempi["flood"]["cell_id"] == min(v for k, v in celle.items() if k != "non_misurata")
+    async with acquire() as conn:
+        punto = await conn.fetchrow(
+            "SELECT ST_X(centroid) AS lon, ST_Y(centroid) AS lat FROM grid_cells WHERE id = $1",
+            celle["moderata"],
+        )
+    scheda = risposta(cella(esportato, celle["moderata"]), "breakdown")
+    assert esempi["landslide"] == {
+        "cell_id": celle["moderata"],
+        "lon": round(punto["lon"], 4),
+        "lat": round(punto["lat"], 4),
+        "score": scheda["score"],
+        "level": scheda["level"],
+    }
+
+
 async def test_due_esportazioni_differiscono_solo_per_gli_orari_delle_risposte(
     tmp_path: Path, clienti: Clienti
 ) -> None:

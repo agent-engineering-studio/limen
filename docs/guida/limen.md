@@ -100,7 +100,8 @@ stesso significato: sono nella sezione dei motori.
 ### Grigio non vuol dire tranquillo
 
 Una cella **grigia** non è stata misurata: il dato che serviva (il meteo per
-l'incendio, la pioggia o la portata per gli allagamenti) non è arrivato. Per un
+l'incendio, la pioggia o la portata per gli allagamenti, la pioggia per le
+frane) non è arrivato. Per un
 motore che moltiplica, l'assenza di dato darebbe zero — indistinguibile da
 una cella davvero calma. È l'unico modo in cui un sistema di allerta
 sbaglierebbe **in direzione rassicurante**, e Limen lo impedisce: il grigio è
@@ -239,7 +240,7 @@ richiede solo i file che sono cambiati.
 | Portata dei fiumi | GloFAS (Copernicus), scaricato dal Data Store di Copernicus; Open-Meteo pubblico di riserva | ogni 6 ore | Ramo fluviale degli allagamenti |
 | Pioggia misurata | Protezione Civile, «Merging» (radar corretto con i pluviometri, 1 km) | a ogni giro | La pioggia già caduta: le ultime 24 ore per gli allagamenti, gli ultimi 3 giorni per la catena degli incendi |
 | Onde e mareggiate | Open-Meteo Marine | ogni ora | Componente idrologica delle frane costiere |
-| Terremoti | INGV (catalogo e ShakeMap) | ogni ora | Componente sismica delle frane |
+| Terremoti | INGV (catalogo e ShakeMap) | spento di serie; ogni ora se acceso | Componente sismica delle frane, che oggi vale 0 |
 | Fuochi attivi | NASA FIRMS | ogni 45 minuti | Apre la finestra post-incendio in poche ore |
 | Aree bruciate | Copernicus EFFIS | a ogni sincronizzazione | Perimetri degli incendi passati: aprono la finestra post-incendio |
 | Pioggia vista dal radar | Protezione Civile (mosaico radar nazionale, 1 km, 5 minuti) | ogni 15 minuti | Sveglia: ricalcola subito la regione dove il radar vede un nubifragio |
@@ -285,13 +286,17 @@ punteggio = 0,35 × il posto (S)
 
 | Componente | Cosa contiene |
 |---|---|
-| **S** — il posto (35%) | Frane IFFI entro 500 m (37,5%, satura a 8), pendenza (30%, satura a 45°), classe PAI (22,5%), litologia (10%) |
-| **M** — la pioggia (40%) | Eccesso sulla soglia d'innesco di Caine (45%), pioggia dei giorni prima (30%), umidità del suolo (25%); bonus per pioggia su neve |
-| **E** — il terremoto (15%) | Scuotimento al suolo degli eventi di magnitudo ≥ 3,5 negli ultimi 7 giorni, che decade col tempo |
-| **F** — il fuoco (7%) | Una campana con picco a 6 mesi da un incendio che ha toccato la cella, nulla oltre 24 mesi |
-| **H** — l'acqua (3%) | Pericolosità idraulica, spinta da pioggia prevista, piena dei fiumi e mareggiate |
+| **S** — il posto ({{param%:landslide.weights.static}}%) | Frane IFFI entro 500 m ({{param%:landslide.static.weights.iffi_density}}%, satura a 8), pendenza ({{param%:landslide.static.weights.slope}}%, satura a 45°), classe PAI ({{param%:landslide.static.weights.pai}}%), litologia ({{param%:landslide.static.weights.litho_weight}}%) |
+| **M** — la pioggia ({{param%:landslide.weights.meteo}}%) | Pioggia delle ultime 24 ore rispetto a quella rara per quel punto ({{param%:landslide.meteo.weights.caine}}%), pioggia dei giorni prima ({{param%:landslide.meteo.weights.api}}%), umidità del suolo ({{param%:landslide.meteo.weights.soil}}%); bonus per pioggia su neve |
+| **E** — il terremoto ({{param%:landslide.weights.seismic}}%) | Scuotimento al suolo degli eventi di magnitudo ≥ 3,5 negli ultimi 7 giorni, che decade col tempo. Di serie è spento e vale 0 |
+| **F** — il fuoco ({{param%:landslide.weights.fire}}%) | Una campana con picco a 6 mesi da un incendio che ha toccato la cella, nulla oltre 24 mesi |
+| **H** — l'acqua ({{param%:landslide.weights.hydrology}}%) | Pericolosità idraulica, spinta da pioggia prevista, piena dei fiumi e mareggiate |
 
 <!-- componente: figura-frane -->
+
+Se la pioggia delle 24 ore non supera il {{param%:landslide.cancello_innesco.soglia}}% di quella rara per quel punto, il
+punteggio si ferma a {{param:landslide.cancello_innesco.tetto}}, cioè «basso». La soglia di Caine si usa solo dove
+manca la pioggia di riferimento, e lì il cancello non vale.
 
 La **soglia di Caine** dice, per ogni durata, l'intensità oltre la quale le
 frane cominciano davvero ad accadere. Le soglie sono state ricalcolate sul
@@ -520,8 +525,9 @@ Un sistema che dice «pericolo» ogni giorno d'estate trova tutti gli incendi e
 non serve a niente. Per questo ogni verifica riporta **due numeri insieme**:
 quante volte l'evento vero era stato segnalato (*hit rate*) e quante volte
 il sistema segnala in generale (*tasso di base*). Esempio misurato in
-Basilicata sugli incendi del 2025: segnalati il 79% dei giorni con incendio
-vero, contro un tasso di base del 43%.
+Basilicata sugli incendi del 2025: segnalato nei tre giorni prima l'80% delle
+celle bruciate, contro un tasso di base del 46% al giorno, fra giugno e
+settembre.
 
 **Il traguardo, misurato per comune.** Chi riceve un'allerta pensa per
 comuni, non per celle. Il metro con cui Limen si giudica è quindi questo: il
@@ -531,7 +537,8 @@ allerta al più il **10%** dei giorni-comune. La seconda condizione è il
 tasso di base: senza, accendere tutto raggiungerebbe il traguardo. Gli
 eventi vengono dalla raccolta quotidiana della cronaca (due testate per
 evento) e dai fact check della pagina **Verifiche**; un evento su cui Limen
-non aveva dati nei giorni prima è «non verificabile», non «mancato».
+non aveva dati nei giorni prima è «non verificabile», non «mancato». Il
+traguardo non è ancora raggiunto per nessun pericolo.
 
 ## Il layer AI
 
@@ -661,6 +668,10 @@ Una sequenza che usa tutto quello che Limen sa fare:
 - **Terremoto e fuoco** valgono insieme il 22% del punteggio frane e in
   condizioni ordinarie sono zero: la classe alta è difficile da raggiungere
   con la sola pioggia.
+- **La neve è contata come pioggia.** Il motore frane usa la precipitazione
+  totale: d'inverno in montagna una nevicata può alzare il punteggio come se
+  fosse pioggia. Quando la neve si scioglie senza che piova, invece, il motore
+  non lo vede e il punteggio può essere troppo basso.
 - **La previsione dipende da un modello meteorologico**, e su un temporale
   localizzato può sbagliare parecchio; la pioggia dei controlli (ERA5) non è
   quella con cui il sistema lavora ogni giorno.
@@ -693,7 +704,7 @@ I «?» accanto ai concetti della mappa (il punteggio, l'indice di attenzione,
 l'atlante, la corsa di un modello meteo) aprono il capitolo giusto del libro
 di Limen. L'indirizzo del libro è `VITE_BOOK_URL`, letto quando si costruisce
 la SPA (argomento di build dell'immagine `frontend`): vuota vale
-`https://limen-docs.agentengineering.it/`, il `site_url` di `zensical.toml`.
+`https://agentengineering.it/limen/libro/`, il `site_url` di `zensical.toml`.
 Chi ospita da sé il libro (`zensical build` su `docs/book/`, servito da
 qualunque server statico) mette nel `.env` l'indirizzo della sua copia, per
 esempio `VITE_BOOK_URL=https://libro.example.it/`, e ricostruisce la SPA. Sono

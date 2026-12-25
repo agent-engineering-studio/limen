@@ -1,9 +1,10 @@
 name: docs
 
-# Il sito su GitHub Pages: il libro di Limen (docs/book/, zensical.toml) e in
-# /demo/ la SPA sulla fotografia dei dati della Release `demo-data`.
+# Il sito su GitHub Pages, https://agentengineering.it/limen/: la SPA sulla
+# fotografia dei dati della Release `demo-data` e in /libro/ il libro di Limen
+# (docs/book/, zensical.toml).
 # Su una PR: libro e demo con il pacchetto di prova, senza pubblicare.
-# Su main: build e pubblicazione. Senza la Release esce il solo libro; con un
+# Su main: build e pubblicazione. Senza la Release esce il solo libro, e la radice ci rimanda; con un
 # pacchetto guasto il job fallisce e resta online il sito di prima.
 
 on:
@@ -97,26 +98,35 @@ jobs:
           VITE_DEMO: "1"
         run: |
           npm ci
-          npx vite build --base=/demo/
+          npx vite build --base=/limen/
 
-      - name: Aggiungi la demo al sito
+      - name: Componi il sito con la mappa
         if: steps.prova.outputs.presente == 'true' || steps.release.outputs.presente == 'true'
         run: |
-          test ! -e site/demo
-          cp -R frontend/dist site/demo
-          cp -R "$RUNNER_TEMP/demo-data" site/demo/data
-          test -f site/demo/index.html
-          test -f site/demo/data/manifest.json
+          test ! -e frontend/dist/libro
+          test ! -e frontend/dist/data
+          cp -R frontend/dist pubblico
+          cp -R "$RUNNER_TEMP/demo-data" pubblico/data
+          test -f pubblico/data/manifest.json
 
-      - name: Il libro c'è
-        run: test -f site/index.html
+      - name: Senza la mappa la radice rimanda al libro
+        if: steps.prova.outputs.presente != 'true' && steps.release.outputs.presente != 'true'
+        run: |
+          mkdir pubblico
+          echo '<!doctype html><meta charset="utf-8"><title>Limen</title><meta http-equiv="refresh" content="0; url=libro/"><a href="libro/">Il libro di Limen</a>' > pubblico/index.html
+
+      - name: Aggiungi il libro
+        run: |
+          cp -R site pubblico/libro
+          test -f pubblico/index.html
+          test -f pubblico/libro/index.html
 
       - if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v6
 
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: pubblico
 
   deploy:
     if: github.event_name != 'pull_request'

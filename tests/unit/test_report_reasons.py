@@ -43,3 +43,14 @@ def test_no_dominant_driver_when_all_below_gate() -> None:
     text = plain_summary(s=0.0, m=0.0, e=0.0, f=0.0, h=0.0)
     assert "nasce soprattutto" not in text
     assert "Non c'è pioggia" in text
+
+
+def test_decide_la_quota_nel_punteggio_non_il_valore() -> None:
+    """L'acqua pesa 0,03: 0,885 dà meno di un versante a 0,361 che pesa 0,35."""
+    text = plain_summary(s=0.361, m=0.194, e=0.0, f=0.0, h=0.885)
+    assert "dalla natura del versante" in text
+    assert "idraulica" not in text
+
+
+def test_un_rischio_basso_non_promette_tranquillita() -> None:
+    assert "preoccupazione" not in verdict(RiskLevel.Low).text

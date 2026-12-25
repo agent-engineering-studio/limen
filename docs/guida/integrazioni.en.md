@@ -461,7 +461,7 @@ flood and wildfire dropped to zero across Italy
 ([#142](https://github.com/agent-engineering-studio/limen/issues/142)):
 since then the own instance is the normal path. The history, the
 measurements and the theory (run, lead time, valid time, reanalysis) are in
-[chapter 22 of the book](https://limen-docs.agentengineering.it/22-meteo-autonomo/) (in Italian).
+[chapter 22 of the book](https://agentengineering.it/limen/libro/22-meteo-autonomo/) (in Italian).
 
 | What | Where it comes from | Why |
 |---|---|---|

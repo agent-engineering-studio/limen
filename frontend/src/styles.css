@@ -1327,6 +1327,12 @@ h3 {
   font-weight: 500;
   white-space: nowrap;
 }
+.sc-tabella tbody th a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 3px;
+}
 .sc-pallino {
   display: inline-block;
   width: 8px;
@@ -5323,6 +5329,53 @@ html[lang="en"] .app-nav a {
 .guida-testo h2 {
   padding-top: 1.2em;
   border-top: 1px solid var(--hairline);
+}
+/* «Copia link» di una sezione: in posizione assoluta, così i margini del
+   titolo restano quelli di ogni pagina. */
+.titolo-copia {
+  position: relative;
+}
+.titolo-copia > h2,
+.titolo-copia > h3 {
+  padding-right: 34px;
+}
+.titolo-copia-azione {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+}
+.titolo-copia-azione button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  opacity: 0;
+}
+.titolo-copia:hover button,
+.titolo-copia-azione button:focus-visible {
+  opacity: 1;
+}
+.titolo-copia-azione button:hover {
+  color: var(--ink);
+}
+.titolo-copia-azione [role="status"] {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 1;
+  background: var(--bg);
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+@media (hover: none) {
+  .titolo-copia-azione button {
+    opacity: 1;
+  }
 }
 .guida-tabella {
   overflow-x: auto;

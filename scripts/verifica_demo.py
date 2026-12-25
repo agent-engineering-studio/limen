@@ -21,7 +21,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 #: ``tetto_mb`` di src/limen/config/demo_export.yaml, che qui non si può leggere.
-TETTO_MB = 200
+TETTO_MB = 300
 _MB = 1_000_000
 
 #: I nomi di ``limen.demo.tile.VISTE``: un test li confronta.

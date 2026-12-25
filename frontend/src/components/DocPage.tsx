@@ -8,7 +8,7 @@
 // `#/come-funziona/i-tre-motori` deve aprire la stessa sezione in entrambe
 // le lingue. Un test Python tiene uguale la struttura dei due file.
 
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Fragment, Suspense, lazy, useEffect, useMemo, useState } from "react";
 import type { ComponentType, JSX, ReactNode } from "react";
 
 import type { Lingua } from "../lib/i18n";
@@ -16,6 +16,7 @@ import { testi, useLingua, useTesti } from "../lib/i18n";
 import type { Block, Inline } from "../lib/markdown";
 import { parseInline, parseMarkdown, slugify } from "../lib/markdown";
 import RiskFlowDiagram from "./RiskFlowDiagram";
+import CopiaLink from "./CopiaLink";
 import Simulatore from "./Simulatore";
 
 // Le figure pesano: si scaricano solo quando la pagina le incontra.
@@ -76,25 +77,48 @@ const COMPONENTI: Record<string, () => JSX.Element> = {
   "figura-non-misurato": pigra(FiguraNonMisurato),
 };
 
-function renderBlock(block: Block, index: number, ancora: string): JSX.Element | null {
+interface Titoli {
+  route: string;
+  copia: (titolo: string) => string;
+  dopoTitolo?: (ancora: string) => ReactNode;
+}
+
+/** Il testo di un titolo senza la marcatura: è il nome letto dal pulsante. */
+function soloTesto(parts: Inline[]): string {
+  return parts.map((p) => ("parts" in p ? soloTesto(p.parts) : p.text)).join("");
+}
+
+function renderBlock(
+  block: Block,
+  index: number,
+  ancora: string,
+  titoli: Titoli,
+): JSX.Element | null {
   const key = `b${index}`;
   switch (block.kind) {
     case "heading": {
       const content = inline(block.text, key);
       const id = `guida-${ancora}`;
       if (block.level <= 1) return <h1 key={key}>{content}</h1>;
-      if (block.level === 2)
+      if (block.level <= 3) {
+        const Titolo = block.level === 2 ? "h2" : "h3";
         return (
-          <h2 key={key} id={id}>
-            {content}
-          </h2>
+          <Fragment key={key}>
+            {/* Il pulsante sta fuori dal titolo: non entra nel suo nome. */}
+            <div className="titolo-copia">
+              <Titolo id={id}>{content}</Titolo>
+              <span className="titolo-copia-azione">
+                <CopiaLink
+                  rotta={`${titoli.route}/${ancora}`}
+                  nome={titoli.copia(soloTesto(parseInline(block.text)))}
+                  segno="#"
+                />
+              </span>
+            </div>
+            {titoli.dopoTitolo?.(ancora)}
+          </Fragment>
         );
-      if (block.level === 3)
-        return (
-          <h3 key={key} id={id}>
-            {content}
-          </h3>
-        );
+      }
       return <h4 key={key}>{content}</h4>;
     }
     case "paragraph":
@@ -168,11 +192,13 @@ interface Voce {
 const T = testi(
   {
     indice: "In questa pagina",
+    copia: (titolo: string) => `Copia il link a «${titolo}»`,
     fonte: "Questa pagina è il file",
     fonteCoda: "del repository: stesso testo, nessuna copia.",
   },
   {
     indice: "On this page",
+    copia: (titolo: string) => `Copy the link to "${titolo}"`,
     fonte: "This page is the file",
     fonteCoda: "in the repository: same text, no copy.",
   },
@@ -194,6 +220,8 @@ export interface DocPageProps {
   indice: string;
   /** Quello che segue il testo, prima del link alla fonte. */
   coda?: ReactNode;
+  /** Ciò che una pagina aggiunge sotto un titolo, data la sua ancora italiana. */
+  dopoTitolo?: (ancora: string) => ReactNode;
 }
 
 export default function DocPage({
@@ -202,6 +230,7 @@ export default function DocPage({
   route,
   indice: nomeIndice,
   coda,
+  dopoTitolo,
 }: DocPageProps): JSX.Element {
   const { lingua } = useLingua();
   const t = useTesti(T);
@@ -278,7 +307,9 @@ export default function DocPage({
         </ol>
       </nav>
       <article className="explainer docs guida-testo">
-        {blocks.map((b, i) => renderBlock(b, i, ancoraDi[i] ?? ""))}
+        {blocks.map((b, i) =>
+          renderBlock(b, i, ancoraDi[i] ?? "", { route, copia: t.copia, dopoTitolo }),
+        )}
         {coda}
         <p className="docs-source">
           {t.fonte}{" "}

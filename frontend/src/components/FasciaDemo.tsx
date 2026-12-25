@@ -1,5 +1,5 @@
-// La fascia della demo: di quando è la fotografia e che non è un'allerta.
-// Montata solo con `config.demo`.
+// La riga dei dati del sito pubblico: di quando è la fotografia, che non è
+// un'allerta, e cosa la fotografia non copre. Montata solo con `config.demo`.
 
 import { useEffect, useState } from "react";
 import type { JSX } from "react";
@@ -9,9 +9,15 @@ import type { ManifestDemo } from "../lib/demo";
 import { useNomiAoi } from "../lib/aoi-nomi";
 import { testi, useLocale, useTesti } from "../lib/i18n";
 
+const NON_UFFICIALE = {
+  it: "non è un'allerta ufficiale",
+  en: "not an official warning",
+};
+
 const T = testi(
   {
-    dati: (quando: string) => `Demo, dati del ${quando}, non è un'allerta ufficiale`,
+    dati: (quando: string) => `Dati del ${quando} · ${NON_UFFICIALE.it}`,
+    nonUfficiale: NON_UFFICIALE.it,
     vecchia:
       "Questa fotografia ha più di 24 ore: la situazione può essere cambiata",
     mancante: "Dati della demo non disponibili",
@@ -23,7 +29,8 @@ const T = testi(
     claude: "Parla con Limen da Claude",
   },
   {
-    dati: (quando: string) => `Demo, data from ${quando}, not an official warning`,
+    dati: (quando: string) => `Data from ${quando} · ${NON_UFFICIALE.en}`,
+    nonUfficiale: NON_UFFICIALE.en,
     vecchia: "This snapshot is over 24 hours old: the situation may have changed",
     mancante: "Demo data not available",
     solo: (regioni: string) =>
@@ -55,14 +62,22 @@ export function dataIstantanea(istantanea: string, adesso: number, loc: string):
     : d.toLocaleString(loc, { ...giorno, hour: "2-digit", minute: "2-digit" });
 }
 
-/** I due collegamenti a GitHub, nella fascia e nel piè di pagina. */
+/** «24 dicembre 2026, 20:54» in ora di Roma; senza l'ora se è nel futuro. */
+function dataEstesa(istantanea: string, adesso: number, loc: string): string {
+  const d = new Date(istantanea);
+  const fuso = { timeZone: "Europe/Rome" };
+  const giorno = d.toLocaleDateString(loc, { ...fuso, day: "numeric", month: "long", year: "numeric" });
+  return d.getTime() > adesso
+    ? giorno
+    : `${giorno}, ${d.toLocaleTimeString(loc, { ...fuso, hour: "2-digit", minute: "2-digit" })}`;
+}
+
+/** Installare e parlare con Claude, nel piè di pagina e dietro «Altro». */
 export function LinkDemo(): JSX.Element {
   const t = useTesti(T);
   return (
     <span className="link-demo">
-      <a href={LINK_INSTALLA} target="_blank" rel="noreferrer">
-        {t.installa}
-      </a>
+      <a href={LINK_INSTALLA}>{t.installa}</a>
       <a href={LINK_CLAUDE} target="_blank" rel="noreferrer">
         {t.claude}
       </a>
@@ -94,10 +109,13 @@ export default function FasciaDemo(): JSX.Element {
   return (
     <div className="fascia-demo" role="status">
       {manifest ? (
-        <span>{t.dati(dataIstantanea(manifest.istantanea, adesso, loc))}</span>
-      ) : manifest === null ? (
-        <span>{t.mancante}</span>
-      ) : null}
+        <span>{t.dati(dataEstesa(manifest.istantanea, adesso, loc))}</span>
+      ) : (
+        <>
+          {manifest === null ? <span>{t.mancante}</span> : null}
+          <span>{t.nonUfficiale}</span>
+        </>
+      )}
       {manifest && eVecchia(manifest.istantanea, adesso) ? (
         <strong className="fascia-vecchia">{t.vecchia}</strong>
       ) : null}
@@ -105,7 +123,6 @@ export default function FasciaDemo(): JSX.Element {
         <span>{t.solo(manifest.aoi.map(nome).join(", "))}</span>
       ) : null}
       {manifest && !manifest.bollettino_dpc ? <span>{t.senzaBollettino}</span> : null}
-      <LinkDemo />
     </div>
   );
 }

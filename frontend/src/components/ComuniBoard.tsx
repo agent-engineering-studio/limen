@@ -123,7 +123,7 @@ const T = testi(
     spiegaIncendio:
       " È il pericolo meteo potenziale — quanto si propagherebbe un fuoco se partisse — sulla scala FWI di Copernicus EFFIS.",
     spiegaAlluvione: (pioggia: string) =>
-      ` Il numero degli allagamenti guarda avanti: è calcolato sulla pioggia prevista nelle prossime 72 ore (${pioggia} mm), non su quella che cade adesso — sotto la soglia il ramo pluviale vale zero.`,
+      ` Il numero degli allagamenti guarda avanti: è calcolato sulla pioggia prevista nelle prossime 72 ore (${pioggia} mm) e su quella già caduta — sotto la soglia il ramo pluviale vale zero.`,
     senzaFiumi:
       " La portata dei fiumi oggi non è disponibile (GloFAS), quindi conta solo la pioggia.",
     indicatore: (
@@ -281,7 +281,7 @@ const T = testi(
     spiegaIncendio:
       " This is the potential fire-weather hazard — how far a fire would spread if one started — on the Copernicus EFFIS FWI scale.",
     spiegaAlluvione: (pioggia: string) =>
-      ` The flood number looks ahead: it is computed on the rain forecast for the next 72 hours (${pioggia}), not on the rain falling now — below the threshold the pluvial branch is zero.`,
+      ` The flood number looks ahead: it is computed on the rain forecast for the next 72 hours (${pioggia}) and the rain already fallen — below the threshold the pluvial branch is zero.`,
     senzaFiumi:
       " River discharge is not available today (GloFAS), so only rain counts.",
     indicatore: (

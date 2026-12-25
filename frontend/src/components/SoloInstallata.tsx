@@ -11,9 +11,7 @@ const T = testi({ installa: "Installa Limen" }, { installa: "Install Limen" });
 export function InstallaLimen(): JSX.Element {
   const t = useTesti(T);
   return (
-    <a href={LINK_INSTALLA} target="_blank" rel="noreferrer">
-      {t.installa}
-    </a>
+    <a href={LINK_INSTALLA}>{t.installa}</a>
   );
 }
 

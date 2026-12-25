@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  📚 <a href="https://limen-docs.agentengineering.it/"><b>Leggi il libro</b></a> ·
+  📚 <a href="https://agentengineering.it/limen/libro/"><b>Leggi il libro</b></a> ·
   📖 <a href="#come-funziona">Come funziona</a> ·
   🚀 <a href="#avvio-rapido-sul-tuo-computer">Avvio rapido</a> ·
   🛰️ <a href="#i-dati-ogni-fonte-e-la-sua-licenza">Fonti dei dati</a> ·
@@ -105,7 +105,7 @@ Tre cose rendono Limen diverso:
 **Non sei uno sviluppatore?** Le pagine divulgative in
 [`docs/divulgazione/`](divulgazione/README.md) e la pagina
 **Come funziona** della tua installazione (`#/come-funziona`), insieme al
-[libro di Limen](https://limen-docs.agentengineering.it/), spiegano tutto
+[libro di Limen](https://agentengineering.it/limen/libro/), spiegano tutto
 senza gergo tecnico.
 
 ---
@@ -1212,7 +1212,7 @@ in cui una mappa aperta del pericolo serve di più.
 * ⭐ **Metti una stella** a questo repository (e alle
   [librerie](#le-librerie-collegate)): aiuta chi lavora su protezione civile,
   geologia e dati aperti a trovarlo.
-* 🔁 **Condividi** il [libro](https://limen-docs.agentengineering.it/) e dicci, con
+* 🔁 **Condividi** il [libro](https://agentengineering.it/limen/libro/) e dicci, con
   una issue, dove il pericolo stimato non ti sembra giusto.
 * ☕ **Offrici un caffè**: copre il server, gli archivi meteo e il tempo per
   tarare il motore sui dati reali.

@@ -19,11 +19,7 @@ import { meteoDwd, meteoEcmwf } from "./attribuzioni";
 import type { Lingua } from "./i18n";
 
 export type RuoloFonte =
-  | "calcolo"
-  | "verifica"
-  | "contesto"
-  | "base"
-  | "valutazione";
+  "calcolo" | "verifica" | "contesto" | "base" | "valutazione";
 
 /** Il servizio Copernicus da cui viene il dato, per il riquadro di provenienza. */
 export type ServizioCopernicus = "CEMS" | "CLMS" | "C3S" | "EFFIS";
@@ -37,6 +33,20 @@ export interface Logo {
   regole: string;
   /** La nota che le regole chiedono accanto al logo. */
   nota: Testo;
+}
+
+/** Come ci si procura il dato: la scheda «Come ottenerla» della pagina Fonti. */
+export interface Ottenere {
+  /** `libero` senza iscrizione; `registrazione` iscrizione gratuita; `richiesta` serve un consenso. */
+  accesso: "libero" | "registrazione" | "richiesta";
+  /** In ordine, dal sito al dato in Limen. */
+  passi: readonly Testo[];
+  /** La pagina d'iscrizione: obbligatoria se `accesso` non è `libero`. */
+  registrazione?: string;
+  /** La variabile di Limen che porta la chiave o il file. */
+  variabile?: string;
+  /** Il comando di Limen che lo scarica. */
+  comando?: string;
 }
 
 export interface Fonte {
@@ -55,6 +65,9 @@ export interface Fonte {
   /** La dicitura che la licenza chiede, quando ne chiede una precisa. */
   attribuzione?: Testo;
   url: string;
+  ottenere: Ottenere;
+  /** Cosa succede al calcolo o alla mappa se manca. */
+  senza: Testo;
   /** Gira solo dove chi ospita Limen ha il file o la chiave. */
   facoltativa?: boolean;
   /** Dato aperto del programma europeo Copernicus. */
@@ -150,8 +163,8 @@ export const FONTI: readonly Fonte[] = [
       "REST API, from a self-hosted instance when there is one. Every hourly run: 48 hours of rain per node and soil moisture; at 11 UTC (solar noon) temperature, humidity, wind and the previous 24 hours of rain for the fire-index chain (fwi_state table).",
     ),
     interpretazione: t(
-      "Frana, componente meteo M = 0,45 pioggia oltre la soglia di Caine (curve per Nord, Centro, Sud) + 0,30 pioggia dei 30 giorni + 0,25 umidità del suolo, più la pioggia sulla neve (fino a +0,15). Alluvione: la pioggia delle 72 ore per nodo, da 40 mm (inizio) a 120 mm (pieno), smorzata se il suolo è asciutto. Incendio: gli ingressi della catena FWI canadese (Van Wagner 1987).",
-      "Landslide, weather component M = 0.45 rain above the Caine threshold (curves for North, Centre, South) + 0.30 rain of the last 30 days + 0.25 soil moisture, plus rain on snow (up to +0.15). Flood: 72-hour rain per node, from 40 mm (onset) to 120 mm (full), damped when the soil is dry. Wildfire: the inputs of the Canadian FWI chain (Van Wagner 1987).",
+      "Frana, componente meteo M = 0,45 pioggia delle 24 ore rispetto a quella rara per quel punto (dove manca, la soglia di Caine) + 0,30 pioggia dei 30 giorni + 0,25 umidità del suolo, più la pioggia sulla neve (fino a +0,15). Alluvione: la pioggia delle 72 ore per nodo, da 40 mm (inizio) a 120 mm (pieno), smorzata se il suolo è asciutto. Incendio: gli ingressi della catena FWI canadese (Van Wagner 1987).",
+      "Landslide, weather component M = 0.45 rain of the last 24 hours compared with what is rare at that point (where missing, the Caine threshold) + 0.30 rain of the last 30 days + 0.25 soil moisture, plus rain on snow (up to +0.15). Flood: 72-hour rain per node, from 40 mm (onset) to 120 mm (full), damped when the soil is dry. Wildfire: the inputs of the Canadian FWI chain (Van Wagner 1987).",
     ),
     licenza: "CC BY 4.0",
     attribuzione: t(
@@ -159,6 +172,33 @@ export const FONTI: readonly Fonte[] = [
       `${meteoEcmwf(undefined, "en")} ${meteoDwd("en")}`,
     ),
     url: "https://open-meteo.com",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Senza configurare niente Limen usa l'API pubblica, che ha un tetto di 10.000 chiamate al giorno: tutta l'Italia lo esaurisce.",
+          "With nothing configured Limen uses the public API, capped at 10,000 calls a day: the whole of Italy uses it up.",
+        ),
+        t(
+          "Per un'istanza propria avvia il profilo meteo: lo script la prova e la scrive nella configurazione.",
+          "For your own instance start the weather profile: the script tests it and writes it into the configuration.",
+        ),
+        t(
+          "In alternativa indica gli indirizzi nelle variabili OPENMETEO__*_URL.",
+          "Otherwise set the addresses in the OPENMETEO__*_URL variables.",
+        ),
+      ],
+      variabile: "OPENMETEO__FORECAST_URL",
+      comando: "scripts/weather_profile.sh",
+    },
+    senza: t(
+      "Senza pioggia la frana diventa «non misurata», e così l'alluvione se manca anche la portata e il radar non ha già visto almeno 40 mm in 24 ore. L'incendio diventa «non misurato» senza temperatura, umidità e vento; se manca solo la pioggia resta misurato e risulta più alto.",
+      'Without rain the landslide becomes "not measured", and so does the flood if river discharge is missing too and the radar has not already seen at least 40 mm in 24 hours. Wildfire becomes "not measured" without temperature, humidity and wind; if only rain is missing it stays measured and reads higher.',
+    ),
   },
   {
     id: "rianalisi",
@@ -184,6 +224,29 @@ export const FONTI: readonly Fonte[] = [
     licenza: "Licenza Copernicus",
     attribuzione: COPERNICUS_C3S,
     url: "https://cds.climate.copernicus.eu",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve una chiave: la rianalisi arriva dall'archivio di Open-Meteo.",
+          "No key is needed: the reanalysis comes from the Open-Meteo archive.",
+        ),
+        t(
+          "Con un'istanza propria indica l'archivio nella variabile OPENMETEO__ARCHIVE_URL.",
+          "With your own instance set the archive in OPENMETEO__ARCHIVE_URL.",
+        ),
+        t(
+          "Avvia una volta la catena dell'indice incendi con il comando qui sotto.",
+          "Start the fire-index chain once with the command below.",
+        ),
+      ],
+      variabile: "OPENMETEO__ARCHIVE_URL",
+      comando: "limen fwi-backfill",
+    },
+    senza: t(
+      "Senza la pioggia dei 30 giorni le frane usano un valore neutro. Senza il riferimento storico l'innesco torna alla soglia di Caine e una cella può salire a «Moderato» anche senza pioggia forte. La catena incendi è più corta e resta segnata «in assestamento».",
+      'Without the 30-day rain landslides use a neutral value. Without the historical reference the trigger goes back to the Caine threshold and a cell can reach "Moderate" even without heavy rain. The fire chain is shorter and stays marked as "settling".',
+    ),
     copernicus: "C3S",
   },
   {
@@ -210,6 +273,28 @@ export const FONTI: readonly Fonte[] = [
     licenza: "CC BY 4.0",
     attribuzione: OPEN_METEO,
     url: "https://open-meteo.com/en/docs/marine-weather-api",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Limen la chiede da sé a ogni giro delle frane.",
+          "Limen asks for it by itself at every landslide run.",
+        ),
+        t(
+          "Con un'istanza propria indica l'indirizzo nella variabile OPENMETEO__MARINE_URL.",
+          "With your own instance set the address in OPENMETEO__MARINE_URL.",
+        ),
+      ],
+      variabile: "OPENMETEO__MARINE_URL",
+    },
+    senza: t(
+      "La mareggiata vale zero nel termine idrologico delle frane (peso 0,03): il punteggio cambia di poco.",
+      "Storm surge counts zero in the landslide hydrological term (weight 0.03): the score changes a little.",
+    ),
   },
   {
     id: "dpc-radar",
@@ -234,6 +319,29 @@ export const FONTI: readonly Fonte[] = [
     ),
     licenza: "CC BY-SA 4.0",
     url: "https://radar.protezionecivile.it",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Il servizio di Limen lo legge da sé, ogni 15 minuti.",
+          "The Limen worker reads it by itself, every 15 minutes.",
+        ),
+        t(
+          "Per tenere uno storico locale, indica una cartella in RADAR_ARCHIVE__CARTELLA: il DPC conserva solo alcuni mesi.",
+          "To keep a local archive, set a folder in RADAR_ARCHIVE__CARTELLA: the DPC only keeps a few months.",
+        ),
+      ],
+      variabile: "RADAR_ARCHIVE__CARTELLA",
+      comando: "limen radar-archive",
+    },
+    senza: t(
+      "L'alluvione e la catena incendi usano solo la pioggia dei modelli: un nubifragio già caduto può non entrare nel conto, e la cella sembra calma. Un temporale non fa ricalcolare subito la regione.",
+      "Floods and the fire chain use model rain only: a downpour that has already fallen may not be counted, and the cell looks calm. A storm does not trigger an immediate recomputation.",
+    ),
   },
   {
     id: "glofas",
@@ -259,6 +367,38 @@ export const FONTI: readonly Fonte[] = [
     licenza: "Licenza CEMS-Floods",
     attribuzione: COPERNICUS_CEMS,
     url: "https://global-flood.emergency.copernicus.eu",
+    ottenere: {
+      accesso: "registrazione",
+      passi: [
+        t(
+          "La chiave è facoltativa: senza, Limen legge GloFAS dalla Flood API di Open-Meteo.",
+          "The key is optional: without it Limen reads GloFAS from the Open-Meteo Flood API.",
+        ),
+        t(
+          "Per la via Copernicus crea un account ECMWF sull'Early Warning Data Store e copia il token dalla pagina qui sotto.",
+          "For the Copernicus route create an ECMWF account on the Early Warning Data Store and copy the token from the page below.",
+        ),
+        t(
+          "Accetta una volta la licenza CEMS-Floods in fondo al modulo di scarico del dataset cems-glofas-forecast.",
+          "Accept the CEMS-Floods licence once, at the bottom of the download form of the cems-glofas-forecast dataset.",
+        ),
+        t(
+          "Metti il token in COPERNICUS__EWDS_KEY nel file .env.",
+          "Put the token in COPERNICUS__EWDS_KEY in the .env file.",
+        ),
+        t(
+          "La piena ordinaria dei nodi si costruisce di notte, o con il comando qui sotto.",
+          "Each node's ordinary high flow is built at night, or with the command below.",
+        ),
+      ],
+      registrazione: "https://ewds.climate.copernicus.eu/how-to-api",
+      variabile: "COPERNICUS__EWDS_KEY",
+      comando: "limen glofas-references",
+    },
+    senza: t(
+      "Senza chiave resta Open-Meteo. Senza nessuna portata l'alluvione si calcola solo sulla pioggia, e senza neanche la pioggia la cella è «non misurata».",
+      'Without a key Open-Meteo remains. With no discharge at all floods are computed on rain only, and without rain too the cell is "not measured".',
+    ),
     copernicus: "CEMS",
   },
   // --- calcolo: il terreno ---------------------------------------------------
@@ -286,6 +426,24 @@ export const FONTI: readonly Fonte[] = [
       "ISPRA – Regione, Inventario dei Fenomeni Franosi in Italia (IFFI), idrogeo.isprambiente.it",
     ),
     url: "https://idrogeo.isprambiente.it",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Lancia lo script di carico: scarica l'inventario da IdroGEO e calcola il valore per cella.",
+          "Run the loading script: it downloads the inventory from IdroGEO and computes the per-cell value.",
+        ),
+      ],
+      comando: "scripts/load_static_data.sh",
+    },
+    senza: t(
+      "Il punteggio cambia: il termine delle frane passate vale zero, la suscettibilità scende e la cella segnala il dato mancante.",
+      "The score changes: the past-landslide term counts zero, susceptibility drops and the cell reports the missing input.",
+    ),
   },
   {
     id: "ispra-pai",
@@ -314,6 +472,24 @@ export const FONTI: readonly Fonte[] = [
       "ISPRA - Mosaicatura nazionale delle aree a pericolosità da frana PAI (v. 5.0 – 2024) – Piattaforma IdroGEO",
     ),
     url: "https://idrogeo.isprambiente.it",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Lancia lo script di carico: scarica il mosaico da IdroGEO e calcola la classe per cella.",
+          "Run the loading script: it downloads the mosaic from IdroGEO and computes the per-cell class.",
+        ),
+      ],
+      comando: "scripts/load_static_data.sh",
+    },
+    senza: t(
+      "Il punteggio cambia: il termine PAI vale zero e la cella segnala il dato mancante.",
+      "The score changes: the PAI term counts zero and the cell reports the missing input.",
+    ),
   },
   {
     id: "ispra-idraulica",
@@ -342,6 +518,24 @@ export const FONTI: readonly Fonte[] = [
       "ISPRA - Mosaicatura delle aree a pericolosità idraulica (v. 5.0 – 2020), https://idrogeo.isprambiente.it",
     ),
     url: "https://idrogeo.isprambiente.it",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Lancia lo script di carico: scarica il mosaico da IdroGEO e calcola la classe per cella.",
+          "Run the loading script: it downloads the mosaic from IdroGEO and computes the per-cell class.",
+        ),
+      ],
+      comando: "scripts/load_static_data.sh",
+    },
+    senza: t(
+      "Ogni cella vale 0,15 come non studiata: una piena di fiume non supera mai «Basso», anche se la cella risulta misurata. Solo la pioggia su terreno piatto e costruito può salire di più; il termine idrologico delle frane vale zero.",
+      'Every cell counts 0.15 as unstudied: a river flood never goes above "Low", even though the cell reads as measured. Only rain on flat built-up ground can go higher; the landslide hydrological term is zero.',
+    ),
     facoltativa: true,
   },
   {
@@ -356,8 +550,8 @@ export const FONTI: readonly Fonte[] = [
     cosa: t("La roccia sotto la cella.", "The rock under the cell."),
     accesso: t("File locale, al bootstrap.", "Local file, at bootstrap."),
     interpretazione: t(
-      "La litologia che copre più area della cella, con un peso: argille e complessi caotici 0,85, flysch 0,80, marne 0,70, calcari 0,30, graniti 0,20; ignota 0,5. Peso nella suscettibilità S: 0,10.",
-      "The lithology covering most of the cell, with a weight: clays and chaotic complexes 0.85, flysch 0.80, marls 0.70, limestones 0.30, granites 0.20; unknown 0.5. Weight in susceptibility S: 0.10.",
+      "La litologia che copre più area della cella, con un peso: argille 0,85, flysch 0,80, argilloscisti 0,75, marne 0,70, sabbie e conglomerati 0,65, alluvioni 0,55, calcari e dolomie 0,30. Le altre rocce, fra cui complessi caotici e graniti, valgono 0,5. Peso nella suscettibilità S: 0,10.",
+      "The lithology covering most of the cell, with a weight: clays 0.85, flysch 0.80, argillites 0.75, marls 0.70, sands and conglomerates 0.65, alluvium 0.55, limestones and dolomites 0.30. The other rocks, chaotic complexes and granites among them, count 0.5. Weight in susceptibility S: 0.10.",
     ),
     licenza: "CC BY 4.0",
     attribuzione: t(
@@ -365,14 +559,37 @@ export const FONTI: readonly Fonte[] = [
       "Ministero dell'Ambiente e della Sicurezza Energetica, Geoportale Nazionale",
     ),
     url: "https://gn.mase.gov.it",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Lancia lo script di carico: scarica la carta e calcola la litologia per cella.",
+          "Run the loading script: it downloads the map and computes the lithology per cell.",
+        ),
+        t(
+          "Se hai già lo shapefile, indicalo in LIMEN_GEOLOGICAL_SHAPEFILE.",
+          "If you already have the shapefile, point LIMEN_GEOLOGICAL_SHAPEFILE to it.",
+        ),
+      ],
+      variabile: "LIMEN_GEOLOGICAL_SHAPEFILE",
+      comando: "scripts/load_static_data.sh",
+    },
+    senza: t(
+      "Il punteggio delle frane cambia: il termine della roccia vale zero e la cella segnala il dato mancante.",
+      "The landslide score changes: the rock term counts zero and the cell reports the missing input.",
+    ),
     facoltativa: true,
   },
   {
     id: "cnr-irpi-dtm",
     ente: "CNR-IRPI",
     dataset: t(
-      "HR-DTM Italia 5 m, versione 1.2 (Panza et al.); in alternativa TINITALY 10 m (INGV)",
-      "HR-DTM of Italy 5 m, version 1.2 (Panza et al.); TINITALY 10 m (INGV) as an alternative",
+      "HR-DTM Italia 5 m, versione 1.3 (Panza et al.); in alternativa TINITALY 10 m (INGV)",
+      "HR-DTM of Italy 5 m, version 1.3 (Panza et al.); TINITALY 10 m (INGV) as an alternative",
     ),
     ruolo: "calcolo",
     pericoli: ["landslide", "wildfire", "flood"],
@@ -391,6 +608,29 @@ export const FONTI: readonly Fonte[] = [
       "Panza et al., CNR-IRPI, HR-DTM of Italy 5 m v1.3, doi:10.5281/zenodo.24009736",
     ),
     url: "https://zenodo.org/records/24009736",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Lancia lo script di carico: se non indichi un file, scarica il DTM a 5 m da Zenodo (34 GB).",
+          "Run the loading script: if you point to no file, it downloads the 5 m DTM from Zenodo (34 GB).",
+        ),
+        t(
+          "Se hai già un DTM, anche TINITALY a 10 m, indicalo in LIMEN_DEM_RASTER.",
+          "If you already have a DTM, TINITALY at 10 m too, point LIMEN_DEM_RASTER to it.",
+        ),
+      ],
+      variabile: "LIMEN_DEM_RASTER",
+      comando: "scripts/load_static_data.sh",
+    },
+    senza: t(
+      "Il punteggio cambia: la pendenza vale zero per frane e incendi, e l'alluvione non riconosce il terreno piatto e costruito.",
+      "The score changes: slope counts zero for landslides and wildfire, and floods do not recognise flat built-up ground.",
+    ),
     facoltativa: true,
   },
   {
@@ -411,6 +651,29 @@ export const FONTI: readonly Fonte[] = [
     licenza: "Copernicus, accesso libero (Reg. UE 1159/2013)",
     attribuzione: COPERNICUS_CLMS,
     url: "https://land.copernicus.eu/en/products/corine-land-cover",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Lancia lo script di carico: scarica CORINE 2018 e calcola la classe di ogni cella.",
+          "Run the loading script: it downloads CORINE 2018 and computes each cell's class.",
+        ),
+        t(
+          "Se hai già il raster, indicalo in LIMEN_CORINE_RASTER.",
+          "If you already have the raster, point LIMEN_CORINE_RASTER to it.",
+        ),
+      ],
+      variabile: "LIMEN_CORINE_RASTER",
+      comando: "scripts/load_static_data.sh",
+    },
+    senza: t(
+      "Il punteggio incendio cambia: ogni cella ha lo stesso combustibile di riserva (0,35). Si perde anche la vicinanza agli abitati per le allerte.",
+      "The wildfire score changes: every cell gets the same fallback fuel (0.35). Nearness to towns for alerts is lost too.",
+    ),
     facoltativa: true,
     copernicus: "CLMS",
   },
@@ -438,6 +701,33 @@ export const FONTI: readonly Fonte[] = [
     licenza: "Copernicus, accesso libero (Reg. UE 1159/2013)",
     attribuzione: COPERNICUS_CLMS,
     url: "https://land.copernicus.eu/en/products/high-resolution-layer-imperviousness",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Scarica il raster con il comando qui sotto (lo fa anche lo script di carico).",
+          "Download the raster with the command below (the loading script does it too).",
+        ),
+        t(
+          "Indica il file in LIMEN_IMPERVIOUSNESS_RASTER.",
+          "Point LIMEN_IMPERVIOUSNESS_RASTER to the file.",
+        ),
+        t(
+          "Lancia scripts/load_static_data.sh per calcolare la media per cella.",
+          "Run scripts/load_static_data.sh to compute the per-cell average.",
+        ),
+      ],
+      variabile: "LIMEN_IMPERVIOUSNESS_RASTER",
+      comando: "limen imperviousness-fetch",
+    },
+    senza: t(
+      "Il punteggio alluvione cambia: la pioggia non viene amplificata sul suolo costruito e le aree urbane non studiate restano basse.",
+      "The flood score changes: rain is not amplified on sealed soil and unstudied urban areas stay low.",
+    ),
     facoltativa: true,
     copernicus: "CLMS",
   },
@@ -462,6 +752,29 @@ export const FONTI: readonly Fonte[] = [
     licenza: "Copernicus, accesso libero (Reg. UE 1159/2013)",
     attribuzione: COPERNICUS_CLMS,
     url: "https://land.copernicus.eu/en/products/high-resolution-layer-water-and-wetness",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Scarica il raster con il comando qui sotto (lo fa anche lo script di carico).",
+          "Download the raster with the command below (the loading script does it too).",
+        ),
+        t(
+          "Indica il file in LIMEN_WATER_WETNESS_RASTER e lancia scripts/load_static_data.sh.",
+          "Point LIMEN_WATER_WETNESS_RASTER to the file and run scripts/load_static_data.sh.",
+        ),
+      ],
+      variabile: "LIMEN_WATER_WETNESS_RASTER",
+      comando: "limen water-wetness-fetch",
+    },
+    senza: t(
+      "Il punteggio non cambia: il fattore costruito su questo dato oggi è spento.",
+      "The score does not change: the factor built on this data is switched off today.",
+    ),
     facoltativa: true,
     copernicus: "CLMS",
   },
@@ -489,6 +802,35 @@ export const FONTI: readonly Fonte[] = [
     licenza: "Copernicus, uso libero con attribuzione",
     attribuzione: COPERNICUS_CLMS,
     url: "https://egms.land.copernicus.eu",
+    ottenere: {
+      accesso: "registrazione",
+      passi: [
+        t(
+          "Accedi a land.copernicus.eu con EU Login (l'account europeo, gratuito).",
+          "Sign in to land.copernicus.eu with EU Login (the free European account).",
+        ),
+        t(
+          "Nel profilo, sotto «API Tokens», crea una chiave di servizio e salva il file JSON: la guida è qui sotto.",
+          'In your profile, under "API Tokens", create a service key and save the JSON file: the guide is below.',
+        ),
+        t(
+          "Indica il file in EGMS_SERVICE_KEY_FILE.",
+          "Point EGMS_SERVICE_KEY_FILE to the file.",
+        ),
+        t(
+          "Scarica con il comando qui sotto: la prima volta servono alcuni GB.",
+          "Download with the command below: the first time takes several GB.",
+        ),
+      ],
+      registrazione:
+        "https://land.copernicus.eu/en/how-to-guides/how-to-download-spatial-data/how-to-download-m2m",
+      variabile: "EGMS_SERVICE_KEY_FILE",
+      comando: "limen sync-egms",
+    },
+    senza: t(
+      "La mappa non cambia: restano vuoti solo i dati di movimento del modello di apprendimento automatico.",
+      "The map does not change: only the ground-motion inputs of the machine-learning model stay empty.",
+    ),
     facoltativa: true,
     copernicus: "CLMS",
   },
@@ -516,6 +858,29 @@ export const FONTI: readonly Fonte[] = [
       "© OpenStreetMap contributors",
     ),
     url: "https://www.openstreetmap.org",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Il comando qui sotto scarica l'estratto Italia di Geofabrik e ne ricava strade e ferrovie.",
+          "The command below downloads the Geofabrik extract of Italy and derives roads and railways.",
+        ),
+        t(
+          "Indica il file delle strade in LIMEN_OSM_ROADS e lancia scripts/load_static_data.sh.",
+          "Point LIMEN_OSM_ROADS to the roads file and run scripts/load_static_data.sh.",
+        ),
+      ],
+      variabile: "LIMEN_OSM_ROADS",
+      comando: "limen fetch-static",
+    },
+    senza: t(
+      "Il punteggio non cambia. Le allerte e la classifica dei comuni perdono la distanza da strade e ferrovie: resta solo l'indicazione più grossolana di CORINE.",
+      "The score does not change. Alerts and the municipality ranking lose the distance from roads and railways: only CORINE's coarser indication remains.",
+    ),
     facoltativa: true,
   },
   // --- calcolo: eventi in corso ---------------------------------------------
@@ -542,6 +907,28 @@ export const FONTI: readonly Fonte[] = [
     ),
     licenza: "CC BY 4.0",
     url: "https://terremoti.ingv.it",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "La sincronizzazione è spenta di serie: per accenderla imposta SCHEDULER__ENABLE_INGV_SYNC=true.",
+          "Synchronisation is off by default: to switch it on set SCHEDULER__ENABLE_INGV_SYNC=true.",
+        ),
+        t(
+          "Per scaricare subito usa il comando qui sotto.",
+          "To download right away use the command below.",
+        ),
+      ],
+      comando: "limen ingv-sync",
+    },
+    senza: t(
+      "La componente sismica delle frane vale zero: dopo un terremoto il punteggio non sale.",
+      "The landslide seismic component is zero: after an earthquake the score does not rise.",
+    ),
   },
   {
     id: "effis",
@@ -564,6 +951,24 @@ export const FONTI: readonly Fonte[] = [
       "© European Union, European Forest Fire Information System (EFFIS), Copernicus EMS",
     ),
     url: "https://forest-fire.emergency.copernicus.eu",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Il servizio di Limen scarica i perimetri ogni notte; per farlo subito usa il comando qui sotto.",
+          "The Limen worker downloads the perimeters every night; to do it now use the command below.",
+        ),
+      ],
+      comando: "limen effis-sync",
+    },
+    senza: t(
+      "Il punteggio di frane e alluvioni cambia: un versante bruciato si riconosce solo dai punti caldi di FIRMS, senza la severità dell'incendio. Si perde anche la verifica degli incendi.",
+      "The landslide and flood scores change: a burnt slope is recognised only from FIRMS hotspots, without the fire's severity. The wildfire check is lost too.",
+    ),
     copernicus: "EFFIS",
   },
   {
@@ -590,6 +995,34 @@ export const FONTI: readonly Fonte[] = [
       "We acknowledge the use of data from NASA LANCE FIRMS (https://earthdata.nasa.gov/firms), part of NASA ESDIS.",
     ),
     url: "https://firms.modaps.eosdis.nasa.gov",
+    ottenere: {
+      accesso: "registrazione",
+      passi: [
+        t(
+          "Chiedi la MAP_KEY gratuita con la tua email, dalla pagina qui sotto: arriva per posta.",
+          "Request the free MAP_KEY with your email, from the page below: it arrives by email.",
+        ),
+        t(
+          "Mettila in FIRMS_MAP_KEY nel file .env.",
+          "Put it in FIRMS_MAP_KEY in the .env file.",
+        ),
+        t(
+          "Il servizio di Limen legge i punti caldi ogni 45 minuti; per farlo subito usa il comando qui sotto.",
+          "The Limen worker reads hotspots every 45 minutes; to do it now use the command below.",
+        ),
+        t(
+          "Lo storico per paese è aperto e non chiede la chiave.",
+          "The historical archive per country is open and needs no key.",
+        ),
+      ],
+      registrazione: "https://firms.modaps.eosdis.nasa.gov/api/map_key/",
+      variabile: "FIRMS_MAP_KEY",
+      comando: "limen firms-sync",
+    },
+    senza: t(
+      "Nessun ricalcolo da punto caldo: un incendio entra in frane e alluvioni solo quando EFFIS ne pubblica il perimetro, e per le frane conta sempre come severo. Il pericolo incendio non cambia.",
+      "No recomputation from hotspots: a fire enters landslides and floods only when EFFIS publishes its perimeter, and for landslides it always counts as severe. The wildfire hazard does not change.",
+    ),
     facoltativa: true,
   },
   // --- verifica --------------------------------------------------------------
@@ -617,6 +1050,34 @@ export const FONTI: readonly Fonte[] = [
     licenza: "CC BY 4.0",
     attribuzione: COPERNICUS_CEMS,
     url: "https://ewds.climate.copernicus.eu/datasets/cems-fire-historical-v1",
+    ottenere: {
+      accesso: "registrazione",
+      passi: [
+        t(
+          "Crea un account ECMWF sull'Early Warning Data Store e copia il token dalla pagina qui sotto.",
+          "Create an ECMWF account on the Early Warning Data Store and copy the token from the page below.",
+        ),
+        t(
+          "Accetta la licenza sulla pagina del dataset cems-fire-historical-v1.",
+          "Accept the licence on the cems-fire-historical-v1 dataset page.",
+        ),
+        t(
+          "Metti il token in COPERNICUS__EWDS_KEY (la stessa chiave di GloFAS).",
+          "Put the token in COPERNICUS__EWDS_KEY (the same key as GloFAS).",
+        ),
+        t(
+          "Lancia il confronto con il comando qui sotto.",
+          "Run the comparison with the command below.",
+        ),
+      ],
+      registrazione: "https://ewds.climate.copernicus.eu/how-to-api",
+      variabile: "COPERNICUS__EWDS_KEY",
+      comando: "limen fwi-compare",
+    },
+    senza: t(
+      "Si perde solo la verifica della catena incendi contro il calcolo ufficiale. Il punteggio non cambia.",
+      "Only the check of the fire chain against the official computation is lost. The score does not change.",
+    ),
     copernicus: "CEMS",
   },
   {
@@ -642,6 +1103,24 @@ export const FONTI: readonly Fonte[] = [
     ),
     licenza: "CC BY 4.0",
     url: "https://forest-fire.emergency.copernicus.eu/applications/data-and-services",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Lancia il confronto con il comando qui sotto.",
+          "Run the comparison with the command below.",
+        ),
+      ],
+      comando: "limen fwi-compare",
+    },
+    senza: t(
+      "Si perde solo il secondo confronto della catena incendi. Il punteggio non cambia.",
+      "Only the second comparison of the fire chain is lost. The score does not change.",
+    ),
     copernicus: "EFFIS",
   },
   {
@@ -666,7 +1145,25 @@ export const FONTI: readonly Fonte[] = [
       "For now only a measurement: whether each station's level, read against its own history, tells apart the days when the satellite saw water spill out. It does not enter the score before a backtest.",
     ),
     licenza: "CC BY 4.0",
-    url: "https://dati.arpae.it/dataset/dati-dalle-stazioni-meteo-locali-della-rete-idrometeorologica-regionale",
+    url: "https://dati.arpae.it/explore/dataset/meteo-dati-osservati-recenti/",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Il comando qui sotto scarica i mesi che servono dall'archivio aperto di Arpae.",
+          "The command below downloads the months it needs from the Arpae open archive.",
+        ),
+      ],
+      comando: "limen measure-river-gauges",
+    },
+    senza: t(
+      "Si perde solo la misura sui livelli dei fiumi. Il punteggio non cambia.",
+      "Only the measurement on river levels is lost. The score does not change.",
+    ),
   },
   {
     id: "arpa-lombardia-pluviometri",
@@ -691,6 +1188,24 @@ export const FONTI: readonly Fonte[] = [
     ),
     licenza: "CC0 1.0",
     url: "https://www.dati.lombardia.it/Ambiente/Stazioni-Idro-Nivo-Meteorologiche/nf78-nj6b",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Il passo notturno tiene aggiornato l'archivio; per caricarlo subito usa il comando qui sotto.",
+          "The nightly step keeps the archive up to date; to load it now use the command below.",
+        ),
+      ],
+      comando: "limen rain-gauges-sync",
+    },
+    senza: t(
+      "Si perde solo la verifica con la pioggia misurata: le prove sul passato usano la pioggia del modello. Il punteggio non cambia.",
+      "Only the check with measured rain is lost: tests on the past use model rain. The score does not change.",
+    ),
   },
   {
     id: "meteotrentino-archivio",
@@ -719,6 +1234,24 @@ export const FONTI: readonly Fonte[] = [
       "Provincia Autonoma di Trento - Meteotrentino",
     ),
     url: "https://archivio.meteotrentino.it/share/",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Il passo notturno tiene aggiornato l'archivio; per caricarlo subito usa il comando qui sotto.",
+          "The nightly step keeps the archive up to date; to load it now use the command below.",
+        ),
+      ],
+      comando: "limen rain-gauges-sync",
+    },
+    senza: t(
+      "Si perde solo la verifica con la pioggia misurata: le prove sul passato usano la pioggia del modello. Il punteggio non cambia.",
+      "Only the check with measured rain is lost: tests on the past use model rain. The score does not change.",
+    ),
   },
   {
     id: "italica",
@@ -743,6 +1276,24 @@ export const FONTI: readonly Fonte[] = [
     ),
     licenza: "CC BY 4.0",
     url: "https://zenodo.org/records/14204473",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Il comando qui sotto scarica il catalogo e lo carica nel database (lo fa anche scripts/init_data.sh).",
+          "The command below downloads the catalogue and loads it into the database (scripts/init_data.sh does it too).",
+        ),
+      ],
+      comando: "limen ingest-events",
+    },
+    senza: t(
+      "Si perdono gli eventi di questo catalogo per verificare le frane. Il punteggio non cambia.",
+      "The events of this catalogue are lost for checking landslides. The score does not change.",
+    ),
   },
   {
     id: "franeitalia",
@@ -767,6 +1318,24 @@ export const FONTI: readonly Fonte[] = [
     ),
     licenza: "CC BY 4.0",
     url: "https://zenodo.org/records/15144334",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Il comando qui sotto scarica il catalogo e lo carica nel database (lo fa anche scripts/init_data.sh).",
+          "The command below downloads the catalogue and loads it into the database (scripts/init_data.sh does it too).",
+        ),
+      ],
+      comando: "limen ingest-events",
+    },
+    senza: t(
+      "Si perdono gli eventi di questo catalogo per verificare le frane. Il punteggio non cambia.",
+      "The events of this catalogue are lost for checking landslides. The score does not change.",
+    ),
   },
   {
     id: "marche-umbria-2022",
@@ -791,6 +1360,24 @@ export const FONTI: readonly Fonte[] = [
     ),
     licenza: "CC BY 4.0",
     url: "https://doi.org/10.6084/m9.figshare.21981842",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Il comando qui sotto scarica il catalogo e lo carica nel database (lo fa anche scripts/init_data.sh).",
+          "The command below downloads the catalogue and loads it into the database (scripts/init_data.sh does it too).",
+        ),
+      ],
+      comando: "limen ingest-events",
+    },
+    senza: t(
+      "Si perdono gli eventi di questo catalogo per verificare le frane. Il punteggio non cambia.",
+      "The events of this catalogue are lost for checking landslides. The score does not change.",
+    ),
   },
   {
     id: "rer2023",
@@ -815,6 +1402,24 @@ export const FONTI: readonly Fonte[] = [
     ),
     licenza: "CC BY 4.0",
     url: "https://doi.org/10.5281/zenodo.13742643",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Il comando qui sotto scarica il catalogo e lo carica nel database (lo fa anche scripts/init_data.sh).",
+          "The command below downloads the catalogue and loads it into the database (scripts/init_data.sh does it too).",
+        ),
+      ],
+      comando: "limen ingest-events",
+    },
+    senza: t(
+      "Si perdono gli eventi di questo catalogo per verificare le frane. Il punteggio non cambia.",
+      "The events of this catalogue are lost for checking landslides. The score does not change.",
+    ),
   },
   {
     id: "catasti-incendi",
@@ -838,7 +1443,25 @@ export const FONTI: readonly Fonte[] = [
       "EFFIS maps the large fires; the registers also hold the small ones, at the wildland-urban interface. They serve only the wildfire backtest, as the catasti source: the score reads only EFFIS.",
     ),
     licenza: "IODL 2.0 (Basilicata), CC BY 4.0 (Sardegna, Emilia-Romagna)",
-    url: "https://webgis.regione.sardegna.it/scaricocartografiaETL/cfva/",
+    url: "https://www.sardegnageoportale.it",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Il comando qui sotto scarica i registri delle tre Regioni (lo fa anche scripts/load_static_data.sh).",
+          "The command below downloads the registers of the three Regions (scripts/load_static_data.sh does it too).",
+        ),
+      ],
+      comando: "limen fire-registries",
+    },
+    senza: t(
+      "Si perde solo la verifica sugli incendi piccoli. Il punteggio non cambia.",
+      "Only the check on small fires is lost. The score does not change.",
+    ),
   },
   {
     id: "cems-rapid-mapping",
@@ -867,6 +1490,24 @@ export const FONTI: readonly Fonte[] = [
       "© European Union, Copernicus EMS",
     ),
     url: "https://rapidmapping.emergency.copernicus.eu",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Il servizio di Limen cerca ogni notte le novità; per farlo subito usa il comando con --hazard flood.",
+          "The Limen worker looks for news every night; to do it now use the command with --hazard flood.",
+        ),
+      ],
+      comando: "limen ingest-events --hazard flood",
+    },
+    senza: t(
+      "Si perdono la verifica delle alluvioni e il livello «Alluvioni osservate» sulla mappa. Il punteggio non cambia.",
+      'The flood check and the "Observed floods" map layer are lost. The score does not change.',
+    ),
     copernicus: "CEMS",
   },
   {
@@ -892,6 +1533,27 @@ export const FONTI: readonly Fonte[] = [
     ),
     licenza: "CC BY-SA 4.0",
     url: "https://zenodo.org/records/18637608",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Scarica l'archivio da Zenodo, per esempio con «dpc-radar init --history» della libreria dpc-radar.",
+          'Download the archive from Zenodo, for example with "dpc-radar init --history" of the dpc-radar library.',
+        ),
+        t(
+          "Serve solo alle prove sul passato, con LIMEN_BACKTEST_PIOGGIA=radar.",
+          "It is only used by tests on the past, with LIMEN_BACKTEST_PIOGGIA=radar.",
+        ),
+      ],
+    },
+    senza: t(
+      "Si perde solo la prova con la pioggia osservata. Il punteggio non cambia.",
+      "Only the test with observed rain is lost. The score does not change.",
+    ),
     facoltativa: true,
   },
   // --- contesto --------------------------------------------------------------
@@ -922,6 +1584,24 @@ export const FONTI: readonly Fonte[] = [
       "ISPRA (2024) Pericolosità e indicatori di rischio frane; ISPRA (2020) Pericolosità e indicatori di rischio alluvioni – Piattaforma IdroGEO, https://idrogeo.isprambiente.it",
     ),
     url: "https://idrogeo.isprambiente.it",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Il comando qui sotto scarica gli indicatori per comune dall'API di IdroGEO.",
+          "The command below downloads the municipal indicators from the IdroGEO API.",
+        ),
+      ],
+      comando: "limen exposure-sync",
+    },
+    senza: t(
+      "Il punteggio non cambia: la scheda del comune non mostra quanti residenti ed edifici sono esposti.",
+      "The score does not change: the municipality page does not show how many residents and buildings are exposed.",
+    ),
   },
   {
     id: "dpc-bollettini",
@@ -943,6 +1623,24 @@ export const FONTI: readonly Fonte[] = [
     ),
     licenza: "CC BY 4.0",
     url: "https://github.com/pcm-dpc/DPC-Bollettini-Criticita-Idrogeologica-Idraulica",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Il servizio di Limen li legge ogni ora; per farlo subito usa il comando qui sotto.",
+          "The Limen worker reads them every hour; to do it now use the command below.",
+        ),
+      ],
+      comando: "limen dpc-bulletins",
+    },
+    senza: t(
+      "Il punteggio non cambia: manca il confronto con l'allerta ufficiale. Le allerte che contano restano quelle della Protezione Civile.",
+      "The score does not change: the comparison with the official warning is missing. The warnings that count remain the Civil Protection ones.",
+    ),
   },
   {
     id: "sensori-cittadini",
@@ -967,6 +1665,31 @@ export const FONTI: readonly Fonte[] = [
     ),
     licenza: "CC BY 4.0",
     url: "#/sensori",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Le stazioni le ospita la tua installazione: non c'è niente da scaricare da terzi.",
+          "Your installation hosts the stations: there is nothing to download from third parties.",
+        ),
+        t(
+          "Accendi la rete dei sensori con IOT__CITTADINI__ENABLED=true.",
+          "Switch on the sensor network with IOT__CITTADINI__ENABLED=true.",
+        ),
+        t(
+          "Per usare le misure nel calcolo delle frane imposta ENABLE_INSITU=true: di serie è spento.",
+          "To use the readings in the landslide computation set ENABLE_INSITU=true: it is off by default.",
+        ),
+        t(
+          "Per aggiungere una stazione vai alla pagina Sensori.",
+          "To add a station go to the Sensors page.",
+        ),
+      ],
+    },
+    senza: t(
+      "Senza stazioni degli enti le frane usano pioggia e suolo del modello, e si perde l'allerta immediata per un versante che accelera. Le stazioni dei cittadini non cambiano il punteggio.",
+      "Without institutional stations landslides use model rain and soil, and the immediate alert for an accelerating slope is lost. Citizen stations do not change the score.",
+    ),
   },
   // --- base ------------------------------------------------------------------
   {
@@ -996,6 +1719,24 @@ export const FONTI: readonly Fonte[] = [
       "ISTAT, Confini delle unità amministrative a fini statistici",
     ),
     url: "https://www.istat.it",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "Lancia lo script di carico: scarica i confini da ISTAT e li mette nel database.",
+          "Run the loading script: it downloads the boundaries from ISTAT and puts them in the database.",
+        ),
+      ],
+      comando: "scripts/load_static_data.sh",
+    },
+    senza: t(
+      "I punteggi delle celle non cambiano, ma la classifica dei comuni resta vuota. Le allerte per cella arrivano senza il nome del comune; quelle per comune e per gli iscritti Telegram non partono.",
+      "Cell scores do not change, but the municipality ranking stays empty. Cell alerts arrive without the municipality's name; those per municipality and for Telegram subscribers are not sent.",
+    ),
   },
   {
     id: "osm-mappa",
@@ -1018,6 +1759,23 @@ export const FONTI: readonly Fonte[] = [
       "© OpenStreetMap contributors",
     ),
     url: "https://www.openstreetmap.org",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Non serve iscriversi né avere una chiave.",
+          "No sign-up and no key are needed.",
+        ),
+        t(
+          "La mappa chiede le immagini di sfondo a openstreetmap.org mentre la guardi.",
+          "The map asks openstreetmap.org for background images while you view it.",
+        ),
+      ],
+    },
+    senza: t(
+      "Sparisce solo lo sfondo: i punteggi non cambiano.",
+      "Only the background disappears: the scores do not change.",
+    ),
     logo: {
       file: "fonti/openstreetmap.svg",
       regole: "https://osmfoundation.org/wiki/Trademark_Policy",
@@ -1051,6 +1809,19 @@ export const FONTI: readonly Fonte[] = [
     ),
     licenza: "CC BY 4.0",
     url: "https://drought.emergency.copernicus.eu",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Limen oggi non usa questo dato: non c'è niente da scaricare né da configurare.",
+          "Limen does not use this data today: there is nothing to download or configure.",
+        ),
+      ],
+    },
+    senza: t(
+      "Non manca niente: Limen oggi non la usa, quindi nessun numero cambia.",
+      "Nothing is missing: Limen does not use it today, so no number changes.",
+    ),
     copernicus: "CEMS",
   },
   {
@@ -1076,6 +1847,19 @@ export const FONTI: readonly Fonte[] = [
     ),
     licenza: "CC BY 4.0",
     url: "https://drought.emergency.copernicus.eu",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Limen oggi non usa questo dato: non c'è niente da scaricare né da configurare.",
+          "Limen does not use this data today: there is nothing to download or configure.",
+        ),
+      ],
+    },
+    senza: t(
+      "Non manca niente: Limen oggi non la usa, quindi nessun numero cambia.",
+      "Nothing is missing: Limen does not use it today, so no number changes.",
+    ),
     copernicus: "CEMS",
   },
   {
@@ -1098,6 +1882,19 @@ export const FONTI: readonly Fonte[] = [
     ),
     licenza: "CC BY 4.0",
     url: "https://forest-fire.emergency.copernicus.eu/applications/data-and-services",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Limen oggi non usa questo dato: non c'è niente da scaricare né da configurare.",
+          "Limen does not use this data today: there is nothing to download or configure.",
+        ),
+      ],
+    },
+    senza: t(
+      "Non manca niente: Limen oggi non la usa, quindi nessun numero cambia.",
+      "Nothing is missing: Limen does not use it today, so no number changes.",
+    ),
     copernicus: "EFFIS",
   },
   {
@@ -1120,6 +1917,28 @@ export const FONTI: readonly Fonte[] = [
     ),
     licenza: "CC BY 4.0",
     url: "https://www.meteonetwork.it",
+    ottenere: {
+      accesso: "richiesta",
+      passi: [
+        t(
+          "Limen oggi non usa questo dato: non c'è niente da scaricare né da configurare.",
+          "Limen does not use this data today: there is nothing to download or configure.",
+        ),
+        t(
+          "Per provarla: registrati e ottieni un token STANDARD per le stazioni singole.",
+          "To try it: register and get a STANDARD token for single stations.",
+        ),
+        t(
+          "Per leggere una regione va chiesto un token BULK all'associazione, con 30 giorni di prova.",
+          "To read a region you must request a BULK token from the association, with a 30-day trial.",
+        ),
+      ],
+      registrazione: "https://www.meteonetwork.it/supporto/meteonetwork-api/",
+    },
+    senza: t(
+      "Non manca niente: Limen oggi non la usa, quindi nessun numero cambia.",
+      "Nothing is missing: Limen does not use it today, so no number changes.",
+    ),
   },
   {
     id: "sensor-community",
@@ -1144,6 +1963,19 @@ export const FONTI: readonly Fonte[] = [
     ),
     licenza: "DbCL (da confermare)",
     url: "https://sensor.community",
+    ottenere: {
+      accesso: "libero",
+      passi: [
+        t(
+          "Limen oggi non usa questo dato: non c'è niente da scaricare né da configurare.",
+          "Limen does not use this data today: there is nothing to download or configure.",
+        ),
+      ],
+    },
+    senza: t(
+      "Non manca niente: Limen oggi non la usa, quindi nessun numero cambia.",
+      "Nothing is missing: Limen does not use it today, so no number changes.",
+    ),
   },
 ];
 

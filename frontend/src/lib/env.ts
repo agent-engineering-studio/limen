@@ -76,14 +76,30 @@ export function impostaRilievo(url: string | undefined): void {
   rilievo.url = url;
 }
 
+/** Dove si apre la mappa senza un link: il sito pubblico sull'Italia intera
+ *  (più a nord del centro: la testata copre le Alpi), l'installazione sulle
+ *  regioni pilota. */
+export const vistaIniziale = (
+  demo: boolean,
+  larghezza: number,
+): { lon: number; lat: number; zoom: number } =>
+  demo
+    ? { lon: 12.6, lat: 42.7, zoom: larghezza < 700 ? 4.5 : 5.2 }
+    : { lon: 16.6, lat: 40.5, zoom: 7 };
+
+const vista = vistaIniziale(
+  bool(env.VITE_DEMO, false),
+  typeof window === "undefined" ? 1280 : window.innerWidth,
+);
+
 export const config = {
   demo: bool(env.VITE_DEMO, false),
   apiUrl: sullOrigine(env.VITE_API_URL ?? "http://localhost:8080"),
   tileservUrl: sullOrigine(env.VITE_TILESERV_URL ?? "http://localhost:7800"),
   enableGraph: bool(env.VITE_ENABLE_GRAPH, false),
-  defaultLon: num(env.VITE_DEFAULT_LON, 16.6),
-  defaultLat: num(env.VITE_DEFAULT_LAT, 40.5),
-  defaultZoom: num(env.VITE_DEFAULT_ZOOM, 7),
+  defaultLon: num(env.VITE_DEFAULT_LON, vista.lon),
+  defaultLat: num(env.VITE_DEFAULT_LAT, vista.lat),
+  defaultZoom: num(env.VITE_DEFAULT_ZOOM, vista.zoom),
   // Optional static PMTiles of the layer (any file, e.g. built with
   // tippecanoe from the ISPRA mosaic). When unset the layers are not added.
   paiPmtilesUrl: env.VITE_PAI_PMTILES_URL,
@@ -114,5 +130,5 @@ export const config = {
   // Il libro pubblicato: un'installazione che lo ospita da sé punta qui la
   // sua copia. Il default è il `site_url` di zensical.toml. Solo link: la
   // scheda della cella non dipende mai dal sito del libro per mostrare i dati.
-  bookUrl: (env.VITE_BOOK_URL || "https://limen-docs.agentengineering.it/").replace(/\/*$/, "/"),
+  bookUrl: (env.VITE_BOOK_URL || "https://agentengineering.it/limen/libro/").replace(/\/*$/, "/"),
 } as const;

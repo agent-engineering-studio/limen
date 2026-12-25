@@ -125,10 +125,8 @@ describe("i nomi", () => {
     expect(() => nomeFile("/health")).toThrow();
   });
 
-  it("punta alle guide su GitHub", () => {
-    expect(LINK_INSTALLA).toBe(
-      "https://github.com/agent-engineering-studio/limen/blob/main/docs/manual.md#installing-on-a-server",
-    );
+  it("l'installazione resta nel sito, la guida per Claude è su GitHub", () => {
+    expect(LINK_INSTALLA).toBe("#/installare");
     expect(LINK_CLAUDE).toBe(
       "https://github.com/agent-engineering-studio/limen/blob/main/docs/claude-mcp.md",
     );
