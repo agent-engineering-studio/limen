@@ -15,6 +15,7 @@ import { useId } from "react";
 import type { JSX } from "react";
 
 import { AVVISO_DI_PIENA, copernicusModificato, meteoEcmwf } from "../lib/attribuzioni";
+import { sezioneComponente } from "../lib/collegamenti";
 import { locale, testi, useLingua } from "../lib/i18n";
 import { componentConcept } from "../lib/knowledge";
 import type { ConceptId } from "../lib/knowledge";
@@ -214,17 +215,15 @@ function percento(x: number, loc: string): string {
 
 interface PropsRiga {
   readonly r: RigaComponente;
+  readonly hazard: HazardType;
   readonly additivo: boolean;
   readonly t: Testi;
   readonly loc: string;
 }
 
 /** Una riga della tabella; il «?» del componente, se il registro lo conosce. */
-function RigaTabella({
-  hazard,
-  ...props
-}: PropsRiga & { readonly hazard: HazardType }): JSX.Element {
-  const id = componentConcept(hazard, props.r.key);
+function RigaTabella(props: PropsRiga): JSX.Element {
+  const id = componentConcept(props.hazard, props.r.key);
   return id ? <RigaConSpiegazione id={id} {...props} /> : <CelleRiga {...props} hint={null} />;
 }
 
@@ -245,16 +244,18 @@ function RigaConSpiegazione({ id, ...props }: PropsRiga & { readonly id: Concept
 
 function CelleRiga({
   r,
+  hazard,
   additivo,
   t,
   loc,
   hint,
 }: PropsRiga & { readonly hint: JSX.Element | null }): JSX.Element {
+  const sezione = sezioneComponente(hazard, r.key);
   return (
     <tr data-ruolo={r.ruolo}>
       <th scope="row">
         <span className="sc-pallino" style={{ background: r.color }} aria-hidden />
-        {r.label}
+        {sezione ? <a href={sezione}>{r.label}</a> : r.label}
         {hint}
       </th>
       <td>

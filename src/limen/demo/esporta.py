@@ -42,6 +42,7 @@ from limen.demo.contratto import (
 from limen.demo.risposte import (
     cerca_vietato,
     compatto,
+    esempio_migliore,
     espandi,
     estrai,
     istante,
@@ -93,18 +94,21 @@ _CELLE = """
 WITH righe AS (
     SELECT g.aoi_id, lr.cell_id,
            lr.class IN ('Moderate', 'High', 'VeryHigh') OR lr.measured IS FALSE AS completa,
-           lr.measured IS FALSE AS non_misurata
+           lr.measured IS FALSE AS non_misurata,
+           ST_X(g.centroid) AS lon, ST_Y(g.centroid) AS lat
     FROM latest_risk lr JOIN grid_cells g ON g.id = lr.cell_id
     WHERE g.aoi_id = ANY($1::text[])
     UNION ALL
     SELECT g.aoi_id, lf.cell_id,
            lf.class IN ('Moderate', 'High', 'VeryHigh') OR lf.measured IS FALSE,
-           false
+           false,
+           ST_X(g.centroid), ST_Y(g.centroid)
     FROM latest_forecast lf JOIN grid_cells g ON g.id = lf.cell_id
     WHERE g.aoi_id = ANY($1::text[]) AND lf.target_at > now()
 )
 SELECT aoi_id, cell_id, COALESCE(bool_or(completa), false) AS completa,
-       COALESCE(bool_or(non_misurata), false) AS non_misurata
+       COALESCE(bool_or(non_misurata), false) AS non_misurata,
+       min(lon) AS lon, min(lat) AS lat
 FROM righe
 GROUP BY 1, 2
 ORDER BY 1, 2
@@ -165,6 +169,8 @@ class Manifest:
     zoom_celle: list[int]
     bollettino_dpc: bool
     attribuzioni: list[str]
+    #: Per pericolo, la cella misurata col punteggio più alto; senza, manca.
+    esempi: dict[str, dict[str, Any]]
 
 
 class _Uscita:
@@ -274,12 +280,14 @@ def _istantanea(
 
 async def _celle(
     lettore: _Lettore, client: httpx.AsyncClient, aoi: Sequence[str], uscita: _Uscita
-) -> ContoCelle:
+) -> tuple[ContoCelle, dict[str, dict[str, Any]]]:
     async with acquire() as conn:
         righe = await conn.fetch(_CELLE, list(aoi))
     blocchi: dict[str, list[tuple[str, bool]]] = {}
     for r in righe:
         blocchi.setdefault(file_cella(r["cell_id"]), []).append((r["cell_id"], r["completa"]))
+    centroidi = {r["cell_id"]: (r["lon"], r["lat"]) for r in righe}
+    esempi: dict[str, dict[str, Any]] = {}
 
     voci = lettore.contratto.per_cella
     ridotte = [v for v in voci if v.ridotta]
@@ -313,21 +321,18 @@ async def _celle(
         piene: dict[str, dict[str, Any]] = {}
         for gruppo in batched((c for c, piena in celle if piena), INSIEME):
             piene.update(zip(gruppo, await asyncio.gather(*map(completa, gruppo)), strict=True))
-        uscita.scrivi(
-            percorso,
-            {
-                c: {
-                    "completa": piena,
-                    "risposte": piene[c] if piena else ridotta(c, per_cella.get(c, {})),
-                }
-                for c, piena in celle
-            },
-        )
-    return ContoCelle(
+        blocco: dict[str, Any] = {}
+        for c, piena in celle:
+            risposte = piene[c] if piena else ridotta(c, per_cella.get(c, {}))
+            esempio_migliore(esempi, c, centroidi[c], risposte)
+            blocco[c] = {"completa": piena, "risposte": risposte}
+        uscita.scrivi(percorso, blocco)
+    conto = ContoCelle(
         totale=len(righe),
         complete=sum(1 for r in righe if r["completa"]),
         non_misurate=sum(1 for r in righe if r["non_misurata"]),
     )
+    return conto, dict(sorted(esempi.items()))
 
 
 async def _comuni(
@@ -411,7 +416,7 @@ async def esporta(
         for richiesta, payload in nazionali.items():
             scritti.scrivi(f"api/{nome_file(richiesta)}", payload)
         await _comuni(lettore, client, aoi, scritti)
-        celle = await _celle(lettore, client, aoi, scritti)
+        celle, esempi = await _celle(lettore, client, aoi, scritti)
         if tile is not None:
             for file in await tile(provvisoria / "tiles", aoi, contratto.zoom_celle):
                 scritti.aggiungi(file)
@@ -437,6 +442,7 @@ async def esporta(
             zoom_celle=list(contratto.zoom_celle),
             bollettino_dpc=bollettino,
             attribuzioni=_attribuzioni(adesso.year),
+            esempi=esempi,
         )
         (provvisoria / "manifest.json").write_bytes(compatto(asdict(manifest)))
         _controlla_testi(provvisoria, contratto.vietati)

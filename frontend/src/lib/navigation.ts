@@ -11,6 +11,10 @@ export type Page =
   | "home"
   | "dashboard"
   | "guida"
+  | "wiki"
+  | "algoritmi"
+  | "collegamenti"
+  | "installare"
   | "regioni"
   | "science"
   | "shadow"
@@ -40,6 +44,9 @@ export function pageFromHash(hash: string = window.location.hash): Page {
   if (rotta.startsWith("#/come-funziona") || rotta.startsWith("#/documentazione")) {
     return "guida";
   }
+  if (rotta.startsWith("#/wiki")) return "wiki";
+  if (rotta.startsWith("#/algoritmi")) return "algoritmi";
+  if (rotta.startsWith("#/collegamenti")) return "collegamenti";
   if (rotta.startsWith("#/regioni")) return "regioni";
   if (rotta.startsWith("#/verifiche")) return "verifiche";
   if (rotta.startsWith("#/atlante")) return "atlante";
@@ -62,6 +69,7 @@ export function pageFromHash(hash: string = window.location.hash): Page {
   if (rotta.startsWith("#/partecipare")) return "partecipare";
   // Fuori dal menu: ci si arriva dal link che stampa lo script d'installazione.
   if (rotta.startsWith("#/installazione")) return "installazione";
+  if (rotta.startsWith("#/installare")) return "installare";
   // `#/italia` è un vecchio deep-link: il quadro nazionale vive in dashboard.
   if (rottaMappa(rotta)) return "dashboard";
   switch (rotta) {
@@ -139,7 +147,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     mode: "research",
     items: [
       { id: "observatory", href: "#/osservatorio", pages: ["osservatorio"] },
-      { id: "guide", href: "#/come-funziona", pages: ["guida", "science", "shadow"] },
+      { id: "guide", href: "#/come-funziona", pages: ["guida", "wiki", "algoritmi", "collegamenti", "installare", "science", "shadow"] },
       { id: "integrations", href: "#/integrazioni", pages: ["integrations"] },
       { id: "sensors", href: "#/sensori", pages: ["sensori"] },
       { id: "sources", href: "#/fonti", pages: ["fonti"] },

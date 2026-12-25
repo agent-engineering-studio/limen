@@ -13,6 +13,7 @@ import {
   righeComponenti,
 } from "../components/SpiegazioneCella";
 import { defaultApiClient } from "../lib/api-client";
+import { sezioneComponente } from "../lib/collegamenti";
 import { HazardProvider } from "../lib/hazard";
 import { render, screen, within } from "../test-utils";
 import type { CellBreakdownResponse } from "../types";
@@ -213,5 +214,70 @@ describe("cella non misurata", () => {
     expect(await screen.findByText(/catena FWI non è disponibile/)).toBeInTheDocument();
     expect(screen.getByText("Da dove viene")).toBeInTheDocument();
     expect(container.textContent).not.toContain("0.00");
+  });
+});
+
+describe("la frase che dice da dove nasce il punteggio", () => {
+  it("frana: decide la quota nel totale, non il valore grezzo", async () => {
+    vi.spyOn(defaultApiClient, "getCellMultiHazard").mockRejectedValue(new Error("x"));
+    vi.spyOn(defaultApiClient, "getCellRainOutlook").mockRejectedValue(new Error("x"));
+    // L'acqua vale 0,885 ma pesa 0,03; il versante 0,361 e pesa 0,35.
+    vi.spyOn(defaultApiClient, "getCellBreakdown").mockResolvedValue({
+      ...FRANA,
+      score: 0.23,
+      level: "Low",
+      factors: { ...FRANA.factors, s: 0.361, m: 0.194, h: 0.885 },
+      contributions: {
+        model_version: "limen-deterministic-v1.1",
+        weighted_sum: 0.23,
+        items: [
+          { key: "s", value: 0.361, weight: 0.35, weighted: 0.126, share: 0.55 },
+          { key: "m", value: 0.194, weight: 0.4, weighted: 0.078, share: 0.34 },
+          { key: "h", value: 0.885, weight: 0.03, weighted: 0.027, share: 0.12 },
+        ],
+      },
+    });
+    const { container } = render(
+      <HazardProvider>
+        <CellPopup cellId="it-puglia|1|1" />
+      </HazardProvider>,
+    );
+    expect(await screen.findByText(/nasce soprattutto dalla natura del versante/)).toBeInTheDocument();
+    expect(container.textContent).not.toContain("Nessuna preoccupazione");
+  });
+});
+
+describe("dal nome del componente agli algoritmi", () => {
+  it("la funzione dà l'ancora, o null se il componente non ha una sezione", () => {
+    expect(sezioneComponente("landslide", "s")).toBe("#/algoritmi/s-il-posto");
+    expect(sezioneComponente("flood", "pluvial")).toBe("#/algoritmi/la-spinta-della-pioggia");
+    expect(sezioneComponente("flood", "s")).toBeNull();
+    expect(sezioneComponente("wildfire", "constructor")).toBeNull();
+  });
+
+  it("il nome è un link alla sua sezione, e il «?» resta", () => {
+    render(<PercheQuestoNumero data={FRANA} hazard="landslide" />);
+    const s = within(riga("S statico"));
+    expect(s.getByRole("link", { name: "S statico" })).toHaveAttribute(
+      "href",
+      "#/algoritmi/s-il-posto",
+    );
+    expect(s.getByRole("button")).toBeInTheDocument();
+  });
+
+  it("anche per gli altri pericoli, e anche dove il valore non è misurato", () => {
+    render(
+      <PercheQuestoNumero
+        data={{
+          ...ALLUVIONE,
+          completezza: { ...FRANA.completezza!, segnali_mancanti: ["portata"] },
+        }}
+        hazard="flood"
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Fiume" })).toHaveAttribute(
+      "href",
+      "#/algoritmi/la-spinta-del-fiume",
+    );
   });
 });

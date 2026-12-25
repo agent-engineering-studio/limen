@@ -29,8 +29,28 @@ const allowedHosts = (process.env.VITE_ALLOWED_HOSTS ?? "")
 // inutilizzabile senza che si capisca perche'.
 const hmrDisabled = (process.env.VITE_HMR ?? "").trim().toLowerCase() === "off";
 
+// L'anteprima dei link condivisi, solo nella demo pubblicata: Open Graph vuole
+// un indirizzo assoluto.
+const DEMO = "https://limen-docs.agentengineering.it/demo/";
+const anteprima = {
+  name: "limen-anteprima-demo",
+  transformIndexHtml: () =>
+    Object.entries({
+      "og:type": "website",
+      "og:url": DEMO,
+      "og:title": "Limen — frane, allagamenti e incendi",
+      "og:description": "Mappa pubblica del rischio sul territorio italiano. Non è un'allerta ufficiale.",
+      "og:image": `${DEMO}social-preview.png`,
+    }).map(([property, content]) => ({
+      tag: "meta",
+      attrs: { property, content },
+      injectTo: "head" as const,
+    })),
+};
+const demo = ["1", "true", "yes", "on"].includes((process.env.VITE_DEMO ?? "").toLowerCase());
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), ...(demo ? [anteprima] : [])],
   server: {
     port: 5173,
     host: true,

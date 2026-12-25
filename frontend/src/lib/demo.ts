@@ -4,8 +4,9 @@
 
 import { useEffect, useState } from "react";
 
-export const LINK_INSTALLA =
-  "https://github.com/agent-engineering-studio/limen#installing-on-a-server";
+import type { HazardType, RiskLevel } from "../types";
+
+export const LINK_INSTALLA = "#/installare";
 export const LINK_CLAUDE =
   "https://github.com/agent-engineering-studio/limen/blob/main/docs/claude-mcp.md";
 
@@ -14,6 +15,15 @@ const SENZA_QUERY = "fwi-normale";
 const PERCORSO = /^\/api\/[A-Za-z0-9_./-]*$/;
 const QUERY = /^[A-Za-z0-9_.-]*$/;
 const CELLA = /^([a-z0-9-]+)\|(\d+)\|(\d+)$/;
+
+/** Una cella scelta dall'esportazione per la pagina degli algoritmi. */
+export interface EsempioCellaDemo {
+  cell_id: string;
+  lon: number;
+  lat: number;
+  score: number;
+  level: RiskLevel;
+}
 
 export interface ManifestDemo {
   formato: 1;
@@ -28,6 +38,7 @@ export interface ManifestDemo {
   zoom_celle: [number, number];
   bollettino_dpc: boolean;
   attribuzioni: string[];
+  esempi?: Partial<Record<HazardType, EsempioCellaDemo>>;
 }
 
 function dividi(richiesta: string): [string, string] {

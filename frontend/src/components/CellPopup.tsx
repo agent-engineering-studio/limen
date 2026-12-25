@@ -24,6 +24,7 @@ import {
 } from "../lib/risk-colors";
 import type {
   CellBreakdownResponse,
+  Contributions,
   RadarCella,
   CellMultiHazardResponse,
   CellRainOutlookResponse,
@@ -44,6 +45,8 @@ export interface CellPopupProps {
   readonly exposure?: string | null;
   readonly place?: string | null;
   readonly onDismiss?: () => void;
+  /** La scheda chiesta da un link: vince sul pericolo peggiore della cella. */
+  readonly apriSu?: HazardType;
 }
 
 /** I tag con distanza OSM ("statale a 250 m") arrivano in italiano dal
@@ -96,9 +99,9 @@ const T = testi(
         "Controlli di routine: rischio moderato su versante isolato, " +
         "nessuna azione immediata.",
       bassoEsposto:
-        "Nessuna preoccupazione immediata: il rischio è basso — la cella è " +
+        "Rischio basso al momento del calcolo: la cella è " +
         "in lista solo perché vicina ad abitazioni o strade.",
-      basso: "Nessuna preoccupazione: rischio basso.",
+      basso: "Rischio basso al momento del calcolo.",
     },
     driver: {
       s: "dalla natura del versante: geologia, pendenza e frane del passato",
@@ -270,9 +273,9 @@ const T = testi(
         "Routine checks: moderate risk on an isolated slope, " +
         "no immediate action.",
       bassoEsposto:
-        "No immediate concern: the risk is low — the cell is " +
+        "Low risk at the time of the computation: the cell is " +
         "listed only because it is close to homes or roads.",
-      basso: "No concern: low risk.",
+      basso: "Low risk at the time of the computation.",
     },
     driver: {
       s: "from the nature of the slope: geology, gradient and past landslides",
@@ -574,10 +577,18 @@ function plainSummary(
   hazard: HazardType,
   components: Component[],
   factors: Record<string, unknown>,
-  exposure?: string | null,
+  exposure: string | null | undefined,
+  contributi: Contributions | null | undefined,
 ): string {
   const parts: string[] = [];
-  const top = [...components].sort((x, y) => y.value - x.value)[0];
+  // Le frane sommano componenti con pesi molto diversi (0,35 il versante, 0,03
+  // l'acqua): decide la quota nel totale, non il valore. Senza quote si tace.
+  const quota = (key: string): number =>
+    contributi?.items.find((c) => c.key === key)?.weighted ?? 0;
+  const top =
+    hazard === "landslide"
+      ? [...components].filter((c) => quota(c.key) > 0).sort((x, y) => quota(y.key) - quota(x.key))[0]
+      : [...components].sort((x, y) => y.value - x.value)[0];
   const driver = top ? t.driver[top.key] : undefined;
   if (top && top.value > 0.05 && driver) {
     parts.push(t.nasce(driver));
@@ -674,6 +685,7 @@ function asLevel(level: string): RiskLevel {
 export function CellPopup(props: CellPopupProps): JSX.Element | null {
   const cellId = props.cellId;
   const onDismiss = props.onDismiss;
+  const apriSu = props.apriSu;
   const [data, setData] = useState<CellBreakdownResponse | null>(null);
   // L'errore si salva come motivo e non come frase: cambiando lingua il
   // messaggio si riscrive senza rifare la richiesta.
@@ -735,15 +747,15 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
         // dire che una cella con l'incendio alto mostrava le barre delle
         // frane: il popup serve a dire cosa minaccia questo punto, e gli
         // altri pericoli restano a un clic nelle schede.
-        setScheda(q.worst_hazard ?? selected);
+        setScheda(apriSu ?? q.worst_hazard ?? selected);
       })
       .catch((err: unknown) => {
         if (ctrl.signal.aborted) return;
         setRidotta(config.demo && err instanceof ApiClientError && err.status === 404);
-        setScheda(selected);
+        setScheda(apriSu ?? selected);
       });
     return () => ctrl.abort();
-  }, [cellId, selected]);
+  }, [cellId, selected, apriSu]);
 
   const hazard: HazardType = scheda ?? selected;
 
@@ -996,7 +1008,7 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
         );
       })()}
       <p className="plain-summary">
-        {plainSummary(t, rowHazard, components, factors, props.exposure)}
+        {plainSummary(t, rowHazard, components, factors, props.exposure, data.contributions)}
       </p>
       {rowHazard === "wildfire"
         ? ((righe) =>

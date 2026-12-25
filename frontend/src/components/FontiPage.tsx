@@ -1,8 +1,8 @@
 // "Fonti" (#277): tutte le fonti dei dati di Limen, per ruolo, dall'elenco
 // unico di `lib/fonti.ts`. Il logo solo dove il titolare lo concede; per gli
-// altri il nome, in un riquadro uguale per tutti.
+// altri il nome. `#/fonti/<id>` apre la scheda e la porta in vista.
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { JSX } from "react";
 
 import {
@@ -13,11 +13,14 @@ import {
   ORDINE_RUOLI,
   SPIEGAZIONE_RUOLO,
 } from "../lib/fonti";
-import type { Fonte } from "../lib/fonti";
+import type { Fonte, RuoloFonte } from "../lib/fonti";
 import { NOMI_PERICOLO } from "../lib/hazard";
 import { testi, useLingua, useTesti } from "../lib/i18n";
+import type { HazardType } from "../types";
 import type { ProvenienzaResponse } from "../types";
+import "../fonti.css";
 import { useProvenienza } from "./ComeNasce";
+import CopiaLink from "./CopiaLink";
 import SourceHealthPanel from "./SourceHealthPanel";
 
 const T = testi(
@@ -47,6 +50,20 @@ const T = testi(
     proponiTesto:
       "Limen usa un dato solo dopo averlo misurato sugli eventi passati: deve cogliere più eventi senza più allarmi a vuoto. Se conosci un dato aperto che potrebbe servire, proponilo con la scheda: licenza, link, copertura e come misurarlo.",
     proponiLink: "Proponi un dato",
+    ottenere: "Come ottenerla",
+    senza: "Se manca",
+    pericolo: "Pericolo",
+    chiave: "Chiave",
+    tutti: "Tutti",
+    senzaChiave: "Senza chiave",
+    conChiave: "Con chiave",
+    libero: "Senza chiave",
+    registrazione: "Iscrizione gratuita",
+    richiesta: "Serve un consenso",
+    iscrizione: "Pagina di iscrizione",
+    variabile: "Variabile",
+    comando: "Comando",
+    nessuna: "Nessuna fonte con questi filtri.",
   },
   {
     occhiello: "Data sources",
@@ -74,6 +91,20 @@ const T = testi(
     proponiTesto:
       "Limen uses a dataset only after measuring it on past events: it must catch more events without more false alarms. If you know of open data that could help, propose it with the form: licence, link, coverage and how to measure it.",
     proponiLink: "Propose a dataset",
+    ottenere: "How to get it",
+    senza: "If it is missing",
+    pericolo: "Hazard",
+    chiave: "Key",
+    tutti: "All",
+    senzaChiave: "No key",
+    conChiave: "With a key",
+    libero: "No key",
+    registrazione: "Free sign-up",
+    richiesta: "Needs approval",
+    iscrizione: "Sign-up page",
+    variabile: "Variable",
+    comando: "Command",
+    nessuna: "No source matches these filters.",
   },
 );
 
@@ -108,6 +139,42 @@ function Marchio({ f }: { f: Fonte }): JSX.Element {
   );
 }
 
+function Ottenimento({ f }: { f: Fonte }): JSX.Element {
+  const { lingua } = useLingua();
+  const t = useTesti(T);
+  const o = f.ottenere;
+  return (
+    <details>
+      <summary>{t.ottenere}</summary>
+      <ol>
+        {o.passi.map((passo) => (
+          <li key={passo.it}>{passo[lingua]}</li>
+        ))}
+      </ol>
+      {o.registrazione ? (
+        <p>
+          <a href={o.registrazione} target="_blank" rel="noreferrer">
+            {t.iscrizione}
+          </a>
+        </p>
+      ) : null}
+      {o.variabile ? (
+        <p>
+          {t.variabile}: <code>{o.variabile}</code>
+        </p>
+      ) : null}
+      {o.comando ? (
+        <p>
+          {t.comando}: <code>{o.comando}</code>
+        </p>
+      ) : null}
+      <p>
+        {t.accesso}: {f.accesso[lingua]}
+      </p>
+    </details>
+  );
+}
+
 function Scheda({ f }: { f: Fonte }): JSX.Element {
   const { lingua } = useLingua();
   const t = useTesti(T);
@@ -136,28 +203,36 @@ function Scheda({ f }: { f: Fonte }): JSX.Element {
           ) : (
             <span>{t.geografia}</span>
           )}
+          <span>{NOME_RUOLO[f.ruolo][lingua]}</span>
+          <span>{t[f.ottenere.accesso]}</span>
         </p>
-        <dl className="fonte-meta">
-          <dt>{t.accesso}</dt>
-          <dd>{f.accesso[lingua]}</dd>
-          <dt>{t.interpretazione}</dt>
-          <dd>{f.interpretazione[lingua]}</dd>
-          <dt>{t.licenza}</dt>
-          <dd>{f.licenza}</dd>
-          {f.attribuzione ? (
-            <>
-              <dt>{t.attribuzione}</dt>
-              <dd>«{f.attribuzione[lingua]}»</dd>
-            </>
-          ) : null}
-        </dl>
+        <p>
+          <strong>{t.senza}</strong>: {f.senza[lingua]}
+        </p>
+        {f.attribuzione ? (
+          <p className="fonte-nota">
+            {t.attribuzione}: «{f.attribuzione[lingua]}»
+          </p>
+        ) : null}
         {f.facoltativa ? <p className="fonte-nota">{t.facoltativa}</p> : null}
-        <a
-          href={f.url}
-          {...(esterno ? { target: "_blank", rel: "noreferrer" } : {})}
-        >
-          {esterno ? t.sito : f.dataset[lingua]}
-        </a>
+        <Ottenimento f={f} />
+        <details>
+          <summary>{t.interpretazione}</summary>
+          <p>{f.interpretazione[lingua]}</p>
+        </details>
+        <details>
+          <summary>{t.licenza}</summary>
+          <p>{f.licenza}</p>
+        </details>
+        <div className="fonte-azioni">
+          <a
+            href={f.url}
+            {...(esterno ? { target: "_blank", rel: "noreferrer" } : {})}
+          >
+            {esterno ? t.sito : f.dataset[lingua]}
+          </a>
+          <CopiaLink rotta={`#/fonti/${f.id}`} />
+        </div>
       </div>
     </li>
   );
@@ -205,12 +280,68 @@ function Copernicus(): JSX.Element {
 
 // Il link a una scheda resta dentro la rotta (`#/fonti/<id>`): un `#fonte-…`
 // nudo cambierebbe l'hash, e `pageFromHash` riporterebbe alla home.
-function scorriAllaScheda(): void {
-  const id = /^#\/fonti\/([\w-]+)/.exec(window.location.hash)?.[1];
-  if (id)
-    document
-      .getElementById(`fonte-${id}`)
-      ?.scrollIntoView?.({ block: "start" });
+function idDallHash(): string | null {
+  return /^#\/fonti\/([\w-]+)/.exec(window.location.hash)?.[1] ?? null;
+}
+
+interface Filtri {
+  pericolo: HazardType | "";
+  ruolo: RuoloFonte | "";
+  chiave: "" | "senza" | "con";
+}
+
+const SENZA_FILTRI: Filtri = { pericolo: "", ruolo: "", chiave: "" };
+
+function passa(f: Fonte, filtri: Filtri): boolean {
+  if (filtri.pericolo && !f.pericoli.includes(filtri.pericolo)) return false;
+  if (filtri.ruolo && f.ruolo !== filtri.ruolo) return false;
+  if (!filtri.chiave) return true;
+  return (f.ottenere.accesso === "libero") === (filtri.chiave === "senza");
+}
+
+function FiltriFonti({
+  filtri,
+  cambia,
+}: {
+  filtri: Filtri;
+  cambia: (f: Filtri) => void;
+}): JSX.Element {
+  const { lingua } = useLingua();
+  const t = useTesti(T);
+  const scelta = (
+    campo: keyof Filtri,
+    nome: string,
+    voci: readonly (readonly [string, string])[],
+  ): JSX.Element => (
+    <label>
+      {nome}
+      <select
+        value={filtri[campo]}
+        onChange={(e) => cambia({ ...filtri, [campo]: e.target.value })}
+      >
+        <option value="">{t.tutti}</option>
+        {voci.map(([valore, etichetta]) => (
+          <option key={valore} value={valore}>
+            {etichetta}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  return (
+    <div className="fonti-filtri">
+      {scelta("pericolo", t.pericolo, Object.entries(NOMI_PERICOLO[lingua]))}
+      {scelta(
+        "ruolo",
+        t.ruolo,
+        ORDINE_RUOLI.map((r) => [r, NOME_RUOLO[r][lingua]] as const),
+      )}
+      {scelta("chiave", t.chiave, [
+        ["senza", t.senzaChiave],
+        ["con", t.conChiave],
+      ])}
+    </div>
+  );
 }
 
 // Il modulo GitHub della #502: i suoi campi sono quelli del catalogo `dati.yaml`.
@@ -235,11 +366,26 @@ export function FontiPage(): JSX.Element {
   const { lingua } = useLingua();
   const t = useTesti(T);
   const provenienza = useProvenienza();
-  useEffect(() => {
-    scorriAllaScheda();
-    window.addEventListener("hashchange", scorriAllaScheda);
-    return () => window.removeEventListener("hashchange", scorriAllaScheda);
+  const [filtri, setFiltri] = useState<Filtri>(SENZA_FILTRI);
+  const [richiesta, setRichiesta] = useState(() => ({ id: idDallHash() }));
+  const leggiHash = useCallback(() => {
+    const id = idDallHash();
+    // Una scheda chiesta per link si vede anche se i filtri la nascondevano.
+    if (id) setFiltri(SENZA_FILTRI);
+    setRichiesta({ id });
   }, []);
+  useEffect(() => {
+    window.addEventListener("hashchange", leggiHash);
+    return () => window.removeEventListener("hashchange", leggiHash);
+  }, [leggiHash]);
+  useEffect(() => {
+    if (!richiesta.id) return;
+    const scheda = document.getElementById(`fonte-${richiesta.id}`);
+    const come = scheda?.querySelector("details");
+    if (come) come.open = true;
+    scheda?.scrollIntoView?.({ block: "start" });
+  }, [richiesta]);
+  const visibili = FONTI.filter((f) => passa(f, filtri));
   return (
     <article className="explainer fonti">
       <div className="exp-eyebrow">{t.occhiello}</div>
@@ -248,10 +394,12 @@ export function FontiPage(): JSX.Element {
       <p className="fonti-avviso">{t.nonAffiliato}</p>
       <SourceHealthPanel />
       <Copernicus />
+      <FiltriFonti filtri={filtri} cambia={setFiltri} />
+      {visibili.length === 0 ? <p role="status">{t.nessuna}</p> : null}
       {ORDINE_RUOLI.map((ruolo) => {
-        const elenco = FONTI.filter((f) => f.ruolo === ruolo).map((f) =>
-          conMosaicoPai(f, provenienza),
-        );
+        const elenco = visibili
+          .filter((f) => f.ruolo === ruolo)
+          .map((f) => conMosaicoPai(f, provenienza));
         if (elenco.length === 0) return null;
         return (
           <section key={ruolo} aria-labelledby={`ruolo-${ruolo}`}>

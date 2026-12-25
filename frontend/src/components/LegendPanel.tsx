@@ -188,17 +188,12 @@ function NotaRilievo(): JSX.Element | null {
   return <p className="legend-note">{t.esagerato(stato.esagerazione.toLocaleString(loc))}</p>;
 }
 
-export function LegendPanel(): JSX.Element {
-  // I cutoff arrivano dal backend perché sono **per pericolo** (#84): quelli
-  // statici in RISK_CLASSES sono le soglie delle frane, e mostrarli per un
-  // altro pericolo etichetterebbe male i suoi colori. Restano solo come
-  // ripiego finché la prima risposta non arriva, o se l'API è irraggiungibile.
+/** I cutoff arrivano dal backend perché sono **per pericolo** (#84): quelli
+ *  statici in RISK_CLASSES sono le soglie delle frane, e mostrarli per un
+ *  altro pericolo etichetterebbe male i suoi colori. Vuoto finché la prima
+ *  risposta non arriva, o se l'API è irraggiungibile. */
+export function useFasceClassi(selected: HazardType): Record<string, [number, number]> {
   const [ranges, setRanges] = useState<Record<string, [number, number]>>({});
-  const { selected, multi, available } = useHazard();
-  const t = useTesti(T);
-  const etichette = useEtichetteRischio();
-  const nomePericolo = useNomePericolo();
-
   useEffect(() => {
     // I cutoff sono per pericolo: senza azzerarli, una legenda che fallisce
     // dopo un cambio lascerebbe quelli del pericolo precedente.
@@ -218,6 +213,15 @@ export function LegendPanel(): JSX.Element {
       });
     return () => controller.abort();
   }, [selected]);
+  return ranges;
+}
+
+export function LegendPanel(): JSX.Element {
+  const { selected, multi, available } = useHazard();
+  const ranges = useFasceClassi(selected);
+  const t = useTesti(T);
+  const etichette = useEtichetteRischio();
+  const nomePericolo = useNomePericolo();
 
   // In vista d'insieme i cutoff sono diversi per pericolo, quindi la colonna
   // dei numeri non esiste: quello che serve leggere è la corrispondenza fra

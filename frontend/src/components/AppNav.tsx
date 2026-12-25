@@ -8,6 +8,7 @@ import { useCallback, useRef, useState } from "react";
 import type { JSX } from "react";
 import { Popover, UnstyledButton, useMantineColorScheme, type MantineColorScheme } from "@mantine/core";
 
+import { config } from "../lib/env";
 import { testi, useTesti } from "../lib/i18n";
 import {
   NAV_GROUPS,
@@ -26,6 +27,8 @@ const T = testi(
     chiudiMenu: "Chiudi il menu",
     menu: "Menu",
     home: "Home",
+    dati: "Dati",
+    installa: "Installa",
     tema: "Tema",
     nomeTema: { light: "Chiaro", dark: "Scuro", auto: "Come il sistema" } satisfies Record<MantineColorScheme, string>,
     modo: {
@@ -56,6 +59,8 @@ const T = testi(
     chiudiMenu: "Close the menu",
     menu: "Menu",
     home: "Home",
+    dati: "Data",
+    installa: "Install",
     tema: "Theme",
     nomeTema: { light: "Light", dark: "Dark", auto: "Same as the system" },
     modo: { monitoring: "Monitoring", analysis: "Analysis", research: "Research" },
@@ -192,7 +197,42 @@ function IconaTema({ tema }: { tema: MantineColorScheme }): JSX.Element {
   );
 }
 
+/** Le quattro voci del sito pubblico. Ogni pagina che non è di un'altra voce
+ *  è dentro la wiki. */
+function NavPubblica({ page }: { page: Page }): JSX.Element {
+  const t = useTesti(T);
+  const attiva =
+    page === "home" || page === "privacy" || page === "partecipare"
+      ? null
+      : page === "dashboard"
+        ? "mappa"
+        : page === "fonti"
+          ? "dati"
+          : page === "installare" || page === "installazione"
+            ? "installa"
+            : "wiki";
+  const voci = [
+    { id: "mappa", href: "#/dashboard", testo: t.voce.map },
+    { id: "wiki", href: "#/wiki", testo: "Wiki" },
+    { id: "dati", href: "#/fonti", testo: t.dati },
+    { id: "installa", href: "#/installare", testo: t.installa },
+  ];
+  return (
+    <nav className="zen-nav" aria-label={t.navigazione}>
+      {voci.map((v) => (
+        <a key={v.id} href={v.href} aria-current={v.id === attiva ? "page" : undefined}>
+          {v.testo}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 export function AppNav({ page }: { page: Page }): JSX.Element {
+  return config.demo ? <NavPubblica page={page} /> : <NavModi page={page} />;
+}
+
+function NavModi({ page }: { page: Page }): JSX.Element {
   const t = useTesti(T);
   const [aperto, setAperto] = useState(false);
   const cassetto = useRef<HTMLDialogElement | null>(null);
