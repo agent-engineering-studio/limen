@@ -752,6 +752,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     cycle.add_argument("--stato", action="store_true", help="solo lo stato in JSON; non calcola")
     cycle.add_argument(
+        "--worker-spento", action="store_true", help="calcola qui: rifiutato se il worker è acceso"
+    )
+    cycle.add_argument(
         "--attesa-minuti", type=int, default=75, help="quanto aspettare il worker (default 75)"
     )
     resoconto = sub.add_parser(
@@ -976,7 +979,13 @@ def main(argv: list[str] | None = None) -> int:
         from limen.cli.cycle import run as run_cycle
 
         try:
-            return asyncio.run(run_cycle(solo_stato=args.stato, attesa_minuti=args.attesa_minuti))
+            return asyncio.run(
+                run_cycle(
+                    solo_stato=args.stato,
+                    attesa_minuti=args.attesa_minuti,
+                    worker_spento=args.worker_spento,
+                )
+            )
         except KeyboardInterrupt:  # pragma: no cover
             return 130
     if args.command in ("backup", "restore"):

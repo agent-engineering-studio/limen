@@ -6,5 +6,11 @@
 eta_massima_punteggi_minuti: 90
 # La previsione gira ogni sei ore (02/08/14/20 UTC).
 eta_massima_previsione_ore: 8
-# Oltre, il worker è spento e il ciclo calcola da sé.
+# Quota di celle misurate che ogni regione deve avere, per ogni pericolo. Di
+# norma è 1: sotto, il meteo non ha risposto e la mappa sarebbe grigia.
+quota_minima_misurata: 0.9
+# Oltre, il worker non dà segni di vita.
 battito_massimo_secondi: 180
+# Quanto aspettare che torni: al risveglio del Mac l'ultimo battito è vecchio
+# di ore, e il prossimo arriva entro un minuto.
+attesa_battito_secondi: 300

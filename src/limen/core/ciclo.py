@@ -22,7 +22,9 @@ class LimitiCiclo(BaseModel):
 
     eta_massima_punteggi_minuti: int = Field(ge=1)
     eta_massima_previsione_ore: int = Field(ge=1)
+    quota_minima_misurata: float = Field(gt=0, le=1)
     battito_massimo_secondi: int = Field(ge=1)
+    attesa_battito_secondi: int = Field(ge=1)
 
 
 @cache
@@ -44,14 +46,22 @@ class StatoCiclo:
     worker_vivo: bool
     #: Coppie (regione, pericolo) senza una valutazione recente.
     punteggi_vecchi: tuple[tuple[str, str], ...]
-    #: Pericoli senza una previsione recente e completa.
+    #: Coppie (regione, pericolo) valutate ma con troppe celle non misurate.
+    non_misurati: tuple[tuple[str, str], ...]
+    #: Pericoli senza l'allerta di oggi per comune ricalcolata di recente.
+    allerte_vecchie: tuple[str, ...]
+    #: Pericoli senza una previsione recente e completa, allerte per comune comprese.
     previsioni_vecchie: tuple[str, ...]
     #: Giorni dall'ultimo stato FWI; ``None`` se la catena è vuota o non serve.
     fwi_fermo_giorni: int | None
 
     @property
     def pronto(self) -> bool:
-        return not self.punteggi_vecchi and not self.previsioni_vecchie
+        return self.punteggi_pronti and not self.previsioni_vecchie
+
+    @property
+    def punteggi_pronti(self) -> bool:
+        return not (self.punteggi_vecchi or self.non_misurati or self.allerte_vecchie)
 
     def come_json(self) -> dict[str, Any]:
         return {"pronto": self.pronto, **asdict(self)}
@@ -63,6 +73,8 @@ def valuta(
     pericoli: Sequence[str],
     scadenze: Iterable[int],
     valutate: Mapping[tuple[str, str], datetime],
+    quote: Mapping[tuple[str, str], float],
+    allerte: Mapping[tuple[str, int], datetime],
     previsioni: Mapping[str, CorsaPrevisione],
     battito: datetime | None,
     fwi_ultimo: date | None,
@@ -76,12 +88,17 @@ def valuta(
     attese = frozenset(regioni)
     ore = tuple(scadenze)
 
+    def allertata(pericolo: str, orizzonte: int, dal: datetime) -> bool:
+        quando = allerte.get((pericolo, orizzonte))
+        return quando is not None and quando >= dal
+
     def prevista(pericolo: str) -> bool:
         corsa = previsioni.get(pericolo)
         return (
             corsa is not None
             and corsa.finita >= minimo_previsione
             and all(attese <= corsa.regioni.get(h, frozenset()) for h in ore)
+            and all(allertata(pericolo, h, minimo_previsione) for h in ore)
         )
 
     return StatoCiclo(
@@ -93,6 +110,13 @@ def valuta(
             for aoi in regioni
             if (quando := valutate.get((aoi, pericolo))) is None or quando < minimo
         ),
+        non_misurati=tuple(
+            (aoi, pericolo)
+            for pericolo in pericoli
+            for aoi in regioni
+            if quote.get((aoi, pericolo), 0.0) < limiti.quota_minima_misurata
+        ),
+        allerte_vecchie=tuple(p for p in pericoli if not allertata(p, 0, minimo)),
         previsioni_vecchie=tuple(p for p in pericoli if not prevista(p)),
         fwi_fermo_giorni=None if fwi_ultimo is None else (adesso.date() - fwi_ultimo).days,
     )

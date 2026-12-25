@@ -41,7 +41,7 @@
 - `limen cycle [--stato] [--attesa-minuti 30]`: uscita 0 pronto, 1 non pronto o fallito. `--stato` stampa JSON e non scrive.
 
 - [ ] Test: tutte le coppie fresche → `pronto`; una regione vecchia → non pronto e nominata; worker vivo ma dati vecchi → non pronto; nessuna riga → non pronto.
-- [ ] Worker vivo (battito entro 3 minuti): non rifà lo sweep, aspetta che i dati tornino freschi, poi scade con errore. La previsione saltata (il Mac dormiva all'ora del cron) la calcola lui, se il worker non la sta già facendo.
+- [ ] Worker vivo (battito entro 3 minuti): non rifà lo sweep, aspetta che i dati tornino freschi, poi scade con errore. La previsione saltata (il Mac dormiva all'ora del cron) la calcola lui, se il worker non la sta già facendo. Calcola tutto solo con `--worker-spento`: al risveglio del Mac il battito è vecchio di ore anche se il worker è acceso.
 - [ ] Worker spento: `fwi-backfill` se la catena è ferma da più di `fwi.max_gap_days`, poi `run_hourly_monitoring` e `run_forecast_history_job`, che scrivono anche l'allerta per comune.
 - [ ] `limen forecast-history` da CLI passa dallo stesso job: oggi non aggiorna i comuni.
 

@@ -1,6 +1,6 @@
 ---
 name: limen-refresh
-description: Aggiorna i dati di Limen e il sito pubblico https://agentengineering.it/limen/ — controlla CrucialHD e i container, porta in pari punteggi e previsione, prepara la fotografia dei dati, la pubblica, verifica che sia online e fa il backup. Gira ogni mattina alle 10:00 come attività pianificata. Usala anche quando l'utente chiede di "aggiornare il sito", "aggiornare i dati statici", "pubblicare i dati nuovi", o invoca /limen-refresh.
+description: Aggiorna i dati di Limen e il sito pubblico https://agentengineering.it/limen/ — controlla CrucialHD e i container, fa il backup, porta in pari punteggi e previsione, prepara la fotografia dei dati, la pubblica e verifica che sia online. Gira ogni mattina alle 10:00 come attività pianificata. Usala anche quando l'utente chiede di "aggiornare il sito", "aggiornare i dati statici", "pubblicare i dati nuovi", o invoca /limen-refresh.
 ---
 
 # limen-refresh
@@ -15,14 +15,14 @@ Tutti i passi stanno in `scripts/refresh.sh`. Tu lo lanci, leggi l'esito e lo ra
    scripts/refresh.sh
    ```
 
-   `--forza` solo se l'utente chiede di rifare l'aggiornamento di oggi. `--prova` prepara e controlla senza pubblicare.
+   Rilanciarlo riprende solo ciò che oggi non è riuscito. `--forza` solo se l'utente chiede di rifare l'aggiornamento di oggi. `--prova` prepara e controlla senza pubblicare.
 
 2. Alla fine guarda il codice d'uscita:
 
    | Uscita | Significato | Cosa fare |
    |---|---|---|
-   | 0 | sito aggiornato e backup fatto, oppure già aggiornato oggi | racconta |
-   | 1 | il sito non è stato aggiornato | leggi la riga `FERMO` e il registro, di' la causa |
+   | 0 | sito aggiornato e backup fatto, in questa corsa o prima oggi | racconta |
+   | 1 | il sito non è stato aggiornato | leggi la riga `FERMO`, le righe `ATTENZIONE` e il registro, di' la causa |
    | 2 | sito aggiornato, backup o copia no | dillo per primo: è una cosa da sistemare |
 
 3. Con uscita 0 o 2 controlla con i tuoi occhi che il sito mostri la data nuova:

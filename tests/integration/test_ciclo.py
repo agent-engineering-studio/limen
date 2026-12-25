@@ -47,15 +47,38 @@ async def test_lo_stato_viene_dalle_corse_riuscite(reset_db: None, pg_pool: obje
     await _corsa(JOB_HOURLY_MONITORING, "it-prova", "error", hazard="wildfire")
     await _corsa(JOB_FORECAST_HISTORY, "landslide", "ok", completed_aois=completa)
 
+    async with acquire() as conn:
+        await conn.execute(
+            "INSERT INTO grid_cells (id, aoi_id, row_idx, col_idx, area_km2, geom)"
+            " SELECT 'c' || i, 'it-prova', 0, i, 1,"
+            " ST_MakeEnvelope(15 + i * 0.01, 41, 15.01 + i * 0.01, 41.01, 4326)"
+            " FROM generate_series(1, 4) i"
+        )
+        # Una cella su quattro non misurata; NULL vale misurata.
+        await conn.execute(
+            "INSERT INTO latest_risk (cell_id, hazard_type, computed_at, measured)"
+            " SELECT 'c' || i, p::hazard_type, now(), CASE WHEN i = 1 THEN false END"
+            " FROM generate_series(1, 4) i, unnest(ARRAY['landslide', 'wildfire']) p"
+        )
+
     stato = await leggi_stato(settings, carica_limiti())
 
     assert stato.worker_vivo
     assert stato.punteggi_vecchi == (("it-prova", "wildfire"),)
-    assert stato.previsioni_vecchie == ("wildfire",)
+    assert stato.previsioni_vecchie == ("landslide", "wildfire")
     assert stato.fwi_fermo_giorni is None
+    assert stato.non_misurati == (("it-prova", "landslide"), ("it-prova", "wildfire"))
+    assert stato.allerte_vecchie == ("landslide", "wildfire")
     assert not stato.pronto
 
     await _corsa(JOB_HOURLY_MONITORING, "it-prova", "ok", hazard="wildfire")
     await _corsa(JOB_FORECAST_HISTORY, "wildfire", "ok", completed_aois=completa)
+    async with acquire() as conn:
+        await conn.execute("UPDATE latest_risk SET measured = true")
+        await conn.execute(
+            "INSERT INTO comune_alerts (istat_code, hazard_type, day, horizon_h, cutoff)"
+            " SELECT '072006', p::hazard_type, CURRENT_DATE, h, 0.5"
+            " FROM unnest(ARRAY[0, 24, 48, 72]) h, unnest(ARRAY['landslide', 'wildfire']) p"
+        )
 
     assert (await leggi_stato(settings, carica_limiti(), datetime.now(UTC))).pronto

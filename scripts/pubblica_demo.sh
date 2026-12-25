@@ -62,12 +62,24 @@ online() { curl -fsS -m 30 "$SITO/data/manifest.json?$(date +%s)" 2>/dev/null | 
 nuova="$(istantanea <"$DATI/manifest.json")"
 attuale="$(online || true)"
 # Le due date sono in UTC e nello stesso formato: l'ordine alfabetico è quello del tempo.
-if [[ -n "$attuale" && "$nuova" < "$attuale" ]]; then
-  echo "online c'è già una fotografia più recente ($attuale) di questa ($nuova)." >&2
+if [[ -n "$attuale" && ! "$nuova" > "$attuale" ]]; then
+  echo "online c'è già una fotografia uguale o più recente ($attuale) di questa ($nuova)." >&2
+  exit 1
+fi
+# Con una persona davanti basta l'avviso di verifica_demo.py; da soli no.
+if [[ "$SI" == 1 ]] && ! "${PYTHON[@]}" -c '
+import sys
+from datetime import UTC, datetime, timedelta
+sys.exit(datetime.now(UTC) - datetime.fromisoformat(sys.argv[1]) > timedelta(hours=24))
+' "$nuova"; then
+  echo "la fotografia ha più di 24 ore ($nuova): non la pubblico da solo." >&2
   exit 1
 fi
 
 conferma pubblica "Scrivi «pubblica» per mettere online questa fotografia: "
+
+# Nessuna chiamata resta appesa: `gh` non ha un limite di tempo suo.
+gh() { perl -e 'alarm shift; exec @ARGV or die "$!\n"' "${LIMITE:-120}" gh "$@"; }
 
 # `gh` sceglie il repository dalla cartella in cui gira.
 cd "$RADICE"
@@ -78,18 +90,37 @@ if ! errore="$(gh release view demo-data --json tagName 2>&1 >/dev/null)"; then
     --notes "La fotografia dei dati letta dalla demo statica."
 fi
 
-# Il caricamento dura un quarto d'ora: con un altro nome, se cade resta il
-# pacchetto di prima. Lo scambio finale sono due chiamate brevi.
-mv "$LAVORO/demo-data.tar.gz" "$LAVORO/demo-data-nuovo.tar.gz"
-gh release upload demo-data "$LAVORO/demo-data-nuovo.tar.gz" --clobber
+# Torna l'indirizzo di un allegato, se è stato caricato per intero.
 allegato() {
-  gh release view demo-data --json assets --jq ".assets[] | select(.name == \"$1\") | .apiUrl"
+  gh release view demo-data --json assets \
+    --jq ".assets[] | select(.name == \"$1\" and .state == \"uploaded\") | .apiUrl"
 }
+rinomina() { gh api -X PATCH "$1" -f name="$2" --silent; }
+
+# Uno scambio interrotto si finisce adesso, prima di caricare: così sulla
+# Release c'è sempre almeno un pacchetto intero.
+if [[ -z "$(allegato demo-data.tar.gz)" ]]; then
+  for nome in demo-data-nuovo.tar.gz demo-data-vecchio.tar.gz; do
+    rimasto="$(allegato "$nome")"
+    if [[ -n "$rimasto" ]]; then
+      rinomina "$rimasto" demo-data.tar.gz
+      break
+    fi
+  done
+fi
+avanzo="$(allegato demo-data-vecchio.tar.gz)"
+[[ -z "$avanzo" ]] || gh api -X DELETE "$avanzo"
+
+# Il caricamento dura un quarto d'ora: con un altro nome, se cade resta il
+# pacchetto di prima.
+mv "$LAVORO/demo-data.tar.gz" "$LAVORO/demo-data-nuovo.tar.gz"
+LIMITE=3600 gh release upload demo-data "$LAVORO/demo-data-nuovo.tar.gz" --clobber
 nuovo="$(allegato demo-data-nuovo.tar.gz)"
 [[ -n "$nuovo" ]] || { echo "il pacchetto caricato non si trova sulla Release." >&2; exit 1; }
 vecchio="$(allegato demo-data.tar.gz)"
+[[ -z "$vecchio" ]] || rinomina "$vecchio" demo-data-vecchio.tar.gz
+rinomina "$nuovo" demo-data.tar.gz
 [[ -z "$vecchio" ]] || gh api -X DELETE "$vecchio"
-gh api -X PATCH "$nuovo" -f name=demo-data.tar.gz --silent
 gh workflow run docs.yml --ref main
 
 echo "caricato: aspetto che il sito mostri la fotografia $nuova"

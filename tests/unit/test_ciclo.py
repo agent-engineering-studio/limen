@@ -25,6 +25,8 @@ def _stato(**cambi: Any) -> StatoCiclo:
         "pericoli": PERICOLI,
         "scadenze": ORE,
         "valutate": {(a, p): fresca for a in REGIONI for p in PERICOLI},
+        "quote": {(a, p): 1.0 for a in REGIONI for p in PERICOLI},
+        "allerte": {(p, h): fresca for p in PERICOLI for h in (0, *ORE)},
         "previsioni": dict.fromkeys(PERICOLI, completa),
         "battito": ADESSO - timedelta(seconds=50),
         "fwi_ultimo": date(2026, 12, 25),
@@ -77,6 +79,30 @@ def test_una_previsione_vecchia_o_parziale_non_e_pronta(corsa: CorsaPrevisione) 
 
     stato = _stato(previsioni={"landslide": completa, "flood": corsa})
 
+    assert stato.previsioni_vecchie == ("flood",)
+    assert not stato.pronto
+
+
+def test_una_regione_senza_meteo_non_e_pronta() -> None:
+    quote = {(a, p): 1.0 for a in REGIONI for p in PERICOLI}
+    quote["it-puglia", "flood"] = 0.2
+    del quote["it-veneto", "flood"]
+
+    stato = _stato(quote=quote)
+
+    assert stato.non_misurati == (("it-puglia", "flood"), ("it-veneto", "flood"))
+    assert not stato.pronto
+
+
+def test_le_allerte_per_comune_ferme_si_vedono() -> None:
+    fresca, ferma = ADESSO - timedelta(minutes=40), ADESSO - timedelta(hours=20)
+    allerte = {(p, h): fresca for p in PERICOLI for h in (0, *ORE)}
+    allerte["landslide", 0] = ferma
+    allerte["flood", 72] = ferma
+
+    stato = _stato(allerte=allerte)
+
+    assert stato.allerte_vecchie == ("landslide",)
     assert stato.previsioni_vecchie == ("flood",)
     assert not stato.pronto
 

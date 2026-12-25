@@ -165,7 +165,7 @@ before reaching for raw bash:
 | `simplify` | Quick post-edit cleanup pass (same engine as `code-review --fix`). |
 | `run` | When you need to actually run `limen seed` / `limen migrate` / `limen monitor-once` to see output. |
 | `claude-api` | Any change to the Anthropic factory in `agents/llm_factory/` or to the LiteLLM model roles. |
-| `limen-refresh` | Daily 10:00 update of the data and the public site (`scripts/refresh.sh`: cycle, export, publish, verify, backup). |
+| `limen-refresh` | Daily 10:00 update of the data and the public site (`scripts/refresh.sh`: backup, cycle, export, publish, verify). |
 | `limen-wiki` | Update `#/come-funziona` and `#/integrazioni` (sources `docs/guida/*.md`, IT + EN) from docs, YAML and code; proposes/builds anatomy figures. |
 | `limen-fact-check` | Check news of landslides/floods/fires against what Limen forecast beforehand and update `#/verifiche`. |
 | `anatomy` | Isometric interactive figures (vendored, MIT); `limen-wiki` says where they live in the SPA. |
@@ -318,9 +318,9 @@ scripts/init_data.sh        # a new machine's data: migrate, seed, events, stati
 scripts/load_static_data.sh # load every configured layer, then report
 scripts/load_static_data.sh flood   # same, with the note on the layer flood actually needs
 uv run limen cycle              # scores and forecast up to date, then exit (0 = ready to publish);
-                                # waits for a live worker, computes itself when it is off
-                                # (--stato = JSON status only, --attesa-minuti N)
-scripts/refresh.sh              # the daily update: cycle, export-demo, publish, verify online, backup
+                                # waits for the worker, computes only the forecast it missed
+                                # (--stato = JSON only, --attesa-minuti N, --worker-spento = compute all here)
+scripts/refresh.sh              # the daily update: backup, cycle, export-demo, publish, verify online
 uv run limen monitor-once       # run the MAF workflow once for an AOI
                                 # (env knobs: LIMEN_MONITOR_AOI / CELL_LIMIT)
 uv run limen serve              # start the FastAPI server on API__HOST:API__PORT (default :8080)

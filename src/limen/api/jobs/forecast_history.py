@@ -23,7 +23,9 @@ from limen.notifications.comune_dispatch import dispatch_comune_forecast
 log = get_logger(__name__)
 
 
-async def run_forecast_history_job(deps: AppDependencies) -> int:
+async def run_forecast_history_job(
+    deps: AppDependencies, *, falliti: list[str] | None = None
+) -> int:
     """La previsione per cella, per **ogni** pericolo abilitato.
 
     Girava solo per il pericolo di default, cioè le frane: la colonna dei
@@ -43,6 +45,7 @@ async def run_forecast_history_job(deps: AppDependencies) -> int:
     Ogni pericolo ha la sua riga in `job_runs` (`scope` = pericolo): la riga
     della corsa resta `ok` anche se un pericolo fallisce, e il carico di
     `carico.sql` deve sapere quali pericoli hanno girato davvero (#345).
+    Chi lancia a mano li riceve in ``falliti``.
     """
     esito = await glofas_previsione.aggiorna(deps.settings)
     log.info("job.forecast_history.glofas", **esito)
@@ -66,6 +69,8 @@ async def run_forecast_history_job(deps: AppDependencies) -> int:
                 error=str(exc),
                 error_type=type(exc).__name__,
             )
+            if falliti is not None:
+                falliti.append(hazard.value)
     return totale
 
 

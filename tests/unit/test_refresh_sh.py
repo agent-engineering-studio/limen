@@ -95,7 +95,7 @@ def test_la_corsa_intera_e_la_seconda_dello_stesso_giorno(refresh: Refresh) -> N
     esito = refresh.lancia()
 
     assert esito.returncode == 0, esito.stderr
-    assert refresh.passi == ["cycle", "export-demo", "pubblica --si", "backup"]
+    assert refresh.passi == ["backup", "cycle", "export-demo", "pubblica --si"]
     assert (refresh.copia / "2026-12-26T09-30-00Z/limen.dump").read_text() == "dump\n"
 
     di_nuovo = refresh.lancia()
@@ -124,7 +124,7 @@ def test_dati_non_pronti_niente_pubblicazione(refresh: Refresh) -> None:
 
     assert esito.returncode == 1
     assert "it-veneto" in esito.stderr
-    assert refresh.passi == ["cycle"]
+    assert refresh.passi == ["backup", "cycle"]
 
 
 @pytest.mark.parametrize(("errore", "tentativi"), [("FotografiaMossaError", 3), ("altro", 1)])
@@ -134,26 +134,38 @@ def test_la_fotografia_si_ritenta_solo_se_i_dati_si_sono_mossi(
     refresh.limen(export=f"echo {errore}; exit 1")
 
     assert refresh.lancia().returncode == 1
-    assert refresh.passi == ["cycle", *["export-demo"] * tentativi]
+    assert refresh.passi == ["backup", "cycle", *["export-demo"] * tentativi]
     assert refresh.fotografie == []
 
 
-def test_una_pubblicazione_fallita_non_segna_il_giorno(refresh: Refresh) -> None:
+def test_una_pubblicazione_fallita_si_ritenta_senza_rifare_il_backup(refresh: Refresh) -> None:
     refresh.pubblicazione("exit 1")
     assert refresh.lancia().returncode == 1
-    assert "backup" not in refresh.passi
 
     refresh.pubblicazione("exit 0")
     assert refresh.lancia().returncode == 0
+    assert refresh.passi.count("backup") == 1
 
 
-def test_il_backup_fallito_si_dice_ma_il_sito_e_aggiornato(refresh: Refresh) -> None:
+def test_il_backup_fallito_si_ritenta_senza_ripubblicare(refresh: Refresh) -> None:
     refresh.limen(backup="exit 1")
 
     esito = refresh.lancia()
 
     assert esito.returncode == 2
     assert "ATTENZIONE" in esito.stdout
+    refresh.limen()
+    assert refresh.lancia().returncode == 0
+    assert refresh.passi == ["backup", "cycle", "export-demo", "pubblica --si", "backup"]
+
+
+def test_una_copia_impossibile_non_passa_per_fatta(refresh: Refresh) -> None:
+    refresh.limen(backup="exit 0")
+    assert refresh.lancia().returncode == 2
+
+    refresh.limen()
+    refresh.copia.rmdir()
+    assert refresh.lancia().returncode == 2
 
 
 def test_la_prova_non_pubblica(refresh: Refresh) -> None:
@@ -183,10 +195,22 @@ def test_la_pulizia_tocca_solo_cio_che_ha_creato(refresh: Refresh) -> None:
     ]
 
 
-def test_una_corsa_per_volta(refresh: Refresh) -> None:
+def test_il_lucchetto_di_un_altro_programma_non_ferma(refresh: Refresh) -> None:
     lucchetto = refresh.disco / "limen/demo/.refresh.lock"
     lucchetto.mkdir(parents=True)
     vivo = subprocess.Popen(["sleep", "30"])
+    try:
+        (lucchetto / "pid").write_text(str(vivo.pid))
+        assert refresh.lancia().returncode == 0
+    finally:
+        vivo.kill()
+        vivo.wait()
+
+
+def test_una_corsa_per_volta(refresh: Refresh) -> None:
+    lucchetto = refresh.disco / "limen/demo/.refresh.lock"
+    lucchetto.mkdir(parents=True)
+    vivo = subprocess.Popen(["bash", "-c", "sleep 30; :", "refresh.sh"])
     try:
         (lucchetto / "pid").write_text(str(vivo.pid))
         assert "un'altra corsa" in refresh.lancia().stderr
@@ -198,13 +222,40 @@ def test_una_corsa_per_volta(refresh: Refresh) -> None:
     assert not lucchetto.exists()
 
 
+_GH = """#!/usr/bin/env python3
+import json, pathlib, re, shutil, sys
+base = pathlib.Path(sys.argv[0]).parent.parent
+args, riga = sys.argv[1:], " ".join(sys.argv[1:])
+(base / "gh.log").open("a").write(riga + "\\n")
+stato = base / "release.json"
+a = json.loads(stato.read_text())
+cade = (base / "cade").read_text() if (base / "cade").exists() else None
+if cade and cade in riga:
+    sys.exit(1)
+if "--json assets" in riga:
+    nome = re.search(r'name == "([^"]+)"', riga)[1]
+    print("\\n".join(f"https://api/{i}" for i, n in a.items() if n == nome))
+elif args[:2] == ["release", "upload"]:
+    nome = pathlib.Path(args[3]).name
+    a = {i: n for i, n in a.items() if n != nome} | {str(len(riga) + len(a)): nome}
+elif "DELETE" in args:
+    del a[args[-1].rsplit("/", 1)[1]]
+elif "PATCH" in args:
+    nuovo = args[args.index("-f") + 1].removeprefix("name=")
+    assert nuovo not in a.values(), "nome occupato"
+    a[args[3].rsplit("/", 1)[1]] = nuovo
+elif args[:2] == ["workflow", "run"]:
+    shutil.copy(base / "foto/data/manifest.json", base / "online.json")
+stato.write_text(json.dumps(a))
+"""
+
+
 class Sito:
     """``gh`` e ``curl`` finti: il sito mostra la fotografia solo dopo l'Action."""
 
-    def __init__(self, base: Path, *, online: datetime | None) -> None:
-        self.dati, self.registro = base / "foto", base / "gh.log"
-        self.nuova = datetime.now(UTC) - timedelta(hours=1)
-        scrivi_dati(self.dati / "data", self.nuova)
+    def __init__(self, base: Path, *, online: datetime | None, ore: int = 1) -> None:
+        self.base, self.dati, self.registro = base, base / "foto", base / "gh.log"
+        scrivi_dati(self.dati / "data", datetime.now(UTC) - timedelta(hours=ore))
         self.finti = base / "finti"
         self.finti.mkdir()
         manifest = base / "online.json"
@@ -212,15 +263,19 @@ class Sito:
             scrivi_dati(base / "vecchia", online)
             shutil.copy(base / "vecchia/manifest.json", manifest)
         _programma(self.finti / "curl", f'cat "{manifest}" 2>/dev/null || exit 22')
-        _programma(
-            self.finti / "gh",
-            f'echo "$*" >>"{self.registro}"\n'
-            'case "$*" in\n'
-            '  "release view demo-data --json assets"*nuovo*) echo https://api/nuovo;;\n'
-            '  "release view demo-data --json assets"*) echo https://api/vecchio;;\n'
-            f'  "workflow run"*) cp "{self.dati}/data/manifest.json" "{manifest}";;\n'
-            "esac",
-        )
+        (self.finti / "gh").write_text(_GH)
+        (self.finti / "gh").chmod(0o755)
+        self.allegati({"1": "demo-data.tar.gz"})
+
+    def allegati(self, elenco: dict[str, str]) -> None:
+        (self.base / "release.json").write_text(json.dumps(elenco))
+
+    @property
+    def sulla_release(self) -> list[str]:
+        return sorted(json.loads((self.base / "release.json").read_text()).values())
+
+    def cade(self, pezzo: str) -> None:
+        (self.base / "cade").write_text(pezzo)
 
     def pubblica(self, *opzioni: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -249,22 +304,28 @@ def test_si_pubblica_e_verifica_il_sito(tmp_path: Path) -> None:
 
     assert esito.returncode == 0, esito.stderr
     assert "online:" in esito.stdout
-    carico, toglie, rinomina, avvia = (
-        next(i for i, c in enumerate(sito.chiamate) if pezzo in c)
-        for pezzo in ("release upload", "-X DELETE https://api/vecchio", "-X PATCH", "workflow run")
-    )
-    assert carico < toglie < rinomina < avvia
+    assert sito.sulla_release == ["demo-data.tar.gz"]
+    assert "1" not in json.loads((tmp_path / "release.json").read_text())
 
 
-def test_un_caricamento_caduto_lascia_il_pacchetto_di_prima(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "pezzo",
+    ["release upload", "name=demo-data-vecchio", "name=demo-data.tar.gz", "DELETE", "workflow"],
+)
+def test_se_cade_a_meta_resta_sempre_un_pacchetto_e_si_riprende(tmp_path: Path, pezzo: str) -> None:
     sito = Sito(tmp_path, online=None)
-    gh = sito.finti / "gh"
-    gh.write_text(
-        gh.read_text().replace('case "$*" in\n', 'case "$*" in\n  "release upload"*) exit 1;;\n')
-    )
-
+    sito.cade(pezzo)
     assert sito.pubblica("--si").returncode != 0
-    assert not [c for c in sito.chiamate if "DELETE" in c or "workflow" in c]
+    assert sito.sulla_release
+
+    # E se alla corsa dopo cade anche il caricamento, un pacchetto intero c'è.
+    sito.cade("release upload")
+    assert sito.pubblica("--si").returncode != 0
+    assert "demo-data.tar.gz" in sito.sulla_release
+
+    (tmp_path / "cade").unlink()
+    assert sito.pubblica("--si").returncode == 0
+    assert sito.sulla_release == ["demo-data.tar.gz"]
 
 
 def test_senza_si_e_senza_terminale_si_ferma(tmp_path: Path) -> None:
@@ -284,13 +345,30 @@ def test_una_fotografia_piu_vecchia_di_quella_online_si_rifiuta(tmp_path: Path) 
     assert sito.chiamate == []
 
 
+def test_la_stessa_fotografia_non_si_ripubblica(tmp_path: Path) -> None:
+    sito = Sito(tmp_path, online=None)
+    shutil.copy(tmp_path / "foto/data/manifest.json", tmp_path / "online.json")
+
+    assert sito.pubblica("--si").returncode == 1
+    assert sito.chiamate == []
+
+
+def test_da_solo_non_pubblica_dati_di_ieri(tmp_path: Path) -> None:
+    sito = Sito(tmp_path, online=None, ore=30)
+
+    esito = sito.pubblica("--si")
+
+    assert esito.returncode == 1
+    assert "24 ore" in esito.stderr
+    assert sito.chiamate == []
+
+
 def test_se_il_sito_non_cambia_lo_dice(tmp_path: Path) -> None:
     sito = Sito(tmp_path, online=datetime.now(UTC) - timedelta(days=1))
     gh = sito.finti / "gh"
-    gh.write_text(gh.read_text().replace("cp ", ": "))
+    gh.write_text(gh.read_text().replace('base / "online.json"', 'base / "altrove.json"'))
 
     esito = sito.pubblica("--si")
 
     assert esito.returncode == 1
     assert "non mostra ancora" in esito.stderr
-    assert json.loads((tmp_path / "foto/data/manifest.json").read_text())["istantanea"]

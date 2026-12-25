@@ -236,8 +236,10 @@ async def ultimo_riuscito(job_id: str, *, scope: str | None = None) -> datetime 
     return fine
 
 
-async def recent(job_id: str | None = None, *, limit: int = 20) -> list[JobRun]:
-    """Gli ultimi run, di un job o di tutti."""
+async def recent(
+    job_id: str | None = None, *, limit: int = 20, rilancia: bool = False
+) -> list[JobRun]:
+    """Gli ultimi run, di un job o di tutti; ``rilancia`` come in `finished_since`."""
     try:
         async with acquire() as conn:
             rows = await conn.fetch(
@@ -254,17 +256,23 @@ async def recent(job_id: str | None = None, *, limit: int = 20) -> list[JobRun]:
             )
     except Exception as exc:
         log.warning("job_runs.degraded", phase="recent", error=str(exc))
+        if rilancia:
+            raise
         return []
     return [_to_run(r) for r in rows]
 
 
-async def finished_since(job_id: str, *, hours: int, limit: int = 500) -> list[JobRun]:
+async def finished_since(
+    job_id: str, *, hours: int, limit: int = 500, rilancia: bool = False
+) -> list[JobRun]:
     """I run **con scope** di un job conclusi nelle ultime ``hours``, dal più recente.
 
     Con scope: il briefing asincrono (#78) lavora per regione, e la riga
     globale dello sweep non ne nomina nessuna. Il filtro fine — quali regioni
     meritano una narrativa — lo fa il chiamante sulle metriche, perché è una
     regola di prodotto (`briefing_min_level`) e non una query.
+
+    ``rilancia``: per chi deve distinguere «nessuna corsa» da «non leggo».
     """
     try:
         async with acquire() as conn:
@@ -286,6 +294,8 @@ async def finished_since(job_id: str, *, hours: int, limit: int = 500) -> list[J
             )
     except Exception as exc:
         log.warning("job_runs.degraded", phase="finished_since", job=job_id, error=str(exc))
+        if rilancia:
+            raise
         return []
     return [_to_run(r) for r in rows]
 

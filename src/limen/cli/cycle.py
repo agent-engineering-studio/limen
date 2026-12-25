@@ -1,13 +1,14 @@
 """``limen cycle`` — porta punteggi e previsione in pari, poi termina.
 
-Con il worker acceso non rifà i suoi giri: li aspetta, perché il lucchetto
-dello sweep vale solo dentro il suo processo. Calcola da sé la previsione se il
-worker l'ha saltata (il Mac dormiva all'ora del cron) e non la sta facendo.
-Con il worker spento calcola tutto.
+Non rifà i giri del worker: li aspetta, perché il lucchetto dello sweep vale
+solo dentro il suo processo. Calcola da sé la previsione se il worker l'ha
+saltata (il Mac dormiva all'ora del cron) e non la sta facendo. Calcola tutto
+solo con `--worker-spento`, e solo se il worker non dà davvero segni di vita.
 
     limen cycle                    0 se i dati sono pronti, 1 altrimenti
     limen cycle --stato            lo stato in JSON; non scrive e non calcola
     limen cycle --attesa-minuti 75 quanto aspettare il worker
+    limen cycle --worker-spento    calcola qui, senza worker
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from limen.api.jobs.ids import (
     JOB_HOURLY_MONITORING,
     JOB_WORKER_HEARTBEAT,
 )
+from limen.cli.forecast_history import senza_spedizione
 from limen.cli.fwi_backfill import backfill_tutte
 from limen.config.settings import Settings, get_settings
 from limen.core.ciclo import CorsaPrevisione, LimitiCiclo, StatoCiclo, carica_limiti, valuta
@@ -36,7 +38,7 @@ from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.core.scoring.regional_thresholds import WildfireThresholds, load_hazard_thresholds
 from limen.data.db import get_pool, lifespan_pool
-from limen.data.repos import fwi_state_repo, job_runs_repo
+from limen.data.repos import ciclo_repo, fwi_state_repo, job_runs_repo
 from limen.data.repos.aoi_repo import list_aoi_ids
 from limen.data.repos.job_runs_repo import JobRun
 from limen.integrations._http import SharedHttpClient
@@ -66,21 +68,26 @@ async def leggi_stato(
     ore = math.ceil(limiti.eta_massima_punteggi_minuti / 60)
     # Una riga per regione, pericolo e giro, più i ricalcoli dopo un innesco.
     giri = await job_runs_repo.finished_since(
-        JOB_HOURLY_MONITORING, hours=ore, limit=len(regioni) * len(pericoli) * (ore + 1) * 4
+        JOB_HOURLY_MONITORING,
+        hours=ore,
+        limit=len(regioni) * len(pericoli) * (ore + 1) * 4,
+        rilancia=True,
     )
     valutate: dict[tuple[str, str], datetime] = {}
     for g in giri:
         if g.status == "ok" and g.scope and g.finished_at is not None:
             valutate.setdefault((g.scope, str(g.metrics.get("hazard"))), g.finished_at)
     corse = await job_runs_repo.finished_since(
-        JOB_FORECAST_HISTORY, hours=limiti.eta_massima_previsione_ore
+        JOB_FORECAST_HISTORY, hours=limiti.eta_massima_previsione_ore, rilancia=True
     )
-    battiti = await job_runs_repo.recent(JOB_WORKER_HEARTBEAT, limit=5)
+    battiti = await job_runs_repo.recent(JOB_WORKER_HEARTBEAT, limit=5, rilancia=True)
     return valuta(
         regioni=regioni,
         pericoli=pericoli,
         scadenze=FORECAST_HORIZONS,
         valutate=valutate,
+        quote=await ciclo_repo.quote_misurate(),
+        allerte=await ciclo_repo.allerte_calcolate(),
         previsioni={p: c for p in pericoli if (c := _previsione(corse, p)) is not None},
         battito=next((b.started_at for b in battiti if b.status == "ok"), None),
         fwi_ultimo=(
@@ -95,7 +102,7 @@ async def leggi_stato(
 
 async def _previsione_in_corso(limiti: LimitiCiclo) -> bool:
     """Una corsa aperta e recente: una rimasta aperta da un riavvio non conta."""
-    ultime = await job_runs_repo.recent(JOB_FORECAST_HISTORY, limit=10)
+    ultime = await job_runs_repo.recent(JOB_FORECAST_HISTORY, limit=10, rilancia=True)
     adesso = datetime.now(UTC)
     return any(
         r.status == "running"
@@ -125,21 +132,26 @@ async def _calcola_tutto(settings: Settings, stato: StatoCiclo) -> None:
 async def _attendi(
     settings: Settings, limiti: LimitiCiclo, stato: StatoCiclo, attesa_s: float
 ) -> StatoCiclo:
-    scadenza = time.monotonic() + attesa_s
+    inizio = time.monotonic()
+    scadenza = inizio + attesa_s
+    ultimo_vivo = inizio
     previsione_tentata = False
     while not stato.pronto:
-        if not stato.worker_vivo:
-            log.error("ciclo.worker_fermato")
+        if stato.worker_vivo:
+            ultimo_vivo = time.monotonic()
+        elif time.monotonic() - ultimo_vivo > limiti.attesa_battito_secondi:
+            log.error("ciclo.worker_fermo")
             return stato
         if (
-            stato.previsioni_vecchie
-            and not stato.punteggi_vecchi
+            stato.worker_vivo
+            and stato.previsioni_vecchie
+            and stato.punteggi_pronti
             and not previsione_tentata
             and not await _previsione_in_corso(limiti)
         ):
             log.info("ciclo.previsione", pericoli=stato.previsioni_vecchie)
             previsione_tentata = True
-            await run_forecast_history_job(await _dipendenze(settings))
+            await run_forecast_history_job(await _dipendenze(senza_spedizione(settings)))
         elif time.monotonic() >= scadenza:
             return stato
         else:
@@ -148,13 +160,15 @@ async def _attendi(
     return stato
 
 
-async def run(*, solo_stato: bool, attesa_minuti: int) -> int:
+async def run(*, solo_stato: bool, attesa_minuti: int, worker_spento: bool = False) -> int:
     settings, limiti = get_settings(), carica_limiti()
     async with lifespan_pool():
         stato = await leggi_stato(settings, limiti)
         if not solo_stato and not stato.pronto:
-            if stato.worker_vivo:
+            if not worker_spento:
                 stato = await _attendi(settings, limiti, stato, attesa_minuti * 60)
+            elif stato.worker_vivo:
+                log.error("ciclo.worker_acceso")
             else:
                 await _calcola_tutto(settings, stato)
                 stato = await leggi_stato(settings, limiti)
