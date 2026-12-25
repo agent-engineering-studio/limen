@@ -23,7 +23,7 @@ from dpc_radar.bulletins import Bulletin, name_on
 from limen.cli import provenienza
 from limen.core import benchmark as bm
 from limen.core.catalogo_verita import configurazione
-from limen.core.confronto_bollettino import confronta, giorno_italiano
+from limen.core.confronto_bollettino import PrevisioneComune, confronta, giorno_italiano
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.core.rapporto_bollettino import (
@@ -44,6 +44,9 @@ from limen.integrations.dpc import bollettini
 
 log = get_logger(__name__)
 
+#: Il fact check cerca gli eventi degli ultimi tre giorni: prima di allora un giorno
+#: non è completo, e un suo avviso sembrerebbe un falso allarme.
+GIORNI_DI_RACCOLTA = 3
 REPORTS_DIR = Path(os.getenv("LIMEN_REPORTS_DIR", "reports"))
 _NOMI = {
     HazardType.LANDSLIDE: "Frane",
@@ -52,7 +55,8 @@ _NOMI = {
 }
 _COLONNE = (
     "pericolo", "tipo", "giorno", "luogo", "slug", "caso", "limen", "bollettino",
-    "livello_bollettino", "previsione_scritta", "bollettino_emesso", "versione_parametri",
+    "livello_bollettino", "livello_temporali", "previsione_scritta", "bollettino_emesso",
+    "versione_parametri",
 )  # fmt: skip
 
 
@@ -60,15 +64,21 @@ def _pct(x: float | None) -> str:
     return "—" if x is None else f"{x:.1%}"
 
 
-def _intervallo(i: bm.Intervallo | None) -> str:
+def _intervallo(i: bm.Intervallo | None, sufficiente: bool) -> str:
     if i is None or i.stima is None:
         return "—"
+    if not sufficiente:
+        return f"{_pct(i.stima)}, campione insufficiente per un intervallo"
+    if i.basso == i.alto:
+        return f"{_pct(i.stima)}, episodi tutti concordi: intervallo non stimabile"
     return f"{_pct(i.stima)} (da {_pct(i.basso)} a {_pct(i.alto)})"
 
 
-def _punti(i: bm.Intervallo | None) -> str:
+def _punti(i: bm.Intervallo | None, sufficiente: bool) -> str:
     if i is None or i.stima is None or i.basso is None or i.alto is None:
         return "—"
+    if not sufficiente or i.basso == i.alto:
+        return f"{i.stima * 100:+.1f} punti, senza un intervallo stimabile"
     return f"{i.stima * 100:+.1f} punti (da {i.basso * 100:+.1f} a {i.alto * 100:+.1f})"
 
 
@@ -108,18 +118,27 @@ def _sezione(r: Riepilogo, p: bm.Protocollo) -> list[str]:
     righe += [
         "| | Limen | Bollettino |",
         "|---|---|---|",
-        f"| Eventi colti (intervallo {p.livello:.0%}) | {_intervallo(r.limen)} "
-        f"| {_intervallo(r.bollettino)} |",
+        f"| Eventi colti (intervallo {p.livello:.0%}) | {_intervallo(r.limen, r.sufficiente)} "
+        f"| {_intervallo(r.bollettino, r.sufficiente)} |",
         f"| Tasso di base: comuni-giorno in avviso | {_pct(r.avvisi_limen.quota_comuni)} "
         f"| {_pct(dpc.quota_comuni if dpc else None)} |",
-        f"| Anticipo mediano dei colti | {_ore(r.ore_limen, r.con_ora_limen)} "
-        f"| {_ore(r.ore_bollettino, r.con_ora_bollettino)} |",
+        f"| Anticipo mediano, {'visti da Limen' if incendi else 'visti da entrambi'} "
+        f"| {_ore(r.ore_limen, r.con_ora)} | {_ore(r.ore_bollettino, r.con_ora)} |",
         f"| Zone-giorno in avviso senza un evento noto | {_falsi(r.avvisi_limen)} "
         f"| {_falsi(dpc)} |",
         "",
     ]
     if not incendi:
-        righe += [f"Differenza fra i colti, Limen meno bollettino: {_punti(r.differenza)}.", ""]
+        diff = _punti(r.differenza, r.sufficiente)
+        righe += [f"Differenza fra i colti, Limen meno bollettino: {diff}.", ""]
+    if r.solo_limen_con_temporali:
+        righe += [
+            f"Dei «solo Limen», {r.solo_limen_con_temporali} avevano nel bollettino "
+            "almeno il giallo per temporali.",
+            "",
+        ]
+    if r.comuni_per_evento is not None:
+        righe += [f"Comuni per evento confrontabile, in media: {r.comuni_per_evento:.1f}.", ""]
     righe += [
         f"Zone-giorno: {r.zone_giorno}, confrontabili {r.zone_confrontabili}, "
         f"con un evento {r.zone_con_evento}.",
@@ -163,12 +182,18 @@ def testo(
         f"- **Episodio**: eventi della stessa regione a non più di {ore:.0f} ore l'uno "
         f"dall'altro. Gli intervalli ricampionano gli episodi ({p.repliche} repliche, "
         f"seme {p.seme}).",
-        "- **Anticipo**: solo per gli eventi con l'ora nota.",
+        "- **Confrontabile**: ogni comune dell'evento ha una previsione valida e una zona nel "
+        "bollettino. Un evento misurato a metà resta fuori anche se qualcuno avvisava.",
+        "- **Anticipo**: solo per gli eventi con l'ora precisa (T1), e gli stessi per i due.",
         "",
         "## Limiti",
         "",
         "- Gli eventi vengono dalla stampa: mancano quelli piccoli o in zone poco abitate. "
         "I falsi allarmi sono sovrastimati per entrambi.",
+        "- Il tasso di base è di un comune solo, l'evento può averne diversi: con più comuni il "
+        "caso ne coglie di più, e il vantaggio è maggiore per Limen, che avvisa comune per comune.",
+        f"- Un evento può entrare nel registro fino a {GIORNI_DI_RACCOLTA} giorni dopo: se il "
+        "periodo arriva più vicino a oggi, gli ultimi falsi allarmi sono provvisori.",
         "- L'ultima previsione di Limen può essere di qualche ora più recente del bollettino. "
         "Le corse prima si sovrascrivono: l'anticipo di Limen è un minimo.",
         "- La riga a +24 ore guarda un'ora sola, il bollettino tutto il giorno: per un evento "
@@ -176,8 +201,10 @@ def testo(
         "- Una corsa finita dopo mezzanotte sostituisce la previsione valida: quei casi sono "
         "«scritta a giorno iniziato».",
         "- Il rischio temporali non conta come avviso del bollettino: può gonfiare «solo Limen».",
+        "- Il motore può cambiare durante la raccolta e la sua versione non è salvata riga per "
+        "riga: quelle in «Provenienza» sono del giorno del rapporto.",
         "- La regola di allerta può cambiare durante la raccolta: ogni evento nel CSV porta "
-        "la versione dei parametri (vuota = quella di base).",
+        "la versione dei parametri («base» = quella di partenza).",
     ]
     return "\n".join(righe)
 
@@ -197,7 +224,10 @@ def disaccordi(
             continue
         comuni, dpc = e.esito["limen"]["comuni"], e.esito["bollettino"]
         livelli = [z["livello"] for z in dpc.get("zone", []) if z["livello"] is not None]
-        versioni = {r["versione_parametri"] for r in comuni} - {None}
+        versioni = {
+            "base" if r["versione_parametri"] is None else str(r["versione_parametri"])
+            for r in comuni
+        }
         out.append(
             {
                 "pericolo": e.hazard.value,
@@ -209,11 +239,12 @@ def disaccordi(
                 "limen": _si_no(e.limen),
                 "bollettino": _si_no(e.bollettino),
                 "livello_bollettino": str(max(livelli)) if livelli else "",
+                "livello_temporali": "" if e.temporali is None else str(e.temporali),
                 "previsione_scritta": max(
                     (r["calcolata"] for r in comuni if r["calcolata"]), default=""
                 ),
                 "bollettino_emesso": dpc.get("emesso", ""),
-                "versione_parametri": "|".join(str(v) for v in sorted(versioni)),
+                "versione_parametri": "|".join(sorted(versioni)),
             }
         )
     for z in zone:
@@ -245,6 +276,19 @@ def scrivi(corpo: str, righe: Sequence[dict[str, str]], dal: date, al: date) -> 
     return provenienza.scrivi_report(md, corpo), tabella
 
 
+def _ignoto(istat: str) -> PrevisioneComune:
+    return PrevisioneComune(
+        istat=istat,
+        nome=istat,
+        lon=None,
+        lat=None,
+        valore=None,
+        soglia=None,
+        avviso=None,
+        calcolata=None,
+    )
+
+
 async def _leggi_giorno(
     giorno: date, eventi: Sequence[RigaVerifica], bollettino: Bulletin | None
 ) -> tuple[list[tuple[RigaVerifica, str, dict[str, object]]], list[ZonaGiorno]]:
@@ -256,11 +300,13 @@ async def _leggi_giorno(
         per_istat = {p.istat: p for p in previsioni}
         miei = [e for e in eventi if e.hazard is hazard]
         for e in miei:
-            noti = [per_istat[c] for c in e.comuni if c in per_istat]
-            if not noti:
-                log.warning("forecast_vs_bulletin.comuni_ignoti", slug=e.slug)
-            regione = (noti[0].regione if noti else None) or ""
-            fatti.append((e, regione, confronta(hazard, e.evento_at, noti, bollettino)))
+            # Un codice sconosciuto resta nell'evento come «assente»: toglierlo lo
+            # farebbe contare come calmo.
+            suoi = [per_istat.get(c) or _ignoto(c) for c in e.comuni]
+            if ignoti := [c for c in e.comuni if c not in per_istat]:
+                log.warning("forecast_vs_bulletin.comuni_ignoti", slug=e.slug, comuni=ignoti)
+            regione = next((p.regione for p in suoi if p.regione), "")
+            fatti.append((e, regione, confronta(hazard, e.evento_at, suoi, bollettino)))
         if bollettino is not None:
             colpiti = {c for e in miei for c in e.comuni}
             zone += zone_giorno(hazard, giorno, previsioni, bollettino, colpiti)
@@ -268,7 +314,10 @@ async def _leggi_giorno(
 
 
 async def run(dal: date | None, al: date | None) -> int:
-    al = al or giorno_italiano(datetime.now(UTC)) - timedelta(days=1)
+    ieri = giorno_italiano(datetime.now(UTC)) - timedelta(days=1)
+    al = al or ieri - timedelta(days=GIORNI_DI_RACCOLTA)
+    if al > ieri:
+        raise SystemExit(f"--to arriva al più a ieri ({ieri}): oggi non è finito")
     p = bm.protocollo()
     fatti: list[tuple[RigaVerifica, str, dict[str, object]]] = []
     zone: list[ZonaGiorno] = []
@@ -293,6 +342,8 @@ async def run(dal: date | None, al: date | None) -> int:
                 giorno = dal + timedelta(days=k)
                 nome = name_on(nomi, giorno - timedelta(days=1))
                 bollettino = await bollettini.scarica(nome) if nome else None
+                if bollettino and all(z.valid != giorno for z in bollettino.zones):
+                    bollettino = None
                 if nome is None:
                     senza.append(giorno)
                 elif bollettino is None:

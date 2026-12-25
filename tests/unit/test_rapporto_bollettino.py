@@ -148,10 +148,12 @@ def test_il_campione_vuole_eventi_ed_episodi() -> None:
 
 
 def test_l_anticipo_vuole_l_ora_dell_evento() -> None:
-    r = riepiloga(F, [_evento("a", True, 1), _evento("b", True, 1, ora="T3")], [], P)
+    r = riepiloga(F, [_evento("a", True, 1), _evento("b", True, 1, ora="T2")], [], P)
+    # T2 e T3 non hanno un'ora vera.
     # Limen 21:00 e bollettino 15:00 del 25, evento alle 15:00 del 26.
-    assert (r.ore_limen, r.con_ora_limen) == (18.0, 1)
-    assert (r.ore_bollettino, r.con_ora_bollettino) == (24.0, 1)
+    assert (r.ore_limen, r.ore_bollettino, r.con_ora) == (18.0, 24.0, 1)
+    solo = riepiloga(F, [_evento("a", True, 0)], [], P)
+    assert (solo.ore_limen, solo.con_ora) == (None, 0)
 
 
 def _zona(
@@ -244,3 +246,27 @@ def test_il_csv_ha_i_disaccordi_e_non_gli_accordi(
     ]
     assert righe[1]["livello_bollettino"] == "2"
     assert "## Provenienza" in md.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("avviso", [True, False])
+def test_un_evento_misurato_a_meta_resta_fuori_comunque(avviso: bool) -> None:
+    comuni = [_comune("1", 11.5, avviso), cli._ignoto("999")]
+    e = replace(_evento("a", avviso, 1), esito=confronta(F, QUANDO, comuni, _bollettino(1)))
+    r = riepiloga(F, [e], [], P)
+    assert (r.eventi, r.confrontabili, r.casi) == (1, 0, {})
+    assert r.motivi == {"Limen: assente": 1, "bollettino: comune fuori dalle zone": 1}
+    assert cli.disaccordi([e], []) == []
+
+
+def test_un_campione_piccolo_o_concorde_non_da_un_intervallo() -> None:
+    uno = riepiloga(F, [_evento("a", True, 0)], [], P)
+    corpo = cli.testo([uno], GIORNO, GIORNO, [], [], P)
+    assert "100.0%, campione insufficiente per un intervallo" in corpo
+    assert "da 100.0%" not in corpo
+    tanti = riepiloga(F, [_evento(str(i), True, 0) for i in range(P.min_events)], [], P)
+    assert "episodi tutti concordi" in cli.testo([tanti], GIORNO, GIORNO, [], [], P)
+
+
+async def test_oggi_non_e_un_giorno_da_contare() -> None:
+    with pytest.raises(SystemExit, match="al più a ieri"):
+        await cli.run(None, datetime.now(ROMA).date())

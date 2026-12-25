@@ -19,6 +19,8 @@
 | Limen avvisa | riga a +24 ore di `comune_alerts` con `alert` vero per almeno un comune dell'evento |
 | Bollettino avvisa | almeno giallo per il giorno dopo: rischio idrogeologico per le frane, il più alto fra idraulico e idrogeologico per gli allagamenti |
 | Eventi | `verifiche_eventi`, tutti gli esiti |
+| Evento confrontabile | tutti i suoi comuni hanno una previsione valida e una zona nel bollettino (fissato il 25/12/2026, con zero eventi nel registro) |
+| Fine del periodo | quattro giorni fa: il fact check cerca gli eventi fino a tre giorni indietro |
 | Campione minimo | 30 eventi confrontabili da 10 episodi per pericolo (`benchmark.yaml`); sotto, INCONCLUSIVE |
 | Episodio | eventi a meno di 48 ore l'uno dall'altro (`catalogo_verita.yaml`) |
 | Incertezza | bootstrap per episodio, 2.000 repliche, seme 345 |

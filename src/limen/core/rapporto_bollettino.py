@@ -63,10 +63,29 @@ class EventoConfrontato:
 
     @property
     def confrontabile(self) -> bool:
-        """Per gli incendi il bollettino non esiste: basta la previsione di Limen."""
-        return self.limen is not None and (
-            self.bollettino is not None or self.hazard is HazardType.WILDFIRE
-        )
+        """Solo se **ogni** comune dell'evento ha una risposta, da tutte e due le fonti.
+
+        Un evento misurato a metà si saprebbe giudicare solo quando qualcuno
+        avvisa: tenerlo in quel caso e scartarlo negli altri gonfierebbe i colti.
+        Per gli incendi il bollettino non esiste e basta Limen.
+        """
+        limen = self.esito["limen"]["comuni"]
+        if not limen or any(r["avviso"] is None for r in limen):
+            return False
+        if self.hazard is HazardType.WILDFIRE:
+            return True
+        zone = self.esito["bollettino"].get("zone")
+        return bool(zone) and all(z["avviso"] is not None for z in zone)
+
+    @property
+    def temporali(self) -> int | None:
+        """Il livello più alto per rischio temporali: si registra, non conta come avviso."""
+        livelli = [
+            z["temporali"]
+            for z in self.esito["bollettino"].get("zone", [])
+            if z["temporali"] is not None
+        ]
+        return max(livelli) if livelli else None
 
     @property
     def caso(self) -> str:
@@ -89,8 +108,8 @@ class EventoConfrontato:
         return self._ore(datetime.fromisoformat(self.esito["bollettino"]["emesso"]))
 
     def _ore(self, da: datetime) -> float | None:
-        # T3 = si sa solo la giornata: un anticipo in ore sarebbe inventato.
-        if self.precisione_ora not in ("T1", "T2"):
+        # T2 e T3 sono la mezza giornata e la giornata, con un'ora di convenzione.
+        if self.precisione_ora != "T1":
             return None
         return (self.quando - da).total_seconds() / 3600
 
@@ -230,9 +249,11 @@ class Riepilogo:
     differenza: bm.Intervallo | None
     ore_limen: float | None
     ore_bollettino: float | None
-    #: Colti con l'ora nota, su cui si calcolano le due mediane.
-    con_ora_limen: int
-    con_ora_bollettino: int
+    #: Eventi con l'ora nota su cui si calcolano le mediane: gli stessi per i due.
+    con_ora: int
+    comuni_per_evento: float | None
+    #: «Solo Limen» in cui il bollettino dava almeno giallo per temporali.
+    solo_limen_con_temporali: int
     zone_giorno: int
     zone_confrontabili: int
     zone_con_evento: int
@@ -241,13 +262,15 @@ class Riepilogo:
 
 
 def _motivi(e: EventoConfrontato) -> list[str]:
-    out = []
-    if e.limen is None:
-        stati = {r["stato"] for r in e.esito["limen"]["comuni"] if r["avviso"] is None}
-        out += [f"Limen: {'non misurato' if s == 'valida' else s}" for s in sorted(stati)]
-    if e.bollettino is None and e.hazard is not HazardType.WILDFIRE:
-        stato = e.esito["bollettino"]["stato"]
-        out.append(f"bollettino: {'comune fuori dalle zone' if stato == 'disponibile' else stato}")
+    if e.confrontabile:
+        return []
+    stati = {r["stato"] for r in e.esito["limen"]["comuni"] if r["avviso"] is None}
+    out = [f"Limen: {'non misurato' if s == 'valida' else s}" for s in sorted(stati)]
+    dpc = e.esito["bollettino"]
+    if dpc["stato"] == "non disponibile":
+        out.append("bollettino: non disponibile")
+    elif any(z["avviso"] is None for z in dpc.get("zone", [])):
+        out.append("bollettino: comune fuori dalle zone")
     return out
 
 
@@ -290,8 +313,12 @@ def riepiloga(
     esiti_limen = _esiti(buoni, lambda e: e.limen)
     esiti_dpc = _esiti(buoni, lambda e: e.bollettino)
     episodi = len({e.episodio for e in buoni})
-    ore_limen = [o for e in buoni if (o := e.ore_limen()) is not None]
-    ore_dpc = [o for e in buoni if (o := e.ore_bollettino()) is not None]
+    # Le due mediane sugli stessi eventi, o non si possono mettere accanto.
+    visti = [
+        e for e in buoni if e.limen and (incendi or e.bollettino) and e.ore_limen() is not None
+    ]
+    ore_limen = [o for e in visti if (o := e.ore_limen()) is not None]
+    ore_dpc = [o for e in visti if (o := e.ore_bollettino()) is not None]
     return Riepilogo(
         hazard=hazard,
         eventi=len(miei),
@@ -307,8 +334,11 @@ def riepiloga(
         else bm.differenza_appaiata(esiti_dpc, esiti_limen, p, certi=False),
         ore_limen=statistics.median(ore_limen) if ore_limen else None,
         ore_bollettino=statistics.median(ore_dpc) if ore_dpc else None,
-        con_ora_limen=len(ore_limen),
-        con_ora_bollettino=len(ore_dpc),
+        con_ora=len(visti),
+        comuni_per_evento=statistics.mean(len(e.esito["limen"]["comuni"]) for e in buoni)
+        if buoni
+        else None,
+        solo_limen_con_temporali=sum(e.caso == "solo Limen" and bool(e.temporali) for e in buoni),
         zone_giorno=len(mie_zone),
         zone_confrontabili=len(zone_buone),
         zone_con_evento=sum(z.evento for z in zone_buone),

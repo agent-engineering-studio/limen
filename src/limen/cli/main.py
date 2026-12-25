@@ -819,7 +819,9 @@ def _build_parser() -> argparse.ArgumentParser:
     rapporto.add_argument(
         "--from", dest="dal", type=date.fromisoformat, help="default: la prima previsione salvata"
     )
-    rapporto.add_argument("--to", dest="al", type=date.fromisoformat, help="default: ieri")
+    rapporto.add_argument(
+        "--to", dest="al", type=date.fromisoformat, help="default: quattro giorni fa, al più ieri"
+    )
     sub.add_parser(
         "ingest-fire-history",
         help=(

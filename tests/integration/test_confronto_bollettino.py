@@ -58,10 +58,10 @@ async def test_il_rapporto_da_registro_e_previsioni_salvate(
 ) -> None:
     await run_seed(only=[SEED_SMALL_AOI])
     monkeypatch.setattr(forecast_vs_bulletin, "REPORTS_DIR", tmp_path)
-    giorno = date(2026, 12, 26)
+    giorno = date(2026, 12, 20)
 
     async def nomi() -> list[str]:
-        return ["20261225_1500_today.json"]
+        return ["20261219_1500_today.json"]
 
     async def scarica(nome: str) -> Bulletin:
         zona = Zone(
@@ -74,7 +74,7 @@ async def test_il_rapporto_da_registro_e_previsioni_salvate(
             municipalities=(),
             geometry=MultiPolygon([box(14.9, 40.9, 15.2, 41.2)]),
         )
-        return Bulletin(name=nome, issued=datetime(2026, 12, 25, 14, tzinfo=UTC), zones=[zona])
+        return Bulletin(name=nome, issued=datetime(2026, 12, 19, 14, tzinfo=UTC), zones=[zona])
 
     monkeypatch.setattr(bollettini, "nomi", nomi)
     monkeypatch.setattr(bollettini, "scarica", scarica)
@@ -90,22 +90,22 @@ async def test_il_rapporto_da_registro_e_previsioni_salvate(
                 " cutoff, alert, computed_at)"
                 " VALUES ('999201', 'landslide', $1, 24, 0.5, 0.35, true, $2)",
                 giorno,
-                datetime(2026, 12, 25, 17, tzinfo=UTC),
+                datetime(2026, 12, 19, 17, tzinfo=UTC),
             )
             await conn.execute(
                 "INSERT INTO verifiche_eventi (slug, hazard_type, esito, evento_at,"
                 " precisione_ora, luogo, comuni, misura)"
                 " VALUES ('prova-1054', 'landslide', 'non_verificabile', $1, 'T1', 'qui',"
                 " '{999201}', '{}')",
-                datetime(2026, 12, 26, 11, tzinfo=UTC),
+                datetime(2026, 12, 20, 11, tzinfo=UTC),
             )
         assert await comune_alerts_repo.primo_giorno_previsto() == giorno
         assert await forecast_vs_bulletin.run(None, giorno) == 0
         corpo = (tmp_path / f"limen_e_bollettino_{giorno}_{giorno}.md").read_text("utf-8")
         assert "| solo Limen | 1 |" in corpo
-        assert "| Anticipo mediano dei colti | 18 h (su 1) |" in corpo
+        assert "| Anticipo mediano, visti da entrambi | — | — |" in corpo
         [csv_] = tmp_path.glob("*_disaccordi.csv")
-        assert "prova-1054,solo Limen,si,no,0" in csv_.read_text("utf-8")
+        assert "prova-1054,solo Limen,si,no,0,0" in csv_.read_text("utf-8")
 
         async def vuoto() -> list[str]:
             return []
