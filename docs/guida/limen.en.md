@@ -104,7 +104,8 @@ not mean the same thing: they are in the section on the engines.
 ### Grey does not mean calm
 
 A **grey** cell has not been measured: the data it needed (the weather for
-wildfire, the rain or the discharge for flooding) did not arrive. For an
+wildfire, the rain or the discharge for flooding, the rain for landslides) did
+not arrive. For an
 engine that multiplies, missing data would give zero — indistinguishable
 from a genuinely calm cell. It is the only way a warning system could go
 wrong **in the reassuring direction**, and Limen prevents it: the grey is
@@ -249,7 +250,7 @@ and hazard, ISTAT, CORINE, geology, the terrain model from Zenodo), about
 | River discharge | GloFAS (Copernicus), downloaded from the Copernicus Data Store; public Open-Meteo as a fallback | every 6 hours | River branch of flooding |
 | Measured rain | Protezione Civile, «Merging» (radar corrected with rain gauges, 1 km) | every round | The rain already fallen: the last 24 hours for flooding, the last 3 days for the wildfire chain |
 | Waves and storm surges | Open-Meteo Marine | every hour | Hydrological component of coastal landslides |
-| Earthquakes | INGV (catalogue and ShakeMap) | every hour | Seismic component of landslides |
+| Earthquakes | INGV (catalogue and ShakeMap) | off by default; every hour if switched on | Seismic component of landslides, which is 0 today |
 | Active fires | NASA FIRMS | every 45 minutes | Opens the post-fire window within a few hours |
 | Burnt areas | Copernicus EFFIS | at every synchronisation | Perimeters of past fires: they open the post-fire window |
 | Rain seen by radar | Protezione Civile (national radar mosaic, 1 km, 5 minutes) | every 15 minutes | Wake-up call: immediately recalculates the region where the radar sees a cloudburst |
@@ -296,12 +297,16 @@ score = 0.35 × the place (S)
 | Component | What it contains |
 |---|---|
 | **S** — the place (35%) | IFFI landslides within 500 m (37.5%, saturating at 8), slope (30%, saturating at 45°), PAI class (22.5%), lithology (10%) |
-| **M** — the rain (40%) | Excess over Caine's triggering threshold (45%), rain of the previous days (30%), soil moisture (25%); bonus for rain on snow |
-| **E** — the earthquake (15%) | Ground shaking from events of magnitude ≥ 3.5 in the last 7 days, decaying over time |
+| **M** — the rain (40%) | Rain of the last 24 hours compared with what is rare at that point (45%), rain of the previous days (30%), soil moisture (25%); bonus for rain on snow |
+| **E** — the earthquake (15%) | Ground shaking from events of magnitude ≥ 3.5 in the last 7 days, decaying over time. Off by default, so it is 0 |
 | **F** — the fire (7%) | A bell curve peaking 6 months after a fire that touched the cell, zero beyond 24 months |
 | **H** — the water (3%) | Hydraulic hazard, pushed up by forecast rain, river floods and storm surges |
 
 <!-- componente: figura-frane -->
+
+If the 24-hour rain does not exceed 60% of what is rare at that point, the score
+stops at 0.34, that is "low". Caine's threshold is used only where the reference
+rain is missing, and there the gate does not apply.
 
 **Caine's threshold** gives, for each duration, the intensity beyond which
 landslides really start to happen. The thresholds have been recalculated on
@@ -532,8 +537,8 @@ A system that says «hazard» every summer day finds every wildfire and is of
 no use. That is why every check reports **two numbers together**: how often
 the real event had been flagged (*hit rate*) and how often the system flags
 in general (*base rate*). An example measured in Basilicata on the 2025
-wildfires: 79% of days with a real fire flagged, against a base rate of
-43%.
+wildfires: 80% of burnt cells flagged in the three days before, against a base
+rate of 46% per day, between June and September.
 
 **The goal, measured per municipality.** Whoever receives a warning thinks
 in municipalities, not in cells. The yardstick Limen judges itself by is
@@ -543,7 +548,8 @@ while keeping at most **10%** of municipality-days on alert. The second
 condition is the base rate: without it, switching everything on would reach
 the goal. The events come from the daily collection of news (two outlets per
 event) and from the fact checks of the **Checks** page; an event on which
-Limen had no data in the days before is «unverifiable», not «missed».
+Limen had no data in the days before is «unverifiable», not «missed». The goal
+has not been reached yet for any hazard.
 
 ## The AI layer
 

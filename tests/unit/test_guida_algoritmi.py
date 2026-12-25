@@ -304,3 +304,67 @@ def test_promotion_thresholds_are_the_ones_in_the_settings() -> None:
         ),
         f"{fields['promotion_lead_time_hours_min'].default:.0f}",
     )
+
+
+# --- numeri di efficacia ----------------------------------------------------
+
+MISURE = ROOT / "docs" / "misure"
+
+
+def _figure(report: str, pattern: str) -> tuple[str, ...]:
+    found = re.search(pattern, (MISURE / report).read_text(encoding="utf-8"))
+    assert found, f"{report}: {pattern}"
+    return found.groups()
+
+
+def test_wildfire_figures_come_from_the_season_reports() -> None:
+    burnt = hits = 0
+    base = 0.0
+    loads = []
+    for region in ("basilicata", "calabria", "puglia", "sardegna", "sicilia"):
+        report = f"backtest_wildfire_it-{region}_2025-06-01_2025-09-30.md"
+        cells = int(_figure(report, r"Celle bruciate [^*]*\*\*(\d+)\*\*")[0])
+        burnt += cells
+        hits += int(_figure(report, r"Hit: \*\*(\d+)\*\*")[0])
+        base += cells * float(_figure(report, r"Tasso di base\*\*: ([\d.]+)%")[0])
+        loads.append(float(_figure(report, r"Carico per cella\*\*: ([\d.]+)%")[0]))
+    found, rate = round(100 * hits / burnt), round(base / burnt)
+    load = f"{round(min(loads))}", f"{round(max(loads))}"
+    it, en = _section(IT, 9), _section(EN, 9)
+    assert f"| {found} % ({hits:,} celle su {burnt:,}) | {rate} % |".replace(",", ".") in it
+    assert f"| {found}% ({hits:,} cells out of {burnt:,}) | {rate}% |" in en
+    assert f"dal {load[0]} al {load[1]} %" in it
+    assert f"{load[0]} to {load[1]}%" in en
+
+
+def test_landslide_figures_come_from_the_twelve_reports_and_the_audit() -> None:
+    reports = sorted(p.name for p in MISURE.glob("backtest_it-*_relativa-cancello-0.6.md"))
+    assert len(reports) == 12
+    found = events = 0
+    loads = []
+    for report in reports:
+        events += int(_figure(report, r"Comuni con un evento: \*\*(\d+)\*\*")[0])
+        hit, load = _figure(
+            report, r"entro 72 h\*\*: [\d.]+% \((\d+)\) con il ([\d.]+)% di comuni-giorno"
+        )
+        found += int(hit)
+        loads.append(float(load))
+    checked, anticipated = _figure(
+        "limen90-audit.md", r"(\d+) verificati, \*\*(\d+) anticipati\*\*"
+    )
+    share = round(100 * found / events)
+    load = f"{sum(loads) / len(loads):.1f}"
+    it, en = (" ".join(_section(source, 9).split()) for source in (IT, EN))
+    load_it = load.replace(".", ",")
+    assert f"| {share} % | {load_it} % al giorno |" in it
+    assert f"| {share}% | {load}% per day |" in en
+    assert f"{found} comuni colpiti su {events} ({share} %)" in it
+    assert f"{found} of {events} affected municipalities ({share}%)" in en
+    assert f"ne ha anticipate {anticipated} su {checked}" in it
+    assert f"anticipated {anticipated} out of {checked}" in en
+
+
+def test_withdrawn_claims_do_not_come_back() -> None:
+    it, en = (" ".join((GEN.GUIDA / source).read_text("utf-8").split()) for source in (IT, EN))
+    assert "0,022" not in it and "volte meglio del caso" not in it
+    assert "0.022" not in en and "times better than chance" not in en
