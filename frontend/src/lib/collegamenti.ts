@@ -35,12 +35,34 @@ const fattore = (id: string, nome: Testo, cosa: Testo): Nodo => ({
   cosa,
 });
 
+/** La sezione di `docs/guida/algoritmi.md` che spiega ogni componente. */
+const SEZIONE: Record<string, string> = {
+  "landslide.s": "s-il-posto",
+  "landslide.m": "m-la-pioggia",
+  "landslide.e": "e-f-h-e-k",
+  "landslide.f": "e-f-h-e-k",
+  "landslide.h": "e-f-h-e-k",
+  "landslide.k": "e-f-h-e-k",
+  "flood.susceptibility": "la-suscettibilita",
+  "flood.pluvial": "la-spinta-della-pioggia",
+  "flood.fluvial": "la-spinta-del-fiume",
+  "wildfire.fwi_norm": "la-catena-fwi",
+  "wildfire.fuel": "il-combustibile",
+  "wildfire.slope": "incendi",
+};
+
+const SEZIONE_PERICOLO: Record<HazardType, string> = {
+  landslide: "frane",
+  flood: "allagamenti",
+  wildfire: "incendi",
+};
+
 const componente = (id: string, nome: Testo, cosa: Testo): Nodo => ({
   id,
   colonna: "componente",
   nome,
   cosa,
-  href: "#/algoritmi",
+  href: `#/algoritmi/${SEZIONE[id.replace("componente:", "")]}`,
 });
 
 const enteRipetuto = (ente: string): boolean => FONTI.filter((f) => f.ente === ente).length > 1;
@@ -302,7 +324,7 @@ const NODI_PERICOLO: readonly Nodo[] = PERICOLI.map((p) => ({
   colonna: "pericolo",
   nome: NOMI[p].nome,
   cosa: NOMI[p].cosa,
-  href: "#/algoritmi",
+  href: `#/algoritmi/${SEZIONE_PERICOLO[p]}`,
 }));
 
 const risultato = (id: string, nome: Testo, cosa: Testo, href: string): Nodo => ({
@@ -385,7 +407,7 @@ const DA: Record<string, readonly string[]> = {
   "fonte:firms": ["fattore:incendi-passati"],
   "fonte:ispra-pir": ["risultato:comune"],
   "fonte:dpc-bollettini": ["risultato:comune"],
-  "fonte:sensori-cittadini": ["risultato:mappa"],
+  "fonte:sensori-cittadini": ["fattore:sensori", "risultato:mappa"],
   "fonte:istat": ["risultato:comune"],
   "fonte:osm-mappa": ["risultato:mappa"],
   "fattore:pioggia": ["componente:landslide.m", "componente:landslide.h", "componente:flood.pluvial"],
