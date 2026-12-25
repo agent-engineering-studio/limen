@@ -119,6 +119,33 @@ def test_con_il_env_collegato_i_contesti_sono_quelli_del_bersaglio(clone: Path) 
     produzione.mkdir()
     (produzione / ".env").symlink_to(clone / ".env")
     assert _leggi(clone, "NOWCAST__MIN_PIXELS", str(produzione)) == "8"
+    codice = "from limen.config.settings import Settings; print(Settings().nowcast.min_pixels)"
+    ambiente = {k: v for k, v in os.environ.items() if "__" not in k}
+    esito = subprocess.run(
+        [sys.executable, "-c", codice],
+        cwd=produzione,
+        env=ambiente,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert esito.stdout.strip() == "8"
+
+
+def test_un_file_senza_a_capo_finale_non_incolla_i_valori(clone: Path) -> None:
+    (clone / "env" / "alerts.env").write_text("ALERT__TOP_K=9")
+    assert _leggi(clone, "ALERT__TOP_K") == "7"
+
+
+def test_git_ignora_i_file_veri_e_le_loro_copie() -> None:
+    esito = subprocess.run(
+        ["git", "check-ignore", "env/ai.env", "env/ai.env.bak", "env/ai.env.example"],
+        cwd=_RADICE,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert esito.stdout.split() == ["env/ai.env", "env/ai.env.bak"]
 
 
 def test_opzioni_di_compose_il_env_per_ultimo(clone: Path) -> None:

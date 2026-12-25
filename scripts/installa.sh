@@ -287,13 +287,18 @@ fi
 # trovarla ore dopo. Solo i nomi: i valori di un .env non si stampano. Le
 # chiavi escluse le genera nuovo_host.sh.
 say "controllo del .env"
-file_env=()
-while IFS= read -r f; do file_env+=("$f"); done < <(env_files .)
-vuote="$(awk -F= '/^[A-Za-z_][A-Za-z0-9_]*=[[:space:]]*$/ &&
-  $1 != "DB__TILES_PASSWORD" && $1 != "DB__LAB_PASSWORD" && $1 != "DB__LAB_AGENTS_PASSWORD" && $1 != "INSTALLAZIONE__TOKEN" && $1 != "LAB__ADMIN_TOKEN" { print "          " $1 }' "${file_env[@]}")"
+vuote="$(env_files . | while IFS= read -r f; do
+  sed -nE 's/^([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' "$f" | sort -u | while IFS= read -r k; do
+    case "$k" in
+      (DB__TILES_PASSWORD | DB__LAB_PASSWORD | DB__LAB_AGENTS_PASSWORD | INSTALLAZIONE__TOKEN | LAB__ADMIN_TOKEN) ;;
+      # (Le parentesi aperte dei casi servono alla bash 3.2 del Mac.) Il valore che conta è quello del file che vince.
+      (*) [[ "$(valore "$k")" =~ [^[:space:]] ]] || printf '          %s (%s)\n' "$k" "${f#./}" ;;
+    esac
+  done
+done)"
 if [ -n "$vuote" ]; then
   printf '%s\n' "$vuote" >&2
-  stop "queste variabili del .env sono vuote: dai loro un valore o togli la riga, poi rilancia"
+  stop "queste variabili sono vuote: dai loro un valore o togli la riga, poi rilancia"
 fi
 case "$(valore DATA_ROOT)" in
   /*) ;;

@@ -1921,8 +1921,16 @@ class OpenDecisionSettings(BaseSettings):
     events_window_days: int = Field(default=365, ge=1, le=3650)
 
 
-# I file per contesto e poi il .env, che vince: lo stesso ordine di scripts/env.sh.
-ENV_FILES = (*sorted(str(p) for p in Path("env").glob("*.env")), ".env")
+def _env_files() -> tuple[str, ...]:
+    """I file per contesto e poi il .env, che vince: come `scripts/env.sh`.
+
+    `env/` sta accanto al .env vero, che in un worktree può essere un link."""
+    main = Path(".env")
+    folder = main.resolve().parent / "env" if main.exists() else Path("env")
+    return (*sorted(str(p) for p in folder.glob("*.env")), ".env")
+
+
+ENV_FILES = _env_files()
 
 
 class Settings(BaseSettings):

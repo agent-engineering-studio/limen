@@ -34,7 +34,8 @@ Thumbs.db
 .env
 .env.local
 .env.*.local
-env/*.env
+env/*
+!env/*.env.example
 /secrets/
 
 # Runtime / data

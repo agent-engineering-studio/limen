@@ -312,8 +312,8 @@ Everything is configured with environment variables, usually in a `.env`
 file at the repository root. [`.env.example`](./.env.example) holds only the few
 variables to get started: copy it and change what you need. Everything else has
 a default and lives in one commented template per context under [`env/`](./env):
-copy only the ones you need (`cp env/notifications.env.example
-env/notifications.env`) and Limen reads them together with `.env`, which wins
+copy only the ones you need (`install -m 600
+env/notifications.env.example env/notifications.env`, they hold secrets) and Limen reads them together with `.env`, which wins
 when a key is in both. `scripts/env.sh files` prints the files in use.
 
 **One rule to read it:** a double underscore means "section → field".

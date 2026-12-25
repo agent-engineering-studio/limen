@@ -174,3 +174,10 @@ def test_una_variabile_vuota_in_un_file_di_contesto_ferma_tutto(clone: Path) -> 
     esito = _lancia(clone)
     assert esito.returncode != 0
     assert "NOTIFICATIONS__TELEGRAM__BOT_TOKEN" in esito.stderr
+
+
+def test_una_chiave_vuota_in_un_contesto_ma_piena_nel_env_va_bene(clone: Path) -> None:
+    (clone / ".env").write_text(f"{_COMPLETO}FIRMS_MAP_KEY=finta\n")
+    (clone / "env").mkdir()
+    (clone / "env" / "sources.env").write_text("FIRMS_MAP_KEY=\n")
+    assert "PARTITO" in _lancia(clone).stdout

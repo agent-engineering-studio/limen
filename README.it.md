@@ -307,8 +307,8 @@ Tutto si configura con variabili d'ambiente, di solito in un file `.env` nella
 radice del repository. [`.env.example`](./.env.example) contiene solo le poche
 variabili per partire: copialo e cambia quello che ti serve. Tutto il resto ha un
 valore predefinito e sta in un modello commentato per contesto, in
-[`env/`](./env): copia solo quelli che ti servono (`cp
-env/notifications.env.example env/notifications.env`) e Limen li legge insieme al
+[`env/`](./env): copia solo quelli che ti servono (`install -m 600
+env/notifications.env.example env/notifications.env`: contengono segreti) e Limen li legge insieme al
 `.env`, che vince se una chiave è in tutti e due. `scripts/env.sh files` elenca i
 file in uso.
 

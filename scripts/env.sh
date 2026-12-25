@@ -22,7 +22,10 @@ env_files() {
 
 # env_leggi RADICE NOME: il valore com'è scritto, vuoto se la chiave non c'è.
 env_leggi() {
-  env_files "$1" | while IFS= read -r f; do sed -n "s/^$2=//p" "$f" | tail -n 1; done | tail -n 1
+  # awk e non sed: chiude la riga anche se il file non finisce con un a capo.
+  env_files "$1" | while IFS= read -r f; do
+    awk -v k="$2=" 'index($0, k) == 1 { v = substr($0, length(k) + 1); c = 1 } END { if (c) print v }' "$f"
+  done | tail -n 1
 }
 
 # env_ha RADICE NOME: la riga c'è, anche vuota?
