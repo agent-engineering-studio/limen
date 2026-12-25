@@ -1,0 +1,154 @@
+/* «Collegamenti»: colonne di bottoni senza riquadri, le linee solo su schermo largo. */
+.explainer.coll {
+  max-width: 1180px;
+}
+.coll h1 {
+  text-wrap: balance;
+}
+.explainer.coll h2 {
+  font-size: 22px;
+}
+.coll-pericoli {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin: 24px 0 32px;
+}
+.coll-pericoli button,
+.coll-grafo button {
+  font: inherit;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.coll-pericoli button {
+  padding: 4px 0;
+  border-bottom: 2px solid transparent;
+}
+.coll-pericoli button[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+.coll-grafo {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 40px;
+  align-items: start;
+}
+.coll-grafo section {
+  position: relative;
+  min-width: 0;
+}
+.explainer.coll .coll-grafo h2 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.coll-grafo ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.coll-grafo button {
+  display: block;
+  width: 100%;
+  margin: 4px 0;
+  padding: 5px 8px;
+  text-align: left;
+  font-size: 13.5px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  color: var(--ink-soft);
+  background: var(--bg);
+  border-left: 2px solid var(--line);
+}
+.coll-grafo.coll-scelta button {
+  color: var(--muted);
+}
+.coll-grafo.coll-scelta button[data-acceso="true"] {
+  color: var(--ink);
+  border-left: 4px solid var(--accent);
+}
+.coll-grafo button[aria-pressed="true"] {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.coll-linee {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+}
+.coll-linee path {
+  stroke: var(--line);
+  stroke-width: 1;
+  opacity: 0.7;
+}
+.coll-scelta .coll-linee path {
+  opacity: 0.25;
+}
+.coll-scelta .coll-linee path.accesa {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  opacity: 1;
+}
+.coll-scheda {
+  margin: 24px 0 40px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+.coll-scheda p {
+  margin: 0 0 8px;
+}
+.coll-scheda.piena {
+  position: sticky;
+  bottom: 0;
+  padding-bottom: 8px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.coll-tabella {
+  overflow-x: auto;
+}
+.coll-tabella table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.coll-tabella th,
+.coll-tabella td {
+  padding: 7px 14px 7px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.coll-nota {
+  font-size: 13px;
+  color: var(--muted);
+}
+.coll-solo-lettori {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .coll-grafo {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .coll-linee {
+    display: none;
+  }
+}

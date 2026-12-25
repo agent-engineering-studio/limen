@@ -1,0 +1,75 @@
+/* La pagina «Fonti»: una scheda per dato, separata da una riga, senza riquadri. */
+.fonti-filtri {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 24px 0 8px;
+}
+.fonti-filtri label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.fonti-filtri select {
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 8px;
+  color: var(--ink-soft);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+.fonti .fonti-elenco {
+  gap: 0;
+}
+.fonti .fonte {
+  padding: 24px 0;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  border-radius: 0;
+  scroll-margin-top: 16px;
+}
+.fonti .fonte-nome {
+  justify-content: flex-start;
+  min-height: 0;
+  padding: 0;
+  text-align: left;
+  background: none;
+  border: 0;
+}
+.fonte-testo {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fonte-testo details {
+  margin: 4px 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.fonte-testo summary {
+  cursor: pointer;
+  padding: 4px 0;
+  font-weight: 600;
+}
+.fonte-testo ol {
+  padding-left: 20px;
+}
+.fonte-azioni {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.fonte-azioni button {
+  font: inherit;
+  padding: 4px 10px;
+  color: var(--ink-soft);
+  background: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  cursor: pointer;
+}
