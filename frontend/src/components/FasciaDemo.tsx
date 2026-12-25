@@ -72,14 +72,12 @@ function dataEstesa(istantanea: string, adesso: number, loc: string): string {
     : `${giorno}, ${d.toLocaleTimeString(loc, { ...fuso, hour: "2-digit", minute: "2-digit" })}`;
 }
 
-/** I due collegamenti a GitHub, nel piè di pagina e dietro «Altro». */
+/** Installare e parlare con Claude, nel piè di pagina e dietro «Altro». */
 export function LinkDemo(): JSX.Element {
   const t = useTesti(T);
   return (
     <span className="link-demo">
-      <a href={LINK_INSTALLA} target="_blank" rel="noreferrer">
-        {t.installa}
-      </a>
+      <a href={LINK_INSTALLA}>{t.installa}</a>
       <a href={LINK_CLAUDE} target="_blank" rel="noreferrer">
         {t.claude}
       </a>

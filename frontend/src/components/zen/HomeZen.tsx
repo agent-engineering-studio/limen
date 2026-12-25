@@ -36,7 +36,7 @@ export default function HomeZen(): JSX.Element {
         <p>{t.allerta}</p>
         <p className="zen-inviti">
           <a href="#/dashboard">{t.mappa}</a>
-          <a href="#/come-funziona">{t.come}</a>
+          <a href="#/wiki">{t.come}</a>
         </p>
       </section>
       <PiePagina />

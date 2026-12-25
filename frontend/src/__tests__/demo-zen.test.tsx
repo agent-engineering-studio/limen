@@ -11,6 +11,7 @@ import HomePage from "../components/HomePage";
 import { segnaSito } from "../components/zen/sito";
 import { ApiClient, ApiClientError } from "../lib/api-client";
 import { copernicusModificato, meteoEcmwf } from "../lib/attribuzioni";
+import { BMC_PAGINA } from "../lib/buymeacoffee";
 import { config } from "../lib/env";
 import { HazardProvider } from "../lib/hazard";
 import { MapStateProvider } from "../lib/map-state";
@@ -154,11 +155,29 @@ describe("il sito pubblico", () => {
     expect(screen.getByRole("link", { name: "Apri la mappa" })).toHaveAttribute("href", "#/dashboard");
     expect(screen.getByRole("link", { name: "Leggi come funziona" })).toHaveAttribute(
       "href",
-      "#/come-funziona",
+      "#/wiki",
     );
     expect(document.body.textContent).toContain(copernicusModificato());
     expect(document.body.textContent).toContain(meteoEcmwf());
     expect(document.body.textContent).not.toMatch(/312|celle monitorate/);
+  });
+
+  it("il sostegno è un link nel piè di pagina, non il fumetto sopra il testo", async () => {
+    monta();
+    await attendi();
+    expect(screen.getByRole("link", { name: "Sostieni Limen" })).toHaveAttribute("href", BMC_PAGINA);
+    expect(document.querySelector('script[data-name="BMC-Widget"]')).toBeNull();
+  });
+
+  it.each([
+    ["1", false],
+    ["", true],
+  ])("con VITE_DEMO=«%s» la mappa parte dalle sole aree sopra soglia: %s", async (valore, atteso) => {
+    vi.resetModules();
+    vi.stubEnv("VITE_DEMO", valore);
+    const { STATO_INIZIALE } = await import("../lib/map-state");
+    expect(STATO_INIZIALE.soloSoglia).toBe(atteso);
+    vi.unstubAllEnvs();
   });
 
   it("le altre pagine hanno il piè di pagina con i link e le attribuzioni", async () => {

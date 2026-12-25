@@ -4,8 +4,7 @@
 
 import { useEffect, useState } from "react";
 
-export const LINK_INSTALLA =
-  "https://github.com/agent-engineering-studio/limen#installing-on-a-server";
+export const LINK_INSTALLA = "#/installare";
 export const LINK_CLAUDE =
   "https://github.com/agent-engineering-studio/limen/blob/main/docs/claude-mcp.md";
 

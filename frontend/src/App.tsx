@@ -342,7 +342,8 @@ export function App(): JSX.Element {
     maxHeight: number;
   } | null>(null);
 
-  useBuyMeACoffee(page !== "dashboard");
+  // Sul sito pubblico il fumetto coprirebbe il testo: il link sta nel piè di pagina.
+  useBuyMeACoffee(page !== "dashboard" && !config.demo);
 
   // Sul sito pubblico il pannello parte chiuso, salvo un link che lo chiede.
   const pannelloChiuso = useRef(false);

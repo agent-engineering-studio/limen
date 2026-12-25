@@ -25,6 +25,7 @@ import {
 
 import { ORIZZONTI } from "../components/Timeline";
 import type { CellSelection, ComuneGeometry, HazardView, RiskLevel } from "../types";
+import { config } from "./env";
 import { useHazard } from "./hazard";
 import { cellaDaHash } from "./link-cella";
 import { parseCompare, serializeCompare, type CompareState } from "./map-compare";
@@ -89,7 +90,9 @@ export const STATO_INIZIALE: StatoMappa = {
   orizzonte: 0,
   // Acceso di default, come nel design: con un quarto d'Italia in classe
   // bassa la mappa era una coperta, e si cercava il moderato sotto di essa.
-  soloSoglia: true,
+  // Il sito pubblico mostra tutte le celle: in un giorno calmo la mappa delle
+  // sole aree sopra soglia è vuota, e sembra rotta.
+  soloSoglia: !config.demo,
   overlayAttivi: new Set(),
   opacitaOverlay: new Map(),
   cella: null,
