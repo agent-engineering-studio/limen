@@ -8,7 +8,7 @@
 # `**` in coda = tutto il sottoalbero. Il nome esatto vince su `*`: un `*` fra
 # gli `esclusi` toglie tutto ciò che `ammessi` non nomina. Un parametro `{da, percorso}` prende i
 # valori da una risposta già esportata.
-tetto_mb: 200
+tetto_mb: 300
 zoom_celle: [7, 10]
 
 # Testo che non deve comparire in nessun file: ferma l'esportazione.

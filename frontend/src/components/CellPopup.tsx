@@ -179,7 +179,7 @@ const T = testi(
         "Questo numero guarda avanti: è calcolato sulla pioggia prevista nelle " +
         "prossime 72 ore" +
         mm +
-        ", non su quella che cade adesso.",
+        " e su quella già caduta.",
       nessunSegnale:
         "Nessun segnale in corso: il punteggio riflette solo dove si trova " +
         "la cella, non un pericolo in atto.",
@@ -352,7 +352,7 @@ const T = testi(
         "This number looks ahead: it is computed on the rain forecast for the " +
         "next 72 hours" +
         mm +
-        ", not on the rain falling now.",
+        " and the rain already fallen.",
       nessunSegnale:
         "No active signal: the score only reflects where the cell lies, " +
         "not a hazard in progress.",

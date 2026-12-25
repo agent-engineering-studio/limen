@@ -22,7 +22,7 @@ FRESCA = ADESSO - timedelta(hours=1)
 PacchettoNonValidoError = verifica_demo.PacchettoNonValidoError
 
 
-def _verifica(archivio: Path, destinazione: Path, tetto_mb: int = 200) -> list[str]:
+def _verifica(archivio: Path, destinazione: Path, tetto_mb: int = 300) -> list[str]:
     avvisi: list[str] = verifica_demo.verifica(
         archivio, destinazione, tetto_mb=tetto_mb, adesso=ADESSO
     )

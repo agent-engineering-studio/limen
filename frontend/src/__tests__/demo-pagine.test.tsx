@@ -484,6 +484,34 @@ describe("App", () => {
       </HazardProvider>,
     );
 
+  it("la previsione vista da lontano dice che vuota non vuol dire calma", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    demo(true);
+    window.location.hash = "#/dashboard?hazard=landslide&h=24&centro=12.6,42.7&z=5.2";
+    const lontano = monta();
+    expect(await screen.findByText(/Vuota non vuol dire calma/)).toBeInTheDocument();
+    expect(screen.getByText(/la neve che cade è contata come pioggia/)).toBeInTheDocument();
+    lontano.unmount();
+    window.location.hash = "#/dashboard?hazard=landslide&h=24&centro=12.6,42.7&z=8";
+    monta();
+    expect(await screen.findByText(/previsione per cella/)).toBeInTheDocument();
+    expect(screen.queryByText(/Vuota non vuol dire calma/)).toBeNull();
+  });
+
+  it("a inquadratura nazionale dice che i colori sono delle sole frane", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    demo(true);
+    window.location.hash = "#/dashboard?centro=12.6,42.7&z=5.2";
+    const lontano = monta();
+    expect(await screen.findByText(/i colori sono delle sole frane/)).toBeInTheDocument();
+    expect(screen.queryByText(/il peggiore in ogni cella/)).toBeNull();
+    lontano.unmount();
+    window.location.hash = "#/dashboard?centro=12.6,42.7&z=8";
+    monta();
+    expect(await screen.findByText(/il peggiore in ogni cella/)).toBeInTheDocument();
+    expect(screen.queryByText(/i colori sono delle sole frane/)).toBeNull();
+  });
+
   it("fuori dalla demo la fascia non c'è", () => {
     demo(false);
     annotaRichieste();
