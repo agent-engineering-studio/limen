@@ -784,7 +784,8 @@ resta l'unico autorevole finché un modello non lo batte in validazione
 incrociata spaziale e nel backtest, e la promozione è una decisione manuale.
 
 Rifai le verifiche da te: `limen backtest`, `limen backtest-flood`,
-`limen backtest-wildfire`, `limen verifications-report`.
+`limen backtest-wildfire`, `limen verifications-report`,
+`limen forecast-vs-bulletin` (contro il bollettino della Protezione Civile).
 
 ---
 

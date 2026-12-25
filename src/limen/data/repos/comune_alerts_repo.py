@@ -320,21 +320,23 @@ async def fetch_run_alerts(
 
 
 _GIORNO_PRIMA_SQL = """
-SELECT c.istat_code, c.name, ST_X(c.centroid) AS lon, ST_Y(c.centroid) AS lat,
+SELECT c.istat_code, c.name, c.aoi_id, ST_X(c.centroid) AS lon, ST_Y(c.centroid) AS lat,
        ca.value, ca.cutoff, ca.alert, ca.computed_at, ca.params_version_id
 FROM comuni c
 LEFT JOIN comune_alerts ca
        ON ca.istat_code = c.istat_code AND ca.hazard_type = $1::hazard_type
       AND ca.horizon_h = 24 AND ca.day = $2
-WHERE c.istat_code = ANY($3::text[])
+WHERE $3::text[] IS NULL OR c.istat_code = ANY($3::text[])
 ORDER BY c.istat_code
 """
 
 
 async def previsione_del_giorno_prima(
-    hazard: HazardType, giorno: date, comuni: list[str]
+    hazard: HazardType, giorno: date, comuni: list[str] | None = None
 ) -> list[PrevisioneComune]:
-    """La riga a +24 h scritta per ``giorno``; un comune senza riga torna senza valori."""
+    """La riga a +24 h scritta per ``giorno``; un comune senza riga torna senza valori.
+
+    Senza ``comuni`` li legge tutti."""
     async with acquire() as conn:
         rows = await conn.fetch(_GIORNO_PRIMA_SQL, hazard.value, giorno, comuni)
     return [
@@ -348,9 +350,19 @@ async def previsione_del_giorno_prima(
             avviso=r["alert"],
             calcolata=r["computed_at"],
             versione=r["params_version_id"],
+            regione=r["aoi_id"],
         )
         for r in rows
     ]
+
+
+async def primo_giorno_previsto() -> date | None:
+    """Il primo giorno con una previsione a +24 h salvata, di qualunque pericolo."""
+    async with acquire() as conn:
+        giorno: date | None = await conn.fetchval(
+            "SELECT min(day) FROM comune_alerts WHERE horizon_h = 24"
+        )
+    return giorno
 
 
 def rome_today(now: datetime | None = None) -> date:

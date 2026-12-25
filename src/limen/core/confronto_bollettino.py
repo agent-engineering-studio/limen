@@ -35,6 +35,7 @@ class PrevisioneComune:
     calcolata: datetime | None
     #: La versione dei parametri della regola; ``None`` = quella di base.
     versione: int | None = None
+    regione: str | None = None
 
 
 def giorno_italiano(quando: datetime) -> date:

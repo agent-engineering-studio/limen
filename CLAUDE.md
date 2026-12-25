@@ -278,6 +278,7 @@ uv run limen data-status        # which per-cell static layers are loaded, and w
 uv run limen dem-tiles [--aoi it-puglia]   # relief tiles (terrain-RGB PMTiles) from LIMEN_DEM_RASTER (#318)
 uv run limen record-verification F # fact-check event → verifiche_eventi (+ landslide_events if a landslide)
 uv run limen verifications-report   # verified events vs forecasts per hazard, with the base rate
+uv run limen forecast-vs-bulletin  # the same events vs Limen and the DPC bulletin of the day before (#1054)
 uv run limen collect-events    # news → Claude extractor → two outlets → verifiche_eventi (#347; daily job too)
 uv run limen measure --hazard wildfire --feature slope_deg --estimate 2021-2023 --verify 2024-2026
                                 # read-only stratified AUC + observed/expected of a per-cell feature (#480)

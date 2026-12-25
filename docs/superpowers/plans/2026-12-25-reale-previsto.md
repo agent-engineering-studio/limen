@@ -30,12 +30,12 @@
 - [x] La skill registra il confronto dentro `misura.confronto` e ha il suo modo pianificato.
 - [ ] Attività delle 11:00 creata dall'utente nell'app.
 
-## Compito 2 — Il rapporto (PR successiva)
+## Compito 2 — Il rapporto (questa PR; il rapporto si pubblica quando ci sono i casi)
 **File:** `src/limen/cli/forecast_vs_bulletin.py`, parte pura accanto a `core/confronto_bollettino.py`.
-- [ ] `limen forecast-vs-bulletin`: quattro casi, colti, mancati, anticipo, tasso di base, intervalli, non confrontabili. Un file CSV dei disaccordi per la #1055.
-- [ ] Zone-giorno senza eventi: avvisi di Limen e del bollettino, per i falsi allarmi.
-- [ ] Sotto il campione minimo il titolo del rapporto è INCONCLUSIVE.
-- [ ] Incendi: solo reale contro Limen.
+- [x] `limen forecast-vs-bulletin`: quattro casi, colti, mancati, anticipo, tasso di base, intervalli, non confrontabili. Un file CSV dei disaccordi per la #1055.
+- [x] Zone-giorno senza eventi: avvisi di Limen e del bollettino, per i falsi allarmi.
+- [x] Sotto il campione minimo il titolo del rapporto è INCONCLUSIVE.
+- [x] Incendi: solo reale contro Limen.
 
 ## Quando si chiude la #1054
 Con il rapporto pubblicato. INCONCLUSIVE è ammesso dalla issue solo se i casi sono sotto il minimo: si dichiara, non si aggira.
