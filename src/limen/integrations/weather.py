@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 from limen.integrations.openmeteo.client import weather_model
+from limen.integrations.openmeteo.profile import on_instance
 from limen.integrations.openmeteo.redundancy import (
     RunHealth,
     SkippedModel,
@@ -209,12 +210,11 @@ class OpenMeteoWeatherSource:
 
     def provenance(self, *, endpoint: Endpoint, model: str | None = None) -> WeatherProvenance:
         meteo = get_settings().openmeteo
-        url = meteo.archive_url if endpoint == "archive" else meteo.forecast_url
         return WeatherProvenance(
             provider="open-meteo",
             endpoint=endpoint,
             model=model or weather_model() or BEST_MATCH,
-            self_hosted=bool(url),
+            self_hosted=on_instance(endpoint, meteo),
         )
 
     async def centroid_snapshot(

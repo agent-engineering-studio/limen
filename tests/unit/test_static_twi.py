@@ -137,6 +137,17 @@ def test_cell_twi_from_a_raster(tmp_path: Path, how: str) -> None:
     assert out["valley"] > out["ridge"]
 
 
+@pytest.mark.parametrize("how", ["mean", "median"])
+def test_a_tile_whose_pixels_miss_every_cell_adds_nothing(how: str) -> None:
+    """Un riquadro di costa: il riquadro tocca una cella, i pixel validi no."""
+    aggregate = twi_mod._CellAggregate(2, how)  # type: ignore[arg-type]
+    aggregate.add(np.array([], dtype=np.int64), np.array([], dtype=np.float64))
+    assert aggregate.result(["a", "b"], 1) == {}
+    aggregate.add(np.array([1, 1], dtype=np.int64), np.array([4.0, 6.0]))
+    aggregate.add(np.array([], dtype=np.int64), np.array([], dtype=np.float64))
+    assert aggregate.result(["a", "b"], 1) == {"b": 5.0}
+
+
 def test_the_shipped_config_loads() -> None:
     cfg = twi_mod.load_twi_config()
     assert cfg.resolution_m > 0

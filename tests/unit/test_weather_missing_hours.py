@@ -294,6 +294,7 @@ class _Client:
 
 
 def test_provenienza_api_pubblica(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENMETEO__PROFILE", "")
     monkeypatch.setenv("OPENMETEO__FORECAST_URL", "")
     monkeypatch.setenv("OPENMETEO__MODELS", "")
     get_settings.cache_clear()
@@ -317,6 +318,20 @@ def test_provenienza_istanza_propria(monkeypatch: pytest.MonkeyPatch) -> None:
         get_settings.cache_clear()
     assert p.self_hosted is True
     assert p.model == "italia_meteo_arpae_icon_2i"
+
+
+def test_provenienza_con_il_profilo_autonomo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Il profilo manda le letture all'istanza anche senza URL singoli (#862)."""
+    monkeypatch.setenv("OPENMETEO__FORECAST_URL", "")
+    monkeypatch.setenv("OPENMETEO__ARCHIVE_URL", "")
+    monkeypatch.setenv("OPENMETEO__PROFILE", "autonomous")
+    get_settings.cache_clear()
+    try:
+        fonte = OpenMeteoWeatherSource(_Client())
+        assert fonte.provenance(endpoint="forecast").self_hosted is True
+        assert fonte.provenance(endpoint="archive").self_hosted is True
+    finally:
+        get_settings.cache_clear()
 
 
 async def test_le_letture_passano_al_client() -> None:

@@ -255,7 +255,11 @@ async def test_il_raster_corine_dallo_shapefile(tmp_path: Path) -> None:
     assert not await dati_base.corine_raster(tmp_path)  # già fatto
 
 
-async def test_corine_interrotto_non_lascia_shapefile_a_meta(tmp_path: Path) -> None:
+async def test_corine_interrotto_non_lascia_shapefile_a_meta(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Anche la riserva è giù.
+    _idrogeo_su(monkeypatch, _SoloSinacloud(totale=1500, mancanti=1))
     finte = _Fonti()
 
     def cade_sul_dbf(request: httpx.Request) -> httpx.Response:
@@ -294,3 +298,81 @@ def test_gli_appoggi_di_un_giro_interrotto_si_tolgono(tmp_path: Path) -> None:
     ]
     assert sorted(p.name for p in tmp_path.iterdir()) == ["clc2018_it", "dtm"]
     assert (tmp_path / "dtm" / "HRDTM5m_v1.3.tif.part").exists()
+
+
+def _pagina_corine(ids: range, codice: str = "311") -> dict[str, object]:
+    quadrato = [[[500_000, 4_500_000], [500_000, 4_500_200], [500_300, 4_500_200],
+                 [500_300, 4_500_000], [500_000, 4_500_000]]]  # fmt: skip
+    return {
+        "geometryType": "esriGeometryPolygon",
+        "exceededTransferLimit": True,
+        "spatialReference": {"wkid": 32632},
+        "fields": [
+            {"name": "objectid_1", "type": "esriFieldTypeOID"},
+            {"name": "clc18", "type": "esriFieldTypeString", "length": 3},
+        ],
+        "features": [
+            {"attributes": {"objectid_1": i, "clc18": codice}, "geometry": {"rings": quadrato}}
+            for i in ids
+        ],
+    }
+
+
+class _SoloSinacloud:
+    """SINAnet in manutenzione (404); il servizio di ISPRA risponde a pagine."""
+
+    def __init__(self, totale: int, mancanti: int = 0, codice: str = "311") -> None:
+        self.totale, self.mancanti, self.codice = totale, mancanti, codice
+        self.pagine: list[int] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host != "sinacloud.isprambiente.it":
+            return httpx.Response(404)
+        q = request.url.params
+        if q.get("returnCountOnly") == "true":
+            return httpx.Response(200, json={"count": self.totale})
+        inizio = int(q["resultOffset"])
+        self.pagine.append(inizio)
+        fine = min(inizio + int(q["resultRecordCount"]), self.totale - self.mancanti)
+        return httpx.Response(200, json=_pagina_corine(range(inizio + 1, fine + 1), self.codice))
+
+
+def _idrogeo_su(monkeypatch: pytest.MonkeyPatch, risponde: _SoloSinacloud) -> IdroGEO:
+    client = httpx.AsyncClient(transport=httpx.MockTransport(risponde))
+
+    async def _get(_cls: type[SharedHttpClient]) -> httpx.AsyncClient:
+        return client
+
+    monkeypatch.setattr(SharedHttpClient, "get", classmethod(_get))
+    return IdroGEO(client, retries=0)
+
+
+async def test_corine_dal_servizio_ispra_se_sinanet_non_risponde(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import pyogrio
+
+    servizio = _SoloSinacloud(totale=2500)
+    assert await dati_base.corine(_idrogeo_su(monkeypatch, servizio), tmp_path)
+    assert sorted(servizio.pagine) == [0, 1000, 2000]
+    tabella = pyogrio.read_dataframe(tmp_path / "clc2018_it" / "CLC18_IT.shp")
+    assert len(tabella) == 2500
+    assert set(tabella.CODE_18) == {"311"}
+    assert tabella.crs.to_epsg() == 32632
+    assert list(tabella.total_bounds) == [500_000, 4_500_000, 500_300, 4_500_200]
+    # Completo come l'originale: il secondo giro non richiede niente.
+    servizio.pagine.clear()
+    assert not await dati_base.corine(_idrogeo_su(monkeypatch, servizio), tmp_path)
+    assert servizio.pagine == []
+    assert not list(tmp_path.glob("*.part"))
+
+
+@pytest.mark.parametrize("difetto", [{"mancanti": 1}, {"codice": "31"}])
+async def test_corine_dal_servizio_incompleto_si_rifiuta(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, difetto: dict[str, object]
+) -> None:
+    servizio = _SoloSinacloud(totale=1500, **difetto)  # type: ignore[arg-type]
+    # L'errore resta quello di SINAnet, la sorgente principale.
+    with pytest.raises(Exception, match="404"):
+        await dati_base.corine(_idrogeo_su(monkeypatch, servizio), tmp_path)
+    assert list(tmp_path.iterdir()) == []

@@ -1,0 +1,200 @@
+"""Con i dati su un disco esterno lo stack parte solo se il disco c'è (#1070).
+
+Un disco scollegato lascia a volte la sua cartella vuota in ``/Volumes``: senza
+il controllo Limen ci scriverebbe dentro, cioè sul disco interno. ``docker`` e
+``colima`` sono finti e registrano come vengono chiamati.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+_RADICE = Path(__file__).resolve().parents[2]
+_SOCKET = "unix:///dove/sta/colima/docker.sock"
+
+
+@pytest.fixture
+def clone(tmp_path: Path) -> Path:
+    dove = tmp_path / "clone"
+    (dove / "infra").mkdir(parents=True)
+    shutil.copytree(_RADICE / "scripts", dove / "scripts")
+    shutil.copytree(_RADICE / "infra" / "docker", dove / "infra" / "docker")
+    finti = tmp_path / "finti"
+    finti.mkdir()
+    for nome in ("docker", "colima"):
+        eseguibile = finti / nome
+        eseguibile.write_text(
+            f'#!/bin/sh\necho "{nome} host=${{DOCKER_HOST:-nessuno}} $*" >>"$REGISTRO"\n'
+        )
+        eseguibile.chmod(0o755)
+    # `mac.sh` misura il Mac: su Linux queste chiavi non ci sono.
+    sysctl = finti / "sysctl"
+    sysctl.write_text(
+        '#!/bin/sh\ncase "$2" in hw.ncpu) echo 14 ;; hw.memsize) echo 51539607552 ;; esac\n'
+    )
+    sysctl.chmod(0o755)
+    return dove
+
+
+def _lancia(
+    clone: Path, env_file: str, *comando: str, **ambiente: str
+) -> tuple[subprocess.CompletedProcess[str], str]:
+    (clone / ".env").write_text(env_file)
+    registro = clone.parent / "registro"
+    registro.write_text("")
+    esito = subprocess.run(
+        ["bash", *comando],
+        cwd=clone,
+        env={
+            "PATH": f"{clone.parent / 'finti'}:{os.environ['PATH']}",
+            "HOME": str(clone.parent),
+            "REGISTRO": str(registro),
+            **ambiente,
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    return esito, registro.read_text()
+
+
+@pytest.mark.parametrize("comando", ["up", "build", "db", "compose"])
+def test_disco_assente_ferma_lo_stack(clone: Path, comando: str) -> None:
+    env = f"LIMEN_DISCO_DATI={clone.parent}/assente\nDB__TILES_PASSWORD={'a' * 48}\n"
+    esito, chiamate = _lancia(clone, env, "scripts/stack.sh", comando)
+    assert esito.returncode != 0
+    assert "non è montato" in esito.stderr
+    assert chiamate == ""
+
+
+def test_cartella_vuota_al_posto_del_disco(clone: Path) -> None:
+    disco = clone.parent / "Volumi con spazio"
+    disco.mkdir()
+    env = f"LIMEN_DISCO_DATI={disco}\nDATA_ROOT={disco}/dati\n"
+    esito, chiamate = _lancia(clone, env, "scripts/stack.sh", "build")
+    assert esito.returncode != 0
+    assert chiamate == ""
+    assert list(disco.iterdir()) == []
+
+
+def test_disco_montato_parte(clone: Path) -> None:
+    esito, chiamate = _lancia(clone, "LIMEN_DISCO_DATI=/\n", "scripts/stack.sh", "compose", "ps")
+    assert esito.returncode == 0, esito.stderr
+    assert chiamate.startswith("docker ")
+
+
+def test_senza_variabili_come_prima(clone: Path) -> None:
+    esito, chiamate = _lancia(clone, "", "scripts/stack.sh", "compose", "ps")
+    assert esito.returncode == 0, esito.stderr
+    assert "host=nessuno" in chiamate
+    _, con_ambiente = _lancia(
+        clone, "", "scripts/stack.sh", "compose", "ps", DOCKER_HOST="unix:///mio.sock"
+    )
+    assert "host=unix:///mio.sock" in con_ambiente
+
+
+def test_docker_host_dal_env(clone: Path) -> None:
+    _, chiamate = _lancia(
+        clone,
+        f"LIMEN_DOCKER_HOST={_SOCKET}\n",
+        "scripts/stack.sh",
+        "compose",
+        "ps",
+        DOCKER_HOST="unix:///altro.sock",
+    )
+    assert f"host={_SOCKET}" in chiamate
+
+
+def test_spegnere_si_puo_sempre(clone: Path) -> None:
+    env = f"LIMEN_DISCO_DATI={clone.parent}/assente\n"
+    esito, chiamate = _lancia(clone, env, "scripts/stack.sh", "down")
+    assert esito.returncode == 0, esito.stderr
+    assert " down" in chiamate
+
+
+def test_load_static_data_si_ferma(clone: Path) -> None:
+    disco = clone.parent / "disco"
+    disco.mkdir()
+    env = f"LIMEN_DISCO_DATI={disco}\nDATA_ROOT={disco}/dati\n"
+    esito, chiamate = _lancia(
+        clone, env, "scripts/load_static_data.sh", LIMEN_STATICI="docker", UV="uv-finto"
+    )
+    assert esito.returncode != 0
+    assert chiamate == ""
+    assert list(disco.iterdir()) == []
+
+
+def test_mac_non_cambia_contesto(clone: Path) -> None:
+    esito, chiamate = _lancia(
+        clone, "LIMEN_DISCO_DATI=/\n", "scripts/mac.sh", "macchina", LIMEN_MAC_PROVA="1"
+    )
+    assert esito.returncode == 0, esito.stderr
+    avvio = next(r for r in chiamate.splitlines() if r.startswith("colima") and " start " in r)
+    assert "--activate=false" in avvio
+    assert "--ssh-config=false" in avvio
+    assert "--mount /limen:w" in avvio
+
+
+def test_mac_si_ferma_senza_disco(clone: Path) -> None:
+    esito, chiamate = _lancia(
+        clone,
+        f"LIMEN_DISCO_DATI={clone.parent}/assente\n",
+        "scripts/mac.sh",
+        "avvia",
+        LIMEN_MAC_PROVA="1",
+    )
+    assert esito.returncode != 0
+    assert chiamate == ""
+
+
+def test_build_non_scarica_le_immagini_appena_costruite(clone: Path) -> None:
+    """`lab` e `lab-api` usano `limen/api` senza `build:`: su Docker Hub non c'è."""
+    esito, chiamate = _lancia(clone, "", "scripts/stack.sh", "build")
+    assert esito.returncode == 0, esito.stderr
+    scarico = next(r for r in chiamate.splitlines() if " pull " in r)
+    assert "--policy missing" in scarico
+
+
+def test_gli_script_sono_eseguibili() -> None:
+    """`init_data.sh` e `nuovo_host.sh` li chiamano per percorso, senza `bash`."""
+    senza = [p.name for p in (_RADICE / "scripts").glob("*.sh") if not os.access(p, os.X_OK)]
+    assert senza == []
+
+
+def test_init_data_carica_anche_i_comuni(clone: Path) -> None:
+    """Senza `seed-municipalities` non c'è allerta per comune: dopo i confini ISTAT."""
+    for percorso in (clone.parent / "finti" / "uv", clone / "scripts" / "load_static_data.sh"):
+        percorso.write_text('#!/bin/sh\necho "$(basename "$0") $*" >>"$REGISTRO"\n')
+        percorso.chmod(0o755)
+    esito, chiamate = _lancia(clone, "", "scripts/init_data.sh")
+    assert esito.returncode == 0, esito.stderr
+    passi = [r.removeprefix("uv run limen ").strip() for r in chiamate.splitlines()]
+    assert passi[-3:] == ["load_static_data.sh", "seed-municipalities", "calibrate"]
+
+
+def test_nuovo_host_non_crea_cartelle_senza_disco(clone: Path) -> None:
+    disco = clone.parent / "disco"
+    disco.mkdir()
+    env = f"LIMEN_DISCO_DATI={disco}\nDATA_ROOT={disco}/dati\n"
+    esito, chiamate = _lancia(clone, env, "scripts/nuovo_host.sh", "--solo-stack")
+    assert esito.returncode != 0
+    assert "non è montato" in esito.stderr
+    assert chiamate == ""
+    assert list(disco.iterdir()) == []
+
+
+def test_mac_non_dice_espelli_a_macchina_accesa(clone: Path) -> None:
+    finto = clone.parent / "finti" / "colima"
+    finto.write_text(
+        '#!/bin/sh\n[ "$1" = list ] && echo "limen      Running    aarch64" && exit 0\nexit 1\n'
+    )
+    env = "LIMEN_DISCO_DATI=/\nLIMEN_DOCKER_HOST=unix:///limen/colima/limen/docker.sock\n"
+    esito, _ = _lancia(clone, env, "scripts/mac.sh", "ferma", LIMEN_MAC_PROVA="1")
+    assert esito.returncode != 0
+    assert "si può espellere" not in esito.stdout

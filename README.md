@@ -262,7 +262,8 @@ flowchart LR
     S --> I[ingest-events<br/>e-ITALICA<br/>landslide catalogue]
     I --> D[static data<br/>download ISPRA, ISTAT,<br/>CORINE, geology, DTM]
     D --> B[per-cell factors<br/>slope, past landslides,<br/>flood maps, fuel]
-    B --> C[calibrate<br/>per-region<br/>normalisation]
+    B --> E[seed-municipalities<br/>ISTAT borders,<br/>cells per comune]
+    E --> C[calibrate<br/>per-region<br/>normalisation]
 ```
 
 The static-data step (`scripts/load_static_data.sh`, the one path for
@@ -926,25 +927,51 @@ settled. The GloFAS references: a share of nodes every night, weeks for all.
 ### Installing on a Mac with an external disk
 
 For a Mac with Apple Silicon that computes and keeps the heavy data on an
-external drive. Checked so far on an M4 Pro: the Python dependencies, the unit
-and integration tests with the arm64 PostGIS image, the MCP server. The whole
-stack with real data on the external disk is **not measured yet**: times,
-memory and any fix will be written here with phase 0
-([#1070](https://github.com/agent-engineering-studio/limen/issues/1070)).
+external drive. Docker Desktop is not needed: Limen gets its own
+[Colima](https://github.com/abiosoft/colima) virtual machine on that drive,
+with the database and the images inside, and leaves your active Docker context
+and your other containers alone.
 
-1. The disk must be **APFS**. This only reads:
-   `diskutil info /Volumes/NAME | grep "File System Personality"`. If it is
-   something else, stop: changing it means erasing the disk.
-2. Before the first start, put the data on it: `cp .env.example .env`, then
-   `DATA_ROOT=/Volumes/NAME/limen` in `.env` (absolute, no spaces). The
-   installer keeps a value it finds.
-3. `./scripts/nuovo_host.sh --controlla` checks Docker, free space and disk
-   latency without changing anything.
-4. Run the installer as above, with the regions you need.
+```sh
+git clone https://github.com/agent-engineering-studio/limen.git && cd limen
+./scripts/installa.sh --disco /Volumes/NAME --regioni puglia,basilicata --meteo autonomous
+```
 
-`DATA_ROOT` holds the downloads, reports and models. The **database** lives in
-a Docker volume, so on the disk where Docker keeps its own data. Keep the drive
-plugged in while Limen runs, and stop it with `make down` before ejecting.
+The disk must be **APFS** and mounted, or the installer stops; it never formats
+anything. `--disco interno` uses the Mac's own disk (`~/limen-data`) instead.
+If Colima or the Docker CLI is missing it asks before installing it with Homebrew.
+The virtual machine gets half of the memory (8 to 20 GB) and all the cores but
+two (8 at most).
+
+| Afterwards | Command |
+|---|---|
+| start only what computes (database, weather, `core`, `api`, tiles) | `scripts/mac.sh avvia` |
+| stop, **before ejecting the disk** | `scripts/mac.sh ferma` |
+| state of machine, containers and disk | `scripts/mac.sh stato` |
+| use `docker` by hand on this machine | `eval "$(scripts/mac.sh ambiente)"` |
+
+If the disk is not mounted the stack refuses to start, instead of writing to the
+internal one. Keep backups off that disk: `LIMEN_BACKUP_DIR` in `.env`.
+
+Measured on 24 December 2026 (M4 Pro, 48 GB, USB SSD; Puglia and Basilicata,
+30,428 cells; machine with 8 CPUs and 20 GB):
+
+| Step | Time |
+|---|---|
+| first data load, downloads included (two runs, the first interrupted) | about 3 h 25 min |
+| FWI chain, 267 days | 5 min 23 s |
+| one cycle, 2 regions × 3 hazards | 62 s |
+| forecast at +24/+48/+72 h | 34 s |
+| backup / test restore (161 MB) | 12 s / 10 s |
+| stop / start until `/ready` | 15 s / 38 s |
+
+Peak memory: database 654 MiB, `core` 629 MiB, Open-Meteo 278 MiB. Disk: 30 GB
+for the virtual machine (7.7 GB of database), 40 GB for the static sources,
+34 of them the national terrain model, downloaded whole whatever the regions.
+
+**Rivers stay off with `--meteo autonomous` alone.** The local Open-Meteo keeps
+about 50 days of river discharge and the reference needs two years, so the
+flood score uses rain only.
 
 To ask Limen questions from Claude, see [`docs/claude-mcp.md`](./docs/claude-mcp.md)
 (in Italian).

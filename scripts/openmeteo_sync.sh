@@ -15,6 +15,9 @@
 set -euo pipefail
 
 VOLUME="${OPENMETEO_VOLUME:-limen-openmeteo-data}"
+# Il Docker di Limen, se ne ha uno suo: lo stesso di stack.sh.
+docker_limen="$({ grep -s '^LIMEN_DOCKER_HOST=' "$(dirname "$0")/../.env" || true; } | tail -n 1 | cut -d= -f2-)"
+[ -z "$docker_limen" ] || export DOCKER_HOST="$docker_limen"
 COMPOSE_METEO="$(dirname "$0")/../infra/docker/docker-compose.meteo.yml"
 # La stessa immagine dell'istanza e dei sincronizzatori del compose (#862):
 # la versione è scritta lì una volta sola, e qui si legge, non si ripete.

@@ -196,11 +196,18 @@ jobs:
   # parte: in parallelo ai test, non dopo, così la PR aspetta l'integrazione e
   # non integrazione + build. Le quattro immagini e il push restano su main.
   docker-pr:
-    name: docker (api, PR)
+    name: docker (api, PR, ${{ matrix.arch }})
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.image == 'true'
-    runs-on: ubuntu-24.04
+    # Macchine native: emulare arm64 con QEMU costa molte volte tanto (#1070).
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
     steps:
       - uses: actions/checkout@v7
 
@@ -211,18 +218,21 @@ jobs:
         with:
           context: .
           file: infra/docker/Dockerfile.api
-          platforms: linux/amd64
+          platforms: linux/${{ matrix.arch }}
           load: true
           tags: limen-api:pr
-          cache-from: type=gha,scope=api
+          cache-from: type=gha,scope=api-${{ matrix.arch }}
 
       - name: Smoke test — `limen` is on the PATH
         run: docker run --rm limen-api:pr limen --version
 
+  # Un'architettura per job, caricata per digest e senza tag: i tag li mette
+  # docker-tag, quando ci sono entrambe. Un tag con una sola architettura
+  # fermerebbe il deploy sull'altra.
   docker:
-    name: docker (${{ matrix.immagine }})
+    name: docker (${{ matrix.immagine }}, ${{ matrix.arch }})
     if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 40
     needs: [backend, integration, frontend]
     permissions:
@@ -231,6 +241,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        immagine: [api, postgres, web]
+        arch: [amd64, arm64]
         include:
           - immagine: api
             context: .
@@ -240,6 +252,10 @@ jobs:
             context: infra/postgres
             file: infra/postgres/Dockerfile.db
             build-args: ""
+          # postgis/postgis non ha arm64: la stessa base di scripts/stack.sh.
+          - immagine: postgres
+            arch: arm64
+            build-args: POSTGIS_BASE=imresamu/postgis:16-3.5
           # La SPA pubblicata chiama API, tile e WMS sulla stessa origine (`/`,
           # `/tiles`, `/geoserver/ispra/wms` dietro il reverse proxy): Vite
           # scrive gli URL nel bundle, un'altra disposizione costruisce la sua.
@@ -259,11 +275,77 @@ jobs:
 
       - uses: docker/setup-buildx-action@v4
 
-      - name: Compute tags
+      - name: Compute labels
         id: meta
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/limen-${{ matrix.immagine }}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          build-args: ${{ matrix.build-args }}
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/limen-${{ matrix.immagine }},push-by-digest=true,name-canonical=true,push=true
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.immagine }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.immagine }}-${{ matrix.arch }}
+
+      - name: Save the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/digest"
+          echo "$DIGEST" > "$RUNNER_TEMP/digest/${{ matrix.arch }}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.immagine }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digest/${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 1
+
+  docker-tag:
+    name: docker (${{ matrix.immagine }}, tag)
+    # Un'immagine fallita non toglie il tag alle altre: a lei manca un digest e
+    # si ferma da sola.
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.docker.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: docker
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        immagine: [api, postgres, web]
+    env:
+      IMMAGINE: ghcr.io/${{ github.repository_owner }}/limen-${{ matrix.immagine }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: digest-${{ matrix.immagine }}-*
+          path: digest
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Compute tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMMAGINE }}
           tags: |
             type=sha,prefix=sha-
             type=ref,event=branch
@@ -277,15 +359,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build (+ push on main and tags)
-        uses: docker/build-push-action@v7
-        with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.file }}
-          build-args: ${{ matrix.build-args }}
-          platforms: linux/amd64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.immagine }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.immagine }}
+      - name: Tag both architectures together
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          amd64=$(cat digest/amd64)
+          arm64=$(cat digest/arm64)
+          opzioni=()
+          while read -r tag; do [ -z "$tag" ] || opzioni+=(-t "$tag"); done <<<"$TAGS"
+          docker buildx imagetools create "${opzioni[@]}" "$IMMAGINE@$amd64" "$IMMAGINE@$arm64"
+          docker buildx imagetools inspect "$(head -n 1 <<<"$TAGS")"

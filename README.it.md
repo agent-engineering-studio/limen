@@ -258,7 +258,8 @@ flowchart LR
     S --> I[ingest-events<br/>catalogo frane<br/>e-ITALICA]
     I --> D[dati statici<br/>scarica ISPRA, ISTAT,<br/>CORINE, geologia, DTM]
     D --> B[fattori per cella<br/>pendenza, frane, carte<br/>di pericolosità, combustibile]
-    B --> C[calibrate<br/>normalizzazione<br/>per regione]
+    B --> E[seed-municipalities<br/>confini ISTAT,<br/>celle per comune]
+    E --> C[calibrate<br/>normalizzazione<br/>per regione]
 ```
 
 Il passo dei dati statici (`scripts/load_static_data.sh`, l'unico percorso

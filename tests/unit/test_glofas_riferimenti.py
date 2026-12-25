@@ -11,6 +11,12 @@ from limen.integrations.openmeteo import glofas_riferimenti as gr
 _ANNI = [float(k) for k in range(400)]
 
 
+@pytest.fixture(autouse=True)
+def _api_pubblica(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La fonte non dipende dal `.env` di chi lancia i test."""
+    monkeypatch.setattr(gr, "flood_url", lambda: gr.FLOOD_URL)
+
+
 def _nessun_fiume(monkeypatch: pytest.MonkeyPatch, n: int = 0) -> None:
     async def _con_fiume(**_kw: Any) -> int:
         return n
@@ -153,4 +159,46 @@ async def test_in_pausa_non_chiede_niente(monkeypatch: pytest.MonkeyPatch) -> No
     _nessun_fiume(monkeypatch)
 
     esito = await gr.riempi(chiamate=3000, soglia_pioggia_mm=40.0, client=_Client())  # type: ignore[arg-type]  # finto, #200
+    assert esito["salvati"] == 0
+
+
+def test_una_storia_troppo_corta_non_vuol_dire_nessun_fiume() -> None:
+    """L'istanza propria tiene ~50 giorni: il nodo resta da chiedere."""
+    corta = {"daily": {"river_discharge": [12.0] * 51 + [None] * 680}}
+    assert gr.riferimento_del_punto(corta, percentile=0.9) == (False, None)
+    vuota = {"daily": {"river_discharge": [None] * 731}}
+    assert gr.riferimento_del_punto(vuota, percentile=0.9) == (True, None)
+
+
+@pytest.mark.parametrize("serie", [[12.0] * 51 + [None] * 680, [None] * 731])
+async def test_un_istanza_senza_storia_ferma_la_coda_e_non_salva(
+    monkeypatch: pytest.MonkeyPatch, serie: list[float | None]
+) -> None:
+    """Né «nessun fiume» salvato per sempre, né due ore di attese a vuoto ogni notte."""
+    chieste: list[int] = []
+
+    async def _da_calcolare(**_kw: Any) -> list[tuple[float, float]]:
+        return [(10.0 + k / 10, 44.0) for k in range(20)]
+
+    async def _salva(righe: list[Any], **_kw: Any) -> int:
+        assert righe == []
+        return 0
+
+    async def _attendi(_s: float) -> None:
+        raise AssertionError("dopo il primo lotto a vuoto non si aspetta")
+
+    class _Client:
+        async def fetch_grid(self, _u: str, lotto: list[Any], _p: Any, _l: str) -> list[Any]:
+            chieste.append(len(lotto))
+            return [{"daily": {"river_discharge": serie}} for _ in lotto]
+
+    monkeypatch.setattr(gr, "flood_url", lambda: "http://openmeteo:8080/v1/flood")
+    monkeypatch.setattr(gr.glofas_repo, "da_calcolare", _da_calcolare)
+    monkeypatch.setattr(gr.glofas_repo, "salva", _salva)
+    _nessun_fiume(monkeypatch)
+
+    esito = await gr.riempi(
+        chiamate=8000, soglia_pioggia_mm=40.0, client=_Client(), attendi=_attendi
+    )  # type: ignore[arg-type]  # finto, #200
+    assert len(chieste) == 1
     assert esito["salvati"] == 0

@@ -3,9 +3,10 @@
 # al link nel browser. I dati si scaricano dalla pagina che si apre alla fine.
 #
 #   ./scripts/installa.sh [--dominio limen.example.org] [--regioni puglia,basilicata]
-#                         [--meteo autonomous|public]
+#                         [--meteo autonomous|public] [--disco /Volumes/NOME|interno]
 #
-# Serve solo Docker.
+# Su Linux serve Docker. Su un Mac basta Homebrew: con --disco, o senza un Docker
+# acceso, Limen usa una macchina Colima sua, sul disco esterno o in ~/limen-data.
 # Rieseguibile: un .env esistente non si sovrascrive, si completano solo le
 # chiavi che mancano. Il ripristino da backup resta `nuovo_host.sh --ripristina`.
 set -euo pipefail
@@ -20,33 +21,76 @@ stop() { printf '  [NO]    %s\n' "$*" >&2; exit 1; }
 DOMINIO=""
 REGIONI=""
 METEO=""
+DISCO=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dominio) DOMINIO="${2:?--dominio vuole il nome}"; shift 2 ;;
     --regioni) REGIONI="${2:?--regioni vuole un elenco, o tutte}"; shift 2 ;;
     --meteo) METEO="${2:?--meteo vuole autonomous o public}"; shift 2 ;;
-    *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+    --disco) DISCO="${2:?--disco vuole /Volumes/NOME, o interno}"; shift 2 ;;
+    *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
   esac
 done
 
-# --- Prerequisiti ------------------------------------------------------------
-say "prerequisiti"
-command -v docker >/dev/null || stop "manca Docker: https://docs.docker.com/get-docker/"
-docker info >/dev/null 2>&1 || stop "Docker non risponde: avvialo, o aggiungi l'utente al gruppo docker"
-docker compose version >/dev/null 2>&1 || stop "manca il plugin compose v2 (docker compose)"
-command -v openssl >/dev/null || stop "manca openssl"
-ok "Docker e compose"
+# Una chiave assente non è un errore: con pipefail il grep a vuoto fermerebbe lo script.
+valore() { { grep -s "^$1=" .env || true; } | tail -n 1 | cut -d= -f2-; }
 
-memoria_gb=$(($(docker info --format '{{.MemTotal}}') / 1024 / 1024 / 1024))
-if [ "$memoria_gb" -lt 8 ]; then
-  nota "Docker ha ${memoria_gb} GB di memoria: sotto gli 8 il caricamento dei dati può fallire."
-fi
-if [ "$(uname -s)" = Darwin ]; then
-  nota "macOS: disattiva in Docker Desktop «Automatically check for updates»: un aggiornamento"
-  nota "a metà caricamento riavvia tutto, e può azzerare i volumi."
-  if pmset -g 2>/dev/null | grep -Eq '^ *sleep +[1-9]'; then
-    nota "macOS: la sospensione è attiva e ferma i container: sudo pmset -a sleep 0"
+# --- Il Docker di Limen su un Mac (Colima) -----------------------------------
+SISTEMA="$(uname -s)"
+COLIMA=""  # la cartella di Limen, se usa una macchina Colima sua
+conferma() {  # conferma DOMANDA: sì solo da un terminale
+  [ -t 0 ] || return 1
+  local risposta=""
+  printf '  %s [s/N] ' "$1"
+  read -r risposta || true
+  case "$risposta" in s | S | si | sì | SI | Sì) ;; *) return 1 ;; esac
+}
+[ -z "$DISCO" ] || [ "$SISTEMA" = Darwin ] || stop "--disco serve solo su macOS: su Linux basta DATA_ROOT nel .env"
+if [ "$SISTEMA" = Darwin ]; then
+  socket_attuale="$(valore LIMEN_DOCKER_HOST)"
+  if [ -z "$DISCO" ] && [ -z "$socket_attuale" ] && ! docker info >/dev/null 2>&1; then
+    say "Docker"
+    conferma "Nessun Docker acceso. Uso Colima sul disco interno, in ~/limen-data?" ||
+      stop "nessun Docker acceso: avvia Docker Desktop, oppure passa --disco /Volumes/NOME (o --disco interno)"
+    DISCO=interno
   fi
+  case "$DISCO" in
+    "") COLIMA="$(printf '%s' "$socket_attuale" | sed -n 's|^unix://\(/.*\)/colima/limen/docker\.sock$|\1|p')" ;;
+    interno) COLIMA="$HOME/limen-data" ;;
+    /*) DISCO="${DISCO%/}"; scripts/mac.sh verifica "$DISCO" || exit 1; COLIMA="$DISCO/limen" ;;
+    *) stop "--disco vuole un percorso assoluto, es. /Volumes/NOME, o interno" ;;
+  esac
+fi
+if [ -n "$COLIMA" ]; then
+  say "Colima in $COLIMA"
+  socket="unix://$COLIMA/colima/limen/docker.sock"
+  # Un'installazione che c'è già non si sposta da sola: i suoi dati resterebbero indietro.
+  [ -z "$socket_attuale" ] || [ "$socket_attuale" = "$socket" ] ||
+    stop "il .env usa già un altro Docker ($socket_attuale): sposta i dati, poi correggi LIMEN_DOCKER_HOST"
+  dati="$(valore DATA_ROOT)"
+  case "${dati:-$COLIMA/}" in
+    "$COLIMA"/*) ;;
+    *) stop "DATA_ROOT nel .env è $dati, che Colima non vede: sposta i dati in $COLIMA/dati, poi correggi DATA_ROOT" ;;
+  esac
+  mancano=()
+  command -v colima >/dev/null || mancano+=(colima)
+  command -v docker >/dev/null || mancano+=(docker)
+  docker compose version >/dev/null 2>&1 || mancano+=(docker-compose)
+  docker buildx version >/dev/null 2>&1 || mancano+=(docker-buildx)
+  if [ "${#mancano[@]}" -gt 0 ]; then
+    command -v brew >/dev/null || stop "mancano ${mancano[*]} e Homebrew per installarli: https://brew.sh, poi rilancia"
+    conferma "Installo con Homebrew: ${mancano[*]}?" || stop "mancano ${mancano[*]}: brew install ${mancano[*]}, poi rilancia"
+    brew install "${mancano[@]}"
+    # Homebrew non mette i plugin dove docker li cerca.
+    for plugin in docker-compose docker-buildx; do
+      case " ${mancano[*]} " in *" $plugin "*)
+        mkdir -p "$HOME/.docker/cli-plugins"
+        ln -sfn "$(brew --prefix)/opt/$plugin/bin/$plugin" "$HOME/.docker/cli-plugins/$plugin" ;;
+      esac
+    done
+  fi
+  memoria_mac=$(($(sysctl -n hw.memsize) / 1073741824))
+  [ "$memoria_mac" -ge 16 ] || nota "questo Mac ha ${memoria_mac} GB di memoria: scegli una o due regioni, non tutta Italia."
 fi
 
 # --- .env --------------------------------------------------------------------
@@ -74,8 +118,44 @@ scrivi() {  # scrivi NOME valore
 imposta() {  # imposta NOME valore
   grep -qs "^$1=..*" .env || scrivi "$1" "$2"
 }
-# Una chiave assente non è un errore: con pipefail il grep a vuoto fermerebbe lo script.
-valore() { { grep -s "^$1=" .env || true; } | tail -n 1 | cut -d= -f2-; }
+
+if [ -n "$COLIMA" ]; then
+  [ -z "$DISCO" ] || [ "$DISCO" = interno ] || imposta LIMEN_DISCO_DATI "$DISCO"
+  imposta LIMEN_DOCKER_HOST "$socket"
+  imposta DATA_ROOT "$COLIMA/dati"
+  # Rilanciato senza --disco, il disco lo dice il .env: prima di creare cartelle.
+  scripts/stack.sh disco || exit 1
+  # Prima della macchina, che la monta: fuori dal disco dei dati.
+  if [ -z "$(valore BACKUP__BUCKET)" ]; then
+    imposta LIMEN_BACKUP_DIR "$HOME/limen-backup"
+    mkdir -p "$(valore LIMEN_BACKUP_DIR)"
+  fi
+  mkdir -p "$(valore DATA_ROOT)"
+  scripts/mac.sh macchina
+  export DOCKER_HOST="$socket"
+fi
+
+# --- Prerequisiti ------------------------------------------------------------
+say "prerequisiti"
+command -v docker >/dev/null || stop "manca Docker: https://docs.docker.com/get-docker/"
+docker info >/dev/null 2>&1 || stop "Docker non risponde: avvialo, o aggiungi l'utente al gruppo docker"
+docker compose version >/dev/null 2>&1 || stop "manca il plugin compose v2 (docker compose)"
+command -v openssl >/dev/null || stop "manca openssl"
+ok "Docker e compose"
+
+memoria_gb=$(($(docker info --format '{{.MemTotal}}') / 1024 / 1024 / 1024))
+if [ "$memoria_gb" -lt 8 ]; then
+  nota "Docker ha ${memoria_gb} GB di memoria: sotto gli 8 il caricamento dei dati può fallire."
+fi
+if [ "$SISTEMA" = Darwin ]; then
+  if [ -z "$COLIMA" ]; then
+    nota "macOS: disattiva in Docker Desktop «Automatically check for updates»: un aggiornamento"
+    nota "a metà caricamento riavvia tutto, e può azzerare i volumi."
+  fi
+  if pmset -g 2>/dev/null | grep -Eq '^ *sleep +[1-9]'; then
+    nota "macOS: la sospensione è attiva e ferma i container: sudo pmset -a sleep 0"
+  fi
+fi
 
 # Un .env di prima del 2026-11-25 ha LIMEN_DATA_ROOT: la radice resta quella.
 vecchia="$(valore LIMEN_DATA_ROOT)"
@@ -128,14 +208,24 @@ fi
 
 # Le immagini seguono il commit di questo clone, anche con un tag già nel .env:
 # compose e codice devono essere della stessa versione, e tornare indietro è un
-# `git checkout`. CI le pubblica solo da main e solo per amd64: altrimenti si
-# costruiscono qui, o si resta sul tag che c'è, dicendolo.
+# `git checkout`. CI le pubblica solo da main, per amd64 e arm64 (le più vecchie
+# solo per amd64): altrimenti si costruiscono qui, o si resta sul tag che c'è,
+# dicendolo.
+pubblicata() {  # pubblicata IMMAGINE: c'è per questa architettura?
+  local elenco
+  elenco="$(docker manifest inspect "$1" 2>/dev/null)" || return 1
+  case "$(uname -m)" in
+    x86_64) ;;
+    arm64 | aarch64) printf '%s' "$elenco" | grep -q '"architecture": *"arm64"' ;;
+    *) return 1 ;;
+  esac
+}
 prefisso=ghcr.io/agent-engineering-studio/limen-
 tag="sha-$(git rev-parse --short=7 HEAD)"
 attuale="$(valore LIMEN_IMAGE_TAG)"
 if [ "$attuale" = "$tag" ]; then
   ok "immagini $tag"
-elif [ "$(uname -m)" = x86_64 ] && docker manifest inspect "${prefisso}api:$tag" >/dev/null 2>&1; then
+elif pubblicata "${prefisso}api:$tag"; then
   imposta LIMEN_IMAGE_PREFIX "$prefisso"
   scrivi LIMEN_IMAGE_TAG "$tag"
 elif [ -n "$attuale" ]; then
