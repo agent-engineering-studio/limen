@@ -704,7 +704,7 @@ I «?» accanto ai concetti della mappa (il punteggio, l'indice di attenzione,
 l'atlante, la corsa di un modello meteo) aprono il capitolo giusto del libro
 di Limen. L'indirizzo del libro è `VITE_BOOK_URL`, letto quando si costruisce
 la SPA (argomento di build dell'immagine `frontend`): vuota vale
-`https://limen-docs.agentengineering.it/`, il `site_url` di `zensical.toml`.
+`https://agentengineering.it/limen/libro/`, il `site_url` di `zensical.toml`.
 Chi ospita da sé il libro (`zensical build` su `docs/book/`, servito da
 qualunque server statico) mette nel `.env` l'indirizzo della sua copia, per
 esempio `VITE_BOOK_URL=https://libro.example.it/`, e ricostruisce la SPA. Sono

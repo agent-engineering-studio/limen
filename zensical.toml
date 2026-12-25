@@ -9,7 +9,7 @@
 site_name = "Limen, spiegato per gradi"
 site_description = "Scienza, architettura e intelligenza artificiale per la protezione del territorio"
 site_author = "Limen"
-site_url = "https://limen-docs.agentengineering.it/"
+site_url = "https://agentengineering.it/limen/libro/"
 repo_url = "https://github.com/agent-engineering-studio/limen"
 repo_name = "agent-engineering-studio/limen"
 edit_uri = "edit/main/docs/book/"

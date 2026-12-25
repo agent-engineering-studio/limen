@@ -68,7 +68,7 @@ scores of two different hazards are not comparable: compare the classes.
 
 **To go further.** The code of the classes:
 [base.py](https://github.com/agent-engineering-studio/limen-core/blob/main/src/limen_core/scoring/base.py).
-The book (in Italian): [chapter 4, from data to score](https://limen-docs.agentengineering.it/04-i-motori/).
+The book (in Italian): [chapter 4, from data to score](https://agentengineering.it/limen/libro/04-i-motori/).
 
 ## Landslides
 
@@ -246,8 +246,8 @@ If that cell had no reference rain, Caine would be used: 60 mm in 24 hours are
 [engine.py](https://github.com/agent-engineering-studio/limen-core/blob/main/src/limen_core/scoring/engine.py).
 The values:
 [landslide.yaml](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/config/hazards/landslide.yaml).
-The book (in Italian): [chapter 4](https://limen-docs.agentengineering.it/04-i-motori/) and
-[chapter 13, the mathematics](https://limen-docs.agentengineering.it/13-matematica/).
+The book (in Italian): [chapter 4](https://agentengineering.it/limen/libro/04-i-motori/) and
+[chapter 13, the mathematics](https://agentengineering.it/limen/libro/13-matematica/).
 
 ## Flooding
 
@@ -365,7 +365,7 @@ The rain wins. 0.498 is in the **high** class.
 [trigger.py](https://github.com/agent-engineering-studio/limen-core/blob/main/src/limen_core/scoring/flood/trigger.py).
 The values:
 [flood.yaml](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/config/hazards/flood.yaml).
-The book (in Italian): [chapter 4](https://limen-docs.agentengineering.it/04-i-motori/).
+The book (in Italian): [chapter 4](https://agentengineering.it/limen/libro/04-i-motori/).
 
 ## Wildfires
 
@@ -476,7 +476,7 @@ score = 0.670 × 0.85 = 0.570
 [engine.py](https://github.com/agent-engineering-studio/limen-core/blob/main/src/limen_core/scoring/wildfire/engine.py).
 The values:
 [wildfire.yaml](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/config/hazards/wildfire.yaml).
-The book (in Italian): [chapter 4](https://limen-docs.agentengineering.it/04-i-motori/).
+The book (in Italian): [chapter 4](https://agentengineering.it/limen/libro/04-i-motori/).
 
 ## Several hazards together
 
@@ -554,7 +554,7 @@ computed.
 [rules.py](https://github.com/agent-engineering-studio/limen-core/blob/main/src/limen_core/cascades/rules.py).
 The values:
 [cascades.yaml](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/config/hazards/cascades.yaml).
-The book (in Italian): [chapter 4](https://limen-docs.agentengineering.it/04-i-motori/).
+The book (in Italian): [chapter 4](https://agentengineering.it/limen/libro/04-i-motori/).
 
 ## The 24-72 hour forecast
 
@@ -599,8 +599,8 @@ from the highlighted cells.
 **To go further.** The code:
 [forecast.py](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/agents/workflows/forecast.py) and
 [forecast_history.py](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/agents/workflows/forecast_history.py).
-The book (in Italian): [chapter 7, how it runs](https://limen-docs.agentengineering.it/07-come-gira/) and
-[chapter 16, uncertainty](https://limen-docs.agentengineering.it/16-incertezza/).
+The book (in Italian): [chapter 7, how it runs](https://agentengineering.it/limen/libro/07-come-gira/) and
+[chapter 16, uncertainty](https://agentengineering.it/limen/libro/16-incertezza/).
 
 ## The alert per municipality
 
@@ -649,8 +649,8 @@ were measured the municipality would be grey, not "below the threshold".
 [comune_alerts.py](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/core/comune_alerts.py).
 The values:
 [alert_rule.yaml](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/config/alert_rule.yaml).
-The book (in Italian): [chapter 7](https://limen-docs.agentengineering.it/07-come-gira/) and
-[chapter 20, municipalities](https://limen-docs.agentengineering.it/20-comuni/).
+The book (in Italian): [chapter 7](https://agentengineering.it/limen/libro/07-come-gira/) and
+[chapter 20, municipalities](https://agentengineering.it/limen/libro/20-comuni/).
 
 ## Machine learning in the shadow
 
@@ -711,7 +711,7 @@ by a person.
 **To go further.** The code:
 [promozione.py](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/ml/promozione.py) and
 [ml_engine.py](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/core/scoring/ml_engine.py).
-The book (in Italian): [chapter 6, machine learning and AI](https://limen-docs.agentengineering.it/06-ml-e-ai/).
+The book (in Italian): [chapter 6, machine learning and AI](https://agentengineering.it/limen/libro/06-ml-e-ai/).
 
 ## How we measure whether it works
 
@@ -794,4 +794,4 @@ for landslides the twelve tests, the files named "relativa-cancello-0.6", are in
 [docs/misure](https://github.com/agent-engineering-studio/limen/tree/main/docs/misure).
 The code of the comparison:
 [benchmark.py](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/core/benchmark.py).
-The book (in Italian): [chapter 5, measuring before changing](https://limen-docs.agentengineering.it/05-misurare/).
+The book (in Italian): [chapter 5, measuring before changing](https://agentengineering.it/limen/libro/05-misurare/).
