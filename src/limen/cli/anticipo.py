@@ -13,6 +13,7 @@ import sys
 from datetime import datetime
 
 from limen.core.models.hazard import HazardType
+from limen.core.verifiche.esito import esito
 from limen.data.db import lifespan_pool
 from limen.data.repos import anticipo_repo
 
@@ -28,5 +29,8 @@ async def run(istat: str, pericolo: str, quando: str, tolleranza: int) -> int:
             evento_at=evento_at,
             tolleranza_ore=tolleranza,
         )
-    sys.stdout.write(json.dumps(misura, ensure_ascii=False) + "\n")
+    deciso, motivo = esito(misura)
+    sys.stdout.write(
+        json.dumps({**misura, "esito": deciso, "motivo": motivo}, ensure_ascii=False) + "\n"
+    )
     return 0

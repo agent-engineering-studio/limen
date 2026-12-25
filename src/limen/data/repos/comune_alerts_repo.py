@@ -52,6 +52,7 @@ from limen.core.comune_alerts import (
     comune_day_values,
     staleness_limit,
 )
+from limen.core.confronto_bollettino import PrevisioneComune
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.core.scoring.regional_thresholds import load_hazard_thresholds
@@ -316,6 +317,40 @@ async def fetch_run_alerts(
     async with acquire() as conn:
         rows = await conn.fetch(_RUN_SQL, hazard.value, horizon_h, computed_at)
     return [_row(r) for r in rows]
+
+
+_GIORNO_PRIMA_SQL = """
+SELECT c.istat_code, c.name, ST_X(c.centroid) AS lon, ST_Y(c.centroid) AS lat,
+       ca.value, ca.cutoff, ca.alert, ca.computed_at, ca.params_version_id
+FROM comuni c
+LEFT JOIN comune_alerts ca
+       ON ca.istat_code = c.istat_code AND ca.hazard_type = $1::hazard_type
+      AND ca.horizon_h = 24 AND ca.day = $2
+WHERE c.istat_code = ANY($3::text[])
+ORDER BY c.istat_code
+"""
+
+
+async def previsione_del_giorno_prima(
+    hazard: HazardType, giorno: date, comuni: list[str]
+) -> list[PrevisioneComune]:
+    """La riga a +24 h scritta per ``giorno``; un comune senza riga torna senza valori."""
+    async with acquire() as conn:
+        rows = await conn.fetch(_GIORNO_PRIMA_SQL, hazard.value, giorno, comuni)
+    return [
+        PrevisioneComune(
+            istat=r["istat_code"],
+            nome=r["name"],
+            lon=r["lon"],
+            lat=r["lat"],
+            valore=r["value"],
+            soglia=r["cutoff"],
+            avviso=r["alert"],
+            calcolata=r["computed_at"],
+            versione=r["params_version_id"],
+        )
+        for r in rows
+    ]
 
 
 def rome_today(now: datetime | None = None) -> date:

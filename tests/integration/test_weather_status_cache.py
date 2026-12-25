@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -48,16 +48,18 @@ async def test_report_is_cached_with_a_short_ttl(
 
     monkeypatch.setattr(ws, "build_report", _build)
     cache = PostgresCache()
+    prima = datetime.now(tz=UTC)
     first = await ws.cached_report(cache)
+    dopo = datetime.now(tz=UTC)
     second = await ws.cached_report(cache)
     assert calls == 1
     assert first == second
     async with acquire() as conn:
-        ttl = await conn.fetchval(
-            "SELECT extract(epoch FROM expires_at - now()) FROM app_cache WHERE key = $1",
-            ws.CACHE_KEY,
-        )
-    assert 0 < ttl <= ws.CACHE_TTL_SECONDS
+        scade = await conn.fetchval("SELECT expires_at FROM app_cache WHERE key = $1", ws.CACHE_KEY)
+    # La scadenza la scrive l'orologio dell'applicazione: quello del database,
+    # in una macchina virtuale, può essere sfasato di qualche millesimo.
+    ttl = timedelta(seconds=ws.CACHE_TTL_SECONDS)
+    assert prima + ttl <= scade <= dopo + ttl
 
     from limen.api.schemas import WeatherStatusResponse
 
