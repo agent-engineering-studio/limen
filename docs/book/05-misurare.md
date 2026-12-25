@@ -183,6 +183,8 @@ dice.
     # Eventi della cronaca registrati in verifiche_eventi (migrazione 074)
     uv run limen verifications-report
     uv run limen lead-time 077014 wildfire 2026-10-10T15:00+02:00
+    # Gli stessi eventi contro Limen e il bollettino DPC del giorno prima
+    uv run limen forecast-vs-bulletin
     ```
     - `issued` legge `precipitation_previous_dayN` dall'archivio Open-Meteo.
     - I report finiscono in `reports/` (variabile `LIMEN_REPORTS_DIR`), fuori
@@ -190,6 +192,9 @@ dice.
     - `verifications-report` affianca a ogni evento il suo **sfondo** (la classe
       del comune da 10 a 4 giorni prima): solo l'esito `anticipata` è una
       previsione sopra lo sfondo.
+    - `forecast-vs-bulletin` usa solo previsioni salvate prima dell'evento e
+      l'archivio ufficiale dei bollettini. Sotto 30 eventi o 10 episodi il
+      titolo del rapporto è INCONCLUSIVE.
 
 ## Il ciclo: ipotesi, misura, prova, decisione
 

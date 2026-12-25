@@ -879,7 +879,8 @@ the authoritative one until a model beats it on spatial cross-validation and
 the backtest, and promotion is a manual decision.
 
 Run the checks yourself: `limen backtest`, `limen backtest-flood`,
-`limen backtest-wildfire`, `limen verifications-report`.
+`limen backtest-wildfire`, `limen verifications-report`,
+`limen forecast-vs-bulletin` (against the Civil Protection bulletin).
 
 ---
 

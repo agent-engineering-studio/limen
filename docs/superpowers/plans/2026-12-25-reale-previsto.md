@@ -19,6 +19,8 @@
 | Limen avvisa | riga a +24 ore di `comune_alerts` con `alert` vero per almeno un comune dell'evento |
 | Bollettino avvisa | almeno giallo per il giorno dopo: rischio idrogeologico per le frane, il più alto fra idraulico e idrogeologico per gli allagamenti |
 | Eventi | `verifiche_eventi`, tutti gli esiti |
+| Evento confrontabile | tutti i suoi comuni hanno una previsione valida e una zona nel bollettino (fissato il 25/12/2026, con zero eventi nel registro) |
+| Fine del periodo | quattro giorni fa: il fact check cerca gli eventi fino a tre giorni indietro |
 | Campione minimo | 30 eventi confrontabili da 10 episodi per pericolo (`benchmark.yaml`); sotto, INCONCLUSIVE |
 | Episodio | eventi a meno di 48 ore l'uno dall'altro (`catalogo_verita.yaml`) |
 | Incertezza | bootstrap per episodio, 2.000 repliche, seme 345 |
@@ -30,12 +32,12 @@
 - [x] La skill registra il confronto dentro `misura.confronto` e ha il suo modo pianificato.
 - [ ] Attività delle 11:00 creata dall'utente nell'app.
 
-## Compito 2 — Il rapporto (PR successiva)
+## Compito 2 — Il rapporto (questa PR; il rapporto si pubblica quando ci sono i casi)
 **File:** `src/limen/cli/forecast_vs_bulletin.py`, parte pura accanto a `core/confronto_bollettino.py`.
-- [ ] `limen forecast-vs-bulletin`: quattro casi, colti, mancati, anticipo, tasso di base, intervalli, non confrontabili. Un file CSV dei disaccordi per la #1055.
-- [ ] Zone-giorno senza eventi: avvisi di Limen e del bollettino, per i falsi allarmi.
-- [ ] Sotto il campione minimo il titolo del rapporto è INCONCLUSIVE.
-- [ ] Incendi: solo reale contro Limen.
+- [x] `limen forecast-vs-bulletin`: quattro casi, colti, mancati, anticipo, tasso di base, intervalli, non confrontabili. Un file CSV dei disaccordi per la #1055.
+- [x] Zone-giorno senza eventi: avvisi di Limen e del bollettino, per i falsi allarmi.
+- [x] Sotto il campione minimo il titolo del rapporto è INCONCLUSIVE.
+- [x] Incendi: solo reale contro Limen.
 
 ## Quando si chiude la #1054
 Con il rapporto pubblicato. INCONCLUSIVE è ammesso dalla issue solo se i casi sono sotto il minimo: si dichiara, non si aggira.

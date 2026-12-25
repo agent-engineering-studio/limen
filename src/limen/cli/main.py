@@ -35,6 +35,7 @@ Usage:
     limen import-events      Gli eventi datati di un ente (CSV o GeoJSON) nel registro (#509).
     limen lead-time          Quanto prima Limen ha visto un evento, in JSON.
     limen bulletin-check     Un evento contro Limen e il bollettino del giorno prima, in JSON.
+    limen forecast-vs-bulletin  Eventi veri contro Limen e il bollettino: il rapporto (#1054).
     limen sensor             Registro dei sensori dei cittadini: approve, revoke (#253).
     limen measure            AUC e osservate/attese di una feature per cella (#480).
     limen measure-crop-burning I roghi agricoli anticipano gli incendi? Sola lettura (#714).
@@ -89,6 +90,7 @@ import asyncio
 import os
 import sys
 from collections.abc import Callable, Coroutine
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -809,6 +811,17 @@ def _build_parser() -> argparse.ArgumentParser:
     confronto.add_argument(
         "quando", metavar="when", help="ora dell'evento con il fuso, 2026-10-10T15:00+02:00"
     )
+    rapporto = sub.add_parser(
+        "forecast-vs-bulletin",
+        help="gli eventi veri contro Limen e il bollettino DPC del giorno prima: rapporto e "
+        "CSV dei disaccordi in LIMEN_REPORTS_DIR, sola lettura (#1054)",
+    )
+    rapporto.add_argument(
+        "--from", dest="dal", type=date.fromisoformat, help="default: la prima previsione salvata"
+    )
+    rapporto.add_argument(
+        "--to", dest="al", type=date.fromisoformat, help="default: quattro giorni fa, al più ieri"
+    )
     sub.add_parser(
         "ingest-fire-history",
         help=(
@@ -1128,6 +1141,10 @@ def main(argv: list[str] | None = None) -> int:
         from limen.cli import confronto_bollettino
 
         return asyncio.run(confronto_bollettino.run(args.istat, args.pericolo, args.quando))
+    if args.command == "forecast-vs-bulletin":
+        from limen.cli import forecast_vs_bulletin
+
+        return asyncio.run(forecast_vs_bulletin.run(args.dal, args.al))
     if args.command == "ems-sentinel1":
         from limen.cli import ems_sentinel1
 
