@@ -32,6 +32,12 @@ def clone(tmp_path: Path) -> Path:
             f'#!/bin/sh\necho "{nome} host=${{DOCKER_HOST:-nessuno}} $*" >>"$REGISTRO"\n'
         )
         eseguibile.chmod(0o755)
+    # `mac.sh` misura il Mac: su Linux queste chiavi non ci sono.
+    sysctl = finti / "sysctl"
+    sysctl.write_text(
+        '#!/bin/sh\ncase "$2" in hw.ncpu) echo 14 ;; hw.memsize) echo 51539607552 ;; esac\n'
+    )
+    sysctl.chmod(0o755)
     return dove
 
 

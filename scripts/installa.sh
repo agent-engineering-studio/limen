@@ -123,6 +123,8 @@ if [ -n "$COLIMA" ]; then
   [ -z "$DISCO" ] || [ "$DISCO" = interno ] || imposta LIMEN_DISCO_DATI "$DISCO"
   imposta LIMEN_DOCKER_HOST "$socket"
   imposta DATA_ROOT "$COLIMA/dati"
+  # Rilanciato senza --disco, il disco lo dice il .env: prima di creare cartelle.
+  scripts/stack.sh disco || exit 1
   # Prima della macchina, che la monta: fuori dal disco dei dati.
   if [ -z "$(valore BACKUP__BUCKET)" ]; then
     imposta LIMEN_BACKUP_DIR "$HOME/limen-backup"

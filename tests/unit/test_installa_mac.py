@@ -244,3 +244,18 @@ def test_su_linux_colima_non_c_entra(mac: Mac) -> None:
     assert esito.returncode == 0, esito.stderr
     assert "colima" not in mac.chiamate
     assert "LIMEN_DOCKER_HOST" not in mac.env
+
+
+def test_rilanciato_con_il_disco_scollegato_non_crea_cartelle(mac: Mac) -> None:
+    """Senza `--disco` il disco è quello del `.env`: la sua cartella resta vuota."""
+    disco = mac.home / "disco"
+    disco.mkdir()
+    (mac.clone / ".env").write_text(
+        f"LIMEN_DISCO_DATI={disco}\n"
+        f"LIMEN_DOCKER_HOST=unix://{disco}/limen/colima/limen/docker.sock\n"
+        f"DATA_ROOT={disco}/limen/dati\n"
+    )
+    esito = mac.lancia()
+    assert esito.returncode != 0
+    assert "non è montato" in esito.stderr
+    assert list(disco.iterdir()) == []
