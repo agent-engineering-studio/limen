@@ -1,40 +1,44 @@
-"""``limen forecast-history`` — persist per-cell forecast trend (issue #41).
+"""``limen forecast-history`` — la previsione per cella, a mano (issue #41).
 
-Sweeps every AOI at +24/+48/+72 h and stores the ≥Moderate cells in
-``risk_assessments`` so the sidebar / report can draw the past+forecast trend.
-Idempotent (delete-prior). Schedule periodically for a fresh forecast tail.
+Lo stesso job del worker: +24/+48/+72 h per ogni regione, le celle da Moderato
+in su in ``risk_assessments`` e l'allerta per comune in ``comune_alerts``.
+Idempotente (cancella la corsa prima).
 """
 
 from __future__ import annotations
 
-from limen.agents.workflows.forecast_history import run_forecast_history
+import os
+
+from limen.api.dependencies import AppDependencies
+from limen.api.jobs.forecast_history import run_forecast_history_job
+from limen.config.settings import get_settings
 from limen.core.logging import get_logger
-from limen.data.db import lifespan_pool
+from limen.core.models.hazard import HazardType
+from limen.data.db import get_pool, lifespan_pool
 from limen.data.migrate import run_migrations
+from limen.integrations._http import SharedHttpClient
 
 log = get_logger(__name__)
 
 
 async def run() -> int:
-    """Tutti i pericoli abilitati, come il job notturno.
+    """Tutti i pericoli abilitati, come il job del worker.
 
     `LIMEN_FORECAST_HAZARD` la limita a uno — serve a rilanciare a mano il
     solo pericolo che una notte è fallito, senza rifare gli altri.
     """
-    import os
-
-    from limen.config.settings import get_settings
-    from limen.core.models.hazard import HazardType
-
-    scelto = os.getenv("LIMEN_FORECAST_HAZARD")
-    pericoli = [HazardType(scelto)] if scelto else get_settings().hazards.enabled
-    total = 0
+    settings = get_settings()
+    if scelto := os.getenv("LIMEN_FORECAST_HAZARD"):
+        settings = settings.model_copy(
+            update={
+                "hazards": settings.hazards.model_copy(update={"enabled": [HazardType(scelto)]})
+            }
+        )
     async with lifespan_pool():
         await run_migrations()
-        for hazard in pericoli:
-            celle = await run_forecast_history(hazard=hazard)
-            log.info("cli.forecast_history.hazard", hazard=hazard.value, cells=celle)
-            total += celle
+        deps = await AppDependencies.build(pool=get_pool(), settings=settings)
+        total = await run_forecast_history_job(deps)
+    await SharedHttpClient.aclose()
     log.info("cli.forecast_history.done", cells=total)
     return 0
 

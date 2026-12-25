@@ -272,6 +272,14 @@ def giorni_dalla_stagione(thresholds: WildfireThresholds, oggi: date) -> int:
     return (ieri - thresholds.fwi.inizio_stagione(ieri)).days + 1
 
 
+async def backfill_tutte(thresholds: WildfireThresholds) -> None:
+    """Tutte le regioni dall'inizio della stagione, sul pool già aperto."""
+    client = OpenMeteoHttpClient()
+    days_back = max(giorni_dalla_stagione(thresholds, datetime.now(UTC).date()), 1)
+    for aoi_id in await list_aoi_ids():
+        await backfill_aoi(aoi_id=aoi_id, days_back=days_back, thresholds=thresholds, client=client)
+
+
 async def run() -> int:
     loaded = load_hazard_thresholds(HazardType.WILDFIRE)
     if not isinstance(loaded, WildfireThresholds):
@@ -297,6 +305,7 @@ __all__ = [
     "BackfillResult",
     "advance_node",
     "backfill_aoi",
+    "backfill_tutte",
     "giorni_dalla_stagione",
     "params_from",
     "run",

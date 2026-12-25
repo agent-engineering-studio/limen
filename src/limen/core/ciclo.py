@@ -1,0 +1,98 @@
+"""I dati sono pronti da pubblicare? La regola di ``limen cycle``, senza database.
+
+Un dato che manca non è mai «pronto»: una regione senza una corsa riuscita
+finisce nell'elenco delle vecchie, con il suo nome.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import asdict, dataclass
+from datetime import date, datetime, timedelta
+from functools import cache
+from importlib import resources
+from typing import Any
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class LimitiCiclo(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    eta_massima_punteggi_minuti: int = Field(ge=1)
+    eta_massima_previsione_ore: int = Field(ge=1)
+    battito_massimo_secondi: int = Field(ge=1)
+
+
+@cache
+def carica_limiti() -> LimitiCiclo:
+    testo = resources.files("limen.config").joinpath("ciclo.yaml").read_text("utf-8")
+    return LimitiCiclo.model_validate(yaml.safe_load(testo))
+
+
+@dataclass(frozen=True, slots=True)
+class CorsaPrevisione:
+    """L'ultima previsione riuscita di un pericolo: quando, e quali regioni per scadenza."""
+
+    finita: datetime
+    regioni: Mapping[int, frozenset[str]]
+
+
+@dataclass(frozen=True, slots=True)
+class StatoCiclo:
+    worker_vivo: bool
+    #: Coppie (regione, pericolo) senza una valutazione recente.
+    punteggi_vecchi: tuple[tuple[str, str], ...]
+    #: Pericoli senza una previsione recente e completa.
+    previsioni_vecchie: tuple[str, ...]
+    #: Giorni dall'ultimo stato FWI; ``None`` se la catena è vuota o non serve.
+    fwi_fermo_giorni: int | None
+
+    @property
+    def pronto(self) -> bool:
+        return not self.punteggi_vecchi and not self.previsioni_vecchie
+
+    def come_json(self) -> dict[str, Any]:
+        return {"pronto": self.pronto, **asdict(self)}
+
+
+def valuta(
+    *,
+    regioni: Sequence[str],
+    pericoli: Sequence[str],
+    scadenze: Iterable[int],
+    valutate: Mapping[tuple[str, str], datetime],
+    previsioni: Mapping[str, CorsaPrevisione],
+    battito: datetime | None,
+    fwi_ultimo: date | None,
+    adesso: datetime,
+    limiti: LimitiCiclo,
+) -> StatoCiclo:
+    if not regioni or not pericoli:
+        raise ValueError("nessuna regione o nessun pericolo da valutare")
+    minimo = adesso - timedelta(minutes=limiti.eta_massima_punteggi_minuti)
+    minimo_previsione = adesso - timedelta(hours=limiti.eta_massima_previsione_ore)
+    attese = frozenset(regioni)
+    ore = tuple(scadenze)
+
+    def prevista(pericolo: str) -> bool:
+        corsa = previsioni.get(pericolo)
+        return (
+            corsa is not None
+            and corsa.finita >= minimo_previsione
+            and all(attese <= corsa.regioni.get(h, frozenset()) for h in ore)
+        )
+
+    return StatoCiclo(
+        worker_vivo=battito is not None
+        and adesso - battito <= timedelta(seconds=limiti.battito_massimo_secondi),
+        punteggi_vecchi=tuple(
+            (aoi, pericolo)
+            for pericolo in pericoli
+            for aoi in regioni
+            if (quando := valutate.get((aoi, pericolo))) is None or quando < minimo
+        ),
+        previsioni_vecchie=tuple(p for p in pericoli if not prevista(p)),
+        fwi_fermo_giorni=None if fwi_ultimo is None else (adesso.date() - fwi_ultimo).days,
+    )
