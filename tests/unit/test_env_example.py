@@ -11,14 +11,15 @@ from pydantic import TypeAdapter
 
 from limen.config.settings import SchedulerSettings
 
-EXAMPLE = Path(__file__).resolve().parents[2] / ".env.example"
+_RADICE = Path(__file__).resolve().parents[2]
+EXAMPLES = [_RADICE / ".env.example", *sorted((_RADICE / "env").glob("*.env.example"))]
 
 
 def _assignments() -> dict[str, str]:
     return dict(
         re.findall(
             r"^\s*#?\s*([A-Z][A-Z0-9_]+)=(.*)$",
-            EXAMPLE.read_text(encoding="utf-8"),
+            "\n".join(p.read_text(encoding="utf-8") for p in EXAMPLES),
             flags=re.MULTILINE,
         )
     )

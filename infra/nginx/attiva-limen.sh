@@ -12,11 +12,13 @@ set -euo pipefail
 
 QUI="$(cd "$(dirname "$0")" && pwd)"
 RADICE="$(cd "$QUI/../.." && pwd)"
+# shellcheck source=../../scripts/env.sh
+. "$RADICE/scripts/env.sh"
 valore() {  # valore NOME: dall'ambiente, altrimenti dal .env
   if [ -n "${!1:-}" ]; then
     printf '%s' "${!1}"
   else
-    { grep -s "^$1=" "$RADICE/.env" || true; } | tail -n 1 | cut -d= -f2- | tr -d "\"'"
+    env_leggi "$RADICE" "$1" | tr -d "\"'"
   fi
 }
 

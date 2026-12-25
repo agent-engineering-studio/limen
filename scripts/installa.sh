@@ -32,8 +32,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-# Una chiave assente non è un errore: con pipefail il grep a vuoto fermerebbe lo script.
-valore() { { grep -s "^$1=" .env || true; } | tail -n 1 | cut -d= -f2-; }
+# shellcheck source=env.sh
+. scripts/env.sh
+valore() { env_leggi . "$1"; }
 
 # --- Il Docker di Limen su un Mac (Colima) -----------------------------------
 SISTEMA="$(uname -s)"
@@ -116,7 +117,7 @@ scrivi() {  # scrivi NOME valore
 }
 # Una chiave con un valore non si tocca; una vuota o assente prende il default.
 imposta() {  # imposta NOME valore
-  grep -qs "^$1=..*" .env || scrivi "$1" "$2"
+  [ -n "$(valore "$1")" ] || scrivi "$1" "$2"
 }
 
 if [ -n "$COLIMA" ]; then
@@ -261,7 +262,7 @@ fi
 # esterno, un MinIO locale (il profilo `backup` di infra/docker/docker-compose.backup.yml): protegge da errori e da un
 # database rotto, non da un guasto del disco. I segreti non si stampano.
 genera() {  # genera NOME
-  grep -qs "^$1=..*" .env || { scrivi "$1" "$(openssl rand -hex 24)" >/dev/null && ok "$1 generata"; }
+  [ -n "$(valore "$1")" ] || { scrivi "$1" "$(openssl rand -hex 24)" >/dev/null && ok "$1 generata"; }
 }
 if [ -z "$(valore BACKUP__BUCKET)" ] || [ "$(valore BACKUP__ENDPOINT_URL)" = http://minio:9000 ]; then
   imposta BACKUP__BUCKET limen-backup
@@ -286,8 +287,10 @@ fi
 # trovarla ore dopo. Solo i nomi: i valori di un .env non si stampano. Le
 # chiavi escluse le genera nuovo_host.sh.
 say "controllo del .env"
+file_env=()
+while IFS= read -r f; do file_env+=("$f"); done < <(env_files .)
 vuote="$(awk -F= '/^[A-Za-z_][A-Za-z0-9_]*=[[:space:]]*$/ &&
-  $1 != "DB__TILES_PASSWORD" && $1 != "DB__LAB_PASSWORD" && $1 != "DB__LAB_AGENTS_PASSWORD" && $1 != "INSTALLAZIONE__TOKEN" && $1 != "LAB__ADMIN_TOKEN" { print "          " $1 }' .env)"
+  $1 != "DB__TILES_PASSWORD" && $1 != "DB__LAB_PASSWORD" && $1 != "DB__LAB_AGENTS_PASSWORD" && $1 != "INSTALLAZIONE__TOKEN" && $1 != "LAB__ADMIN_TOKEN" { print "          " $1 }' "${file_env[@]}")"
 if [ -n "$vuote" ]; then
   printf '%s\n' "$vuote" >&2
   stop "queste variabili del .env sono vuote: dai loro un valore o togli la riga, poi rilancia"

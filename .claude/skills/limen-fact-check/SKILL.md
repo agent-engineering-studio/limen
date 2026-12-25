@@ -264,7 +264,7 @@ Idempotente (la chiave è lo slug): rilanciarlo dopo un aggiornamento riscrive l
 3. Riepiloga all'utente, per ogni evento trovato: esito, anticipo (≥ Moderato e ≥ Alto), fonti, foto e licenza. In due gruppi: gli **articoli** (`anticipata`, con file) e gli **esclusi** (`contemporanea`, `mancata`, `non_verificabile`, scartati al fact check) con il motivo e, per i non anticipati, il fattore che è mancato. Gli esclusi non stanno sulla pagina; quelli verificati (tutti tranne gli scartati al fact check) stanno nel registro: di' quanti ne hai registrati e quante frane sono entrate in `landslide_events`.
 4. **Pubblicare richiede conferma esplicita** (è il sito pubblico): solo dopo il sì, ricostruisci il frontend statico
    ```bash
-   docker compose --env-file .env -f infra/docker/docker-compose.demo.yml \
+   docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.demo.yml \
      -f infra/docker/docker-compose.geoserver.yml -p limen \
      --profile frontend-static up -d --build frontend-static
    ```

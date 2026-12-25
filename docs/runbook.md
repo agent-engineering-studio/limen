@@ -796,7 +796,7 @@ fuori dal repo.
 
 ```bash
 scripts/sensori_ca.sh init      # CA, server, ingestore, healthcheck, ACL (idempotente)
-docker compose --env-file .env -f infra/docker/docker-compose.sensori.yml --profile sensori up -d   # sul loopback 127.0.0.1:18883
+docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.sensori.yml --profile sensori up -d   # sul loopback 127.0.0.1:18883
 scripts/sensori_broker_check.sh # anonimo, CA estranea, ACL, revoca: deve dire «tutti i controlli passati»
 ```
 
@@ -834,7 +834,7 @@ Operazioni ricorrenti:
   seriali sono già stati emessi.
 - **Dopo un riavvio del server** controlla `docker ps --filter name=sensori`:
   `unless-stopped` non riavvia un container fermato a mano, e il 15 ottobre
-  2026 il broker è rimasto giù una notte così. `docker compose --env-file .env -f infra/docker/docker-compose.sensori.yml --profile sensori up -d` lo riporta su.
+  2026 il broker è rimasto giù una notte così. `docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.sensori.yml --profile sensori up -d` lo riporta su.
 
 ### Ingestore v2 (#252)
 

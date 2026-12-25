@@ -8,10 +8,10 @@
 #
 #   cp infra/inference/secrets.env.example infra/inference/secrets.env   # e valorizza
 #   # con la GPU: llama-swap + embedding + gateway
-#   docker compose --env-file .env -f infra/docker/docker-compose.inference.yml --profile gpu up -d
+#   docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.inference.yml --profile gpu up -d
 #   # senza GPU: gateway (ruoli su Claude) + embedding
 #   LIMEN_LITELLM_CONFIG=../inference/litellm.cpu.yaml \
-#     docker compose --env-file .env -f infra/docker/docker-compose.inference.yml up -d
+#     docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.inference.yml up -d
 #   curl -s http://127.0.0.1:8091/v1/models   # il gateway risponde?
 #
 # Requisiti della macchina:

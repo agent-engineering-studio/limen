@@ -2,7 +2,7 @@
 
 Un solo posto dice quali dati servono a Limen, a cosa servono, da dove
 vengono e come si procurano. Prima lo dicevano a pezzi ``data-status``, gli
-script e i commenti del ``.env.example``, e nessuno dei tre in una lingua
+script e i commenti di ``env/*.env.example``, e nessuno dei tre in una lingua
 leggibile da chi installa.
 """
 

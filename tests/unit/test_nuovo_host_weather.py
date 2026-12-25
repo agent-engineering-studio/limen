@@ -26,7 +26,8 @@ def clone(tmp_path: Path) -> Path:
     dove = tmp_path / "clone"
     scripts = dove / "scripts"
     scripts.mkdir(parents=True)
-    shutil.copy(_RADICE / "scripts" / "nuovo_host.sh", scripts)
+    for nome in ("nuovo_host.sh", "env.sh"):
+        shutil.copy(_RADICE / "scripts" / nome, scripts)
     (dove / ".env").write_text(
         f"DATA_ROOT={tmp_path / 'dati'}\n"
         "LIMEN_DOMINIO=limen.example.org\n"

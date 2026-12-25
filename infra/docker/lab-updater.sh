@@ -18,7 +18,9 @@ while true; do
         "SELECT count(*) FROM esperimenti WHERE stato = 'in_corso'" 2>/dev/null || echo "?")
       if [ "$occupato" = "0" ]; then
         echo "lab-updater: nuova immagine $img, ricreo il laboratorio"
-        docker compose --env-file .env -f infra/docker/docker-compose.demo.yml -f infra/docker/docker-compose.geoserver.yml \
+        set --
+        for f in env/*.env .env; do [ ! -f "$f" ] || set -- "$@" --env-file "$f"; done
+        docker compose "$@" -f infra/docker/docker-compose.demo.yml -f infra/docker/docker-compose.geoserver.yml \
           -f infra/docker/docker-compose.meteo.yml -f infra/docker/docker-compose.irene.yml \
           -p limen up -d --no-deps lab lab-api
       else

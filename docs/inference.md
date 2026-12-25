@@ -131,7 +131,7 @@ applicato, e LiteLLM lo dice all'avvio.
 * **Prima di ogni chiamata che può finire su Claude** —
   `LLM__ANTHROPIC_MODELLI_GATEWAY` dal gateway (con il profilo CPU,
   `litellm.cpu.yaml`, anche `fast`, `chat` ed `extract`: il valore è
-  nell'intestazione del file e in `.env.example`; un nome dimenticato entra
+  nell'intestazione del file e in `env/ai.env.example`; un nome dimenticato entra
   nel tetto dalla sua prima risposta a pagamento, per il resto del processo, e
   il log dice `llm.budget.nome_non_dichiarato`: le chiamate partite prima di
   quella risposta sfuggono, quindi la correzione vera resta il `.env`), ogni chiamata dei client
@@ -222,9 +222,9 @@ le stesse porte e gli stessi nomi di modello:
 
 ```bash
 cp infra/inference/secrets.env.example infra/inference/secrets.env  # chiavi, mai nel repo
-docker compose --env-file .env -f infra/docker/docker-compose.inference.yml --profile gpu up -d   # gateway + llama-swap + embedding
+docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.inference.yml --profile gpu up -d   # gateway + llama-swap + embedding
 LIMEN_LITELLM_CONFIG=../inference/litellm.cpu.yaml \
-  docker compose --env-file .env -f infra/docker/docker-compose.inference.yml up -d   # senza GPU: fast/chat/extract su Claude
+  docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.inference.yml up -d   # senza GPU: fast/chat/extract su Claude
 curl -s http://127.0.0.1:8091/v1/models   # i nomi di modello che il gateway espone
 ```
 

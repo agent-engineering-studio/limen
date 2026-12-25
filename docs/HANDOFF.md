@@ -253,7 +253,7 @@ Prossima: **#252**, l'ingestore del protocollo v2 (SenML su `limen/v2/{id}/obs`)
   più. Su un server nuovo: `limen sensor restore-ca --dir
   "$LIMEN_SENSORI_DIR"`, poi `scripts/sensori_ca.sh init` (tiene la CA e rifà
   con lei le credenziali di broker e ingestore, l'ACL e la CRL) e il broker
-  (`docker compose --env-file .env -f infra/docker/docker-compose.sensori.yml --profile sensori up -d`). Se la perdi devi ricertificare tutti i dispositivi.
+  (`docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.sensori.yml --profile sensori up -d`). Se la perdi devi ricertificare tutti i dispositivi.
 - Lo **stato del database** si salva ogni notte sullo stesso bucket (#304):
   README, «Backup and restore». Senza `BACKUP__BUCKET` nel `.env` il notturno
   lo salta, e dopo 36 ore lo sweep logga `integration.degraded label=backup.stale`.

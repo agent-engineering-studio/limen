@@ -773,7 +773,7 @@ services:
     command: ["mosquitto", "-c", "/mosquitto-no-auth.conf"]
     # A broker reachable from the whole LAN with anonymous access is the
     # worst case here. Host-side runs still reach it (see
-    # NOTIFICATIONS__MQTT__BROKER_PORT in .env.example).
+    # NOTIFICATIONS__MQTT__BROKER_PORT in env/notifications.env.example).
     ports:
       - "${LIMEN_MQTT_BIND:-127.0.0.1}:1883:1883"
     healthcheck:
