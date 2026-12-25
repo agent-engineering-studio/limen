@@ -55,15 +55,22 @@ conferma() { # conferma PAROLA DOMANDA
   [[ "$risposta" == "$1" ]] || { echo "annullato." >&2; exit 1; }
 }
 
-istantanea() { "${PYTHON[@]}" -c 'import json, sys; print(json.load(sys.stdin)["istantanea"])'; }
+campo() { "${PYTHON[@]}" -c 'import json, sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
 SITO="${LIMEN_SITO:-https://agentengineering.it/limen}"
-online() { curl -fsS -m 30 "$SITO/data/manifest.json?$(date +%s)" 2>/dev/null | istantanea 2>/dev/null; }
+online() { curl -fsS -m 30 "$SITO/data/manifest.json?$(date +%s)" 2>/dev/null | campo "$1" 2>/dev/null; }
 
-nuova="$(istantanea <"$DATI/manifest.json")"
-attuale="$(online || true)"
+# `istantanea` è il dato più vecchio della fotografia, uguale in due fotografie
+# della stessa mattina; `generato` è l'ora dell'esportazione, e le distingue.
+nuova="$(campo istantanea <"$DATI/manifest.json")"
+generato="$(campo generato <"$DATI/manifest.json")"
+if [[ "$(online generato || true)" == "$generato" ]]; then
+  echo "online: $SITO/ mostra già questa fotografia, con i dati $nuova"
+  exit 0
+fi
+attuale="$(online istantanea || true)"
 # Le due date sono in UTC e nello stesso formato: l'ordine alfabetico è quello del tempo.
-if [[ -n "$attuale" && ! "$nuova" > "$attuale" ]]; then
-  echo "online c'è già una fotografia uguale o più recente ($attuale) di questa ($nuova)." >&2
+if [[ -n "$attuale" && "$nuova" < "$attuale" ]]; then
+  echo "online c'è già una fotografia più recente ($attuale) di questa ($nuova)." >&2
   exit 1
 fi
 # Con una persona davanti basta l'avviso di verifica_demo.py; da soli no.
@@ -79,7 +86,9 @@ fi
 conferma pubblica "Scrivi «pubblica» per mettere online questa fotografia: "
 
 # Nessuna chiamata resta appesa: `gh` non ha un limite di tempo suo.
-gh() { perl -e 'alarm shift; exec @ARGV or die "$!\n"' "${LIMITE:-120}" gh "$@"; }
+# shellcheck source=entro.sh
+. "$RADICE/scripts/entro.sh"
+gh() { entro "${LIMITE:-120}" gh "$@"; }
 
 # `gh` sceglie il repository dalla cartella in cui gira.
 cd "$RADICE"
@@ -125,7 +134,7 @@ gh workflow run docs.yml --ref main
 
 echo "caricato: aspetto che il sito mostri la fotografia $nuova"
 for _ in $(seq 1 "${LIMEN_SITO_TENTATIVI:-60}"); do
-  if [[ "$(online || true)" == "$nuova" ]]; then
+  if [[ "$(online generato || true)" == "$generato" ]]; then
     echo "online: $SITO/ con i dati $nuova"
     exit 0
   fi

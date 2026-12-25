@@ -46,7 +46,8 @@ class StatoCiclo:
     worker_vivo: bool
     #: Coppie (regione, pericolo) senza una valutazione recente.
     punteggi_vecchi: tuple[tuple[str, str], ...]
-    #: Coppie (regione, pericolo) valutate ma con troppe celle non misurate.
+    #: Coppie (regione, pericolo) valutate ma con troppe celle non misurate; si
+    #: guardano solo quando non c'è più niente di vecchio.
     non_misurati: tuple[tuple[str, str], ...]
     #: Pericoli senza l'allerta di oggi per comune ricalcolata di recente.
     allerte_vecchie: tuple[str, ...]
@@ -67,13 +68,29 @@ class StatoCiclo:
         return {"pronto": self.pronto, **asdict(self)}
 
 
+def punteggi_vecchi(
+    regioni: Sequence[str],
+    pericoli: Sequence[str],
+    valutate: Mapping[tuple[str, str], datetime],
+    adesso: datetime,
+    limiti: LimitiCiclo,
+) -> tuple[tuple[str, str], ...]:
+    minimo = adesso - timedelta(minutes=limiti.eta_massima_punteggi_minuti)
+    return tuple(
+        (aoi, pericolo)
+        for pericolo in pericoli
+        for aoi in regioni
+        if (quando := valutate.get((aoi, pericolo))) is None or quando < minimo
+    )
+
+
 def valuta(
     *,
     regioni: Sequence[str],
     pericoli: Sequence[str],
     scadenze: Iterable[int],
     valutate: Mapping[tuple[str, str], datetime],
-    quote: Mapping[tuple[str, str], float],
+    quote: Mapping[tuple[str, str], float] | None,
     allerte: Mapping[tuple[str, int], datetime],
     previsioni: Mapping[str, CorsaPrevisione],
     battito: datetime | None,
@@ -83,6 +100,9 @@ def valuta(
 ) -> StatoCiclo:
     if not regioni or not pericoli:
         raise ValueError("nessuna regione o nessun pericolo da valutare")
+    vecchi = punteggi_vecchi(regioni, pericoli, valutate, adesso, limiti)
+    if quote is None and not vecchi:
+        raise ValueError("punteggi freschi senza la quota di celle misurate")
     minimo = adesso - timedelta(minutes=limiti.eta_massima_punteggi_minuti)
     minimo_previsione = adesso - timedelta(hours=limiti.eta_massima_previsione_ore)
     attese = frozenset(regioni)
@@ -104,17 +124,12 @@ def valuta(
     return StatoCiclo(
         worker_vivo=battito is not None
         and adesso - battito <= timedelta(seconds=limiti.battito_massimo_secondi),
-        punteggi_vecchi=tuple(
-            (aoi, pericolo)
-            for pericolo in pericoli
-            for aoi in regioni
-            if (quando := valutate.get((aoi, pericolo))) is None or quando < minimo
-        ),
+        punteggi_vecchi=vecchi,
         non_misurati=tuple(
             (aoi, pericolo)
             for pericolo in pericoli
             for aoi in regioni
-            if quote.get((aoi, pericolo), 0.0) < limiti.quota_minima_misurata
+            if quote is not None and quote.get((aoi, pericolo), 0.0) < limiti.quota_minima_misurata
         ),
         allerte_vecchie=tuple(p for p in pericoli if not allertata(p, 0, minimo)),
         previsioni_vecchie=tuple(p for p in pericoli if not prevista(p)),

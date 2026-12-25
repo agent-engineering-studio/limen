@@ -94,6 +94,12 @@ def test_una_regione_senza_meteo_non_e_pronta() -> None:
     assert not stato.pronto
 
 
+def test_le_quote_si_possono_saltare_solo_se_i_punteggi_sono_vecchi() -> None:
+    assert not _stato(quote=None, valutate={}).pronto
+    with pytest.raises(ValueError, match="quota"):
+        _stato(quote=None)
+
+
 def test_le_allerte_per_comune_ferme_si_vedono() -> None:
     fresca, ferma = ADESSO - timedelta(minutes=40), ADESSO - timedelta(hours=20)
     allerte = {(p, h): fresca for p in PERICOLI for h in (0, *ORE)}

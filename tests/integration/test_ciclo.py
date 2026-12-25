@@ -67,12 +67,16 @@ async def test_lo_stato_viene_dalle_corse_riuscite(reset_db: None, pg_pool: obje
     assert stato.punteggi_vecchi == (("it-prova", "wildfire"),)
     assert stato.previsioni_vecchie == ("landslide", "wildfire")
     assert stato.fwi_fermo_giorni is None
-    assert stato.non_misurati == (("it-prova", "landslide"), ("it-prova", "wildfire"))
     assert stato.allerte_vecchie == ("landslide", "wildfire")
     assert not stato.pronto
 
     await _corsa(JOB_HOURLY_MONITORING, "it-prova", "ok", hazard="wildfire")
     await _corsa(JOB_FORECAST_HISTORY, "wildfire", "ok", completed_aois=completa)
+
+    freschi = await leggi_stato(settings, carica_limiti())
+    assert freschi.punteggi_vecchi == ()
+    assert freschi.non_misurati == (("it-prova", "landslide"), ("it-prova", "wildfire"))
+
     async with acquire() as conn:
         await conn.execute("UPDATE latest_risk SET measured = true")
         await conn.execute(

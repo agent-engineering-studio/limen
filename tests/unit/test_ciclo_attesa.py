@@ -38,7 +38,7 @@ class Prova:
         self.calcoli: list[str] = []
         self.livelli: list[str] = []
         self.ora = 0.0
-        self.stati: Iterator[StatoCiclo] = iter(())
+        self.stati: Iterator[StatoCiclo | Exception] = iter(())
         self.in_corso = False
 
         @asynccontextmanager
@@ -47,6 +47,8 @@ class Prova:
 
         async def leggi(*_: Any) -> StatoCiclo:
             self.ultimo = next(self.stati, None) or self.ultimo
+            if isinstance(self.ultimo, Exception):
+                raise self.ultimo
             return self.ultimo
 
         async def dorme(secondi: float) -> None:
@@ -80,7 +82,7 @@ class Prova:
         )
         monkeypatch.setattr(cycle, "get_settings", lambda: comune)
 
-    async def lancia(self, *stati: StatoCiclo, **opzioni: Any) -> int:
+    async def lancia(self, *stati: StatoCiclo | Exception, **opzioni: Any) -> int:
         self.stati = iter(stati)
         return await cycle.run(**{"solo_stato": False, "attesa_minuti": 75, **opzioni})
 
@@ -99,6 +101,18 @@ async def test_un_worker_che_non_torna_non_si_sostituisce(prova: Prova) -> None:
     assert await prova.lancia(ADDORMENTATO) == 1
     assert prova.calcoli == []
     assert 300 < prova.ora < 600
+
+
+async def test_un_database_freddo_si_ritenta_senza_calcolare(prova: Prova) -> None:
+    errori = [TimeoutError("freddo")] * 15
+    assert await prova.lancia(*errori, ADDORMENTATO, PRONTO) == 0
+    assert prova.calcoli == []
+
+
+async def test_un_database_che_non_risponde_mai_e_un_errore(prova: Prova) -> None:
+    with pytest.raises(TimeoutError):
+        await prova.lancia(TimeoutError("giù"))
+    assert prova.ora == pytest.approx(75 * 60, abs=60)
 
 
 async def test_l_attesa_dello_sweep_finisce(prova: Prova) -> None:

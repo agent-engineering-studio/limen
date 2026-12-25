@@ -8,7 +8,7 @@ solo con `--worker-spento`, e solo se il worker non dà davvero segni di vita.
     limen cycle                    0 se i dati sono pronti, 1 altrimenti
     limen cycle --stato            lo stato in JSON; non scrive e non calcola
     limen cycle --attesa-minuti 75 quanto aspettare il worker
-    limen cycle --worker-spento    calcola qui, senza worker
+    limen cycle --worker-spento    calcola qui, senza worker, e spedisce le allerte
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ import sys
 import time
 from collections.abc import Sequence
 from datetime import UTC, datetime
+
+import asyncpg
 
 from limen.agents.workflows.forecast_history import FORECAST_HORIZONS
 from limen.api.dependencies import AppDependencies
@@ -33,7 +35,14 @@ from limen.api.jobs.ids import (
 from limen.cli.forecast_history import senza_spedizione
 from limen.cli.fwi_backfill import backfill_tutte
 from limen.config.settings import Settings, get_settings
-from limen.core.ciclo import CorsaPrevisione, LimitiCiclo, StatoCiclo, carica_limiti, valuta
+from limen.core.ciclo import (
+    CorsaPrevisione,
+    LimitiCiclo,
+    StatoCiclo,
+    carica_limiti,
+    punteggi_vecchi,
+    valuta,
+)
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.core.scoring.regional_thresholds import WildfireThresholds, load_hazard_thresholds
@@ -86,7 +95,12 @@ async def leggi_stato(
         pericoli=pericoli,
         scadenze=FORECAST_HORIZONS,
         valutate=valutate,
-        quote=await ciclo_repo.quote_misurate(),
+        # Legge tutta `latest_risk`: solo quando la risposta serve.
+        quote=(
+            None
+            if punteggi_vecchi(regioni, pericoli, valutate, adesso, limiti)
+            else await ciclo_repo.quote_misurate()
+        ),
         allerte=await ciclo_repo.allerte_calcolate(),
         previsioni={p: c for p in pericoli if (c := _previsione(corse, p)) is not None},
         battito=next((b.started_at for b in battiti if b.status == "ok"), None),
@@ -129,14 +143,24 @@ async def _calcola_tutto(settings: Settings, stato: StatoCiclo) -> None:
     await run_forecast_history_job(deps)
 
 
-async def _attendi(
-    settings: Settings, limiti: LimitiCiclo, stato: StatoCiclo, attesa_s: float
-) -> StatoCiclo:
-    inizio = time.monotonic()
-    scadenza = inizio + attesa_s
-    ultimo_vivo = inizio
+async def _attendi(settings: Settings, limiti: LimitiCiclo, attesa_s: float) -> StatoCiclo:
+    inizio = ultimo_vivo = time.monotonic()
     previsione_tentata = False
-    while not stato.pronto:
+    while True:
+        scaduto = time.monotonic() - inizio >= attesa_s
+        try:
+            stato = await leggi_stato(settings, limiti)
+        except (OSError, TimeoutError, asyncpg.PostgresError, asyncpg.InterfaceError) as exc:
+            # Al risveglio il database è freddo. Non leggere non dice niente
+            # del worker: il conto del battito riparte.
+            log.warning("ciclo.lettura_fallita", error=str(exc), error_type=type(exc).__name__)
+            if scaduto:
+                raise
+            ultimo_vivo = time.monotonic()
+            await asyncio.sleep(_PASSO_S)
+            continue
+        if stato.pronto:
+            return stato
         if stato.worker_vivo:
             ultimo_vivo = time.monotonic()
         elif time.monotonic() - ultimo_vivo > limiti.attesa_battito_secondi:
@@ -152,26 +176,25 @@ async def _attendi(
             log.info("ciclo.previsione", pericoli=stato.previsioni_vecchie)
             previsione_tentata = True
             await run_forecast_history_job(await _dipendenze(senza_spedizione(settings)))
-        elif time.monotonic() >= scadenza:
+        elif scaduto:
             return stato
         else:
             await asyncio.sleep(_PASSO_S)
-        stato = await leggi_stato(settings, limiti)
-    return stato
 
 
 async def run(*, solo_stato: bool, attesa_minuti: int, worker_spento: bool = False) -> int:
     settings, limiti = get_settings(), carica_limiti()
     async with lifespan_pool():
-        stato = await leggi_stato(settings, limiti)
-        if not solo_stato and not stato.pronto:
-            if not worker_spento:
-                stato = await _attendi(settings, limiti, stato, attesa_minuti * 60)
-            elif stato.worker_vivo:
-                log.error("ciclo.worker_acceso")
-            else:
-                await _calcola_tutto(settings, stato)
-                stato = await leggi_stato(settings, limiti)
+        if not solo_stato and not worker_spento:
+            stato = await _attendi(settings, limiti, attesa_minuti * 60)
+        else:
+            stato = await leggi_stato(settings, limiti)
+            if worker_spento and not solo_stato and not stato.pronto:
+                if stato.worker_vivo:
+                    log.error("ciclo.worker_acceso")
+                else:
+                    await _calcola_tutto(settings, stato)
+                    stato = await leggi_stato(settings, limiti)
     await SharedHttpClient.aclose()
     sys.stdout.write(json.dumps(stato.come_json(), ensure_ascii=False) + "\n")
     return 0 if stato.pronto else 1

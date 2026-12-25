@@ -9,6 +9,7 @@ import json
 import shutil
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -31,7 +32,7 @@ class Refresh:
         self.registro = base / "registro"
         for cartella in (self.clone / "scripts", self.finti, self.disco, self.copia):
             cartella.mkdir(parents=True)
-        for nome in ("refresh.sh", "stack.sh", "env.sh"):
+        for nome in ("refresh.sh", "stack.sh", "env.sh", "entro.sh"):
             shutil.copy(_RADICE / "scripts" / nome, self.clone / "scripts")
         (self.clone / ".env").write_text(
             f"LIMEN_DISCO_DATI={self.disco}\nLIMEN_BACKUP_COPIA={self.copia}\n"
@@ -345,12 +346,43 @@ def test_una_fotografia_piu_vecchia_di_quella_online_si_rifiuta(tmp_path: Path) 
     assert sito.chiamate == []
 
 
-def test_la_stessa_fotografia_non_si_ripubblica(tmp_path: Path) -> None:
+def test_la_fotografia_gia_online_e_un_successo(tmp_path: Path) -> None:
     sito = Sito(tmp_path, online=None)
     shutil.copy(tmp_path / "foto/data/manifest.json", tmp_path / "online.json")
 
-    assert sito.pubblica("--si").returncode == 1
+    assert sito.pubblica("--si").returncode == 0
     assert sito.chiamate == []
+
+
+def test_una_seconda_fotografia_della_stessa_mattina_si_pubblica(tmp_path: Path) -> None:
+    sito = Sito(tmp_path, online=None)
+    prima = json.loads((tmp_path / "foto/data/manifest.json").read_text())
+    prima["generato"] = "2026-01-01T00:00:00+00:00"
+    (tmp_path / "online.json").write_text(json.dumps(prima))
+
+    assert sito.pubblica("--si").returncode == 0
+    assert any("workflow run" in c for c in sito.chiamate)
+
+
+def _entro(secondi: int, *comando: str) -> tuple[int, str, float]:
+    inizio = time.monotonic()
+    esito = subprocess.run(
+        ["bash", "-c", f'. "{_RADICE}/scripts/entro.sh"; x=$(entro {secondi} "$@"); c=$?;'
+         ' echo "$x"; exit $c', "_", *comando],
+        capture_output=True, text=True, timeout=30, check=False,
+    )  # fmt: skip
+    return esito.returncode, esito.stdout.strip(), time.monotonic() - inizio
+
+
+def test_entro_ferma_anche_chi_ignora_i_segnali_e_i_suoi_figli() -> None:
+    codice, _, durata = _entro(1, "sh", "-c", "trap '' ALRM TERM; sleep 25 & sleep 25; sleep 25")
+
+    assert codice == 124
+    assert durata < 15
+
+
+def test_entro_lascia_passare_uscita_e_testo() -> None:
+    assert _entro(20, "sh", "-c", "echo fatto; exit 3")[:2] == (3, "fatto")
 
 
 def test_da_solo_non_pubblica_dati_di_ieri(tmp_path: Path) -> None:

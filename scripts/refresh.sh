@@ -20,6 +20,9 @@ if [ -z "${LIMEN_SVEGLIO:-}" ] && command -v caffeinate >/dev/null; then
 fi
 # shellcheck source=stack.sh
 . scripts/stack.sh
+# Ogni passo ha un tetto: uno appeso terrebbe il lucchetto anche domani.
+# shellcheck source=entro.sh
+. scripts/entro.sh
 
 TIENI=3
 FORZA=0
@@ -34,8 +37,6 @@ done
 
 dico() { echo "[refresh] $(date +%H:%M:%S) $*"; }
 fermo() { echo "[refresh] FERMO: $*" >&2; exit 1; }
-# Ogni passo ha un tetto: uno appeso terrebbe il lucchetto anche domani.
-entro() { perl -e 'alarm shift; exec @ARGV or die "$!\n"' "$@"; } # entro SECONDI COMANDO…
 
 DISCO=$(env_value LIMEN_DISCO_DATI)
 [ -n "$DISCO" ] || fermo "nel .env manca LIMEN_DISCO_DATI: non so dove scrivere i dati"
@@ -112,7 +113,8 @@ if [ "$PROVA" = 0 ] && ! fatto_oggi "$BACKUP_FATTO"; then
   dico "backup"
   export BACKUP__BACKEND=filesystem BACKUP__ROOT="$BASE/backup"
   export BACKUP__COMANDO_PG="${BACKUP__COMANDO_PG:-docker exec -i limen-postgres}"
-  if ! entro 3600 "$LIMEN" backup >>"$LOG" 2>&1; then
+  # Più del tetto interno di `limen backup` (un'ora), che così pulisce da sé.
+  if ! entro 4500 "$LIMEN" backup >>"$LOG" 2>&1; then
     BACKUP_KO=1
     dico "ATTENZIONE: il backup non è riuscito, vedi $LOG"
   elif ! copia_backup; then
