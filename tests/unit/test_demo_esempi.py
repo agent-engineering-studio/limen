@@ -147,7 +147,7 @@ async def test_una_non_misurata_non_e_mai_un_esempio(
         monkeypatch,
         {
             ("it-puglia|1|1", "landslide"): (0.9, False),
-            ("it-puglia|2|2", "landslide"): (0.0, True),
+            ("it-puglia|2|2", "landslide"): (0.1, True),
             ("it-puglia|3|3", "flood"): (0.8, False),
         },
     )
@@ -172,3 +172,10 @@ async def test_il_manifest_con_gli_esempi_resta_formato_1_e_pubblicabile(
     archivio = tmp_path / "demo-data.tar.gz"
     verifica_demo.crea_archivio(dati, archivio)
     verifica_demo.verifica(archivio, tmp_path / "estratto", tetto_mb=1, adesso=datetime.now(UTC))
+
+
+async def test_un_punteggio_zero_non_e_un_esempio(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manifest = await _manifest(tmp_path, monkeypatch, {("it-puglia|1|1", "flood"): (0.0, True)})
+    assert "flood" not in manifest["esempi"]

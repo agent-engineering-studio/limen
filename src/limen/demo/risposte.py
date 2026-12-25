@@ -102,12 +102,13 @@ def esempio_migliore(
 ) -> None:
     """Tiene in ``esempi``, per pericolo, la cella misurata col punteggio più alto.
 
+    Un punteggio zero non spiega una formula e non è un esempio.
     A parità vince il ``cell_id`` minore, qualunque sia l'ordine di lettura.
     ``risposte`` sono quelle esportate: l'esempio non dice niente di diverso.
     """
     for nome, scheda in risposte.items():
         prefisso, _, pericolo = nome.partition("?hazard=")
-        if prefisso != "breakdown" or scheda.get("measured") is not True:
+        if prefisso != "breakdown" or scheda.get("measured") is not True or not scheda["score"]:
             continue
         vecchio = esempi.get(pericolo)
         if vecchio and (-vecchio["score"], vecchio["cell_id"]) < (-scheda["score"], cell_id):
