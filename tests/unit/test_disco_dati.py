@@ -142,6 +142,10 @@ def test_load_static_data_si_ferma(clone: Path) -> None:
             "OPENMETEO__PROFILE=autonomous\nOPENMETEO__INSTANCE_URL=http://meteo.lan:9000\n",
             "http://meteo.lan:9000",
         ),
+        (
+            "OPENMETEO__PROFILE=autonomous\nLIMEN_OPENMETEO_BIND=192.168.1.5\n",
+            "http://192.168.1.5:8085",
+        ),
         ("", "nessuno"),
     ],
 )
@@ -161,6 +165,21 @@ def test_sull_host_l_istanza_meteo_ha_un_indirizzo_raggiungibile(
     )
     assert esito.returncode == 0, esito.stderr
     assert f"bootstrap-static {atteso}" in chiamate.splitlines()
+
+
+def test_nel_container_l_istanza_meteo_resta_quella_di_docker(clone: Path) -> None:
+    limen = clone.parent / "finti" / "limen"
+    limen.write_text('#!/bin/sh\necho "$1 ${OPENMETEO__INSTANCE_URL:-nessuno}" >>"$REGISTRO"\n')
+    limen.chmod(0o755)
+    esito, chiamate = _lancia(
+        clone,
+        f"DATA_ROOT={clone.parent}/dati\nOPENMETEO__PROFILE=autonomous\n",
+        "scripts/load_static_data.sh",
+        LIMEN_STATICI="qui",
+        LIMEN_STATICI_SCARICA="0",
+    )
+    assert esito.returncode == 0, esito.stderr
+    assert "bootstrap-static nessuno" in chiamate.splitlines()
 
 
 def test_mac_non_cambia_contesto(clone: Path) -> None:
