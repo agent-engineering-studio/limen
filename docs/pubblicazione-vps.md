@@ -412,6 +412,6 @@ Fino allo spegnimento, il server attuale è il rollback.
 - [deployment.md](./deployment.md), [runbook.md](./runbook.md),
   [inference.md](./inference.md), [HANDOFF.md](./HANDOFF.md)
 - [analisi-costi-cloud.md](./analisi-costi-cloud.md) (footprint misurato)
-- README: «Installing on a new server», «Backup and restore», «Reverse proxy
+- [manual.md](./manual.md): «Installing on a server», «Backup and restore», «Reverse proxy
   and certificates», «Published ports: Docker bypasses ufw»
 - Issue: #618, #307, #308, #304, #306, #490, #492, #736

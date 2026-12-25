@@ -71,7 +71,7 @@ la classe è alta — manda un avviso sui canali configurati.
 
 La copertura è **nazionale: tutte le venti regioni**, circa **312.000 celle**
 da un chilometro quadrato (il conteggio esatto e la griglia stanno nel
-[README del progetto](../../README.md)). Il pilota su cui il sistema è stato
+[manuale](../manuale.md)). Il pilota su cui il sistema è stato
 validato per primo è Puglia e Basilicata.
 
 ## A chi serve

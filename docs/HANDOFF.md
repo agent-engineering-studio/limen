@@ -11,7 +11,7 @@
 
 `./scripts/nuovo_host.sh --controlla`, poi `--ripristina` (dal backup
 notturno, #304) o `--da-zero` (#306): fa da solo i passi sotto che riguardano
-cartelle, volumi, ripristino e avvio. `docs/manual.md`, «Installing on a new server».
+cartelle, volumi, ripristino e avvio. `docs/manual.md`, «Installing on a server».
 Per la pubblicazione su una VPS con dominio (preventivo, go/no-go del disco,
 ripristino, gateway senza GPU, settimana in parallelo, cutover e rollback):
 [`pubblicazione-vps.md`](./pubblicazione-vps.md). Le altre azioni rimaste

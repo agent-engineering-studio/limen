@@ -437,7 +437,7 @@ issue indicata.
 - ~~**Manca un canale di contatto pubblico.**~~ Chiuso: le
   [discussioni del repository](https://github.com/agent-engineering-studio/limen/discussions)
   sono aperte per domande e annunci, e una sezione «Contatti» nella home e nel
-  README dà la mail per enti e finanziatori, i tempi di risposta (un solo
+  manuale dà la mail per enti e finanziatori, i tempi di risposta (un solo
   curatore: di solito entro una settimana) e l'avviso che non è un canale di
   emergenza. ([#508](https://github.com/agent-engineering-studio/limen/issues/508))
 - ~~**Nessun primo lavoro facile è segnalato.**~~ Chiuso: sei issue
