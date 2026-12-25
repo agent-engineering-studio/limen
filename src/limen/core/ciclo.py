@@ -25,6 +25,7 @@ class LimitiCiclo(BaseModel):
     quota_minima_misurata: float = Field(gt=0, le=1)
     battito_massimo_secondi: int = Field(ge=1)
     attesa_battito_secondi: int = Field(ge=1)
+    attesa_comuni_secondi: int = Field(ge=1)
 
 
 @cache

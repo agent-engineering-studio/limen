@@ -47,7 +47,7 @@ from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.core.scoring.regional_thresholds import WildfireThresholds, load_hazard_thresholds
 from limen.data.db import get_pool, lifespan_pool
-from limen.data.repos import ciclo_repo, fwi_state_repo, job_runs_repo
+from limen.data.repos import ciclo_repo, fwi_state_repo, job_runs_repo, map_views_repo
 from limen.data.repos.aoi_repo import list_aoi_ids
 from limen.data.repos.job_runs_repo import JobRun
 from limen.integrations._http import SharedHttpClient
@@ -144,6 +144,8 @@ async def _calcola_tutto(settings: Settings, stato: StatoCiclo) -> None:
 async def _attendi(settings: Settings, limiti: LimitiCiclo, attesa_s: float) -> StatoCiclo:
     inizio = ultimo_vivo = time.monotonic()
     previsione_tentata = False
+    indietro_dal: float | None = None
+    rollup_tentato = False
     while True:
         scaduto = time.monotonic() - inizio >= attesa_s
         try:
@@ -164,6 +166,16 @@ async def _attendi(settings: Settings, limiti: LimitiCiclo, attesa_s: float) -> 
         elif time.monotonic() - ultimo_vivo > limiti.attesa_battito_secondi:
             log.error("ciclo.worker_fermo")
             return stato
+        if not stato.comuni_indietro:
+            indietro_dal = None
+        elif indietro_dal is None:
+            indietro_dal = time.monotonic()
+        elif not rollup_tentato and time.monotonic() - indietro_dal > limiti.attesa_comuni_secondi:
+            # Più di uno sweep: il refresh di fine giro non c'è stato.
+            log.warning("ciclo.comuni_indietro", quanti=len(stato.comuni_indietro))
+            rollup_tentato = True
+            await map_views_repo.refresh_after_run()
+            continue
         if (
             stato.worker_vivo
             and stato.previsioni_vecchie

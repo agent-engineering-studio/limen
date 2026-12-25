@@ -140,6 +140,17 @@ def test_la_fotografia_si_ritenta_solo_se_i_dati_si_sono_mossi(
     assert refresh.fotografie == []
 
 
+def test_se_i_dati_nuovi_non_sono_pronti_la_fotografia_a_meta_sparisce(refresh: Refresh) -> None:
+    refresh.limen(
+        cycle=f'[ "$(grep -c cycle "{refresh.registro}")" = 1 ] || exit 1',
+        export="echo FotografiaMossaError; exit 1",
+    )
+
+    assert refresh.lancia().returncode == 1
+    assert refresh.passi == ["backup", "cycle", "export-demo", "cycle"]
+    assert refresh.fotografie == []
+
+
 def test_una_pubblicazione_fallita_si_ritenta_senza_rifare_il_backup(refresh: Refresh) -> None:
     refresh.pubblicazione("exit 1")
     assert refresh.lancia().returncode == 1

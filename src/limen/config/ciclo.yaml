@@ -14,3 +14,6 @@ battito_massimo_secondi: 180
 # Quanto aspettare che torni: al risveglio del Mac l'ultimo battito è vecchio
 # di ore, e il prossimo arriva entro un minuto.
 attesa_battito_secondi: 300
+# I comuni si allineano alle celle a fine sweep, che dura due minuti. Se dopo
+# questo tempo sono ancora indietro, li allinea il ciclo.
+attesa_comuni_secondi: 300

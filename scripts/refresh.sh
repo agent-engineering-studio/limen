@@ -68,7 +68,15 @@ if ! mkdir "$LUCCHETTO" 2>/dev/null; then
   dico "tolgo il lucchetto di una corsa interrotta"
 fi
 echo $$ >"$LUCCHETTO/pid"
-trap 'rm -f "$LUCCHETTO/pid"; rmdir "$LUCCHETTO" 2>/dev/null || true' EXIT
+FOTO=""
+fatta=1
+esci() {
+  # Una fotografia a metà non deve contare fra quelle da tenere.
+  [ "$fatta" = 1 ] || rm -rf "$FOTO"
+  rm -f "$LUCCHETTO/pid"
+  rmdir "$LUCCHETTO" 2>/dev/null || true
+}
+trap esci EXIT
 
 LOG="$BASE/log/refresh-$OGGI.log"
 dico "registro completo: $LOG"
@@ -143,6 +151,7 @@ dico "porto in pari punteggi e previsione"
 in_pari
 
 FOTO=$(mktemp -d "$DEMO/$OGGI-$(date +%H%M%S)-XXXX")
+fatta=0
 touch "$FOTO/.limen-refresh"
 # Solo le cartelle nate qui, riconoscibili dal segno: il resto non si tocca.
 find "$DEMO" -mindepth 2 -maxdepth 2 -name .limen-refresh | sort -r | tail -n +$((TIENI + 1)) |
@@ -151,7 +160,6 @@ find "$DEMO" -mindepth 2 -maxdepth 2 -name .limen-refresh | sort -r | tail -n +$
   done
 
 dico "preparo la fotografia dei dati"
-fatta=0
 # Il nowcast ricalcola ogni quarto d'ora dove piove e lo sweep ogni ora: può
 # servire più di un tentativo.
 for tentativo in 1 2 3 4 5 6; do
@@ -167,15 +175,15 @@ for tentativo in 1 2 3 4 5 6; do
   dico "i dati sono cambiati durante la fotografia (tentativo $tentativo di 6)"
   # Il ricalcolo è appena cominciato: lascialo finire, poi ricontrolla i dati
   # nuovi come si è fatto con i primi.
-  if [ "$tentativo" -lt 6 ]; then
+  # Dopo quattro ore si lascia perdere: domani la corsa deve trovare libero.
+  if [ "$tentativo" -lt 6 ] && [ "$SECONDS" -lt 14400 ]; then
     sleep "${LIMEN_FOTO_PAUSA:-120}"
     in_pari
+  else
+    break
   fi
 done
-if [ "$fatta" != 1 ]; then
-  rm -rf "$FOTO"
-  fermo "la fotografia non è riuscita: vedi $LOG"
-fi
+[ "$fatta" = 1 ] || fermo "la fotografia non è riuscita: vedi $LOG"
 
 if [ "$PROVA" = 1 ]; then
   scripts/pubblica_demo.sh --prova "$FOTO" 2>&1 | tee -a "$LOG" || fermo "la fotografia non supera i controlli"

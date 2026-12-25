@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from limen.core.logging import get_logger
 from limen.data.db import acquire
+from limen.data.repos import ciclo_repo
 
 log = get_logger(__name__)
 
@@ -46,8 +47,11 @@ async def refresh_after_run() -> None:
                 " WHERE view_name = 'mv_latest_risk'"
             )
             code = await conn.fetchval("SELECT refresh_mv_latest_risk()")
-        if code != 1:
-            log.error("map_views.refresh_after_run_failed", code=code)
+        # La funzione SQL torna 1 anche se il REFRESH dentro è fallito: si
+        # guarda il risultato.
+        indietro = await ciclo_repo.comuni_indietro()
+        if code != 1 or indietro:
+            log.error("map_views.refresh_after_run_failed", code=code, indietro=len(indietro))
     except Exception as exc:
         log.error(
             "map_views.refresh_after_run_failed", error=str(exc), error_type=type(exc).__name__

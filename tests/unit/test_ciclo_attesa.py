@@ -31,6 +31,7 @@ def _stato(**cambi: Any) -> StatoCiclo:
 PRONTO = _stato()
 SWEEP_VECCHIO = _stato(punteggi_vecchi=(("it-puglia", "flood"),))
 ADDORMENTATO = _stato(worker_vivo=False, punteggi_vecchi=(("it-puglia", "flood"),))
+COMUNI_INDIETRO = _stato(comuni_indietro=(("it-puglia", "flood"),))
 SENZA_PREVISIONE = _stato(previsioni_vecchie=("flood",))
 
 
@@ -74,6 +75,11 @@ class Prova:
         monkeypatch.setattr(cycle.asyncio, "sleep", dorme)
         monkeypatch.setattr(cycle.time, "monotonic", lambda: self.ora)
         monkeypatch.setattr(cycle, "run_forecast_history_job", previsione)
+
+        async def rollup() -> None:
+            self.calcoli.append("comuni")
+
+        monkeypatch.setattr(cycle.map_views_repo, "refresh_after_run", rollup)
         monkeypatch.setattr(cycle, "_calcola_tutto", tutto)
         monkeypatch.setattr(cycle, "_previsione_in_corso", in_corso)
         monkeypatch.setattr(cycle, "_dipendenze", dipendenze)
@@ -119,6 +125,13 @@ async def test_un_database_che_non_risponde_mai_e_un_errore(prova: Prova) -> Non
 async def test_l_attesa_dello_sweep_finisce(prova: Prova) -> None:
     assert await prova.lancia(SWEEP_VECCHIO) == 1
     assert prova.ora == pytest.approx(75 * 60, abs=60)
+
+
+async def test_i_comuni_si_aspettano_e_poi_si_allineano_una_volta(prova: Prova) -> None:
+    assert await prova.lancia(*[COMUNI_INDIETRO] * 5, PRONTO) == 0
+    assert prova.calcoli == []
+    assert await prova.lancia(COMUNI_INDIETRO) == 1
+    assert prova.calcoli == ["comuni"]
 
 
 async def test_la_previsione_saltata_si_calcola_una_volta_senza_spedire(prova: Prova) -> None:

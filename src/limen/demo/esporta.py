@@ -395,7 +395,10 @@ def _comuni_indietro(aggiornamenti: Mapping[tuple[str, str, str], datetime]) -> 
     return [
         f"{regione} ({pericolo})"
         for (regione, quale, pericolo), quando in sorted(aggiornamenti.items())
-        if quale == "comuni" and quando < aggiornamenti[regione, "adesso", pericolo]
+        if quale == "adesso"
+        and (
+            (comuni := aggiornamenti.get((regione, "comuni", pericolo))) is None or comuni < quando
+        )
     ]
 
 

@@ -316,12 +316,12 @@ async def comune_alerts_after_trigger(
     Il workflow non spedisce più per soglia a quel livello: senza questo, una
     regione svegliata dal radar aspetterebbe lo sweep orario per l'allerta.
     """
+    if deps.settings.alert.level == "comune":
+        async with comune_lock:
+            await _comune_alerts(hazard, start, datetime.now(UTC))
+            await dispatch_comune_safe(deps, hazard)
+    # Dopo l'allerta, che non legge il rollup e non deve aspettarlo.
     await map_views_repo.refresh_after_run()
-    if deps.settings.alert.level != "comune":
-        return
-    async with comune_lock:
-        await _comune_alerts(hazard, start, datetime.now(UTC))
-        await dispatch_comune_safe(deps, hazard)
 
 
 async def _run_sweep(deps: AppDependencies) -> dict[str, int]:
