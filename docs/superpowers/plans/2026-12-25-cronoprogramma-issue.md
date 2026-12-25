@@ -27,6 +27,7 @@ Una issue si chiude in tre modi: **fatta**; **misurata**, anche con esito NO-GO 
 
 - **Limen** calcola i punteggi e offre i dati e i comandi dal server MCP. Dentro non ha modelli né chiavi.
 - **Claude** si collega al server MCP con la skill `limen-refresh`: aggiorna i dati, scrive i testi, prepara la pubblicazione.
+- **Skill programmate**: `limen-refresh` (7:00 e 19:00) aggiorna prima i dati reali dell'installazione, poi i dati statici del sito; `limen-fact-check` (ogni mattina) verifica gli eventi, li confronta con previsione e bollettino e registra ogni esito, anche i mancati. Se il calcolo fallisce il sito non si ripubblica.
 - **Gli agenti dedicati** sono un secondo client dello **stesso** server MCP: un framework di agenti con LLM propri, su GPU, per compiti specifici. Spenti, Limen funziona come prima.
 - Per tutti vale la stessa regola: leggono e propongono, non cambiano un punteggio, una classe o un'allerta. Gli strumenti che scrivono chiedono il token.
 
@@ -92,8 +93,8 @@ La fase 4 (precisione) non ha issue: parte dai risultati di #1054.
 
 ## Sì che servono all'utente
 
-1. Riscrivere il testo delle 12 issue su GPU e decisione.
-2. Estendere i dati all'Italia intera.
+1. ~~Riscrivere il testo delle 12 issue su GPU e decisione.~~ Fatto il 25/12/2026.
+2. ~~Estendere i dati all'Italia intera.~~ Sì dato il 25/12/2026, caricamento in corso.
 3. Riscrivere la #1066.
 4. Pubblicare `glofas-ewds`, quando sarà pronta.
 5. Mettere online il sito pubblico.
