@@ -403,6 +403,65 @@ async def text_save(
     return {"salvato": True, "inglese": bool(testo_en.strip())}
 
 
+async def case_list(hazard: str | None = None, days: int = 30, limit: int = 20) -> dict[str, Any]:
+    """Gli eventi verificati accanto alla previsione di Limen e al bollettino del giorno prima."""
+    from datetime import timedelta
+
+    from limen.core import casi_evento
+
+    oggi = datetime.now(UTC).date()
+    return await casi_evento.elenco(
+        None if hazard is None else _coerce_hazard(hazard),
+        oggi - timedelta(days=max(1, min(days, 365))),
+        max(1, min(limit, 50)),
+    )
+
+
+async def case_check(istat_codes: str, hazard: str, when: str) -> dict[str, Any]:
+    """Lo stesso confronto per un evento non ancora registrato. Non scrive."""
+    from limen.core import casi_evento
+
+    quando = datetime.fromisoformat(when)
+    if quando.tzinfo is None:
+        return {"error": "l'ora dell'evento vuole il fuso: 2026-10-10T15:00+02:00"}
+    comuni = [c.strip() for c in istat_codes.split(",") if c.strip()]
+    if not comuni:
+        return {"error": "serve almeno un codice ISTAT"}
+    return await casi_evento.caso(_coerce_hazard(hazard), quando, comuni)
+
+
+async def event_record(
+    admin_token: str | None,
+    slug: str,
+    hazard: str,
+    event: dict[str, Any],
+    sources: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Registra un evento verificato; misura ed esito li calcola Limen. Admin only."""
+    check_admin_token(admin_token)
+    from limen.cli.registra_verifica import EventoRifiutatoError, registra_evento
+
+    try:
+        return await registra_evento(slug=slug, pericolo=hazard, evento=event, fonti=sources)
+    except EventoRifiutatoError as exc:
+        return {"registrato": False, "motivo": str(exc)}
+
+
+async def bulletin_archive(
+    admin_token: str | None, from_day: str | None = None, to_day: str | None = None
+) -> dict[str, Any]:
+    """Porta in archivio i bollettini DPC passati, una volta sola ciascuno. Admin only."""
+    check_admin_token(admin_token)
+    from datetime import date
+
+    from limen.cli.dpc_bollettini import importa_archivio
+
+    return await importa_archivio(
+        date.fromisoformat(from_day) if from_day else None,
+        date.fromisoformat(to_day) if to_day else None,
+    )
+
+
 async def ems_attivazioni() -> dict[str, Any]:
     """Le attivazioni alluvionali Copernicus EMS nel catalogo di Limen (#713).
 

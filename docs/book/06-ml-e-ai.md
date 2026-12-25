@@ -718,7 +718,7 @@ parole le scrive il laboratorio.
       `tool_*`: ventitré in sola lettura (`STRUMENTI_LETTURA`) e sei
       amministrativi (`tool_run_monitor`, `tool_build_report`,
       `tool_forecast_history`, `tool_cycle_start`, `tool_text_save`,
-      `tool_export`) dietro `MCP_ADMIN_TOKEN`, spenti se la
+      `tool_export`, `tool_event_record`, `tool_bulletin_archive`) dietro `MCP_ADMIN_TOKEN`, spenti se la
       variabile è vuota. Con `MCP__DATI_APERTI=true` (default) si
       aggiungono i quattordici strumenti di sola lettura di limen-agents sui
       dati aperti (`rain_at`, `flood_water`, `evidence`, `check_numbers`,

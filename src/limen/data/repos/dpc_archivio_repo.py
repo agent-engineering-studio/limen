@@ -1,0 +1,97 @@
+"""L'archivio dei bollettini DPC (migrazione 139): uno per emissione, mai sovrascritto."""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Sequence
+from datetime import date
+
+import shapely
+from dpc_radar.bulletins import Bulletin, Zone
+
+from limen.data.db import acquire
+
+
+def _impronta(geometria: shapely.Geometry) -> str:
+    return hashlib.sha256(shapely.to_wkb(geometria, output_dimension=2)).hexdigest()
+
+
+async def scrivi(b: Bulletin) -> bool:
+    """Salva il bollettino; ``False`` se c'era già (e allora non tocca niente)."""
+    forme = {_impronta(z.geometry): z.geometry for z in b.zones}
+    async with acquire() as conn, conn.transaction():
+        nuovo = await conn.fetchval(
+            "INSERT INTO dpc_bollettini (nome, emesso) VALUES ($1, $2)"
+            " ON CONFLICT (nome) DO NOTHING RETURNING nome",
+            b.name,
+            b.issued,
+        )
+        if nuovo is None:
+            return False
+        await conn.executemany(
+            "INSERT INTO dpc_zone_forme (impronta, geom) VALUES ($1, $2)"
+            " ON CONFLICT (impronta) DO NOTHING",
+            sorted(forme.items()),
+        )
+        await conn.executemany(
+            "INSERT INTO dpc_bollettini_zone (bollettino, valido, zona, impronta, livello,"
+            " idrogeologico, idraulico, temporali) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)"
+            " ON CONFLICT DO NOTHING",
+            [
+                (
+                    b.name,
+                    z.valid,
+                    z.name,
+                    _impronta(z.geometry),
+                    z.level,
+                    z.hydrogeological,
+                    z.hydraulic,
+                    z.thunderstorms,
+                )
+                for z in b.zones
+            ],
+        )
+    return True
+
+
+async def presenti(nomi: Sequence[str]) -> set[str]:
+    """Quali di questi bollettini sono già in archivio."""
+    async with acquire() as conn:
+        righe = await conn.fetch(
+            "SELECT nome FROM dpc_bollettini WHERE nome = ANY($1::text[])", list(nomi)
+        )
+    return {str(r["nome"]) for r in righe}
+
+
+async def del_giorno(giorno: date) -> Bulletin | None:
+    """L'ultimo bollettino emesso in ``giorno`` (ora italiana), o ``None`` se non è in archivio."""
+    async with acquire() as conn:
+        testa = await conn.fetchrow(
+            "SELECT nome, emesso FROM dpc_bollettini"
+            " WHERE emesso >= ($1::date)::timestamp AT TIME ZONE 'Europe/Rome'"
+            "   AND emesso < ($1::date + 1)::timestamp AT TIME ZONE 'Europe/Rome'"
+            " ORDER BY emesso DESC LIMIT 1",
+            giorno,
+        )
+        if testa is None:
+            return None
+        righe = await conn.fetch(
+            "SELECT z.valido, z.zona, z.livello, z.idrogeologico, z.idraulico, z.temporali, f.geom"
+            " FROM dpc_bollettini_zone z JOIN dpc_zone_forme f USING (impronta)"
+            " WHERE z.bollettino = $1 ORDER BY z.valido, z.zona, z.impronta",
+            testa["nome"],
+        )
+    zone = [
+        Zone(
+            valid=r["valido"],
+            name=str(r["zona"]),
+            level=int(r["livello"]),
+            hydrogeological=int(r["idrogeologico"]),
+            hydraulic=int(r["idraulico"]),
+            thunderstorms=int(r["temporali"]),
+            municipalities=(),
+            geometry=r["geom"],
+        )
+        for r in righe
+    ]
+    return Bulletin(name=str(testa["nome"]), issued=testa["emesso"], zones=zone)

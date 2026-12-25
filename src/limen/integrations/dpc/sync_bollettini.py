@@ -7,11 +7,14 @@ nuovo e sostituisce le righe del suo giorno.
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Sequence
+from datetime import date
 from typing import Any
 
 from limen.core.logging import get_logger
-from limen.data.repos import dataset_versions_repo, dpc_allerte_repo
-from limen.integrations.dpc.bollettini import scarica, ultimo_nome
+from limen.data.repos import dataset_versions_repo, dpc_allerte_repo, dpc_archivio_repo
+from limen.integrations.dpc.bollettini import nomi, scarica, ultimo_nome
 
 log = get_logger(__name__)
 
@@ -28,6 +31,7 @@ async def run_sync_bollettini() -> dict[str, Any]:
     bollettino = await scarica(nome)
     if bollettino is None or not bollettino.zones:
         return {"skipped": True, "reason": "vuoto o illeggibile", "bollettino": nome}
+    await dpc_archivio_repo.scrivi(bollettino)
     zone = await dpc_allerte_repo.scrivi(bollettino)
     await dataset_versions_repo.record(
         source=SOURCE,
@@ -43,3 +47,41 @@ async def run_sync_bollettini() -> dict[str, Any]:
         allerte=sum(z.level > 0 for z in bollettino.zones),
     )
     return {"skipped": False, "bollettino": bollettino.name, "zone": zone}
+
+
+#: Quanti bollettini si scaricano insieme: due file ciascuno, da un sito gratuito.
+_INSIEME = 4
+
+
+async def run_sync_archivio(dal: date, al: date) -> dict[str, Any]:
+    """Porta in archivio ogni bollettino emesso fra ``dal`` e ``al``, compresi.
+
+    Idempotente: quelli già presenti non si riscaricano. Un bollettino che non si
+    legge finisce in ``non_letti`` e si ritenta alla corsa dopo.
+    """
+    elenco = await nomi()
+    if not elenco:
+        return {"error": "l'elenco dei bollettini non si legge", "importati": 0}
+    chiesti = [n for n in elenco if f"{dal:%Y%m%d}" <= n[:8] <= f"{al:%Y%m%d}"]
+    gia = await dpc_archivio_repo.presenti(chiesti)
+    non_letti: list[str] = []
+    importati = 0
+    for lotto in _lotti([n for n in chiesti if n not in gia]):
+        for nome, b in zip(lotto, await asyncio.gather(*map(scarica, lotto)), strict=True):
+            if b is None or not b.zones:
+                non_letti.append(nome)
+            elif await dpc_archivio_repo.scrivi(b):
+                importati += 1
+    esito = {
+        "dal": dal.isoformat(),
+        "al": al.isoformat(),
+        "importati": importati,
+        "gia_presenti": len(gia),
+        "non_letti": non_letti,
+    }
+    log.info("dpc.archivio.importato", **esito)
+    return esito
+
+
+def _lotti(nomi: Sequence[str]) -> list[Sequence[str]]:
+    return [nomi[i : i + _INSIEME] for i in range(0, len(nomi), _INSIEME)]
