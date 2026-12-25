@@ -1,0 +1,16 @@
+{
+  "report": "gfm_ems.md",
+  "generato": "2026-12-25T23:50:51+00:00",
+  "limen": "0.1.0",
+  "commit": "8f4955b33878ddc8dd4eb02a15fd05743107df23",
+  "versioni": {
+    "landslide": "limen-deterministic-v1.1",
+    "flood": "flood-v1.4.0",
+    "wildfire": "wildfire-v1.1.1"
+  },
+  "comando": "limen gfm-coverage",
+  "ambiente": {
+    "LIMEN_GFM_SAMPLE_DIR": "<percorso locale>",
+    "LIMEN_REPORTS_DIR": "<percorso locale>"
+  }
+}
