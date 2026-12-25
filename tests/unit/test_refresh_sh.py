@@ -128,7 +128,7 @@ def test_dati_non_pronti_niente_pubblicazione(refresh: Refresh) -> None:
     assert refresh.passi == ["backup", "cycle"]
 
 
-@pytest.mark.parametrize(("errore", "tentativi"), [("FotografiaMossaError", 3), ("altro", 1)])
+@pytest.mark.parametrize(("errore", "tentativi"), [("FotografiaMossaError", 6), ("altro", 1)])
 def test_la_fotografia_si_ritenta_solo_se_i_dati_si_sono_mossi(
     refresh: Refresh, errore: str, tentativi: int
 ) -> None:

@@ -307,6 +307,21 @@ async def test_uno_sweep_a_meta_ferma_l_esportazione(tmp_path: Path, clienti: Cl
     assert not (tmp_path / "data.tmp").exists()
 
 
+async def test_uno_sweep_all_inizio_si_scopre_prima_delle_tile(
+    tmp_path: Path, clienti: Clienti, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def comuni(*_: object) -> None:
+        async with acquire() as conn:
+            await conn.execute("UPDATE latest_risk SET computed_at = computed_at + interval '1h'")
+
+    async def tile(_u: Path, _a: Sequence[str], _z: tuple[int, int]) -> list[Path]:
+        raise AssertionError("le tile non andavano scritte")
+
+    monkeypatch.setattr("limen.demo.esporta._comuni", comuni)
+    with pytest.raises(FotografiaMossaError):
+        await _esporta(tmp_path, clienti, tile=tile)
+
+
 async def test_una_regione_senza_valutazioni_fa_fallire(tmp_path: Path, clienti: Clienti) -> None:
     with pytest.raises(RegioneSenzaValutazioniError, match="it-molise"):
         await _esporta(tmp_path, clienti, aoi=[SEED_SMALL_AOI, "it-molise"])

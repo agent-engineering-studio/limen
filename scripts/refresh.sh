@@ -148,7 +148,9 @@ find "$DEMO" -mindepth 2 -maxdepth 2 -name .limen-refresh | sort -r | tail -n +$
 
 dico "preparo la fotografia dei dati"
 fatta=0
-for tentativo in 1 2 3; do
+# Il nowcast ricalcola ogni quarto d'ora dove piove e lo sweep ogni ora: chi
+# riparte subito dopo ha una finestra libera, ma può servirne più d'una.
+for tentativo in 1 2 3 4 5 6; do
   giro="$BASE/log/export-$OGGI.log"
   if entro 3600 "$LIMEN" export-demo --output "$FOTO" >"$giro" 2>&1; then
     fatta=1
@@ -158,7 +160,7 @@ for tentativo in 1 2 3; do
   cat "$giro" >>"$LOG"
   # Solo questo errore passa da sé: un ricalcolo è partito a metà esportazione.
   grep -q FotografiaMossaError "$giro" || break
-  dico "i dati sono cambiati durante la fotografia (tentativo $tentativo di 3)"
+  dico "i dati sono cambiati durante la fotografia (tentativo $tentativo di 6)"
 done
 if [ "$fatta" != 1 ]; then
   rm -rf "$FOTO"

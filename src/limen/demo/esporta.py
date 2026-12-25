@@ -403,6 +403,13 @@ async def esporta(
     prima = await _aggiornamenti(aoi)
     istantanea = _istantanea(aoi, pericoli, prima)
 
+    async def ferma() -> None:
+        # Dopo ogni parte: un ricalcolo a metà si scopre subito, non alla fine.
+        if await _aggiornamenti(aoi) != prima:
+            raise FotografiaMossaError(
+                "le valutazioni sono cambiate durante l'esportazione: rilanciala"
+            )
+
     shutil.rmtree(provvisoria, ignore_errors=True)
     provvisoria.mkdir(parents=True)
     try:
@@ -415,16 +422,15 @@ async def esporta(
         nazionali |= await lettore.sezione(lab, contratto.lab, {}, lette)
         for richiesta, payload in nazionali.items():
             scritti.scrivi(f"api/{nome_file(richiesta)}", payload)
+        await ferma()
         await _comuni(lettore, client, aoi, scritti)
+        await ferma()
         celle, esempi = await _celle(lettore, client, aoi, scritti)
+        await ferma()
         if tile is not None:
             for file in await tile(provvisoria / "tiles", aoi, contratto.zoom_celle):
                 scritti.aggiungi(file)
-
-        if await _aggiornamenti(aoi) != prima:
-            raise FotografiaMossaError(
-                "le valutazioni sono cambiate durante l'esportazione: rilanciala"
-            )
+        await ferma()
 
         indice = compatto(dict(sorted(scritti.indice.items())))
         (provvisoria / "file.json").write_bytes(indice)
