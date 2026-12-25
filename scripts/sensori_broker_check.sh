@@ -16,13 +16,15 @@ set -euo pipefail
 # `make` non esporta il .env: se le variabili non sono nell'ambiente, le si
 # legge da li' (solo le LIMEN_SENSORI_* e LIMEN_MQTT_SENSORI_*).
 RADICE="$(cd "$(dirname "$0")/.." && pwd)"
-if [ -f "$RADICE/.env" ]; then
-  while IFS='=' read -r k v; do
-    [ -z "${!k:-}" ] && export "$k=$v"
-  done < <(grep -E '^(LIMEN_SENSORI_|LIMEN_MQTT_SENSORI_)[A-Z_]+=' "$RADICE/.env")
-fi
+# shellcheck source=env.sh
+. "$RADICE/scripts/env.sh"
+while IFS= read -r k; do
+  [ -n "${!k:-}" ] || export "$k=$(env_leggi "$RADICE" "$k")"
+done < <(env_files "$RADICE" | while IFS= read -r f; do
+  sed -nE 's/^(LIMEN_(MQTT_)?SENSORI_[A-Z_]+)=.*/\1/p' "$f"
+done | sort -u)
 
-DIR="${LIMEN_SENSORI_DIR:?imposta LIMEN_SENSORI_DIR (vedi .env.example)}"
+DIR="${LIMEN_SENSORI_DIR:?imposta LIMEN_SENSORI_DIR (vedi env/sensors.env.example)}"
 PORTA="${LIMEN_MQTT_SENSORI_PORT:-18883}"
 QUI="$(cd "$(dirname "$0")" && pwd)"
 CA_SH="$QUI/sensori_ca.sh"

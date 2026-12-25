@@ -208,7 +208,7 @@ from limen.cli.weather_equivalence import run as _run_weather_equivalence
 from limen.cli.weather_skill import run as _run_weather_skill
 from limen.cli.worker import run as _run_worker
 from limen.cli.worldcover_sync import run as _run_worldcover_sync
-from limen.config.settings import get_settings
+from limen.config.settings import ENV_FILES, get_settings
 from limen.core.command_names import translate_argv, translate_env
 from limen.core.logging import configure_logging, get_logger
 from limen.core.models.hazard import HazardType
@@ -833,7 +833,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _load_dotenv() -> None:
-    """Populate os.environ from .env for os.getenv-based knobs.
+    """Populate os.environ from .env and env/*.env for os.getenv-based knobs.
 
     pydantic-settings reads .env for the Settings model, but plain
     ``os.getenv`` calls (e.g. LIMEN_DEM_RASTER in the DEM/CORINE/geological
@@ -850,7 +850,10 @@ def _load_dotenv() -> None:
         from dotenv import load_dotenv
     except ImportError:  # pragma: no cover — python-dotenv ships with pydantic-settings
         return
+    # Il primo che scrive vince: il .env, poi i file per contesto.
     load_dotenv(override=False)
+    for path in reversed(ENV_FILES[:-1]):
+        load_dotenv(path, override=False)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -35,7 +35,9 @@ esac
 # --- 1. Prerequisiti ----------------------------------------------------------
 say "prerequisiti"
 # Il Docker di Limen, se ne ha uno suo (scripts/mac.sh): lo stesso di stack.sh.
-docker_limen="$({ grep -s '^LIMEN_DOCKER_HOST=' .env || true; } | tail -n 1 | cut -d= -f2-)"
+# shellcheck source=env.sh
+. scripts/env.sh
+docker_limen="$(env_leggi . LIMEN_DOCKER_HOST)"
 [ -z "$docker_limen" ] || export DOCKER_HOST="$docker_limen"
 # Prima di creare cartelle: su un disco scollegato finirebbero su quello interno.
 scripts/stack.sh disco || exit 1
@@ -52,8 +54,9 @@ ok "Compose $(docker compose version --short)"
 # a mano sbagliava un caso dopo l'altro (Codex, #314), e con `. ./.env` la
 # shell rovinava i valori JSON. Niente si esporta: compose e `limen` il .env
 # lo leggono da soli.
-AMBIENTE="$(docker compose --env-file .env -f infra/docker/docker-compose.demo.yml config --environment)" ||
-  stop "compose non riesce a leggere il .env: docker compose --env-file .env -f infra/docker/docker-compose.demo.yml config"
+env_args .
+AMBIENTE="$(docker compose "${ENV_ARGS[@]}" -f infra/docker/docker-compose.demo.yml config --environment)" ||
+  stop "compose non riesce a leggere il .env: docker compose ${ENV_ARGS[*]} -f infra/docker/docker-compose.demo.yml config"
 dotenv() {  # dotenv NOME: il valore che compose userà
   # Una chiave assente è «usa il default», non un errore: con pipefail il
   # grep a vuoto fermerebbe lo script (Codex, #335).
@@ -78,11 +81,11 @@ esac
 # leggibile da tutti. Niente `sed -i`: GNU e BSD (macOS) non lo accettano uguale.
 segreto() {  # segreto NOME "commento per la riga aggiunta"
   local nome="$1" commento="$2" valore
-  if grep -qs "^$nome=[0-9a-f]\{32,\}$" .env; then
+  if [[ "$(env_leggi . "$nome")" =~ ^[0-9a-f]{32,}$ ]]; then
     ok "$nome presente"
     return
   fi
-  if grep -qs "^$nome=..*" .env; then
+  if [ -n "$(env_leggi . "$nome")" ]; then
     no "$nome nel .env non è esadecimale: la lascio com'è"
     return
   fi
@@ -113,7 +116,7 @@ segreto INSTALLAZIONE__TOKEN \
 # L'indirizzo pubblico dell'installazione (#517): da qui Limen ricava broker e
 # webhook dei sensori. Si chiede una volta; vuoto è una risposta valida, e
 # vuol dire che i sensori su questa installazione non si offrono.
-if grep -qs '^PUBBLICO__URL=' .env; then
+if env_ha . PUBBLICO__URL; then
   url="$(dotenv PUBBLICO__URL)"
   ok "PUBBLICO__URL=${url:-(vuoto: niente sensori)}"
 elif [ "$MODO" = "--controlla" ]; then
@@ -313,8 +316,8 @@ if [ "$MODO" = "--solo-stack" ]; then
   case "$(dotenv BACKUP__ENDPOINT_URL)" in
     http://minio:*)
       say "MinIO locale per il backup"
-      { docker compose --env-file .env -f infra/docker/docker-compose.backup.yml --profile backup up -d --wait minio &&
-        docker compose --env-file .env -f infra/docker/docker-compose.backup.yml --profile backup run --rm minio-init; } || stop "MinIO del backup non è partito: guarda sopra, poi rilancia"
+      { docker compose "${ENV_ARGS[@]}" -f infra/docker/docker-compose.backup.yml --profile backup up -d --wait minio &&
+        docker compose "${ENV_ARGS[@]}" -f infra/docker/docker-compose.backup.yml --profile backup run --rm minio-init; } || stop "MinIO del backup non è partito: guarda sopra, poi rilancia"
       ;;
   esac
 else
@@ -352,7 +355,7 @@ FINE
 # La pagina di installazione (#404): lo stato dei dati, e i download con il
 # token. Il token sta dopo il `#`: il browser non lo manda al server, e la
 # pagina lo toglie subito dall'indirizzo.
-token="$(grep -s '^INSTALLAZIONE__TOKEN=' .env | tail -n 1 | cut -d= -f2-)"
+token="$(env_leggi . INSTALLAZIONE__TOKEN)"
 dominio="$(dotenv LIMEN_DOMINIO)"
 if [ -n "$dominio" ]; then base="https://$dominio"; else base="http://localhost:5173"; fi
 if [ -n "$token" ]; then

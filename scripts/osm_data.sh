@@ -4,7 +4,9 @@
 # sull'host. Un altro paese: OSM_PBF_URL con un altro estratto. Idempotente.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-data_root=$(sed -n 's/^DATA_ROOT=//p' .env 2>/dev/null | tail -n 1)
+# shellcheck source=env.sh
+. scripts/env.sh
+data_root=$(env_leggi . DATA_ROOT)
 OSM_DIR="${OSM_DIR:-${data_root:-$(pwd)/data}/osm}"
 OSM_PBF_URL="${OSM_PBF_URL:-https://download.geofabrik.de/europe/italy-latest.osm.pbf}"
 pbf="$OSM_DIR/$(basename "$OSM_PBF_URL")"

@@ -346,7 +346,7 @@ class LLMSettings(BaseSettings):
     # questi a fermarsi. Con `litellm.yaml` (GPU) gli altri (`fast`, `chat`,
     # `extract`) sono locali; con `litellm.cpu.yaml` vanno a Claude anche loro,
     # e la lista va estesa (il valore è nell'intestazione di quel file e in
-    # `.env.example`). Un nome dimenticato qui entra nel tetto dalla prima
+    # `env/ai.env.example`). Un nome dimenticato qui entra nel tetto dalla prima
     # risposta a pagamento (`llm.budget.nome_non_dichiarato`): le chiamate già
     # partite prima di quella sfuggono.
     anthropic_modelli_gateway: frozenset[str] = frozenset({"fast-cloud", "quality-cloud"})
@@ -1921,11 +1921,23 @@ class OpenDecisionSettings(BaseSettings):
     events_window_days: int = Field(default=365, ge=1, le=3650)
 
 
+def _env_files() -> tuple[str, ...]:
+    """I file per contesto e poi il .env, che vince: come `scripts/env.sh`.
+
+    `env/` sta accanto al .env vero, che in un worktree può essere un link."""
+    main = Path(".env")
+    folder = main.resolve().parent / "env" if main.exists() else Path("env")
+    return (*sorted(str(p) for p in folder.glob("*.env")), ".env")
+
+
+ENV_FILES = _env_files()
+
+
 class Settings(BaseSettings):
     """Top-level application settings."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=ENV_FILES,
         env_file_encoding="utf-8",
         env_nested_delimiter="__",
         extra="ignore",

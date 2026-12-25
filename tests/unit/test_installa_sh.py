@@ -28,7 +28,8 @@ def _eseguibile(percorso: Path, testo: str) -> None:
 def clone(tmp_path: Path) -> Path:
     dove = tmp_path / "clone"
     (dove / "scripts").mkdir(parents=True)
-    shutil.copy(_RADICE / "scripts" / "installa.sh", dove / "scripts")
+    for nome in ("installa.sh", "env.sh"):
+        shutil.copy(_RADICE / "scripts" / nome, dove / "scripts")
     shutil.copy(_RADICE / ".env.example", dove)
     _eseguibile(dove / "scripts" / "nuovo_host.sh", 'echo PARTITO "$@"')
     subprocess.run(["git", "init", "-q"], cwd=dove, check=True)
@@ -153,3 +154,30 @@ def test_un_bucket_esterno_non_si_tocca(clone: Path) -> None:
     env = _env(clone)
     assert env["BACKUP__ENDPOINT_URL"] == "https://s3.esempio.it"
     assert "LIMEN_MINIO_ROOT_PASSWORD" not in env
+
+
+def test_un_bucket_esterno_in_un_file_di_contesto_non_si_copre(clone: Path) -> None:
+    """Il .env vince sui contesti: un MinIO scritto lì spegnerebbe il backup esterno."""
+    (clone / ".env").write_text(_COMPLETO)
+    (clone / "env").mkdir()
+    (clone / "env" / "backup.env").write_text(
+        "BACKUP__BUCKET=fuori\nBACKUP__ENDPOINT_URL=https://s3.esempio.it\n"
+    )
+    _lancia(clone)
+    assert not [k for k in _env(clone) if k.startswith(("BACKUP__", "LIMEN_MINIO"))]
+
+
+def test_una_variabile_vuota_in_un_file_di_contesto_ferma_tutto(clone: Path) -> None:
+    (clone / ".env").write_text(_COMPLETO)
+    (clone / "env").mkdir()
+    (clone / "env" / "notifications.env").write_text("NOTIFICATIONS__TELEGRAM__BOT_TOKEN=\n")
+    esito = _lancia(clone)
+    assert esito.returncode != 0
+    assert "NOTIFICATIONS__TELEGRAM__BOT_TOKEN" in esito.stderr
+
+
+def test_una_chiave_vuota_in_un_contesto_ma_piena_nel_env_va_bene(clone: Path) -> None:
+    (clone / ".env").write_text(f"{_COMPLETO}FIRMS_MAP_KEY=finta\n")
+    (clone / "env").mkdir()
+    (clone / "env" / "sources.env").write_text("FIRMS_MAP_KEY=\n")
+    assert "PARTITO" in _lancia(clone).stdout

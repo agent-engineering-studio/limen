@@ -49,7 +49,7 @@ Da chiedere, voce per voce:
 |---|---|---|
 | VPS | 8 vCPU, 16 GB di RAM, 160 GB NVMe, Linux x86_64 | Le immagini di Limen sono `linux/amd64` (README, «Images»). |
 | Disco aggiuntivo per i dati | taglia da decidere con la tabella sotto | `DATA_ROOT` e, se si vuole, il cluster Postgres (`LIMEN_PGDATA_DIR`). |
-| Object Storage S3-compatibile | un bucket per `BACKUP__*` | Il backup fuori dal server (#304, #490). `.env.example` propone già `BACKUP__ENDPOINT_URL=https://r3-it.storage.cloud.it`: verificare sulla console Aruba che sia l'endpoint del bucket comprato. |
+| Object Storage S3-compatibile | un bucket per `BACKUP__*` | Il backup fuori dal server (#304, #490). `env/backup.env.example` propone già `BACKUP__ENDPOINT_URL=https://r3-it.storage.cloud.it`: verificare sulla console Aruba che sia l'endpoint del bucket comprato. |
 | Traffico in uscita | se è compreso o a consumo, e la soglia | Il traffico della mappa non è misurato (#492, sezione «Costo di esercizio» in [esercizio-e-comunita.md](./esercizio-e-comunita.md)). |
 | IPv4 pubblico, porte 80 e 443 aperte | sì | Let's Encrypt (sfida HTTP) e l'ingresso pubblico. |
 | Snapshot della VPS | se esistono e quanto costano | Un punto di ritorno prima del cutover, in aggiunta al backup. |
@@ -149,7 +149,7 @@ non lo vede. Due strade:
   README, «Operations») prima del ripristino. Funziona, ma lascia il backup fuori sede solo per il tempo della
   copia.
 
-Le variabili, dal `.env.example` (i valori segreti li dà la console Aruba e non
+Le variabili, da `env/backup.env.example` (i valori segreti li dà la console Aruba e non
 entrano mai nel repository):
 
 ```dotenv
@@ -217,7 +217,7 @@ restano quelli della versione con GPU, quindi `LLM__MODELS__*` non cambia.
 ```bash
 cp infra/inference/secrets.env.example infra/inference/secrets.env   # chiavi: mai nel repo
 LIMEN_LITELLM_CONFIG=../inference/litellm.cpu.yaml \
-  docker compose --env-file .env -f infra/docker/docker-compose.inference.yml up -d
+  docker compose $(scripts/env.sh args) -f infra/docker/docker-compose.inference.yml up -d
 curl -s http://127.0.0.1:8091/v1/models   # i nomi che il gateway espone
 ```
 
@@ -239,7 +239,7 @@ container `LLM__LLAMACPP_BASE_URL=http://litellm:4000`, mai `127.0.0.1`.
    ```
 
    Lo stesso valore è nell'intestazione di `litellm.cpu.yaml` e in
-   `.env.example` (riga «Profilo CPU»), e `tests/unit/test_gateway_budget.py`
+   `env/ai.env.example` (riga «Profilo CPU»), e `tests/unit/test_gateway_budget.py`
    lo confronta con i ruoli che il file manda a Claude. Se la riga manca, il
    client del gateway mette nel tetto ogni nome dalla sua prima risposta di
    Claude, per il resto del processo, e scrive `llm.budget.nome_non_dichiarato`
@@ -251,7 +251,7 @@ container `LLM__LLAMACPP_BASE_URL=http://litellm:4000`, mai `127.0.0.1`.
    `quality-cloud` puntano a `claude-sonnet-5-5`; `fast`, `extract` e
    `fast-cloud` a `claude-haiku-5-5`. I ruoli che usano `chat` sono planner e
    decisore del laboratorio (`LLM__MODELS__PLANNER=chat`,
-   `LLM__MODELS__DECIDER=chat` in `.env.example`). Per stare su Haiku come
+   `LLM__MODELS__DECIDER=chat` in `env/ai.env.example`). Per stare su Haiku come
    chiede la voce di #618, una PR cambia `chat` in `anthropic/claude-haiku-5-5`
    nel file della versione senza GPU, oppure il `.env` della VPS dichiara i
    due ruoli su `fast`. Quale delle due la sceglie il curatore; la prima vale
