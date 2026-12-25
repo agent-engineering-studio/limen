@@ -77,20 +77,27 @@ I container restano accesi: il worker aggiorna i dati ogni ora.
 
 ## PR B — Strumenti MCP e testi delle regioni
 
-**Files:** Modify `src/limen/mcp/tools.py`, `src/limen/mcp/server.py`; Test `tests/unit/test_mcp_ciclo.py`.
+**Files:** Modify `src/limen/mcp/tools.py`, `src/limen/mcp/server.py`; Create `src/limen/mcp/lavori.py`, `src/limen/agents/testi_regione.py`, `src/limen/cli/region_text.py`; Test `tests/unit/test_mcp_ciclo.py`, `tests/integration/test_testi_regione.py`.
 
 | Strumento | Token | Cosa fa |
 |---|---|---|
 | `tool_cycle_status()` | no | lo stato di `limen cycle --stato` |
 | `tool_cycle_start(admin_token)` | sì | avvia il ciclo in sottofondo e torna subito |
-| `tool_text_context(aoi_id, hazard)` | no | i numeri della regione e il testo deterministico |
-| `tool_text_save(admin_token, aoi_id, hazard, testo, testo_en)` | sì | `check_numbers`, poi `spiegazioni_regione` |
+| `tool_text_context(aoi_id?, hazard?)` | no | i numeri della regione, le regole di scrittura e il testo deterministico; senza `aoi_id`, l'elenco delle regioni da raccontare |
+| `tool_text_save(admin_token, aoi_id, hazard, livello, testo, testo_en?, modello?)` | sì | `check_numbers`, poi `spiegazioni_regione` |
 | `tool_export(admin_token)` | sì | esporta su CrucialHD, senza pubblicare |
 
-- [ ] Test: senza token gli strumenti che scrivono rispondono con errore; un numero inventato non si salva; `score` e `breakdown` identici prima e dopo.
-- [ ] La skill scrive i testi solo per le regioni con la classe cambiata, prima di esportare. Se i testi falliscono, il sito si pubblica lo stesso con quelli deterministici.
+- [x] Test: senza token gli strumenti che scrivono rispondono con errore; un numero inventato non si salva; `score` e `breakdown` identici prima e dopo.
+- [x] La skill scrive i testi solo per le regioni con la classe cambiata, prima di esportare. Se i testi falliscono, il sito si pubblica lo stesso con quelli deterministici.
 
 Pubblicare non è uno strumento MCP: resta nello script della skill, con il `gh` dell'utente e nessun token nei container.
+
+Scelte fatte scrivendo il codice:
+
+- La skill usa `limen region-text`, la stessa logica da riga di comando: l'attività pianificata non dipende da un server MCP acceso né da un token.
+- I lavori lunghi passano da `scripts/refresh.sh` (`--dati`, `--prova`), che ha già lucchetto, controllo del disco e tetti di tempo. Nel container lo script non c'è e gli strumenti rispondono con un errore.
+- Un testo più vecchio di `LLM__BRIEFING_MIN_HOURS`, o su una classe diversa da quella di adesso, non si mostra più, né nell'API né sul sito.
+- Un testo si riscrive ogni giorno anche a classe ferma, se la regione è da Moderato in su: la pioggia di ieri non è quella di oggi.
 
 ## PR C — Fact check con il bollettino
 

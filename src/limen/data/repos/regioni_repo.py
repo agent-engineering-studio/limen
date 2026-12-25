@@ -11,6 +11,7 @@ import json
 from typing import Any
 
 from limen.data.db import acquire
+from limen.data.repos.spiegazioni_repo import scaduta
 
 _RANGO = {"None": 0, "Low": 1, "Moderate": 2, "High": 3, "VeryHigh": 4}
 
@@ -152,6 +153,11 @@ async def monitoraggio() -> list[dict[str, Any]]:
     for r in spiegazioni:
         if (reg := out.get(str(r["aoi_id"]))) is None:
             continue
+        # Un testo scaduto, o su una classe che non è più quella di adesso, non si mostra.
+        if scaduta(r["scritta"]):
+            continue
+        if reg["pericoli"].get(r["hazard"], {}).get("classe") != r["livello"]:
+            continue
         voce = {
             "testo": str(r["testo"]),
             "modello": str(r["modello"]),
@@ -161,7 +167,10 @@ async def monitoraggio() -> list[dict[str, Any]]:
         }
         if r["lingua"] == "it":
             reg["spiegazioni"][r["hazard"]] = {**voce, "traduzioni": {}}
-        elif (it := reg["spiegazioni"].get(r["hazard"])) is not None:
+        elif (it := reg["spiegazioni"].get(r["hazard"])) is not None and (
+            voce["scritta"] >= it["scritta"]
+        ):
+            # Una traduzione più vecchia è di un altro testo.
             # Senza l'italiano dell'AI (un ripiego, per esempio) la traduzione
             # di un testo vecchio non si mostra.
             it["traduzioni"][str(r["lingua"])] = voce

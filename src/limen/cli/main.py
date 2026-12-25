@@ -36,6 +36,7 @@ Usage:
     limen lead-time          Quanto prima Limen ha visto un evento, in JSON.
     limen bulletin-check     Un evento contro Limen e il bollettino del giorno prima, in JSON.
     limen forecast-vs-bulletin  Eventi veri contro Limen e il bollettino: il rapporto (#1054).
+    limen region-text        I testi delle regioni scritti da Claude: list | context | save.
     limen sensor             Registro dei sensori dei cittadini: approve, revoke (#253).
     limen measure            AUC e osservate/attese di una feature per cella (#480).
     limen measure-crop-burning I roghi agricoli anticipano gli incendi? Sola lettura (#714).
@@ -760,6 +761,22 @@ def _build_parser() -> argparse.ArgumentParser:
     cycle.add_argument(
         "--attesa-minuti", type=int, default=75, help="quanto aspettare il worker (default 75)"
     )
+    testi = sub.add_parser(
+        "region-text", help="i testi delle regioni scritti da Claude, con i numeri controllati"
+    )
+    azioni = testi.add_subparsers(dest="testi_azione", required=True)
+    azioni.add_parser("list", help="le regioni da raccontare")
+    for nome, aiuto in (
+        ("context", "numeri, regole di scrittura e testo deterministico"),
+        ("save", "salva il testo se supera i controlli"),
+    ):
+        azione = azioni.add_parser(nome, help=aiuto)
+        azione.add_argument("aoi_id")
+        azione.add_argument("pericolo", metavar="hazard", choices=[h.value for h in HazardType])
+    azione.add_argument("--level", dest="livello", required=True, help="il livello di `context`")
+    azione.add_argument("--model", dest="modello", required=True, help="chi ha scritto il testo")
+    azione.add_argument("--file", type=Path, required=True, help="il testo italiano")
+    azione.add_argument("--file-en", type=Path, default=None, help="la versione inglese")
     resoconto = sub.add_parser(
         "radar-event-report",
         help="il radar DPC di un evento verificato: fatti, testo, mappa e grafico orario (#643)",
@@ -908,9 +925,12 @@ def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
     # Con stdio stdout è il protocollo MCP: una riga di log lì rompe il client.
     # Lo stesso per i comandi che su stdout scrivono un JSON.
-    protocollo_su_stdout = args.command in ("bulletin-check", "cycle", "lead-time") or (
-        args.command == "mcp-serve" and trasporto_mcp() == "stdio"
-    )
+    protocollo_su_stdout = args.command in (
+        "bulletin-check",
+        "cycle",
+        "lead-time",
+        "region-text",
+    ) or (args.command == "mcp-serve" and trasporto_mcp() == "stdio")
     configure_logging(
         level=settings.log_level,
         json_output=settings.log_json,
@@ -1004,6 +1024,24 @@ def main(argv: list[str] | None = None) -> int:
         "verify": _run_verify,
         "forecast-history": _run_forecast_history,
     }
+    if args.command == "region-text":
+        from limen.cli import region_text
+
+        if args.testi_azione == "list":
+            return asyncio.run(region_text.elenco())
+        hazard = HazardType(args.pericolo)
+        if args.testi_azione == "context":
+            return asyncio.run(region_text.contesto(args.aoi_id, hazard))
+        return asyncio.run(
+            region_text.salva(
+                args.aoi_id,
+                hazard,
+                livello=args.livello,
+                modello=args.modello,
+                file=args.file,
+                file_en=args.file_en,
+            )
+        )
     if args.command == "cycle":
         from limen.cli.cycle import run as run_cycle
 

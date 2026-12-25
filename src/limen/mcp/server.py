@@ -28,8 +28,11 @@ from limen.mcp.tools import (
     build_static_report,
     cell_breakdown,
     comune_risk,
+    cycle_start,
+    cycle_status,
     ems_attivazioni,
     ems_registro_comuni,
+    export,
     hazards,
     landslide_zone_rain,
     multi_hazard_summary,
@@ -46,6 +49,8 @@ from limen.mcp.tools import (
     risk_summary,
     run_forecast_history,
     run_monitor,
+    text_context,
+    text_save,
     top_comuni,
     top_risk_cells,
 )
@@ -102,6 +107,11 @@ Read tools (open):
   Copernicus EMS e, per una, i comuni toccati con i km² d'acqua osservata.
   Acqua vista dal satellite dopo l'evento (un limite inferiore), mai
   un'allerta: cita `attribuzione` e `avvertenza`.
+* cycle_status() → are scores and forecasts fresh enough to publish
+  (`pronto`), what is late, and the jobs this server started.
+* text_context(aoi_id?, hazard?) → without aoi_id, the regions whose text is
+  to be written; with it, the numbers, the writing rules and the
+  deterministic text of one region. Follow `regole` to the letter.
 
 Admin tools (MCP_ADMIN_TOKEN, fail-closed):
 * run_monitor(aoi_id, admin_token, cell_limit?, hazard?) → run the full
@@ -110,6 +120,14 @@ Admin tools (MCP_ADMIN_TOKEN, fail-closed):
   (idempotent). Recurring builds already run via APScheduler. Landslide only.
 * forecast_history(admin_token, aoi_ids?, hazard?) → persist the per-cell
   forecast trend (+24/48/72h) used by the sidebar / report charts.
+* cycle_start(admin_token) → bring scores and forecasts up to date, in the
+  background. Then poll cycle_status.
+* text_save(admin_token, aoi_id, hazard, livello, testo, testo_en?, modello?)
+  → save the text of a region. `livello` is the one text_context gave. A
+  number that is not in the data, or a class changed in the meantime, is
+  refused with `motivi`: fix it or leave the deterministic text.
+* export(admin_token) → snapshot of the data for the static site, checked and
+  never published, in the background.
 
 Events (experimental, MCP__EVENTI=true; poll only): events/list and
 events/poll serve limen.alert.dispatched, limen.risk.class_changed and
@@ -374,6 +392,51 @@ async def tool_forecast_history(
         return {"error": str(exc)}
 
 
+async def tool_cycle_status() -> dict[str, Any]:
+    """Whether scores and forecasts are fresh enough to publish, and the running jobs."""
+    return await cycle_status()
+
+
+async def tool_text_context(aoi_id: str | None = None, hazard: str | None = None) -> dict[str, Any]:
+    """Numbers and writing rules for one region's text; without aoi_id, the regions to write."""
+    return await text_context(aoi_id, hazard)
+
+
+async def tool_cycle_start(admin_token: str) -> dict[str, Any]:
+    """Bring scores and forecasts up to date in the background (admin only)."""
+    try:
+        return await cycle_start(admin_token)
+    except AdminAuthError as exc:
+        log.warning("limen.mcp.cycle_start_denied", reason=str(exc))
+        return {"error": str(exc)}
+
+
+async def tool_text_save(
+    admin_token: str,
+    aoi_id: str,
+    hazard: str,
+    livello: str,
+    testo: str,
+    testo_en: str = "",
+    modello: str = "claude",
+) -> dict[str, Any]:
+    """Save one region's text if its numbers are in the data (admin only)."""
+    try:
+        return await text_save(admin_token, aoi_id, hazard, livello, testo, testo_en, modello)
+    except AdminAuthError as exc:
+        log.warning("limen.mcp.text_save_denied", reason=str(exc))
+        return {"error": str(exc)}
+
+
+async def tool_export(admin_token: str) -> dict[str, Any]:
+    """Snapshot the data for the static site, without publishing it (admin only)."""
+    try:
+        return await export(admin_token)
+    except AdminAuthError as exc:
+        log.warning("limen.mcp.export_denied", reason=str(exc))
+        return {"error": str(exc)}
+
+
 #: Gli strumenti di sola lettura, nell'ordine in cui i client li vedono.
 STRUMENTI_LETTURA: tuple[Callable[..., Awaitable[Any]], ...] = (
     tool_radar_rain_at,
@@ -397,6 +460,8 @@ STRUMENTI_LETTURA: tuple[Callable[..., Awaitable[Any]], ...] = (
     tool_ems_attivazioni,
     tool_ems_registro_comuni,
     tool_situation,
+    tool_cycle_status,
+    tool_text_context,
 )
 #: I quattro strumenti del protocollo delle applicazioni di OpenDecision
 #: (#768), con i nomi che OpenDecision chiama. Tutti in sola lettura:
@@ -414,6 +479,9 @@ STRUMENTI_ADMIN: tuple[Callable[..., Awaitable[Any]], ...] = (
     tool_run_monitor,
     tool_build_report,
     tool_forecast_history,
+    tool_cycle_start,
+    tool_text_save,
+    tool_export,
 )
 
 
