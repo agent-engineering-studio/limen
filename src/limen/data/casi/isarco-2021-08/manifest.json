@@ -9,6 +9,10 @@
   },
   "cutoff_esempio": "2021-08-04T20:00:00Z",
   "licenza": "CC0-1.0",
+  "fonti_licenza": [
+    "https://data.civis.bz.it/it/dataset/misure-meteo-e-idrografiche (CC0)",
+    "https://docs.opendatahub.com/licensing/ (misure dei dataset aperti: in genere CC0)"
+  ],
   "attribuzione": "Provincia autonoma di Bolzano – Alto Adige, misure meteo e idrografiche; ripubblicate da Open Data Hub",
   "origine": "SIAG: i due canali espongono gli stessi sensori, non sono due prove indipendenti",
   "stazioni": {
@@ -148,18 +152,18 @@
     {
       "file": "hub_hist.json.gz",
       "canale": "hub",
-      "url": "https://mobility.api.opendatahub.com/v2/flat,node/MeteoStation/flow-rate,water-level/2021-08-04/2021-08-07?limit=-1&where=scode.in.(37230PG,32470PG,36750PG)",
-      "scaricato": "2026-12-25T18:35:34Z",
-      "byte": 1083867,
-      "sha256": "67b143f7e58048b08e21878eac015241b0bf9e86a569c8a0547cd77e68191caf"
+      "url": "https://mobility.api.opendatahub.com/v2/flat,node/MeteoStation/flow-rate,water-level/2021-08-03T22:00:00/2021-08-07?limit=-1&where=scode.in.(37230PG,32470PG,36750PG)",
+      "scaricato": "2026-12-25T23:44:39Z",
+      "byte": 1113971,
+      "sha256": "24ad3c16389fad9af0f5ff570b17ce304b8c56aed5535f7c9d54cfa7ebd0ed94"
     },
     {
       "file": "hub_rain.json.gz",
       "canale": "hub",
-      "url": "https://mobility.api.opendatahub.com/v2/flat,node/MeteoStation/precipitation/2021-08-04/2021-08-07?limit=-1&where=scode.eq.37100MS",
-      "scaricato": "2026-12-25T18:35:50Z",
-      "byte": 486106,
-      "sha256": "f7fd03818b3239ff32d930b87fbf009be6cd8a5c18af8f17a72b9dd7e90a6493"
+      "url": "https://mobility.api.opendatahub.com/v2/flat,node/MeteoStation/precipitation/2021-08-03T22:00:00/2021-08-07?limit=-1&where=scode.eq.37100MS",
+      "scaricato": "2026-12-25T23:44:39Z",
+      "byte": 499546,
+      "sha256": "acf4390915f12200a33cdb91abadb8ff34f8881eaa8694427284ca326ef803db"
     }
   ],
   "trasformazioni": [
@@ -174,8 +178,8 @@
   "previsioni_emesse": [],
   "limiti": [
     "il livello vale solo dentro la stessa stazione: lo zero idrometrico non è pubblicato",
-    "l'ora di registrazione dell'Hub è circa due ore dopo la misura, quanto il fuso estivo: può essere un ritardo o un'ora locale scritta come UTC",
-    "la portata di 32470PG sull'Hub è stata ricaricata nel 2022: nel 2021 potrebbe non esserci stata",
+    "salvo la portata di 32470PG, l'ora di registrazione dell'Hub è circa due ore dopo la misura, quanto il fuso estivo: può essere un ritardo o un'ora locale scritta come UTC",
+    "la portata di 32470PG sull'Hub porta un'ora di registrazione del 2022: è stata ricaricata, e quando la Provincia l'avesse pubblicata non si sa",
     "37230PG non ha dati sull'Hub in questa finestra",
     "del reticolo idrografico si conosce solo il nome del corso d'acqua"
   ]

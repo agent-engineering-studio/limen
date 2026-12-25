@@ -50,7 +50,8 @@ e il [portale provinciale delle misure meteo e idrografiche](https://data.civis.
 Il [regime di accesso e licenza](https://docs.opendatahub.com/licensing/) va
 controllato per le misure effettive, non dedotto dai metadati della stazione.
 La [risorsa storica provinciale](https://data.civis.bz.it/it/dataset/misure-meteo-e-idrografiche/resource/8cc47a38-1a93-47bf-871d-07b49dce56d0)
-è catalogata CC0; non ne segue la stessa licenza per ogni serie del Hub.
+è catalogata CC0. Per l'Hub la documentazione dice che le misure dei dataset
+aperti sono in genere CC0: non è una dichiarazione serie per serie.
 
 ![Schema: Provincia e Open Data Hub possono esporre la stessa misura; dopo il confronto di identità e timestamp si conserva un dato con provenienza tracciabile.](figure/odh-fonti.svg)
 
@@ -59,7 +60,7 @@ La [risorsa storica provinciale](https://data.civis.bz.it/it/dataset/misure-mete
 Per riconoscere un duplicato non basta confrontare due numeri. Si controllano
 ente, identificativo, sensore, variabile, unità e istante; eventuali
 divergenze restano visibili nel rapporto. Inoltre, **livello e portata sono
-grandezze diverse**: un livello in metri è relativo allo zero idrometrico
+grandezze diverse**: un livello in centimetri è relativo allo zero idrometrico
 della stazione; non si confronta direttamente con un altro idrometro e
 non si trasforma in metri cubi al secondo senza una relazione verificata.
 
@@ -95,8 +96,8 @@ punto interrogativo non dice nulla sul livello del rischio.*
 | Previsioni archiviate, se esistono | Emissione, validità, versione, sorgente e anticipo | Ripetere solo un confronto davvero possibile a quella data |
 | Manifest | Finestra UTC, licenza, attribuzione, versioni, checksum e trasformazioni | Ripetere la prova sulla stessa copia senza dipendere da API live |
 
-La licenza è CC0 in entrambi i cataloghi, quindi pubblichiamo i record e non
-solo lo schema. Lo snapshot è nella cartella `src/limen/data/casi/isarco-2021-08/`:
+La Provincia, che è l'origine delle misure, le pubblica come CC0: per questo
+conserviamo i record e non solo lo schema. Lo snapshot è nella cartella `src/limen/data/casi/isarco-2021-08/`:
 le risposte originali, compresse, e un manifest con indirizzi, orari di
 scarico e impronte. Un comando rilegge tutto, senza rete e senza database:
 
@@ -108,7 +109,7 @@ Se un file cambia, il comando si ferma. Non servono GPU né modelli.
 
 ## 5. Che cosa hanno visto le stazioni
 
-![Pioggia oraria a Vipiteno e portata in tre stazioni fra il 4 e il 6 agosto 2021: la pioggia si concentra fra il pomeriggio del 4 e l'una di notte del 5; le portate salgono dalla sera e hanno il massimo intorno a mezzanotte.](figure/odh-piena-2021.svg)
+![Pioggia oraria a Vipiteno e portata in tre stazioni fra il 4 e il 6 agosto 2021: la pioggia si concentra fra il pomeriggio del 4 e le tre di notte del 5; le portate salgono dalla sera e hanno il massimo intorno a mezzanotte.](figure/odh-piena-2021.svg)
 
 *Figura 5. Misure della Provincia autonoma di Bolzano, licenza CC0, grezze e
 non validate. Una lettura mancante interromperebbe la linea; qui non ne manca
@@ -121,16 +122,20 @@ nessuna.*
 | Isarco a Vipiteno | 288 su 288 | 42,9 m³/s | 4 agosto, 22:20 |
 | Pioggia a Vipiteno | 576 su 576 | 60,1 mm in due giorni | — |
 
+«Quando» è la prima lettura al massimo: in tutte e tre le stazioni lo stesso
+valore torna almeno un'altra volta.
+
 Dove i due canali hanno la stessa stazione, ogni istante comune ha lo stesso
 valore: è lo stesso sensore, visto da due porte. Due trappole trovate per strada:
 
 - l'Open Data Hub tiene insieme letture da 5 minuti e totali giornalieri di
   pioggia. Sommandoli, 60,1 mm diventano 127,4;
 - l'ora di registrazione dell'Hub è circa due ore dopo la misura, quanto il
-  fuso estivo. Può essere un vero ritardo, o un'ora locale scritta come UTC.
-  Per questo non certifichiamo che cosa si sapesse quella sera.
+  fuso estivo: un vero ritardo, o un'ora locale scritta come UTC. La portata
+  dell'Isarco a Vipiteno porta invece un'ora del 2022, perché è stata
+  ricaricata. Per questo non certifichiamo che cosa si sapesse quella sera.
 
-Il [rapporto completo](../misure/caso_isarco-2021-08.md) ha coperture, limiti e impronte.
+Il [rapporto completo](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/caso_isarco-2021-08.md) ha coperture, limiti e impronte.
 
 ## 6. Che cosa ci portiamo a casa
 

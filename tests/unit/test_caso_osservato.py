@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import socket
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -75,10 +76,10 @@ def test_un_unita_sbagliata_ferma_la_lettura() -> None:
 
 
 def test_un_buco_resta_un_buco() -> None:
-    letture = [_oss(0, 0.5), _oss(0, 0.5), _oss(10, 0.0), _oss(20, None), _oss(50, 1.0)]
-    tutte, copertura = co.completa(letture, _SERIE, _FINESTRA)
+    letture = [_oss(0, 0.5), _oss(10, 0.0), _oss(20, None), _oss(50, 1.0)]
+    tutte = co.griglia(letture, _SERIE, _FINESTRA)
     assert [o.valore for o in tutte] == [0.5, 0.0, None, None, None, 1.0]
-    assert copertura == co.Copertura(6, 3, 1, ((_t(20), 3),))
+    assert co.copertura(tutte) == co.Copertura(6, 3, ((_t(20), 3),))
     assert co.somma_oraria(tutte, _FINESTRA) == [(_T0, None)]
     assert co.massimo([_oss(0, None)]) is None
 
@@ -87,6 +88,32 @@ def test_un_contatore_azzerato_e_un_buco_nel_contatore() -> None:
     letture = [_oss(0, 5.0), _oss(10, 7.0), _oss(20, 1.5), _oss(30, None), _oss(40, 4.0)]
     letture.append(_oss(50, 4.5))
     assert [o.valore for o in co.dal_contatore(letture)] == [None, 2.0, 1.5, None, None, 0.5]
+
+
+def test_un_contatore_con_righe_assenti_non_carica_il_buco_su_un_passo() -> None:
+    letture = [_oss(0, 5.0), _oss(10, 7.0), _oss(40, 12.0), _oss(50, 12.5)]
+    tutte = co.dal_contatore(co.griglia(letture, _SERIE, _FINESTRA))
+    assert [o.valore for o in tutte] == [None, 2.0, None, None, None, 0.5]
+
+
+def test_i_doppioni_dello_stesso_canale_si_contano() -> None:
+    lette = [_oss(0, 1.0), _oss(0, 1.0), _oss(10, 99.0), _oss(10, 1.0)]
+    unici, doppioni = co.senza_doppioni(lette)
+    assert [o.valore for o in unici] == [1.0, 99.0]
+    assert doppioni == co.Doppioni(uguali=1, divergenti=1)
+
+
+def test_un_doppione_che_si_contraddice_toglie_il_go(monkeypatch: pytest.MonkeyPatch) -> None:
+    originale = co.leggi_hub
+
+    def con_un_doppione(righe: Any, passi: Any) -> list[co.Osservazione]:
+        lette = originale(righe, passi)
+        return [*lette, *(replace(o, valore=-1.0) for o in lette[:1])]
+
+    monkeypatch.setattr(co, "leggi_hub", con_un_doppione)
+    m, serie = co.leggi_caso(co.CASI / case_report.CASO)
+    esito, motivo = case_report.esiti(m, serie)["archivio"]
+    assert esito == "INCONCLUSIVE" and "ripetute con un altro valore" in motivo
 
 
 def test_una_lettura_arrivata_dopo_non_era_utilizzabile() -> None:
@@ -108,7 +135,7 @@ def test_lo_snapshot_vero_e_quello_dell_audit() -> None:
     pioggia = serie["37100MS", "pioggia"]
     assert pioggia.copertura.presenti == 576
     assert sum(o.valore or 0 for o in pioggia.osservazioni) == pytest.approx(60.1)
-    assert serie["32470PG", "portata"].confronto == co.Confronto(276, 0, 0.0)
+    assert serie["32470PG", "portata"].confronto == co.Confronto(288, 0, 0.0)
     assert serie["37230PG", "portata"].confronto is None
     assert all(not s.copertura.buchi for s in serie.values())
     assert m.previsioni_emesse == []

@@ -98,6 +98,7 @@ class Manifest(_Rigido):
     finestra: Finestra
     cutoff_esempio: AwareDatetime
     licenza: str
+    fonti_licenza: list[str]
     attribuzione: str
     origine: str
     stazioni: dict[str, Stazione]
@@ -124,9 +125,16 @@ class Osservazione:
 class Copertura:
     attese: int
     presenti: int
-    doppie: int
     buchi: tuple[tuple[datetime, int], ...]
     """Ogni buco: il primo passo mancante e quanti ne mancano di fila."""
+
+
+@dataclass(frozen=True, slots=True)
+class Doppioni:
+    """Righe ripetute nello **stesso** canale: identiche, o con valori che si contraddicono."""
+
+    uguali: int = 0
+    divergenti: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +149,7 @@ class SerieLetta:
     serie: Serie
     osservazioni: tuple[Osservazione, ...]
     copertura: Copertura
+    doppioni: Doppioni
     confronto: Confronto | None
     """Provincia contro Hub sugli istanti comuni; ``None`` se c'è un canale solo."""
 
@@ -190,10 +199,28 @@ def leggi_hub(
     return out
 
 
+def senza_doppioni(osservazioni: Sequence[Osservazione]) -> tuple[list[Osservazione], Doppioni]:
+    """La prima riga di ogni istante, e quante altre c'erano: uguali o in contraddizione."""
+    per_istante: dict[datetime, Osservazione] = {}
+    uguali = divergenti = 0
+    for o in osservazioni:
+        prima = per_istante.setdefault(o.istante, o)
+        if prima is o:
+            continue
+        if prima.valore == o.valore:
+            uguali += 1
+        else:
+            divergenti += 1
+    return list(per_istante.values()), Doppioni(uguali, divergenti)
+
+
 def unisci(
     provincia: Sequence[Osservazione], hub: Sequence[Osservazione]
 ) -> tuple[list[Osservazione], Confronto | None]:
-    """Una lettura per istante. Vale quella provinciale: è l'origine, l'Hub la ripubblica."""
+    """Una lettura per istante, da canali già senza doppioni.
+
+    Vale quella provinciale: è l'origine, l'Hub la ripubblica.
+    """
     per_istante = {o.istante: o for o in hub}
     prime = {o.istante for o in provincia}
     out: list[Osservazione] = []
@@ -216,7 +243,7 @@ def unisci(
 
 
 def dal_contatore(osservazioni: Sequence[Osservazione]) -> list[Osservazione]:
-    """Da un totale progressivo alla quantità di ogni passo.
+    """Da un totale progressivo, su una griglia completa, alla quantità di ogni passo.
 
     Dopo un azzeramento la quantità è quella segnata dal contatore. Dopo un buco
     non si sa in quale passo è caduta: resta ``None``, non si spalma.
@@ -239,19 +266,19 @@ def _passi(finestra: Finestra, minuti: int) -> list[datetime]:
     ]
 
 
-def completa(
+def griglia(
     osservazioni: Sequence[Osservazione], serie: Serie, finestra: Finestra
-) -> tuple[list[Osservazione], Copertura]:
+) -> list[Osservazione]:
     """Un'osservazione per ogni passo della finestra: dove manca, ``valore=None``."""
-    dentro = [o for o in osservazioni if finestra.contiene(o.istante)]
-    per_istante: dict[datetime, Osservazione] = {}
-    for o in dentro:
-        per_istante.setdefault(o.istante, o)
-    attesi = _passi(finestra, serie.passo_minuti)
-    tutte = [
+    per_istante = {o.istante: o for o in osservazioni}
+    return [
         per_istante.get(t) or Osservazione(serie.stazione, serie.variabile, t, None, ())
-        for t in attesi
+        for t in _passi(finestra, serie.passo_minuti)
     ]
+
+
+def copertura(tutte: Sequence[Osservazione]) -> Copertura:
+    """Letture presenti e buchi di una griglia completa."""
     buchi: list[tuple[datetime, int]] = []
     aperto = False
     for o in tutte:
@@ -263,7 +290,7 @@ def completa(
             buchi.append((o.istante, 1))
             aperto = True
     presenti = sum(1 for o in tutte if o.valore is not None)
-    return tutte, Copertura(len(attesi), presenti, len(dentro) - len(per_istante), tuple(buchi))
+    return Copertura(len(tutte), presenti, tuple(buchi))
 
 
 def disponibilita(osservazioni: Iterable[Osservazione], cutoff: datetime) -> dict[str, int]:
@@ -326,12 +353,12 @@ def leggi_caso(cartella: Path) -> tuple[Manifest, dict[Chiave, SerieLetta]]:
     out: dict[Chiave, SerieLetta] = {}
     for s in m.serie:
         k = (s.stazione, str(s.variabile))
-        unite, confronto = unisci(
-            [o for o in provincia[k] if m.finestra.contiene(o.istante)],
-            [o for o in hub[k] if m.finestra.contiene(o.istante)],
-        )
+        prov, d1 = senza_doppioni([o for o in provincia[k] if m.finestra.contiene(o.istante)])
+        dall_hub, d2 = senza_doppioni([o for o in hub[k] if m.finestra.contiene(o.istante)])
+        unite, confronto = unisci(prov, dall_hub)
+        tutte = griglia(unite, s, m.finestra)
         if s.accumulo == "contatore":
-            unite = dal_contatore(unite)
-        tutte, copertura = completa(unite, s, m.finestra)
-        out[k] = SerieLetta(s, tuple(tutte), copertura, confronto)
+            tutte = dal_contatore(tutte)
+        doppioni = Doppioni(d1.uguali + d2.uguali, d1.divergenti + d2.divergenti)
+        out[k] = SerieLetta(s, tuple(tutte), copertura(tutte), doppioni, confronto)
     return m, out

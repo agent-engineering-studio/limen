@@ -55,10 +55,12 @@ def esiti(m: Manifest, serie: Mapping[Chiave, SerieLetta]) -> dict[str, tuple[st
     """L'esito dell'archivio e quello del replay, ognuno con il suo motivo."""
     buchi = sum(s.copertura.attese - s.copertura.presenti for s in serie.values())
     diverse = sum(s.confronto.diverse for s in serie.values() if s.confronto)
-    if buchi or diverse:
+    contrari = sum(s.doppioni.divergenti for s in serie.values())
+    if buchi or diverse or contrari:
         archivio = (
             "INCONCLUSIVE",
-            f"{buchi} letture mancanti e {diverse} diverse fra i due canali: vanno spiegate prima",
+            f"{buchi} letture mancanti, {diverse} diverse fra i due canali, "
+            f"{contrari} ripetute con un altro valore: vanno spiegate prima",
         )
     else:
         archivio = ("GO", "ogni serie è completa e i due canali concordano su ogni istante comune")
@@ -107,6 +109,13 @@ def testo(m: Manifest, serie: Mapping[Chiave, SerieLetta]) -> str:
             picco, quando = f"{_it(totale)} mm in tutto", "—"
         elif (p := massimo(s.osservazioni)) is not None and p.valore is not None:
             picco, quando = f"{_it(p.valore)} {UNITA[variabile]}", _ora(p.istante)
+            pari = sum(1 for o in s.osservazioni if o.valore == p.valore) - 1
+            if pari:
+                quando += (
+                    f" (stesso valore in altre {pari})"
+                    if pari > 1
+                    else " (stesso valore in un'altra)"
+                )
         else:
             picco, quando = "non misurato", "—"
         r.append(f"| {nome} | {variabile} | {letture} | {_buchi(s)} | {picco} | {quando} |")
@@ -116,21 +125,24 @@ def testo(m: Manifest, serie: Mapping[Chiave, SerieLetta]) -> str:
         "",
         f"{m.origine}.",
         "",
-        "| Stazione | Variabile | Istanti comuni | Valori diversi |",
-        "|---|---|---|---|",
+        "| Stazione | Variabile | Istanti comuni | Valori diversi | Doppioni | In contraddizione |",
+        "|---|---|---|---|---|---|",
     ]
     for (codice, variabile), s in serie.items():
         c = s.confronto
         r.append(
             f"| `{codice}` | {variabile} | "
-            + (f"{c.comuni} | {c.diverse} |" if c else "un canale solo | — |")
+            + (f"{c.comuni} | {c.diverse}" if c else "un canale solo | —")
+            + f" | {s.doppioni.uguali} | {s.doppioni.divergenti} |"
         )
     r += [
         "",
-        "## Che cosa si poteva sapere allora",
+        "## Che cosa era già sull'Open Data Hub",
         "",
-        f"Letture misurate fino alle {_ora(m.cutoff_esempio)}, secondo l'ora di registrazione "
-        "dichiarata dall'Hub. «Ignote» vuol dire che nessun canale dice quando sono arrivate.",
+        f"Letture misurate fino alle {_ora(m.cutoff_esempio)}, prendendo alla lettera l'ora di "
+        "registrazione scritta dall'Hub. Le utilizzabili sono un minimo: se quell'ora fosse "
+        "locale e non UTC, sarebbero di più. «Tardive» riguarda solo l'Hub: quando le abbia "
+        "pubblicate la Provincia non si sa. «Ignote»: nessun canale dà un'ora di registrazione.",
         "",
         "| Stazione | Variabile | Utilizzabili | Tardive | Ignote | Mancanti |",
         "|---|---|---|---|---|---|",
@@ -140,6 +152,7 @@ def testo(m: Manifest, serie: Mapping[Chiave, SerieLetta]) -> str:
         r.append(f"| `{codice}` | {variabile} | " + " | ".join(str(n) for n in d.values()) + " |")
     r += ["", "## Limiti", ""]
     r += [f"- {x}." for x in (*m.limiti, f"qualità {m.maschera_qualita}", m.impatto_indipendente)]
+    r += ["", "## Licenza", "", *(f"- {x}" for x in m.fonti_licenza)]
     r += ["", "## Trasformazioni", "", *(f"- {x}." for x in m.trasformazioni)]
     r += ["", "## File originali", "", "| File | Scaricato (UTC) | SHA-256 |", "|---|---|---|"]
     r += [f"| `{g.file}` | {g.scaricato:%Y-%m-%d %H:%M} | `{g.sha256[:16]}…` |" for g in m.grezzi]
@@ -157,6 +170,8 @@ def metriche(m: Manifest, serie: Mapping[Chiave, SerieLetta]) -> dict[str, objec
         "readings_expected": sum(s.copertura.attese for s in serie.values()),
         "readings_present": sum(s.copertura.presenti for s in serie.values()),
         "channel_mismatches": sum(s.confronto.diverse for s in serie.values() if s.confronto),
+        "duplicates": sum(s.doppioni.uguali for s in serie.values()),
+        "conflicting_duplicates": sum(s.doppioni.divergenti for s in serie.values()),
         "archive_outcome": esito["archivio"][0],
         "replay_outcome": esito["replay"][0],
     }
