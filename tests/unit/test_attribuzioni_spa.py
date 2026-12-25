@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+from limen.cli.main import _build_parser
 from limen.config.catalogo_dati import VoceDato, carica_catalogo
 
 _RADICE = Path(__file__).resolve().parents[2]
@@ -129,3 +130,38 @@ def test_il_dwd_e_citato_dove_si_vedono_i_suoi_modelli() -> None:
     assert "Based on data from Deutscher Wetterdienst" in attribuzioni
     for dove in ("components/ComeNasce.tsx", "lib/fonti.ts"):
         assert "meteoDwd(" in (_SPA / dove).read_text(encoding="utf-8"), dove
+
+
+def _valori(nome: str) -> list[str]:
+    """Ogni ``nome: "…"`` dentro i blocchi ``ottenere`` di fonti.ts."""
+    testo = (_SPA / "lib" / "fonti.ts").read_text(encoding="utf-8")
+    return re.findall(rf'^      {nome}: "([^"]+)",$', testo, re.MULTILINE)
+
+
+def test_ogni_variabile_delle_fonti_e_negli_esempi_di_env() -> None:
+    esempi = [_RADICE / ".env.example", *sorted((_RADICE / "env").glob("*.env.example"))]
+    chiavi = {
+        chiave
+        for esempio in esempi
+        for chiave in re.findall(
+            r"^#?([A-Z][A-Z0-9_]*)=", esempio.read_text(encoding="utf-8"), re.MULTILINE
+        )
+    }
+    variabili = _valori("variabile")
+    assert variabili, "nessuna variabile trovata: il controllo non vede più fonti.ts"
+    assert set(variabili) <= chiavi, set(variabili) - chiavi
+
+
+def test_ogni_comando_delle_fonti_esiste() -> None:
+    sottocomandi: set[str] = set()
+    for azione in _build_parser()._actions:
+        if azione.dest == "command" and azione.choices is not None:
+            sottocomandi = set(azione.choices)
+    comandi = _valori("comando")
+    assert comandi, "nessun comando trovato: il controllo non vede più fonti.ts"
+    for comando in comandi:
+        parole = comando.split()
+        if parole[0] == "limen":
+            assert parole[1] in sottocomandi, comando
+        else:
+            assert (_RADICE / parole[0]).is_file(), comando
