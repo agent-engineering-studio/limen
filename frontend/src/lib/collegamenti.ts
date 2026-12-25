@@ -51,19 +51,28 @@ const SEZIONE: Record<string, string> = {
   "wildfire.slope": "incendi",
 };
 
-const SEZIONE_PERICOLO: Record<HazardType, string> = {
+/** L'indirizzo di quella sezione, o `null` se il componente non ne ha una. */
+export function sezioneComponente(hazard: HazardType, key: string): string | null {
+  const chiave = `${hazard}.${key}`;
+  return Object.hasOwn(SEZIONE, chiave) ? `#/algoritmi/${SEZIONE[chiave]}` : null;
+}
+
+export const SEZIONE_PERICOLO: Record<HazardType, string> = {
   landslide: "frane",
   flood: "allagamenti",
   wildfire: "incendi",
 };
 
-const componente = (id: string, nome: Testo, cosa: Testo): Nodo => ({
-  id,
-  colonna: "componente",
-  nome,
-  cosa,
-  href: `#/algoritmi/${SEZIONE[id.replace("componente:", "")]}`,
-});
+const componente = (id: string, nome: Testo, cosa: Testo): Nodo => {
+  const [hazard, key] = id.replace("componente:", "").split(".") as [HazardType, string];
+  return {
+    id,
+    colonna: "componente",
+    nome,
+    cosa,
+    href: sezioneComponente(hazard, key)!,
+  };
+};
 
 const enteRipetuto = (ente: string): boolean => FONTI.filter((f) => f.ente === ente).length > 1;
 

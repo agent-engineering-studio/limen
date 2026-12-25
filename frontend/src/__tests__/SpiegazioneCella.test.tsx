@@ -13,6 +13,7 @@ import {
   righeComponenti,
 } from "../components/SpiegazioneCella";
 import { defaultApiClient } from "../lib/api-client";
+import { sezioneComponente } from "../lib/collegamenti";
 import { HazardProvider } from "../lib/hazard";
 import { render, screen, within } from "../test-utils";
 import type { CellBreakdownResponse } from "../types";
@@ -213,5 +214,40 @@ describe("cella non misurata", () => {
     expect(await screen.findByText(/catena FWI non è disponibile/)).toBeInTheDocument();
     expect(screen.getByText("Da dove viene")).toBeInTheDocument();
     expect(container.textContent).not.toContain("0.00");
+  });
+});
+
+describe("dal nome del componente agli algoritmi", () => {
+  it("la funzione dà l'ancora, o null se il componente non ha una sezione", () => {
+    expect(sezioneComponente("landslide", "s")).toBe("#/algoritmi/s-il-posto");
+    expect(sezioneComponente("flood", "pluvial")).toBe("#/algoritmi/la-spinta-della-pioggia");
+    expect(sezioneComponente("flood", "s")).toBeNull();
+    expect(sezioneComponente("wildfire", "constructor")).toBeNull();
+  });
+
+  it("il nome è un link alla sua sezione, e il «?» resta", () => {
+    render(<PercheQuestoNumero data={FRANA} hazard="landslide" />);
+    const s = within(riga("S statico"));
+    expect(s.getByRole("link", { name: "S statico" })).toHaveAttribute(
+      "href",
+      "#/algoritmi/s-il-posto",
+    );
+    expect(s.getByRole("button")).toBeInTheDocument();
+  });
+
+  it("anche per gli altri pericoli, e anche dove il valore non è misurato", () => {
+    render(
+      <PercheQuestoNumero
+        data={{
+          ...ALLUVIONE,
+          completezza: { ...FRANA.completezza!, segnali_mancanti: ["portata"] },
+        }}
+        hazard="flood"
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Fiume" })).toHaveAttribute(
+      "href",
+      "#/algoritmi/la-spinta-del-fiume",
+    );
   });
 });

@@ -20,6 +20,7 @@ import type { HazardType } from "../types";
 import type { ProvenienzaResponse } from "../types";
 import "../fonti.css";
 import { useProvenienza } from "./ComeNasce";
+import CopiaLink from "./CopiaLink";
 import SourceHealthPanel from "./SourceHealthPanel";
 
 const T = testi(
@@ -62,9 +63,6 @@ const T = testi(
     iscrizione: "Pagina di iscrizione",
     variabile: "Variabile",
     comando: "Comando",
-    copia: "Copia link",
-    copiato: "Link copiato",
-    copiaManuale: "Copia l'indirizzo dalla barra del browser",
     nessuna: "Nessuna fonte con questi filtri.",
   },
   {
@@ -106,9 +104,6 @@ const T = testi(
     iscrizione: "Sign-up page",
     variabile: "Variable",
     comando: "Command",
-    copia: "Copy link",
-    copiato: "Link copied",
-    copiaManuale: "Copy the address from the browser bar",
     nessuna: "No source matches these filters.",
   },
 );
@@ -141,36 +136,6 @@ function Marchio({ f }: { f: Fonte }): JSX.Element {
     <div className="fonte-marchio">
       <span className="fonte-nome">{f.ente}</span>
     </div>
-  );
-}
-
-function CopiaLink({ id }: { id: string }): JSX.Element {
-  const t = useTesti(T);
-  const [esito, setEsito] = useState<"copiato" | "manuale" | null>(null);
-  const copia = async (): Promise<void> => {
-    const rotta = `#/fonti/${id}`;
-    const { origin, pathname, search } = window.location;
-    try {
-      await navigator.clipboard.writeText(
-        `${origin}${pathname}${search}${rotta}`,
-      );
-      setEsito("copiato");
-    } catch {
-      // Senza clipboard (http fuori da localhost) il link resta nella barra.
-      window.location.hash = rotta;
-      setEsito("manuale");
-    }
-  };
-  return (
-    <>
-      <button type="button" onClick={() => void copia()}>
-        {t.copia}
-      </button>
-      <span role="status">
-        {esito === "copiato" ? t.copiato : null}
-        {esito === "manuale" ? t.copiaManuale : null}
-      </span>
-    </>
   );
 }
 
@@ -266,7 +231,7 @@ function Scheda({ f }: { f: Fonte }): JSX.Element {
           >
             {esterno ? t.sito : f.dataset[lingua]}
           </a>
-          <CopiaLink id={f.id} />
+          <CopiaLink rotta={`#/fonti/${f.id}`} />
         </div>
       </div>
     </li>

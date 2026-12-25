@@ -24,7 +24,7 @@ import {
 } from "react";
 
 import { ORIZZONTI } from "../components/Timeline";
-import type { CellSelection, ComuneGeometry, HazardView, RiskLevel } from "../types";
+import type { CellSelection, ComuneGeometry, HazardType, HazardView, RiskLevel } from "../types";
 import { config } from "./env";
 import { useHazard } from "./hazard";
 import { cellaDaHash } from "./link-cella";
@@ -310,12 +310,16 @@ export function riduci(stato: StatoMappa, a: Azione): StatoMappa {
 export interface LinkPosto {
   cella: ReturnType<typeof cellaDaHash>;
   area: Area | null;
+  /** Il pericolo nominato dal link, per aprire la scheda su quello. */
+  pericolo?: HazardType;
 }
 
 function linkDaHash(hash: string): LinkPosto {
+  const stato = rottaMappa(hash) ? statoDaHash(hash) : null;
   return {
     cella: cellaDaHash(hash),
-    area: rottaMappa(hash) ? statoDaHash(hash).area : null,
+    area: stato?.area ?? null,
+    pericolo: stato?.pericolo === "multi" ? undefined : stato?.pericolo,
   };
 }
 
