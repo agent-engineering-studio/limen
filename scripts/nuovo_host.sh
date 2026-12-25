@@ -349,7 +349,7 @@ Fatto. Cosa si riempie da sé, e quando:
   - la previsione per cella: alle 02, 08, 14, 20 :20 UTC;
   - il backup notturno: alle ${SCHEDULER__NIGHTLY_HOUR_UTC:-2}:00 UTC, se BACKUP__BUCKET è impostato;
   - i riferimenti GloFAS: una quota di nodi ogni notte, settimane per tutti.
-Il reverse proxy e i certificati: README, «Installing on a new server».
+Il reverse proxy e i certificati: docs/manual.md, «Installing on a server».
 FINE
 
 # La pagina di installazione (#404): lo stato dei dati, e i download con il

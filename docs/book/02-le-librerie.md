@@ -623,7 +623,7 @@ calcolo, e prima di accettarlo si rifà il backtest del pericolo.
 - Le librerie su GitHub: <https://github.com/agent-engineering-studio>, e
   l'[appendice C](appendice-c-librerie.md) con licenze e link per ciascuna.
 - La sezione *The companion libraries* del
-  [README](https://github.com/agent-engineering-studio/limen/blob/main/README.md),
+  [manuale in inglese](https://github.com/agent-engineering-studio/limen/blob/main/docs/manual.md),
   con una scheda più tecnica per ciascuna.
 - Van Wagner, C. E. (1987). *Development and structure of the Canadian Forest
   Fire Weather Index System*. Canadian Forestry Service, Forestry Technical

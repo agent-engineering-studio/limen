@@ -27,7 +27,7 @@ Già pronto nel repository, e da non rifare:
 - `scripts/nuovo_host.sh` con `--controlla`, `--ripristina`, `--da-zero`,
   `--solo-stack` (#306, epica #308);
 - il backup notturno dello stato su un bucket S3-compatibile (`BACKUP__*`,
-  #304), `limen backup`, `limen backup list`, `limen restore` (README, «Operations»);
+  #304), `limen backup`, `limen backup list`, `limen restore` (`docs/manual.md`, «Operations»);
 - Caddy nel compose (profilo `proxy`, servizio `limen-proxy`, immagine
   `caddy:2.8.4`): con `LIMEN_DOMINIO` impostato `make up` lo avvia e prende
   il certificato da solo (#306);
@@ -47,7 +47,7 @@ Da chiedere, voce per voce:
 
 | Voce | Richiesta | Perché |
 |---|---|---|
-| VPS | 8 vCPU, 16 GB di RAM, 160 GB NVMe, Linux x86_64 | Le immagini di Limen sono `linux/amd64` (README, «Images»). |
+| VPS | 8 vCPU, 16 GB di RAM, 160 GB NVMe, Linux x86_64 | Le immagini di Limen sono `linux/amd64` (`docs/manual.md`, «Images»). |
 | Disco aggiuntivo per i dati | taglia da decidere con la tabella sotto | `DATA_ROOT` e, se si vuole, il cluster Postgres (`LIMEN_PGDATA_DIR`). |
 | Object Storage S3-compatibile | un bucket per `BACKUP__*` | Il backup fuori dal server (#304, #490). `env/backup.env.example` propone già `BACKUP__ENDPOINT_URL=https://r3-it.storage.cloud.it`: verificare sulla console Aruba che sia l'endpoint del bucket comprato. |
 | Traffico in uscita | se è compreso o a consumo, e la soglia | Il traffico della mappa non è misurato (#492, sezione «Costo di esercizio» in [esercizio-e-comunita.md](./esercizio-e-comunita.md)). |
@@ -67,7 +67,7 @@ più quelle successive citate:
 | Dati statici (DTM 5 m, CORINE, carta geolitologica) | ~47 GB | `DATA_ROOT` |
 | Open-Meteo proprio | 10,9 GB (ADR 0001) | volume del profilo `meteo` |
 | Archivio radar IT-DPC-SRI | ~51 GB | `uv run dpc-radar init "$DATA_ROOT/dpc-radar" --history`, solo per il backtest: si può lasciare fuori |
-| Backup dello stato | 202 MB per backup, retention 30 giorni (README, «Backup and restore») | bucket `BACKUP__*`, non la VPS |
+| Backup dello stato | 202 MB per backup, retention 30 giorni (`docs/manual.md`, «Backup and restore») | bucket `BACKUP__*`, non la VPS |
 
 Il server attuale ha 423 GB di modelli in `/srv/models`, ma senza GPU i modelli
 generativi non servono: resta solo quello dell'embedding (~600 MB, se si tiene
@@ -146,7 +146,7 @@ non lo vede. Due strade:
 - **B: copia della cartella del MinIO.** Si copia `LIMEN_BACKUP_DIR` sulla VPS
   (per esempio con `rsync` via SSH), si mettono sulla VPS le stesse
   `LIMEN_MINIO_ROOT_*` e `BACKUP__*` e si avvia il MinIO locale (`docker-compose.backup.yml`, profilo `backup`:
-  README, «Operations») prima del ripristino. Funziona, ma lascia il backup fuori sede solo per il tempo della
+  `docs/manual.md`, «Operations») prima del ripristino. Funziona, ma lascia il backup fuori sede solo per il tempo della
   copia.
 
 Le variabili, da `env/backup.env.example` (i valori segreti li dà la console Aruba e non
@@ -182,7 +182,7 @@ catena FWI, riferimenti GloFAS. Le tabelle derivate arrivano solo con lo
 schema e si riempiono con `scripts/load_static_data.sh` e con il primo sweep orario.
 `scripts/load_static_data.sh` sulla VPS scarica le sorgenti (DTM, CORINE, ISPRA: ore la
 prima volta): in alternativa, `limen static-snapshot export` sul server
-attuale e `limen static-snapshot import` sulla VPS (README, «Static data»).
+attuale e `limen static-snapshot import` sulla VPS (`docs/manual.md`, «Static data»).
 
 ### Go/no-go
 
@@ -412,6 +412,6 @@ Fino allo spegnimento, il server attuale è il rollback.
 - [deployment.md](./deployment.md), [runbook.md](./runbook.md),
   [inference.md](./inference.md), [HANDOFF.md](./HANDOFF.md)
 - [analisi-costi-cloud.md](./analisi-costi-cloud.md) (footprint misurato)
-- README: «Installing on a new server», «Backup and restore», «Reverse proxy
+- [manual.md](./manual.md): «Installing on a server», «Backup and restore», «Reverse proxy
   and certificates», «Published ports: Docker bypasses ufw»
 - Issue: #618, #307, #308, #304, #306, #490, #492, #736

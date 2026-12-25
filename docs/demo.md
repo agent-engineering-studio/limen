@@ -54,5 +54,5 @@ atteso per la demo — il sistema **degrada** senza sollevare errori.
 | `scripts/init_data.sh` | **intero territorio nazionale** (20 regioni) + download **e-ITALICA** da Zenodo + bootstrap + calibrate | ⏳ **grande**: download esterni e minuti di elaborazione |
 | `( cd frontend && npm ci && npm run dev )` | mappa interattiva su `:5173` | build npm |
 
-Per il percorso completo e la modalità produzione vedi il [README](../README.md)
+Per il percorso completo e la modalità produzione vedi il [manuale](./manuale.md)
 e il [runbook](./runbook.md).

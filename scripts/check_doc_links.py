@@ -32,7 +32,7 @@ def _broken(md: Path) -> list[str]:
 
 
 def main() -> int:
-    docs = [*sorted((ROOT / "docs").rglob("*.md")), ROOT / "README.md"]
+    docs = [*sorted((ROOT / "docs").rglob("*.md")), ROOT / "README.md", ROOT / "README.it.md"]
     broken = [problem for md in docs for problem in _broken(md)]
     for problem in broken:
         print(f"link rotto: {problem}", file=sys.stderr)

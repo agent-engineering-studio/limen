@@ -1,7 +1,7 @@
 # Limen sui cloud pubblici
 
-Il target di produzione di Limen è un **VPS con Docker** (vedi «Installing on a
-server» nel README principale). Questa cartella raccoglie, un provider per
+Il target di produzione di Limen è un **VPS con Docker** (vedi
+[«Installing on a server»](../../docs/manual.md#installing-on-a-server) nel manuale). Questa cartella raccoglie, un provider per
 sottocartella, gli script per portare un'istanza che gira su servizi gestiti
 di un cloud pubblico, senza cambiare il codice applicativo.
 

@@ -3,7 +3,7 @@
 Limen ha un server MCP, `limen-ops`: Claude lo usa per leggere i dati della
 **tua** installazione e rispondere a domande in italiano. La
 demo statica non ha un server: per questa guida serve Limen installato
-([come si installa](../README.md#installing-on-a-server)).
+([come si installa](./manual.md#installing-on-a-server)).
 
 > **Non è un'allerta ufficiale.** Limen è uno strumento di studio. Per le
 > allerte valgono i bollettini della Protezione Civile e del tuo Comune.
@@ -103,7 +103,7 @@ motore di Limen, e Claude li legge.
   installazione. Se il computer era spento, possono essere vecchie: chiedi a
   Claude a quando risalgono i dati.
 - **Le previsioni sono previsioni.** Quanto ci prendono è scritto in
-  [«Does it work?»](../README.md#does-it-work-what-we-measured).
+  [«Does it work?»](./manual.md#does-it-work-what-we-measured).
 
 ## Se non funziona
 

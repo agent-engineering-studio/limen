@@ -60,7 +60,7 @@ un `load_static_data.sh` già in corso.
 ## 2. Backup fuori dal server (#490)
 
 **Stato.** Il backup notturno dello stato funziona (#304): ~202 MB in 41 s,
-ripristinato e verificato in 62 s (README, «Backup and restore»). Finisce sul
+ripristinato e verificato in 62 s (`docs/manual.md`, «Backup and restore»). Finisce sul
 MinIO locale (`infra/docker/docker-compose.backup.yml`), cioè sulla stessa
 macchina: protegge da un errore o da un database rotto, non da un guasto del
 disco. Rimandata su richiesta del curatore; il 13/11 il curatore prepara un

@@ -72,7 +72,7 @@ channels.
 
 Coverage is **national: all twenty regions**, about **312,000 cells** of one
 square kilometre (the exact count and the grid are in the
-[project README](../../README.md)). The pilot on which the system was first
+[manual](../manual.md)). The pilot on which the system was first
 validated is Puglia and Basilicata.
 
 ## Who it is for
