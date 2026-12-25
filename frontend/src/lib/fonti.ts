@@ -196,8 +196,8 @@ export const FONTI: readonly Fonte[] = [
       comando: "scripts/weather_profile.sh",
     },
     senza: t(
-      "Senza pioggia la cella diventa «non misurata»: non è una cella tranquilla. Per le alluvioni resta misurata solo se arriva almeno la portata del fiume.",
-      'Without rain the cell becomes "not measured": it is not a calm cell. For floods it stays measured only if at least the river discharge arrives.',
+      "Senza pioggia la frana diventa «non misurata», e così l'alluvione se manca anche la portata e il radar non ha già visto almeno 40 mm in 24 ore. L'incendio diventa «non misurato» senza temperatura, umidità e vento; se manca solo la pioggia resta misurato e risulta più alto.",
+      'Without rain the landslide becomes "not measured", and so does the flood if river discharge is missing too and the radar has not already seen at least 40 mm in 24 hours. Wildfire becomes "not measured" without temperature, humidity and wind; if only rain is missing it stays measured and reads higher.',
     ),
   },
   {
@@ -244,8 +244,8 @@ export const FONTI: readonly Fonte[] = [
       comando: "limen fwi-backfill",
     },
     senza: t(
-      "Senza la pioggia dei 30 giorni il termine delle frane prende un valore neutro e il punteggio cambia. Senza lo storico la catena incendi è più corta e meno affidabile.",
-      "Without the 30-day rain the landslide term takes a neutral value and the score changes. Without the archive the fire chain is shorter and less reliable.",
+      "Senza la pioggia dei 30 giorni le frane usano un valore neutro. Senza il riferimento storico l'innesco torna alla soglia di Caine e una cella può salire a «Moderato» anche senza pioggia forte. La catena incendi è più corta e resta segnata «in assestamento».",
+      'Without the 30-day rain landslides use a neutral value. Without the historical reference the trigger goes back to the Caine threshold and a cell can reach "Moderate" even without heavy rain. The fire chain is shorter and stays marked as "settling".',
     ),
     copernicus: "C3S",
   },
@@ -339,8 +339,8 @@ export const FONTI: readonly Fonte[] = [
       comando: "limen radar-archive",
     },
     senza: t(
-      "Il punteggio cambia: l'alluvione e la catena incendi usano solo la pioggia dei modelli, e un temporale non fa ricalcolare subito la regione.",
-      "The score changes: floods and the fire chain use model rain only, and a storm does not trigger an immediate recomputation.",
+      "L'alluvione e la catena incendi usano solo la pioggia dei modelli: un nubifragio già caduto può non entrare nel conto, e la cella sembra calma. Un temporale non fa ricalcolare subito la regione.",
+      "Floods and the fire chain use model rain only: a downpour that has already fallen may not be counted, and the cell looks calm. A storm does not trigger an immediate recomputation.",
     ),
   },
   {
@@ -533,8 +533,8 @@ export const FONTI: readonly Fonte[] = [
       comando: "scripts/load_static_data.sh",
     },
     senza: t(
-      "Il punteggio dell'alluvione cambia: le celle valgono 0,15 come non studiate (di più solo se piatte e costruite) e la mappa è quasi uniforme.",
-      "The flood score changes: cells count 0.15 as unstudied (more only where flat and built up) and the map is almost uniform.",
+      "Ogni cella vale 0,15 come non studiata: una piena di fiume non supera mai «Basso», anche se la cella risulta misurata. Solo la pioggia su terreno piatto e costruito può salire di più; il termine idrologico delle frane vale zero.",
+      'Every cell counts 0.15 as unstudied: a river flood never goes above "Low", even though the cell reads as measured. Only rain on flat built-up ground can go higher; the landslide hydrological term is zero.',
     ),
     facoltativa: true,
   },
@@ -550,8 +550,8 @@ export const FONTI: readonly Fonte[] = [
     cosa: t("La roccia sotto la cella.", "The rock under the cell."),
     accesso: t("File locale, al bootstrap.", "Local file, at bootstrap."),
     interpretazione: t(
-      "La litologia che copre più area della cella, con un peso: argille e complessi caotici 0,85, flysch 0,80, marne 0,70, calcari 0,30, graniti 0,20; ignota 0,5. Peso nella suscettibilità S: 0,10.",
-      "The lithology covering most of the cell, with a weight: clays and chaotic complexes 0.85, flysch 0.80, marls 0.70, limestones 0.30, granites 0.20; unknown 0.5. Weight in susceptibility S: 0.10.",
+      "La litologia che copre più area della cella, con un peso: argille 0,85, flysch 0,80, argilloscisti 0,75, marne 0,70, sabbie e conglomerati 0,65, alluvioni 0,55, calcari e dolomie 0,30. Le altre rocce, fra cui complessi caotici e graniti, e la roccia ignota valgono 0,5. Peso nella suscettibilità S: 0,10.",
+      "The lithology covering most of the cell, with a weight: clays 0.85, flysch 0.80, argillites 0.75, marls 0.70, sands and conglomerates 0.65, alluvium 0.55, limestones and dolomites 0.30. The other rocks, chaotic complexes and granites among them, and unknown rock count 0.5. Weight in susceptibility S: 0.10.",
     ),
     licenza: "CC BY 4.0",
     attribuzione: t(
@@ -878,8 +878,8 @@ export const FONTI: readonly Fonte[] = [
       comando: "limen fetch-static",
     },
     senza: t(
-      "Il punteggio non cambia. Le allerte perdono la priorità di chi è vicino a una strada o a una ferrovia.",
-      "The score does not change. Alerts lose the priority given to places near a road or a railway.",
+      "Il punteggio non cambia. Le allerte e la classifica dei comuni perdono la distanza da strade e ferrovie: resta solo l'indicazione più grossolana di CORINE.",
+      "The score does not change. Alerts and the municipality ranking lose the distance from roads and railways: only CORINE's coarser indication remains.",
     ),
     facoltativa: true,
   },
@@ -966,8 +966,8 @@ export const FONTI: readonly Fonte[] = [
       comando: "limen effis-sync",
     },
     senza: t(
-      "Il punteggio di frane e alluvioni cambia: un versante bruciato non viene riconosciuto. Si perde anche la verifica degli incendi.",
-      "The landslide and flood scores change: a burnt slope is not recognised. The wildfire check is lost too.",
+      "Il punteggio di frane e alluvioni cambia: un versante bruciato si riconosce solo dai punti caldi di FIRMS, senza la severità dell'incendio. Si perde anche la verifica degli incendi.",
+      "The landslide and flood scores change: a burnt slope is recognised only from FIRMS hotspots, without the fire's severity. The wildfire check is lost too.",
     ),
     copernicus: "EFFIS",
   },
@@ -1020,8 +1020,8 @@ export const FONTI: readonly Fonte[] = [
       comando: "limen firms-sync",
     },
     senza: t(
-      "Nessun ricalcolo da punto caldo: un incendio entra nelle frane e nelle alluvioni solo quando EFFIS ne pubblica il perimetro. Il pericolo incendio non cambia.",
-      "No recomputation from hotspots: a fire enters landslides and floods only when EFFIS publishes its perimeter. The wildfire hazard does not change.",
+      "Nessun ricalcolo da punto caldo: un incendio entra in frane e alluvioni solo quando EFFIS ne pubblica il perimetro, e per le frane conta sempre come severo. Il pericolo incendio non cambia.",
+      "No recomputation from hotspots: a fire enters landslides and floods only when EFFIS publishes its perimeter, and for landslides it always counts as severe. The wildfire hazard does not change.",
     ),
     facoltativa: true,
   },
@@ -1677,14 +1677,18 @@ export const FONTI: readonly Fonte[] = [
           "Switch on the sensor network with IOT__CITTADINI__ENABLED=true.",
         ),
         t(
+          "Per usare le misure nel calcolo delle frane imposta ENABLE_INSITU=true: di serie è spento.",
+          "To use the readings in the landslide computation set ENABLE_INSITU=true: it is off by default.",
+        ),
+        t(
           "Per aggiungere una stazione vai alla pagina Sensori.",
           "To add a station go to the Sensors page.",
         ),
       ],
     },
     senza: t(
-      "Senza stazioni degli enti le frane usano pioggia e suolo del modello. Le stazioni dei cittadini non cambiano il punteggio.",
-      "Without institutional stations landslides use model rain and soil. Citizen stations do not change the score.",
+      "Senza stazioni degli enti le frane usano pioggia e suolo del modello, e si perde l'allerta immediata per un versante che accelera. Le stazioni dei cittadini non cambiano il punteggio.",
+      "Without institutional stations landslides use model rain and soil, and the immediate alert for an accelerating slope is lost. Citizen stations do not change the score.",
     ),
   },
   // --- base ------------------------------------------------------------------
@@ -1730,8 +1734,8 @@ export const FONTI: readonly Fonte[] = [
       comando: "scripts/load_static_data.sh",
     },
     senza: t(
-      "I punteggi delle celle non cambiano, ma la classifica dei comuni resta vuota e le allerte non dicono dove.",
-      "Cell scores do not change, but the municipality ranking stays empty and alerts do not say where.",
+      "I punteggi delle celle non cambiano, ma la classifica dei comuni resta vuota. Le allerte per cella arrivano senza il nome del comune; quelle per comune e per gli iscritti Telegram non partono.",
+      "Cell scores do not change, but the municipality ranking stays empty. Cell alerts arrive without the municipality's name; those per municipality and for Telegram subscribers are not sent.",
     ),
   },
   {

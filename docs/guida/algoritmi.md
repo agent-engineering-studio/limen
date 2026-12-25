@@ -49,7 +49,8 @@ di una giornata tranquilla. Per non confondere i due casi il calcolo porta con
 sé un secondo valore, «misurato» sì o no:
 
 - **frane**: serve la pioggia. Se nelle ore che contano manca anche una sola
-  ora, tutta la pioggia della cella vale «non letta»;
+  ora, tutta la pioggia della cella vale «non letta». Senza pioggia di
+  riferimento basta un'ora letta perché la cella risulti misurata;
 - **allagamenti**: serve almeno uno fra la pioggia e la portata del fiume;
 - **incendi**: serve l'indice meteorologico del giorno.
 
@@ -190,7 +191,8 @@ con un sensore: punteggio = {{param:landslide.kinematic.weights.k}} × K + (1 �
 - **F** è una campana: un versante bruciato perde radici e tenuta, e il momento
   peggiore arriva dopo {{param:landslide.post_fire.peak_months}} mesi.
 - **K** legge velocità e accelerazione. Con un'accelerazione di almeno
-  {{param:landslide.kinematic.acceleration_alarm_mmd2}} mm al giorno per giorno la cella avvisa comunque.
+  {{param:landslide.kinematic.acceleration_alarm_mmd2}} mm al giorno per giorno la cella avvisa comunque. Lo stesso vale per una
+  velocità di almeno 10 mm al giorno.
 
 ### Un esempio di frana
 
@@ -497,6 +499,8 @@ misurato resta fuori dal conto; se nessuno è misurato, l'indice non c'è.
 | Strade e ferrovie | Quanto sono vicine | [OpenStreetMap](#/fonti/osm-reti) |
 | Mesi dall'incendio | Quando il fuoco ha toccato la cella | [EFFIS](#/fonti/effis), [NASA FIRMS](#/fonti/firms) |
 
+Per gli allagamenti il modello non c'è ancora.
+
 **I valori in uso** per l'esposizione. Le voci si sommano; fra due distanze della
 stessa cosa vale solo la più vicina:
 
@@ -586,6 +590,10 @@ celle evidenziate.
 - Eredita tutti gli errori della previsione meteo, che crescono con le ore.
   Il punteggio non dice quanto è incerto.
 - La pioggia già misurata dal radar entra solo nel calcolo di adesso.
+- Nelle frane la pioggia del mese resta quella di oggi, quindi più giorni di
+  pioggia di fila sono sottostimati.
+- Negli allagamenti il valore a +24 ore guarda le 72 ore dopo quel momento: per
+  la pioggia delle prossime ore vale il numero di adesso.
 - Una cella senza valore futuro è «prevista sotto moderato» solo se il calcolo è
   andato a buon fine; altrimenti non è misurata.
 
@@ -656,8 +664,10 @@ sulla mappa va sempre la formula, finché il modello non supera tutte le prove
 ```
 
 Gli **alberi di decisione** (LightGBM) sono tante domande in fila, del tipo «la
-pendenza supera 20 gradi?», imparate dagli esempi. La **calibrazione** corregge
-il risultato perché un 0,20 voglia dire davvero 20 volte su cento.
+pendenza supera 20 gradi?», imparate dagli esempi. La **calibrazione** rende
+coerenti le probabilità sul campione di addestramento, dove i casi veri sono uno
+su sei. Sul territorio, dove sono rarissimi, 0,20 non vuol dire 20 volte su
+cento.
 
 | Termine | Cosa misura | Fonte |
 |---|---|---|
@@ -679,13 +689,16 @@ formula e superare ognuna di queste soglie:
 Le ultime tre si misurano tenendo in allerta non più territorio della formula:
 altrimenti vincerebbe chi accende di più.
 
+Deve anche trovare almeno gli eventi che trova la formula. Per le frane il limite
+sugli allarmi a vuoto oggi non è raggiungibile a questa scala: nessun modello può
+passare finché non si rivede.
+
 **Un esempio.** L'Italia si divide in riquadri di mezzo grado. Il modello impara
 su alcuni riquadri e si prova su altri, interi. Se imparasse da una cella e si
 provasse su quella accanto, sembrerebbe bravissimo per aver solo riconosciuto il
-posto. Nel luglio 2026 il modello delle frane ha girato in ombra per pochi
-giorni: probabilità media 0,022 contro un punteggio medio della formula di
-0,197, e nessuna frana vera in quei giorni. Senza eventi non si può dire chi
-avesse ragione, e non è stato promosso.
+posto. Nel luglio 2026 il modello delle frane ha girato in ombra per tre
+giorni. In quei giorni nessuna fonte registrava le frane, quindi non si può dire
+chi avesse ragione, e non è stato promosso.
 
 **Cosa non sa fare.** Di serie è spento e oggi decide la formula. Impara solo da
 ciò che è stato registrato, e dove le frane non si censiscono crede che non ce
@@ -710,9 +723,9 @@ rapporto                  = eventi trovati / tasso di base
 falsi allarmi             = allerte senza evento / allerte
 ```
 
-Chi dicesse «pericolo» ogni giorno troverebbe tutti gli eventi, con un rapporto
-di 1: come tirare a caso. Per questo un hit rate senza tasso di base non si
-può leggere.
+Chi dicesse «pericolo» ogni giorno troverebbe tutti gli eventi. Il rapporto non
+dice quanto Limen fa meglio del caso: gli eventi si cercano in tre giorni, il
+tasso di base ne conta uno. Un hit rate senza tasso di base non si può leggere.
 
 | Termine | Cosa misura | Fonte |
 |---|---|---|
@@ -724,18 +737,30 @@ può leggere.
 **I valori misurati.** Ogni riga ha la sua data e la sua versione della formula:
 un cambiamento dopo quella data qui non c'è.
 
-| Pericolo e prova | Eventi trovati | Tasso di base | Rapporto | Falsi allarmi |
+| Pericolo e prova | Versione | Eventi trovati | Tasso di base | Falsi allarmi |
 |---|---|---|---|---|
-| Allagamenti, Emilia-Romagna, settembre-ottobre 2024, classe «alto» | 77 % | 7 % | 10,3 | 78 % |
-| Allagamenti, Lombardia 2024-25, classe «alto» | 80 % | 8 % | 10,45 | 43 % |
-| Incendi, Italia 2025, classe «alto» | 68 % | 12 % | 5,46 | oltre il 99 % |
-| Frane, dodici regioni e mesi dal 2008 al 2019, per comune, classe «moderato» | 74 % | circa 10 % | circa 7 | oltre il 98 % per cella |
+| Allagamenti, Emilia-Romagna, settembre-ottobre 2024, classe «alto» | 1.3.0 | 77 % | 7 % | 78 % |
+| Allagamenti, Lombardia 2024-25, classe «alto» | 1.3.0 | 80 % | 8 % | 43 % |
+| Incendi, cinque regioni del Sud, giugno-settembre 2025, classe «alto» | 1.1.0 | 74 % (2.624 celle su 3.568) | 40 % | oltre il 99 % |
+| Frane, dodici regioni e mesi dal 2008 al 2019, per comune, classe «moderato» | 1.1 | 74 % | 9,7 % al giorno | oltre il 98 % per cella |
 
+- Le prove sugli allagamenti usano la versione 1.3.0 della formula, non quella di
+  oggi. In Emilia-Romagna gli eventi sono due soli. Nell'uso reale, a inizio
+  dicembre 2026, Limen ne aveva anticipati 8 su 15.
+- Gli allarmi a vuoto degli allagamenti contano solo i giorni guardati dal
+  satellite.
+- Negli incendi la versione in uso è la 1.1.1. Secondo la regione, è in allerta
+  dal 25 al 54 % dei giorni-cella.
 - Negli incendi quasi ogni allerta è «falsa» perché in un giorno pericoloso
-  brucia una cella su molte migliaia: conta il rapporto.
-- Nelle frane i comuni colpiti trovati sono 232 su 312, ma il risultato cambia
-  molto da un posto all'altro: 2 su 19 nel Lazio del maggio 2010, 35 su 41 in
-  Piemonte nell'aprile 2009. Il tasso di base è la media delle dodici prove.
+  brucia una cella su molte migliaia.
+- Nei dodici mesi con più frane, uno per regione, e con la pioggia già misurata,
+  la formula trova 232 comuni colpiti su 312 (74 %), con in media il 9,7 % dei
+  comuni in allerta ogni giorno; in cinque regioni si supera il 10 %. Nell'uso
+  reale, fra novembre e inizio dicembre 2026, ne ha anticipate 2 su 31: non è
+  ancora una prova superata.
+- Il risultato delle frane cambia molto da un posto all'altro: 2 comuni su 19 nel
+  Lazio del maggio 2010, 35 su 41 in Piemonte nell'aprile 2009. I rapporti
+  dichiarano la versione 1, con le regole della 1.1 accese a parte.
 - L'obiettivo per comune è trovare una quota di {{param:landslide.calibration.backtest.comuni.obiettivo}} degli eventi, nelle {{param:landslide.calibration.backtest.comuni.finestra_ore}} ore
   prima, con al più una quota di {{param:landslide.calibration.backtest.comuni.carico_massimo}} dei comuni-giorno in allerta. **Non è
   raggiunto.**
@@ -743,8 +768,7 @@ un cambiamento dopo quella data qui non c'è.
 **Un esempio.** Su 200 incendi veri, 120 avevano la cella in «alto» nei tre
 giorni prima: eventi trovati 120 / 200 = 60 %. Negli stessi mesi, in una cella e
 un giorno qualunque, «alto» compariva il 20 % delle volte: rapporto 60 / 20 = 3.
-Limen distingue tre volte meglio del caso. Con un tasso di base del 60 % lo
-stesso 60 % non varrebbe niente.
+Il rapporto serve a confrontare due versioni della stessa prova.
 
 **Cosa non sa fare.**
 
@@ -758,7 +782,13 @@ stesso 60 % non varrebbe niente.
 **Per approfondire.** I rapporti completi:
 [Emilia-Romagna](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/backtest_flood_it-emilia-romagna_2023-04-18_2024-10-23.md),
 [Lombardia](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/backtest_flood_it-lombardia_2024-04-30_2025-09-25.md),
-[incendi in Italia](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/backtest_wildfire_italia_2025-01-01_2025-12-31_High.md);
+incendi:
+[Basilicata](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/backtest_wildfire_it-basilicata_2025-06-01_2025-09-30.md),
+[Calabria](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/backtest_wildfire_it-calabria_2025-06-01_2025-09-30.md),
+[Puglia](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/backtest_wildfire_it-puglia_2025-06-01_2025-09-30.md),
+[Sardegna](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/backtest_wildfire_it-sardegna_2025-06-01_2025-09-30.md),
+[Sicilia](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/backtest_wildfire_it-sicilia_2025-06-01_2025-09-30.md);
+[frane nell'uso reale](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/limen90-audit.md);
 per le frane le dodici prove, i file «relativa-cancello-0.6», sono in
 [docs/misure](https://github.com/agent-engineering-studio/limen/tree/main/docs/misure).
 Il codice del confronto:

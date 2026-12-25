@@ -50,7 +50,8 @@ zero as a quiet day. To keep the two cases apart the calculation carries a secon
 value, "measured", yes or no:
 
 - **landslides**: the rain is needed. If even one of the hours that count is
-  missing, all the rain of the cell counts as "not read";
+  missing, all the rain of the cell counts as "not read". Without a reference
+  rain, one hour read is enough for the cell to count as measured;
 - **flooding**: at least one of rain and river discharge is needed;
 - **wildfires**: the weather index of the day is needed.
 
@@ -190,7 +191,8 @@ with a sensor: score = {{param:landslide.kinematic.weights.k}} × K + (1 − {{p
 - **F** is a bell curve: a burnt slope loses roots and strength, and the worst
   moment comes after {{param:landslide.post_fire.peak_months}} months.
 - **K** reads speed and acceleration. With an acceleration of at least
-  {{param:landslide.kinematic.acceleration_alarm_mmd2}} mm per day per day the cell sends a notice in any case.
+  {{param:landslide.kinematic.acceleration_alarm_mmd2}} mm per day per day the cell sends a notice in any case. The same applies to a
+  speed of at least 10 mm per day.
 
 ### A landslide example
 
@@ -498,6 +500,8 @@ not measured stays out of the calculation; if none is measured, there is no inde
 | Roads and railways | How close they are | [OpenStreetMap](#/fonti/osm-reti) |
 | Months since the wildfire | When the fire touched the cell | [EFFIS](#/fonti/effis), [NASA FIRMS](#/fonti/firms) |
 
+There is no flood model yet.
+
 **The values in use** for exposure. The items add up; between two distances of
 the same thing only the closer one counts:
 
@@ -587,6 +591,10 @@ from the highlighted cells.
 - It inherits all the errors of the weather forecast, which grow with the hours.
   The score does not say how uncertain it is.
 - Rain already measured by the radar enters only the calculation of now.
+- For landslides the rain of the month stays at today's value, so several rainy
+  days in a row are underestimated.
+- For flooding the +24 hour value looks at the 72 hours after that moment: for
+  rain in the next few hours, use the current figure.
 - A cell with no future value is "forecast below moderate" only if the
   calculation succeeded; otherwise it is not measured.
 
@@ -658,8 +666,9 @@ the map always shows the formula, until the model passes every test
 ```
 
 **Decision trees** (LightGBM) are many questions in a row, such as "is the slope
-above 20 degrees?", learned from examples. **Calibration** corrects the result so
-that 0.20 really means 20 times out of a hundred.
+above 20 degrees?", learned from examples. **Calibration** makes probabilities
+consistent on the training sample, where one case in six is real. On the ground,
+where they are very rare, 0.20 does not mean 20 times out of a hundred.
 
 | Term | What it measures | Source |
 |---|---|---|
@@ -681,13 +690,16 @@ pass each of these thresholds:
 The last three are measured with no more territory on alert than the formula:
 otherwise whoever lights up more would win.
 
+It must also find at least the events the formula finds. For landslides the
+false-alarm limit cannot be reached at this scale today: no model can pass until
+it is revised.
+
 **An example.** Italy is divided into squares of half a degree. The model learns
 on some squares and is tested on others, whole. If it learned from one cell and
 were tested on the one next to it, it would look brilliant just for having
-recognised the place. In July 2026 the landslide model ran in the shadow for a
-few days: mean probability 0.022 against a mean formula score of 0.197, and no
-real landslide in those days. Without events nobody can say which was right, and
-it was not promoted.
+recognised the place. In July 2026 the landslide model ran in the shadow for
+three days. No source was recording landslides in those days, so nobody can say
+which was right, and it was not promoted.
 
 **What it cannot do.** It is off by default and today the formula decides. It
 learns only from what was recorded, and where landslides are not surveyed it
@@ -712,8 +724,9 @@ ratio                   = events found / base rate
 false alarms            = alerts with no event / alerts
 ```
 
-Someone who said "danger" every day would find every event, with a ratio of 1:
-the same as chance. That is why a hit rate without a base rate cannot be read.
+Someone who said "danger" every day would find every event. The ratio does not
+say how much better than chance Limen does: events are searched over three days,
+the base rate counts one. A hit rate without a base rate cannot be read.
 
 | Term | What it measures | Source |
 |---|---|---|
@@ -725,28 +738,37 @@ the same as chance. That is why a hit rate without a base rate cannot be read.
 **The measured values.** Each row has its own date and its own version of the
 formula: a change made after that date is not included here.
 
-| Hazard and test | Events found | Base rate | Ratio | False alarms |
+| Hazard and test | Version | Events found | Base rate | False alarms |
 |---|---|---|---|---|
-| Flooding, Emilia-Romagna, September-October 2024, class "high" | 77% | 7% | 10.3 | 78% |
-| Flooding, Lombardia 2024-25, class "high" | 80% | 8% | 10.45 | 43% |
-| Wildfires, Italy 2025, class "high" | 68% | 12% | 5.46 | over 99% |
-| Landslides, twelve regions and months from 2008 to 2019, per municipality, class "moderate" | 74% | about 10% | about 7 | over 98% per cell |
+| Flooding, Emilia-Romagna, September-October 2024, class "high" | 1.3.0 | 77% | 7% | 78% |
+| Flooding, Lombardia 2024-25, class "high" | 1.3.0 | 80% | 8% | 43% |
+| Wildfires, five southern regions, June-September 2025, class "high" | 1.1.0 | 74% (2,624 cells out of 3,568) | 40% | over 99% |
+| Landslides, twelve regions and months from 2008 to 2019, per municipality, class "moderate" | 1.1 | 74% | 9.7% per day | over 98% per cell |
 
+- The flood tests use version 1.3.0 of the formula, not today's. In
+  Emilia-Romagna there are only two events. In real use, by early December 2026,
+  Limen had anticipated 8 out of 15.
+- Flood false alarms count only the days watched by the satellite.
+- For wildfires the version in use is 1.1.1. Depending on the region, 25 to 54%
+  of cell-days are on alert.
 - In wildfires almost every alert is "false" because on a dangerous day one cell
-  in many thousands burns: the ratio is what counts.
-- In landslides, 232 of the 312 affected municipalities were found, but the
-  result changes a lot from place to place: 2 out of 19 in Lazio in May 2010, 35
-  out of 41 in Piemonte in April 2009. The base rate is the mean of the twelve
-  tests.
+  in many thousands burns.
+- In the twelve months with the most landslides, one per region, and with rain
+  already measured, the formula finds 232 of 312 affected municipalities (74%),
+  with on average 9.7% of municipalities on alert each day; five regions exceed
+  10%. In real use, between November and early December 2026, it anticipated 2
+  out of 31: the test is not passed yet.
+- The landslide result changes a lot from place to place: 2 municipalities out of
+  19 in Lazio in May 2010, 35 out of 41 in Piemonte in April 2009. The reports
+  declare version 1, with the 1.1 rules switched on separately.
 - The target per municipality is to find a share of {{param:landslide.calibration.backtest.comuni.obiettivo}} of the events, in the {{param:landslide.calibration.backtest.comuni.finestra_ore}} hours
   before, with at most a share of {{param:landslide.calibration.backtest.comuni.carico_massimo}} of municipality-days on alert. **It has not
   been reached.**
 
 **An example.** Out of 200 real wildfires, 120 had their cell at "high" in the
 three days before: events found 120 / 200 = 60%. In the same months, in any cell
-on any day, "high" appeared 20% of the time: ratio 60 / 20 = 3. Limen tells them
-apart three times better than chance. With a base rate of 60% the same 60% would
-be worth nothing.
+on any day, "high" appeared 20% of the time: ratio 60 / 20 = 3. The ratio is for
+comparing two versions of the same test.
 
 **What it cannot do.**
 
@@ -760,7 +782,13 @@ be worth nothing.
 **To go further.** The full reports:
 [Emilia-Romagna](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/backtest_flood_it-emilia-romagna_2023-04-18_2024-10-23.md),
 [Lombardia](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/backtest_flood_it-lombardia_2024-04-30_2025-09-25.md),
-[wildfires in Italy](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/backtest_wildfire_italia_2025-01-01_2025-12-31_High.md);
+wildfires:
+[Basilicata](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/backtest_wildfire_it-basilicata_2025-06-01_2025-09-30.md),
+[Calabria](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/backtest_wildfire_it-calabria_2025-06-01_2025-09-30.md),
+[Puglia](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/backtest_wildfire_it-puglia_2025-06-01_2025-09-30.md),
+[Sardegna](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/backtest_wildfire_it-sardegna_2025-06-01_2025-09-30.md),
+[Sicilia](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/backtest_wildfire_it-sicilia_2025-06-01_2025-09-30.md);
+[landslides in real use](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/limen90-audit.md);
 for landslides the twelve tests, the files named "relativa-cancello-0.6", are in
 [docs/misure](https://github.com/agent-engineering-studio/limen/tree/main/docs/misure).
 The code of the comparison:
