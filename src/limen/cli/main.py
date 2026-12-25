@@ -330,12 +330,17 @@ def _build_parser() -> argparse.ArgumentParser:
         "backtest",
         help="replay a historical window and write a §2.5 metrics report",
     )
-    sub.add_parser(
+    backtest_flood = sub.add_parser(
         "backtest-flood",
         help=(
             "replay Copernicus EMS flood perimeters "
             "(env: LIMEN_BACKTEST_FLOOD_AOI / _START / _END / _LEVEL / _MODE)"
         ),
+    )
+    backtest_flood.add_argument(
+        "--hrl-input",
+        type=Path,
+        help="read-only experimental HRL replay from frozen local JSON (no DB or HTTP)",
     )
     sub.add_parser(
         "backtest-wildfire",
@@ -1060,6 +1065,11 @@ def main(argv: list[str] | None = None) -> int:
         # che è la convenzione già documentata più sopra. Romperla per un
         # flag solo renderebbe questo comando l'eccezione da ricordare.
         os.environ[BOOTSTRAP_FORCE_ENV] = "1"
+    if args.command == "backtest-flood" and args.hrl_input is not None:
+        try:
+            return asyncio.run(_run_backtest_flood(hrl_input=args.hrl_input))
+        except KeyboardInterrupt:  # pragma: no cover
+            return 130
     if args.command == "ingest-events":
         try:
             return asyncio.run(_run_ingest_events(args.hazard))
