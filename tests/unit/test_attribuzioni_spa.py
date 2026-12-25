@@ -120,7 +120,12 @@ def test_gli_strati_ispra_della_mappa_dichiarano_la_licenza_del_catalogo() -> No
 def test_la_frase_ecmwf_accompagna_il_meteo() -> None:
     attribuzioni = (_SPA / "lib" / "attribuzioni.ts").read_text(encoding="utf-8")
     assert _FRASE_ECMWF in attribuzioni
-    for dove in ("components/RiskMap.tsx", "components/HomePage.tsx", "lib/fonti.ts"):
+    for dove in (
+        "components/RiskMap.tsx",
+        "components/HomePage.tsx",
+        "components/zen/PiePagina.tsx",
+        "lib/fonti.ts",
+    ):
         assert "meteoEcmwf(" in (_SPA / dove).read_text(encoding="utf-8"), dove
 
 

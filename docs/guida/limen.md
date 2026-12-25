@@ -286,16 +286,16 @@ punteggio = 0,35 × il posto (S)
 
 | Componente | Cosa contiene |
 |---|---|
-| **S** — il posto (35%) | Frane IFFI entro 500 m (37,5%, satura a 8), pendenza (30%, satura a 45°), classe PAI (22,5%), litologia (10%) |
-| **M** — la pioggia (40%) | Pioggia delle ultime 24 ore rispetto a quella rara per quel punto (45%), pioggia dei giorni prima (30%), umidità del suolo (25%); bonus per pioggia su neve |
-| **E** — il terremoto (15%) | Scuotimento al suolo degli eventi di magnitudo ≥ 3,5 negli ultimi 7 giorni, che decade col tempo. Di serie è spento e vale 0 |
-| **F** — il fuoco (7%) | Una campana con picco a 6 mesi da un incendio che ha toccato la cella, nulla oltre 24 mesi |
-| **H** — l'acqua (3%) | Pericolosità idraulica, spinta da pioggia prevista, piena dei fiumi e mareggiate |
+| **S** — il posto ({{param%:landslide.weights.static}}%) | Frane IFFI entro 500 m ({{param%:landslide.static.weights.iffi_density}}%, satura a 8), pendenza ({{param%:landslide.static.weights.slope}}%, satura a 45°), classe PAI ({{param%:landslide.static.weights.pai}}%), litologia ({{param%:landslide.static.weights.litho_weight}}%) |
+| **M** — la pioggia ({{param%:landslide.weights.meteo}}%) | Pioggia delle ultime 24 ore rispetto a quella rara per quel punto ({{param%:landslide.meteo.weights.caine}}%), pioggia dei giorni prima ({{param%:landslide.meteo.weights.api}}%), umidità del suolo ({{param%:landslide.meteo.weights.soil}}%); bonus per pioggia su neve |
+| **E** — il terremoto ({{param%:landslide.weights.seismic}}%) | Scuotimento al suolo degli eventi di magnitudo ≥ 3,5 negli ultimi 7 giorni, che decade col tempo. Di serie è spento e vale 0 |
+| **F** — il fuoco ({{param%:landslide.weights.fire}}%) | Una campana con picco a 6 mesi da un incendio che ha toccato la cella, nulla oltre 24 mesi |
+| **H** — l'acqua ({{param%:landslide.weights.hydrology}}%) | Pericolosità idraulica, spinta da pioggia prevista, piena dei fiumi e mareggiate |
 
 <!-- componente: figura-frane -->
 
-Se la pioggia delle 24 ore non supera il 60% di quella rara per quel punto, il
-punteggio si ferma a 0,34, cioè «basso». La soglia di Caine si usa solo dove
+Se la pioggia delle 24 ore non supera il {{param%:landslide.cancello_innesco.soglia}}% di quella rara per quel punto, il
+punteggio si ferma a {{param:landslide.cancello_innesco.tetto}}, cioè «basso». La soglia di Caine si usa solo dove
 manca la pioggia di riferimento, e lì il cancello non vale.
 
 La **soglia di Caine** dice, per ogni durata, l'intensità oltre la quale le

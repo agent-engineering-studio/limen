@@ -79,3 +79,17 @@ def test_english_has_the_same_structure(source: str, target: str, prefix: str) -
     it = _struttura((GUIDA / source).read_text(encoding="utf-8"))
     en = _struttura((GUIDA / english).read_text(encoding="utf-8"))
     assert en == it, f"docs/guida/{english} non ha la struttura di {source}"
+
+
+def test_un_peso_si_scrive_anche_in_centesimi() -> None:
+    genera = _load_generator()
+    testo = "{{param%:landslide.weights.static}}% e {{param:landslide.weights.static}}"
+    assert genera.resolve_parameters(testo, "limen.md") == "35% e 0,35"
+    with pytest.raises(SystemExit):
+        genera.resolve_parameters("{{param%landslide.weights.static}}", "limen.md")
+
+
+def test_l_anno_copernicus_non_e_scritto_a_mano() -> None:
+    for pagina in ("algoritmi.md", "algoritmi.en.md"):
+        testo = " ".join((GUIDA / pagina).read_text(encoding="utf-8").replace(">", " ").split())
+        assert re.search(r"Emergency Management Service(?:,| information,) \{\{anno\}\}", testo)

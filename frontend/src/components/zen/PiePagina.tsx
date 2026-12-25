@@ -9,14 +9,16 @@ import { LinkDemo } from "../FasciaDemo";
 
 const T = testi(
   {
-    dati: "Dati ISPRA, ISTAT, ECMWF e altri",
+    dati: "ISPRA IdroGEO e IFFI (CC BY-SA 4.0), CNR-IRPI (CC BY 4.0), ISTAT, ECMWF e altri",
+    emergenza: "Non è un canale di emergenza. Se sei in pericolo chiama il 112.",
     fonti: "fonti e licenze",
     privacy: "Dati personali",
     partecipa: "Come partecipare",
     sostieni: "Sostieni Limen",
   },
   {
-    dati: "Data from ISPRA, ISTAT, ECMWF and others",
+    dati: "ISPRA IdroGEO and IFFI (CC BY-SA 4.0), CNR-IRPI (CC BY 4.0), ISTAT, ECMWF and others",
+    emergenza: "This is not an emergency channel. If you are in danger call 112.",
     fonti: "sources and licences",
     privacy: "Personal data",
     partecipa: "How to take part",
@@ -29,6 +31,9 @@ export default function PiePagina(): JSX.Element {
   const { lingua } = useLingua();
   return (
     <footer className="zen-pie">
+      <p>
+        <strong>{t.emergenza}</strong>
+      </p>
       <p>
         {copernicusModificato(undefined, lingua)}. {t.dati}: <a href="#/fonti">{t.fonti}</a>.
       </p>

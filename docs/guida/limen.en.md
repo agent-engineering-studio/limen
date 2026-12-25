@@ -296,16 +296,16 @@ score = 0.35 × the place (S)
 
 | Component | What it contains |
 |---|---|
-| **S** — the place (35%) | IFFI landslides within 500 m (37.5%, saturating at 8), slope (30%, saturating at 45°), PAI class (22.5%), lithology (10%) |
-| **M** — the rain (40%) | Rain of the last 24 hours compared with what is rare at that point (45%), rain of the previous days (30%), soil moisture (25%); bonus for rain on snow |
-| **E** — the earthquake (15%) | Ground shaking from events of magnitude ≥ 3.5 in the last 7 days, decaying over time. Off by default, so it is 0 |
-| **F** — the fire (7%) | A bell curve peaking 6 months after a fire that touched the cell, zero beyond 24 months |
-| **H** — the water (3%) | Hydraulic hazard, pushed up by forecast rain, river floods and storm surges |
+| **S** — the place ({{param%:landslide.weights.static}}%) | IFFI landslides within 500 m ({{param%:landslide.static.weights.iffi_density}}%, saturating at 8), slope ({{param%:landslide.static.weights.slope}}%, saturating at 45°), PAI class ({{param%:landslide.static.weights.pai}}%), lithology ({{param%:landslide.static.weights.litho_weight}}%) |
+| **M** — the rain ({{param%:landslide.weights.meteo}}%) | Rain of the last 24 hours compared with what is rare at that point ({{param%:landslide.meteo.weights.caine}}%), rain of the previous days ({{param%:landslide.meteo.weights.api}}%), soil moisture ({{param%:landslide.meteo.weights.soil}}%); bonus for rain on snow |
+| **E** — the earthquake ({{param%:landslide.weights.seismic}}%) | Ground shaking from events of magnitude ≥ 3.5 in the last 7 days, decaying over time. Off by default, so it is 0 |
+| **F** — the fire ({{param%:landslide.weights.fire}}%) | A bell curve peaking 6 months after a fire that touched the cell, zero beyond 24 months |
+| **H** — the water ({{param%:landslide.weights.hydrology}}%) | Hydraulic hazard, pushed up by forecast rain, river floods and storm surges |
 
 <!-- componente: figura-frane -->
 
-If the 24-hour rain does not exceed 60% of what is rare at that point, the score
-stops at 0.34, that is "low". Caine's threshold is used only where the reference
+If the 24-hour rain does not exceed {{param%:landslide.cancello_innesco.soglia}}% of what is rare at that point, the score
+stops at {{param:landslide.cancello_innesco.tetto}}, that is "low". Caine's threshold is used only where the reference
 rain is missing, and there the gate does not apply.
 
 **Caine's threshold** gives, for each duration, the intensity beyond which

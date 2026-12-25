@@ -180,6 +180,42 @@ describe("il sito pubblico", () => {
     vi.unstubAllEnvs();
   });
 
+  it("il piè di pagina porta licenze e avviso d'emergenza", () => {
+    render(<HomePage />);
+    const pie = document.querySelector(".zen-pie")?.textContent ?? "";
+    expect(pie).toContain("IFFI (CC BY-SA 4.0)");
+    expect(pie).toContain("CNR-IRPI (CC BY 4.0)");
+    expect(pie).toContain("chiama il 112");
+  });
+
+  it("la legenda dà le fasce del pericolo scelto, e non in vista «Tutti»", async () => {
+    vi.spyOn(ApiClient.prototype, "getLegend").mockResolvedValue({
+      classes: [{ level: "High", lo: 0.45, hi: 0.7 }],
+    } as unknown as Awaited<ReturnType<ApiClient["getLegend"]>>);
+    vi.spyOn(ApiClient.prototype, "getHazards").mockResolvedValue({
+      items: [
+        { hazard: "landslide", label_it: "Frana" },
+        { hazard: "flood", label_it: "Alluvione" },
+      ],
+      default: "landslide",
+    });
+    window.location.hash = "#/dashboard";
+    const { container } = monta();
+    await attendi();
+    const legenda = () => container.querySelector(".zen-legenda")?.textContent ?? "";
+    const premi = async (nome: string) => {
+      fireEvent.click(
+        within(container.querySelector<HTMLElement>(".zen-pericoli")!).getByRole("button", { name: nome }),
+      );
+      await attendi();
+    };
+    await premi("Tutti");
+    expect(legenda()).toContain("Non misurato non vuol dire calmo");
+    expect(legenda()).not.toContain("0,45–0,70");
+    await premi("Allagamenti");
+    expect(legenda()).toContain("Alto 0,45–0,70");
+  });
+
   it("le altre pagine hanno il piè di pagina con i link e le attribuzioni", async () => {
     window.location.hash = "#/wiki";
     monta();
@@ -201,7 +237,7 @@ describe("il sito pubblico", () => {
       "Moderato",
       "Basso",
       "Nessuno",
-      "Non misurato",
+      "Non misurato non vuol dire calmo",
     ]);
     const stile = JSON.stringify(
       (maplibregl.Map as unknown as { ultimeOpzioni: { style?: unknown } | null }).ultimeOpzioni

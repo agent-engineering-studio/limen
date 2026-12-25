@@ -73,11 +73,7 @@ Le chiavi sono segrete: tienile solo in questi file, mai in una chat o in un rep
 
 ## Caricare i dati
 
-```
-scripts/init_data.sh
-```
-
-Il comando prepara tutto, in quest'ordine:
+L'installazione prepara già tutto da sola, la prima volta. Può durare ore, e in quest'ordine:
 
 1. crea le tabelle del database;
 2. divide le regioni in celle di un chilometro;
@@ -85,11 +81,19 @@ Il comando prepara tutto, in quest'ordine:
 4. scarica terreno, uso del suolo, geologia e mappe di pericolosità;
 5. collega le celle ai comuni e calibra i calcoli.
 
+Per rifare un caricamento o aggiungere dati a mano serve anche [uv](https://docs.astral.sh/uv/), il programma che avvia Python:
+
+```
+scripts/init_data.sh
+```
+
 Puoi fermarlo e rilanciarlo: salta ciò che è già fatto. Se una fonte non risponde, prosegue con le altre. Per vedere cosa è stato caricato e cosa manca:
 
 ```
-uv run limen data-status
+docker exec limen-core limen data-status
 ```
+
+Su un Mac scrivi prima `eval "$(scripts/mac.sh ambiente)"`, così `docker` parla con la macchina di Limen.
 
 > Un dato mancante non vuol dire «nessun pericolo». Le celle che non si possono calcolare sono grigie sulla mappa: «non misurato».
 
@@ -105,7 +109,7 @@ Per aggiungere una regione dopo, cambia `INSTALLAZIONE__REGIONI` e rilancia il c
 
 Il computer deve restare acceso. Se è spento la mappa mostra l'ultimo calcolo, con la sua data.
 
-La parte sugli incendi ha bisogno di storia. Dopo `uv run limen fwi-backfill`, che ricostruisce i giorni passati, i suoi indici si assestano in circa un mese.
+La parte sugli incendi ha bisogno di storia: l'installazione ricostruisce i giorni passati, e per rifarlo c'è `docker exec limen-core limen fwi-backfill`. Senza, i suoi indici impiegano circa un mese ad assestarsi.
 
 ## Usare i dati
 
@@ -133,7 +137,7 @@ Il ripristino sostituisce i dati attuali, quindi va prima fermato tutto. I passa
 | Cosa vedi | Cosa controllare |
 |---|---|
 | Limen non parte su un Mac | il disco esterno è collegato? `scripts/mac.sh stato` |
-| la mappa è vuota | la prima mappa arriva dopo il primo calcolo, entro un'ora; poi guarda `uv run limen data-status` |
+| la mappa è vuota | la prima mappa arriva dopo il primo calcolo, entro un'ora; poi guarda `docker exec limen-core limen data-status` |
 | molte celle grigie | manca un dato, spesso il meteo: `scripts/openmeteo_sync.sh --check` |
 | gli allagamenti sono uguali ovunque | mancano le mappe di pericolosità idraulica: rilancia `scripts/load_static_data.sh` |
 | un servizio si riavvia | leggi i suoi messaggi: `scripts/stack.sh compose logs -f core` |

@@ -11,7 +11,8 @@ Markdown: la fonte di verità resta `docs/guida/`.
 
 Un valore degli YAML si scrive `{{param:landslide.weights.static}}`: il primo
 segmento è il file in `config/hazards/` (o `alert_rule`), gli altri la chiave;
-un segmento numerico è il posto in una lista. Una chiave che non esiste, o che
+un segmento numerico è il posto in una lista. `{{param%:…}}` scrive il valore
+in centesimi (0,35 diventa 35). Una chiave che non esiste, o che
 non è un valore singolo, ferma la generazione.
 
 Uso: `uv run python scripts/build_docs_bundle.py`.
@@ -31,7 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 GUIDA = ROOT / "docs" / "guida"
 CONTENT = ROOT / "frontend" / "src" / "content"
 CONFIG = ROOT / "src" / "limen" / "config"
-PARAM = re.compile(r"\{\{param:([^{}\n]+)\}\}")
+PARAM = re.compile(r"\{\{param(%?):([^{}\n]+)\}\}")
 
 # (sorgente italiana in docs/guida, generato in frontend/src/content, prefisso
 # delle costanti). La traduzione inglese è la stessa sorgente con `.en.md`.
@@ -61,7 +62,7 @@ def _parameters(name: str) -> Any:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
-def _value(source: str, key: str) -> str:
+def _value(source: str, key: str, percent: bool = False) -> str:
     name, *path = key.split(".")
     node = _parameters(name)
     for segment in path:
@@ -77,14 +78,14 @@ def _value(source: str, key: str) -> str:
         return str(node).lower()
     if not isinstance(node, int | float):
         return str(node)
-    text = f"{node:.10g}"
+    text = f"{node * 100 if percent else node:.10g}"
     return text if source.endswith(".en.md") else text.replace(".", ",")
 
 
 def resolve_parameters(text: str, source: str) -> str:
     """I segnaposto `{{param:…}}` col valore degli YAML, scritto nella lingua di ``source``."""
-    resolved = PARAM.sub(lambda m: _value(source, m.group(1)), text)
-    if "{{param:" in resolved:
+    resolved = PARAM.sub(lambda m: _value(source, m.group(2), percent=bool(m.group(1))), text)
+    if "{{param" in resolved:
         raise SystemExit(f"{source}: segnaposto {{{{param:…}}}} scritto male")
     return resolved
 

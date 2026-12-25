@@ -163,8 +163,8 @@ export const FONTI: readonly Fonte[] = [
       "REST API, from a self-hosted instance when there is one. Every hourly run: 48 hours of rain per node and soil moisture; at 11 UTC (solar noon) temperature, humidity, wind and the previous 24 hours of rain for the fire-index chain (fwi_state table).",
     ),
     interpretazione: t(
-      "Frana, componente meteo M = 0,45 pioggia oltre la soglia di Caine (curve per Nord, Centro, Sud) + 0,30 pioggia dei 30 giorni + 0,25 umidità del suolo, più la pioggia sulla neve (fino a +0,15). Alluvione: la pioggia delle 72 ore per nodo, da 40 mm (inizio) a 120 mm (pieno), smorzata se il suolo è asciutto. Incendio: gli ingressi della catena FWI canadese (Van Wagner 1987).",
-      "Landslide, weather component M = 0.45 rain above the Caine threshold (curves for North, Centre, South) + 0.30 rain of the last 30 days + 0.25 soil moisture, plus rain on snow (up to +0.15). Flood: 72-hour rain per node, from 40 mm (onset) to 120 mm (full), damped when the soil is dry. Wildfire: the inputs of the Canadian FWI chain (Van Wagner 1987).",
+      "Frana, componente meteo M = 0,45 pioggia delle 24 ore rispetto a quella rara per quel punto (dove manca, la soglia di Caine) + 0,30 pioggia dei 30 giorni + 0,25 umidità del suolo, più la pioggia sulla neve (fino a +0,15). Alluvione: la pioggia delle 72 ore per nodo, da 40 mm (inizio) a 120 mm (pieno), smorzata se il suolo è asciutto. Incendio: gli ingressi della catena FWI canadese (Van Wagner 1987).",
+      "Landslide, weather component M = 0.45 rain of the last 24 hours compared with what is rare at that point (where missing, the Caine threshold) + 0.30 rain of the last 30 days + 0.25 soil moisture, plus rain on snow (up to +0.15). Flood: 72-hour rain per node, from 40 mm (onset) to 120 mm (full), damped when the soil is dry. Wildfire: the inputs of the Canadian FWI chain (Van Wagner 1987).",
     ),
     licenza: "CC BY 4.0",
     attribuzione: t(
@@ -550,8 +550,8 @@ export const FONTI: readonly Fonte[] = [
     cosa: t("La roccia sotto la cella.", "The rock under the cell."),
     accesso: t("File locale, al bootstrap.", "Local file, at bootstrap."),
     interpretazione: t(
-      "La litologia che copre più area della cella, con un peso: argille 0,85, flysch 0,80, argilloscisti 0,75, marne 0,70, sabbie e conglomerati 0,65, alluvioni 0,55, calcari e dolomie 0,30. Le altre rocce, fra cui complessi caotici e graniti, e la roccia ignota valgono 0,5. Peso nella suscettibilità S: 0,10.",
-      "The lithology covering most of the cell, with a weight: clays 0.85, flysch 0.80, argillites 0.75, marls 0.70, sands and conglomerates 0.65, alluvium 0.55, limestones and dolomites 0.30. The other rocks, chaotic complexes and granites among them, and unknown rock count 0.5. Weight in susceptibility S: 0.10.",
+      "La litologia che copre più area della cella, con un peso: argille 0,85, flysch 0,80, argilloscisti 0,75, marne 0,70, sabbie e conglomerati 0,65, alluvioni 0,55, calcari e dolomie 0,30. Le altre rocce, fra cui complessi caotici e graniti, valgono 0,5. Peso nella suscettibilità S: 0,10.",
+      "The lithology covering most of the cell, with a weight: clays 0.85, flysch 0.80, argillites 0.75, marls 0.70, sands and conglomerates 0.65, alluvium 0.55, limestones and dolomites 0.30. The other rocks, chaotic complexes and granites among them, count 0.5. Weight in susceptibility S: 0.10.",
     ),
     licenza: "CC BY 4.0",
     attribuzione: t(

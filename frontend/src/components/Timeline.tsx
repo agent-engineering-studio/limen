@@ -241,10 +241,12 @@ export function Timeline({
     const esito = registro[h];
     const q = (iso: string): string => quando(new Date(iso).getTime(), loc);
     if (esito?.state === "failed") {
-      return t.corsaFallita(n, q(esito.started_at), ultimaOk ? q(ultimaOk) : null);
+      return { manca: true, testo: t.corsaFallita(n, q(esito.started_at), ultimaOk ? q(ultimaOk) : null) };
     }
-    if (esito?.state === "empty") return t.corsaVuota(n, q(esito.started_at));
-    return ultimaOk ? t.conCorsa(n, q(ultimaOk)) : t.senzaCorsaBreve(n);
+    if (esito?.state === "empty") return { manca: false, testo: t.corsaVuota(n, q(esito.started_at)) };
+    return ultimaOk
+      ? { manca: false, testo: t.conCorsa(n, q(ultimaOk)) }
+      : { manca: true, testo: t.senzaCorsaBreve(n) };
   });
 
   return (
@@ -261,7 +263,9 @@ export function Timeline({
         </span>
         <ul className="timeline-pericoli" aria-label={t.corse}>
           {perPericolo.map((r) => (
-            <li key={r}>{r}</li>
+            <li key={r.testo} className={r.manca ? "manca" : undefined}>
+              {r.testo}
+            </li>
           ))}
         </ul>
       </div>

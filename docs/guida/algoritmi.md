@@ -357,7 +357,7 @@ Vince la pioggia. 0,498 è nella classe **alto**.
 
 > Questo punteggio non è un avviso di piena: l'allertamento spetta alle autorità
 > nazionali e regionali. Contiene informazioni modificate del Copernicus
-> Emergency Management Service, 2026.
+> Emergency Management Service, {{anno}}.
 
 **Per approfondire.** Il codice:
 [engine.py](https://github.com/agent-engineering-studio/limen-core/blob/main/src/limen_core/scoring/flood/engine.py) e
@@ -498,8 +498,6 @@ misurato resta fuori dal conto; se nessuno è misurato, l'indice non c'è.
 | Case | Se la cella è abitata o vicina a un abitato | [CORINE](#/fonti/corine) |
 | Strade e ferrovie | Quanto sono vicine | [OpenStreetMap](#/fonti/osm-reti) |
 | Mesi dall'incendio | Quando il fuoco ha toccato la cella | [EFFIS](#/fonti/effis), [NASA FIRMS](#/fonti/firms) |
-
-Per gli allagamenti il modello non c'è ancora.
 
 **I valori in uso** per l'esposizione. Le voci si sommano; fra due distanze della
 stessa cosa vale solo la più vicina:
@@ -674,6 +672,9 @@ cento.
 | Dati della cella | Gli stessi ingressi della formula | le sezioni precedenti |
 | Movimento del suolo | I millimetri all'anno visti dal satellite, solo per le frane | [EGMS](#/fonti/egms) |
 | Eventi veri | Dove e quando è successo: frane, alluvioni, incendi | [e-ITALICA](#/fonti/italica), [Copernicus EMS](#/fonti/cems-rapid-mapping), [NASA FIRMS](#/fonti/firms) |
+
+Il modello di machine learning c'è per frane e incendi. Per gli allagamenti non
+c'è ancora: lì lavora solo la formula.
 
 **I valori in uso.** Per essere giudicato idoneo il modello deve battere la
 formula e superare ognuna di queste soglie:

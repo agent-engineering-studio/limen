@@ -85,14 +85,22 @@ const FATTORI: readonly Nodo[] = [
     "pioggia",
     t("Pioggia recente e prevista", "Recent and forecast rain"),
     t(
-      "Le ore di pioggia di ogni nodo. Per le frane si confrontano con la soglia di Caine, per gli allagamenti con le soglie sulle 72 ore.",
-      "The hours of rain at each node. Landslides compare them with the Caine threshold, floods with the 72-hour thresholds.",
+      "Le ore di pioggia di ogni nodo. Per le frane si confrontano con la pioggia rara per quel punto, per gli allagamenti con le soglie sulle 72 ore.",
+      "The hours of rain at each node. Landslides compare them with the rain that is rare at that point, floods with the 72-hour thresholds.",
     ),
   ),
   fattore(
     "pioggia30",
     t("Pioggia degli ultimi 30 giorni", "Rain of the last 30 days"),
     t("Quanto il versante è già carico d'acqua.", "How much water the slope already holds."),
+  ),
+  fattore(
+    "pioggia-riferimento",
+    t("Pioggia rara per quel punto", "Rain that is rare at that point"),
+    t(
+      "Il metro dell'innesco delle frane, ricavato dalla storia. Dove manca si usa la soglia di Caine.",
+      "The yardstick of the landslide trigger, taken from the past. Where it is missing the Caine threshold is used.",
+    ),
   ),
   fattore(
     "umidita",
@@ -140,8 +148,8 @@ const FATTORI: readonly Nodo[] = [
     "terremoti",
     t("Terremoti recenti", "Recent earthquakes"),
     t(
-      "Una scossa recente conta di per sé e abbassa la soglia di pioggia.",
-      "A recent shock counts on its own and lowers the rain threshold.",
+      "Una scossa recente conta di per sé e abbassa la soglia di pioggia. Di serie lo scaricamento è spento e vale 0.",
+      "A recent shock counts on its own and lowers the rain threshold. The download is off by default, so it is 0.",
     ),
   ),
   fattore(
@@ -240,7 +248,7 @@ const COMPONENTI: readonly Nodo[] = [
   componente(
     "componente:landslide.e",
     t("E · terremoti", "E · earthquakes"),
-    t("Lo scuotimento recente. Peso 0,15.", "Recent shaking. Weight 0.15."),
+    t("Lo scuotimento recente. Peso 0,15; di serie è spento e vale 0.", "Recent shaking. Weight 0.15; off by default, so it is 0."),
   ),
   componente(
     "componente:landslide.f",
@@ -388,7 +396,7 @@ export const NODI: readonly Nodo[] = [
 /** Ogni voce: da un nodo ai nodi che alimenta. */
 const DA: Record<string, readonly string[]> = {
   "fonte:open-meteo": ["fattore:pioggia", "fattore:umidita", "fattore:neve", "fattore:meteo-incendio"],
-  "fonte:rianalisi": ["fattore:pioggia30", "fattore:meteo-incendio"],
+  "fonte:rianalisi": ["fattore:pioggia30", "fattore:pioggia-riferimento", "fattore:meteo-incendio"],
   "fonte:open-meteo-marine": ["fattore:mare"],
   "fonte:dpc-radar": ["fattore:radar"],
   "fonte:glofas": ["fattore:portata"],
@@ -412,6 +420,7 @@ const DA: Record<string, readonly string[]> = {
   "fonte:osm-mappa": ["risultato:mappa"],
   "fattore:pioggia": ["componente:landslide.m", "componente:landslide.h", "componente:flood.pluvial"],
   "fattore:pioggia30": ["componente:landslide.m"],
+  "fattore:pioggia-riferimento": ["componente:landslide.m"],
   "fattore:umidita": ["componente:landslide.m", "componente:flood.pluvial"],
   "fattore:neve": ["componente:landslide.m"],
   "fattore:radar": ["componente:flood.pluvial", "componente:wildfire.fwi_norm"],

@@ -211,6 +211,11 @@ describe("la previsione sulla mappa", () => {
     expect(corse.textContent).toMatch(/Incendio: corsa .* fallita, mostrata quella /);
     expect(corse.textContent).toContain("Alluvione: corsa mancante");
     expect(corse.textContent).not.toContain("Frana: corsa mancante");
+    // Il sito pubblico mostra solo queste: una mappa vuota non deve sembrare calma.
+    expect([...corse.querySelectorAll(".manca")].map((l) => l.textContent?.split(":")[0]).sort()).toEqual([
+      "Alluvione",
+      "Incendio",
+    ]);
     // La frana ha una corsa: il futuro si può scegliere.
     expect(screen.getByRole("button", { name: /\+24 h/ })).not.toBeDisabled();
   });

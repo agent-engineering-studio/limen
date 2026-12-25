@@ -73,11 +73,7 @@ Keys are secret: keep them only in these files, never in a chat or a repository.
 
 ## Loading the data
 
-```
-scripts/init_data.sh
-```
-
-The command prepares everything, in this order:
+The installation already prepares everything by itself, the first time. It can take hours, and goes in this order:
 
 1. it creates the database tables;
 2. it splits the regions into one-kilometre cells;
@@ -85,11 +81,19 @@ The command prepares everything, in this order:
 4. it downloads terrain, land use, geology and hazard maps;
 5. it links the cells to the municipalities and calibrates the computations.
 
+To redo a load or add data by hand you also need [uv](https://docs.astral.sh/uv/), the program that starts Python:
+
+```
+scripts/init_data.sh
+```
+
 You can stop it and run it again: it skips what is already done. If a source does not answer, it goes on with the others. To see what has been loaded and what is missing:
 
 ```
-uv run limen data-status
+docker exec limen-core limen data-status
 ```
+
+On a Mac, first type `eval "$(scripts/mac.sh ambiente)"`, so that `docker` talks to Limen's machine.
 
 > Missing data does not mean "no hazard". Cells that cannot be computed are grey on the map: "not measured".
 
@@ -105,7 +109,7 @@ To add a region later, change `INSTALLAZIONE__REGIONI` and run the command again
 
 The computer must stay on. If it is off, the map shows the last computation, with its date.
 
-The wildfire part needs history. After `uv run limen fwi-backfill`, which rebuilds the past days, its indices settle in about a month.
+The wildfire part needs history: the installation rebuilds the past days, and `docker exec limen-core limen fwi-backfill` does it again. Without it, its indices take about a month to settle.
 
 ## Using the data
 
@@ -133,7 +137,7 @@ A restore replaces the current data, so everything must be stopped first. The st
 | What you see | What to check |
 |---|---|
 | Limen does not start on a Mac | is the external disk connected? `scripts/mac.sh stato` |
-| the map is empty | the first map comes after the first computation, within an hour; then look at `uv run limen data-status` |
+| the map is empty | the first map comes after the first computation, within an hour; then look at `docker exec limen-core limen data-status` |
 | many grey cells | data is missing, often the weather: `scripts/openmeteo_sync.sh --check` |
 | floods look the same everywhere | the flood hazard maps are missing: run `scripts/load_static_data.sh` again |
 | a service keeps restarting | read its messages: `scripts/stack.sh compose logs -f core` |

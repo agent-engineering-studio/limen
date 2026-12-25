@@ -358,7 +358,7 @@ The rain wins. 0.498 is in the **high** class.
 
 > This score is not a flood warning: warnings are up to the national and regional
 > authorities. Contains modified Copernicus Emergency Management Service
-> information, 2026.
+> information, {{anno}}.
 
 **To go further.** The code:
 [engine.py](https://github.com/agent-engineering-studio/limen-core/blob/main/src/limen_core/scoring/flood/engine.py) and
@@ -499,8 +499,6 @@ not measured stays out of the calculation; if none is measured, there is no inde
 | Homes | Whether the cell is built up or near a built-up area | [CORINE](#/fonti/corine) |
 | Roads and railways | How close they are | [OpenStreetMap](#/fonti/osm-reti) |
 | Months since the wildfire | When the fire touched the cell | [EFFIS](#/fonti/effis), [NASA FIRMS](#/fonti/firms) |
-
-There is no flood model yet.
 
 **The values in use** for exposure. The items add up; between two distances of
 the same thing only the closer one counts:
@@ -675,6 +673,9 @@ where they are very rare, 0.20 does not mean 20 times out of a hundred.
 | Cell data | The same inputs as the formula | the previous sections |
 | Ground movement | Millimetres per year seen by satellite, for landslides only | [EGMS](#/fonti/egms) |
 | Real events | Where and when it happened: landslides, floods, wildfires | [e-ITALICA](#/fonti/italica), [Copernicus EMS](#/fonti/cems-rapid-mapping), [NASA FIRMS](#/fonti/firms) |
+
+The machine learning model exists for landslides and wildfires. There is none for
+flooding yet: there only the formula works.
 
 **The values in use.** To be judged suitable the model must beat the formula and
 pass each of these thresholds:
