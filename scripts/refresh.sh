@@ -5,6 +5,7 @@
 #   scripts/refresh.sh            quello che oggi non è ancora riuscito
 #   scripts/refresh.sh --forza    tutto, anche se oggi è già riuscito
 #   scripts/refresh.sh --prova    prepara e controlla, senza backup né pubblicazione
+#   scripts/refresh.sh --dati     porta solo in pari punteggi e previsione
 #
 # Esce con 0 se è tutto a posto, 1 se il sito non è stato aggiornato, 2 se il
 # sito è aggiornato ma il backup no. Se un passo fallisce il sito resta quello di prima.
@@ -27,11 +28,13 @@ fi
 TIENI=3
 FORZA=0
 PROVA=0
+DATI=0
 for a in "$@"; do
   case "$a" in
     --forza) FORZA=1 ;;
     --prova) PROVA=1 ;;
-    *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64 ;;
+    --dati) DATI=1 ;;
+    *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64 ;;
   esac
 done
 
@@ -50,7 +53,7 @@ LIMEN="${LIMEN_COMANDO:-.venv/bin/limen}"
 [ -x "$LIMEN" ] || fermo "manca $LIMEN: lancia 'uv sync'"
 mkdir -p "$DEMO" "$BASE/log"
 
-fatto_oggi() { [ "$FORZA$PROVA" = 00 ] && [ "$(cat "$1" 2>/dev/null)" = "$OGGI" ]; }
+fatto_oggi() { [ "$FORZA$PROVA$DATI" = 000 ] && [ "$(cat "$1" 2>/dev/null)" = "$OGGI" ]; }
 if fatto_oggi "$SITO_FATTO" && fatto_oggi "$BACKUP_FATTO"; then
   dico "oggi sito e backup sono già a posto. Con --forza li rifaccio."
   exit 0
@@ -117,7 +120,7 @@ copia_backup() { # l'ultimo backup nella cartella LIMEN_BACKUP_COPIA
 
 # Il backup viene prima: c'è anche nei giorni in cui il sito non si aggiorna.
 BACKUP_KO=0
-if [ "$PROVA" = 0 ] && ! fatto_oggi "$BACKUP_FATTO"; then
+if [ "$PROVA$DATI" = 00 ] && ! fatto_oggi "$BACKUP_FATTO"; then
   dico "backup"
   export BACKUP__BACKEND=filesystem BACKUP__ROOT="$BASE/backup"
   export BACKUP__COMANDO_PG="${BACKUP__COMANDO_PG:-docker exec -i limen-postgres}"
@@ -149,6 +152,10 @@ in_pari() {
 }
 dico "porto in pari punteggi e previsione"
 in_pari
+if [ "$DATI" = 1 ]; then
+  dico "dati in pari: niente fotografia e niente pubblicato"
+  exit 0
+fi
 
 FOTO=$(mktemp -d "$DEMO/$OGGI-$(date +%H%M%S)-XXXX")
 fatta=0

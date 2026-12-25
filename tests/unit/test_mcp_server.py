@@ -1,7 +1,7 @@
 """Il server ``limen-ops`` attraverso il protocollo, in processo (SDK MCP ufficiale).
 
 Quello che un client vede deve restare quello che vedeva con FastMCP: gli
-stessi nomi ``tool_*`` (24 con ``tool_situation``), le istruzioni di
+stessi nomi ``tool_*`` (29 con ciclo e testi), le istruzioni di
 ``limen-ops``, i parametri; in più
 gli strumenti admin dicono che scrivono.
 """
@@ -41,11 +41,23 @@ _NOMI = [
     "tool_ems_attivazioni",
     "tool_ems_registro_comuni",
     "tool_situation",
+    "tool_cycle_status",
+    "tool_text_context",
     "tool_run_monitor",
     "tool_build_report",
     "tool_forecast_history",
+    "tool_cycle_start",
+    "tool_text_save",
+    "tool_export",
 ]
-_ADMIN = {"tool_run_monitor", "tool_build_report", "tool_forecast_history"}
+_ADMIN = {
+    "tool_run_monitor",
+    "tool_build_report",
+    "tool_forecast_history",
+    "tool_cycle_start",
+    "tool_text_save",
+    "tool_export",
+}
 
 
 def _dati(risultato: Any) -> Any:
@@ -144,9 +156,9 @@ async def test_i_dati_aperti_accanto_agli_strumenti_di_limen() -> None:
     async with Client(server._build_server(dati_aperti=True)) as client:
         strumenti = (await client.list_tools()).tools
         nomi = [t.name for t in strumenti]
-        # Nessun nome in comune: i 14 di limen-agents, poi i 24 di Limen, tutti.
+        # Nessun nome in comune: i 14 di limen-agents, poi i 29 di Limen, tutti.
         assert nomi == [*_DATI_APERTI, *_NOMI]
-        assert len(set(nomi)) == len(nomi) == 38
+        assert len(set(nomi)) == len(nomi) == 43
         for t in strumenti:
             if t.name in _DATI_APERTI:
                 assert t.annotations is not None and t.annotations.read_only_hint, t.name
@@ -161,7 +173,7 @@ async def test_i_dati_aperti_accanto_agli_strumenti_di_limen() -> None:
 async def test_dati_aperti_dalle_impostazioni(monkeypatch: pytest.MonkeyPatch) -> None:
     from limen.config import settings as impostazioni
 
-    for valore, attesi in (("false", 24), ("true", 38)):
+    for valore, attesi in (("false", 29), ("true", 43)):
         monkeypatch.setenv("MCP__DATI_APERTI", valore)
         impostazioni.get_settings.cache_clear()
         try:
@@ -247,7 +259,7 @@ async def test_strumenti_opendecision_solo_se_accesi(monkeypatch: pytest.MonkeyP
                 strumenti = (await client.list_tools()).tools
                 nomi = [t.name for t in strumenti]
                 assert [n for n in nomi if n in _OPENDECISION] == attesi
-                assert nomi[: len(_NOMI) - 3] == _NOMI[:-3]
+                assert nomi[: -len(_ADMIN) - len(attesi)] == _NOMI[: -len(_ADMIN)]
                 for t in strumenti:
                     if t.name in _OPENDECISION:
                         assert t.annotations is not None and t.annotations.read_only_hint

@@ -334,6 +334,75 @@ async def run_forecast_history(
     return {"cells_persisted": total, "aoi_ids": aoi_ids, "hazard": hz.value}
 
 
+async def cycle_status() -> dict[str, Any]:
+    """I dati sono pronti da pubblicare? Lo stato di ``limen cycle --stato`` e i lavori avviati."""
+    from limen.cli.cycle import leggi_stato
+    from limen.config.settings import get_settings
+    from limen.core.ciclo import carica_limiti
+    from limen.mcp import lavori
+
+    stato = await leggi_stato(get_settings(), carica_limiti())
+    return {**stato.come_json(), "lavori": lavori.stato()}
+
+
+async def cycle_start(admin_token: str | None = None) -> dict[str, Any]:
+    """Porta punteggi e previsione in pari, in sottofondo. Admin only."""
+    check_admin_token(admin_token)
+    from limen.mcp import lavori
+
+    return await lavori.avvia("cycle")
+
+
+async def export(admin_token: str | None = None) -> dict[str, Any]:
+    """Fotografa i dati per il sito statico e controlla la fotografia. Admin only.
+
+    Non pubblica: la pubblicazione resta allo script, con il ``gh`` dell'utente.
+    """
+    check_admin_token(admin_token)
+    from limen.mcp import lavori
+
+    return await lavori.avvia("export")
+
+
+async def text_context(aoi_id: str | None = None, hazard: str | None = None) -> dict[str, Any]:
+    """Cosa serve per raccontare una regione; senza ``aoi_id``, quali regioni raccontare."""
+    from limen.agents import testi_regione
+
+    if aoi_id is None:
+        return {"da_scrivere": await testi_regione.elenco()}
+    hz = _coerce_hazard(hazard)
+    return await testi_regione.contesto(aoi_id, hz) or {
+        "error": f"no {hz.value} assessment for AOI {aoi_id!r}"
+    }
+
+
+async def text_save(
+    admin_token: str | None,
+    aoi_id: str,
+    hazard: str,
+    livello: str,
+    testo: str,
+    testo_en: str = "",
+    modello: str = "claude",
+) -> dict[str, Any]:
+    """Salva il testo di una regione se supera i controlli dei numeri. Admin only."""
+    check_admin_token(admin_token)
+    from limen.agents import testi_regione
+
+    try:
+        await testi_regione.salva(
+            aoi_id,
+            _coerce_hazard(hazard),
+            livello=livello,
+            testo=testo,
+            testo_en=testo_en,
+            modello=modello,
+        )
+    except testi_regione.TestoRifiutatoError as exc:
+        return {"salvato": False, "motivi": exc.motivi}
+    return {"salvato": True, "inglese": bool(testo_en.strip())}
+
+
 async def ems_attivazioni() -> dict[str, Any]:
     """Le attivazioni alluvionali Copernicus EMS nel catalogo di Limen (#713).
 

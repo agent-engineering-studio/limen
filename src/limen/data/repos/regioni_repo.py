@@ -152,6 +152,9 @@ async def monitoraggio() -> list[dict[str, Any]]:
     for r in spiegazioni:
         if (reg := out.get(str(r["aoi_id"]))) is None:
             continue
+        # Un testo su una classe che non è più quella di adesso non si mostra.
+        if reg["pericoli"].get(r["hazard"], {}).get("classe") != r["livello"]:
+            continue
         voce = {
             "testo": str(r["testo"]),
             "modello": str(r["modello"]),

@@ -714,7 +714,7 @@ statica. L'AI sta di lato, a scrivere le sintesi.
 | **Sfidante ML** | LightGBM con CV a blocchi spaziali; gira in ombra ogni notte; promozione solo a mano | notturno | `ml/` + `limen train` |
 | **Previsione** | calcolo a `now+H` con la pioggia prevista; avvisi «PREVISIONE» con il loro dedup | 4 volte al giorno | `agents/workflows/forecast.py` |
 | **Sintesi regionali** | testi in italiano e inglese per regione e pericolo, salvati in `spiegazioni_regione`; un testo di ripiego è segnato come tale | asincrono | `api/jobs/briefing_enrichment.py` |
-| **MCP `limen-ops`** | `tool_risk_summary`, `tool_top_risk_cells`, `tool_cell_breakdown`, `tool_recent_alerts`, `tool_national_report`, `tool_comune_risk`, `tool_top_comuni` + strumenti admin dietro `MCP_ADMIN_TOKEN` | HTTP `127.0.0.1:8766/mcp` | `mcp/` + `limen mcp-serve` |
+| **MCP `limen-ops`** | `tool_risk_summary`, `tool_top_risk_cells`, `tool_cell_breakdown`, `tool_recent_alerts`, `tool_national_report`, `tool_comune_risk`, `tool_top_comuni`, `tool_cycle_status`, `tool_text_context` + strumenti admin dietro `MCP_ADMIN_TOKEN` | HTTP `127.0.0.1:8766/mcp` | `mcp/` + `limen mcp-serve` |
 | **A2A** | Agent Card JSON-RPC 2.0 su `/.well-known/agent-card.json`, `/a2a` con `message/send`, `message/stream`, task | sola lettura | `a2a/` |
 | **Tile vettoriali** | `mv_latest_risk`, `risk_at(z,x,y,hours_ago,hazard)`, `forecast_at(z,x,y,horizon,hazard)` via pg_tileserv | a ogni ciclo | migrazioni `007`, `060` |
 | **Aggregato per comune** | `mv_comune_risk`: cella peggiore, profilo per classe, classifica per esposizione; REST `/api/comuni` | a ogni ciclo | migrazione `026_comuni.sql` |

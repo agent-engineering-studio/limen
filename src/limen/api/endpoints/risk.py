@@ -118,8 +118,9 @@ async def latest_assessment(
     # sweep orario riscrive `latest_risk` ogni ora e la cancellava. Finché
     # l'AI non l'ha scritta — o se l'ultima volta il modello non ha risposto —
     # si mostra il testo deterministico e si dice che lo è.
-    spiegazione = await spiegazioni_repo.leggi(aoi_id, hazard)
-    dall_ai = spiegazione is not None and not spiegazione.ripiego
+    # Lo stesso se il testo parla di una classe che non è più quella di adesso.
+    spiegazione = await spiegazioni_repo.leggi_attuale(aoi_id, hazard)
+    dall_ai = spiegazione is not None
     analysis = (
         RiskAnalysisDTO.model_validate(spiegazione.analisi)
         if dall_ai and spiegazione is not None and spiegazione.analisi
@@ -565,12 +566,13 @@ async def aoi_spiegazione(
     """La spiegazione scritta dall'AI per una regione e un pericolo.
 
     ``spiegazione`` è ``null`` finché il modello non l'ha scritta, o se
-    l'ultima volta non ha risposto: un testo deterministico non va
+    l'ultima volta non ha risposto, o se il testo parla di una classe che la
+    regione non ha più: un testo deterministico non va
     attribuito all'AI.
     """
-    s = await spiegazioni_repo.leggi(aoi_id, hazard)
+    s = await spiegazioni_repo.leggi_attuale(aoi_id, hazard)
     response.headers["Cache-Control"] = "public, max-age=300"
-    if s is None or s.ripiego:
+    if s is None:
         return {"aoi_id": aoi_id, "hazard_type": hazard.value, "spiegazione": None}
     return {
         "aoi_id": aoi_id,
