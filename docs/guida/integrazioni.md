@@ -468,7 +468,7 @@ esaurito e alluvione e incendio sono andati a zero su tutta l'Italia
 ([#142](https://github.com/agent-engineering-studio/limen/issues/142)): da
 allora l'istanza propria è la strada normale. La storia, le misure e la
 teoria (corsa, anticipo, ora valida, rianalisi) sono nel
-[capitolo 22 del libro](https://limen-docs.agentengineering.it/22-meteo-autonomo/).
+[capitolo 22 del libro](https://agentengineering.it/limen/libro/22-meteo-autonomo/).
 
 | Che cosa | Dove arriva | Perché |
 |---|---|---|

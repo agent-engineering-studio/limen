@@ -67,7 +67,7 @@ classi.
 
 **Per approfondire.** Il codice delle classi:
 [base.py](https://github.com/agent-engineering-studio/limen-core/blob/main/src/limen_core/scoring/base.py).
-Il libro: [capitolo 4, dal dato al punteggio](https://limen-docs.agentengineering.it/04-i-motori/).
+Il libro: [capitolo 4, dal dato al punteggio](https://agentengineering.it/limen/libro/04-i-motori/).
 
 ## Frane
 
@@ -246,8 +246,8 @@ in 24 ore sono 2,5 mm/h contro una soglia di 1,13 mm/h, e l'innesco sarebbe
 [engine.py](https://github.com/agent-engineering-studio/limen-core/blob/main/src/limen_core/scoring/engine.py).
 I valori:
 [landslide.yaml](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/config/hazards/landslide.yaml).
-Il libro: [capitolo 4](https://limen-docs.agentengineering.it/04-i-motori/) e
-[capitolo 13, la matematica](https://limen-docs.agentengineering.it/13-matematica/).
+Il libro: [capitolo 4](https://agentengineering.it/limen/libro/04-i-motori/) e
+[capitolo 13, la matematica](https://agentengineering.it/limen/libro/13-matematica/).
 
 ## Allagamenti
 
@@ -364,7 +364,7 @@ Vince la pioggia. 0,498 è nella classe **alto**.
 [trigger.py](https://github.com/agent-engineering-studio/limen-core/blob/main/src/limen_core/scoring/flood/trigger.py).
 I valori:
 [flood.yaml](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/config/hazards/flood.yaml).
-Il libro: [capitolo 4](https://limen-docs.agentengineering.it/04-i-motori/).
+Il libro: [capitolo 4](https://agentengineering.it/limen/libro/04-i-motori/).
 
 ## Incendi
 
@@ -475,7 +475,7 @@ darebbe 0,670 × 0,46 = 0,308, classe «moderato».
 [engine.py](https://github.com/agent-engineering-studio/limen-core/blob/main/src/limen_core/scoring/wildfire/engine.py).
 I valori:
 [wildfire.yaml](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/config/hazards/wildfire.yaml).
-Il libro: [capitolo 4](https://limen-docs.agentengineering.it/04-i-motori/).
+Il libro: [capitolo 4](https://agentengineering.it/limen/libro/04-i-motori/).
 
 ## Più pericoli insieme
 
@@ -553,7 +553,7 @@ eventi, non sono calcolate.
 [rules.py](https://github.com/agent-engineering-studio/limen-core/blob/main/src/limen_core/cascades/rules.py).
 I valori:
 [cascades.yaml](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/config/hazards/cascades.yaml).
-Il libro: [capitolo 4](https://limen-docs.agentengineering.it/04-i-motori/).
+Il libro: [capitolo 4](https://agentengineering.it/limen/libro/04-i-motori/).
 
 ## La previsione a 24-72 ore
 
@@ -598,8 +598,8 @@ celle evidenziate.
 **Per approfondire.** Il codice:
 [forecast.py](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/agents/workflows/forecast.py) e
 [forecast_history.py](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/agents/workflows/forecast_history.py).
-Il libro: [capitolo 7, come gira](https://limen-docs.agentengineering.it/07-come-gira/) e
-[capitolo 16, l'incertezza](https://limen-docs.agentengineering.it/16-incertezza/).
+Il libro: [capitolo 7, come gira](https://agentengineering.it/limen/libro/07-come-gira/) e
+[capitolo 16, l'incertezza](https://agentengineering.it/limen/libro/16-incertezza/).
 
 ## L'allerta per comune
 
@@ -648,8 +648,8 @@ comune sarebbe grigio, non «sotto la soglia».
 [comune_alerts.py](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/core/comune_alerts.py).
 I valori:
 [alert_rule.yaml](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/config/alert_rule.yaml).
-Il libro: [capitolo 7](https://limen-docs.agentengineering.it/07-come-gira/) e
-[capitolo 20, i Comuni](https://limen-docs.agentengineering.it/20-comuni/).
+Il libro: [capitolo 7](https://agentengineering.it/limen/libro/07-come-gira/) e
+[capitolo 20, i Comuni](https://agentengineering.it/limen/libro/20-comuni/).
 
 ## Il machine learning in ombra
 
@@ -710,7 +710,7 @@ persona.
 **Per approfondire.** Il codice:
 [promozione.py](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/ml/promozione.py) e
 [ml_engine.py](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/core/scoring/ml_engine.py).
-Il libro: [capitolo 6, machine learning e AI](https://limen-docs.agentengineering.it/06-ml-e-ai/).
+Il libro: [capitolo 6, machine learning e AI](https://agentengineering.it/limen/libro/06-ml-e-ai/).
 
 ## Come si misura se funziona
 
@@ -794,4 +794,4 @@ per le frane le dodici prove, i file «relativa-cancello-0.6», sono in
 [docs/misure](https://github.com/agent-engineering-studio/limen/tree/main/docs/misure).
 Il codice del confronto:
 [benchmark.py](https://github.com/agent-engineering-studio/limen/blob/main/src/limen/core/benchmark.py).
-Il libro: [capitolo 5, misurare prima di cambiare](https://limen-docs.agentengineering.it/05-misurare/).
+Il libro: [capitolo 5, misurare prima di cambiare](https://agentengineering.it/limen/libro/05-misurare/).

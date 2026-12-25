@@ -718,7 +718,7 @@ The «?» next to the map's concepts (the score, the attention index, the
 atlas, a weather model run) open the right chapter of the Limen book (in
 Italian). The book's address is `VITE_BOOK_URL`, read when the SPA is built
 (a build argument of the `frontend` image): empty, it is
-`https://limen-docs.agentengineering.it/`, the `site_url` of `zensical.toml`.
+`https://agentengineering.it/limen/libro/`, the `site_url` of `zensical.toml`.
 To host the book yourself (`zensical build` over `docs/book/`, served by any
 static server), put your copy's address in `.env`, for example
 `VITE_BOOK_URL=https://book.example.org/`, and rebuild the SPA. They are links

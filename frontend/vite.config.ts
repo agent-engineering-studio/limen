@@ -31,7 +31,7 @@ const hmrDisabled = (process.env.VITE_HMR ?? "").trim().toLowerCase() === "off";
 
 // L'anteprima dei link condivisi, solo nella demo pubblicata: Open Graph vuole
 // un indirizzo assoluto.
-const DEMO = "https://limen-docs.agentengineering.it/demo/";
+const DEMO = "https://agentengineering.it/limen/";
 const anteprima = {
   name: "limen-anteprima-demo",
   transformIndexHtml: () =>

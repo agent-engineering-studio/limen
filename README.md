@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  📚 <a href="https://limen-docs.agentengineering.it/"><b>Read the book</b></a> (Italian) ·
+  📚 <a href="https://agentengineering.it/limen/libro/"><b>Read the book</b></a> (Italian) ·
   📖 <a href="#how-it-works">How it works</a> ·
   🚀 <a href="#quick-start-run-it-on-your-laptop">Quick start</a> ·
   🛰️ <a href="#the-data-every-source-and-its-licence">Data sources</a> ·
@@ -101,7 +101,7 @@ Three things make Limen different:
 [Limen in one page](./docs/divulgazione/01-limen-in-una-pagina.en.md) and the
 [glossary](./docs/divulgazione/glossario.en.md). The other plain-language pages in
 [`docs/divulgazione/`](./docs/divulgazione/README.md) and the
-[Limen book](https://limen-docs.agentengineering.it/) are in Italian and explain
+[Limen book](https://agentengineering.it/limen/libro/) are in Italian and explain
 everything without jargon; once installed, so does the **How it works** page
 (`#/come-funziona`) of your own installation.
 
@@ -1373,7 +1373,7 @@ when an open map of the danger is most useful.
 
 * ⭐ **Star** this repository (and the [libraries](#the-companion-libraries)):
   it helps people working on civil protection, geology and open data find it.
-* 🔁 **Share** the [book](https://limen-docs.agentengineering.it/) and
+* 🔁 **Share** the [book](https://agentengineering.it/limen/libro/) and
   tell us, with an issue, where the estimated danger does not look right.
 * ☕ **Buy us a coffee**: it covers the server, the weather archives and the
   time to tune the engine on real data.
