@@ -290,6 +290,8 @@ uv run limen susceptibility-validate  # IFFI-free susceptibility (limen-core FR)
                                 #  _SAVE=1 stores the model for the cell card's experimental preview) (#815)
 uv run limen import-events F --authority N --license L  # an authority's dated events (CSV/GeoJSON) → verifiche_eventi (#509)
 uv run limen truth-catalog    # the truth catalogue: sources merged, duplicates, episodes, frozen periods (#825)
+uv run limen gfm-coverage       # Copernicus GFM on the EMS cases from a frozen snapshot: observable share,
+                                # delays, same-scene labels (LIMEN_GFM_SAMPLE_DIR recounts the pixels) (#1071)
 uv run limen benchmark          # champion vs challengers on comune-day series (LIMEN_BACKTEST_SERIE):
                                 # threshold from calibration days only, measured on test days,
                                 # episode-cluster bootstrap (env: LIMEN_BENCHMARK_SERIE / _PERICOLO) (#826)

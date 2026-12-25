@@ -614,6 +614,14 @@ issue:
     titolo: "Geo-Spatial Graph Intelligence — connettività idrologica e territoriale"
     bloccata: "Non c'è ancora un comando di misura."
 
+  - numero: 1071
+    titolo: "Acqua da satellite · copertura e indipendenza di Copernicus GFM"
+    pericolo: flood
+    corse:
+      - nome: "#1071 Che cosa vede GFM sui casi EMS"
+        comando: gfm-coverage
+        priorita: 5
+
   - numero: 808
     titolo: "GloFAS: quanto vale la previsione di portata a ogni anticipo"
     pericolo: flood
