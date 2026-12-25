@@ -576,3 +576,96 @@ in MLflow resta manuale.
 **Alternative scartate.** Lasciare le decisioni a un'area operatore: non
 c'è autenticazione, e non va reintrodotta. Far decidere il modello senza
 gate: un GO su un gate fallito è proprio l'errore da evitare.
+
+## ADR · Agenti dedicati su modelli propri (#1049, 26/12/2026)
+
+**Stato.** Deciso il disegno; non c'è ancora codice. Il primo compito parte solo
+se la misura della #1050 gli dà un GO.
+
+**Contesto.** Limen calcola i punteggi e non ha modelli né chiavi dentro. Claude
+si collega dall'esterno al server MCP `limen-ops`, con skill programmate. Alcuni
+compiti ripetitivi (classificare un disaccordo, scartare una notizia che non è
+un evento) potrebbero andare a modelli piccoli su una GPU nostra. Servono le
+regole prima del codice, perché un secondo client non allarghi ciò che un
+modello può fare.
+
+**Decisione.**
+
+1. **Un processo separato, in una cartella separata.** Il codice vivrà in
+   `dedicati/`, con il suo `pyproject.toml` e il suo lock: non è un modulo di
+   `limen`. Non importa `limen`, `limen_core` né un driver di database, e
+   `limen` non importa lui né un framework di agenti. Così `core`, `api` e `mcp`
+   restano senza modelli, e aggiornare il framework non tocca il motore.
+2. **Framework: Pydantic AI**, bloccato a una versione. È l'unico fra quelli
+   letti che offre insieme un filtro sugli strumenti MCP e tetti su richieste,
+   chiamate e token di una corsa, che per un modello locale sono la differenza
+   fra un errore e una macchina occupata tutta la notte.
+
+   | | Pydantic AI 2.84 | Microsoft Agent Framework 1.29 | OpenAI Agents SDK 0.30 | nessun framework |
+   |---|---|---|---|---|
+   | Licenza | MIT | MIT | MIT | MIT e Apache-2.0 |
+   | Client MCP | stdio, HTTP | stdio, HTTP | stdio, HTTP | stdio, HTTP |
+   | Elenco chiuso di strumenti | filtro `.filtered` | `allowed_tools` | `tool_filter` | da scrivere |
+   | Tetto di chiamate a strumenti | sì | sì | non trovato | da scrivere |
+   | Tetto di token per corsa | sì | non trovato | non trovato | da scrivere |
+   | Tetto di tempo per corsa | sì | sì, controllato fra un lotto e l'altro | non trovato | da scrivere |
+   | Dati inviati fuori di base | nessuno, salvo un controllo di versione | nessuno | **le tracce, con testi, a OpenAI** | non accertato |
+
+   Letto sulla documentazione ufficiale il 26/12/2026; «non trovato» non
+   vuol dire che non esista. La scelta si rivede se la #1050 mostra che il
+   modello scelto non regge le chiamate a strumenti con questo client.
+3. **Collegamento.** Solo il server MCP `limen-ops`, su `127.0.0.1` o rete
+   privata, mai su una porta pubblica. Nessun accesso al database, nemmeno in
+   lettura. Il modello si raggiunge su un endpoint compatibile con
+   Chat Completions, anch'esso locale; nessuna chiave di un servizio cloud.
+4. **Permessi: un elenco chiuso di strumenti per compito**, di sola lettura.
+   Uno strumento nuovo del server non diventa disponibile da solo.
+   `MCP_ADMIN_TOKEN` non si dà mai a questo processo. Il risultato di un
+   compito è un file con modello, versione, tempi e fatti letti: chi lo usa lo
+   ricontrolla. Se un compito dovrà scrivere, avrà un token suo, valido solo per
+   gli strumenti di quel compito e revocabile da solo: serve una modifica al
+   server e un aggiornamento di questo ADR.
+5. **Chi fa cosa.** Il ciclo di calcolo, i testi, la verifica degli eventi e la
+   pubblicazione restano alle skill di Claude. Gli agenti dedicati non avviano
+   mai un ciclo. Se un domani due client lo chiedessero insieme, il lucchetto di
+   `scripts/refresh.sh` ne fa partire uno solo.
+6. **Limiti obbligatori** per ogni compito: richieste al modello, chiamate a
+   strumenti, token e tempo totale. Un compito senza tutti e quattro non parte.
+   I testi letti da fuori (notizie, pagine) sono dati, mai istruzioni.
+7. **Nodo spento.** Vale questa tabella; in ogni caso il compito scrive
+   `integration.degraded` e il suo esito è «non eseguito», mai «nessun evento»
+   o «nessun pericolo».
+
+   | Compito candidato | Senza il nodo |
+   |---|---|
+   | causa di un disaccordo (#1055) | la regola semplice, o «non classificato» |
+   | prefiltro delle notizie (#1057) | nessuno scarto: la skill legge tutte le notizie |
+   | testi delle regioni | li scrive la skill di Claude, altrimenti testo deterministico |
+   | acqua da satellite (#1072) | nessuna stima; il catalogo resta com'è |
+
+8. **Telemetria spenta** (`PYDANTIC_AI_NO_VERSION_CHECK=1`, nessun esportatore)
+   e nessun ritentativo nascosto: `max_retries=0` nel client del modello, i
+   ritentativi li conta il compito.
+
+**Garanzie provate nei test.** `tests/unit/test_service_boundaries.py` verifica
+che niente sotto `src/limen` importi un framework di agenti o `dedicati`, e che
+niente sotto `dedicati/` importi Limen, un driver di database o un SDK cloud,
+né nomini `MCP_ADMIN_TOKEN` o `LAB__ADMIN_TOKEN`. La seconda regola vale dal
+primo file che verrà aggiunto.
+
+**Conseguenze.** Con il nodo spento Limen e le skill di Claude funzionano come
+prima. Il prezzo è un secondo ambiente Python da aggiornare. L'invariante
+sull'AI non cambia: nessun client modifica un punteggio, una classe o
+un'allerta.
+
+**Alternative scartate.**
+
+- **Il ciclo di strumenti di `limen-agents`** (`llm/tool_loop.py`): ha già
+  tetti su giri, chiamate e tempo, ma non è un client MCP e non ha un tetto di
+  token. Estenderlo vorrebbe dire mantenere un framework nostro.
+- **Microsoft Agent Framework**: maturo, con l'elenco di strumenti più semplice
+  da scrivere. Manca un tetto di token per corsa. È la seconda scelta.
+- **OpenAI Agents SDK**: manda le tracce fuori se non si ricorda di spegnerle,
+  e parte da un'API che i server locali non sempre hanno.
+- **Gli agenti dentro `lab-agents`**: porterebbe un accesso al database e le
+  chiavi cloud nello stesso processo dei modelli locali.

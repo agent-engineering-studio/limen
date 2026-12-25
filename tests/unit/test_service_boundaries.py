@@ -24,6 +24,28 @@ from fastapi.routing import APIRoute
 
 SRC = Path(__file__).resolve().parents[2] / "src"
 
+#: Gli agenti dedicati (#1049): un processo a parte, col suo ambiente. La
+#: cartella nasce con il primo compito che ha un GO (#1050).
+DEDICATED = SRC.parent / "dedicati"
+
+AGENT_FRAMEWORKS = ("pydantic_ai", "agent_framework", "agents", "dedicati")
+
+FORBIDDEN_TO_DEDICATED = (
+    "limen",
+    "limen_core",
+    "limen_agents",
+    "limen_ml",
+    "asyncpg",
+    "psycopg",
+    "psycopg2",
+    "sqlalchemy",
+    "anthropic",
+    "boto3",
+    "azure",
+    "google",
+)
+FORBIDDEN_TOKENS = ("MCP_ADMIN_TOKEN", "LAB__ADMIN_TOKEN")
+
 #: Le letture dal vivo dell'API pubblica verso fonti esterne (spec, non
 #: obiettivi). La lista può solo accorciarsi: un modulo che smette di leggere
 #: dal vivo va tolto, e il test lo chiede.
@@ -256,6 +278,56 @@ def test_api_writes_only_allowed_routes() -> None:
     assert installation, "le azioni d'installazione sono sparite: aggiorna il test"
     assert {m for m, _ in installation} == {"POST"}
     assert writes - installation == ALLOWED_WRITE_ROUTES
+
+
+def test_limen_does_not_import_an_agent_framework() -> None:
+    offenders = [
+        f"{_module_name(path)} -> {m}"
+        for path in _files("limen/**/*.py")
+        for m, _ in _imports(path)
+        if _under(m, AGENT_FRAMEWORKS)
+    ]
+    assert offenders == [], "gli agenti dedicati vivono fuori da limen (ADR #1049)"
+
+
+def _dedicated_offenders(root: Path) -> list[str]:
+    """Ciò che un file degli agenti dedicati non può importare o nominare."""
+    out: list[str] = []
+    for path in sorted(root.rglob("*")):
+        if not path.is_file() or ".venv" in path.parts or "__pycache__" in path.parts:
+            continue
+        name = path.relative_to(root).as_posix()
+        if path.suffix == ".py":
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node, _ in _runtime_nodes(tree):
+                modules = (
+                    [a.name for a in node.names]
+                    if isinstance(node, ast.Import)
+                    else [node.module or ""]
+                    if isinstance(node, ast.ImportFrom) and not node.level
+                    else []
+                )
+                out += [f"{name} -> {m}" for m in modules if _under(m, FORBIDDEN_TO_DEDICATED)]
+        text = path.read_bytes().decode("utf-8", errors="ignore")
+        out += [f"{name}: {token}" for token in FORBIDDEN_TOKENS if token in text]
+    return out
+
+
+def test_dedicated_agents_only_talk_to_the_mcp_server() -> None:
+    assert _dedicated_offenders(DEDICATED) == [], "agenti dedicati fuori dai confini (ADR #1049)"
+
+
+def test_the_dedicated_check_sees_a_violation(tmp_path: Path) -> None:
+    """La cartella ancora non esiste: qui si prova che il controllo vede."""
+    (tmp_path / "buono.py").write_text("import pydantic_ai\nfrom . import limiti\n")
+    (tmp_path / "database.py").write_text("def f():\n    import asyncpg\n")
+    (tmp_path / "motore.py").write_text("from limen.core import levels\n")
+    (tmp_path / "compose.yml").write_text("MCP_ADMIN_TOKEN: x\n")
+    assert _dedicated_offenders(tmp_path) == [
+        "compose.yml: MCP_ADMIN_TOKEN",
+        "database.py -> asyncpg",
+        "motore.py -> limen.core",
+    ]
 
 
 def test_guarded_import_counts_only_inside_a_function(tmp_path: Path) -> None:
