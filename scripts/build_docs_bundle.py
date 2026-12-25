@@ -9,17 +9,29 @@ guasto che si vede solo in fondo. Il generato vive dentro `frontend/src`,
 quindi la build funziona ovunque, e un test verifica che sia allineato al
 Markdown: la fonte di verità resta `docs/guida/`.
 
+Un valore degli YAML si scrive `{{param:landslide.weights.static}}`: il primo
+segmento è il file in `config/hazards/` (o `alert_rule`), gli altri la chiave;
+un segmento numerico è il posto in una lista. Una chiave che non esiste, o che
+non è un valore singolo, ferma la generazione.
+
 Uso: `uv run python scripts/build_docs_bundle.py`.
 """
 
 from __future__ import annotations
 
 import json
+import re
+from functools import cache
 from pathlib import Path
+from typing import Any
+
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 GUIDA = ROOT / "docs" / "guida"
 CONTENT = ROOT / "frontend" / "src" / "content"
+CONFIG = ROOT / "src" / "limen" / "config"
+PARAM = re.compile(r"\{\{param:([^{}\n]+)\}\}")
 
 # (sorgente italiana in docs/guida, generato in frontend/src/content, prefisso
 # delle costanti). La traduzione inglese è la stessa sorgente con `.en.md`.
@@ -38,11 +50,50 @@ def english(source: str) -> str:
     return source.removesuffix(".md") + ".en.md"
 
 
+@cache
+def _parameters(name: str) -> Any:
+    if name == "alert_rule":
+        path = CONFIG / "alert_rule.yaml"
+    else:
+        path = CONFIG / "hazards" / f"{name}.yaml"
+    if not re.fullmatch(r"[a-z_]+", name) or not path.is_file():
+        return None
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def _value(source: str, key: str) -> str:
+    name, *path = key.split(".")
+    node = _parameters(name)
+    for segment in path:
+        if isinstance(node, dict):
+            node = node.get(segment)
+        elif isinstance(node, list) and segment.isdigit() and int(segment) < len(node):
+            node = node[int(segment)]
+        else:
+            node = None
+    if node is None or isinstance(node, dict | list):
+        raise SystemExit(f"{source}: {{{{param:{key}}}}} non è un valore degli YAML")
+    if isinstance(node, bool):
+        return str(node).lower()
+    if not isinstance(node, int | float):
+        return str(node)
+    text = f"{node:.10g}"
+    return text if source.endswith(".en.md") else text.replace(".", ",")
+
+
+def resolve_parameters(text: str, source: str) -> str:
+    """I segnaposto `{{param:…}}` col valore degli YAML, scritto nella lingua di ``source``."""
+    resolved = PARAM.sub(lambda m: _value(source, m.group(1)), text)
+    if "{{param:" in resolved:
+        raise SystemExit(f"{source}: segnaposto {{{{param:…}}}} scritto male")
+    return resolved
+
+
 def _read(source: str) -> str:
     text = (GUIDA / source).read_text(encoding="utf-8")
     if not text.startswith("# "):
         raise SystemExit(f"{source}: manca il titolo di primo livello")
-    return text
+    return resolve_parameters(text, source)
 
 
 def build(source: str = "limen.md", prefix: str = "GUIDA") -> str:
