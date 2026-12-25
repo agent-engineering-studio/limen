@@ -138,24 +138,17 @@ afterEach(() => {
 });
 
 describe("FasciaDemo", () => {
-  it("mostra la data dell'istantanea in ora di Roma e i due link", async () => {
+  it("mostra la data dell'istantanea in ora di Roma", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     vi.setSystemTime(new Date("2026-12-24T09:00:00Z"));
     renderLingua(<FasciaDemo />);
 
     expect(
       await screen.findByText(
-        "Demo, dati del 24/12/2026, 08:05, non è un'allerta ufficiale",
+        "Dati del 24 dicembre 2026, 08:05 · non è un'allerta ufficiale",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("status")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Installa Limen" })).toHaveAttribute(
-      "href",
-      LINK_INSTALLA,
-    );
-    expect(
-      screen.getByRole("link", { name: "Parla con Limen da Claude" }),
-    ).toHaveAttribute("href", LINK_CLAUDE);
     expect(screen.queryByText(/più di 24 ore/)).toBeNull();
   });
 
@@ -164,7 +157,7 @@ describe("FasciaDemo", () => {
     vi.setSystemTime(new Date("2026-12-25T07:04:30Z"));
     renderLingua(<FasciaDemo />, { lingua: "en" });
 
-    await screen.findByText(/Demo, data from 24\/12\/2026, 08:05, not an official warning/);
+    await screen.findByText(/Data from 24 December 2026, 08:05 · not an official warning/);
     expect(screen.queryByText(/over 24 hours old/)).toBeNull();
 
     act(() => {
@@ -189,7 +182,7 @@ describe("FasciaDemo", () => {
     renderLingua(<FasciaDemo />);
 
     expect(
-      await screen.findByText("Demo, dati del 24/12/2026, non è un'allerta ufficiale"),
+      await screen.findByText("Dati del 24 dicembre 2026 · non è un'allerta ufficiale"),
     ).toBeInTheDocument();
   });
 
@@ -198,7 +191,8 @@ describe("FasciaDemo", () => {
     renderLingua(<FasciaDemo />);
 
     expect(await screen.findByText("Dati della demo non disponibili")).toBeInTheDocument();
-    expect(screen.queryByText(/dati del/)).toBeNull();
+    expect(screen.queryByText(/dati del \d/i)).toBeNull();
+    expect(screen.getByText("non è un'allerta ufficiale")).toBeInTheDocument();
   });
 });
 
@@ -433,7 +427,7 @@ describe("scheda della cella in demo", () => {
 describe("fascia: ciò che la fotografia non copre", () => {
   it("tace quando ci sono tutte le regioni e il bollettino", async () => {
     renderLingua(<FasciaDemo />);
-    await screen.findByText(/^Demo, dati del/);
+    await screen.findByText(/^Dati del/);
     expect(screen.queryByText(/altrove la mappa vuota/)).toBeNull();
     expect(screen.queryByText(/Manca il bollettino/)).toBeNull();
   });

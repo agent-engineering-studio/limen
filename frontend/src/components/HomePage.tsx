@@ -12,7 +12,7 @@ import { testi, useLocale, useTesti } from "../lib/i18n";
 import { RISK_CLASSES } from "../lib/risk-colors";
 import type { NationalReportResponse } from "../types";
 import { config } from "../lib/env";
-import { LinkDemo } from "./FasciaDemo";
+import HomeZen from "./zen/HomeZen";
 
 // La home della sala operativa (#155, fase 4).
 //
@@ -358,6 +358,10 @@ const T = testi(
 );
 
 export function HomePage(): JSX.Element {
+  return config.demo ? <HomeZen /> : <HomeSala />;
+}
+
+function HomeSala(): JSX.Element {
   const t = useTesti(T);
   const loc = useLocale();
   const [stats, setStats] = useState<NationalReportResponse | null>(null);
@@ -528,11 +532,6 @@ export function HomePage(): JSX.Element {
         <p>
           <a href="#/privacy">{t.privacyLink}</a>
         </p>
-        {config.demo ? (
-          <p>
-            <LinkDemo />
-          </p>
-        ) : null}
         <p className="footer-disclaimer">{t.disclaimer}</p>
       </footer>
     </div>
