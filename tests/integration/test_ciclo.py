@@ -37,6 +37,8 @@ async def test_lo_stato_viene_dalle_corse_riuscite(reset_db: None, pg_pool: obje
         }
     )
     async with acquire() as conn:
+        # Altri test ne spengono qualcuno, e la tabella non si azzera.
+        await conn.execute("UPDATE hazards SET enabled = true")
         await conn.execute(
             "INSERT INTO aoi (id, name, kind, geom) VALUES ('it-prova', 'p', 'region',"
             " ST_Multi(ST_MakeEnvelope(15, 41, 15.1, 41.1, 4326)))"

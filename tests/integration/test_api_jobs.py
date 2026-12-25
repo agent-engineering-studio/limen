@@ -72,6 +72,8 @@ async def test_hourly_monitoring_runs_against_seeded_aois(
     # solo piu' dell'intero budget del job di CI.
     await run_seed(only=[SEED_SMALL_AOI])
     async with acquire() as conn:
+        # Altri test ne spengono qualcuno, e la tabella non si azzera.
+        await conn.execute("UPDATE hazards SET enabled = true")
         # Trim the grids FIRST: this test needs six cells. Deleting with a
         # `NOT IN` anti-join used to blow past the pool's 30 s command
         # timeout, and pre-seeding cell_static_factors before the trim meant

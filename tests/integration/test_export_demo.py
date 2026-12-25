@@ -65,6 +65,8 @@ async def celle(reset_db: None) -> dict[str, str]:
     """Quattro celle: Moderata, Low, non misurata, Low con previsione High."""
     await run_seed(only=[SEED_SMALL_AOI])
     async with acquire() as conn:
+        # Altri test ne spengono qualcuno, e la tabella non si azzera.
+        await conn.execute("UPDATE hazards SET enabled = true")
         ids = [
             r["id"]
             for r in await conn.fetch(
