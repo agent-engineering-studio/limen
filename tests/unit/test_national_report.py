@@ -31,8 +31,7 @@ def test_render_is_deterministic_and_faithful() -> None:
     assert "Campania (3)" in text
     assert "0.81" in text and "64%" in text
     assert (
-        "4 segnalazioni di cella sopra soglia (inviate solo se un canale è acceso), 1 allerte"
-        in text
+        "4 segnalazioni sopra soglia (inviate solo se un canale è acceso), 1 segnalazioni" in text
     )
     # Multi-riga: un fatto per riga, leggibile da non esperti.
     assert text.count("\n") >= 5
@@ -181,6 +180,6 @@ def test_il_quadro_nazionale_ha_la_sua_versione_inglese() -> None:
     en = render_national_report_en(_REPORT)
     assert "out of 300 monitored in 2 regions" in en
     assert "Campania (3)" in en
-    assert "4 cell reports above threshold (sent only if a channel is on), 1 forecast alerts" in en
+    assert "4 reports above threshold (sent only if a channel is on), 1 forecast reports" in en
     assert en.count("\n") == it.count("\n")
     assert numeri_coincidono(it, en)

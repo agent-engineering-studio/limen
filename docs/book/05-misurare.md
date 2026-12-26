@@ -427,8 +427,11 @@ nelle Marche del 2014 il 41 %. Le 172 frane di quel mese non si staccano dal
 rumore di fondo perché la pioggia che le ha innescate **non arriva** al
 motore. Il lavoro continua sull'obiettivo dichiarato del progetto: prevedere
 entro 72 ore il 90 % degli eventi riportati dalla cronaca, con al massimo il
-10 % dei comuni-giorno in allerta[^obiettivo]. Oggi, sulle dodici finestre di
-prova, la frana prende il 49 % dei comuni colpiti con quel carico.
+10 % dei comuni-giorno in allerta[^obiettivo]. A ottobre 2026, sulle dodici
+finestre di prova, la frana prendeva il 49 % dei comuni colpiti con quel carico.
+A novembre, dopo il cancello sull'innesco e alla soglia «Moderato», il 74 %
+(232 su 312) con un carico medio del 9,7 %, ma fino al 15 % in alcune regioni:
+l'obiettivo resta da raggiungere.
 
 !!! info "Perché raccontare quello che non funziona"
     Un finanziatore, un ente o un ricercatore che legge solo i successi non

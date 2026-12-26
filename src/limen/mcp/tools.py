@@ -1064,10 +1064,10 @@ def render_national_report_en(report: dict[str, Any]) -> str:
     lines.append("")
     prev = report["forecast_alerts_24h"]
     prev_txt = (
-        "no issue forecast at 48 hours" if prev == 0 else f"{prev} forecast alerts at 48 hours"
+        "no issue forecast at 48 hours" if prev == 0 else f"{prev} forecast reports at 48 hours"
     )
     lines.append(
-        f"In the last 24 hours: {report['alerts_24h']} cell reports above threshold "
+        f"In the last 24 hours: {report['alerts_24h']} reports above threshold "
         f"(sent only if a channel is on), {prev_txt}."
     )
     return "\n".join(lines)
@@ -1130,10 +1130,10 @@ def render_national_report_it(report: dict[str, Any]) -> str:
     prev_txt = (
         "nessuna criticità prevista a 48 ore"
         if prev == 0
-        else f"{prev} allerte previsionali a 48 ore"
+        else f"{prev} segnalazioni previste a 48 ore"
     )
     lines.append(
-        f"Nelle ultime 24 ore: {report['alerts_24h']} segnalazioni di cella sopra soglia "
+        f"Nelle ultime 24 ore: {report['alerts_24h']} segnalazioni sopra soglia "
         f"(inviate solo se un canale è acceso), {prev_txt}."
     )
     return "\n".join(lines)

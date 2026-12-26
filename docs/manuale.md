@@ -773,6 +773,11 @@ distanza fra i due è la capacità del modello.
 | Soglia di pioggia per le frane ritarata su e-ITALICA | ~95 % delle frane reali sopra soglia | 64 % con la soglia storica |
 | Frane reali che raggiungono ≥ Moderata (pioggia da pluviometri) | ~63–77 % | — |
 
+Come leggere la tabella: per gli incendi e gli allagamenti conta la classe
+«Alto», per le frane «Moderato». Un evento è «segnalato prima» se la classe
+c'era in uno dei tre giorni precedenti **o nel giorno stesso**; il tasso di base
+invece è di un giorno solo, quindi il vantaggio vero è più piccolo di come appare.
+
 **Dove siamo, onestamente.**
 
 - **Le allerte inutili sono tante.** Per gli allagamenti, il 78 % delle
@@ -782,17 +787,22 @@ distanza fra i due è la capacità del modello.
 - **Al Nord gli incendi si vedono poco.** Nel 2026 la soglia «alto» ha preso
   l'11 % delle celle bruciate in Piemonte, il 3 % in Lombardia, nessuna in Veneto.
 - **Le frane restano il punto debole.** L'obiettivo è il 90 % dei comuni con il
-  10 % in allerta: lo raggiungono solo 2 prove su 12, Calabria e Puglia. Si va
+  10 % in allerta: alla soglia «Moderato» ci arrivano solo 2 prove su 12,
+  Calabria e Puglia. Si va
   dal 100 % in Puglia (6 comuni) all'11 % nel Lazio (19): il limite è la
   pioggia che leggiamo oggi.
 - **Gli allagamenti sono stati misurati con la portata dei fiumi.** Dove quel
   dato manca, e la mappa lo dice, conta solo la pioggia: lì questi numeri non
   valgono.
-- **I terremoti non entrano nel punteggio.** Nella prova sulla sequenza 2016-17
-  non hanno fatto cogliere frane in più, ma il catalogo usato contiene solo
-  frane da pioggia: la domanda resta aperta.
+- **Di serie i terremoti non entrano nel punteggio.** Nella prova di ottobre 2026
+  sulla sequenza 2016-17 nessuna frana colta in più su 40, e molte più allerte:
+  23 volte tanto nelle Marche, +25 % in Abruzzo. Il catalogo usato però contiene
+  solo frane da pioggia, quindi non dice quanto servirebbero per quelle da sisma.
 
-Sono misure di novembre 2026. Dopo, la formula degli allagamenti è cambiata
+Le misure di incendi, allagamenti e frane sono di novembre 2026. Gli incendi
+sono confrontati con le aree bruciate EFFIS usate allora, che contano anche
+calore non dovuto alla vegetazione, come sull'Etna; oggi Limen ne usa altre, e
+la misura non è stata rifatta. Dopo, anche la formula degli allagamenti è cambiata
 (dalla 1.3 alla 1.4) e quella misura non è stata rifatta. I report completi,
 regione per regione, sono in [docs/misure](./misure/README.md).
 

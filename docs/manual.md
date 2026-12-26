@@ -869,6 +869,11 @@ flags anyway). The gap between them is the skill.
 | Landslide rain threshold re-fitted on e-ITALICA | ~95 % of real landslides above threshold | 64 % with the historical threshold |
 | Real landslides reaching ≥ Moderate (rain-gauge rainfall) | ~63–77 % | — |
 
+How to read the table: for wildfire and flooding the class that counts is
+"High", for landslides "Moderate". An event is "flagged beforehand" if the class
+was there on one of the three days before **or on the day itself**; the base rate
+covers a single day, so the real advantage is smaller than it looks.
+
 **Where we honestly stand.**
 
 - **Many alerts are false.** For flooding, 78 % of the flagged days checked by
@@ -878,17 +883,22 @@ flags anyway). The gap between them is the skill.
 - **In the North, few wildfires are seen.** In 2026 the "high" threshold caught
   11 % of the burnt cells in Piedmont, 3 % in Lombardy, none in Veneto.
 - **Landslides are still the weak point.** The target is 90 % of the
-  municipalities with 10 % on alert: only 2 tests out of 12 reach it, Calabria
-  and Puglia. Results go from 100 % in Puglia (6 municipalities) to 11 % in
+  municipalities with 10 % on alert: at the "Moderate" threshold only 2 tests
+  out of 12 get there, Calabria and Puglia. Results go from 100 % in Puglia (6 municipalities) to 11 % in
   Lazio (19): the limit is the rainfall as we read it today.
 - **Flooding was measured with river discharge.** Where that data is missing,
   and the map says so, only rain counts: there, these numbers do not hold.
-- **Earthquakes do not enter the score.** In the test on the 2016-17 sequence
-  they caught no extra landslide, but the catalogue used only holds landslides
-  caused by rain: the question stays open.
+- **By default earthquakes do not enter the score.** In the October 2026 test on
+  the 2016-17 sequence they caught no extra landslide out of 40, with many more
+  alerts: 23 times as many in Marche, +25 % in Abruzzo. The catalogue used only
+  holds landslides caused by rain, so it does not say how much they would help
+  with those caused by earthquakes.
 
-These are measurements from November 2026. Since then the flooding formula has
-changed (from 1.3 to 1.4) and that measurement has not been repeated. The full
+The wildfire, flooding and landslide measurements are from November 2026.
+Wildfires are compared with the EFFIS burnt areas used at the time, which also
+count heat not coming from vegetation, as on Etna; Limen now uses others, and the
+measurement has not been repeated. The flooding formula has also changed since
+(from 1.3 to 1.4), and that measurement has not been repeated either. The full
 reports, region by region, are in [docs/misure](./misure/README.md) (in Italian).
 
 The ML
