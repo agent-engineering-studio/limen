@@ -198,6 +198,11 @@ describe("la testata in tre modalità", () => {
 });
 
 describe("la barra della situazione", () => {
+  it("calcolato ma senza nessun dato non è «sotto soglia»", () => {
+    const totals = { regions: 1, cells: 10, high_or_above: 0, moderate: 0, not_measured: 10 };
+    expect(hazardChipState({ totals, computed_at: "2026-10-07T10:00:00Z" })).toBe("unknown");
+  });
+
   it("un pericolo mai calcolato è «non calcolato», non «sotto soglia»", () => {
     expect(hazardChipState({ totals: { regions: 0, cells: 0, high_or_above: 0, moderate: 0 }, computed_at: null })).toBe("unknown");
     expect(

@@ -8,7 +8,7 @@
 
 import { locale, testi, type Lingua } from "./i18n";
 
-export type VerdictTone = "quiet" | "watch" | "alert";
+export type VerdictTone = "quiet" | "unknown" | "watch" | "alert";
 
 export interface Verdict {
   tone: VerdictTone;
@@ -21,6 +21,8 @@ export interface Verdict {
 export interface VerdictTotals {
   high_or_above: number;
   moderate: number;
+  cells?: number;
+  not_measured?: number;
 }
 
 const T = testi(
@@ -33,6 +35,10 @@ const T = testi(
       "Nessuna area in classe Alta. Vale la pena tenere d'occhio la zona se continua a piovere.",
     quieto: "Nessuna area sopra la soglia di attenzione",
     rigaQuieta: "nessuna area sopra la soglia",
+    ignoto: "Dati non misurati: non si può dire se ci sia pericolo",
+    rigaIgnota: "non misurato",
+    rigaInParte: (aree: string) => `${aree} senza dati`,
+    inParte: (aree: string) => `${aree} senza dati: lì non si può dire.`,
     nessunPericolo: (n: number) => `Per nessuno dei ${n} pericoli sorvegliati.`,
   },
   {
@@ -44,6 +50,10 @@ const T = testi(
       "No area in High class. Worth keeping an eye on the area if the rain continues.",
     quieto: "No area above the attention threshold",
     rigaQuieta: "no area above the threshold",
+    ignoto: "Data not measured: hazard cannot be assessed",
+    rigaIgnota: "not measured",
+    rigaInParte: (aree: string) => `${aree} without data`,
+    inParte: (aree: string) => `${aree} without data: nothing can be said there.`,
     nessunPericolo: (n: number) => `For none of the ${n} monitored hazards.`,
   },
 );
@@ -72,8 +82,13 @@ export function verdictFromTotals(totals: VerdictTotals, lingua: Lingua = "it"):
       note: t.notaModerata,
     };
   }
+  const mancanti = totals.not_measured ?? 0;
+  if (mancanti > 0 && mancanti >= (totals.cells ?? Infinity)) {
+    return { tone: "unknown", text: t.ignoto };
+  }
   return {
     tone: "quiet",
+    note: mancanti > 0 ? t.inParte(plurale(mancanti, lingua)) : undefined,
     // «Nessuna area sopra soglia» e non «nessun rischio»: il rischio di
     // fondo di un territorio franoso non va a zero perché oggi non piove, e
     // scriverlo sarebbe la rassicurazione sbagliata.
@@ -106,7 +121,7 @@ export interface MultiVerdict {
   lines: HazardLine[];
 }
 
-const PESO: Record<VerdictTone, number> = { alert: 2, watch: 1, quiet: 0 };
+const PESO: Record<VerdictTone, number> = { alert: 3, watch: 2, unknown: 1, quiet: 0 };
 
 /**
  * I tre indici letti insieme.
@@ -125,7 +140,14 @@ export function verdictFromHazards(
     return {
       hazard: b.hazard,
       label: b.label_it,
-      text: v.tone === "quiet" ? t.rigaQuieta : v.text.toLowerCase(),
+      text:
+        v.tone === "quiet"
+          ? [t.rigaQuieta, b.totals.not_measured ? t.rigaInParte(plurale(b.totals.not_measured, lingua)) : null]
+              .filter(Boolean)
+              .join(", ")
+          : v.tone === "unknown"
+            ? t.rigaIgnota
+            : v.text.toLowerCase(),
       tone: v.tone,
       computed_at: b.computed_at,
     };
@@ -140,11 +162,18 @@ export function verdictFromHazards(
 
   const peggiore = ordinate[0];
   if (peggiore === undefined || peggiore.tone === "quiet") {
+    // Il massimo e non la somma: le celle senza dati sono spesso le stesse.
+    const mancanti = Math.max(0, ...blocchi.map((b) => b.totals.not_measured ?? 0));
     return {
       headline: {
         tone: "quiet",
         text: t.quieto,
-        note: blocchi.length > 1 ? t.nessunPericolo(blocchi.length) : undefined,
+        note:
+          mancanti > 0
+            ? t.inParte(plurale(mancanti, lingua))
+            : blocchi.length > 1
+              ? t.nessunPericolo(blocchi.length)
+              : undefined,
       },
       lines: ordinate,
     };

@@ -22,7 +22,7 @@ import { config } from "../lib/env";
 
 const ORDINE: HazardType[] = ["landslide", "flood", "wildfire"];
 
-type StatoChip = VerdictTone | "unknown";
+type StatoChip = VerdictTone;
 
 const T = testi(
   {
@@ -37,6 +37,8 @@ const T = testi(
       unknown: "non calcolato",
     } satisfies Record<StatoChip, string>,
     fermo: "dato fermo",
+    senzaDati: "senza dati",
+    datiParziali: "dati parziali",
     caricamento: "in caricamento",
     ultimoCalcolo: "Ultimo calcolo",
     mai: "—",
@@ -62,6 +64,8 @@ const T = testi(
       unknown: "not computed",
     },
     fermo: "stale data",
+    senzaDati: "no data",
+    datiParziali: "partial data",
     caricamento: "loading",
     ultimoCalcolo: "Last computed",
     mai: "—",
@@ -194,7 +198,7 @@ export function SituationBar(): JSX.Element {
             >
               {t.nomi[h]}
               {blocchi && (!b || hazardChipState(b) === "unknown") ? (
-                <small> {t.classe.unknown}</small>
+                <small> {b?.computed_at ? t.senzaDati : t.classe.unknown}</small>
               ) : null}
             </button>
           );
@@ -243,13 +247,16 @@ export function SituationBar(): JSX.Element {
                 </span>
                 <span className="sb-nome">{nome(h)}</span>
                 {stato ? (
-                  <span className={`sb-classe tone-${stato}`}>{t.classe[stato]}</span>
+                  <span className={`sb-classe tone-${stato}`}>{stato === "unknown" && b?.computed_at ? t.senzaDati : t.classe[stato]}</span>
                 ) : (
                   <span className="sb-classe tone-loading">
                     <span aria-hidden>…</span>
                     <span className="sr-only">{t.caricamento}</span>
                   </span>
                 )}
+                {stato !== "unknown" && b?.totals.not_measured ? (
+                  <span className="sb-fermo">{t.datiParziali}</span>
+                ) : null}
                 {vecchio ? <span className="sb-fermo">{t.fermo}</span> : null}
               </button>
             );

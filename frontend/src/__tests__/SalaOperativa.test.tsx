@@ -292,6 +292,20 @@ describe("l'allerta ufficiale accanto al nostro numero", () => {
     expect(testo).not.toContain("vale il bollettino");
   });
 
+  it.each([
+    ["senza il bollettino di oggi è grigio", null, true],
+    ["con «nessuna allerta» oggi non è grigio", nessuna, false],
+  ])("il pallino %s", (_, oggi, grigio) => {
+    const { container } = render(
+      <RigaAllerta
+        allerta={{ zona: "Zona A", emesso, oggi, domani: nessuna }}
+        comune={{ hazards: {}, forecast: {} }}
+      />,
+    );
+    const punto = container.querySelector<HTMLElement>(".cb-allerta-punto");
+    expect(punto!.style.background.includes("--muted")).toBe(grigio);
+  });
+
   it("un incendio alto non contraddice un bollettino idrogeologico verde", () => {
     const { container } = render(
       <RigaAllerta

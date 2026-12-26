@@ -387,6 +387,57 @@ describe("ComuniBoard", () => {
     expect(container.textContent).toContain("Disponibile per: frane");
   });
 
+  it("dice «nessun avviso» solo con una previsione recente", async () => {
+    const { container } = render(<PrevisioneTesta />);
+    await waitFor(() => expect(container.textContent).toContain("Nessun avviso previsionale"));
+    expect(container.querySelector(".is-quiet")).not.toBeNull();
+  });
+
+  it.each([
+    ["mai calcolata", {}],
+    ["ferma da quattro giorni", { landslide: new Date(ORA - 96 * 3600_000).toISOString() }],
+  ])("previsione %s: niente spunta verde", async (_, last_run_by_hazard) => {
+    getForecastSchedule.mockResolvedValue({
+      ...SCHEDULE,
+      cells: { ...SCHEDULE.cells, last_run_by_hazard },
+    });
+    const { container } = render(<PrevisioneTesta />);
+    await waitFor(() => expect(container.textContent).toContain("Nessuna previsione valida"));
+    expect(container.textContent).not.toContain("Nessun avviso previsionale");
+    expect(container.querySelector(".is-quiet")).toBeNull();
+  });
+
+  it("una corsa che non ha misurato tutto non dà la spunta verde", async () => {
+    const adesso = new Date(ORA - 3600_000).toISOString();
+    getForecastSchedule.mockResolvedValue({
+      ...SCHEDULE,
+      cells: {
+        ...SCHEDULE.cells,
+        last_run_by_hazard: { landslide: adesso, flood: adesso },
+        gaps: ["flood"],
+      },
+    });
+    const { container } = render(<PrevisioneTesta />);
+    await waitFor(() =>
+      expect(container.textContent).toContain("mancante o incompleta per: allagamento"),
+    );
+    expect(container.querySelector(".is-quiet")).toBeNull();
+  });
+
+  it("con il controllo degli avvisi fermo non dice «nessun avviso»", async () => {
+    getForecastSchedule.mockResolvedValue({ ...SCHEDULE, notices_checked: false });
+    const { container } = render(<PrevisioneTesta />);
+    await waitFor(() => expect(container.textContent).toContain("non è girato di recente"));
+    expect(container.querySelector(".is-quiet")).toBeNull();
+  });
+
+  it("avvisi illeggibili non sono «nessun avviso»", async () => {
+    getForecastAlerts.mockRejectedValue(new Error("down"));
+    const { container } = render(<PrevisioneTesta />);
+    await waitFor(() => expect(container.textContent).toContain("Avvisi previsionali non disponibili"));
+    expect(container.querySelector(".is-quiet")).toBeNull();
+  });
+
   it("un avviso previsionale per comune non lascia dire «nessun avviso»", async () => {
     getForecastAlerts.mockResolvedValue({
       items: [

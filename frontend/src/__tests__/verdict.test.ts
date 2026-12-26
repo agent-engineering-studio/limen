@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { verdictFromTotals } from "../lib/verdict";
+import { verdictFromHazards, verdictFromTotals } from "../lib/verdict";
 
 describe("verdictFromTotals", () => {
   it("la classe alta domina anche con molte moderate", () => {
@@ -26,8 +26,6 @@ describe("verdictFromTotals", () => {
     expect(v.text).not.toContain("nessun rischio");
   });
 });
-
-import { verdictFromHazards } from "../lib/verdict";
 
 const blocco = (
   hazard: string,
@@ -83,5 +81,37 @@ describe("verdictFromHazards", () => {
       blocco("flood", "Alluvione", 0, 0, "2026-09-26T09:00:00Z"),
     ]);
     expect(v.lines.find((l) => l.hazard === "flood")?.computed_at).toBe("2026-09-26T09:00:00Z");
+  });
+});
+
+describe("dati non misurati", () => {
+  const zero = { high_or_above: 0, moderate: 0, cells: 10 };
+  it("tutto non misurato non è «nessuna area»", () => {
+    const v = verdictFromTotals({ ...zero, not_measured: 10 });
+    expect(v.tone).toBe("unknown");
+    expect(v.text).toContain("non misurati");
+  });
+  it("in parte non misurato lo dice", () => {
+    const v = verdictFromTotals({ ...zero, not_measured: 3 });
+    expect(v.tone).toBe("quiet");
+    expect(v.note).toContain("3 aree senza dati");
+  });
+  it("la riga del pericolo dice quante aree sono senza dati", () => {
+    const parte = { totals: { ...zero, not_measured: 9 }, computed_at: null };
+    const m = verdictFromHazards([
+      { hazard: "landslide", label_it: "Frane", ...parte },
+      { hazard: "flood", label_it: "Alluvione", ...parte },
+    ]);
+    expect(m.lines[0]!.text).toContain("9 aree senza dati");
+    // Le stesse celle non si contano due volte.
+    expect(m.headline.note).toContain("9 aree senza dati");
+  });
+  it("il titolo d'insieme non tace il pericolo non misurato", () => {
+    const m = verdictFromHazards([
+      { hazard: "landslide", label_it: "Frane", totals: { ...zero, not_measured: 0 }, computed_at: null },
+      { hazard: "flood", label_it: "Alluvione", totals: { ...zero, not_measured: 10 }, computed_at: null },
+    ]);
+    expect(m.headline.tone).toBe("unknown");
+    expect(m.headline.text).toContain("Alluvione");
   });
 });

@@ -174,10 +174,12 @@ nazionali:
       - "regions.*.max_score"
       - "regions.*.high_or_above"
       - "regions.*.moderate"
+      - "regions.*.not_measured"
       - totals.regions
       - totals.cells
       - totals.high_or_above
       - totals.moderate
+      - totals.not_measured
       - "top_cells.*.cell_id"
       - "top_cells.*.aoi_id"
       - "top_cells.*.score"
@@ -199,10 +201,12 @@ nazionali:
       - "hazards.*.regions.*.max_score"
       - "hazards.*.regions.*.high_or_above"
       - "hazards.*.regions.*.moderate"
+      - "hazards.*.regions.*.not_measured"
       - "hazards.*.totals.regions"
       - "hazards.*.totals.cells"
       - "hazards.*.totals.high_or_above"
       - "hazards.*.totals.moderate"
+      - "hazards.*.totals.not_measured"
       - "hazards.*.computed_at"
       - "hazards.*.top_cells.*.cell_id"
       - "hazards.*.top_cells.*.aoi_id"
@@ -336,6 +340,8 @@ nazionali:
       - "cells.runs_by_hazard.*.finished_at"
       - "cells.runs_by_hazard.*.cells"
       - "cells.runs_by_hazard.*.last_ok_at"
+      - "cells.gaps.*"
+      - notices_checked
       - interval_hours
       - horizon_hours
       - next_run_at
@@ -962,6 +968,7 @@ per_cella:
       - "per_hazard.*.score"
       - "per_hazard.*.level"
       - "per_hazard.*.computed_at"
+      - "per_hazard.*.measured"
   - richieste:
       - /api/cell/{cella}/forecast-horizons?hazard={hazard}
     parametri:

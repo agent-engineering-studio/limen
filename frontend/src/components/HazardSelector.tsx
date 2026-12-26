@@ -13,7 +13,7 @@ import { testi, useLingua, useTesti, type Lingua } from "../lib/i18n";
 import type { HazardType } from "../types";
 
 /** Il tono della riga: lo stesso del verdetto, che decide se agire. */
-export type TonoPericolo = "quiet" | "watch" | "alert";
+export type TonoPericolo = "quiet" | "unknown" | "watch" | "alert";
 
 export interface RigaPericolo {
   /** Il conteggio da mostrare, già formattato. */
@@ -41,14 +41,14 @@ const T = testi(
     tutti: "Tutti i pericoli",
     tuttiTitolo: "Classe peggiore fra tutti i pericoli, in ogni cella",
     tuttiDettaglio: "il peggiore in ogni cella",
-    badge: { alert: "alta+", watch: "moderata", quiet: "nessuna" } as Record<TonoPericolo, string>,
+    badge: { alert: "alta+", watch: "moderata", quiet: "nessuna", unknown: "n.d." } as Record<TonoPericolo, string>,
   },
   {
     gruppo: "Hazard type",
     tutti: "All hazards",
     tuttiTitolo: "Worst class across all hazards, in each cell",
     tuttiDettaglio: "the worst in each cell",
-    badge: { alert: "high+", watch: "moderate", quiet: "none" },
+    badge: { alert: "high+", watch: "moderate", quiet: "none", unknown: "n/a" },
   },
 );
 

@@ -181,7 +181,7 @@ def _chip(r: dict[str, Any], stili: dict[str, ParagraphStyle]) -> Table | None:
 def _sezione(r: dict[str, Any], posizione: int, stili: dict[str, ParagraphStyle]) -> list[Any]:
     testa: list[Any] = [Paragraph(f"{posizione}. {_t(r['nome'])}", stili["regione"])]
     chip = _chip(r, stili)
-    testa.append(chip if chip is not None else Paragraph("nessun segnale", stili["sotto"]))
+    testa.append(chip if chip is not None else Paragraph("non misurato", stili["sotto"]))
     testa.append(Spacer(1, 4))
     for riga in _righe_numeri(r):
         testa.append(Paragraph(riga, stili["dato"]))

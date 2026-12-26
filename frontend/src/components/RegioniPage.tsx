@@ -18,7 +18,7 @@ import { BASEMAP_LAYER, BASEMAP_SOURCE } from "../lib/basemap";
 import { config } from "../lib/env";
 import { COLORE_ALLERTA } from "../lib/overlays";
 import { LOCALE_MAPPA, testi, useLingua, useLocale, useTesti } from "../lib/i18n";
-import { RISK_COLOR_BY_LEVEL, RISK_SCURE, useEtichetteRischio } from "../lib/risk-colors";
+import { COLORE_IGNOTO, RISK_COLOR_BY_LEVEL, RISK_SCURE, useEtichetteRischio } from "../lib/risk-colors";
 import type { HazardType, RegioneMonitorata, RiskLevel } from "../types";
 import { RigaSoloInstallata } from "./SoloInstallata";
 
@@ -50,7 +50,7 @@ const T = testi(
     moderateAdesso: (n: string) => `${n} aree moderate adesso`,
     piccoPrevisto: (classe: string, quando: string) => `picco previsto ${classe} ${quando}`,
     previsto: " previsto",
-    nessunSegnale: "nessun segnale",
+    nonMisurato: "non misurato",
     allertaUfficiale: "Allerta ufficiale",
     oggi: "oggi",
     domani: "domani",
@@ -97,7 +97,7 @@ const T = testi(
     moderateAdesso: (n: string) => `${n} moderate areas now`,
     piccoPrevisto: (classe: string, quando: string) => `forecast peak ${classe} ${quando}`,
     previsto: " forecast",
-    nessunSegnale: "no signal",
+    nonMisurato: "not measured",
     allertaUfficiale: "Official warning",
     oggi: "today",
     domani: "tomorrow",
@@ -225,7 +225,7 @@ function Scheda({
             {p.previsto ? t.previsto : ""}
           </span>
         ) : (
-          <span className="reg-quiete">{t.nessunSegnale}</span>
+          <span className="reg-quiete">{t.nonMisurato}</span>
         )}
       </button>
 
@@ -245,7 +245,10 @@ function Scheda({
       <p className="reg-allerta">
         <span
           className="cb-allerta-punto"
-          style={{ background: COLORE_ALLERTA[r.allerta?.oggi ?? 0] }}
+          style={{
+            // Senza il bollettino di oggi è grigio: verde direbbe «nessuna allerta».
+            background: r.allerta?.oggi == null ? "var(--muted)" : COLORE_ALLERTA[r.allerta.oggi],
+          }}
           aria-hidden
         />
         <strong>{t.allertaUfficiale}</strong>: {t.oggi}{" "}
@@ -341,7 +344,7 @@ function MappaRegioni({
           geometry: r.geom,
           properties: {
             aoi_id: r.aoi_id,
-            colore: r.peggiore ? RISK_COLOR_BY_LEVEL[r.peggiore.classe] : "#1d2631",
+            colore: r.peggiore ? RISK_COLOR_BY_LEVEL[r.peggiore.classe] : COLORE_IGNOTO,
           },
         })),
       },

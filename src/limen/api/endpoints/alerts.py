@@ -148,6 +148,8 @@ async def forecast_schedule(deps: DepsDep, response: Response) -> dict[str, obje
         cells_job_id=JOB_FORECAST_HISTORY,
         interval_hours=deps.settings.forecast.interval_hours,
         horizon_hours=deps.settings.forecast.horizon_hours,
+        abilitati=[h.value for h in deps.settings.hazards.enabled],
+        alert_level=deps.settings.alert.level,
     )
 
 

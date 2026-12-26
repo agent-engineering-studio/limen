@@ -58,6 +58,9 @@ async def run_forecast_history_job(
                     settings=deps.settings, hazard=hazard, completed=completed
                 )
                 metrics["total"] = celle
+                metrics["comune_notices"] = (
+                    deps.settings.forecast.enabled and deps.settings.alert.level == "comune"
+                )
                 metrics["completed_aois"] = {str(h): a for h, a in completed.items()}
             totale += celle
             await _comune_alerts(deps, hazard, completed)

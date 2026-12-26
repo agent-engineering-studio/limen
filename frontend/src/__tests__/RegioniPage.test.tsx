@@ -129,7 +129,12 @@ describe("RegioniPage", () => {
     expect(testo).toContain("la pioggia prevista");
     expect(testo).toContain("non l'allerta");
     expect(testo).not.toMatch(/alluvion/i);
-    expect(testo).toContain("nessun segnale");
+    expect(testo).toContain("non misurato");
+    // Verde solo dove il bollettino dice «nessuna»; senza bollettino è grigio.
+    const punti = [...container.querySelectorAll<HTMLElement>(".cb-allerta-punto")];
+    expect(punti).toHaveLength(2);
+    expect(punti[0]!.style.background).not.toContain("--muted");
+    expect(punti[1]!.style.background).toContain("--muted");
     const pdf = screen.getByRole("link", { name: "Scarica il rapporto (PDF)" });
     expect(pdf.getAttribute("href")).toMatch(/\/api\/regioni\/rapporto\.pdf$/);
     const una = screen.getAllByRole("link", {
@@ -168,7 +173,7 @@ describe("RegioniPage in inglese", () => {
     expect(testo).toContain("today none · tomorrow not issued yet");
     expect(testo).toContain("Main driver: forecast rainfall");
     expect(testo).toContain("not the warning");
-    expect(testo).toContain("no signal");
+    expect(testo).toContain("not measured");
     expect(
       screen.getByRole("link", { name: "Download the report (PDF)" }),
     ).toBeTruthy();

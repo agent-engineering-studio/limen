@@ -18,7 +18,7 @@ import { useDebouncedValue, useDisclosure } from "@mantine/hooks";
 
 import { useNomiAoi } from "../lib/aoi-nomi";
 import { defaultApiClient } from "../lib/api-client";
-import { useForecastSchedule } from "../lib/forecast-schedule";
+import { coveredHazards, useForecastSchedule } from "../lib/forecast-schedule";
 import { useHazard } from "../lib/hazard";
 import { locale, testi, useLingua, useLocale, useTesti, type Lingua } from "../lib/i18n";
 import { describeFailure } from "../lib/panel-state";
@@ -661,9 +661,9 @@ function RigaPrevisione({
   const t = useTesti(T);
   const loc = useLocale();
   const etichetteRischio = useEtichetteRischio();
-  if (previsti.size === 0) return null;
   const voci = Object.entries(comune.forecast ?? {}) as [string, ComuneForecast][];
   if (voci.length === 0) {
+    if (previsti.size === 0) return null;
     const nomi = [...previsti].map((h) => (etichette[h] ?? t.nomi[h] ?? h).toLowerCase());
     return (
       <Text size="xs" c="dimmed" mt={3} className="cb-prev">
@@ -1016,6 +1016,8 @@ export function confrontoBollettino(
     const livello = bollettino(tipo);
     const nome = t.nomi[hazard] ?? hazard;
     if (Math.max(rangoOra, rangoPrevisto) >= RANGO.High && livello === 0) {
+      // Senza il bollettino di oggi non si può dire che non abbia allerta.
+      if (allerta.oggi == null) continue;
       const dove = ora && ora.n_alert > 0 ? t.suCelle(ora.n_alert) : "";
       const perche =
         hazard === "flood" && ora?.rain_mm != null ? t.mmPrevisti(Math.round(ora.rain_mm)) : "";
@@ -1083,7 +1085,11 @@ export function RigaAllerta({
       <Group gap={6} wrap="nowrap" align="baseline">
         <span
           className="cb-allerta-punto"
-          style={{ background: COLORE_ALLERTA[massima] }}
+          style={{
+            // Senza il bollettino di oggi è grigio: verde direbbe «nessuna allerta».
+            background:
+              massima === 0 && allerta.oggi == null ? "var(--muted)" : COLORE_ALLERTA[massima],
+          }}
           aria-hidden
         />
         <Text span size="xs">
@@ -1253,7 +1259,7 @@ export function ComuniBoard({
   }, [termine, tentativo, ordine, pericolo]);
 
   const previsti = useMemo(
-    () => new Set(Object.keys(schedule?.cells.last_run_by_hazard ?? {})),
+    () => coveredHazards(schedule, Date.now()),
     [schedule],
   );
   const failure = errore ? describeFailure(errore.err, lingua) : null;

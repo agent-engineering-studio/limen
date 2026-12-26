@@ -4412,6 +4412,7 @@ html[lang="en"] .app-nav a {
   background: #f2d45c;
   color: var(--on-accent);
 }
+.hz-badge.tone-unknown,
 .hz-badge.tone-quiet {
   background: var(--panel-border);
   color: var(--muted);
@@ -4442,6 +4443,9 @@ html[lang="en"] .app-nav a {
 .prev-stato.is-quiet {
   background: rgb(111 207 151 / 7%);
   border: 1px solid rgb(111 207 151 / 25%);
+}
+.prev-stato.is-unknown {
+  border: 1px solid var(--line-contrast);
 }
 .prev-stato.is-quiet svg {
   color: var(--ok);
