@@ -78,7 +78,7 @@ class Mac:
         self.programma(
             "docker",
             f'case "$1" in info) {spento}echo {16 * _GB};; manifest) {manifesto};; '
-            f"ps) {'echo abc' if proxy else ':'};; esac",
+            f"port) {'echo 443/tcp - 127.0.0.1:443; echo 80/tcp - 127.0.0.1:80' if proxy else ':'};; esac",
         )
 
     def togli(self, nome: str) -> None:
@@ -323,3 +323,15 @@ def test_un_dominio_vero_riporta_le_porte_di_sempre(mac: Mac) -> None:
     assert esito.returncode == 0, esito.stderr
     assert mac.env["LIMEN_HTTP_PORT"] == "80"
     assert mac.env["LIMEN_HTTPS_PORT"] == "443"
+
+
+def test_dominio_localhost_resta_solo_su_questa_macchina(mac: Mac) -> None:
+    assert mac.lancia("--disco", "interno", "--dominio", "localhost").returncode == 0
+    assert mac.env["LIMEN_PROXY_BIND"] == "127.0.0.1"
+
+
+def test_verso_un_dominio_la_443_di_un_altro_si_dice(mac: Mac) -> None:
+    mac.porte_occupate(443)
+    esito = mac.lancia("--disco", "interno", "--dominio", "limen.example.org")
+    assert esito.returncode == 0, esito.stderr
+    assert "la porta 443 è già usata" in esito.stdout + esito.stderr

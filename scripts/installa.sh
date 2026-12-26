@@ -173,9 +173,11 @@ fi
 # Il dominio chiesto con --dominio vince su quello del .env: è una scelta esplicita.
 if [ -n "$DOMINIO" ] && [ "$DOMINIO" != "$(valore LIMEN_DOMINIO)" ]; then
   scrivi LIMEN_DOMINIO "$DOMINIO"
-  scrivi LIMEN_PROXY_BIND 0.0.0.0
-  # Le porte spostate per localhost: i certificati di un dominio vogliono 80 e 443.
-  if [ "$DOMINIO" != localhost ]; then
+  if [ "$DOMINIO" = localhost ]; then
+    scrivi LIMEN_PROXY_BIND 127.0.0.1
+  else
+    scrivi LIMEN_PROXY_BIND 0.0.0.0
+    # Le porte spostate per localhost: i certificati di un dominio vogliono 80 e 443.
     [ -z "$(valore LIMEN_HTTP_PORT)" ] || scrivi LIMEN_HTTP_PORT 80
     [ -z "$(valore LIMEN_HTTPS_PORT)" ] || scrivi LIMEN_HTTPS_PORT 443
   fi
@@ -217,14 +219,20 @@ occupata() {  # occupata PORTA: qualcuno risponde, e non è il proxy di Limen
   # `localhost` prova IPv4 e IPv6, come il browser; mai dal proxy aziendale.
   curl -q --noproxy '*' -sk -o /dev/null --max-time 2 "https://localhost:$1" 2>/dev/null || esito=$?
   case "$esito" in 7 | 127) return 1 ;; esac
-  [ -n "$(docker ps -q --filter name=limen-proxy 2>/dev/null)" ] || return 0
-  # Limen è acceso: ma risponde lui? Con un dominio, o sulla 80, non si può
+  docker port limen-proxy 2>/dev/null | grep -q ":$1\$" || return 0
+  # Limen pubblica proprio questa porta: ma risponde lui? Con un dominio, o sulla 80, non si può
   # chiedere; su localhost lo dice il certificato, firmato dalla sua CA.
   if [ "$1" = 80 ] || [ "$(valore LIMEN_DOMINIO)" != localhost ]; then return 1; fi
   ca="$(mktemp)"
   esito=0
   if docker cp limen-proxy:/data/caddy/pki/authorities/local/root.crt "$ca" >/dev/null 2>&1; then
-    curl -q --noproxy '*' -s --cacert "$ca" -o /dev/null --max-time 2 "https://localhost:$1" 2>/dev/null || esito=$?
+    # Due tentativi: un proxy lento o che riparte non è un altro programma.
+    for _ in 1 2; do
+      esito=0
+      curl -q --noproxy '*' -s --cacert "$ca" -o /dev/null --max-time 10 "https://localhost:$1" 2>/dev/null || esito=$?
+      [ "$esito" != 0 ] || break
+      sleep 1
+    done
   fi
   rm -f "$ca"
   [ "$esito" != 0 ]
