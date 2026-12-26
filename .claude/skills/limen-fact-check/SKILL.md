@@ -121,6 +121,8 @@ Mette l'evento accanto alle due previsioni uscite **prima** che cominciasse il s
 | `bollettino.avviso` | giallo o più: rischio idrogeologico per le frane, idraulico o idrogeologico per gli allagamenti |
 | `caso` | `entrambi`, `solo Limen`, `solo bollettino`, `nessuno`, `non confrontabile` |
 
+Con il server MCP `limen-ops` collegato lo stesso confronto lo dà `tool_case_check` (evento non ancora registrato) e, per quelli già nel registro, `tool_case_list`. Leggono l'archivio dei bollettini nel database: se `mancano` dice che il bollettino non è in archivio, prima si importa (`uv run limen dpc-bulletins --archive`, o `tool_bulletin_archive`). Un dato in `mancano` si riporta com'è, mai come «nessun avviso».
+
 Limen ha spesso qualche ora in più del bollettino: confronta `calcolata` ed `emesso`, e dillo quando conta. L'esito del §5 non cambia per questo confronto.
 
 ### 5. Decidere l'esito
@@ -294,6 +296,7 @@ Idempotente (la chiave è lo slug): rilanciarlo dopo un aggiornamento riscrive l
 
 Gira da sola, dopo `limen-refresh`: nessuno risponde alle domande.
 
+0. Porta in archivio i bollettini usciti: `uv run limen dpc-bulletins --archive`. Riprende da dove era rimasto. Se esce con codice 1, di' nel riepilogo quali non si sono letti e continua.
 1. Finestra: ultimi 3 giorni. Se l'ultimo evento registrato è più vecchio, allarga fino a 13 giorni: il Mac può essere rimasto spento.
 2. Fai §0–§4b per ogni evento. L'esito è quello che stampa `limen lead-time`: non deciderlo tu.
 3. Registra **solo** così:
@@ -303,6 +306,8 @@ Gira da sola, dopo `limen-refresh`: nessuno risponde alle domande.
    ```
 
    Non applica migrazioni, salta un evento già registrato (stesso pericolo, un comune in comune, un giorno di differenza) e ricalcola l'esito con la regola. Scrive in `verifiche_eventi` e, per le frane, in `landslide_events`: sono le uniche scritture ammesse. Mai lo stesso comando senza `--new-only`.
+
+   Se la sessione ha il server MCP e il token, `tool_event_record` fa la stessa cosa partendo dai soli fatti (evento e fonti): misura, confronto ed esito li calcola Limen. Usa una strada sola per evento.
 4. **Niente articoli, niente commit, niente pubblicazione**, e niente modifiche ai file del repository. Per gli `anticipata` di' quali articoli si possono scrivere: li prepara una sessione con l'utente.
 5. Anche senza eventi, controlla che il bollettino di ieri si legga: `uv run limen bulletin-check 072006 landslide <oggi>T12:00+01:00` (`+02:00` con l'ora legale) deve dare `bollettino.stato` = `disponibile`. Se no, dillo.
 6. Chiudi con un riepilogo breve: eventi trovati, per ognuno il `caso` e l'esito, quanti registrati, quanti già presenti, quanti scartati e perché. Se non è successo niente, una riga.
@@ -316,4 +321,4 @@ Nessun evento trovato non vuol dire che non sia successo niente: scrivi quali ri
 - Non pubblicare un articolo senza il blocco `en` completo.
 - Non chiamare `mancata` un evento fuori retention o fuori copertura: è `non_verificabile`.
 - Non modificare numeri di Limen nel testo per renderli più leggibili oltre l'arrotondamento (punteggi a due decimali, ore intere).
-- Non scrivere nel database se non con `limen record-verification` (§8b): mai `INSERT`/`UPDATE` a mano, mai su `risk_assessments` o sulle tabelle del modello.
+- Non scrivere nel database se non con `limen record-verification` (§8b), `limen dpc-bulletins --archive` o gli strumenti MCP equivalenti: mai `INSERT`/`UPDATE` a mano, mai su `risk_assessments` o sulle tabelle del modello.

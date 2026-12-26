@@ -10,6 +10,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Protocol, Self
 
+import asyncpg
 from shapely.geometry import Point
 
 from limen.core.catalogo_verita import configurazione
@@ -50,7 +51,7 @@ class VerificaEvento:
     fonti: tuple[dict[str, Any], ...] = ()
 
 
-async def upsert(v: VerificaEvento) -> tuple[Point, str] | None:
+async def _scrivi(conn: asyncpg.Connection, v: VerificaEvento) -> tuple[Point, str] | None:
     """Scrive o aggiorna la verifica; restituisce il punto registrato e la sua
     precisione.
 
@@ -63,96 +64,115 @@ async def upsert(v: VerificaEvento) -> tuple[Point, str] | None:
     precisione = v.precisione_luogo
     if v.punto is None:
         precisione = "P10" if len(v.comuni) == 1 else "P100"
-    async with acquire() as conn:
-        row = await conn.fetchrow(
-            """
-            WITH p AS (
-                SELECT COALESCE(
-                    ST_SetSRID($10::geometry, 4326),
-                    (SELECT ST_Centroid(ST_Collect(centroid)) FROM comuni
-                     WHERE istat_code = ANY($9))
-                ) AS g
-            )
-            INSERT INTO verifiche_eventi (
-                slug, hazard_type, esito, motivo, evento_at, precisione_ora,
-                luogo, regione, comuni, geom, precisione_luogo, fonti,
-                anticipo_ore_moderato, anticipo_ore_alto, classe_prevista_max,
-                fondo_classe_max, adesso_classe_max, misura
-            )
-            SELECT $1, $2::hazard_type, $3, $4, $5, $6, $7, $8, $9,
-                   p.g, CASE WHEN p.g IS NULL THEN NULL ELSE $11 END, $12::jsonb,
-                   $13, $14, $15, $16, $17, $18::jsonb
-            FROM p
-            ON CONFLICT (slug) DO UPDATE
-            SET hazard_type           = EXCLUDED.hazard_type,
-                esito                 = EXCLUDED.esito,
-                motivo                = EXCLUDED.motivo,
-                evento_at             = EXCLUDED.evento_at,
-                precisione_ora        = EXCLUDED.precisione_ora,
-                luogo                 = EXCLUDED.luogo,
-                regione               = EXCLUDED.regione,
-                comuni                = EXCLUDED.comuni,
-                geom                  = EXCLUDED.geom,
-                precisione_luogo      = EXCLUDED.precisione_luogo,
-                fonti                 = EXCLUDED.fonti,
-                anticipo_ore_moderato = EXCLUDED.anticipo_ore_moderato,
-                anticipo_ore_alto     = EXCLUDED.anticipo_ore_alto,
-                classe_prevista_max   = EXCLUDED.classe_prevista_max,
-                fondo_classe_max      = EXCLUDED.fondo_classe_max,
-                adesso_classe_max     = EXCLUDED.adesso_classe_max,
-                misura                = EXCLUDED.misura,
-                aggiornato_at         = now()
-            RETURNING geom, precisione_luogo
-            """,
-            v.slug,
-            v.hazard.value,
-            v.esito,
-            v.motivo,
-            v.evento_at,
-            v.precisione_ora,
-            v.luogo,
-            v.regione,
-            list(v.comuni),
-            v.punto,
-            precisione,
-            json.dumps(list(v.fonti)),
-            m.get("anticipo_ore_moderato"),
-            m.get("anticipo_ore_alto"),
-            m.get("classe_prevista_max"),
-            m.get("fondo_classe_max"),
-            m.get("adesso_classe_max"),
-            json.dumps(m, default=str),
+    row = await conn.fetchrow(
+        """
+        WITH p AS (
+            SELECT COALESCE(
+                ST_SetSRID($10::geometry, 4326),
+                (SELECT ST_Centroid(ST_Collect(centroid)) FROM comuni
+                 WHERE istat_code = ANY($9))
+            ) AS g
         )
+        INSERT INTO verifiche_eventi (
+            slug, hazard_type, esito, motivo, evento_at, precisione_ora,
+            luogo, regione, comuni, geom, precisione_luogo, fonti,
+            anticipo_ore_moderato, anticipo_ore_alto, classe_prevista_max,
+            fondo_classe_max, adesso_classe_max, misura
+        )
+        SELECT $1, $2::hazard_type, $3, $4, $5, $6, $7, $8, $9,
+               p.g, CASE WHEN p.g IS NULL THEN NULL ELSE $11 END, $12::jsonb,
+               $13, $14, $15, $16, $17, $18::jsonb
+        FROM p
+        ON CONFLICT (slug) DO UPDATE
+        SET hazard_type           = EXCLUDED.hazard_type,
+            esito                 = EXCLUDED.esito,
+            motivo                = EXCLUDED.motivo,
+            evento_at             = EXCLUDED.evento_at,
+            precisione_ora        = EXCLUDED.precisione_ora,
+            luogo                 = EXCLUDED.luogo,
+            regione               = EXCLUDED.regione,
+            comuni                = EXCLUDED.comuni,
+            geom                  = EXCLUDED.geom,
+            precisione_luogo      = EXCLUDED.precisione_luogo,
+            fonti                 = EXCLUDED.fonti,
+            anticipo_ore_moderato = EXCLUDED.anticipo_ore_moderato,
+            anticipo_ore_alto     = EXCLUDED.anticipo_ore_alto,
+            classe_prevista_max   = EXCLUDED.classe_prevista_max,
+            fondo_classe_max      = EXCLUDED.fondo_classe_max,
+            adesso_classe_max     = EXCLUDED.adesso_classe_max,
+            misura                = EXCLUDED.misura,
+            aggiornato_at         = now()
+        RETURNING geom, precisione_luogo
+        """,
+        v.slug,
+        v.hazard.value,
+        v.esito,
+        v.motivo,
+        v.evento_at,
+        v.precisione_ora,
+        v.luogo,
+        v.regione,
+        list(v.comuni),
+        v.punto,
+        precisione,
+        json.dumps(list(v.fonti)),
+        m.get("anticipo_ore_moderato"),
+        m.get("anticipo_ore_alto"),
+        m.get("classe_prevista_max"),
+        m.get("fondo_classe_max"),
+        m.get("adesso_classe_max"),
+        json.dumps(m, default=str),
+    )
     if row is None or not isinstance(row["geom"], Point):
         return None
     return row["geom"], str(row["precisione_luogo"])
 
 
+async def _gia(conn: asyncpg.Connection, v: VerificaEvento) -> str | None:
+    """Lo slug di una verifica dello stesso evento: stesso pericolo, un comune in
+    comune e un giorno italiano entro ±1; ``None`` se non c'è."""
+    slug = await conn.fetchval(
+        """
+        SELECT slug FROM verifiche_eventi
+        WHERE slug = $1
+           OR (hazard_type = $2::hazard_type AND comuni && $3::text[]
+               AND abs((evento_at AT TIME ZONE 'Europe/Rome')::date
+                       - ($4::timestamptz AT TIME ZONE 'Europe/Rome')::date) <= 1)
+        ORDER BY slug = $1 DESC, verificato_at
+        LIMIT 1
+        """,
+        v.slug,
+        v.hazard.value,
+        list(v.comuni),
+        v.evento_at,
+    )
+    return None if slug is None else str(slug)
+
+
+async def upsert(v: VerificaEvento) -> tuple[Point, str] | None:
+    """Scrive o aggiorna la verifica (vedi ``_scrivi``)."""
+    async with acquire() as conn:
+        return await _scrivi(conn, v)
+
+
+async def inserisci_nuovo(v: VerificaEvento) -> tuple[str | None, tuple[Point, str] | None]:
+    """Scrive la verifica solo se l'evento non c'è: ``(slug già presente, punto)``.
+
+    Controllo e scrittura stanno in una transazione, una alla volta per pericolo:
+    due registrazioni insieme non riscrivono e non raddoppiano un evento.
+    """
+    async with acquire() as conn, conn.transaction():
+        await conn.execute(
+            "SELECT pg_advisory_xact_lock(hashtext('verifiche_eventi:' || $1))", v.hazard.value
+        )
+        if (gia := await _gia(conn, v)) is not None:
+            return gia, None
+        return None, await _scrivi(conn, v)
+
+
 async def esiste(slug: str) -> bool:
     async with acquire() as conn:
         return bool(await conn.fetchval("SELECT 1 FROM verifiche_eventi WHERE slug = $1", slug))
-
-
-async def gia_registrato(v: VerificaEvento) -> str | None:
-    """Lo slug di una verifica dello stesso evento: stesso pericolo, un comune in
-    comune e un giorno italiano entro ±1; ``None`` se non c'è."""
-    async with acquire() as conn:
-        slug = await conn.fetchval(
-            """
-            SELECT slug FROM verifiche_eventi
-            WHERE slug = $1
-               OR (hazard_type = $2::hazard_type AND comuni && $3::text[]
-                   AND abs((evento_at AT TIME ZONE 'Europe/Rome')::date
-                           - ($4::timestamptz AT TIME ZONE 'Europe/Rome')::date) <= 1)
-            ORDER BY slug = $1 DESC, verificato_at
-            LIMIT 1
-            """,
-            v.slug,
-            v.hazard.value,
-            list(v.comuni),
-            v.evento_at,
-        )
-    return None if slug is None else str(slug)
 
 
 async def comuni_noti(codici: list[str]) -> set[str]:

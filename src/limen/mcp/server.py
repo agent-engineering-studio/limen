@@ -26,12 +26,16 @@ from limen.data.db import lifespan_pool
 from limen.mcp.tools import (
     AdminAuthError,
     build_static_report,
+    bulletin_archive,
+    case_check,
+    case_list,
     cell_breakdown,
     comune_risk,
     cycle_start,
     cycle_status,
     ems_attivazioni,
     ems_registro_comuni,
+    event_record,
     export,
     hazards,
     landslide_zone_rain,
@@ -112,6 +116,12 @@ Read tools (open):
 * text_context(aoi_id?, hazard?) → without aoi_id, the regions whose text is
   to be written; with it, the numbers, the writing rules and the
   deterministic text of one region. Follow `regole` to the letter.
+* case_list(hazard?, days?, limit?) → verified events, each next to what Limen
+  and the DPC bulletin said the day before. `caso` says who warned; `mancano`
+  names the missing data: a missing forecast or bulletin is never "no
+  warning". Cite `attribuzione`.
+* case_check(istat_codes, hazard, when) → the same for an event not recorded
+  yet. `when` needs its UTC offset; several ISTAT codes go comma separated.
 
 Admin tools (MCP_ADMIN_TOKEN, fail-closed):
 * run_monitor(aoi_id, admin_token, cell_limit?, hazard?) → run the full
@@ -128,6 +138,14 @@ Admin tools (MCP_ADMIN_TOKEN, fail-closed):
   refused with `motivi`: fix it or leave the deterministic text.
 * export(admin_token) → snapshot of the data for the static site, checked and
   never published, in the background.
+* event_record(admin_token, slug, hazard, event, sources) → record a verified
+  event. `event`: quando (with offset), precisione_ora (T1 hour known, T2 half
+  day, T3 day only), luogo, comuni (ISTAT codes), regione?, lon?/lat? with
+  precisione_luogo. `sources`: each with testata, titolo, url, data; two
+  different outlets, or one with "istituzionale": true. Limen computes the
+  measure and the outcome; an event already recorded is not rewritten.
+* bulletin_archive(admin_token, from_day?, to_day?) → import the past DPC
+  bulletins, each one once.
 
 Events (experimental, MCP__EVENTI=true; poll only): events/list and
 events/poll serve limen.alert.dispatched, limen.risk.class_changed and
@@ -402,6 +420,44 @@ async def tool_text_context(aoi_id: str | None = None, hazard: str | None = None
     return await text_context(aoi_id, hazard)
 
 
+async def tool_case_list(
+    hazard: str | None = None, days: int = 30, limit: int = 20
+) -> dict[str, Any]:
+    """Verified events next to Limen's forecast and the DPC bulletin of the day before."""
+    return await case_list(hazard, days, limit)
+
+
+async def tool_case_check(istat_codes: str, hazard: str, when: str) -> dict[str, Any]:
+    """The same comparison for one event not recorded yet; writes nothing."""
+    return await case_check(istat_codes, hazard, when)
+
+
+async def tool_event_record(
+    admin_token: str,
+    slug: str,
+    hazard: str,
+    event: dict[str, Any],
+    sources: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Record a verified event; Limen computes the measure and the outcome (admin only)."""
+    try:
+        return await event_record(admin_token, slug, hazard, event, sources)
+    except AdminAuthError as exc:
+        log.warning("limen.mcp.event_record_denied", reason=str(exc))
+        return {"error": str(exc)}
+
+
+async def tool_bulletin_archive(
+    admin_token: str, from_day: str | None = None, to_day: str | None = None
+) -> dict[str, Any]:
+    """Import the past DPC bulletins, each one once (admin only)."""
+    try:
+        return await bulletin_archive(admin_token, from_day, to_day)
+    except AdminAuthError as exc:
+        log.warning("limen.mcp.bulletin_archive_denied", reason=str(exc))
+        return {"error": str(exc)}
+
+
 async def tool_cycle_start(admin_token: str) -> dict[str, Any]:
     """Bring scores and forecasts up to date in the background (admin only)."""
     try:
@@ -462,6 +518,8 @@ STRUMENTI_LETTURA: tuple[Callable[..., Awaitable[Any]], ...] = (
     tool_situation,
     tool_cycle_status,
     tool_text_context,
+    tool_case_list,
+    tool_case_check,
 )
 #: I quattro strumenti del protocollo delle applicazioni di OpenDecision
 #: (#768), con i nomi che OpenDecision chiama. Tutti in sola lettura:
@@ -482,6 +540,8 @@ STRUMENTI_ADMIN: tuple[Callable[..., Awaitable[Any]], ...] = (
     tool_cycle_start,
     tool_text_save,
     tool_export,
+    tool_event_record,
+    tool_bulletin_archive,
 )
 
 

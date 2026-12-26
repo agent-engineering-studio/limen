@@ -370,10 +370,19 @@ def _build_parser() -> argparse.ArgumentParser:
             "(env: LIMEN_INGV_DAYS / LIMEN_INGV_MAGNITUDE)"
         ),
     )
-    sub.add_parser(
+    dpc = sub.add_parser(
         "dpc-bulletins",
-        help="import the latest national alert bulletin of the Protezione Civile (DPC)",
+        help="import the latest national alert bulletin of the Protezione Civile (DPC); "
+        "with --archive the past ones too, one per issue (#1058)",
     )
+    dpc.add_argument("--archive", dest="archivio", action="store_true")
+    dpc.add_argument(
+        "--from",
+        dest="dal",
+        type=date.fromisoformat,
+        help="default: un giorno prima delle previsioni",
+    )
+    dpc.add_argument("--to", dest="al", type=date.fromisoformat, help="default: oggi")
     sub.add_parser(
         "rain-ensemble-fetch",
         help=(
@@ -984,7 +993,6 @@ def main(argv: list[str] | None = None) -> int:
         "fwi-compare": _run_fwi_confronto,
         "fwi-climatology": _run_fwi_climatology,
         "rain-climatology": _run_rain_climatology,
-        "dpc-bulletins": _run_dpc_bollettini,
         "ingv-sync": _run_ingv_sync,
         "rain-ensemble-fetch": _run_rain_ens_fetch,
         "rain-ensemble-train": _run_rain_ens_train,
@@ -1183,6 +1191,8 @@ def main(argv: list[str] | None = None) -> int:
             return 130
     if args.command == "lead-time":
         return asyncio.run(_run_anticipo(args.istat, args.pericolo, args.quando, args.tolleranza))
+    if args.command == "dpc-bulletins":
+        return asyncio.run(_run_dpc_bollettini(archivio=args.archivio, dal=args.dal, al=args.al))
     if args.command == "bulletin-check":
         from limen.cli import confronto_bollettino
 

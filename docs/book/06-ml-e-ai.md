@@ -714,15 +714,15 @@ ricalcolo lanciato dall'MCP calcola e salva i numeri, ma senza testo: le
 parole le scrive il laboratorio.
 
 ??? note "Per chi sviluppa"
-    - MCP: `src/limen/mcp/server.py` (`limen-ops`), ventinove strumenti
-      `tool_*`: ventitré in sola lettura (`STRUMENTI_LETTURA`) e sei
+    - MCP: `src/limen/mcp/server.py` (`limen-ops`), trentatré strumenti
+      `tool_*`: venticinque in sola lettura (`STRUMENTI_LETTURA`) e otto
       amministrativi (`tool_run_monitor`, `tool_build_report`,
       `tool_forecast_history`, `tool_cycle_start`, `tool_text_save`,
-      `tool_export`) dietro `MCP_ADMIN_TOKEN`, spenti se la
+      `tool_export`, `tool_event_record`, `tool_bulletin_archive`) dietro `MCP_ADMIN_TOKEN`, spenti se la
       variabile è vuota. Con `MCP__DATI_APERTI=true` (default) si
       aggiungono i quattordici strumenti di sola lettura di limen-agents sui
       dati aperti (`rain_at`, `flood_water`, `evidence`, `check_numbers`,
-      …): quarantatré in tutto. Con `OPENDECISION__MCP_TOOLS` anche i quattro
+      …): quarantasette in tutto. Con `OPENDECISION__MCP_TOOLS` anche i quattro
       del protocollo OpenDecision.
     - A2A: `src/limen/a2a/` (scheda dell'agente e sette competenze:
       `national_report`, `risk_summary`, `top_risk_cells`, `cell_breakdown`,
