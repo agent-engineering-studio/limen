@@ -910,7 +910,8 @@ downloads it and then loads it into the cells by itself. Before starting or
 downloading anything it stops if a variable in `.env` is empty, naming it. Re-running never
 overwrites a value already in `.env`, except `LIMEN_IMAGE_TAG`, which follows
 the checked-out commit when its images are published. Without a domain the proxy serves
-`https://localhost` with a local certificate, so the browser warns once.
+`https://localhost` with a local certificate, so the browser warns once; if another program
+holds port 80 or 443 the installer picks a free one and prints the address.
 
 The longer way, for a restore from backup or for a fresh stack that loads all
 the data without stopping at the browser:

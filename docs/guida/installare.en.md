@@ -53,6 +53,12 @@ Add `--dominio limen.example.org` to publish it with an automatic HTTPS certific
 
 The other ports stay visible only from the machine itself. This is on purpose: Docker bypasses the `ufw` firewall, so do not open them to everyone for convenience.
 
+## Opening the map
+
+At the end the installation prints the address. Without a domain it is `https://localhost`; if another program already uses that port, it picks a free one, for example `https://localhost:8443`.
+
+The first time, the browser warns that it does not know the certificate: this is normal, Limen created it on this computer. The installation also prints the command to make it trusted.
+
 ## The configuration file
 
 The settings live in a text file, `.env`. The installation creates it for you. A `#` at the start of a line means that line is off.

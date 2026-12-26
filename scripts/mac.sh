@@ -55,7 +55,9 @@ vista=(frontend-static mcp)
 indirizzo=http://localhost:5173
 if [ -n "$(env_value LIMEN_DOMINIO)" ]; then
   vista+=(proxy)
-  indirizzo="https://$(env_value LIMEN_DOMINIO)"
+  porta=$(env_value LIMEN_HTTPS_PORT)
+  [ "$porta" != 443 ] || porta=""
+  indirizzo="https://$(env_value LIMEN_DOMINIO)${porta:+:$porta}"
 fi
 
 controlla() {
