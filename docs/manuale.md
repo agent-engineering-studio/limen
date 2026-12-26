@@ -755,11 +755,7 @@ EPSG:4326; distanze e aree in EPSG:3035. Altro in
 Verifichiamo ogni formula su **eventi reali del passato** e pubblichiamo i
 numeri, anche quelli scomodi.
 
-<p align="center">
-  <img src="images/wildfire-backtest.it.svg" alt="Backtest incendi in Basilicata: nel 2025 il 79% dei giorni con un incendio reale era nella classe alta di Limen, contro un tasso di base del 43%; nel 2024 il 100% contro il 28%." width="100%">
-</p>
-
-**Perché due barre.** Un sistema che dice «pericolo» ogni giorno d'estate
+**Perché due numeri.** Un sistema che dice «pericolo» ogni giorno d'estate
 prende tutti gli incendi ed è inutile. Per questo ogni verifica riporta il
 **tasso di successo** (quante volte un evento reale era stato segnalato)
 **accanto al tasso di base** (quante volte il sistema segnala comunque). La
@@ -767,18 +763,49 @@ distanza fra i due è la capacità del modello.
 
 | Cosa | Risultato | Rispetto a |
 |---|---|---|
-| Incendi, Basilicata 2025 (perimetri EFFIS) | **79 %** di successo | 43 % tasso di base |
-| Incendi, Basilicata 2024 | **100 %** di successo | 28 % tasso di base |
+| Incendi, Italia 2024: 2.231 celle bruciate | **62 %** segnalate prima | 11 % tasso di base |
+| Incendi, Italia 2025: 4.347 celle bruciate | **68 %** segnalate prima | 12 % tasso di base |
+| Incendi, Italia 2026 fino al 10 novembre: 10.160 celle | **62 %** segnalate prima | 14 % tasso di base |
+| Allagamenti, Emilia-Romagna, settembre-ottobre 2024: 1.175 celle allagate | **77 %** segnalate prima | 7 % tasso di base |
+| Frane, 12 regioni, un mese ciascuna: 312 comuni con una frana | **232 comuni** (74 %) segnalati | circa il 10 % dei comuni segnalati ogni giorno |
 | Sfidante ML frane (37k campioni, CV a blocchi spaziali) | **AUC-PR 0,60** | 0,28 del motore deterministico |
 | Sfidante ML incendi (una stagione, 30.066 campioni) | **AUC-PR 0,352** | 0,237 del solo FWI |
 | Soglia di pioggia per le frane ritarata su e-ITALICA | ~95 % delle frane reali sopra soglia | 64 % con la soglia storica |
 | Frane reali che raggiungono ≥ Moderata (pioggia da pluviometri) | ~63–77 % | — |
 
-**Dove siamo, onestamente** (#122). Con la pioggia da rianalisi, la classe
-**«alta»** delle frane prende ancora poche frane: Liguria, novembre 2019, l'11 %
-di 131 frane con lo 0,17 % delle ore-cella in allerta; Marche, maggio 2014,
-nessuna di 172. Il punteggio ordina bene le celle dentro una regione, ma il
-limite è il segnale di pioggia come lo leggiamo oggi, ed è il prossimo lavoro.
+Come leggere la tabella: per gli incendi e gli allagamenti conta la classe
+«Alto», per le frane «Moderato». Un evento è «segnalato prima» se la classe
+c'era in uno dei tre giorni precedenti **o nel giorno stesso**; il tasso di base
+invece è di un giorno solo, quindi il vantaggio vero è più piccolo di come appare.
+
+**Dove siamo, onestamente.**
+
+- **Le allerte inutili sono tante.** Per gli allagamenti, il 78 % delle
+  giornate segnalate e controllate dal satellite non ha avuto acqua. Per gli
+  incendi quasi ogni cella segnalata poi non brucia: Limen dice dove il fuoco
+  troverebbe le condizioni, non dove qualcuno lo accenderà.
+- **Al Nord gli incendi si vedono poco.** Nel 2026 la soglia «alto» ha preso
+  l'11 % delle celle bruciate in Piemonte, il 3 % in Lombardia, nessuna in Veneto.
+- **Le frane restano il punto debole.** L'obiettivo è il 90 % dei comuni con il
+  10 % in allerta: alla soglia «Moderato» ci arrivano solo 2 prove su 12,
+  Calabria e Puglia. Si va
+  dal 100 % in Puglia (6 comuni) all'11 % nel Lazio (19): il limite è la
+  pioggia che leggiamo oggi.
+- **Gli allagamenti sono stati misurati con la portata dei fiumi.** Dove quel
+  dato manca, e la mappa lo dice, conta solo la pioggia: lì questi numeri non
+  valgono.
+- **Di serie i terremoti non entrano nel punteggio.** Nella prova di ottobre 2026
+  sulla sequenza 2016-17 nessuna frana colta in più su 40, e molte più allerte:
+  23 volte tanto nelle Marche, +25 % in Abruzzo. Il catalogo usato però contiene
+  solo frane da pioggia, quindi non dice quanto servirebbero per quelle da sisma.
+
+Le misure di incendi, allagamenti e frane sono di novembre 2026. Gli incendi
+sono confrontati con le aree bruciate EFFIS usate allora, che contano anche
+calore non dovuto alla vegetazione, come sull'Etna; oggi Limen ne usa altre, e
+la misura non è stata rifatta. Dopo, anche la formula degli allagamenti è cambiata
+(dalla 1.3 alla 1.4) e quella misura non è stata rifatta. I report completi,
+regione per regione, sono in [docs/misure](./misure/README.md).
+
 I modelli ML restano **sfidanti** in modalità ombra: il motore deterministico
 resta l'unico autorevole finché un modello non lo batte in validazione
 incrociata spaziale e nel backtest, e la promozione è una decisione manuale.
