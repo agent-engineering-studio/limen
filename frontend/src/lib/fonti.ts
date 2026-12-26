@@ -1863,6 +1863,56 @@ export const FONTI: readonly Fonte[] = [
     copernicus: "CEMS",
   },
   {
+    id: "wekeo-suolo",
+    ente: "Copernicus Land Monitoring Service, via WEkEO",
+    dataset: t(
+      "HRL Imperviousness, anni recenti (obiettivo: 2024)",
+      "HRL Imperviousness, recent years (target: 2024)",
+    ),
+    ruolo: "valutazione",
+    pericoli: ["flood"],
+    cosa: t(
+      "Quanto suolo è asfaltato o costruito, più di recente della mappa 2018 usata oggi.",
+      "How much soil is sealed, more recently than the 2018 map used today.",
+    ),
+    accesso: t(
+      "WEkEO, il servizio Copernicus di EUMETSAT, ECMWF, Mercator Ocean e Agenzia europea dell'ambiente: dati gratuiti, con un account. Il dataset è EO:EEA:DAT:HRL:IMP.",
+      "WEkEO, the Copernicus service run by EUMETSAT, ECMWF, Mercator Ocean and the European Environment Agency: free data, with an account. The dataset is EO:EEA:DAT:HRL:IMP.",
+    ),
+    interpretazione: t(
+      "Non ancora acquisita (#1060): prima si controlla che il 2024 ci sia, poi si confronta con il 2018. Oggi il calcolo usa il 2018.",
+      "Not acquired yet (#1060): first we check that 2024 is there, then we compare it with 2018. Today the computation uses 2018.",
+    ),
+    licenza: "Copernicus, accesso libero (Reg. UE 1159/2013)",
+    attribuzione: COPERNICUS_CLMS,
+    url: "https://wekeo.copernicus.eu/data",
+    ottenere: {
+      accesso: "registrazione",
+      passi: [
+        t(
+          "Limen oggi non usa questo dato: l'account serve solo a chi vuole provarlo. È gratuito: apri la pagina d'iscrizione qui sotto e scegli nome utente e password.",
+          "Limen does not use this data today: the account is only for those who want to try it. It is free: open the sign-up page below and choose a username and password.",
+        ),
+        t(
+          "Conferma con il link che arriva per email.",
+          "Confirm with the link you receive by email.",
+        ),
+        t(
+          "Metti WEKEO__USERNAME e WEKEO__PASSWORD nel file .env, la password tra apici singoli.",
+          "Put WEKEO__USERNAME and WEKEO__PASSWORD in the .env file, the password in single quotes.",
+        ),
+      ],
+      registrazione: "https://wekeo.copernicus.eu/register",
+      variabile: "WEKEO__USERNAME",
+    },
+    senza: t(
+      "Non manca niente: Limen oggi usa la mappa 2018, quindi nessun numero cambia.",
+      "Nothing is missing: Limen uses the 2018 map today, so no number changes.",
+    ),
+    facoltativa: true,
+    copernicus: "CLMS",
+  },
+  {
     id: "effis-combustibile",
     ente: "EFFIS (Copernicus, JRC)",
     dataset: t("Mappa europea del combustibile", "European fuel map"),
