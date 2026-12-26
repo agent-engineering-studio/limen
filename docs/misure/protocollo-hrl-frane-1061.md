@@ -32,3 +32,35 @@ L'export delle celle deve avere id unici e centroidi nella griglia EPSG:3035 da 
 Il confronto è statico ed esplorativo: output top-level sempre INCONCLUSIVE. Una cella senza frana censita non è un negativo certo e gli strati IFFI non sono etichette indipendenti. Il comando non verifica ancora separazione di poligoni/episodi correlati fra fold, recupero di eventi indipendenti datati, parità train/serve ML, score a 72 ore, fattori di versante o perdita di vegetazione. Tali attività e i veri campioni Bologna/Daunia devono seguire dopo #1060, senza promozione automatica. Riutilizzare il laboratorio #824 per S, S senza IFFI e confronti esistenti, e #568 per lo sfidante, prima di estendere il modello.
 
 Non dedurre causalità da una maggiore AUC e non interpretare FR come probabilità. La prova non autorizza alcuna modifica a pesi/allerte.
+
+## Misura sui dati veri: regole fissate il 26/12/2026, prima di vedere i risultati
+
+Comando: `limen soil-landslides` (sola lettura; `LIMEN_SOIL_AOI` limita le regioni).
+Domanda: aggiungere il suolo sigillato al FR di base aiuta a dire **dove** franano le
+celle? Celle, blocchi, fold e bootstrap di `config/susceptibility_lab.yaml`; classi del
+suolo di `susceptibility_soil.py`; copertura minima 0,8.
+
+1. **Italia, densità 2024**, una regione alla volta: FR contro FR + densità, con due verità
+   tenute separate: celle che toccano una frana IFFI; celle con una frana datata
+   (FraneItalia, e-ITALICA) localizzata entro 1 km (P0, P1).
+2. **Tre tessere da 100 km** (Milano, Bologna, Daunia), dove c'è anche la variazione fisica
+   2021-2024: FR, + densità, + variazione, + entrambe. Descrittiva, non decide.
+3. **Ridondanza:** lo stesso confronto togliendo l'uso del suolo CORINE dal FR.
+   Descrittiva, non decide.
+
+Una regione si valuta con almeno 100 celle franose e 30 blocchi. C'è **beneficio** se la
+AUC sale di almeno 0,01 e il limite basso dell'intervallo al 95 % è sopra zero; c'è
+**peggioramento** se il limite alto è sotto zero.
+
+- **GO** (solo a una prova ulteriore, mai alla produzione): per tutte e due le verità,
+  beneficio in almeno due terzi delle regioni valutate e nessun peggioramento.
+- **NO-GO:** almeno 10 regioni valutate per una verità, e per quella il criterio non è
+  raggiunto.
+- **INCONCLUSIVE:** negli altri casi.
+
+La parte **temporale** (quando) resta INCONCLUSIVE a priori: il 2024 è uscito l'11/06/2026,
+dopo tutte le frane datate disponibili, e non ci sono previsioni emesse allora da rileggere.
+
+Limiti noti prima della misura: IFFI e le frane datate si censiscono di più vicino a case e
+strade, quindi un guadagno può misurare **dove si guarda** e non dove frana; una cella senza
+frana censita non è una cella stabile; il raster è successivo agli eventi.
