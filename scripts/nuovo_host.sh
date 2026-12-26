@@ -357,7 +357,9 @@ FINE
 # pagina lo toglie subito dall'indirizzo.
 token="$(env_leggi . INSTALLAZIONE__TOKEN)"
 dominio="$(dotenv LIMEN_DOMINIO)"
-if [ -n "$dominio" ]; then base="https://$dominio"; else base="http://localhost:5173"; fi
+porta="$(dotenv LIMEN_HTTPS_PORT)"
+[ "$porta" != 443 ] || porta=""
+if [ -n "$dominio" ]; then base="https://$dominio${porta:+:$porta}"; else base="http://localhost:5173"; fi
 if [ -n "$token" ]; then
   printf '\nLo stato dei dati, e i download, dal browser:\n  %s/#/installazione?token=%s\n' "$base" "$token"
 else
@@ -377,10 +379,10 @@ if [ "$dominio" = localhost ]; then
     esac
     cat <<FINE
 
-Il certificato di https://localhost è di una CA locale di Caddy. Una volta sola:
+Il certificato di $base è di una CA locale di Caddy. Una volta sola:
   $fidati
 poi chiudi e riapri il browser (Firefox ha un archivio suo: Impostazioni,
-Certificati, Importa). Usa https://localhost, non la porta 5173.
+Certificati, Importa). Usa $base, non la porta 5173.
 FINE
   fi
 fi

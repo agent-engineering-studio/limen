@@ -134,6 +134,10 @@ if [ -n "$COLIMA" ]; then
   mkdir -p "$(valore DATA_ROOT)"
   scripts/mac.sh macchina
   export DOCKER_HOST="$socket"
+elif [ -n "$(valore LIMEN_DOCKER_HOST)" ]; then
+  # Lo stesso Docker di stack.sh e nuovo_host.sh.
+  DOCKER_HOST="$(valore LIMEN_DOCKER_HOST)"
+  export DOCKER_HOST
 fi
 
 # --- Prerequisiti ------------------------------------------------------------
@@ -169,7 +173,14 @@ fi
 # Il dominio chiesto con --dominio vince su quello del .env: è una scelta esplicita.
 if [ -n "$DOMINIO" ] && [ "$DOMINIO" != "$(valore LIMEN_DOMINIO)" ]; then
   scrivi LIMEN_DOMINIO "$DOMINIO"
-  scrivi LIMEN_PROXY_BIND 0.0.0.0
+  if [ "$DOMINIO" = localhost ]; then
+    scrivi LIMEN_PROXY_BIND 127.0.0.1
+  else
+    scrivi LIMEN_PROXY_BIND 0.0.0.0
+    # Le porte spostate per localhost: i certificati di un dominio vogliono 80 e 443.
+    [ -z "$(valore LIMEN_HTTP_PORT)" ] || scrivi LIMEN_HTTP_PORT 80
+    [ -z "$(valore LIMEN_HTTPS_PORT)" ] || scrivi LIMEN_HTTPS_PORT 443
+  fi
 fi
 imposta LIMEN_DOMINIO localhost
 
@@ -198,6 +209,50 @@ if [ "$(valore LIMEN_DOMINIO)" = localhost ]; then
   imposta LIMEN_PROXY_BIND 127.0.0.1
 else
   imposta LIMEN_PROXY_BIND 0.0.0.0
+fi
+
+# Su un computer dove 443 è già di un altro programma l'indirizzo finale aprirebbe
+# quello: Docker in una macchina virtuale non se ne accorge. Con un dominio vero
+# la porta non si può spostare (certificati), e lo si dice soltanto.
+occupata() {  # occupata PORTA: qualcuno risponde, e non è il proxy di Limen
+  local esito=0 ca
+  # `localhost` prova IPv4 e IPv6, come il browser; mai dal proxy aziendale.
+  curl -q --noproxy '*' -sk -o /dev/null --max-time 2 "https://localhost:$1" 2>/dev/null || esito=$?
+  case "$esito" in 7 | 127) return 1 ;; esac
+  docker port limen-proxy 2>/dev/null | grep -q ":$1\$" || return 0
+  # Limen pubblica proprio questa porta: ma risponde lui? Con un dominio, o sulla 80, non si può
+  # chiedere; su localhost lo dice il certificato, firmato dalla sua CA.
+  if [ "$1" = 80 ] || [ "$(valore LIMEN_DOMINIO)" != localhost ]; then return 1; fi
+  ca="$(mktemp)"
+  esito=0
+  if docker cp limen-proxy:/data/caddy/pki/authorities/local/root.crt "$ca" >/dev/null 2>&1; then
+    # Due tentativi: un proxy lento o che riparte non è un altro programma.
+    for _ in 1 2; do
+      esito=0
+      curl -q --noproxy '*' -s --cacert "$ca" -o /dev/null --max-time 10 "https://localhost:$1" 2>/dev/null || esito=$?
+      [ "$esito" != 0 ] || break
+      sleep 1
+    done
+  fi
+  rm -f "$ca"
+  [ "$esito" != 0 ]
+}
+porta_libera() {  # porta_libera NOME PORTA…: la prima libera, scritta solo se non è quella di sempre
+  local nome="$1" solita="$2" porta
+  [ -z "$(valore "$nome")" ] || return 0
+  shift
+  for porta in "$@"; do
+    occupata "$porta" && continue
+    [ "$porta" = "$solita" ] || { nota "la porta $solita è di un altro programma: uso $porta"; scrivi "$nome" "$porta"; }
+    return 0
+  done
+  stop "le porte $* sono tutte occupate: scegline una libera con $nome nel .env"
+}
+if [ "$(valore LIMEN_DOMINIO)" = localhost ]; then
+  porta_libera LIMEN_HTTP_PORT 80 8088 8888
+  porta_libera LIMEN_HTTPS_PORT 443 8443 9443
+elif occupata 443; then
+  nota "la porta 443 è già usata: finché non si libera, $(valore LIMEN_DOMINIO) non sarà raggiungibile"
 fi
 
 # Le credenziali Sentinel-1 (`limen ems-sentinel1`, opzionali) sono un segreto

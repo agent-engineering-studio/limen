@@ -237,6 +237,11 @@ def test_sul_mac_il_server_per_claude_segue_lo_stack(clone: Path, comando: str) 
     assert "--profile agenti" not in chiamate
 
 
+def test_mac_dice_la_porta_scelta_dall_installazione(clone: Path) -> None:
+    esito, _ = _mac(clone, "LIMEN_DOMINIO=localhost\nLIMEN_HTTPS_PORT=8443\n")
+    assert "https://localhost:8443" in esito.stdout
+
+
 def test_mac_la_mappa_rotta_non_ferma_i_calcoli(clone: Path) -> None:
     docker = clone.parent / "finti" / "docker"
     docker.write_text(docker.read_text() + 'case "$*" in *frontend-static\\ mcp) exit 1 ;; esac\n')
