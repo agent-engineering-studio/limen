@@ -207,7 +207,7 @@ SELECT json_build_object(
                                  'score', round(score::numeric, 3),
                                  'cella', cell_id, 'fattori', factors)
         FROM osservate WHERE computed_at <= (SELECT t FROM ev)
-        ORDER BY score DESC LIMIT 1),
+        ORDER BY (measured IS NOT FALSE) DESC, score DESC LIMIT 1),
     -- Gli alert davvero spediti: uno per cella, quindi riassunti.
     'allerte', (
         SELECT json_build_object('prima', min(dispatched_at),

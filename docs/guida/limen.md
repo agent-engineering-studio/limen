@@ -100,8 +100,8 @@ stesso significato: sono nella sezione dei motori.
 ### Grigio non vuol dire tranquillo
 
 Una cella **grigia** non è stata misurata: il dato che serviva (il meteo per
-l'incendio, la pioggia o la portata per gli allagamenti, la pioggia per le
-frane) non è arrivato. Per un
+l'incendio, la pioggia o la portata per gli allagamenti, la pioggia e la
+pendenza per le frane) non è arrivato. Per un
 motore che moltiplica, l'assenza di dato darebbe zero — indistinguibile da
 una cella davvero calma. È l'unico modo in cui un sistema di allerta
 sbaglierebbe **in direzione rassicurante**, e Limen lo impedisce: il grigio è

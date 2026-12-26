@@ -12,13 +12,13 @@
 # girano nel container di limen-core: sull'host serve solo Docker.
 #
 # Variabili:
-#   NUOVO_HOST_DISCO_GB      spazio libero minimo sotto DATA_ROOT (50)
+#   NUOVO_HOST_DISCO_GB      spazio libero minimo sotto DATA_ROOT (80, 50 se il modello del terreno c'è già)
 #   NUOVO_HOST_FSYNC_MS_MAX  latenza massima di una scrittura sincrona (20)
 #   NUOVO_HOST_URL_PUBBLICO  l'URL pubblico (PUBBLICO__URL) senza chiederlo
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-DISCO_GB="${NUOVO_HOST_DISCO_GB:-50}"
+DISCO_GB="${NUOVO_HOST_DISCO_GB:-}"
 FSYNC_MS_MAX="${NUOVO_HOST_FSYNC_MS_MAX:-20}"
 MODO="${1:-}"
 
@@ -145,6 +145,8 @@ fi
 # Lo spazio dove andranno i dati: la radice, o la cartella più vicina che esiste.
 dove="$RADICE"
 while [ ! -d "$dove" ]; do dove="$(dirname "$dove")"; done
+# Il modello del terreno è un file solo per tutta l'Italia: 34 GB.
+[ -n "$DISCO_GB" ] || { [ -f "$RADICE/geoserver/dtm/HRDTM5m_v1.3.tif" ] && DISCO_GB=50 || DISCO_GB=80; }
 liberi_gb=$(($(df -Pk "$dove" | awk 'NR==2 {print $4}') / 1024 / 1024))
 [ "$liberi_gb" -ge "$DISCO_GB" ] || stop "solo ${liberi_gb} GB liberi in $dove (minimo ${DISCO_GB}: NUOVO_HOST_DISCO_GB)"
 ok "${liberi_gb} GB liberi in $dove"

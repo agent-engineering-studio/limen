@@ -17,13 +17,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   numero di casi e i limiti (#1066).** Prima citavano la sola Basilicata.
 
 * **`scripts/mac.sh avvia` accende anche la mappa e il server per Claude (#1066).**
-* **Senza dati del territorio una frana è «non misurata», non «calma» (#1066).**
-  In un'installazione nuova la mappa restava tranquilla finché non arrivava il
-  modello del terreno. Il punteggio non cambia.
+* **Senza il modello del terreno le frane di una regione sono «non misurate», non
+  «calme» (#1066).** In un'installazione nuova la mappa restava tranquilla finché
+  non arrivava. Il punteggio non cambia. Una regione aggiunta a un sito già
+  pubblicato ferma l'aggiornamento finché i suoi dati non ci sono.
 * **L'installazione scarica da sola i dati essenziali che mancano (#1066).** La
   guida lo prometteva, ma i download partivano solo chiedendoli dal browser.
   Nuova opzione: `limen data download --missing`. IRENE resta spento: riservava
-  7 GB senza che nessuno lo chiamasse.
+  7 GB senza che nessuno lo chiamasse; chi lo usa scrive `LIMEN_IRENE=1`.
 * **L'installazione evita le porte di altri programmi (#1066).** Su `localhost`,
   se 80 o 443 sono occupate, ne sceglie altre e stampa l'indirizzo giusto.
 * **La macchina virtuale del Mac parte anche con i backup dentro la cartella di

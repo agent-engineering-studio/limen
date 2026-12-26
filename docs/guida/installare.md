@@ -17,7 +17,7 @@
 ## Cosa serve
 
 - **Un computer con Linux o un Mac.** Su Linux serve Docker con Compose. Su un Mac basta Homebrew: Limen può usare una sua macchina virtuale, separata da Docker Desktop.
-- **Spazio su disco.** Il controllo iniziale chiede almeno 50 GB liberi. Per l'Italia intera ne servono di più: il solo modello del terreno occupa circa 34 GB. Va bene un disco esterno.
+- **Spazio su disco.** Il controllo iniziale chiede almeno 80 GB liberi, anche per una sola regione: il modello del terreno è un file unico per tutta l'Italia e occupa circa 34 GB. Va bene un disco esterno.
 - **Memoria.** Con meno di 16 GB conviene scegliere poche regioni.
 - **Una connessione a Internet.** Il primo scaricamento dei dati è lungo.
 
@@ -88,7 +88,7 @@ L'installazione prepara già tutto da sola, la prima volta, in quest'ordine:
 4. porta questi dati nelle celle, le collega ai comuni e carica le frane del passato (le alluvioni arrivano la notte dopo);
 5. calibra i calcoli.
 
-I primi due passi durano pochi minuti. Gli altri proseguono in sottofondo, anche per ore: a che punto sono lo dice la pagina che l'installazione ti indica alla fine.
+I primi due passi durano pochi minuti. Gli altri proseguono in sottofondo, anche per molte ore, quasi tutte per il modello del terreno; fino ad allora le frane sono grigie, «non misurato». A che punto sono lo dice la pagina che l'installazione ti indica alla fine.
 
 Per rifare un caricamento o aggiungere dati a mano serve anche [uv](https://docs.astral.sh/uv/), il programma che avvia Python:
 

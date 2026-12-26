@@ -28,7 +28,7 @@ from limen.core.scoring.regional_thresholds import (
     RegionalThresholds,
     load_hazard_thresholds,
 )
-from limen.core.scoring.senza_territorio import segna_senza_territorio
+from limen.core.scoring.senza_territorio import non_misurato, senza_territorio
 
 log = get_logger(__name__)
 
@@ -112,6 +112,9 @@ class RiskScoringExecutor(Executor):
         # vettoriale è una `predict` sola invece di 60.000. Il chiamante non
         # deve sapere quale dei due ha in mano — è il punto del Protocol.
         scores = self._engine.score_many(bundles)
+        cieca = senza_territorio(self._hazard, ctx.static_by_cell)
+        if cieca:
+            log.warning("risk_scoring.senza_territorio", aoi_id=ctx.aoi_id)
         records: list[CellRiskRecord] = []
         for bundle, scored in zip(bundles, scores, strict=True):
             records.append(
@@ -120,7 +123,7 @@ class RiskScoringExecutor(Executor):
                     hazard_type=self._hazard,
                     score=scored.score,
                     level=scored.level,
-                    breakdown=segna_senza_territorio(scored.breakdown),
+                    breakdown=non_misurato(scored.breakdown) if cieca else scored.breakdown,
                     monitored=scored.monitored,
                     hard_escalation=scored.hard_escalation,
                 )

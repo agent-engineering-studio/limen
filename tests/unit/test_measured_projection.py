@@ -17,6 +17,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from limen.agents.executors.risk_scoring import RiskScoringExecutor
+from limen.agents.workflows.forecast import challenger_scores
 from limen.core.features.assembler import assemble_bundles
 from limen.core.models.context import MonitoringContext
 from limen.core.models.hazard import HazardType
@@ -114,7 +115,7 @@ def test_la_frana_sta_in_piedi_sul_terreno() -> None:
 
 
 @pytest.mark.parametrize(("pendenza", "misurata"), [(None, False), (12.0, True)])
-async def test_una_frana_senza_nessun_dato_del_territorio_non_e_misurata(
+async def test_le_frane_di_una_regione_senza_pendenza_non_sono_misurate(
     pendenza: float | None, misurata: bool
 ) -> None:
     """Installazione nuova, prima dei download: grigia, non «calma» (#1066)."""
@@ -124,7 +125,9 @@ async def test_una_frana_senza_nessun_dato_del_territorio_non_e_misurata(
         hazard_type=HazardType.LANDSLIDE,
         valuation_time=quando,
         cell_ids=["c1"],
-        static_by_cell={"c1": StaticFactors(cell_id="c1", slope_deg=pendenza)},
+        static_by_cell={
+            "c1": StaticFactors(cell_id="c1", slope_deg=pendenza, iffi_density_500=0.0)
+        },
         meteo_samples=[
             RainfallSample(timestamp=quando - timedelta(hours=h), precipitation_mm=0.0)
             for h in range(48)
@@ -138,3 +141,6 @@ async def test_una_frana_senza_nessun_dato_del_territorio_non_e_misurata(
     assert record.breakdown.measured() is misurata
     assert record.score == atteso.score
     assert record.breakdown.factors_payload() == atteso.breakdown.factors_payload()
+
+    motore = MultiFactorScoringEngine(load_regional_thresholds())
+    assert bool(challenger_scores(ctx, motore, HazardType.LANDSLIDE)) is misurata

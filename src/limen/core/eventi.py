@@ -141,7 +141,7 @@ def catalogo() -> list[dict[str, Any]]:
         {
             "name": NON_MISURATO,
             "description": (
-                "Una cella passa a «non misurato»: il dato meteo non è arrivato. "
+                "Una cella passa a «non misurato»: manca un dato necessario. "
                 "Il punteggio basso che l'accompagna non vuol dire quiete."
             ),
             "delivery": ["poll"],

@@ -31,6 +31,7 @@ from limen.core.models.risk import HazardBreakdown
 from limen.core.scoring.base import ScoringEngine
 from limen.core.scoring.regional_thresholds import load_hazard_thresholds
 from limen.core.scoring.resolver import resolve_challenger, resolve_scoring_engine
+from limen.core.scoring.senza_territorio import senza_territorio
 from limen.data.caching.cached_openmeteo import CachedOpenMeteoClient
 
 log = get_logger(__name__)
@@ -82,6 +83,8 @@ def challenger_scores(
     dice «non misurato» resta fuori, invece di una probabilità calcolata
     sulla pioggia a zero.
     """
+    if senza_territorio(hazard, ctx.static_by_cell):
+        return {}
     trigger = trigger_cumulata(load_hazard_thresholds(hazard))
     return {
         bundle.cell_id: challenger.score(bundle).score

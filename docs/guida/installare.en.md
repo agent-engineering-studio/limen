@@ -17,7 +17,7 @@
 ## What you need
 
 - **A Linux computer or a Mac.** Linux needs Docker with Compose. A Mac only needs Homebrew: Limen can use its own virtual machine, separate from Docker Desktop.
-- **Disk space.** The initial check asks for at least 50 GB free. The whole of Italy needs more: the terrain model alone takes about 34 GB. An external disk is fine.
+- **Disk space.** The initial check asks for at least 80 GB free, even for a single region: the terrain model is one file for the whole of Italy and takes about 34 GB. An external disk is fine.
 - **Memory.** With less than 16 GB, choose just a few regions.
 - **An internet connection.** The first data download is long.
 
@@ -88,7 +88,7 @@ The installation already prepares everything by itself, the first time, in this 
 4. it brings these data into the cells, links them to the municipalities and loads past landslides (floods arrive the following night);
 5. it calibrates the computations.
 
-The first two steps take a few minutes. The others go on in the background, even for hours: the page the installation points you to at the end tells how far they are.
+The first two steps take a few minutes. The others go on in the background, even for many hours, mostly for the terrain model; until then landslides are grey, «not measured». The page the installation points you to at the end tells how far they are.
 
 To redo a load or add data by hand you also need [uv](https://docs.astral.sh/uv/), the program that starts Python:
 
