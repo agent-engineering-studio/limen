@@ -123,6 +123,9 @@ ml = [
     # connessione con un ModuleNotFoundError invece che a configurazione.
     # Verificato: `import psycopg2` non risolveva nell'ambiente sincronizzato.
     "psycopg2-binary>=2.9",
+    # Dalla 2.1 `postgresql://` cerca psycopg 3, che qui non c'è: il registro
+    # non si aprirebbe più con gli indirizzi già scritti nei `.env`.
+    "sqlalchemy<2.1",
     "optuna>=5.0",
     "shap>=0.46",
     "onnxruntime>=1.20",

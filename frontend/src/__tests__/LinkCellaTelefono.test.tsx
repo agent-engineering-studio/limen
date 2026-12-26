@@ -32,9 +32,11 @@ afterEach(() => {
 describe("link a una cella, sul telefono", () => {
   it("il pericolo del link resta", async () => {
     window.matchMedia = ((q: string) => ({
-      ...matchMedia(q),
       matches: q.includes("max-width"),
-    })) as typeof window.matchMedia;
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
     const chiesti = vi.spyOn(defaultApiClient, "getHazards").mockResolvedValue({
       items: [
         { hazard: "landslide", label_it: "Frana" },

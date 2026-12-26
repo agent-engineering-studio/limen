@@ -8,6 +8,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+* **Librerie aggiornate, dentro la stessa versione maggiore.** dpc-radar 0.9.1
+  (stesso codice della 0.9.0), MLflow 3.19, FastAPI 0.168, uvicorn 0.58, i client di
+  Anthropic e OpenAI, scikit-learn 1.10, torch 2.16, MapLibre 6.23, Mantine
+  9.9.2, Vite 8.4.6. Restano ferme, da fare a parte, le versioni maggiori
+  (cryptography 51, pyarrow, protobuf), asyncpg 0.32, che ha un difetto noto, e
+  SQLAlchemy 2.1, che con `postgresql://` cerca un driver non installato.
+  MLflow 3.19 aggiorna da solo lo schema del registro: dopo, una versione
+  precedente non lo apre più.
+  Le librerie dei calcoli (fwi-chain, rainfall-thresholds, limen-core) erano
+  già all'ultima versione: nessun punteggio cambia per loro.
 * **rainfall-thresholds 0.8.0 e limen-core 0.17.3.** `limen measure-trigger`
   (#676) ha una tabella in più: per ogni lettura, la soglia col TSS più alto
   sulle finestre di taratura (`best_cutoff`), e il suo TSS e le frane colte
