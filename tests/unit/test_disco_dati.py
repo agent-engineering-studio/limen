@@ -226,6 +226,19 @@ def test_mac_con_un_dominio_accende_anche_il_proxy(clone: Path) -> None:
     assert "https://localhost" in esito.stdout
 
 
+@pytest.mark.parametrize(
+    ("copie", "montate"), [("/limen/backup", False), ("/limen-backup", True), ("", False)]
+)
+def test_i_backup_dentro_limen_non_si_montano_due_volte(
+    clone: Path, copie: str, montate: bool
+) -> None:
+    """Colima si ferma su due montaggi sovrapposti (#1066)."""
+    esito, chiamate = _mac(clone, f"LIMEN_BACKUP_DIR={copie}\n")
+    assert esito.returncode == 0, esito.stderr
+    avvio = next(r for r in chiamate.splitlines() if " start limen" in r)
+    assert avvio.count("--mount ") == (2 if montate else 1)
+
+
 @pytest.mark.parametrize("comando", ["up", "down"])
 def test_sul_mac_il_server_per_claude_segue_lo_stack(clone: Path, comando: str) -> None:
     """Compose ignora i servizi dei profili spenti: `down` lascerebbe acceso `limen-mcp`."""
