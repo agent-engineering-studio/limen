@@ -28,6 +28,7 @@ from limen.core.scoring.regional_thresholds import (
     RegionalThresholds,
     load_hazard_thresholds,
 )
+from limen.core.scoring.senza_territorio import segna_senza_territorio
 
 log = get_logger(__name__)
 
@@ -119,7 +120,7 @@ class RiskScoringExecutor(Executor):
                     hazard_type=self._hazard,
                     score=scored.score,
                     level=scored.level,
-                    breakdown=scored.breakdown,
+                    breakdown=segna_senza_territorio(scored.breakdown),
                     monitored=scored.monitored,
                     hard_escalation=scored.hard_escalation,
                 )

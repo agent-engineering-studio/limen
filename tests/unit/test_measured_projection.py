@@ -12,16 +12,26 @@ lei. La differenza la conosce solo il breakdown, ed è lui a rispondere.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
+import pytest
+
+from limen.agents.executors.risk_scoring import RiskScoringExecutor
+from limen.core.features.assembler import assemble_bundles
+from limen.core.models.context import MonitoringContext
+from limen.core.models.hazard import HazardType
 from limen.core.models.risk import (
     ComponentBreakdown,
     FireWeatherState,
     FloodBreakdown,
     MeteoBreakdown,
+    RainfallSample,
     StaticBreakdown,
+    StaticFactors,
     WildfireBreakdown,
 )
+from limen.core.scoring.engine import MultiFactorScoringEngine
+from limen.core.scoring.regional_thresholds import load_regional_thresholds
 
 
 def _incendio(fw: FireWeatherState | None) -> WildfireBreakdown:
@@ -101,3 +111,30 @@ def test_la_frana_sta_in_piedi_sul_terreno() -> None:
         ),
     )
     assert frana.measured() is True
+
+
+@pytest.mark.parametrize(("pendenza", "misurata"), [(None, False), (12.0, True)])
+async def test_una_frana_senza_nessun_dato_del_territorio_non_e_misurata(
+    pendenza: float | None, misurata: bool
+) -> None:
+    """Installazione nuova, prima dei download: grigia, non «calma» (#1066)."""
+    quando = datetime(2026, 12, 26, 20, tzinfo=UTC)
+    ctx = MonitoringContext(
+        aoi_id="it-basilicata",
+        hazard_type=HazardType.LANDSLIDE,
+        valuation_time=quando,
+        cell_ids=["c1"],
+        static_by_cell={"c1": StaticFactors(cell_id="c1", slope_deg=pendenza)},
+        meteo_samples=[
+            RainfallSample(timestamp=quando - timedelta(hours=h), precipitation_mm=0.0)
+            for h in range(48)
+        ],
+    )
+    atteso = MultiFactorScoringEngine(load_regional_thresholds()).score(assemble_bundles(ctx)[0])
+    assert atteso.breakdown.measured() is True
+
+    record = (await RiskScoringExecutor().run(ctx)).cell_results[0]
+
+    assert record.breakdown.measured() is misurata
+    assert record.score == atteso.score
+    assert record.breakdown.factors_payload() == atteso.breakdown.factors_payload()
