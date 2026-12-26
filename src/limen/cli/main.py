@@ -500,7 +500,7 @@ def _build_parser() -> argparse.ArgumentParser:
     weather_archive.add_argument(
         "--base-url",
         default=None,
-        help="istanza Open-Meteo (es. http://127.0.0.1:8085); senza, OPENMETEO__FORECAST_URL",
+        help="istanza Open-Meteo (es. http://127.0.0.1:8085); senza, quella del profilo",
     )
     weather_archive.add_argument(
         "--lookback-hours",

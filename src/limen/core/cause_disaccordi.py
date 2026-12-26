@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 from functools import cache
 from importlib import resources
@@ -18,7 +18,7 @@ from importlib import resources
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from limen.core.confronto_bollettino import giorno_italiano
+from limen.core.confronto_bollettino import ROMA, giorno_italiano
 from limen.core.models.hazard import HazardType
 from limen.core.rapporto_bollettino import EventoConfrontato, ZonaGiorno
 
@@ -48,6 +48,7 @@ class Regole(BaseModel):
     rapporto_pioggia: float = Field(gt=1.0)
     scarto_mm: float = Field(ge=0.0)
     pioggia_evento_mm: float = Field(gt=0.0)
+    ritardo_corsa_ore: int = Field(ge=0)
 
 
 @cache
@@ -73,10 +74,48 @@ class Errore:
     luogo: str
     slug: str
     causa: Causa
+    pioggia: Pioggia = Pioggia()
 
     @property
     def seguito(self) -> str:
         return SEGUITO[self.causa]
+
+
+def ore_del_giorno(giorno: date) -> list[datetime]:
+    """La fine di ogni ora del giorno italiano, in UTC: 24, o 23 e 25 al cambio dell'ora."""
+    inizio, fine = (
+        datetime.combine(d, time(), tzinfo=ROMA).astimezone(UTC)
+        for d in (giorno, giorno + timedelta(days=1))
+    )
+    return [
+        inizio + timedelta(hours=h + 1) for h in range(int((fine - inizio) / timedelta(hours=1)))
+    ]
+
+
+def totale(serie: Mapping[datetime, float | None], giorno: date) -> float | None:
+    """I millimetri del giorno; ``None`` se manca anche una sola ora."""
+    ore = [serie.get(h) for h in ore_del_giorno(giorno)]
+    valide = [mm for mm in ore if mm is not None]
+    return sum(valide) if len(valide) == len(ore) else None
+
+
+def corsa_disponibile(calcolata: datetime, r: Regole, *, ogni_ore: int) -> datetime:
+    """L'ultima corsa meteo che la previsione scritta a ``calcolata`` poteva avere."""
+    limite = calcolata.astimezone(UTC) - timedelta(hours=r.ritardo_corsa_ore)
+    return limite.replace(
+        hour=limite.hour - limite.hour % ogni_ore, minute=0, second=0, microsecond=0
+    )
+
+
+def del_piu_piovoso(comuni: Mapping[str, Pioggia]) -> Pioggia:
+    """Prevista e misurata del comune con più pioggia misurata, a parità il primo codice.
+
+    Un comune non misurato potrebbe essere quello: allora non si sa.
+    """
+    misurati = [(-p.misurata, istat) for istat, p in comuni.items() if p.misurata is not None]
+    if not misurati or len(misurati) < len(comuni):
+        return Pioggia()
+    return comuni[min(misurati)[1]]
 
 
 def _molto_di_piu(a: float, b: float, r: Regole) -> bool:
@@ -133,12 +172,12 @@ def errori(
     eventi: Iterable[EventoConfrontato],
     zone: Iterable[ZonaGiorno],
     r: Regole,
-    piogge: Mapping[tuple[HazardType, date, str], Pioggia] | None = None,
+    piogge: Mapping[tuple[HazardType, date, str | int], Pioggia] | None = None,
 ) -> list[Errore]:
     """Gli errori di Limen, ognuno con la sua causa.
 
-    ``piogge``: per pericolo, giorno e slug dell'evento, o nome della zona con la
-    regione. I giorni appena fuori dal periodo non si vedono: ai suoi estremi la
+    ``piogge``: per pericolo, giorno e slug dell'evento, o indice della zona nel
+    suo bollettino. I giorni appena fuori dal periodo non si vedono: ai suoi estremi la
     causa è «luogo o giorno sbagliato» oppure «non si può dire».
     """
     piogge = piogge or {}
@@ -161,27 +200,42 @@ def errori(
             )
         elif not e.limen:
             comuni = [c["istat"] for c in e.esito["limen"]["comuni"]]
+            mm = piogge.get((e.hazard, giorno, e.slug), Pioggia())
             perche = causa(
                 e.hazard,
                 mancato=True,
                 altrove=_altrove(per_hazard[e.hazard], comuni, giorno, per_avviso=True),
-                pioggia=piogge.get((e.hazard, giorno, e.slug), Pioggia()),
+                pioggia=mm,
                 r=r,
             )
-            out.append(Errore(e.hazard, "evento mancato", giorno, e.luogo, e.slug, perche))
+            out.append(Errore(e.hazard, "evento mancato", giorno, e.luogo, e.slug, perche, mm))
     for hazard, mie in per_hazard.items():
         for z in mie:
             if not z.limen or z.evento:
                 continue
+            mm = piogge.get((hazard, z.giorno, z.indice), Pioggia())
             perche = causa(
                 hazard,
                 mancato=False,
                 altrove=_altrove(mie, z.istat, z.giorno, per_avviso=False),
-                pioggia=piogge.get((hazard, z.giorno, z.luogo), Pioggia()),
+                pioggia=mm,
                 r=r,
             )
-            out.append(Errore(hazard, "avviso senza evento", z.giorno, z.luogo, "", perche))
+            out.append(Errore(hazard, "avviso senza evento", z.giorno, z.luogo, "", perche, mm))
     return out
 
 
-__all__ = ["SEGUITO", "Causa", "Errore", "Pioggia", "Regole", "causa", "errori", "regole"]
+__all__ = [
+    "SEGUITO",
+    "Causa",
+    "Errore",
+    "Pioggia",
+    "Regole",
+    "causa",
+    "corsa_disponibile",
+    "del_piu_piovoso",
+    "errori",
+    "ore_del_giorno",
+    "regole",
+    "totale",
+]

@@ -149,7 +149,7 @@ async def _archive(settings: Settings) -> dict[str, Any]:
 
     counts = await archive()
     if counts is None:
-        return {"status": "error", "reason": "OPENMETEO__FORECAST_URL vuota"}
+        return {"status": "error", "reason": "nessuna istanza propria"}
     return {**counts, **({"status": "error"} if counts["runs_failed"] else {})}
 
 

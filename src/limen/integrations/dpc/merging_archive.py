@@ -111,6 +111,20 @@ class MergingArchive:
         """Pioggia di ogni ora ``(h-1, h]`` in ``(start, end]``, per punto (mm)."""
         return self._archivio.hourly(points, start, end)
 
+    def oraria_corretta(
+        self, points: list[tuple[float, float]], start: datetime, end: datetime
+    ) -> dict[datetime, list[float | None]]:
+        """Come :meth:`oraria`, ma le ore di solo radar sono «non misurate»: senza i
+        pluviometri il radar può leggere una piccola parte della pioggia caduta."""
+        serie = self._archivio.hourly_series(points, start, end)
+        return {
+            h: [
+                None if origine == "radar" else mm
+                for mm, origine in zip(valori, serie.origins[h], strict=True)
+            ]
+            for h, valori in serie.values.items()
+        }
+
     def leggi(self, prodotto: str, istante: datetime) -> RainGrid | None:
         """Un fotogramma dell'archivio, o ``None`` se manca o non si legge."""
         return self._archivio.read(prodotto, istante)

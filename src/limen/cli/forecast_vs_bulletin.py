@@ -290,12 +290,19 @@ def _ignoto(istat: str) -> PrevisioneComune:
     )
 
 
+type ComuneDelGiorno = tuple[tuple[HazardType, date], PrevisioneComune]
+
+
 async def _leggi_giorno(
     giorno: date, eventi: Sequence[RigaVerifica], bollettino: Bulletin | None
-) -> tuple[list[tuple[RigaVerifica, str, dict[str, object]]], list[ZonaGiorno]]:
-    """Gli eventi del giorno, con la regione del primo comune, e le sue zone."""
+) -> tuple[
+    list[tuple[RigaVerifica, str, dict[str, object]]], list[ZonaGiorno], list[ComuneDelGiorno]
+]:
+    """Gli eventi del giorno, con la regione del primo comune, le sue zone e i comuni
+    colpiti o in avviso."""
     fatti: list[tuple[RigaVerifica, str, dict[str, object]]] = []
     zone: list[ZonaGiorno] = []
+    comuni: list[ComuneDelGiorno] = []
     for hazard in HazardType:
         previsioni = await comune_alerts_repo.previsione_del_giorno_prima(hazard, giorno)
         per_istat = {p.istat: p for p in previsioni}
@@ -308,10 +315,11 @@ async def _leggi_giorno(
                 log.warning("forecast_vs_bulletin.comuni_ignoti", slug=e.slug, comuni=ignoti)
             regione = next((p.regione for p in suoi if p.regione), "")
             fatti.append((e, regione, confronta(hazard, e.evento_at, suoi, bollettino)))
+        colpiti = {c for e in miei for c in e.comuni}
+        comuni += [((hazard, giorno), p) for p in previsioni if p.avviso or p.istat in colpiti]
         if bollettino is not None:
-            colpiti = {c for e in miei for c in e.comuni}
             zone += zone_giorno(hazard, giorno, previsioni, bollettino, colpiti)
-    return fatti, zone
+    return fatti, zone, comuni
 
 
 @dataclass(frozen=True, slots=True)
@@ -324,6 +332,8 @@ class Raccolta:
     zone: list[ZonaGiorno]
     senza_bollettino: list[date]
     non_letti: list[date]
+    #: I comuni colpiti o in avviso, per pericolo e giorno.
+    comuni: list[ComuneDelGiorno]
 
 
 async def raccogli(dal: date | None, al: date | None) -> Raccolta | None:
@@ -334,6 +344,7 @@ async def raccogli(dal: date | None, al: date | None) -> Raccolta | None:
         raise SystemExit(f"--to arriva al più a ieri ({ieri}): oggi non è finito")
     fatti: list[tuple[RigaVerifica, str, dict[str, object]]] = []
     zone: list[ZonaGiorno] = []
+    comuni: list[ComuneDelGiorno] = []
     senza: list[date] = []
     non_letti: list[date] = []
     try:
@@ -361,9 +372,12 @@ async def raccogli(dal: date | None, al: date | None) -> Raccolta | None:
                     senza.append(giorno)
                 elif bollettino is None:
                     non_letti.append(giorno)
-                nuovi, sue = await _leggi_giorno(giorno, per_giorno.get(giorno, []), bollettino)
+                nuovi, sue, suoi = await _leggi_giorno(
+                    giorno, per_giorno.get(giorno, []), bollettino
+                )
                 fatti += nuovi
                 zone += sue
+                comuni += suoi
     finally:
         await SharedHttpClient.aclose()
 
@@ -383,7 +397,7 @@ async def raccogli(dal: date | None, al: date | None) -> Raccolta | None:
         )
         for v, _, esito in fatti
     ]
-    return Raccolta(dal, al, eventi, zone, senza, non_letti)
+    return Raccolta(dal, al, eventi, zone, senza, non_letti, comuni)
 
 
 async def run(dal: date | None, al: date | None) -> int:

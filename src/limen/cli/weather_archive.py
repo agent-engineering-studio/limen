@@ -6,8 +6,8 @@ Italia a 0,25°, e la scrive sotto ``OPENMETEO__RUN_ARCHIVE_DIR``. Rieseguibile:
 una corsa già completa non si richiede. Con ``--prune`` toglie le corse più
 vecchie di ``OPENMETEO__RUN_ARCHIVE_RETENTION_DAYS`` (0 = tenerle tutte).
 
-Non ripiega sull'API pubblica (ADR 0001, punto 4): senza
-``OPENMETEO__FORECAST_URL`` né ``--base-url`` esce con 2.
+L'indirizzo è quello del profilo (``OPENMETEO__PROFILE``) o ``--base-url``. Non
+ripiega sull'API pubblica (ADR 0001, punto 4): se è quella, esce con 2.
 
 Esce con 1 se una corsa disponibile non si è potuta leggere: un cron se ne
 accorge. Una corsa non ancora pubblicata, o già uscita dal bucket, non è un
@@ -24,6 +24,7 @@ from typing import Any
 from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 from limen.integrations.openmeteo import run_archive
+from limen.integrations.openmeteo.profile import endpoint_url, is_public_url
 
 log = get_logger(__name__)
 
@@ -53,11 +54,11 @@ async def archive(
     """Archivia le corse mancanti; ``None`` senza istanza propria."""
     cfg = get_settings().openmeteo
     root = run_archive.archive_root()
-    url = f"{base_url.rstrip('/')}/v1/forecast" if base_url else cfg.forecast_url
-    if not url:
+    url = f"{base_url.rstrip('/')}/v1/forecast" if base_url else endpoint_url("forecast")
+    if is_public_url(url):
         log.error(
             "run_archive.no_instance",
-            detail="serve OPENMETEO__FORECAST_URL o --base-url: l'API pubblica non è un ripiego",
+            detail="serve l'istanza propria (OPENMETEO__PROFILE) o --base-url, non l'API pubblica",
         )
         return None
     outcomes = await run_archive.archive_runs(
