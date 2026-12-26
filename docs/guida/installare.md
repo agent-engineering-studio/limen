@@ -53,6 +53,12 @@ Aggiungi `--dominio limen.example.org` per pubblicarlo con un certificato HTTPS 
 
 Le altre porte restano visibili solo dalla macchina stessa. È voluto: Docker scavalca il firewall `ufw`, quindi non aprirle a tutti per comodità.
 
+## Aprire la mappa
+
+Alla fine l'installazione stampa l'indirizzo. Senza un dominio è `https://localhost`; se quella porta è già usata da un altro programma ne sceglie una libera, per esempio `https://localhost:8443`.
+
+La prima volta il browser avvisa che non conosce il certificato: è normale, lo ha creato Limen su questo computer. L'installazione stampa anche il comando per renderlo attendibile.
+
 ## Il file di configurazione
 
 Le impostazioni stanno in un file di testo, `.env`. L'installazione lo crea da sola. Un `#` a inizio riga vuol dire che quella riga è spenta.

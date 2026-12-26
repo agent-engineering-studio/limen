@@ -200,6 +200,33 @@ else
   imposta LIMEN_PROXY_BIND 0.0.0.0
 fi
 
+# Su un computer dove 443 è già di un altro programma l'indirizzo finale aprirebbe
+# quello: Docker in una macchina virtuale non se ne accorge. Con un dominio vero
+# la porta non si può spostare (certificati), e lo si dice soltanto.
+occupata() {  # occupata PORTA: qualcuno risponde, e non è il proxy di Limen
+  local esito=0
+  curl -sk -o /dev/null --max-time 2 "https://127.0.0.1:$1" 2>/dev/null || esito=$?
+  case "$esito" in 7 | 127) return 1 ;; esac
+  [ -z "$(docker ps -q --filter name=limen-proxy 2>/dev/null)" ]
+}
+porta_libera() {  # porta_libera NOME PORTA…: la prima libera, scritta solo se non è quella di sempre
+  local nome="$1" solita="$2" porta
+  [ -z "$(valore "$nome")" ] || return 0
+  shift
+  for porta in "$@"; do
+    occupata "$porta" && continue
+    [ "$porta" = "$solita" ] || { nota "la porta $solita è di un altro programma: uso $porta"; scrivi "$nome" "$porta"; }
+    return 0
+  done
+  stop "le porte $* sono tutte occupate: scegline una libera con $nome nel .env"
+}
+if [ "$(valore LIMEN_DOMINIO)" = localhost ]; then
+  porta_libera LIMEN_HTTP_PORT 80 8088 8888
+  porta_libera LIMEN_HTTPS_PORT 443 8443 9443
+elif occupata 443; then
+  nota "la porta 443 è già usata: finché non si libera, $(valore LIMEN_DOMINIO) non sarà raggiungibile"
+fi
+
 # Le credenziali Sentinel-1 (`limen ems-sentinel1`, opzionali) sono un segreto
 # del compose: un file che non c'è ferma api e worker all'avvio. /dev/null, come
 # la chiave CLMS, finché qualcuno non ne ha bisogno.

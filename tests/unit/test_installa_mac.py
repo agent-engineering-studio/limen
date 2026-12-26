@@ -43,6 +43,12 @@ class Mac:
         self.programma("colima")
         self.programma("brew", 'if [ "$1" = --prefix ]; then echo /brew; fi')
         self.docker(acceso=False)
+        self.porte_occupate()
+
+    def porte_occupate(self, *porte: int) -> None:
+        # curl esce con 7 se la connessione è rifiutata, con altro se qualcuno risponde.
+        casi = "".join(f"*:{p}) exit 35;; " for p in porte)
+        self._scrivi(self.finti / "curl", f'for u; do :; done; case "$u" in {casi}*) exit 7;; esac')
 
     @staticmethod
     def _scrivi(percorso: Path, testo: str) -> None:
@@ -259,3 +265,30 @@ def test_rilanciato_con_il_disco_scollegato_non_crea_cartelle(mac: Mac) -> None:
     assert esito.returncode != 0
     assert "non è montato" in esito.stderr
     assert list(disco.iterdir()) == []
+
+
+def test_porte_libere_restano_quelle_di_sempre(mac: Mac) -> None:
+    assert mac.lancia("--disco", "interno").returncode == 0
+    assert "LIMEN_HTTPS_PORT" not in mac.env
+    assert "LIMEN_HTTP_PORT" not in mac.env
+
+
+def test_la_443_di_un_altro_programma_si_evita(mac: Mac) -> None:
+    """Altrimenti l'indirizzo finale aprirebbe il sito dell'altro programma (#1066)."""
+    mac.porte_occupate(80, 443, 8443)
+    esito = mac.lancia("--disco", "interno")
+    assert esito.returncode == 0, esito.stderr
+    assert mac.env["LIMEN_HTTP_PORT"] == "8088"
+    assert mac.env["LIMEN_HTTPS_PORT"] == "9443"
+    # Rilanciato, la scelta resta anche se ora quella porta risponde.
+    mac.porte_occupate(80, 443, 8443, 9443)
+    assert mac.lancia("--disco", "interno").returncode == 0
+    assert mac.env["LIMEN_HTTPS_PORT"] == "9443"
+
+
+def test_tutte_le_porte_occupate_ferma_e_dice_come_fare(mac: Mac) -> None:
+    mac.porte_occupate(80, 8088, 8888)
+    esito = mac.lancia("--disco", "interno")
+    assert esito.returncode != 0
+    assert "LIMEN_HTTP_PORT" in esito.stderr
+    assert "PARTITO" not in esito.stdout

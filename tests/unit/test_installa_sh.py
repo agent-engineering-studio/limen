@@ -51,6 +51,8 @@ def clone(tmp_path: Path) -> Path:
     )
     finti = tmp_path / "finti"
     finti.mkdir()
+    # Nessuna porta occupata: 7 è «connessione rifiutata».
+    _eseguibile(finti / "curl", "exit 7")
     _eseguibile(finti / "docker", 'case "$1" in info) echo 17179869184;; esac')
     return dove
 
