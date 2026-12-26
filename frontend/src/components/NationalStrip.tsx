@@ -138,7 +138,10 @@ export function NationalStrip(): JSX.Element {
     const tot = report.hazards.find((h) => h.hazard === l.hazard)?.totals;
     if (!tot) continue;
     righe[l.hazard as HazardType] = {
-      cifra: (l.tone === "alert" ? tot.high_or_above : tot.moderate).toLocaleString(loc),
+      cifra:
+        l.tone === "unknown"
+          ? "—"
+          : (l.tone === "alert" ? tot.high_or_above : tot.moderate).toLocaleString(loc),
       dettaglio: l.text,
       tono: l.tone,
       // L'età per pericolo: con l'alluvione ferma da due giorni accanto

@@ -9,6 +9,8 @@ una in corso adesso.
 
 from __future__ import annotations
 
+import json
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
@@ -25,7 +27,8 @@ NEXT_FIRE_KEY = "scheduler:next_fire"
 #: una riga ancora `running` non dice niente dell'esito, e resta fuori.
 _REGISTRO_PER_PERICOLO_SQL = """
 SELECT scope AS hazard, status, started_at, finished_at,
-       (metrics->>'total')::int AS cells
+       (metrics->>'total')::int AS cells,
+       metrics->'completed_aois' AS completed
 FROM job_runs
 WHERE job_id = $1
   AND scope IS NOT NULL
@@ -33,6 +36,41 @@ WHERE job_id = $1
   AND started_at >= now() - interval '3 days'
 ORDER BY started_at DESC
 """
+
+#: Le regioni che hanno una griglia: quante ne deve misurare una corsa intera.
+_REGIONI_SQL = """
+SELECT count(*) FROM aoi a WHERE EXISTS (SELECT 1 FROM grid_cells g WHERE g.aoi_id = a.id)
+"""
+
+
+def pericoli_scoperti(
+    righe: list[dict[str, Any]],
+    abilitati: Sequence[str],
+    orizzonti: Sequence[int],
+    regioni: int,
+) -> list[str]:
+    """Pure: i pericoli per cui «nessuna riga» non vuol dire «sotto Moderato».
+
+    `righe` dalla più recente. Un pericolo è coperto solo se la sua ultima
+    corsa conclusa è riuscita e ha misurato **ogni** regione a ogni orizzonte:
+    una corsa senza meteo finisce «ok» con zero celle, come una calma.
+    """
+    ultima: dict[str, dict[str, Any]] = {}
+    for r in righe:
+        ultima.setdefault(str(r["hazard"]), r)
+
+    def coperto(hazard: str) -> bool:
+        r = ultima.get(hazard)
+        if r is None or r["status"] != "ok" or regioni <= 0:
+            return False
+        fatte = r.get("completed")
+        if isinstance(fatte, str):
+            fatte = json.loads(fatte)
+        return isinstance(fatte, dict) and all(
+            len(set(fatte.get(str(h)) or [])) >= regioni for h in orizzonti
+        )
+
+    return [h for h in abilitati if not coperto(h)]
 
 
 def stato_corse_per_pericolo(righe: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -72,6 +110,8 @@ async def forecast_schedule(
     interval_hours: int,
     horizon_hours: int,
     cells_job_id: str,
+    abilitati: Sequence[str],
+    alert_level: str,
 ) -> dict[str, Any]:
     """Lo stato del calcolo previsionale, pronto da mostrare.
 
@@ -85,6 +125,11 @@ async def forecast_schedule(
     fermo, appena ripartito, o scheduler previsionale spento. È «non lo so»,
     e chi lo mostra deve dirlo invece di indovinare dall'ultima corsa —
     dopo un riavvio quella stima sbaglia di ore.
+
+    `cells.gaps` sono i pericoli senza una previsione intera
+    (`pericoli_scoperti`); `notices_checked` dice se il calcolo che spedisce
+    gli avvisi è girato: con `alert_level` «cell» è quello per regione, con
+    «comune» è la corsa per cella stessa. Senza, «nessun avviso» non si dice.
     """
     try:
         prossimi = await PostgresCache().get_json(NEXT_FIRE_KEY) or {}
@@ -132,8 +177,12 @@ async def forecast_schedule(
     try:
         async with acquire() as conn:
             registro = await conn.fetch(_REGISTRO_PER_PERICOLO_SQL, cells_job_id)
+            regioni = int(await conn.fetchval(_REGIONI_SQL) or 0)
     except Exception:
-        registro = []
+        registro, regioni = [], 0
+    from limen.agents.workflows.forecast_history import FORECAST_HORIZONS
+
+    gaps = pericoli_scoperti([dict(r) for r in registro], abilitati, FORECAST_HORIZONS, regioni)
     per_pericolo = stato_corse_per_pericolo([dict(r) for r in registro])
     for pericolo, stato in per_pericolo.items():
         if stato["last_ok_at"] is not None:
@@ -144,7 +193,15 @@ async def forecast_schedule(
             "next_run_at": prossimi.get(cells_job_id) if isinstance(prossimi, dict) else None,
             "last_run_by_hazard": ultime,
             "runs_by_hazard": per_pericolo,
+            "gaps": gaps,
         },
+        "notices_checked": alert_level == "comune"
+        or (
+            conclusa is not None
+            and conclusa.status == "ok"
+            and (datetime.now(conclusa.started_at.tzinfo) - conclusa.started_at).total_seconds()
+            < interval_hours * 2 * 3600
+        ),
         "interval_hours": interval_hours,
         "horizon_hours": horizon_hours,
         "next_run_at": prossimo,

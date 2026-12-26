@@ -8,7 +8,7 @@ import { defaultApiClient } from "../lib/api-client";
 import { config } from "../lib/env";
 import { RISK_COLOR_BY_LEVEL, useEtichetteRischio } from "../lib/risk-colors";
 import { testi, useLingua, useLocale, useTesti, type Lingua } from "../lib/i18n";
-import { useForecastSchedule } from "../lib/forecast-schedule";
+import { coveredHazards, useForecastSchedule } from "../lib/forecast-schedule";
 import type { ForecastAlertItem, RiskLevel } from "../types";
 import { RigaProvenienza } from "./ComeNasce";
 
@@ -31,8 +31,6 @@ const NOME: Record<Lingua, Record<string, string>> = {
   it: { landslide: "frane", flood: "allagamento", wildfire: "incendio" },
   en: { landslide: "landslides", flood: "flood", wildfire: "wildfire" },
 };
-
-const FINESTRA_AVVISI_MS = 72 * 3600_000;
 
 /** «tra 2 h 14 min», «tra 8 min», o `null` se l'orario non è noto. */
 export function traQuanto(
@@ -87,7 +85,11 @@ const T = testi(
     quiete:
       "Nessun avviso previsionale nelle ultime 72 ore: nessuna regione con celle previste in classe alta. La mappa mostra anche le moderate.",
     senzaPrevisione:
-      "Nessuna previsione calcolata nelle ultime 72 ore: non si può dire se ci siano pericoli in arrivo.",
+      "Nessuna previsione valida nelle ultime 72 ore: non si può dire se ci siano pericoli in arrivo.",
+    incompleta: (elenco: string) =>
+      `Previsione mancante o incompleta per: ${elenco}. Non si può dire se ci siano pericoli in arrivo.`,
+    avvisiFermi:
+      "Il controllo degli avvisi previsionali non è girato di recente: non si può dire se ce ne siano.",
     avvisiIgnoti: "Avvisi previsionali non disponibili in questo momento.",
     inviati: "Avvisi previsionali inviati nelle ultime 72 ore",
     riga: (pericolo: string, celle: number, classe: string, h: number) =>
@@ -111,7 +113,11 @@ const T = testi(
     quiete:
       "No forecast notices in the last 72 hours: no region has cells forecast in a high class. The map also shows the moderate ones.",
     senzaPrevisione:
-      "No forecast computed in the last 72 hours: it cannot say whether any hazard is coming.",
+      "No valid forecast in the last 72 hours: it cannot say whether any hazard is coming.",
+    incompleta: (elenco: string) =>
+      `Forecast missing or incomplete for: ${elenco}. It cannot say whether any hazard is coming.`,
+    avvisiFermi:
+      "The forecast notice check has not run recently: it cannot say whether there are any.",
     avvisiIgnoti: "Forecast notices are not available right now.",
     inviati: "Forecast notices sent in the last 72 hours",
     riga: (pericolo: string, celle: number, classe: string, h: number) =>
@@ -155,8 +161,12 @@ export default function PrevisioneTesta(): JSX.Element {
   const corseCelle = schedule?.cells.last_run_by_hazard ?? {};
   const ultimaCella = Object.values(corseCelle).sort().pop() ?? null;
   // «Nessun avviso» è una buona notizia solo se una previsione recente c'è.
-  const recente =
-    ultimaCella !== null && adesso - new Date(ultimaCella).getTime() <= FINESTRA_AVVISI_MS;
+  const coperti = coveredHazards(schedule, adesso);
+  const scoperti = [
+    ...new Set([...(schedule?.cells.gaps ?? []), ...Object.keys(corseCelle)]),
+  ].filter((h) => !coperti.has(h));
+  const tranquillo =
+    coperti.size > 0 && scoperti.length === 0 && schedule?.notices_checked !== false;
   // La demo è una fotografia: nessuna corsa la aggiornerà, quindi nessuna «prossima».
   const prossimaCorsa = config.demo ? null : (schedule?.cells.next_run_at ?? null);
   const prossimaCella = traQuanto(prossimaCorsa, adesso, lingua);
@@ -175,9 +185,15 @@ export default function PrevisioneTesta(): JSX.Element {
       <RigaProvenienza />
 
       {allerte === null || (allerte !== "errore" && allerte.length === 0 && !schedule) ? null : allerte ===
-          "errore" || (allerte.length === 0 && !recente) ? (
+          "errore" || (allerte.length === 0 && !tranquillo) ? (
         <div className="prev-stato is-unknown" role="status">
-          <span>{allerte === "errore" ? t.avvisiIgnoti : t.senzaPrevisione}</span>
+          <span>{allerte === "errore"
+              ? t.avvisiIgnoti
+              : coperti.size === 0
+                ? t.senzaPrevisione
+                : scoperti.length > 0
+                  ? t.incompleta(scoperti.map((h) => NOME[lingua][h] ?? h).join(", "))
+                  : t.avvisiFermi}</span>
         </div>
       ) : allerte.length === 0 ? (
         <div className="prev-stato is-quiet">

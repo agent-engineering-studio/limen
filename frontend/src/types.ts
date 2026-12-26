@@ -629,6 +629,8 @@ export interface NationalHazardBlock {
     cells: number;
     high_or_above: number;
     moderate: number;
+    /** Celle senza dato: il loro zero non è calma. */
+    not_measured?: number;
   };
   /** Quando è stato calcolato l'ultimo dato di **questo** pericolo: senza,
    *  la pagina mostrava un solo «aggiornato» per tutti e tre e con uno fermo
@@ -686,6 +688,8 @@ export interface NationalReportResponse {
     cells: number;
     high_or_above: number;
     moderate: number;
+    /** Celle senza dato: il loro zero non è calma. */
+    not_measured?: number;
   };
   top_cells: NationalTopCell[];
   ml_top_cells: NationalMlCell[];
@@ -720,9 +724,14 @@ export interface ForecastAlertsResponse {
  *  regione ogni `interval_hours`, e la previsione **per cella** — quella del
  *  grafico dei comuni — una volta al giorno, dentro il job notturno. */
 export interface ForecastSchedule {
+  /** Il calcolo che spedisce gli avvisi è girato di recente? */
+  notices_checked?: boolean;
   cells: {
     next_run_at: string | null;
     last_run_by_hazard: Record<string, string>;
+    /** I pericoli senza una previsione intera: corsa mancante, fallita, o che
+     *  non ha misurato tutte le regioni. */
+    gaps?: string[];
     /** L'ultima corsa conclusa per pericolo, dal registro dello scheduler
      *  (#843). Un pericolo assente non ha corse negli ultimi tre giorni.
      *  Facoltativo: un backend più vecchio non lo manda. */

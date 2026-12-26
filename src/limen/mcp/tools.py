@@ -89,7 +89,8 @@ async def risk_summary(
                    COUNT(*) AS cells,
                    MAX(risk_score) AS max_score,
                    COUNT(*) FILTER (WHERE risk_level IN ('High','VeryHigh')) AS high_or_above,
-                   COUNT(*) FILTER (WHERE risk_level = 'Moderate') AS moderate
+                   COUNT(*) FILTER (WHERE risk_level = 'Moderate') AS moderate,
+                   COUNT(*) FILTER (WHERE measured IS FALSE) AS not_measured
             FROM mv_latest_risk
             WHERE risk_score IS NOT NULL
               AND hazard_type = $2
@@ -111,6 +112,7 @@ def _summary_row(r: Any) -> dict[str, Any]:
         "max_score": round(float(r["max_score"]), 3),
         "high_or_above": int(r["high_or_above"]),
         "moderate": int(r["moderate"]),
+        "not_measured": int(r["not_measured"]),
     }
 
 
@@ -128,7 +130,8 @@ async def risk_summaries() -> dict[str, list[dict[str, Any]]]:
                    COUNT(*) AS cells,
                    MAX(risk_score) AS max_score,
                    COUNT(*) FILTER (WHERE risk_level IN ('High','VeryHigh')) AS high_or_above,
-                   COUNT(*) FILTER (WHERE risk_level = 'Moderate') AS moderate
+                   COUNT(*) FILTER (WHERE risk_level = 'Moderate') AS moderate,
+                   COUNT(*) FILTER (WHERE measured IS FALSE) AS not_measured
             FROM mv_latest_risk
             WHERE risk_score IS NOT NULL
             GROUP BY hazard_type, aoi_id
@@ -604,6 +607,7 @@ async def national_report(hazard: str | None = None) -> dict[str, Any]:
             "cells": sum(r["cells_scored"] for r in regions),
             "high_or_above": sum(r["high_or_above"] for r in regions),
             "moderate": sum(r["moderate"] for r in regions),
+            "not_measured": sum(r["not_measured"] for r in regions),
         },
         "top_cells": top,
         "ml_top_cells": [
@@ -654,6 +658,7 @@ async def _per_hazard_blocks(
                     "cells": sum(r["cells_scored"] for r in summary),
                     "high_or_above": sum(r["high_or_above"] for r in summary),
                     "moderate": sum(r["moderate"] for r in summary),
+                    "not_measured": sum(r["not_measured"] for r in summary),
                 },
                 # L'età del dato **per pericolo**, che finora non esisteva da
                 # nessuna parte: la pagina mostrava un solo «aggiornato» per
@@ -792,7 +797,7 @@ async def multi_hazard_summary(
             rows = await conn.fetch(
                 """
                 SELECT hazard_type, risk_score, risk_level, computed_at,
-                       COALESCE(measured, true) AS measured
+                       risk_score IS NOT NULL AND COALESCE(measured, true) AS measured
                 FROM mv_latest_risk
                 WHERE cell_id = $1
                 ORDER BY hazard_type
@@ -845,6 +850,7 @@ async def multi_hazard_summary(
                    max(risk_score) AS max_score,
                    count(*) FILTER (WHERE risk_level IN ('High','VeryHigh')) AS high_or_above,
                    count(*) FILTER (WHERE risk_level = 'Moderate') AS moderate,
+                   count(*) FILTER (WHERE measured IS FALSE) AS not_measured,
                    max(computed_at) AS computed_at
             FROM mv_latest_risk
             WHERE aoi_id = $1
@@ -873,11 +879,17 @@ async def multi_hazard_summary(
                 ),
                 "high_or_above": int(r["high_or_above"] or 0),
                 "moderate": int(r["moderate"] or 0),
+                "not_measured": int(r["not_measured"] or 0),
                 "computed_at": r["computed_at"].isoformat() if r["computed_at"] else None,
             }
             for r in agg
         ],
     }
+
+
+def _niente_di_misurato(totals: dict[str, Any]) -> bool:
+    """Nessuna cella misurata: gli zeri dei totali non dicono niente."""
+    return 0 < int(totals["cells"]) <= int(totals.get("not_measured") or 0)
 
 
 def _render_hazard_sections_it(report: dict[str, Any]) -> list[str]:
@@ -899,6 +911,9 @@ def _render_hazard_sections_it(report: dict[str, Any]) -> list[str]:
             pezzi.append(f"{t['high_or_above']} zone a rischio alto")
         if t["moderate"]:
             pezzi.append(f"{t['moderate']} moderate")
+        if not pezzi and _niente_di_misurato(t):
+            lines.append(f"· {label}: dati non misurati, non si può dire se ci sia pericolo.")
+            continue
         stato = ", ".join(pezzi) if pezzi else "nessuna zona sopra il livello basso"
         riga = f"· {label}: {stato}"
         top = b["top_cells"][0] if b["top_cells"] else None
@@ -961,6 +976,8 @@ def render_national_report_en(report: dict[str, Any]) -> str:
             for r in hot[:5]
         )
         lines.append(f"⚠ {t['high_or_above']} areas at HIGH or very high risk: {where}.")
+    elif _niente_di_misurato(t):
+        lines.append("Data not measured: areas at high risk cannot be assessed right now.")
     else:
         lines.append("No area of Italy is at high risk right now.")
 
@@ -1000,6 +1017,9 @@ def render_national_report_en(report: dict[str, Any]) -> str:
                 parts.append(f"{bt['high_or_above']} areas at high risk")
             if bt["moderate"]:
                 parts.append(f"{bt['moderate']} moderate")
+            if not parts and _niente_di_misurato(bt):
+                lines.append(f"· {label}: data not measured, hazard cannot be assessed.")
+                continue
             row = f"· {label}: {', '.join(parts) if parts else 'no area above the low level'}"
             top = b["top_cells"][0] if b["top_cells"] else None
             if top and top["level"] in ("High", "VeryHigh"):
@@ -1056,6 +1076,8 @@ def render_national_report_it(report: dict[str, Any]) -> str:
             for r in hot[:5]
         )
         lines.append(f"⚠ {t['high_or_above']} zone a rischio ALTO o molto alto: {dove}.")
+    elif _niente_di_misurato(t):
+        lines.append("Dati non misurati: non si può dire se ci siano zone a rischio alto.")
     else:
         lines.append("Nessuna zona d'Italia è a rischio alto in questo momento.")
 

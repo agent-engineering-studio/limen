@@ -7,6 +7,7 @@ scadenza con sole righe non misurate non è un punteggio.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -20,7 +21,7 @@ from limen.api.endpoints import comuni as comuni_ep
 from limen.api.endpoints import risk as risk_ep
 from limen.data.repos import forecast_runs_repo
 from limen.data.repos.forecast_runs_repo import componi_corse, fasce, stato_fascia
-from limen.data.repos.forecast_schedule import stato_corse_per_pericolo
+from limen.data.repos.forecast_schedule import pericoli_scoperti, stato_corse_per_pericolo
 
 
 def _t(giorno: int, ora: int, minuto: int = 0) -> datetime:
@@ -175,6 +176,28 @@ def test_il_registro_per_pericolo_distingue_tre_stati() -> None:
     assert stati["wildfire"]["state"] == "failed"
     assert stati["wildfire"]["last_ok_at"] == _t(7, 2, 20).isoformat()
     assert stati["flood"]["state"] == "rows" and stati["flood"]["cells"] == 3
+
+
+def _registro(hazard: str, status: str = "ok", completed: Any = None) -> dict[str, Any]:
+    return {"hazard": hazard, "status": status, "completed": completed}
+
+
+def test_una_corsa_senza_misure_non_e_una_previsione_calma() -> None:
+    intera = {"24": ["a", "b"], "48": ["a", "b"]}
+    righe = [
+        _registro("landslide", completed=json.dumps(intera)),
+        _registro("flood", completed={}),  # meteo giù: riuscita, niente di misurato
+        _registro("wildfire", completed={"24": ["a", "b"], "48": ["a"]}),
+        _registro("flood", completed=intera),  # una corsa prima: non conta più
+    ]
+    abilitati = ["landslide", "flood", "wildfire"]
+    assert pericoli_scoperti(righe, abilitati, (24, 48), 2) == ["flood", "wildfire"]
+    assert pericoli_scoperti([_registro("flood", "error", intera)], ["flood"], (24, 48), 2) == [
+        "flood"
+    ]
+    assert pericoli_scoperti([], abilitati, (24, 48), 2) == abilitati
+    # Senza sapere quante sono le regioni non si dichiara completo niente.
+    assert pericoli_scoperti(righe, ["landslide"], (24, 48), 0) == ["landslide"]
 
 
 @pytest.fixture

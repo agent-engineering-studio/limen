@@ -71,7 +71,8 @@ name returns an error naming the valid ones.
 
 Read tools (open):
 * risk_summary(aoi_id?, hazard?) → latest per-AOI assessment summary (cells
-  per level, max score, when).
+  per level, max score, when). ``not_measured`` cells had no input data: their
+  zero is not calm.
 * top_risk_cells(limit?, aoi_id?, hazard?) → national ranking of the
   highest-risk cells from the latest assessments.
 * cell_breakdown(cell_id, hazard?) → per-component breakdown (S/M/E/F/H/K) +
@@ -84,6 +85,8 @@ Read tools (open):
   one; `hazards` and `cascades` cover all of them regardless.
 * multi_hazard_summary(cell_id? | aoi_id?) → one place, every hazard. Use
   this for "what is threatening here", not N calls to the per-hazard tools.
+  ``measured: false`` (or ``not_measured`` cells) means the data was missing:
+  never read that score as "no hazard".
 * landslide_zone_rain(cell_id | istat_code, hours?, until?) → rain measured by
   the regional gauges (Lombardy, Trentino) near a landslide zone — a cell, or
   the PAI/IFFI cells of a comune — with 1/3/6/24/72 h totals and the rain

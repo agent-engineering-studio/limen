@@ -22,7 +22,7 @@ import { config } from "../lib/env";
 
 const ORDINE: HazardType[] = ["landslide", "flood", "wildfire"];
 
-type StatoChip = VerdictTone | "unknown";
+type StatoChip = VerdictTone;
 
 const T = testi(
   {

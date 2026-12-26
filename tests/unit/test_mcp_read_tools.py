@@ -65,6 +65,7 @@ _SUMMARY_ROWS = [
         "max_score": 0.87654,
         "high_or_above": 3,
         "moderate": 7,
+        "not_measured": 5,
     }
 ]
 _TOP_ROWS = [
@@ -111,6 +112,7 @@ async def test_risk_summary_rounds_and_serialises(monkeypatch: pytest.MonkeyPatc
             "max_score": 0.877,
             "high_or_above": 3,
             "moderate": 7,
+            "not_measured": 5,
         }
     ]
     # Il pericolo di default arriva alla query anche se non richiesto.
@@ -194,7 +196,7 @@ async def test_multi_hazard_summary_for_a_cell(monkeypatch: pytest.MonkeyPatch) 
             "risk_score": None,
             "risk_level": None,
             "computed_at": None,
-            "measured": True,
+            "measured": False,
         },
         {
             "hazard_type": "landslide",
@@ -238,7 +240,7 @@ async def test_multi_hazard_summary_for_a_cell(monkeypatch: pytest.MonkeyPatch) 
         "score": None,
         "level": None,
         "computed_at": None,
-        "measured": True,
+        "measured": False,
     }
     # Uno zero non misurato si riconosce: non è «nessun pericolo».
     assert out["per_hazard"][2]["measured"] is False
@@ -260,6 +262,7 @@ async def test_multi_hazard_summary_for_an_aoi(monkeypatch: pytest.MonkeyPatch) 
             "max_score": 0.4,
             "high_or_above": 0,
             "moderate": 2,
+            "not_measured": 4,
             "computed_at": T,
         }
     ]
@@ -267,6 +270,7 @@ async def test_multi_hazard_summary_for_an_aoi(monkeypatch: pytest.MonkeyPatch) 
     out = await tools.multi_hazard_summary(aoi_id="it-x")
     assert out["cells_multi_hazard_high"] == 3
     assert out["per_hazard"][0]["moderate"] == 2
+    assert out["per_hazard"][0]["not_measured"] == 4
 
 
 async def test_multi_hazard_summary_needs_a_scope() -> None:
@@ -317,7 +321,13 @@ async def test_national_report_assembles_totals_places_and_text(
 
     report = await tools.national_report()
 
-    assert report["totals"] == {"regions": 1, "cells": 100, "high_or_above": 3, "moderate": 7}
+    assert report["totals"] == {
+        "regions": 1,
+        "cells": 100,
+        "high_or_above": 3,
+        "moderate": 7,
+        "not_measured": 5,
+    }
     assert report["top_cells"][0]["place"] == "Bari"
     assert report["ml_top_cells"][0]["probability"] == 0.333
     assert report["alerts_24h"] == 4
@@ -377,6 +387,41 @@ def test_hazard_sections_name_the_worst_point_only_when_it_matters() -> None:
     assert "Matera" not in text
     assert "nessuna zona sopra il livello basso" in text
     assert "incendio: nessuna valutazione disponibile" in text
+
+
+def test_unmeasured_hazard_is_never_reported_as_calm() -> None:
+    def blocco(nome: str, hazard: str, non_misurate: int) -> dict[str, Any]:
+        return {
+            "label_it": nome,
+            "hazard": hazard,
+            "totals": {
+                "cells": 10,
+                "high_or_above": 0,
+                "moderate": 0,
+                "not_measured": non_misurate,
+            },
+            "top_cells": [],
+        }
+
+    blocchi = [blocco("Frane", "landslide", 1), blocco("Alluvione", "flood", 10)]
+    report: dict[str, Any] = {
+        "generated_at": T.isoformat(),
+        "regions": [],
+        "totals": {**blocchi[1]["totals"], "regions": 1},
+        "top_cells": [],
+        "ml_top_cells": [],
+        "alerts_24h": 0,
+        "forecast_alerts_24h": 0,
+        "hazards": blocchi,
+        "cascades": {},
+    }
+    it = tools.render_national_report_it(report)
+    assert "frane: nessuna zona sopra il livello basso" in it
+    assert "alluvione: dati non misurati" in it
+    assert "Nessuna zona d'Italia" not in it
+    en = tools.render_national_report_en(report)
+    assert "flood: data not measured" in en
+    assert "No area of Italy" not in en
 
 
 def test_cascade_section_describes_both_rules() -> None:
