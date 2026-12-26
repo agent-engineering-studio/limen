@@ -45,10 +45,14 @@ class Mac:
         self.docker(acceso=False)
         self.porte_occupate()
 
-    def porte_occupate(self, *porte: int) -> None:
-        # curl esce con 7 se la connessione è rifiutata, con altro se qualcuno risponde.
+    def porte_occupate(self, *porte: int, limen: int | None = None) -> None:
+        # curl esce con 7 se la connessione è rifiutata, con altro se qualcuno risponde;
+        # con la CA di Limen esce con 0 solo dove risponde Limen.
         casi = "".join(f"*:{p}) exit 35;; " for p in porte)
-        self._scrivi(self.finti / "curl", f'for u; do :; done; case "$u" in {casi}*) exit 7;; esac')
+        ca = f'case "$*" in *--cacert*:{limen}) exit 0;; *--cacert*) exit 60;; esac; '
+        self._scrivi(
+            self.finti / "curl", f'{ca}for u; do :; done; case "$u" in {casi}*) exit 7;; esac'
+        )
 
     @staticmethod
     def _scrivi(percorso: Path, testo: str) -> None:
@@ -68,11 +72,13 @@ class Mac:
             self.finti / "sysctl", f'case "$2" in hw.memsize) echo {gb * _GB};; *) echo 10;; esac'
         )
 
-    def docker(self, *, acceso: bool, manifesto: str = "exit 1") -> None:
+    def docker(self, *, acceso: bool, manifesto: str = "exit 1", proxy: bool = False) -> None:
         # Il Docker di Limen (Colima) risponde sempre, quello di default solo se acceso.
         spento = "" if acceso else '[ -n "$DOCKER_HOST" ] || exit 1; '
         self.programma(
-            "docker", f'case "$1" in info) {spento}echo {16 * _GB};; manifest) {manifesto};; esac'
+            "docker",
+            f'case "$1" in info) {spento}echo {16 * _GB};; manifest) {manifesto};; '
+            f"ps) {'echo abc' if proxy else ':'};; esac",
         )
 
     def togli(self, nome: str) -> None:
@@ -292,3 +298,28 @@ def test_tutte_le_porte_occupate_ferma_e_dice_come_fare(mac: Mac) -> None:
     assert esito.returncode != 0
     assert "LIMEN_HTTP_PORT" in esito.stderr
     assert "PARTITO" not in esito.stdout
+
+
+def test_rilancio_con_limen_acceso_sulla_sua_porta(mac: Mac) -> None:
+    mac.docker(acceso=False, proxy=True)
+    mac.porte_occupate(80, 443, limen=443)
+    assert mac.lancia("--disco", "interno").returncode == 0
+    assert "LIMEN_HTTPS_PORT" not in mac.env
+
+
+def test_limen_acceso_ma_sulla_443_risponde_un_altro(mac: Mac) -> None:
+    """La macchina virtuale non si accorge del conflitto: il proxy è su e nessuno lo vede."""
+    mac.docker(acceso=False, proxy=True)
+    mac.porte_occupate(80, 443)
+    assert mac.lancia("--disco", "interno").returncode == 0
+    assert mac.env["LIMEN_HTTPS_PORT"] == "8443"
+
+
+def test_un_dominio_vero_riporta_le_porte_di_sempre(mac: Mac) -> None:
+    mac.porte_occupate(80, 443)
+    assert mac.lancia("--disco", "interno").returncode == 0
+    mac.porte_occupate()
+    esito = mac.lancia("--disco", "interno", "--dominio", "limen.example.org")
+    assert esito.returncode == 0, esito.stderr
+    assert mac.env["LIMEN_HTTP_PORT"] == "80"
+    assert mac.env["LIMEN_HTTPS_PORT"] == "443"

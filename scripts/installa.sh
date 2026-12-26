@@ -134,6 +134,10 @@ if [ -n "$COLIMA" ]; then
   mkdir -p "$(valore DATA_ROOT)"
   scripts/mac.sh macchina
   export DOCKER_HOST="$socket"
+elif [ -n "$(valore LIMEN_DOCKER_HOST)" ]; then
+  # Lo stesso Docker di stack.sh e nuovo_host.sh.
+  DOCKER_HOST="$(valore LIMEN_DOCKER_HOST)"
+  export DOCKER_HOST
 fi
 
 # --- Prerequisiti ------------------------------------------------------------
@@ -170,6 +174,11 @@ fi
 if [ -n "$DOMINIO" ] && [ "$DOMINIO" != "$(valore LIMEN_DOMINIO)" ]; then
   scrivi LIMEN_DOMINIO "$DOMINIO"
   scrivi LIMEN_PROXY_BIND 0.0.0.0
+  # Le porte spostate per localhost: i certificati di un dominio vogliono 80 e 443.
+  if [ "$DOMINIO" != localhost ]; then
+    [ -z "$(valore LIMEN_HTTP_PORT)" ] || scrivi LIMEN_HTTP_PORT 80
+    [ -z "$(valore LIMEN_HTTPS_PORT)" ] || scrivi LIMEN_HTTPS_PORT 443
+  fi
 fi
 imposta LIMEN_DOMINIO localhost
 
@@ -204,10 +213,21 @@ fi
 # quello: Docker in una macchina virtuale non se ne accorge. Con un dominio vero
 # la porta non si può spostare (certificati), e lo si dice soltanto.
 occupata() {  # occupata PORTA: qualcuno risponde, e non è il proxy di Limen
-  local esito=0
-  curl -sk -o /dev/null --max-time 2 "https://127.0.0.1:$1" 2>/dev/null || esito=$?
+  local esito=0 ca
+  # `localhost` prova IPv4 e IPv6, come il browser; mai dal proxy aziendale.
+  curl -q --noproxy '*' -sk -o /dev/null --max-time 2 "https://localhost:$1" 2>/dev/null || esito=$?
   case "$esito" in 7 | 127) return 1 ;; esac
-  [ -z "$(docker ps -q --filter name=limen-proxy 2>/dev/null)" ]
+  [ -n "$(docker ps -q --filter name=limen-proxy 2>/dev/null)" ] || return 0
+  # Limen è acceso: ma risponde lui? Con un dominio, o sulla 80, non si può
+  # chiedere; su localhost lo dice il certificato, firmato dalla sua CA.
+  if [ "$1" = 80 ] || [ "$(valore LIMEN_DOMINIO)" != localhost ]; then return 1; fi
+  ca="$(mktemp)"
+  esito=0
+  if docker cp limen-proxy:/data/caddy/pki/authorities/local/root.crt "$ca" >/dev/null 2>&1; then
+    curl -q --noproxy '*' -s --cacert "$ca" -o /dev/null --max-time 2 "https://localhost:$1" 2>/dev/null || esito=$?
+  fi
+  rm -f "$ca"
+  [ "$esito" != 0 ]
 }
 porta_libera() {  # porta_libera NOME PORTA…: la prima libera, scritta solo se non è quella di sempre
   local nome="$1" solita="$2" porta

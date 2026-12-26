@@ -683,6 +683,11 @@ configs:
       # senza API («Connessione assente»). Blocco a parte con `tls internal`:
       # Caddy 2.8 applica default_sni solo a una policy TLS esplicita, e
       # metterla sul dominio gli toglierebbe Let's Encrypt.
+      # Il rimando da http che Caddy fa da sé non sa della porta spostata
+      # (LIMEN_HTTPS_PORT): su questa macchina lo si scrive.
+      http://localhost, http://127.0.0.1 {
+        redir https://{host}:${LIMEN_HTTPS_PORT:-443}{uri} 302
+      }
       ${LIMEN_DOMINIO:-localhost} {
         import limen
       }
