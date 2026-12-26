@@ -18,6 +18,10 @@ La mappa pubblica mostra una fotografia dei dati, con la sua data. Accanto, lo s
 
 <img src="docs/images/screenshots/wiki.it.webp" alt="La wiki: da dove cominciare per cittadini, tecnici comunali e sviluppatori" width="100%">
 
+## Il collaudo
+
+Prima di chiamarla «prima versione», Limen passa undici prove: installazione da zero, dati, mappa, risposte a Claude, guasti, ripristino e sicurezza. Le prove, i criteri e i risultati sono in [Il collaudo](./docs/collaudo.md).
+
 ## Account gratuiti per i dati
 
 Limen parte senza chiavi. Alcuni dati Copernicus e NASA sono aperti e gratuiti, ma si scaricano solo con un account. Le credenziali vanno nel file `.env`, mai in una chat o nel repository.
