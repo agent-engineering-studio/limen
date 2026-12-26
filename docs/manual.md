@@ -113,19 +113,19 @@ everything without jargon; once installed, so does the **How it works** page
 
 <table>
 <tr>
-<td width="50%"><img src="images/screenshots/dashboard-italy.webp" alt="Dashboard: the whole of Italy coloured by estimated hazard, with counts of high-class areas per hazard and a 72-hour timeline"></td>
-<td width="50%"><img src="images/screenshots/dashboard-cells.webp" alt="Zoomed into Puglia: individual 1 km cells, with flood cells along the rivers of the Tavoliere in red and the municipalities outlined"></td>
+<td width="50%"><img src="images/screenshots/dashboard-italy.webp" alt="Dashboard: the whole of Italy coloured by estimated landslide hazard, with the areas above threshold per hazard and a 72-hour timeline"></td>
+<td width="50%"><img src="images/screenshots/dashboard-cells.webp" alt="Zoomed into the Gulf of Taranto: individual 1 km cells, with moderate wildfire hazard in yellow along the coast"></td>
 </tr>
 <tr>
 <td><b>The whole country.</b> Pick a hazard (or all of them), see how many
 areas are in the high class, and drag the timeline to <b>+24, +48, +72
 hours</b>.</td>
-<td><b>Zoom in and the regions become cells.</b> Here the plain of Foggia
-(Puglia): the flood-prone strips along the rivers light up, cell by cell.
+<td><b>Zoom in and the regions become cells.</b> Here the Gulf of Taranto:
+in yellow, the cells with a moderate wildfire hazard.
 Each cell opens a breakdown of its score.</td>
 </tr>
 <tr>
-<td colspan="2"><img src="images/screenshots/regions-to-watch.webp" alt="Regions to watch: regions ordered by estimated hazard, the official warning on each row, and a short AI-written summary per hazard"></td>
+<td colspan="2"><img src="images/screenshots/regions-to-watch.webp" alt="Regions to watch: regions ordered by estimated hazard, the official warning on each row, and the municipalities to look at"></td>
 </tr>
 <tr>
 <td colspan="2"><b>Regions to watch.</b> Regions ranked by the numbers, with
@@ -655,7 +655,7 @@ resumes from the tiles already in, and the file carries its provenance
 account the 2024 map comes from WEkEO instead, without this library. Code:
 [`integrations/imperviousness/`](../src/limen/integrations/imperviousness/).
 
-**For AI agents.** `imageserver-mcp` (`pip install "imageserver-export[mcp]"`)
+**For AI agents.** `imageserver-mcp` (`pip install "imageserver-export[mcp]~=0.2.0"`)
 lets an agent read any ImageServer: `describe_layer`, `sample_point` (the
 value at a place, with its label), `area_summary` (mean, valid share and
 class counts of a box), `export_area`. Every number comes from the library,

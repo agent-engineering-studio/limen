@@ -18,6 +18,32 @@ La mappa pubblica mostra una fotografia dei dati, con la sua data. Accanto, lo s
 
 <img src="docs/images/screenshots/wiki.it.webp" alt="La wiki: da dove cominciare per cittadini, tecnici comunali e sviluppatori" width="100%">
 
+## Usarlo sul tuo computer
+
+Serve un Mac o un computer Linux, con almeno 80 GB liberi. Limen è gratuito e parte senza chiavi.
+
+**1. Installa.** Scegli le regioni che ti interessano. Su un Mac:
+
+```sh
+git clone https://github.com/agent-engineering-studio/limen.git
+cd limen
+./scripts/installa.sh --disco interno --regioni puglia,basilicata --meteo autonomous
+```
+
+Per tenere i dati su un disco esterno scrivi `--disco /Volumes/NOME`; su Linux togli `--disco interno`. La prima volta scarica molti dati: può durare ore.
+
+**2. Apri la mappa.** Alla fine l'installazione stampa l'indirizzo, di solito `https://localhost`. Scegli frane, allagamenti o incendi, cerca un comune, clicca un quadrato per sapere perché ha quel colore.
+
+**3. Fai domande a Claude.** Con [Claude Code](https://code.claude.com/docs) sullo stesso computer:
+
+```sh
+claude mcp add --scope user --transport http limen http://127.0.0.1:8766/mcp
+```
+
+Poi chiedi, per esempio: «Con Limen, com'è la situazione a Potenza oggi?» oppure «Quali comuni della Puglia sono più a rischio, e perché?». Claude legge i dati e non può cambiare i punteggi.
+
+Su Linux il server per Claude si accende con la riga `LIMEN_AGENTI=1` nel file `.env`. Sul Mac è già acceso: `scripts/mac.sh avvia` riaccende i calcoli, la mappa e il server, e `scripts/mac.sh ferma` lo spegne. I dettagli sono nella [guida all'installazione](./docs/guida/installare.md) e nella [guida per Claude](./docs/claude-mcp.md).
+
 ## Il collaudo
 
 Prima di chiamarla «prima versione», Limen passa undici prove: installazione da zero, dati, mappa, risposte a Claude, guasti, ripristino e sicurezza. Le prove, i criteri e i risultati sono in [Il collaudo](./docs/collaudo.md).

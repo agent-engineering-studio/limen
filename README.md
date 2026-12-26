@@ -18,6 +18,32 @@ The public map shows a snapshot of the data, with its date. Next to it, the same
 
 <img src="docs/images/screenshots/wiki.webp" alt="The wiki: where to start for citizens, municipal technicians and developers" width="100%">
 
+## Use it on your computer
+
+You need a Mac or a Linux computer with at least 80 GB free. Limen is free and starts without keys.
+
+**1. Install.** Choose the regions you care about. On a Mac:
+
+```sh
+git clone https://github.com/agent-engineering-studio/limen.git
+cd limen
+./scripts/installa.sh --disco interno --regioni puglia,basilicata --meteo autonomous
+```
+
+`--disco interno` means the internal disk; for an external one write `--disco /Volumes/NAME`. On Linux leave that option out. The first run downloads a lot of data: it can take hours.
+
+**2. Open the map.** At the end the installer prints the address, usually `https://localhost`. Pick landslides, flooding or wildfire, search for a municipality, click a square to see why it has that colour.
+
+**3. Ask Claude.** With [Claude Code](https://code.claude.com/docs) on the same computer:
+
+```sh
+claude mcp add --scope user --transport http limen http://127.0.0.1:8766/mcp
+```
+
+Then ask, for example: "With Limen, what is the situation in Potenza today?" or "Which municipalities in Puglia are most at risk, and why?". Claude reads the data and cannot change the scores.
+
+On Linux the server for Claude needs the line `LIMEN_AGENTI=1` in the `.env` file. On a Mac it is already on: `scripts/mac.sh avvia` turns the computations, the map and the server on again, and `scripts/mac.sh ferma` turns it off. The details are in the [installation guide](./docs/guida/installare.en.md) and in the [guide for Claude](./docs/claude-mcp.md) (in Italian).
+
 ## Acceptance testing
 
 Before we call it a first version, Limen has to pass eleven tests: installing from scratch, data, map, answers to Claude, failures, restore and security. The tests, the pass criteria and the results are in [the acceptance plan](./docs/collaudo.md) (in Italian).

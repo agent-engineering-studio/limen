@@ -59,7 +59,10 @@ def test_un_anno_non_scaricato_non_diventa_un_riferimento() -> None:
     from limen.core.models.risk import RainfallSample
 
     class _Client:
-        async def get_rainfall_grid(self, *, nodes, window_start, window_end, batch_size, model):  # type: ignore[no-untyped-def]
+        async def get_rainfall_grid(
+            self, *, nodes, window_start, window_end, batch_size, model, require_precipitation
+        ):  # type: ignore[no-untyped-def]
+            assert require_precipitation  # un anno tutto null arriva vuoto, non a zero
             if window_start.year == 2001:
                 return [[] for _ in nodes]
             return [
@@ -147,7 +150,9 @@ def test_le_durate_lunghe_escono_dallo_stesso_download() -> None:
     from limen.core.models.risk import RainfallSample
 
     class _Client:
-        async def get_rainfall_grid(self, *, nodes, window_start, window_end, batch_size, model):  # type: ignore[no-untyped-def]
+        async def get_rainfall_grid(
+            self, *, nodes, window_start, window_end, batch_size, model, require_precipitation
+        ):  # type: ignore[no-untyped-def]
             return [
                 [
                     RainfallSample(

@@ -227,6 +227,25 @@ def test_la_cli_sceglie_le_voci_giuste() -> None:
         cli_dati.scelte(_args(voci=["wui"]), catalogo)
 
 
+async def test_missing_accoda_solo_gli_essenziali_che_mancano(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """L'installazione lo chiama a ogni rilancio: con i dati caricati non scarica."""
+    from types import SimpleNamespace
+
+    catalogo = carica_catalogo()
+    pieno = {v.id: 1 for v in catalogo.voci}
+
+    async def leggi(_: Any) -> Any:
+        return SimpleNamespace(totali=pieno, per_regione={"it-puglia": conte})
+
+    monkeypatch.setattr(cli_dati.copertura_repo, "leggi", leggi)
+    conte = pieno
+    assert await cli_dati.essenziali_mancanti(catalogo) == []
+    conte = pieno | {"dtm": 0, "wui": 0}
+    assert await cli_dati.essenziali_mancanti(catalogo) == ["dtm"]
+
+
 async def test_con_un_altro_download_in_corso_non_si_tocca_niente(
     coda: _Coda, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -359,6 +378,7 @@ async def test_la_catena_fwi_solo_con_un_istanza_propria(
     finally:
         get_settings.cache_clear()
     assert ("fwi-backfill" in passi) is attesa
+    assert ("rain-accumulation-climatology" in passi) is attesa
 
 
 async def test_il_passo_riporta_il_codice_del_processo() -> None:

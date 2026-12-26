@@ -101,7 +101,7 @@ const T = testi(
     qualita: "Qualità del dato",
     tuttoMisurato: "Tutti i pericoli misurati.",
     nonMisurati: (l: string) =>
-      `Non misurato: ${l}. Il segnale dinamico non è arrivato: non vuol dire nessun pericolo.`,
+      `Non misurato: ${l}. Manca un dato necessario: non vuol dire nessun pericolo.`,
     eventi: (g: number) => `Eventi verificati, ultimi ${g} giorni`,
     nessunEvento: "Nessun evento verificato nel registro.",
     atlanteGiu: "L'atlante degli eventi non risponde: gli eventi non sono mostrati.",
@@ -199,7 +199,7 @@ const T = testi(
     qualita: "Data quality",
     tuttoMisurato: "Every hazard measured.",
     nonMisurati: (l: string) =>
-      `Not measured: ${l}. The dynamic signal did not arrive: this does not mean no hazard.`,
+      `Not measured: ${l}. A necessary input is missing: this does not mean no hazard.`,
     eventi: (g: number) => `Verified events, last ${g} days`,
     nessunEvento: "No verified event in the register.",
     atlanteGiu: "The events atlas is not answering: events are not shown.",

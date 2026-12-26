@@ -78,7 +78,11 @@ macchina() {
   memoria=$(fra $(($(sysctl -n hw.memsize) / 1073741824 / 2)) 8 20)
   montaggi=(--mount "$radice:w")
   copie=$(env_value LIMEN_BACKUP_DIR)
-  [ -z "$copie" ] || montaggi+=(--mount "$copie:w")
+  # Dentro la cartella di Limen è già visibile, e Colima rifiuta due montaggi sovrapposti.
+  case "$copie/" in
+    / | "$radice"/*) ;;
+    *) montaggi+=(--mount "$copie:w") ;;
+  esac
   colima start limen --activate=false --ssh-config=false \
     --vm-type vz --mount-type virtiofs "${montaggi[@]}" \
     --cpus "${LIMEN_MAC_CPU:-$cpu}" --memory "${LIMEN_MAC_MEMORIA_GB:-$memoria}" \

@@ -145,10 +145,14 @@ VISTE: dict[str, Vista] = {
     # La classe del comune è la peggiore fra i pericoli, alluvione compresa.
     "comuni": Vista(
         layer="public.v_comune_tiles",
-        sql="SELECT istat_code, name, worst_class, n_alert, measured, geom FROM v_comune_tiles",
+        sql=(
+            "SELECT istat_code, name, worst_hazard::text AS worst_hazard, worst_class, "
+            "n_alert, measured, geom FROM v_comune_tiles"
+        ),
         campi={
             "istat_code": _TESTO,
             "name": _TESTO,
+            "worst_hazard": _TESTO,
             "worst_class": _TESTO,
             "n_alert": _NUM,
             "measured": _BOOL,

@@ -17,7 +17,13 @@ from limen.api.jobs import hourly_monitoring as hm
 from limen.config.settings import AlertSettings, Settings, get_settings
 from limen.core.models.context import AggregateAssessment, CellRiskRecord, MonitoringContext
 from limen.core.models.hazard import HazardType
-from limen.core.models.risk import FloodBreakdown, HazardBreakdown, RiskLevel, RiskScore
+from limen.core.models.risk import (
+    FloodBreakdown,
+    HazardBreakdown,
+    RiskLevel,
+    RiskScore,
+    StaticFactors,
+)
 from limen.data.repos import comune_alerts_repo
 from limen.data.repos.alert_dispatches_repo import AlertDispatchRow
 from limen.data.repos.comune_alerts_repo import ComuneAlertRow
@@ -1047,7 +1053,12 @@ async def test_l_aggregato_non_conta_le_celle_non_misurate() -> None:
             for c in celle
         }
     )
-    ctx = MonitoringContext(aoi_id="aoi-x", valuation_time=NOW, cell_ids=("c-grigia", "c-alta"))
+    ctx = MonitoringContext(
+        aoi_id="aoi-x",
+        valuation_time=NOW,
+        cell_ids=("c-grigia", "c-alta"),
+        static_by_cell={"c-alta": StaticFactors(cell_id="c-alta", slope_deg=12.0)},
+    )
     out = await RiskScoringExecutor(engine=engine).run(ctx)
     assert out.assessment is not None
     assert out.assessment.cells_high_or_above == 1

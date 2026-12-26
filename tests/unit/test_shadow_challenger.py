@@ -18,6 +18,7 @@ from limen.core.models.risk import (
     RiskLevel,
     RiskScore,
     StaticBreakdown,
+    StaticFactors,
 )
 from limen.core.scoring.base import ScoringEngine
 from tests.factories import landslide_record
@@ -98,6 +99,7 @@ async def test_shadow_does_not_mutate_cell_results(monkeypatch: pytest.MonkeyPat
         valuation_time=datetime(2026, 1, 1, tzinfo=UTC),
         cell_ids=("c-1",),
         cell_results=initial_records,
+        static_by_cell={"c-1": StaticFactors(cell_id="c-1", slope_deg=12.0)},
         # Una pioggia letta: senza, il campione direbbe «non misurato» e lo
         # sfidante salterebbe la cella (#712).
         meteo_samples=(
@@ -179,6 +181,7 @@ async def test_wildfire_shadow_writes_its_own_hazard_and_touches_nothing(
         valuation_time=datetime(2026, 8, 1, tzinfo=UTC),
         cell_ids=("c-1",),
         cell_results=initial_records,
+        static_by_cell={"c-1": StaticFactors(cell_id="c-1", slope_deg=12.0)},
     )
 
     out = await executor.run(ctx)

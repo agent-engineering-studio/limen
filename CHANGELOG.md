@@ -16,6 +16,32 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 * **Le misure pubblicate nel manuale sono quelle nazionali in archivio, con il
   numero di casi e i limiti (#1066).** Prima citavano la sola Basilicata.
 
+* **`scripts/mac.sh avvia` accende anche la mappa e il server per Claude (#1066).**
+* **Senza il modello del terreno le frane di una regione sono «non misurate», non
+  «calme» (#1066).** In un'installazione nuova la mappa restava tranquilla finché
+  non arrivava. Il punteggio non cambia. Una regione aggiunta a un sito già
+  pubblicato ferma l'aggiornamento finché i suoi dati non ci sono.
+* **L'installazione calcola il riferimento storico della pioggia (#1066).** Senza,
+  le frane usavano il metodo di riserva e segnalavano anche a cielo sereno,
+  diversamente dalla mappa pubblica. Serve il servizio meteo locale.
+* **La mappa di un pericolo non mostra più i colori degli altri (#1066).** Con
+  «Frana» scelto, i comuni si coloravano anche per un incendio o un allagamento.
+* **«Nessun avviso previsionale» non dice più che nessuna area è prevista in classe
+  alta (#1066):** la mappa può mostrarne anche senza avviso.
+* **Il ripristino funziona anche su un'installazione con gli strati ISPRA già
+  caricati (#1066).** Prima si fermava a metà, senza la verifica finale.
+* **L'installazione si può rilanciare anche senza un indirizzo pubblico (#1066).**
+* **L'installazione scarica da sola i dati essenziali che mancano (#1066).** La
+  guida lo prometteva, ma i download partivano solo chiedendoli dal browser.
+  Nuova opzione: `limen data download --missing`. IRENE resta spento: riservava
+  7 GB senza che nessuno lo chiamasse; chi lo usa scrive `LIMEN_IRENE=1`.
+* **L'installazione evita le porte di altri programmi (#1066).** Su `localhost`,
+  se 80 o 443 sono occupate, ne sceglie altre e stampa l'indirizzo giusto.
+* **La macchina virtuale del Mac parte anche con i backup dentro la cartella di
+  Limen (#1066).**
+* **`.mcp.json`**: `copernicus-ems` e `imageserver-export` alle versioni che
+  contengono ancora il server MCP.
+
 ### Security
 
 * filelock 4.7, setuptools 84 e, per le prove nel browser, Playwright 1.55.1.

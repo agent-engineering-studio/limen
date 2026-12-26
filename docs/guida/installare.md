@@ -17,7 +17,7 @@
 ## Cosa serve
 
 - **Un computer con Linux o un Mac.** Su Linux serve Docker con Compose. Su un Mac basta Homebrew: Limen può usare una sua macchina virtuale, separata da Docker Desktop.
-- **Spazio su disco.** Il controllo iniziale chiede almeno 50 GB liberi. Per l'Italia intera ne servono di più: il solo modello del terreno occupa circa 34 GB. Va bene un disco esterno.
+- **Spazio su disco.** Il controllo iniziale chiede almeno 80 GB liberi, anche per una sola regione: il modello del terreno è un file unico per tutta l'Italia e occupa circa 34 GB. Va bene un disco esterno.
 - **Memoria.** Con meno di 16 GB conviene scegliere poche regioni.
 - **Una connessione a Internet.** Il primo scaricamento dei dati è lungo.
 
@@ -67,7 +67,7 @@ Le impostazioni stanno in un file di testo, `.env`. L'installazione lo crea da s
 |---|---|
 | `INSTALLAZIONE__REGIONI` | le regioni da calcolare; `tutte` per l'Italia intera |
 | `DATA_ROOT` | la cartella di tutti i dati |
-| `OPENMETEO__PROFILE` | `autonomous` usa un servizio meteo tuo; `public` quello pubblico, che ha un limite giornaliero |
+| `OPENMETEO__PROFILE` | `autonomous`, consigliato, usa un servizio meteo tuo; `public` quello pubblico, che ha un limite giornaliero e non dà la storia della pioggia: le frane segnalano di più, anche a cielo sereno |
 | `COPERNICUS__EWDS_KEY` | la chiave gratuita per i dati dei fiumi |
 | `FIRMS_MAP_KEY` | la chiave gratuita per i fuochi visti dai satelliti |
 | `WEKEO__USERNAME`, `WEKEO__PASSWORD` | l'account gratuito [WEkEO](https://wekeo.copernicus.eu/register) per la mappa 2024 del suolo impermeabilizzato: la licenza dei dati va accettata sul loro sito. Senza, la pioggia non pesa di più sulle zone costruite |
@@ -80,19 +80,23 @@ Le chiavi sono segrete: tienile solo in questi file, mai in una chat o in un rep
 
 ## Caricare i dati
 
-L'installazione prepara già tutto da sola, la prima volta. Può durare ore, e in quest'ordine:
+L'installazione prepara già tutto da sola, la prima volta, in quest'ordine:
 
 1. crea le tabelle del database;
 2. divide le regioni in celle di un chilometro;
-3. carica le frane e le alluvioni del passato;
-4. scarica terreno, uso del suolo, geologia e mappe di pericolosità;
-5. collega le celle ai comuni e calibra i calcoli.
+3. scarica terreno, uso del suolo, geologia e mappe di pericolosità;
+4. porta questi dati nelle celle, le collega ai comuni e carica le frane del passato (le alluvioni arrivano la notte dopo);
+5. calibra i calcoli e ricostruisce la storia della pioggia e degli incendi, se usi `--meteo autonomous`.
+
+I primi due passi durano pochi minuti. Gli altri proseguono in sottofondo, anche per molte ore, quasi tutte per il modello del terreno; fino ad allora le frane sono grigie, «non misurato». A che punto sono lo dice la pagina che l'installazione ti indica alla fine.
 
 Per rifare un caricamento o aggiungere dati a mano serve anche [uv](https://docs.astral.sh/uv/), il programma che avvia Python:
 
 ```
 scripts/init_data.sh
 ```
+
+Se si è fermato solo il calcolo sui dati già scaricati, basta `docker exec limen-core limen data process`.
 
 Puoi fermarlo e rilanciarlo: salta ciò che è già fatto. Se una fonte non risponde, prosegue con le altre. Per vedere cosa è stato caricato e cosa manca:
 

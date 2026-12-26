@@ -62,13 +62,16 @@ _FORMATO_ISTANTE = "%Y-%m-%dT%H-%M-%SZ"
 _TIMEOUT_SECONDI = 3600.0
 #: Gli errori di ``pg_restore --clean`` (o dei ruoli) che non toccano i dati:
 #: un vincolo ereditato da una partizione si toglie con la tabella, e
-#: ``postgis`` non si toglie se l'immagine ha creato ``postgis_topology``. Ogni
-#: altro errore ferma il ripristino.
+#: ``postgis`` non si toglie se l'immagine ha creato ``postgis_topology``. Lo
+#: schema ``sorgenti`` di un'installazione piena resta con i suoi strati, che il
+#: backup esclude del tutto perché si riscaricano (#1066). Ogni altro errore ferma il ripristino.
 _ERRORI_AMMESSI = (
     re.compile(r'cannot drop inherited constraint "[^"]+" of relation'),
     re.compile(r"cannot drop extension \w+ because other objects depend on it"),
     re.compile(r'role "[^"]+" already exists'),
     re.compile(r"must be owner of extension \w+"),
+    re.compile(r"cannot drop schema sorgenti because other objects depend on it"),
+    re.compile(r'schema "sorgenti" already exists'),
 )
 
 

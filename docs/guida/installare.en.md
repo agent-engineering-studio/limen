@@ -17,7 +17,7 @@
 ## What you need
 
 - **A Linux computer or a Mac.** Linux needs Docker with Compose. A Mac only needs Homebrew: Limen can use its own virtual machine, separate from Docker Desktop.
-- **Disk space.** The initial check asks for at least 50 GB free. The whole of Italy needs more: the terrain model alone takes about 34 GB. An external disk is fine.
+- **Disk space.** The initial check asks for at least 80 GB free, even for a single region: the terrain model is one file for the whole of Italy and takes about 34 GB. An external disk is fine.
 - **Memory.** With less than 16 GB, choose just a few regions.
 - **An internet connection.** The first data download is long.
 
@@ -67,7 +67,7 @@ The settings live in a text file, `.env`. The installation creates it for you. A
 |---|---|
 | `INSTALLAZIONE__REGIONI` | the regions to compute; `tutte` for the whole of Italy |
 | `DATA_ROOT` | the folder of all the data |
-| `OPENMETEO__PROFILE` | `autonomous` uses a weather service of your own; `public` the public one, which has a daily limit |
+| `OPENMETEO__PROFILE` | `autonomous`, recommended, uses a weather service of your own; `public` the public one, which has a daily limit and does not give the rain history: landslides flag more, even under clear skies |
 | `COPERNICUS__EWDS_KEY` | the free key for river data |
 | `FIRMS_MAP_KEY` | the free key for fires seen by satellites |
 | `WEKEO__USERNAME`, `WEKEO__PASSWORD` | the free [WEkEO](https://wekeo.copernicus.eu/register) account for the 2024 sealed-soil map; accept the data licence on their site. Without it, rain does not weigh more on built-up areas |
@@ -80,19 +80,23 @@ Keys are secret: keep them only in these files, never in a chat or a repository.
 
 ## Loading the data
 
-The installation already prepares everything by itself, the first time. It can take hours, and goes in this order:
+The installation already prepares everything by itself, the first time, in this order:
 
 1. it creates the database tables;
 2. it splits the regions into one-kilometre cells;
-3. it loads past landslides and floods;
-4. it downloads terrain, land use, geology and hazard maps;
-5. it links the cells to the municipalities and calibrates the computations.
+3. it downloads terrain, land use, geology and hazard maps;
+4. it brings these data into the cells, links them to the municipalities and loads past landslides (floods arrive the following night);
+5. it calibrates the computations and rebuilds the history of rain and fires, if you use `--meteo autonomous`.
+
+The first two steps take a few minutes. The others go on in the background, even for many hours, mostly for the terrain model; until then landslides are grey, «not measured». The page the installation points you to at the end tells how far they are.
 
 To redo a load or add data by hand you also need [uv](https://docs.astral.sh/uv/), the program that starts Python:
 
 ```
 scripts/init_data.sh
 ```
+
+If only the computation on data already downloaded stopped, `docker exec limen-core limen data process` is enough.
 
 You can stop it and run it again: it skips what is already done. If a source does not answer, it goes on with the others. To see what has been loaded and what is missing:
 

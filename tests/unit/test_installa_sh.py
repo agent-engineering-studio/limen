@@ -183,3 +183,19 @@ def test_una_chiave_vuota_in_un_contesto_ma_piena_nel_env_va_bene(clone: Path) -
     (clone / "env").mkdir()
     (clone / "env" / "sources.env").write_text("FIRMS_MAP_KEY=\n")
     assert "PARTITO" in _lancia(clone).stdout
+
+
+def test_irene_resta_spento_se_nessuno_lo_chiede(clone: Path) -> None:
+    (clone / ".env").write_text(_COMPLETO)
+    assert _lancia(clone).returncode == 0
+    assert _env(clone)["LIMEN_IRENE"] == "0"
+    (clone / ".env").write_text(_COMPLETO + "LIMEN_IRENE=1\n")
+    assert _lancia(clone).returncode == 0
+    assert _env(clone)["LIMEN_IRENE"] == "1"
+
+
+def test_si_rilancia_sul_env_che_ha_scritto_lei(clone: Path) -> None:
+    """nuovo_host.sh scrive `PUBBLICO__URL=` vuota: vuol dire «niente sensori»."""
+    (clone / ".env").write_text(_COMPLETO + "PUBBLICO__URL=\n")
+    esito = _lancia(clone)
+    assert esito.returncode == 0, esito.stderr

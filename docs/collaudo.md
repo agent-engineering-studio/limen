@@ -1,6 +1,7 @@
 # Il collaudo della prima versione di Limen
 
-**Stato: piano da approvare. Nessuna prova è ancora partita.**
+**Eseguito il 26 e 27 dicembre 2026: undici prove superate su undici**, dopo le correzioni elencate nei
+[risultati](#risultati). La decisione, GO o NO-GO, spetta al curatore.
 
 Il collaudo risponde a una domanda: **una persona può installare Limen, usarlo dalla mappa e da
 Claude, e fidarsi di quello che legge?** Alla fine c'è un esito, GO o NO-GO, con le prove. Segue la
@@ -33,8 +34,7 @@ I criteri sono fissati qui, prima di cominciare, e non cambiano dopo aver visto 
 
 ## Come si svolge
 
-1. **Interfaccia e Claude sul Mac.** `scripts/mac.sh avvia` accendeva i calcoli ma non la mappa né il
-   server per Claude. Ora si aprono con un comando solo: la mappa su
+1. **Interfaccia e Claude sul Mac.** Si accendono con un comando solo, `scripts/mac.sh avvia`: la mappa su
    `http://localhost:5173`, Claude su `http://127.0.0.1:8766/mcp`.
 2. **Prove sull'installazione in uso** (2–6, 8): sola lettura. I guasti si simulano nei test o nella
    copia di prova, mai sui dati veri.
@@ -96,8 +96,48 @@ Un test o un criterio non si abbassa mai per farlo passare.
 
 ## Risultati
 
-Si compilano durante il collaudo.
+Prove del 26 dicembre 2026, sull'Italia intera in uso e su una copia installata da zero.
 
 | # | Prova | Esito | Evidenza |
 |---|---|---|---|
-| 1–11 | — | non ancora eseguita | — |
+| 1 | Installazione pulita | superata | da zero, senza chiavi e senza interventi: 7 minuti per accendere tutto, 45 per i dati del territorio, mappa con punteggi veri dopo circa un'ora (30.428 celle). Nessuna chiamata all'API pubblica di Open-Meteo. Unica scorciatoia: il modello del terreno è stato copiato, non riscaricato; a chi installa richiede circa 6 ore in più |
+| 2 | Dati | superata | 312.550 celle calcolate per ogni pericolo, nessuna non misurata; ciò che manca è elencato qui sotto |
+| 3 | Mappa | superata | 40 schermate, nessun errore nella console; i tre pericoli a 24, 48 e 72 ore; PDF e bollettino; contenuto principale visibile in 0,2–0,5 secondi. Il contrasto troppo basso di alcune etichette nel tema chiaro è stato corretto |
+| 4 | Calcolo | superata | ricalcolate tutte le 312.550 celle per ogni pericolo, non una sola: nessuna differenza |
+| 5 | Claude | superata | dieci domande, numeri uguali al database; gli otto strumenti che scrivono rifiutano senza token |
+| 6 | Guasti | superata | servizio meteo spento: frane e allagamenti diventano «non misurati», non calmi, e tornano uguali alla riaccensione. Fonti che non rispondono: dichiarate, e l'installazione prosegue. Disco scollegato: provato nei test |
+| 7 | Ripristino | superata | backup ripristinato in 27 secondi; 83 tabelle con lo stesso numero di righe; poi un giro nazionale completo e la mappa aperta senza errori |
+| 8 | Carico | superata | giro orario nazionale in 235 secondi al massimo; letture entro 0,57 secondi; 3,7 GB di memoria fra calcoli e database |
+| 9 | Sicurezza | superata | porte solo su questo computer, nessun segreto. Restano tre difetti noti in librerie senza una versione corretta, in funzioni che Limen non usa: sono nel [CHANGELOG](../CHANGELOG.md) |
+| 10 | Codice | superata | tutti i test verdi sul commit candidato, compresi quelli lenti e quelli dell'interfaccia (957) |
+| 11 | Misure già fatte | superata | nel [manuale](./manuale.md), con casi, finestre e limiti |
+
+### Difetti trovati e corretti
+
+I più importanti; l'elenco completo è nel [CHANGELOG](../CHANGELOG.md).
+
+- **Falso «calmo» sulle frane.** In un'installazione nuova, finché mancavano i dati del territorio, la mappa
+  mostrava le frane come tranquille. Ora sono «non misurate».
+- **Frane segnalate a cielo sereno.** L'installazione non calcolava il riferimento storico della pioggia, e i
+  punteggi erano diversi da quelli della mappa pubblica.
+- **Colori mescolati.** Con «Frana» scelto, un comune poteva colorarsi per un incendio.
+- **Avvisi troppo rassicuranti.** «Nessun avviso» diceva anche che nessuna area era prevista in classe alta.
+- **Ripristino interrotto** se gli strati ISPRA erano già caricati.
+- **Installazione:** non scaricava da sola i dati essenziali, non si poteva rilanciare senza un indirizzo
+  pubblico e si fermava se un altro programma usava le stesse porte.
+
+### Un limite ancora aperto
+
+Con la vista larga sull'Italia, un comune prende il colore del pericolo peggiore **fra quelli misurati**. Se
+le frane non sono misurate ma un altro pericolo sì, a quella distanza il comune non diventa grigio. Avvicinando
+la mappa, le celle mostrano il grigio giusto. Nei dati di oggi il caso non si presenta: tutte le celle sono
+misurate. Per correggerlo serve cambiare la struttura del database, e quindi una decisione del curatore.
+
+### Che cosa manca oggi, e che cosa cambia
+
+- **Portata dei fiumi:** non arriva. Gli allagamenti usano solo la pioggia, e la scheda della cella lo dice.
+- **Terremoti:** spenti. Nelle prove facevano crescere molto le segnalazioni senza cogliere frane in più.
+- **Suolo impermeabilizzato, in un'installazione nuova:** la fonte pubblica rifiuta l'accesso. Serve l'account gratuito WEkEO; senza,
+  la pioggia non pesa di più sulle zone costruite.
+- **Fuochi visti dai satelliti (FIRMS):** serve una chiave gratuita.
+- **Strade e zone umide:** non caricate. Non entrano nei punteggi.

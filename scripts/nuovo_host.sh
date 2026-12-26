@@ -5,20 +5,20 @@
 #   ./scripts/nuovo_host.sh --controlla    solo i prerequisiti, non tocca niente
 #   ./scripts/nuovo_host.sh --ripristina   dal backup notturno (#304): stato, poi lo stack
 #   ./scripts/nuovo_host.sh --da-zero      stack nuovo: seed, eventi, calibrazione, FWI
-#   ./scripts/nuovo_host.sh --solo-stack   stack e seed; i dati dal browser (lo usa installa.sh)
+#   ./scripts/nuovo_host.sh --solo-stack   stack, seed e download in coda (lo usa installa.sh)
 #
 # Prima: Docker, il repository, e un .env (cp .env.example .env, poi almeno
 # DATA_ROOT; per --ripristina anche le BACKUP__*). I comandi `limen`
 # girano nel container di limen-core: sull'host serve solo Docker.
 #
 # Variabili:
-#   NUOVO_HOST_DISCO_GB      spazio libero minimo sotto DATA_ROOT (50)
+#   NUOVO_HOST_DISCO_GB      spazio libero minimo sotto DATA_ROOT (80, 50 se il modello del terreno c'è già)
 #   NUOVO_HOST_FSYNC_MS_MAX  latenza massima di una scrittura sincrona (20)
 #   NUOVO_HOST_URL_PUBBLICO  l'URL pubblico (PUBBLICO__URL) senza chiederlo
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-DISCO_GB="${NUOVO_HOST_DISCO_GB:-50}"
+DISCO_GB="${NUOVO_HOST_DISCO_GB:-}"
 FSYNC_MS_MAX="${NUOVO_HOST_FSYNC_MS_MAX:-20}"
 MODO="${1:-}"
 
@@ -145,6 +145,8 @@ fi
 # Lo spazio dove andranno i dati: la radice, o la cartella più vicina che esiste.
 dove="$RADICE"
 while [ ! -d "$dove" ]; do dove="$(dirname "$dove")"; done
+# Il modello del terreno è un file solo per tutta l'Italia: 34 GB.
+[ -n "$DISCO_GB" ] || { [ -f "$RADICE/geoserver/dtm/HRDTM5m_v1.3.tif" ] && DISCO_GB=50 || DISCO_GB=80; }
 liberi_gb=$(($(df -Pk "$dove" | awk 'NR==2 {print $4}') / 1024 / 1024))
 [ "$liberi_gb" -ge "$DISCO_GB" ] || stop "solo ${liberi_gb} GB liberi in $dove (minimo ${DISCO_GB}: NUOVO_HOST_DISCO_GB)"
 ok "${liberi_gb} GB liberi in $dove"
@@ -320,6 +322,9 @@ if [ "$MODO" = "--solo-stack" ]; then
         docker compose "${ENV_ARGS[@]}" -f infra/docker/docker-compose.backup.yml --profile backup run --rm minio-init; } || stop "MinIO del backup non è partito: guarda sopra, poi rilancia"
       ;;
   esac
+  # Solo ciò che manca: su un'installazione già piena non scarica niente.
+  say "dati del territorio: li scarica limen-core, in sottofondo"
+  limen data download --missing || no "download non accodati: chiedili dalla pagina di installazione"
 else
   say "dati statici (scripts/load_static_data.sh)"
   scripts/load_static_data.sh || no "dati statici incompleti: guarda sopra, poi scripts/load_static_data.sh"
@@ -345,7 +350,8 @@ limen jobs || { no "limen jobs non ha risposto"; esito=1; }
 cat <<FINE
 
 Fatto. Cosa si riempie da sé, e quando:
-  - la mappa: il primo sweep orario scrive latest_risk entro l'ora;
+  - i dati del territorio, se mancano: li scarica limen-core, può durare ore;
+  - la mappa: ogni ora, più precisa quando quei dati ci sono tutti;
   - la previsione per cella: alle 02, 08, 14, 20 :20 UTC;
   - il backup notturno: alle ${SCHEDULER__NIGHTLY_HOUR_UTC:-2}:00 UTC, se BACKUP__BUCKET è impostato;
   - i riferimenti GloFAS: una quota di nodi ogni notte, settimane per tutti.

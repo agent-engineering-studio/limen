@@ -45,7 +45,7 @@ def _sorgenti(dati: Sequence[DatoDiBase]) -> Reliability | None:
     )
 
 
-_INNESCO_NON_ARRIVATO = "innesco non arrivato: il punteggio non dice «calmo»"
+_INNESCO_NON_ARRIVATO = "innesco non arrivato o territorio ignoto: il punteggio non dice «calmo»"
 
 
 def cell_reliability(

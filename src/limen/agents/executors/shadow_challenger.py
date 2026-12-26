@@ -20,6 +20,7 @@ from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.core.models.risk import HazardBreakdown
 from limen.core.scoring.base import ScoringEngine
 from limen.core.scoring.regional_thresholds import HazardThresholds, load_hazard_thresholds
+from limen.core.scoring.senza_territorio import senza_territorio
 from limen.data.repos.model_runs_repo import ModelRunRow
 from limen.data.repos.model_runs_repo import insert_many as insert_model_runs
 
@@ -54,7 +55,8 @@ class ShadowChallengerExecutor(Executor):
         # cella che il campione dice «non misurato» non entra in `model_runs`,
         # né nel confronto campione/sfidante né nella deriva.
         assembled = assemble_bundles(ctx, trigger=self._trigger)
-        bundles = [b for b in assembled if not rain_not_read(b, self._trigger)]
+        cieca = senza_territorio(self._hazard, ctx.static_by_cell)
+        bundles = [b for b in assembled if not cieca and not rain_not_read(b, self._trigger)]
         if len(bundles) < len(assembled):
             log.info(
                 "shadow_challenger.skipped_not_measured",

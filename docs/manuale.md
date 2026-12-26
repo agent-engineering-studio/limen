@@ -114,18 +114,18 @@ senza gergo tecnico.
 
 <table>
 <tr>
-<td width="50%"><img src="images/screenshots/dashboard-italy.it.webp" alt="Dashboard: tutta l'Italia colorata per pericolo stimato, con il numero di aree in classe alta per pericolo e la timeline a 72 ore"></td>
-<td width="50%"><img src="images/screenshots/dashboard-cells.it.webp" alt="Ingrandimento sulla Puglia: le singole celle da 1 km, con le celle di allagamento lungo i fiumi del Tavoliere in rosso e i confini dei comuni"></td>
+<td width="50%"><img src="images/screenshots/dashboard-italy.it.webp" alt="Dashboard: tutta l'Italia colorata per pericolo di frana stimato, con le aree sopra soglia per pericolo e la linea del tempo a 72 ore"></td>
+<td width="50%"><img src="images/screenshots/dashboard-cells.it.webp" alt="Ingrandimento sul golfo di Taranto: le singole celle da 1 km, con il pericolo d'incendio moderato in giallo lungo la costa"></td>
 </tr>
 <tr>
 <td><b>Tutto il Paese.</b> Scegli un pericolo (o tutti), guarda quante aree
 sono in classe alta e trascina la timeline a <b>+24, +48, +72 ore</b>.</td>
-<td><b>Ingrandisci e le regioni diventano celle.</b> Qui la piana di Foggia:
-le fasce allagabili lungo i fiumi si accendono, cella per cella. Ogni cella
+<td><b>Ingrandisci e le regioni diventano celle.</b> Qui il golfo di
+Taranto: in giallo le celle con un pericolo d'incendio moderato. Ogni cella
 apre la scomposizione del suo punteggio.</td>
 </tr>
 <tr>
-<td colspan="2"><img src="images/screenshots/regions-to-watch.it.webp" alt="Regioni da monitorare: regioni ordinate per pericolo stimato, l'allerta ufficiale su ogni riga e una breve sintesi scritta dall'AI per ogni pericolo"></td>
+<td colspan="2"><img src="images/screenshots/regions-to-watch.it.webp" alt="Regioni da monitorare: regioni ordinate per pericolo stimato, l'allerta ufficiale su ogni riga e i comuni da guardare"></td>
 </tr>
 <tr>
 <td colspan="2"><b>Regioni da monitorare.</b> Le regioni ordinate dai numeri,

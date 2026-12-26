@@ -78,7 +78,7 @@ def _adesso(
 ) -> tuple[str | None, str]:
     h = entry["hazards"].get(hazard)
     if h is None or not h.get("measured", True):
-        return None, "non misurato: il segnale non è arrivato, non vuol dire nessun pericolo"
+        return None, "non misurato: manca un dato necessario, non vuol dire nessun pericolo"
     return str(h["class"]), f"{_classe(str(h['class']), intervalli)} · {_num(float(h['score']))}"
 
 
@@ -239,8 +239,8 @@ def dossier_pdf(
             _t(
                 "Per ogni comune la classe di adesso della cella peggiore, per pericolo, con "
                 "l'intervallo di punteggio della classe, e le scadenze dell'ultima corsa "
-                "previsionale. «Non misurato» vuol dire che il segnale dinamico non è "
-                "arrivato: non è un pericolo nullo. I colori sono il pericolo stimato da "
+                "previsionale. «Non misurato» vuol dire che manca un dato "
+                "necessario: non è un pericolo nullo. I colori sono il pericolo stimato da "
                 "Limen, non un livello di allerta: l'allerta che vale è quella del "
                 "bollettino della Protezione Civile."
             ),

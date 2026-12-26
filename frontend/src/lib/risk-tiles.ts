@@ -6,7 +6,7 @@
 import type { HazardType } from "../types";
 import { baseDati } from "./demo";
 import { config } from "./env";
-import { maplibreColorMatch, maplibreMultiHazardColorMatch } from "./risk-colors";
+import { COLORE_IGNOTO, maplibreColorMatch, maplibreMultiHazardColorMatch } from "./risk-colors";
 
 /** Il pericolo di `v_risk_tiles`, fissato in SQL (migrazione 028). */
 const PERICOLO_DELLA_VISTA: HazardType = "landslide";
@@ -163,4 +163,27 @@ export function urlTile(tileserv: string, layer: string, query = ""): string {
 /** L'URL delle tile di una sorgente. */
 export function riskTileUrl(tileserv: string, src: Pick<RiskTileSource, "tileLayer" | "tileQuery">): string {
   return urlTile(tileserv, src.tileLayer, src.tileQuery);
+}
+
+const TRASPARENTE = "rgba(0,0,0,0)";
+
+/** Il colore del comune. `v_comune_tiles` porta solo il pericolo peggiore dei
+ *  tre: con un pericolo solo scelto si colora se è quello, e mai dove si
+ *  vedono già le celle, o un incendio tingerebbe la mappa delle frane. */
+export function coloreComune(
+  hazard: HazardType,
+  multi: boolean,
+  cellMinZoom: number,
+): unknown {
+  const classe = maplibreColorMatch("worst_class");
+  if (multi) return classe;
+  const altro = [
+    "all",
+    ["!=", ["get", "worst_hazard"], hazard],
+    ["in", ["get", "worst_class"], ["literal", ["Low", "Moderate", "High", "VeryHigh"]]],
+  ];
+  // Dove le celle non sono mai state calcolate non c'è niente da vedere sopra:
+  // il comune resta grigio, non vuoto.
+  const sottoLeCelle = ["case", ["==", ["get", "measured"], false], COLORE_IGNOTO, TRASPARENTE];
+  return ["step", ["zoom"], ["case", altro, TRASPARENTE, classe], cellMinZoom, sottoLeCelle];
 }

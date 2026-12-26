@@ -29,7 +29,7 @@ const T = testi(
       },
       {
         testo:
-          "Grigio vuol dire non misurato: il dato del giorno non è arrivato, e la cella non è tranquilla per questo.",
+          "Grigio vuol dire non misurato: manca un dato necessario, e la cella non è tranquilla per questo.",
         concetto: "unmeasured",
       },
       {
@@ -65,7 +65,7 @@ const T = testi(
       },
       {
         testo:
-          "Grey means not measured: the day's data did not arrive, and that does not make the cell calm.",
+          "Grey means not measured: a necessary input is missing, and that does not make the cell calm.",
         concetto: "unmeasured",
       },
       {
