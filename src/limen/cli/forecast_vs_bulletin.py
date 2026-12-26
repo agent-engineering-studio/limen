@@ -15,6 +15,7 @@ from __future__ import annotations
 import csv
 import os
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -255,7 +256,7 @@ def disaccordi(
                 "pericolo": z.hazard.value,
                 "tipo": "zona-giorno senza evento",
                 "giorno": z.giorno.isoformat(),
-                "luogo": f"{z.zona} ({z.regione})" if z.regione else z.zona,
+                "luogo": z.luogo,
                 "caso": "solo Limen" if z.limen else "solo bollettino",
                 "limen": _si_no(z.limen),
                 "bollettino": _si_no(z.bollettino),
@@ -313,12 +314,24 @@ async def _leggi_giorno(
     return fatti, zone
 
 
-async def run(dal: date | None, al: date | None) -> int:
+@dataclass(frozen=True, slots=True)
+class Raccolta:
+    """Gli eventi e le zone-giorno di un periodo, già confrontati."""
+
+    dal: date
+    al: date
+    eventi: list[EventoConfrontato]
+    zone: list[ZonaGiorno]
+    senza_bollettino: list[date]
+    non_letti: list[date]
+
+
+async def raccogli(dal: date | None, al: date | None) -> Raccolta | None:
+    """Sola lettura; ``None`` se non c'è un giorno da contare o l'archivio non risponde."""
     ieri = giorno_italiano(datetime.now(UTC)) - timedelta(days=1)
     al = al or ieri - timedelta(days=GIORNI_DI_RACCOLTA)
     if al > ieri:
         raise SystemExit(f"--to arriva al più a ieri ({ieri}): oggi non è finito")
-    p = bm.protocollo()
     fatti: list[tuple[RigaVerifica, str, dict[str, object]]] = []
     zone: list[ZonaGiorno] = []
     senza: list[date] = []
@@ -328,11 +341,11 @@ async def run(dal: date | None, al: date | None) -> int:
             dal = dal or await comune_alerts_repo.primo_giorno_previsto()
             if dal is None or dal > al:
                 log.error("forecast_vs_bulletin.nessun_giorno", dal=dal, al=al)
-                return 1
+                return None
             nomi = await bollettini.nomi()
             if not nomi:
                 log.error("forecast_vs_bulletin.archivio_non_letto")
-                return 1
+                return None
             per_giorno: dict[date, list[RigaVerifica]] = {}
             for v in await elenca_corrette(
                 dal=comune_alerts_repo.day_bounds(dal)[0], al=comune_alerts_repo.day_bounds(al)[1]
@@ -370,15 +383,23 @@ async def run(dal: date | None, al: date | None) -> int:
         )
         for v, _, esito in fatti
     ]
-    riepiloghi = [riepiloga(h, eventi, zone, p) for h in HazardType]
-    righe = disaccordi(eventi, zone)
-    md, tabella = scrivi(testo(riepiloghi, dal, al, senza, non_letti, p), righe, dal, al)
+    return Raccolta(dal, al, eventi, zone, senza, non_letti)
+
+
+async def run(dal: date | None, al: date | None) -> int:
+    r = await raccogli(dal, al)
+    if r is None:
+        return 1
+    p = bm.protocollo()
+    riepiloghi = [riepiloga(h, r.eventi, r.zone, p) for h in HazardType]
+    corpo = testo(riepiloghi, r.dal, r.al, r.senza_bollettino, r.non_letti, p)
+    md, tabella = scrivi(corpo, disaccordi(r.eventi, r.zone), r.dal, r.al)
     log.info(
         "forecast_vs_bulletin.done",
         report=str(md),
         disaccordi=str(tabella),
-        eventi=len(eventi),
-        zone_giorno=len(zone),
-        inconclusive=[r.hazard.value for r in riepiloghi if not r.sufficiente],
+        eventi=len(r.eventi),
+        zone_giorno=len(r.zone),
+        inconclusive=[s.hazard.value for s in riepiloghi if not s.sufficiente],
     )
     return 0

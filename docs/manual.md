@@ -881,7 +881,8 @@ the backtest, and promotion is a manual decision.
 
 Run the checks yourself: `limen backtest`, `limen backtest-flood`,
 `limen backtest-wildfire`, `limen verifications-report`,
-`limen forecast-vs-bulletin` (against the Civil Protection bulletin).
+`limen forecast-vs-bulletin` (against the Civil Protection bulletin),
+`limen disagreements` (one cause for each Limen error).
 
 ---
 

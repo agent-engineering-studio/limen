@@ -129,6 +129,14 @@ class ZonaGiorno:
     evento: bool
     #: Il nome di una zona da solo non basta («Centro-Settentrionale»).
     regione: str = ""
+    #: Il posto della zona nel suo bollettino, e quello delle zone che la toccano.
+    indice: int = 0
+    vicine: frozenset[int] = frozenset()
+    istat: frozenset[str] = frozenset()
+
+    @property
+    def luogo(self) -> str:
+        return f"{self.zona} ({self.regione})" if self.regione else self.zona
 
     @property
     def limen(self) -> bool | None:
@@ -159,9 +167,12 @@ def zone_giorno(
         return []
     con_punto = [p for p in previsioni if p.lon is not None and p.lat is not None]
     dentro: dict[int, list[PrevisioneComune]] = defaultdict(list)
-    coppie = STRtree([z.geometry for z in zone]).query(
-        points([(p.lon, p.lat) for p in con_punto]), predicate="covered_by"
-    )
+    albero = STRtree([z.geometry for z in zone])
+    vicine: dict[int, set[int]] = defaultdict(set)
+    for i, j in zip(*albero.query(albero.geometries, "intersects").tolist(), strict=True):
+        if i != j:
+            vicine[i].add(j)
+    coppie = albero.query(points([(p.lon, p.lat) for p in con_punto]), predicate="covered_by")
     prima_zona: dict[int, int] = {}
     for i, j in zip(*coppie.tolist(), strict=True):
         prima_zona[i] = min(j, prima_zona.get(i, j))
@@ -186,6 +197,9 @@ def zone_giorno(
                 regione=Counter(p.regione or "" for p in comuni).most_common(1)[0][0]
                 if comuni
                 else "",
+                indice=j,
+                vicine=frozenset(vicine[j]),
+                istat=frozenset(p.istat for p in comuni),
             )
         )
     return out
