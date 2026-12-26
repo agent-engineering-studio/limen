@@ -120,8 +120,8 @@ senza gergo tecnico.
 <tr>
 <td><b>Tutto il Paese.</b> Scegli un pericolo (o tutti), guarda quante aree
 sono in classe alta e trascina la timeline a <b>+24, +48, +72 ore</b>.</td>
-<td><b>Ingrandisci e le regioni diventano celle.</b> Qui la piana di Foggia:
-le fasce allagabili lungo i fiumi si accendono, cella per cella. Ogni cella
+<td><b>Ingrandisci e le regioni diventano celle.</b> Qui il golfo di
+Taranto: in giallo le celle con un pericolo d'incendio moderato. Ogni cella
 apre la scomposizione del suo punteggio.</td>
 </tr>
 <tr>

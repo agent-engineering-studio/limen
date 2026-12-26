@@ -6,7 +6,7 @@
 import type { HazardType } from "../types";
 import { baseDati } from "./demo";
 import { config } from "./env";
-import { maplibreColorMatch, maplibreMultiHazardColorMatch } from "./risk-colors";
+import { COLORE_IGNOTO, maplibreColorMatch, maplibreMultiHazardColorMatch } from "./risk-colors";
 
 /** Il pericolo di `v_risk_tiles`, fissato in SQL (migrazione 028). */
 const PERICOLO_DELLA_VISTA: HazardType = "landslide";
@@ -182,5 +182,8 @@ export function coloreComune(
     ["!=", ["get", "worst_hazard"], hazard],
     ["in", ["get", "worst_class"], ["literal", ["Low", "Moderate", "High", "VeryHigh"]]],
   ];
-  return ["step", ["zoom"], ["case", altro, TRASPARENTE, classe], cellMinZoom, TRASPARENTE];
+  // Dove le celle non sono mai state calcolate non c'è niente da vedere sopra:
+  // il comune resta grigio, non vuoto.
+  const sottoLeCelle = ["case", ["==", ["get", "measured"], false], COLORE_IGNOTO, TRASPARENTE];
+  return ["step", ["zoom"], ["case", altro, TRASPARENTE, classe], cellMinZoom, sottoLeCelle];
 }

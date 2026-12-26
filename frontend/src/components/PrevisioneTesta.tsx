@@ -83,7 +83,7 @@ const T = testi(
     titolo: "Previsione 72 ore",
     prossima: (q: string) => `prossima ${q}`,
     quiete:
-      "Nessun avviso previsionale inviato nelle ultime 72 ore. Gli avvisi controllano una sola scadenza: sulla mappa possono esserci celle in classe alta anche senza avviso.",
+      "Nessun avviso previsionale inviato nelle ultime 72 ore. Non vuol dire calma: sulla mappa possono esserci celle in classe alta anche senza avviso.",
     senzaPrevisione:
       "Nessuna previsione valida nelle ultime 72 ore: non si può dire se ci siano pericoli in arrivo.",
     incompleta: (elenco: string) =>
@@ -111,7 +111,7 @@ const T = testi(
     titolo: "72-hour forecast",
     prossima: (q: string) => `next ${q}`,
     quiete:
-      "No forecast notice sent in the last 72 hours. Notices check a single lead time: the map can show cells in a high class even without a notice.",
+      "No forecast notice sent in the last 72 hours. That does not mean calm: the map can show cells in a high class even without a notice.",
     senzaPrevisione:
       "No valid forecast in the last 72 hours: it cannot say whether any hazard is coming.",
     incompleta: (elenco: string) =>

@@ -120,8 +120,8 @@ everything without jargon; once installed, so does the **How it works** page
 <td><b>The whole country.</b> Pick a hazard (or all of them), see how many
 areas are in the high class, and drag the timeline to <b>+24, +48, +72
 hours</b>.</td>
-<td><b>Zoom in and the regions become cells.</b> Here the plain of Foggia
-(Puglia): the flood-prone strips along the rivers light up, cell by cell.
+<td><b>Zoom in and the regions become cells.</b> Here the Gulf of Taranto:
+in yellow, the cells with a moderate wildfire hazard.
 Each cell opens a breakdown of its score.</td>
 </tr>
 <tr>

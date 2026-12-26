@@ -27,7 +27,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 * **La mappa di un pericolo non mostra più i colori degli altri (#1066).** Con
   «Frana» scelto, i comuni si coloravano anche per un incendio o un allagamento.
 * **«Nessun avviso previsionale» non dice più che nessuna area è prevista in classe
-  alta (#1066):** gli avvisi controllano una sola scadenza, la mappa tre.
+  alta (#1066):** la mappa può mostrarne anche senza avviso.
 * **Il ripristino funziona anche su un'installazione con gli strati ISPRA già
   caricati (#1066).** Prima si fermava a metà, senza la verifica finale.
 * **L'installazione si può rilanciare anche senza un indirizzo pubblico (#1066).**

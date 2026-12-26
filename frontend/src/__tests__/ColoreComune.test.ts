@@ -2,15 +2,15 @@ import { expression } from "@maplibre/maplibre-gl-style-spec";
 import { describe, expect, it } from "vitest";
 import type { HazardType } from "../types";
 import { coloreComune } from "../lib/risk-tiles";
-import { riskColorsFor } from "../lib/risk-colors";
+import { COLORE_IGNOTO, riskColorsFor } from "../lib/risk-colors";
 
-function colore(hazard: HazardType, multi: boolean, zoom: number, peggiore: string, classe: string): string {
+function colore(hazard: HazardType, multi: boolean, zoom: number, peggiore: string, classe: string, measured = true): string {
   const e = expression.createExpression(coloreComune(hazard, multi, 8), "fill-color");
   if (e.result === "error") throw new Error(JSON.stringify(e.value));
   return String(
     e.value.evaluate({ zoom }, {
       type: 3,
-      properties: { worst_hazard: peggiore, worst_class: classe, measured: true },
+      properties: { worst_hazard: peggiore, worst_class: classe, measured },
     } as never),
   );
 }
@@ -23,6 +23,10 @@ describe("il colore dei comuni", () => {
 
   it("dove si vedono le celle il comune non le tinge", () => {
     expect(colore("landslide", false, 8, "landslide", "High")).toBe("rgba(0,0,0,0)");
+  });
+
+  it("un comune mai misurato resta grigio anche sotto le celle", () => {
+    expect(colore("flood", false, 9, "flood", "None", false)).toBe(COLORE_IGNOTO);
   });
 
   it("con tutti i pericoli resta il peggiore dei tre", () => {
