@@ -106,6 +106,8 @@ _COMANDI: dict[str, Comando] = {
     # e le allerte fino a oggi, non sceglie niente; le metriche portano i
     # gruppi da cui `lab propose-from-failures` ricava le ipotesi.
     "failure-report": Comando(("LIMEN_FAILURE_",)),
+    # Metadati di Copernicus GFM congelati nel pacchetto (#1071): né database né rete.
+    "gfm-coverage": Comando(()),
     # Un caso di piena congelato nel pacchetto (#1075): niente database né rete.
     "case-report": Comando(()),
     "benchmark": Comando(("LIMEN_BENCHMARK_", "LIMEN_TRUTH_")),

@@ -20,6 +20,7 @@ Usage:
     limen radar-event-report Il radar DPC di un evento verificato, in quattro file (#643).
     limen verifications-report Eventi verificati contro le previsioni, col tasso di base.
     limen truth-catalog      Il catalogo degli eventi veri, versionato, con i periodi (#825).
+    limen gfm-coverage       Che cosa vede Copernicus GFM sui casi EMS, senza rete (#1071).
     limen benchmark          Champion e sfidanti sullo stesso protocollo, comune-giorno (#826).
     limen eo-quality-report  Recall e AUC divise per qualità delle evidenze satellitari (#830).
     limen susceptibility-validate Suscettibilità senza IFFI contro S, a blocchi spaziali (#815).
@@ -146,6 +147,7 @@ from limen.cli.fwi_pioggia import run as _run_fwi_pioggia
 from limen.cli.geodati_sync import run as _run_geodati_sync
 from limen.cli.geoserver_sync import RIGOROSO_ENV as GEOSERVER_SYNC_RIGOROSO_ENV
 from limen.cli.geoserver_sync import run as _run_geoserver_sync
+from limen.cli.gfm_coverage import run as _run_gfm_coverage
 from limen.cli.glofas_canary import run as _run_glofas_canary
 from limen.cli.glofas_ewds import run as _run_glofas_ewds
 from limen.cli.glofas_riferimenti import run as _run_glofas_riferimenti
@@ -621,6 +623,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "pericolo e periodo (env: LIMEN_TRUTH_MIN_QUALITY) (#874)",
     )
     sub.add_parser(
+        "gfm-coverage",
+        help="quota osservabile, tempi e indipendenza di Copernicus GFM sui casi EMS, da uno "
+        "snapshot; con LIMEN_GFM_SAMPLE_DIR riconta i pixel dai raster (#1071)",
+    )
+    sub.add_parser(
         "benchmark",
         help="champion e sfidanti: soglia scelta in calibrazione, misura in prova, intervalli "
         "per episodio (env: LIMEN_BENCHMARK_SERIE / _PERICOLO / _CHAMPION) (#826)",
@@ -1008,6 +1015,7 @@ def main(argv: list[str] | None = None) -> int:
         "truth-audit": _run_truth_audit,
         "case-report": _run_case_report,
         "failure-report": _run_failure_report,
+        "gfm-coverage": _run_gfm_coverage,
         "benchmark": _run_benchmark,
         "eo-quality-report": _run_eo_quality_report,
         "susceptibility-lab": _run_susceptibility_lab,

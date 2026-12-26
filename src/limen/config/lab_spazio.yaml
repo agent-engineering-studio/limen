@@ -156,6 +156,9 @@ commands:
       LIMEN_SHADOW_AOI: {type: region}
       LIMEN_SHADOW_SINCE: {type: datetime}
 
+  gfm-coverage:
+    variables: {}
+
   benchmark:
     variables:
       LIMEN_BENCHMARK_SERIE:
