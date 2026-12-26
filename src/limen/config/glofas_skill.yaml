@@ -41,6 +41,11 @@ canary:
   version_markers:
     v4: {}
     v5: {}
+    # Il reforecast è un altro dataset: segni suoi (#1044).
+    v5-reforecast: {}
+  # Giorni in cui una prova GO del reforecast v5 autorizza la skill. Il controllo
+  # gira ogni settimana: un mese copre qualche corsa saltata per coda piena.
+  proof_max_age_days: 30
 
 # Le piene note del benchmark (`benchmarks/floods.json` di glofas-ewds 0.6.0):
 # la cella fluviale e le soglie ufficiali GloFAS v4 (ECMWF, CEMS auxiliary

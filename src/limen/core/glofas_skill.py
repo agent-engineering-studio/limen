@@ -66,6 +66,8 @@ class Canary(_Rigido):
     #: Per forma, i segni della versione nei file (attributo → testo contenuto):
     #: vuoto, la versione dei dati non si accerta (#978).
     version_markers: dict[str, dict[str, str]] = Field(default_factory=dict)
+    #: Quanto vale una prova del reforecast v5 prima di rifarla (#1044).
+    proof_max_age_days: int = Field(default=30, ge=1)
 
 
 class SkillConfig(_Rigido):

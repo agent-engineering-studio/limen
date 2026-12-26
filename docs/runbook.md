@@ -248,15 +248,28 @@ sull'account condiviso con la produzione. Risponde a due domande distinte:
 | Esito | Quando |
 |---|---|
 | `GO` | tutti i criteri verificati; con `v5` è `v5_proven` |
-| `NO-GO` | richiesta rifiutata, file illeggibile, anticipo mancante, valori non finiti su una corsa che ne ha |
-| `INCONCLUSIVE` | coda piena, corsa non pubblicata o antecedente il 10/12, nessun valore nella cella, picco nullo, emissione diversa, versione non accertata |
+| `NO-GO` | richiesta rifiutata, file illeggibile (non per la ri-previsione v5), anticipo mancante, valori non finiti su una corsa che ne ha, file che dichiara un'altra versione |
+| `INCONCLUSIVE` | coda piena, chiave o licenza non accettata, errore del servizio, corsa non pubblicata o antecedente il 10/12, nessun valore nella cella, picco nullo, emissione diversa, versione non accertata |
 
 Un `INCONCLUSIVE` si riprova alla corsa successiva del programma, mai subito.
 Previsione (`forecast`), ri-previsione (`reforecast`) e storico
-(`historical`) si provano a parte (`LIMEN_GLOFAS_CANARY_DATASET`): la forma
-`v5` adatta solo la previsione.
+(`historical`) si provano a parte (`LIMEN_GLOFAS_CANARY_DATASET`).
 
-I segni di versione sono vuoti finché non si legge un vero file v5. Il primo
+**Ri-previsione v5 (#1044).** Il controllo cerca nel catalogo pubblico l'ultima
+corsa di riferimento dal 13/12/2026 in poi e la chiede con la data storica più
+recente. Se non c'è, nessuna richiesta e `INCONCLUSIVE`: mai v4, una corsa
+pre-rilascio o un'altra data. Finché nessun file v5 vero è stato letto, un file
+che il lettore non legge è `INCONCLUSIVE`, perché il difetto può essere nostro.
+File, ora di arrivo e prova (`reforecast_v5_proof.json`) stanno in
+`reforecast-skill/version_5_0/canary/`, nella cartella dei dati GloFAS. La
+stessa corsa si rilegge dal disco senza una nuova richiesta e senza rinnovare
+la prova, che scade dopo `canary.proof_max_age_days`. Un file nuovo sostituisce
+sempre la prova, anche quando non prova niente; una coda piena no. `glofas-skill`
+non scarica senza una prova `GO` valida, e per ora neanche con: le soglie di
+piena del protocollo sono quelle v4.
+
+I segni di versione (`v5` per la previsione, `v5-reforecast` per la
+ri-previsione) sono vuoti finché non si legge un vero file v5. Il primo
 report della prova v5 elenca gli attributi del file (`file.attributes`); da
 lì si scelgono i segni e li si scrive nello YAML con una PR. Finché quella PR
 non c'è, la prova v5 resta `INCONCLUSIVE` anche se la richiesta passa: è
