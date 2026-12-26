@@ -17,6 +17,8 @@ workflow, executor, `core` (fuori dal lab) e `ml`.
 from __future__ import annotations
 
 import ast
+import re
+import tomllib
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
@@ -28,7 +30,17 @@ SRC = Path(__file__).resolve().parents[2] / "src"
 #: cartella nasce con il primo compito che ha un GO (#1050).
 DEDICATED = SRC.parent / "dedicati"
 
-AGENT_FRAMEWORKS = ("pydantic_ai", "agent_framework", "agents", "dedicati")
+AGENT_FRAMEWORKS = (
+    "pydantic_ai",
+    "agent_framework",
+    "agents",
+    "langchain",
+    "langgraph",
+    "crewai",
+    "smolagents",
+    "autogen",
+    "dedicati",
+)
 
 FORBIDDEN_TO_DEDICATED = (
     "limen",
@@ -38,13 +50,26 @@ FORBIDDEN_TO_DEDICATED = (
     "asyncpg",
     "psycopg",
     "psycopg2",
+    "psycopg_pool",
+    "pg8000",
+    "sqlite3",
+    "duckdb",
     "sqlalchemy",
     "anthropic",
     "boto3",
     "azure",
     "google",
 )
-FORBIDDEN_TOKENS = ("MCP_ADMIN_TOKEN", "LAB__ADMIN_TOKEN")
+FORBIDDEN_TOKENS = (
+    "MCP_ADMIN_TOKEN",
+    "LAB__ADMIN_TOKEN",
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "DB__",
+)
+#: Gli extra di `pydantic-ai-slim` che non portano un SDK cloud.
+DEDICATED_EXTRAS = {"openai", "mcp"}
+_CLOUD_MODEL = re.compile(r"pydantic_ai\.(models|providers)\.(?!openai\b)[a-z]")
 
 #: Le letture dal vivo dell'API pubblica verso fonti esterne (spec, non
 #: obiettivi). La lista può solo accorciarsi: un modulo che smette di leggere
@@ -290,6 +315,18 @@ def test_limen_does_not_import_an_agent_framework() -> None:
     assert offenders == [], "gli agenti dedicati vivono fuori da limen (ADR #1049)"
 
 
+def _cloud_or_limen(dependency: str) -> bool:
+    m = re.match(r"([A-Za-z0-9._-]+)(?:\[([^\]]*)\])?", dependency)
+    assert m is not None, dependency
+    package = re.sub(r"[-.]", "_", m[1].lower())
+    extras = {e.strip() for e in (m[2] or "").split(",") if e.strip()}
+    if package == "pydantic_ai_slim":
+        return not extras <= DEDICATED_EXTRAS
+    # Il pacchetto intero porta gli SDK di Anthropic e Google.
+    forbidden = (*FORBIDDEN_TO_DEDICATED, "pydantic_ai")
+    return any(package == f or package.startswith(f"{f}_") for f in forbidden)
+
+
 def _dedicated_offenders(root: Path) -> list[str]:
     """Ciò che un file degli agenti dedicati non può importare o nominare."""
     out: list[str] = []
@@ -303,17 +340,27 @@ def _dedicated_offenders(root: Path) -> list[str]:
                 modules = (
                     [a.name for a in node.names]
                     if isinstance(node, ast.Import)
-                    else [node.module or ""]
+                    else [f"{node.module}.{a.name}" for a in node.names]
                     if isinstance(node, ast.ImportFrom) and not node.level
                     else []
                 )
-                out += [f"{name} -> {m}" for m in modules if _under(m, FORBIDDEN_TO_DEDICATED)]
+                out += [
+                    f"{name} -> {m}"
+                    for m in modules
+                    if _under(m, FORBIDDEN_TO_DEDICATED) or _CLOUD_MODEL.match(m)
+                ]
+        if path.name == "pyproject.toml":
+            project = tomllib.loads(path.read_text(encoding="utf-8")).get("project", {})
+            out += [f"{name}: {d}" for d in project.get("dependencies", []) if _cloud_or_limen(d)]
+        # La documentazione può nominare ciò che è vietato.
+        if path.suffix == ".md":
+            continue
         text = path.read_bytes().decode("utf-8", errors="ignore")
         out += [f"{name}: {token}" for token in FORBIDDEN_TOKENS if token in text]
     return out
 
 
-def test_dedicated_agents_only_talk_to_the_mcp_server() -> None:
+def test_dedicated_agents_import_no_limen_database_or_cloud() -> None:
     assert _dedicated_offenders(DEDICATED) == [], "agenti dedicati fuori dai confini (ADR #1049)"
 
 
@@ -322,11 +369,28 @@ def test_the_dedicated_check_sees_a_violation(tmp_path: Path) -> None:
     (tmp_path / "buono.py").write_text("import pydantic_ai\nfrom . import limiti\n")
     (tmp_path / "database.py").write_text("def f():\n    import asyncpg\n")
     (tmp_path / "motore.py").write_text("from limen.core import levels\n")
-    (tmp_path / "compose.yml").write_text("MCP_ADMIN_TOKEN: x\n")
-    assert _dedicated_offenders(tmp_path) == [
+    (tmp_path / "compose.yml").write_text("MCP_ADMIN_TOKEN: x\nDB__HOST: y\n")
+    (tmp_path / "cloud.py").write_text(
+        "from pydantic_ai.models.anthropic import AnthropicModel\n"
+        "from pydantic_ai.models.openai import OpenAIChatModel\n"
+        "from pydantic_ai.providers import google\n"
+    )
+    (tmp_path / "README.md").write_text("Non dare mai MCP_ADMIN_TOKEN a questo processo.\n")
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "dedicati"\ndependencies = ["pydantic-ai-slim[openai,mcp]==2.84.0",'
+        ' "pydantic-ai-slim[anthropic]", "pydantic-ai", "limen", "google-genai>=1", "httpx"]\n'
+    )
+    assert sorted(_dedicated_offenders(tmp_path)) == [
+        "cloud.py -> pydantic_ai.models.anthropic.AnthropicModel",
+        "cloud.py -> pydantic_ai.providers.google",
+        "compose.yml: DB__",
         "compose.yml: MCP_ADMIN_TOKEN",
         "database.py -> asyncpg",
-        "motore.py -> limen.core",
+        "motore.py -> limen.core.levels",
+        "pyproject.toml: google-genai>=1",
+        "pyproject.toml: limen",
+        "pyproject.toml: pydantic-ai",
+        "pyproject.toml: pydantic-ai-slim[anthropic]",
     ]
 
 
