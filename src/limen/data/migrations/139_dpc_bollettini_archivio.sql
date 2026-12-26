@@ -5,13 +5,17 @@
 -- **prima** di un evento serve proprio quello di ieri, quindi qui ogni
 -- bollettino resta com'è uscito. `dpc_allerte` non cambia: serve alla mappa.
 --
+-- `letto` è falso per un bollettino uscito ma non scaricato: resta scritto, o il
+-- penultimo del giorno passerebbe per l'ultimo.
+--
 -- Le forme delle zone sono quasi sempre le stesse da un giorno all'altro: stanno
 -- una volta sola, con la loro impronta come chiave. L'impronta sta anche nella
--- chiave delle righe perché due regioni possono dare lo stesso nome a una zona.
+-- chiave delle righe: se due zone avessero lo stesso nome, resterebbero due righe.
 
 CREATE TABLE IF NOT EXISTS dpc_bollettini (
     nome      text        PRIMARY KEY,
     emesso    timestamptz NOT NULL,
+    letto     boolean     NOT NULL DEFAULT false,
     importato timestamptz NOT NULL DEFAULT now()
 );
 
@@ -21,6 +25,8 @@ CREATE TABLE IF NOT EXISTS dpc_zone_forme (
     impronta text PRIMARY KEY CHECK (impronta ~ '^[0-9a-f]{64}$'),
     geom     geometry(MultiPolygon, 4326) NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS dpc_zone_forme_geom_gix ON dpc_zone_forme USING gist (geom);
 
 CREATE TABLE IF NOT EXISTS dpc_bollettini_zone (
     bollettino    text     NOT NULL REFERENCES dpc_bollettini (nome) ON DELETE CASCADE,

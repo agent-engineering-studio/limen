@@ -27,6 +27,9 @@ async def importa_archivio(dal: date | None, al: date | None) -> dict[str, objec
 
 
 async def run(*, archivio: bool = False, dal: date | None = None, al: date | None = None) -> int:
+    if not archivio and (dal or al):
+        log.error("cli.dpc_bollettini.date_senza_archivio", serve="--archive")
+        return 2
     try:
         async with lifespan_pool():
             esito = await (importa_archivio(dal, al) if archivio else run_sync_bollettini())

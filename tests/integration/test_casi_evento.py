@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime
 from typing import Any
@@ -11,6 +12,8 @@ from dpc_radar.bulletins import Bulletin, Zone
 from shapely.geometry import MultiPolygon, box
 
 from limen.cli.seed import run as run_seed
+from limen.core import casi_evento
+from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
 from limen.data.repos import dpc_archivio_repo
 from limen.integrations.dpc import sync_bollettini
@@ -22,7 +25,10 @@ pytestmark = pytest.mark.integration
 
 _ZONA = MultiPolygon([box(14.9, 40.9, 15.3, 41.3)])
 _ALTRA = MultiPolygon([box(9.0, 45.0, 9.5, 45.5)])
-_FONTI = [{"url": "https://www.uno.it/a"}, {"url": "https://due.it/b"}]
+_FONTI = [
+    {"testata": "Uno", "titolo": "Frana sulla provinciale", "url": "https://www.uno.it/a"},
+    {"testata": "Due", "titolo": "Strada chiusa per una frana", "url": "https://due.it/b"},
+]
 
 
 def _bollettino(nome: str, *, ora: int = 14, livello: int = 1) -> Bulletin:
@@ -30,11 +36,12 @@ def _bollettino(nome: str, *, ora: int = 14, livello: int = 1) -> Bulletin:
     zone = [
         Zone(valido, "Centro", grado, grado, 0, 2, (), forma)
         for valido in (giorno, date.fromordinal(giorno.toordinal() + 1))
-        # Due regioni con lo stesso nome di zona: restano due righe.
+        # Due zone con lo stesso nome: restano due righe.
         for grado, forma in ((livello, _ZONA), (0, _ALTRA))
     ]
     emesso = datetime(giorno.year, giorno.month, giorno.day, ora, tzinfo=UTC)
-    return Bulletin(name=nome, issued=emesso, zones=zone)
+    # Come `dpc_radar`: il nome del bollettino è quello del file senza il suffisso.
+    return Bulletin(name=nome.removesuffix("_today.json"), issued=emesso, zones=zone)
 
 
 @pytest.fixture()
@@ -149,10 +156,12 @@ async def test_un_evento_si_registra_una_volta_con_la_misura_di_limen(comune: No
     assert fatto["esito"] == "non_verificabile"
     ancora = await server.tool_event_record("giusto", "prova-2", "landslide", _evento(), _FONTI)
     assert ancora == {"registrato": False, "gia_presente": "prova-1"}
-    elenco = await server.tool_case_list("landslide", 365)
+    dal = date(2026, 12, 1)
+    elenco = await casi_evento.elenco(HazardType.LANDSLIDE, dal, 20)
     assert [c["slug"] for c in elenco["casi"]] == ["prova-1"]
     assert elenco["casi"][0]["caso"] == "entrambi"
-    assert (await server.tool_case_list("flood", 365))["casi"] == []
+    assert (await casi_evento.elenco(HazardType.FLOOD, dal, 20))["casi"] == []
+    assert "casi" in await server.tool_case_list("landslide")
     async with acquire() as conn:
         assert await conn.fetchval(
             "SELECT count(*) FROM landslide_events WHERE id = 'stampa:prova-1'"
@@ -163,8 +172,10 @@ async def test_un_evento_si_registra_una_volta_con_la_misura_di_limen(comune: No
     ("evento", "fonti", "motivo"),
     [
         (_evento(), _FONTI[:1], "due testate"),
-        (_evento(), [{"url": "https://uno.it/a"}, {"url": "https://www.uno.it/b"}], "due testate"),
-        (_evento(), [{"testata": "senza url"}], "url"),
+        # Un articolo ricopiato da un'altra testata è sempre una fonte sola.
+        (_evento(), [_FONTI[0], _FONTI[1] | {"titolo": _FONTI[0]["titolo"]}], "due testate"),
+        (_evento(), [{"testata": "senza url", "titolo": "x"}], "url"),
+        (_evento(), [{"url": "https://uno.it/a"}, {"url": "https://due.it/b"}], "testata"),
         (_evento(comuni=["000000"]), _FONTI, "sconosciuti"),
         (_evento(quando="2099-01-01T00:00+01:00"), _FONTI, "futuro"),
         (_evento(quando="2026-12-20T15:00"), _FONTI, "senza fuso"),
@@ -178,3 +189,59 @@ async def test_un_evento_senza_i_fatti_non_entra(
     assert esito["registrato"] is False and motivo in esito["motivo"]
     async with acquire() as conn:
         assert not await conn.fetchval("SELECT count(*) FROM verifiche_eventi")
+
+
+async def test_un_codice_ignoto_non_diventa_nessuno_avvisava(comune: None) -> None:
+    async with acquire() as conn:
+        await conn.execute(
+            "UPDATE comune_alerts SET alert = false, value = 0 WHERE istat_code = '999301'"
+        )
+    await dpc_archivio_repo.scrivi(_bollettino("20261219_1400_today.json", livello=0))
+    quando = "2026-12-20T15:00+01:00"
+    solo = await server.tool_case_check("999301", "landslide", quando)
+    assert (solo["caso"], solo["mancano"]) == ("nessuno", [])
+    misto = await server.tool_case_check("999301,000000", "landslide", quando)
+    assert misto["caso"] == "non confrontabile"
+    assert (misto["limen"]["avviso"], misto["bollettino"]["avviso"]) == (None, None)
+    assert any("sconosciuto" in m for m in misto["mancano"])
+
+
+async def test_l_aggiornamento_non_letto_non_lascia_valere_quello_prima(
+    comune: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nomi = ["20261219_1400_today.json", "20261219_1800_today.json"]
+    letti = {nomi[0]: _bollettino(nomi[0], livello=0)}
+
+    async def elenco() -> list[str]:
+        return nomi
+
+    async def scarica(nome: str) -> Bulletin | None:
+        return letti.get(nome)
+
+    monkeypatch.setattr(sync_bollettini, "nomi", elenco)
+    monkeypatch.setattr(sync_bollettini, "scarica", scarica)
+    prima = await server.tool_bulletin_archive("giusto", "2026-12-19", "2026-12-19")
+    assert prima["non_letti"] == [nomi[1]]
+    assert await dpc_archivio_repo.del_giorno(date(2026, 12, 19)) is None
+    letti[nomi[1]] = _bollettino(nomi[1], ora=18, livello=1)
+    dopo = await server.tool_bulletin_archive("giusto", "2026-12-19", "2026-12-19")
+    assert (dopo["importati"], dopo["gia_presenti"]) == (1, 1)
+    vigilia = await dpc_archivio_repo.del_giorno(date(2026, 12, 19))
+    assert vigilia is not None and vigilia.name == "20261219_1800"
+
+
+async def test_due_registrazioni_insieme_fanno_un_evento_solo(comune: None) -> None:
+    esiti = await asyncio.gather(
+        *(
+            server.tool_event_record("giusto", f"prova-{n}", "landslide", _evento(), _FONTI)
+            for n in ("a", "b", "c")
+        )
+    )
+    assert sorted(e["registrato"] for e in esiti) == [False, False, True]
+    async with acquire() as conn:
+        assert await conn.fetchval("SELECT count(*) FROM verifiche_eventi") == 1
+
+
+async def test_uno_slug_vuoto_si_rifiuta(comune: None) -> None:
+    esito = await server.tool_event_record("giusto", "", "landslide", _evento(), _FONTI)
+    assert esito["registrato"] is False and "slug" in esito["motivo"]

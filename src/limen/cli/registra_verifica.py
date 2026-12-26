@@ -16,6 +16,7 @@ Idempotente: la chiave è lo slug, rieseguire riscrive la stessa riga.
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -32,6 +33,7 @@ from limen.core.verifiche.esito import esito
 from limen.data.db import lifespan_pool
 from limen.data.migrate import run_migrations
 from limen.data.repos import anticipo_repo, verifiche_eventi_repo
+from limen.data.repos.candidati_eventi_repo import conta_testate
 from limen.data.repos.landslide_events_repo import LandslideEvent
 from limen.data.repos.landslide_events_repo import upsert_many as landslide_upsert
 from limen.data.repos.verifiche_eventi_repo import VerificaEvento
@@ -132,12 +134,16 @@ async def registra(verifiche: list[VerificaEvento], *, solo_nuovi: bool) -> dict
     esiti: dict[str, str] = {}
     frane: list[LandslideEvent] = []
     for v in verifiche:
-        if solo_nuovi and (gia := await verifiche_eventi_repo.gia_registrato(v)) is not None:
+        gia: str | None = None
+        if solo_nuovi:
+            gia, luogo = await verifiche_eventi_repo.inserisci_nuovo(v)
+        else:
+            luogo = await verifiche_eventi_repo.upsert(v)
+        if gia is not None:
             log.info("registra_verifica.gia_registrata", slug=v.slug, come=gia)
             esiti[v.slug] = gia
             continue
         esiti[v.slug] = "registrata"
-        luogo = await verifiche_eventi_repo.upsert(v)
         log.info("registra_verifica.registrata", slug=v.slug, esito=v.esito)
         if v.hazard is not HazardType.LANDSLIDE:
             continue
@@ -176,15 +182,18 @@ class EventoRifiutatoError(ValueError):
 
 
 def controlla_fonti(fonti: list[dict[str, Any]]) -> None:
-    """Due testate diverse, o una fonte dichiarata ``istituzionale``; ognuna con il suo URL."""
-    siti: set[str] = set()
+    """Due testate indipendenti, o una fonte dichiarata ``istituzionale``.
+
+    Il conto è quello della raccolta automatica: un articolo ricopiato vale uno.
+    """
     for f in fonti:
+        if any(not str(f.get(c) or "").strip() for c in ("testata", "titolo")):
+            raise EventoRifiutatoError("ogni fonte vuole testata, titolo e url")
         url = urlsplit(str(f.get("url") or ""))
         if url.scheme not in ("http", "https") or not url.hostname:
             raise EventoRifiutatoError("ogni fonte vuole il suo url http(s)")
-        siti.add(url.hostname.removeprefix("www."))
-    if len(siti) < 2 and not any(f.get("istituzionale") is True for f in fonti):
-        raise EventoRifiutatoError("servono due testate diverse, o una fonte istituzionale")
+    if not any(f.get("istituzionale") is True for f in fonti) and conta_testate(tuple(fonti)) < 2:
+        raise EventoRifiutatoError("servono due testate indipendenti, o una fonte istituzionale")
 
 
 async def registra_evento(
@@ -195,6 +204,8 @@ async def registra_evento(
     La misura di Limen, il confronto con il bollettino e l'esito li calcola Limen:
     chi chiama non può darli. Un evento già registrato non si riscrive.
     """
+    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", slug):
+        raise EventoRifiutatoError("slug: minuscole, cifre e trattini")
     controlla_fonti(fonti)
     try:
         hazard, fatti = HazardType(pericolo), _Evento.model_validate(evento)

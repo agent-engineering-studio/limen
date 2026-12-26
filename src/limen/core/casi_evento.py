@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from limen.core.confronto_bollettino import confronta, giorno_italiano
+from limen.core.confronto_bollettino import PrevisioneComune, confronta, giorno_italiano
 from limen.core.models.hazard import HazardType
 from limen.data.repos import comune_alerts_repo, dpc_archivio_repo, verifiche_eventi_repo
 
@@ -46,16 +46,31 @@ async def caso(hazard: HazardType, quando: datetime, comuni: Sequence[str]) -> d
     previsioni = await comune_alerts_repo.previsione_del_giorno_prima(
         hazard, giorno, sorted(set(comuni))
     )
+    # Un codice che Limen non conosce non ha previsione: resta nel conto come
+    # assente, o gli altri comuni darebbero un «nessuno avvisava» che non si sa.
+    noti = {p.istat for p in previsioni}
+    ignoti = [
+        PrevisioneComune(
+            istat=c,
+            nome=f"{c} (codice sconosciuto)",
+            lon=None,
+            lat=None,
+            valore=None,
+            soglia=None,
+            avviso=None,
+            calcolata=None,
+        )
+        for c in sorted(set(comuni) - noti)
+    ]
     bollettino = (
         None
         if hazard is HazardType.WILDFIRE
         else await dpc_archivio_repo.del_giorno(giorno - timedelta(days=1))
     )
-    esito = confronta(hazard, quando, previsioni, bollettino)
-    ignoti = sorted(set(comuni) - {p.istat for p in previsioni})
+    esito = confronta(hazard, quando, [*previsioni, *ignoti], bollettino)
     return {
         **esito,
-        "mancano": [*mancano(esito), *(f"il comune {c}: codice sconosciuto" for c in ignoti)],
+        "mancano": mancano(esito),
         "attribuzione": ATTRIBUZIONE,
     }
 

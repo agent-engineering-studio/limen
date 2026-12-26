@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
-from datetime import date
+from collections.abc import Mapping, Sequence
+from datetime import date, datetime
 
 import shapely
 from dpc_radar.bulletins import Bulletin, Zone
@@ -21,8 +21,9 @@ async def scrivi(b: Bulletin) -> bool:
     forme = {_impronta(z.geometry): z.geometry for z in b.zones}
     async with acquire() as conn, conn.transaction():
         nuovo = await conn.fetchval(
-            "INSERT INTO dpc_bollettini (nome, emesso) VALUES ($1, $2)"
-            " ON CONFLICT (nome) DO NOTHING RETURNING nome",
+            "INSERT INTO dpc_bollettini (nome, emesso, letto) VALUES ($1, $2, true)"
+            " ON CONFLICT (nome) DO UPDATE SET letto = true, importato = now()"
+            " WHERE NOT dpc_bollettini.letto RETURNING nome",
             b.name,
             b.issued,
         )
@@ -54,26 +55,39 @@ async def scrivi(b: Bulletin) -> bool:
     return True
 
 
+async def segna_usciti(emessi: Mapping[str, datetime]) -> None:
+    """Annota i bollettini usciti, prima di scaricarli: uno illeggibile non sparisce."""
+    async with acquire() as conn:
+        await conn.executemany(
+            "INSERT INTO dpc_bollettini (nome, emesso) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+            list(emessi.items()),
+        )
+
+
 async def presenti(nomi: Sequence[str]) -> set[str]:
-    """Quali di questi bollettini sono già in archivio."""
+    """Quali di questi bollettini sono già in archivio, letti per intero."""
     async with acquire() as conn:
         righe = await conn.fetch(
-            "SELECT nome FROM dpc_bollettini WHERE nome = ANY($1::text[])", list(nomi)
+            "SELECT nome FROM dpc_bollettini WHERE letto AND nome = ANY($1::text[])", list(nomi)
         )
     return {str(r["nome"]) for r in righe}
 
 
 async def del_giorno(giorno: date) -> Bulletin | None:
-    """L'ultimo bollettino emesso in ``giorno`` (ora italiana), o ``None`` se non è in archivio."""
+    """L'ultimo bollettino emesso in ``giorno`` (ora italiana).
+
+    ``None`` se non è in archivio, anche quando ne è uscito uno dopo che non si è
+    letto: quello prima non dice che cosa si sapeva alla fine del giorno.
+    """
     async with acquire() as conn:
         testa = await conn.fetchrow(
-            "SELECT nome, emesso FROM dpc_bollettini"
+            "SELECT nome, emesso, letto FROM dpc_bollettini"
             " WHERE emesso >= ($1::date)::timestamp AT TIME ZONE 'Europe/Rome'"
             "   AND emesso < ($1::date + 1)::timestamp AT TIME ZONE 'Europe/Rome'"
             " ORDER BY emesso DESC LIMIT 1",
             giorno,
         )
-        if testa is None:
+        if testa is None or not testa["letto"]:
             return None
         righe = await conn.fetch(
             "SELECT z.valido, z.zona, z.livello, z.idrogeologico, z.idraulico, z.temporali, f.geom"
