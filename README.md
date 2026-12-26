@@ -18,6 +18,10 @@ The public map shows a snapshot of the data, with its date. Next to it, the same
 
 <img src="docs/images/screenshots/wiki.webp" alt="The wiki: where to start for citizens, municipal technicians and developers" width="100%">
 
+## Acceptance testing
+
+Before we call it a first version, Limen has to pass eleven tests: installing from scratch, data, map, answers to Claude, failures, restore and security. The tests, the pass criteria and the results are in [the acceptance plan](./docs/collaudo.md) (in Italian).
+
 ## Free accounts for the data
 
 Limen starts without any key. Some Copernicus and NASA data are open and free, but can only be downloaded with an account. Credentials go in the `.env` file, never in a chat or in the repository.
