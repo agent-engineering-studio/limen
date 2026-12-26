@@ -49,12 +49,28 @@ class Product:
     size: int
 
 
-def _checked(response: httpx.Response, step: str) -> Any:
+async def _send(step: str, method: str, url: str, **kwargs: Any) -> httpx.Response:
+    try:
+        return await fetch_with_retry(method, url, **kwargs)
+    except httpx.HTTPStatusError as exc:
+        # Il testo di httpx porta l'URL finale, che dopo un redirect è firmato.
+        raise WekeoError(f"WEkEO, {step}: HTTP {exc.response.status_code}") from None
+    except httpx.HTTPError as exc:
+        raise WekeoError(f"WEkEO, {step}: {type(exc).__name__}") from None
+
+
+def _checked(response: httpx.Response, step: str) -> dict[str, Any]:
     if response.status_code >= 400:
         # Il corpo di un accesso rifiutato ripete il nome utente: resta fuori.
         detail = "" if step == "accesso" else f": {response.text[:300]}"
         raise WekeoError(f"WEkEO, {step}: HTTP {response.status_code}{detail}")
-    return response.json()
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        raise WekeoError(f"WEkEO, {step}: la risposta non è quella attesa")
+    return body
 
 
 class Wekeo:
@@ -62,11 +78,16 @@ class Wekeo:
         self._cfg = cfg
         self._token: str | None = None
 
+    async def login(self) -> None:
+        """Chiede il token una volta: con una password sbagliata non si insiste."""
+        await self._headers()
+
     async def _headers(self) -> dict[str, str]:
         if self._token is None:
             if not self._cfg.username or self._cfg.password is None:
                 raise WekeoError("mancano WEKEO__USERNAME e WEKEO__PASSWORD nel .env")
-            r = await fetch_with_retry(
+            r = await _send(
+                "accesso",
                 "POST",
                 f"{self._cfg.url}/identity/gettoken",
                 json={
@@ -74,32 +95,44 @@ class Wekeo:
                     "password": self._cfg.password.get_secret_value(),
                 },
             )
-            self._token = str(_checked(r, "accesso")["access_token"])
+            token = _checked(r, "accesso").get("access_token")
+            if not token:
+                raise WekeoError("WEkEO, accesso: nessun token nella risposta")
+            self._token = str(token)
         return {"Authorization": f"Bearer {self._token}"}
 
     async def search(self, query: Mapping[str, Any]) -> list[Product]:
         """I prodotti di ``query``; una pagina sola, perché un campione sta in una pagina."""
-        r = await fetch_with_retry(
+        r = await _send(
+            "ricerca",
             "POST",
             f"{self._cfg.url}/hda-broker/api/v1/dataaccess/search",
             headers=await self._headers(),
             json={**query, "itemsPerPage": 100, "startIndex": 0},
         )
         found = _checked(r, "ricerca")
-        products = [
-            Product(
-                str(f["id"]), str(f["properties"]["location"]), int(f["properties"]["size"] or 0)
-            )
-            for f in found["features"]
-        ]
-        if found["properties"]["totalResults"] > len(products):
+        try:
+            products = [
+                Product(
+                    str(f["id"]),
+                    str(f["properties"]["location"]),
+                    int(f["properties"]["size"] or 0),
+                )
+                for f in found["features"]
+            ]
+            total = int(found["properties"]["totalResults"])
+        except (KeyError, TypeError, ValueError):
+            raise WekeoError("WEkEO, ricerca: la risposta non è quella attesa") from None
+        if total > len(products):
             raise WekeoError("la ricerca ha più di una pagina: restringi la richiesta")
         return products
 
     async def _content(self, product: Product) -> bytes:
         headers = await self._headers()
         base = f"{self._cfg.url}/hda-broker/api/v1/dataaccess/download"
-        order = await fetch_with_retry(
+        step = f"scarico di {product.id}"
+        order = await _send(
+            step,
             "POST",
             base,
             headers=headers,
@@ -110,9 +143,12 @@ class Wekeo:
                 "cacheable": True,
             },
         )
-        download_id = str(_checked(order, "ordine")["download_id"])
+        download_id = _checked(order, step).get("download_id")
+        if not download_id:
+            raise WekeoError(f"WEkEO, {step}: nessun ordine nella risposta")
         for _ in range(_POLLS):
-            r = await fetch_with_retry(
+            r = await _send(
+                step,
                 "GET",
                 f"{base}/{download_id}",
                 headers=headers,
@@ -124,14 +160,14 @@ class Wekeo:
                 break
             await asyncio.sleep(_POLL_SECONDS)
         if r.status_code != 200:
-            raise WekeoError(f"WEkEO, scarico di {product.id}: HTTP {r.status_code}")
+            raise WekeoError(f"WEkEO, {step}: HTTP {r.status_code}")
         return r.content
 
     async def fetch(self, product: Product, folder: Path) -> dict[str, Any]:
         """``product`` in ``folder/<id>/``, con il manifest. Già presente e intatto: niente rete."""
         target = folder / Path(product.id).name
         manifest_path = target / "manifest.json"
-        kept = _intact(target, manifest_path)
+        kept = intact(target)
         if kept is not None:
             log.info("wekeo.fetch.skip", product=product.id, reason="già presente")
             return kept
@@ -166,9 +202,12 @@ class Wekeo:
         return manifest
 
 
-def _intact(target: Path, manifest_path: Path) -> dict[str, Any] | None:
+def intact(target: Path) -> dict[str, Any] | None:
+    """Il manifest di ``target`` se ogni file è quello scaricato; altrimenti ``None``."""
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest: dict[str, Any] = json.loads(
+            (target / "manifest.json").read_text(encoding="utf-8")
+        )
         for name, digest in manifest["files"].items():
             if hashlib.sha256((target / name).read_bytes()).hexdigest() != digest:
                 return None
@@ -194,4 +233,4 @@ def _rasters(content: bytes, product_id: str) -> dict[str, bytes]:
     return out
 
 
-__all__ = ["IMPERVIOUSNESS", "LICENSE", "Product", "Wekeo", "WekeoError"]
+__all__ = ["IMPERVIOUSNESS", "LICENSE", "Product", "Wekeo", "WekeoError", "intact"]

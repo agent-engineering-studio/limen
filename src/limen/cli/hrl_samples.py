@@ -10,8 +10,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import httpx
-
 from limen.config.percorsi import radice_dati
 from limen.config.settings import get_settings
 from limen.core.logging import get_logger
@@ -44,6 +42,11 @@ def queries() -> list[tuple[str, dict[str, Any]]]:
     return out
 
 
+def matches(product_id: str, query: dict[str, Any]) -> bool:
+    """L'id dice l'anno e la risoluzione chiesti."""
+    return query["year"] in product_id and query["resolution"] in product_id
+
+
 def _query(product: str, resolution: str, year: str) -> dict[str, Any]:
     return {
         "dataset_id": IMPERVIOUSNESS,
@@ -56,14 +59,22 @@ def _query(product: str, resolution: str, year: str) -> dict[str, Any]:
 async def run(client: Wekeo | None = None) -> int:
     wekeo = client or Wekeo(get_settings().wekeo)
     folder = radice_dati() / "research" / "hrl"
+    try:
+        await wekeo.login()
+    except WekeoError as exc:
+        log.error("hrl_samples.login_failed", error=str(exc))
+        return 1
     missing = 0
     for zone, query in queries():
         what = {k: query[k] for k in ("productType", "resolution", "year")}
         try:
             products = await wekeo.search(query)
+            other = [p.id for p in products if not matches(p.id, query)]
+            if other:
+                raise WekeoError(f"prodotti di un altro anno o risoluzione: {other[:3]}")
             for product in products:
                 await wekeo.fetch(product, folder)
-        except (WekeoError, httpx.HTTPError) as exc:
+        except WekeoError as exc:
             log.error("hrl_samples.failed", zone=zone, **what, error=str(exc)[:400])
             missing += 1
             continue
@@ -75,4 +86,4 @@ async def run(client: Wekeo | None = None) -> int:
     return 1 if missing else 0
 
 
-__all__ = ["TILED", "ZONES", "queries", "run"]
+__all__ = ["TILED", "ZONES", "matches", "queries", "run"]

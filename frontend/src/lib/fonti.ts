@@ -1880,8 +1880,8 @@ export const FONTI: readonly Fonte[] = [
       "WEkEO, the Copernicus service run by EUMETSAT, ECMWF, Mercator Ocean and the European Environment Agency: free data, with an account. The dataset is EO:EEA:DAT:HRL:IMP.",
     ),
     interpretazione: t(
-      "Provata su tre zone (Milano, Bologna, Daunia; #1060): fra il 2021 e il 2024 la quota media cambia di meno di 0,1 punti, e l'ordine dei comuni è quasi quello dei dati ISPRA. Il calcolo prevede ancora il 2018.",
-      "Tried on three areas (Milan, Bologna, Daunia; #1060): between 2021 and 2024 the mean share changes by less than 0.1 points, and the order of the municipalities is almost that of the ISPRA data. The computation is still built for 2018.",
+      "Provata su tre quadrati di 100 km attorno a Milano, Bologna e alla Daunia (#1060). Fra il 2021 e il 2024 il suolo sigillato cresce in media di 0,01-0,07 punti, ma il totale cala un po' per correzioni tecniche del prodotto. L'ordine dei comuni è quasi quello dei dati ISPRA. Il calcolo prevede ancora il 2018.",
+      "Tried on three 100 km squares around Milan, Bologna and the Daunia area (#1060). Between 2021 and 2024 sealed soil grows by 0.01-0.07 points on average, but the total drops slightly because of technical corrections to the product. The order of the municipalities is almost that of the ISPRA data. The computation is still built for 2018.",
     ),
     licenza: "Copernicus, accesso libero (Reg. UE 1159/2013)",
     attribuzione: COPERNICUS_CLMS,

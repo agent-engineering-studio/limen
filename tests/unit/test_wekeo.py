@@ -13,7 +13,7 @@ import pytest
 from pydantic import SecretStr
 
 from limen.cli import hrl_samples
-from limen.config.settings import WekeoSettings
+from limen.config.settings import Settings, WekeoSettings
 from limen.integrations import wekeo
 
 TIFF = b"II*\0" + b"x" * 20
@@ -36,6 +36,8 @@ class _Server:
         self.found = found
         self.waits = 2
         self.token_status = 200
+        self.product_id = "P1"
+        self.fail: Exception | None = None
         self.calls: list[tuple[str, str, Any]] = []
 
     async def __call__(self, method: str, url: str, **kw: Any) -> httpx.Response:
@@ -47,7 +49,7 @@ class _Server:
         assert kw["headers"] == {"Authorization": "Bearer tok"}
         if url.endswith("/search"):
             feature = {
-                "id": "P1",
+                "id": self.product_id,
                 "properties": {"location": "https://x/P1.zip", "size": self.size},
             }
             return httpx.Response(
@@ -59,6 +61,8 @@ class _Server:
             )
         if method == "POST":
             return httpx.Response(200, json={"download_id": "d1"})
+        if self.fail is not None:
+            raise self.fail
         self.waits -= 1
         if self.waits >= 0:
             return httpx.Response(202, json={"status": "running"})
@@ -122,6 +126,42 @@ async def test_un_file_che_non_torna_non_resta(
     assert list(tmp_path.rglob("*.*")) == []
 
 
+async def test_l_indirizzo_firmato_non_esce_nell_errore(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cfg: WekeoSettings
+) -> None:
+    server = _Server(TIFF)
+    request = httpx.Request("GET", "https://deposito.example/f.zip?X-Amz-Signature=SEGRETA")
+    response = httpx.Response(503, request=request)
+    server.fail = httpx.HTTPStatusError(f"503 {request.url}", request=request, response=response)
+    _use(monkeypatch, server)
+    client = wekeo.Wekeo(cfg)
+    (product,) = await client.search({})
+    with pytest.raises(wekeo.WekeoError) as exc:
+        await client.fetch(product, tmp_path)
+    assert "HTTP 503" in str(exc.value) and "SEGRETA" not in str(exc.value)
+    assert exc.value.__suppress_context__
+
+
+def test_le_variabili_nude_non_spostano_l_indirizzo(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("URL", "https://altrove.example")
+    monkeypatch.setenv("USERNAME", "utente-del-sistema")
+    monkeypatch.setenv("WEKEO__USERNAME", "utente-x")
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]  # noto a pydantic-settings
+    assert settings.wekeo.url == WekeoSettings().url
+    assert settings.wekeo.username == "utente-x"
+
+
+async def test_password_sbagliata_un_solo_accesso(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cfg: WekeoSettings
+) -> None:
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    server = _Server(TIFF)
+    server.token_status = 400
+    _use(monkeypatch, server)
+    assert await hrl_samples.run(wekeo.Wekeo(cfg)) == 1
+    assert len(server.calls) == 1
+
+
 async def test_accesso_rifiutato_senza_ripetere_il_nome(
     monkeypatch: pytest.MonkeyPatch, cfg: WekeoSettings
 ) -> None:
@@ -152,3 +192,14 @@ async def test_un_anno_che_non_c_e_non_diventa_un_altro(
     asked = [j["year"] for _, u, j in server.calls if u.endswith("/search")]
     assert asked[0] == "2018" and set(asked) == {"2018", "2021", "2024", "2021-2024"}
     assert list(tmp_path.rglob("*.tif")) == []
+
+
+async def test_un_prodotto_di_un_altro_anno_si_rifiuta(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cfg: WekeoSettings
+) -> None:
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    server = _Server(TIFF)
+    server.product_id = "CLMS_IMD_S2015_R100m_E42N24"
+    _use(monkeypatch, server)
+    assert await hrl_samples.run(wekeo.Wekeo(cfg)) == 1
+    assert server.downloads() == 0

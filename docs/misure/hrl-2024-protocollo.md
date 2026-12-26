@@ -17,9 +17,35 @@ LIMEN_HRL_ISPRA=ispra.csv uv run limen hrl-compare   # report e snapshot da 1 km
 
 `hrl-samples` vuole `WEKEO__USERNAME` e `WEKEO__PASSWORD`, e la licenza dei dati
 accettata una volta sul sito di WEkEO. Rilanciarlo non riscarica ciò che c'è.
-Il CSV ISPRA (`istat_code,ha_2021,ha_2024,pct_2025,ha_2025`) viene dalla tabella
-comunale SNPA 2026 (CC BY 4.0), togliendo agli ettari 2025 gli incrementi netti
-degli anni seguenti.
+La revisione 2021 (`V01_R02`) non ha una data pubblica: negli snapshot vale il
+giorno dello scarico, così un replay non la usa prima.
+
+Il CSV ISPRA viene dalla
+[tabella comunale SNPA 2026](https://www.snpambiente.it/wp-content/uploads/2026/10/consumo_suolo_2026_dati_principali-1.xlsx)
+(CC BY 4.0, SHA-256 `716e884e4249c6585b0d5d869a2dc76fd1c7bb14205a2e54e8d56e867b8cf3bd`),
+togliendo agli ettari 2025 gli incrementi netti degli anni seguenti:
+
+```bash
+uv run --no-project --with openpyxl python - tabella.xlsx ispra.csv <<'PY'
+import csv, sys, openpyxl
+righe = openpyxl.load_workbook(sys.argv[1], read_only=True, data_only=True)[
+    "Comuni_2006_2025"].iter_rows(values_only=True)
+testa = list(next(righe))
+with open(sys.argv[2], "w", newline="") as f:
+    w = csv.writer(f)
+    w.writerow(["istat_code", "ha_2021", "ha_2024", "pct_2025", "ha_2025"])
+    for r in righe:
+        if r[0] is None:
+            continue
+        v = dict(zip(testa, r))
+        netto = lambda y: v[f"Incremento netto {y}-{y + 1} [ettari]"]
+        ha = v["Suolo consumato 2025 [ettari]"]
+        ha24 = ha - netto(2024)
+        ha21 = ha24 - netto(2023) - netto(2022) - netto(2021)
+        w.writerow([f"{int(r[0]):06d}", round(ha21, 3), round(ha24, 3),
+                    v["Suolo consumato 2025 [%]"], ha])
+PY
+```
 
 ## Procedura operativa
 

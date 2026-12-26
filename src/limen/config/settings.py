@@ -17,7 +17,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from limen.config.percorsi import radice_dati
@@ -1045,14 +1045,13 @@ class GeodatiSettings(BaseSettings):
     mosaico_pai: Literal["pai_frane", "pai_frane_2024"] = "pai_frane_2024"
 
 
-class WekeoSettings(BaseSettings):
+class WekeoSettings(BaseModel):
     """WEkEO, il servizio Copernicus dei prodotti del suolo (#1060).
 
     Account gratuito. Senza, i campioni HRL non si scaricano: nessun punteggio
-    li legge.
+    li legge. ``BaseModel`` di proposito: un ``BaseSettings`` leggerebbe anche le
+    variabili nude ``URL`` e ``USERNAME``, e a ``url`` si manda la password.
     """
-
-    model_config = SettingsConfigDict(extra="ignore")
 
     url: str = "https://gateway.prod.wekeo2.eu"
     username: str = ""
