@@ -102,10 +102,14 @@ def digest(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-def fingerprint(req: Mapping[str, Any], library: str, markers: Mapping[str, str]) -> str:
-    """La configurazione della prova: richiesta senza date, libreria, segni di versione."""
+def fingerprint(
+    req: Mapping[str, Any], library: str, markers: Mapping[str, str], node: tuple[float, float]
+) -> str:
+    """La configurazione della prova: richiesta senza date, libreria, segni di versione, nodo."""
     fixed = {k: v for k, v in req.items() if k not in _DATES}
-    return digest({"request": fixed, "library": library, "markers": dict(markers)})
+    return digest(
+        {"request": fixed, "library": library, "markers": dict(markers), "node": list(node)}
+    )
 
 
 def proof_problem(

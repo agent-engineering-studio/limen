@@ -187,16 +187,38 @@ def _c(name: str, outcome: lab_evidence.Outcome, reason: str = "") -> lab_eviden
     return lab_evidence.Criterion(name, outcome, reason)
 
 
+def _arrival_path(keep: Path) -> Path:
+    return keep.with_suffix(".fetched-at")
+
+
+def _arrival(keep: Path) -> datetime | None:
+    """Quando è arrivato il file tenuto; ``None`` se non c'è o non si sa: si richiede."""
+    try:
+        return (
+            datetime.fromisoformat(_arrival_path(keep).read_text(encoding="utf-8"))
+            if keep.exists()
+            else None
+        )
+    except (OSError, ValueError):
+        return None
+
+
 def fetch(
-    client: Retriever | None, probe: Probe, node: tuple[float, float], keep: Path | None = None
+    client: Retriever | None,
+    probe: Probe,
+    node: tuple[float, float],
+    keep: Path | None = None,
+    now: datetime | None = None,
 ) -> tuple[list[lab_evidence.Criterion], dict[str, Any]]:
     """Manda la richiesta e legge il file: i criteri della compatibilità e i fatti del file.
 
-    Con ``keep`` il file resta: la stessa richiesta non si rimanda, si rilegge.
+    Con ``keep`` il file resta, con l'ora in cui è arrivato: la stessa richiesta
+    non si rimanda, si rilegge, e rileggere non rinnova la prova.
     """
     with tempfile.TemporaryDirectory(prefix="limen-glofas-canary-") as tmp:
         target = Path(tmp) / "canary.nc"
-        kept = keep is not None and keep.exists()
+        arrived = None if keep is None else _arrival(keep)
+        kept = arrived is not None
         try:
             if not kept:
                 assert client is not None
@@ -207,6 +229,8 @@ def fetch(
                 why = "coda EWDS piena"
             elif ewds_glofas.non_pubblicata(exc):
                 why = "corsa non ancora pubblicata"
+            elif ewds_glofas.accesso_negato(exc):
+                why = "chiave EWDS o licenza non accettata"
             elif ewds_glofas.transitorio(exc):
                 why = "rete o servizio EWDS giù"
             else:
@@ -219,7 +243,12 @@ def fetch(
                 "error": text,
             }
         source = keep if kept and keep is not None else target
-        details: dict[str, Any] = {"stage": "read", "requests": 0 if kept else 1}
+        arrived = arrived or now or datetime.now(UTC)
+        details: dict[str, Any] = {
+            "stage": "read",
+            "requests": 0 if kept else 1,
+            "fetched_at": arrived.isoformat(),
+        }
         try:
             details["file_sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
             facts = ewds_glofas.fatti_file(source)
@@ -228,6 +257,7 @@ def fetch(
                 keep.parent.mkdir(parents=True, exist_ok=True)
                 part = keep.with_suffix(".part")
                 shutil.copyfile(source, part)
+                _arrival_path(keep).write_text(arrived.isoformat(), encoding="utf-8")
                 part.replace(keep)
             details["file"] = facts.come_dict()
             values = probe.read(source, node)
@@ -259,7 +289,9 @@ def value_criteria(
     if probe.leads_hours:
         presenti = set(facts.anticipi_ore)
         mancanti = [h for h in probe.leads_hours if presenti and h not in presenti]
-        if mancanti or v.shape[-1] < len(probe.leads_hours):
+        if not presenti and not probe.reader_proven:
+            out.append(_c("leads", "inconclusive", "il file non dichiara gli anticipi"))
+        elif mancanti or v.shape[-1] < len(probe.leads_hours):
             n = len(mancanti) or len(probe.leads_hours) - v.shape[-1]
             out.append(
                 _c("leads", "NO-GO", f"{n} anticipi attesi mancanti su {len(probe.leads_hours)}")
@@ -304,7 +336,10 @@ def version_criteria(
         else:
             out.append(_c("issued", "GO"))
     verified = ewds_glofas.versione_accertata(facts, markers)
-    if decides:
+    other = ewds_glofas.versione_contraddetta(facts, markers)
+    if decides and other:
+        out.append(_c("data_version", "NO-GO", f"il file dichiara un altro prodotto: {other}"))
+    elif decides:
         out.append(
             _c("data_version", "GO")
             if verified
@@ -350,6 +385,7 @@ def reforecast_v5_fingerprint(cfg: gs.Canary) -> str:
         glofas_v5.request(glofas_v5.Offer(day, day), cfg.area),
         glofas_ewds.__version__,
         cfg.version_markers.get(REFORECAST_V5_MARKERS, {}),
+        cfg.node,
     )
 
 
@@ -473,7 +509,7 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
     if v5_reforecast:
         try:
             offer = await reforecast_v5_offer(copernicus.ewds_url, now.date())
-        except (httpx.HTTPError, RetryError, KeyError, ValueError) as exc:
+        except (httpx.HTTPError, RetryError, KeyError, TypeError, ValueError) as exc:
             no_offer = f"il catalogo EWDS non si legge: {type(exc).__name__}"
             log.warning("integration.degraded", source="ewds_constraints", error=str(exc)[:300])
         # Senza offerta la richiesta del report è quella del primo ciclo, non inviata.
@@ -484,7 +520,7 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
         probe = plan(kind, form, now, cfg.canary, offered)
     keep = reforecast_v5_folder() / f"{glofas_v5.digest(probe.request)[:16]}.nc" if offer else None
     skip = (v5_reforecast and offer is None) or before_cutover(probe, form.nome, cfg.canary)
-    if client is None and not skip and not (keep is not None and keep.exists()):
+    if client is None and not skip and (keep is None or _arrival(keep) is None):
         if copernicus.ewds_key is None or not copernicus.attivo:
             log.error("glofas_canary.manca_chiave", hint="imposta COPERNICUS__EWDS_KEY")
             return 2
@@ -493,7 +529,9 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
         )
     # Una richiesta piccola, una sola: niente timeout, che la lascerebbe nella
     # coda dell'account condiviso con la produzione, e niente nuovo tentativo.
-    fetched = None if skip else await asyncio.to_thread(fetch, client, probe, cfg.canary.node, keep)
+    fetched = (
+        None if skip else await asyncio.to_thread(fetch, client, probe, cfg.canary.node, keep, now)
+    )
     if v5_reforecast and offer is None:
         criteria = [_c("reference_cycle", "inconclusive", no_offer)]
         details: dict[str, Any] = {"stage": "plan"}
@@ -545,8 +583,9 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
         exclusions=[],
         criteria=criteria,
     )
-    if offer is not None and upper != "INCONCLUSIVE":
-        # Una coda piena non cancella una prova buona: quella scade da sola.
+    if offer is not None and (details.get("stage") == "read" or upper == "NO-GO"):
+        # Una coda piena non cancella una prova buona, che scade da sola. Un file
+        # arrivato invece la sostituisce sempre, anche quando non prova niente.
         folder = reforecast_v5_folder()
         folder.mkdir(parents=True, exist_ok=True)
         proof = {
@@ -554,7 +593,7 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
             "fingerprint": reforecast_v5_fingerprint(cfg.canary),
             "reference_cycle": offer.cycle.isoformat(),
             "hindcast": offer.hindcast.isoformat(),
-            "verified_at": now.isoformat(),
+            "verified_at": details.get("fetched_at", now.isoformat()),
             "file_sha256": details.get("file_sha256"),
         }
         part = folder / f"{PROOF}.part"
@@ -614,6 +653,8 @@ def report_body(doc: Mapping[str, Any], reasons: list[str]) -> str:
         lines.append(
             f"- Corsa di riferimento: {doc['reference_cycle']}, data storica {doc['hindcast']}"
         )
+    if doc.get("requests") == 0:
+        lines.append(f"- Nessuna nuova richiesta: file riletto, arrivato il {doc['fetched_at']}")
     if doc.get("file_sha256"):
         lines.append(f"- SHA-256 del file: `{doc['file_sha256']}`")
     if f:

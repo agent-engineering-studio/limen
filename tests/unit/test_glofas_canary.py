@@ -42,6 +42,7 @@ def _write_v5(
     *,
     values: Any = None,
     leads: int = 7,
+    anticipi: bool = True,
     issued: date | None = None,
     attrs: dict[str, str] | None = None,
 ) -> None:
@@ -55,9 +56,10 @@ def _write_v5(
         t = ds.createVariable("forecast_reference_time", "f8", ("forecast_reference_time",))
         t.units = "days since 2000-01-01"
         t[:] = [(run - date(2000, 1, 1)).days]
-        p = ds.createVariable("forecast_period", "f8", ("forecast_period",))
-        p.units = "hours"
-        p[:] = [24.0 * (k + 1) for k in range(leads)]
+        if anticipi:
+            p = ds.createVariable("forecast_period", "f8", ("forecast_period",))
+            p.units = "hours"
+            p[:] = [24.0 * (k + 1) for k in range(leads)]
         v = ds.createVariable(
             "dis24", "f4", ("forecast_reference_time", "forecast_period", "latitude", "longitude")
         )
@@ -183,13 +185,13 @@ V5 = datetime(2026, 12, 20, 6, tzinfo=UTC)
 
 
 def _vincoli(days: tuple[str, ...], **altro: Any) -> Any:
-    """Il catalogo EWDS finto: come il vero, risponde anche a una data che non ha."""
-    chiesti: list[dict[str, Any]] = []
+    """Il catalogo EWDS finto: a un mese che non ha, risponde con la versione vuota."""
 
     async def vincoli(url: str, scelti: dict[str, list[str]]) -> dict[str, Any]:
-        chiesti.append(dict(scelti))
+        assert scelti["system_version"] == ["version_5_0"]
+        offerto = (scelti["year"], scelti["month"]) == (["2026"], ["12"])
         c = {
-            "system_version": ["version_5_0"],
+            "system_version": ["version_5_0"] if offerto else [],
             "product_type": ["control_reforecast", "ensemble_perturbed_reforecast"],
             "variable": ["average_river_discharge_in_the_last_24_hours"],
             "timespan": ["time_mean"],
@@ -202,7 +204,6 @@ def _vincoli(days: tuple[str, ...], **altro: Any) -> Any:
         }
         return c | altro
 
-    vincoli.chiesti = chiesti  # type: ignore[attr-defined]
     return vincoli
 
 
@@ -301,13 +302,23 @@ async def test_un_catalogo_che_non_offre_il_prodotto(
     assert _metrics(ri_previsione)["outcome"] == "INCONCLUSIVE"
 
 
+@pytest.mark.parametrize("risposta", [None, 500, [], {"day": [None]}])
 async def test_un_catalogo_che_non_risponde(
-    ri_previsione: Path, monkeypatch: pytest.MonkeyPatch
+    ri_previsione: Path, monkeypatch: pytest.MonkeyPatch, risposta: Any
 ) -> None:
-    async def giu(url: str, scelti: dict[str, list[str]]) -> dict[str, Any]:
-        raise httpx.ConnectError("giù")
+    async def giu(metodo: str, url: str, **kw: Any) -> httpx.Response:
+        if risposta is None:
+            raise httpx.ConnectError("giù")
+        if isinstance(risposta, dict):
+            risposta["system_version"] = ["version_5_0"]
+        codice, corpo = (risposta, {}) if isinstance(risposta, int) else (200, risposta)
+        return httpx.Response(codice, json=corpo, request=httpx.Request(metodo, url))
 
-    monkeypatch.setattr(eg, "vincoli_ri_previsione", giu)
+    monkeypatch.undo()
+    monkeypatch.setenv("LIMEN_REPORTS_DIR", str(ri_previsione / "reports"))
+    monkeypatch.setenv("LIMEN_GLOFAS_CANARY_FORM", "v5")
+    monkeypatch.setenv("LIMEN_GLOFAS_CANARY_DATASET", "reforecast")
+    monkeypatch.setattr(eg, "fetch_with_retry", giu)
     assert await glofas_canary.run(V5, client=_Rifatte()) == 0
     assert _metrics(ri_previsione)["outcome"] == "INCONCLUSIVE"
 
@@ -316,13 +327,18 @@ async def test_un_catalogo_che_non_risponde(
     ("kw", "outcome"),
     [
         ({"attrs": {}}, "INCONCLUSIVE"),  # versione mancante
-        ({"attrs": {"institution": "altro"}}, "INCONCLUSIVE"),
+        ({"attrs": {"institution": "altro"}}, "NO-GO"),  # il file dice un altro prodotto
+        ({"anticipi": False}, "INCONCLUSIVE"),
         ({"issued": date(2024, 12, 17)}, "INCONCLUSIVE"),  # altra data storica
         ({"leads": 5}, "NO-GO"),
         ({"values": [1, 2, 3, float("nan"), 5, 6, 7]}, "NO-GO"),
         ({"rotto": True}, "INCONCLUSIVE"),
         ({"fail_on": 1, "error": "Maximum number of queued requests"}, "INCONCLUSIVE"),
         ({"fail_on": 1, "error": "No data available"}, "INCONCLUSIVE"),
+        ({"fail_on": 1, "error": "MARS returned no data"}, "INCONCLUSIVE"),
+        ({"fail_on": 1, "error": "403 required licences not accepted"}, "INCONCLUSIVE"),
+        ({"fail_on": 1, "error": "500 Server Error"}, "INCONCLUSIVE"),
+        ({"fail_on": 1, "error": "Download failed: downloaded 3 of 9"}, "INCONCLUSIVE"),
         ({"fail_on": 1, "error": "invalid request: variable"}, "NO-GO"),
     ],
 )
@@ -338,14 +354,20 @@ async def test_cosa_non_autorizza_la_skill(
 async def test_lo_stesso_file_si_rilegge_senza_una_nuova_richiesta(ri_previsione: Path) -> None:
     assert await glofas_canary.run(V5, client=_Rifatte()) == 0
     secondo = _Rifatte()
-    assert await glofas_canary.run(V5 + timedelta(hours=1), client=secondo) == 0
+    # Rileggere non rinnova la prova: dopo un mese è scaduta lo stesso.
+    dopo = V5 + timedelta(days=31)
+    assert await glofas_canary.run(dopo, client=secondo) == 0
     assert secondo.calls == []
+    assert (await _skill(ri_previsione, dopo))["v5_proof_valid"] is False
     # Un file che non è un NetCDF non resta: la volta dopo si richiede.
     cartella = glofas_canary.reforecast_v5_folder()
     for f in cartella.glob("*.nc"):
         f.unlink()
     assert await glofas_canary.run(V5, client=_Rifatte(rotto=True)) == 0
     assert list(cartella.glob("*.nc")) == []
+    terzo = _Rifatte()
+    assert await glofas_canary.run(V5, client=terzo) == 0
+    assert len(terzo.calls) == 1
 
 
 async def test_una_coda_piena_non_cancella_la_prova_buona(
@@ -357,9 +379,37 @@ async def test_una_coda_piena_non_cancella_la_prova_buona(
     piena = _Rifatte(fail_on=1, error="Maximum number of queued requests")
     assert await glofas_canary.run(dopo, client=piena) == 0
     assert (await _skill(ri_previsione, dopo))["v5_proof_valid"] is True
-    # Un'incompatibilità dimostrata invece la sostituisce.
-    assert await glofas_canary.run(dopo, client=_Rifatte(leads=5)) == 0
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [{"leads": 5}, {"attrs": {}}, {"rotto": True}, {"issued": date(2024, 12, 21)}],
+)
+async def test_un_file_che_la_contraddice_sostituisce_la_prova(
+    ri_previsione: Path, monkeypatch: pytest.MonkeyPatch, kw: dict[str, Any]
+) -> None:
+    assert await glofas_canary.run(V5, client=_Rifatte()) == 0
+    monkeypatch.setattr(eg, "vincoli_ri_previsione", _vincoli(("13", "17", "21")))
+    dopo = V5 + timedelta(days=2)
+    assert await glofas_canary.run(dopo, client=_Rifatte(**kw)) == 0
     assert (await _skill(ri_previsione, dopo))["v5_proof_valid"] is False
+
+
+async def test_a_gennaio_vale_la_corsa_di_dicembre(ri_previsione: Path) -> None:
+    client = _Rifatte()
+    assert await glofas_canary.run(datetime(2027, 1, 2, 6, tzinfo=UTC), client=client) == 0
+    ((_, r),) = client.calls
+    assert (r["year"], r["month"], r["day"]) == (["2026"], ["12"], ["17"])
+
+
+async def test_il_go_della_previsione_non_sblocca_la_skill(
+    ri_previsione: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LIMEN_GLOFAS_CANARY_DATASET", "forecast")
+    monkeypatch.setattr(gs, "config", lambda: _canary_cfg())
+    assert await glofas_canary.run(V5, client=_V5()) == 0
+    assert _metrics(ri_previsione)["outcome"] == "GO"
+    assert (await _skill(ri_previsione, V5))["v5_proof_valid"] is False
 
 
 async def test_la_prova_scade_e_vale_per_una_configurazione(
