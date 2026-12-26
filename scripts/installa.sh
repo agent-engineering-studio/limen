@@ -290,6 +290,10 @@ else
   nota "nessuna immagine pubblicata per $tag ($(uname -m)): le costruisco qui (qualche minuto)."
 fi
 
+# IRENE riserva 7 GB di memoria e scarica pesi di terzi senza che nessuno lo
+# chiami: chi installa lo accende se gli serve, con LIMEN_IRENE=1.
+imposta LIMEN_IRENE 0
+
 # Il profilo meteo (#862), opt-in. `autonomous`: un'istanza Open-Meteo propria
 # (profilo compose `meteo`, ~11 GB di disco) per previsione, archivio, portate
 # e onde; nuovo_host.sh la avvia, poi `scripts/weather_profile.sh autonomous` scrive il
