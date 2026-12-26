@@ -42,6 +42,9 @@ paths:
   - "src/limen/data/migrations/128_event_corrections.sql"
   - "src/limen/ml/feature_store.py"
   - "src/limen/ml/shadow.py"
+  - "src/limen/data/migrate.py"
+  - "src/limen/cli/production_check.py"
+  - "src/limen/cli/eo_quality_report.py"
 ---
 
 # The lab: truth catalogue, decider, parameters, planner, campaigns
