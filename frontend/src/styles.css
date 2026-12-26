@@ -4450,10 +4450,6 @@ html[lang="en"] .app-nav a {
 .prev-stato.is-unknown {
   border: 1px solid var(--line-contrast);
 }
-.prev-stato.is-quiet svg {
-  color: var(--ok);
-  flex: none;
-}
 .prev-stato.is-alert {
   flex-direction: column;
   align-items: stretch;

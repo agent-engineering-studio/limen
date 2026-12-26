@@ -164,3 +164,23 @@ export function urlTile(tileserv: string, layer: string, query = ""): string {
 export function riskTileUrl(tileserv: string, src: Pick<RiskTileSource, "tileLayer" | "tileQuery">): string {
   return urlTile(tileserv, src.tileLayer, src.tileQuery);
 }
+
+const TRASPARENTE = "rgba(0,0,0,0)";
+
+/** Il colore del comune. `v_comune_tiles` porta solo il pericolo peggiore dei
+ *  tre: con un pericolo solo scelto si colora se è quello, e mai dove si
+ *  vedono già le celle, o un incendio tingerebbe la mappa delle frane. */
+export function coloreComune(
+  hazard: HazardType,
+  multi: boolean,
+  cellMinZoom: number,
+): unknown {
+  const classe = maplibreColorMatch("worst_class");
+  if (multi) return classe;
+  const altro = [
+    "all",
+    ["!=", ["get", "worst_hazard"], hazard],
+    ["in", ["get", "worst_class"], ["literal", ["Low", "Moderate", "High", "VeryHigh"]]],
+  ];
+  return ["step", ["zoom"], ["case", altro, TRASPARENTE, classe], cellMinZoom, TRASPARENTE];
+}

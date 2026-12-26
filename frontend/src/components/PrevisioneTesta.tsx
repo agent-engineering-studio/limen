@@ -83,7 +83,7 @@ const T = testi(
     titolo: "Previsione 72 ore",
     prossima: (q: string) => `prossima ${q}`,
     quiete:
-      "Nessun avviso previsionale nelle ultime 72 ore: nessuna regione con celle previste in classe alta. La mappa mostra anche le moderate.",
+      "Nessun avviso previsionale inviato nelle ultime 72 ore. Gli avvisi controllano una sola scadenza: sulla mappa possono esserci celle in classe alta anche senza avviso.",
     senzaPrevisione:
       "Nessuna previsione valida nelle ultime 72 ore: non si può dire se ci siano pericoli in arrivo.",
     incompleta: (elenco: string) =>
@@ -111,7 +111,7 @@ const T = testi(
     titolo: "72-hour forecast",
     prossima: (q: string) => `next ${q}`,
     quiete:
-      "No forecast notices in the last 72 hours: no region has cells forecast in a high class. The map also shows the moderate ones.",
+      "No forecast notice sent in the last 72 hours. Notices check a single lead time: the map can show cells in a high class even without a notice.",
     senzaPrevisione:
       "No valid forecast in the last 72 hours: it cannot say whether any hazard is coming.",
     incompleta: (elenco: string) =>
@@ -196,9 +196,6 @@ export default function PrevisioneTesta(): JSX.Element {
         </div>
       ) : allerte.length === 0 ? (
         <div className="prev-stato is-quiet">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
-            <path d="M5 12l5 5L20 7" stroke="currentColor" strokeWidth="2" />
-          </svg>
           <span>{t.quiete}</span>
         </div>
       ) : (

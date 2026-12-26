@@ -52,7 +52,7 @@ import { COLORE_LIVELLO, popupStazione, RAGGIO_LIVELLO } from "../lib/stazioni";
 import type { ProprietaStazione } from "../lib/stazioni";
 import { maplibreColorMatch, maplibreWorstHazardLine } from "../lib/risk-colors";
 import { assicuraPmtiles } from "../lib/pmtiles";
-import { maxzoomSorgente, riskTileSource, urlTile } from "../lib/risk-tiles";
+import { coloreComune, maxzoomSorgente, riskTileSource, urlTile } from "../lib/risk-tiles";
 import { LETTERE } from "./HazardSelector";
 
 const SOURCE_ID = "limen-risk";
@@ -705,7 +705,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         minzoom: COMUNE_MIN_ZOOM,
         maxzoom: COMUNE_MAX_ZOOM,
         paint: {
-          "fill-color": maplibreColorMatch("worst_class") as never,
+          "fill-color": coloreComune(hazard, multi, cellMinZoom) as never,
           "fill-opacity": 0.7,
           "fill-outline-color": "#2c3846",
         },
@@ -720,9 +720,9 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         minzoom: COMUNE_MIN_ZOOM,
         maxzoom: COMUNE_MAX_ZOOM,
         filter: [
-          "in",
-          ["get", "worst_class"],
-          ["literal", ["High", "VeryHigh"]],
+          "all",
+          ["in", ["get", "worst_class"], ["literal", ["High", "VeryHigh"]]],
+          multi ? true : ["==", ["get", "worst_hazard"], hazard],
         ],
         layout: {
           visibility: futuro ? "none" : "visible",

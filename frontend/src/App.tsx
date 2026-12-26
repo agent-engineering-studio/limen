@@ -60,6 +60,7 @@ import { useHazard, useNomePericolo } from "./lib/hazard";
 import { config } from "./lib/env";
 import { OVERLAYS, overlayDisponibile, testoOverlay } from "./lib/overlays";
 import { useLivelloAllerta } from "./lib/comune-alerts-layer";
+import { riskTileSource } from "./lib/risk-tiles";
 import FasciaDemo, { LinkDemo } from "./components/FasciaDemo";
 import LegendaZen from "./components/zen/LegendaZen";
 import PiePagina from "./components/zen/PiePagina";
@@ -85,6 +86,8 @@ const T = testi(
       "Da questa distanza la previsione non si vede: avvicina la mappa, o scegli la scadenza nell'elenco dei comuni. Vuota non vuol dire calma.",
     soloFrane:
       "Da questa distanza i colori sono delle sole frane, la cella peggiore di ogni regione. Allagamenti e incendi si vedono avvicinando la mappa.",
+    comuniVuoti:
+      "I comuni dove un altro pericolo è più alto prendono il colore della regione: avvicina la mappa per vedere il loro.",
     previsto: (h: number, quando: string) => `Previsto a +${h} h · ${quando}`,
     valoriAdesso: "Qui sotto i valori di adesso.",
     soloSoglia: "Solo sopra soglia",
@@ -127,6 +130,8 @@ const T = testi(
       "The forecast is not visible from this far: zoom in, or pick the lead time in the list of municipalities. Empty does not mean calm.",
     soloFrane:
       "From this far the colours are for landslides only, the worst cell of each region. Floods and wildfires show when you zoom in.",
+    comuniVuoti:
+      "Municipalities where another hazard is higher take the colour of their region: zoom in to see their own.",
     previsto: (h: number, quando: string) => `Forecast at +${h} h · ${quando}`,
     valoriAdesso: "Below, the values for now.",
     soloSoglia: "Above threshold only",
@@ -238,6 +243,12 @@ function LivelloAttivo({ orizzonte, zoom }: { orizzonte: number; zoom: number })
       ) : null}
       {orizzonte > 0 && lontano ? (
         <strong className="map-testa-nota">{t.troppoLontano}</strong>
+      ) : null}
+      {orizzonte === 0 &&
+      !multi &&
+      !lontano &&
+      zoom < riskTileSource(selected, false, 0).cellMinZoom ? (
+        <strong className="map-testa-nota">{t.comuniVuoti}</strong>
       ) : null}
       {multi || selected === "landslide" ? (
         <span className="map-testa-nota">{t.notaNeve}</span>
