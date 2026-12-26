@@ -75,10 +75,11 @@ class Mac:
     def docker(self, *, acceso: bool, manifesto: str = "exit 1", proxy: bool = False) -> None:
         # Il Docker di Limen (Colima) risponde sempre, quello di default solo se acceso.
         spento = "" if acceso else '[ -n "$DOCKER_HOST" ] || exit 1; '
+        porte = "echo 443/tcp - 127.0.0.1:443; echo 80/tcp - 127.0.0.1:80" if proxy else ":"
         self.programma(
             "docker",
             f'case "$1" in info) {spento}echo {16 * _GB};; manifest) {manifesto};; '
-            f"port) {'echo 443/tcp - 127.0.0.1:443; echo 80/tcp - 127.0.0.1:80' if proxy else ':'};; esac",
+            f"port) {porte};; esac",
         )
 
     def togli(self, nome: str) -> None:
