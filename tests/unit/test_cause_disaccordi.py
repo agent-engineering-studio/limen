@@ -139,6 +139,13 @@ def test_l_avviso_accanto_o_il_giorno_vicino_e_luogo_o_giorno() -> None:
     assert _mancato([*_zone(), *_zone(D + timedelta(days=1), avvisi={"2"})]) is C.NON_SI_SA
 
 
+def test_l_avviso_in_un_altro_comune_della_stessa_zona_e_luogo_sbagliato() -> None:
+    comuni = [_comune("1", 11.2), _comune("9", 11.8, True)]
+    zone = zone_giorno(F, D, comuni, _bollettino(D), {"1"})
+    # Un errore solo: la zona ha avuto un evento, non è un avviso a vuoto.
+    assert [e.causa for e in cd.errori([_evento("1", 11.2)], zone, R)] == [C.LUOGO_O_GIORNO]
+
+
 def test_un_altro_pericolo_non_spiega_l_errore() -> None:
     assert _mancato([*_zone(), *_zone(avvisi={"2"}, h=W)]) is C.NON_SI_SA
 

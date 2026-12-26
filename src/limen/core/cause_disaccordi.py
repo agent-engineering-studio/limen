@@ -88,8 +88,8 @@ def causa(
 ) -> Causa:
     """La causa di un errore **misurato**: un evento mancato o un avviso senza evento.
 
-    ``altrove``: l'avviso (o l'evento) c'era in una zona confinante, o nella stessa
-    zona il giorno prima o dopo; ``None`` = non si può escludere.
+    ``altrove``: l'avviso (o l'evento) c'era in un altro comune della zona, in una
+    zona confinante, o nella stessa zona il giorno prima o dopo; ``None`` = non si può escludere.
     """
     if altrove:
         return Causa.LUOGO_O_GIORNO
@@ -109,7 +109,7 @@ def causa(
 def _altrove(
     zone: Sequence[ZonaGiorno], comuni: Iterable[str], giorno: date, *, per_avviso: bool
 ) -> bool | None:
-    """Se accanto, il giorno stesso, o lì, il giorno prima o dopo, c'era ciò che manca:
+    """Se lì intorno, il giorno stesso, o lì, il giorno prima o dopo, c'era ciò che manca:
     un avviso (``per_avviso``) o un evento. ``zone``: di un pericolo solo.
 
     ``None`` se non si può escludere: una di quelle zone non è misurata, o un giorno
@@ -117,8 +117,9 @@ def _altrove(
     """
     cercati = set(comuni)
     oggi = [z for z in zone if z.giorno == giorno]
-    vicine = {v for z in oggi if cercati & z.istat for v in z.vicine}
-    gruppi = [[z for z in oggi if z.indice in vicine]]
+    # Con la zona stessa: per un evento mancato, l'avviso era in un altro suo comune.
+    intorno = {v for z in oggi if cercati & z.istat for v in (z.indice, *z.vicine)}
+    gruppi = [[z for z in oggi if z.indice in intorno]]
     for scarto in (-1, 1):
         altro = giorno + timedelta(days=scarto)
         gruppi.append([z for z in zone if z.giorno == altro and cercati & z.istat])
