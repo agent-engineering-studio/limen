@@ -655,7 +655,7 @@ resumes from the tiles already in, and the file carries its provenance
 account the 2024 map comes from WEkEO instead, without this library. Code:
 [`integrations/imperviousness/`](../src/limen/integrations/imperviousness/).
 
-**For AI agents.** `imageserver-mcp` (`pip install "imageserver-export[mcp]"`)
+**For AI agents.** `imageserver-mcp` (`pip install "imageserver-export[mcp]~=0.2.0"`)
 lets an agent read any ImageServer: `describe_layer`, `sample_point` (the
 value at a place, with its label), `area_summary` (mean, valid share and
 class counts of a box), `export_area`. Every number comes from the library,

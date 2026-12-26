@@ -6,11 +6,11 @@
     },
     "imageserver": {
       "command": "uvx",
-      "args": ["--from", "imageserver-export[mcp]~=0.2", "imageserver-mcp"]
+      "args": ["--from", "imageserver-export[mcp]~=0.2.0", "imageserver-mcp"]
     },
     "copernicus-ems": {
       "command": "uvx",
-      "args": ["--from", "copernicus-ems[mcp]~=0.7", "copernicus-ems-mcp"]
+      "args": ["--from", "copernicus-ems[mcp]~=0.12.0", "copernicus-ems-mcp"]
     }
   }
 }

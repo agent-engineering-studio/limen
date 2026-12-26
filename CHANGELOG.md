@@ -16,6 +16,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 * **Le misure pubblicate nel manuale sono quelle nazionali in archivio, con il
   numero di casi e i limiti (#1066).** Prima citavano la sola Basilicata.
 
+* **`scripts/mac.sh avvia` accende anche la mappa e il server per Claude (#1066).**
+* **L'installazione evita le porte di altri programmi (#1066).** Su `localhost`,
+  se 80 o 443 sono occupate, ne sceglie altre e stampa l'indirizzo giusto.
+* **La macchina virtuale del Mac parte anche con i backup dentro la cartella di
+  Limen (#1066).**
+* **`.mcp.json`**: `copernicus-ems` e `imageserver-export` alle versioni che
+  contengono ancora il server MCP.
+
 ### Security
 
 * filelock 4.7, setuptools 84 e, per le prove nel browser, Playwright 1.55.1.
