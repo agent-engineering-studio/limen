@@ -68,13 +68,11 @@ def cell_means(
             projected = reproject(geom)
             try:
                 data, _ = raster_mask(src, [projected], crop=True, filled=False)
-            except Exception as exc:  # pragma: no cover — rasterio errors
-                log.warning(
-                    "imperviousness.cell_skip",
-                    cell_id=cell_id,
-                    error=str(exc),
-                    error_type=type(exc).__name__,
-                )
+            except ValueError as exc:
+                # Solo «fuori dal raster» è un dato mancante. Un file illeggibile deve
+                # fermare il passo: scritto come assenza cancellerebbe valori buoni.
+                if "overlap" not in str(exc):
+                    raise
                 continue
             band = data[0].astype("float32", copy=False)
             mask = np.ma.getmaskarray(band) if isinstance(band, np.ma.MaskedArray) else None
@@ -107,9 +105,19 @@ async def sync_imperviousness_for_aois(
             continue
         means = cell_means(raster_path=path, cells=cells)
         if not means:
-            log.info("imperviousness.no_coverage", aoi_id=aoi_id, cells=len(cells))
+            log.warning("imperviousness.no_coverage", aoi_id=aoi_id, cells=len(cells))
             continue
+        missing = [cell_id for cell_id in cells if cell_id not in means]
         async with acquire() as conn:
+            cleared = await conn.fetchval(
+                """
+                SELECT count(*) FROM cell_static_factors
+                 WHERE cell_id = ANY($1::text[]) AND imperviousness_norm IS NOT NULL
+                """,
+                missing,
+            )
+            if cleared:
+                log.warning("imperviousness.cells_cleared", aoi_id=aoi_id, cells=cleared)
             await conn.executemany(
                 """
                 UPDATE cell_static_factors

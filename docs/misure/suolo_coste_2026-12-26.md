@@ -15,33 +15,39 @@ celle sul confine fra due regioni si sovrappongono a un'altra e qui non sono val
 
 ## Il mare conta come terreno permeabile
 
-Dei 532.951 pixel di mare dentro le celle, 295.557 valgono 0 e non «senza dato». La media della cella
-li comprende, quindi una cella di riva risulta più permeabile della sua parte di terra.
+Le celle non sono ritagliate sulla riva. Le celle di costa con una parte fuori dai comuni sono 7.788;
+2.006 celle sul confine con l'estero sono escluse. Dei loro 430.163 pixel fuori dai comuni, 215.748
+hanno un valore e non «senza dato» (contando anche il confine estero, il 93 % di questi valori è 0).
+La media li comprende, quindi una cella di riva risulta più permeabile della sua parte di terra.
 
-| Differenza fra «solo terra» e valore attuale | Celle |
-|---|---|
-| più di 0,02 | 3.010 |
-| più di 0,05 | 2.109 |
-| più di 0,10 | 1.386 |
-| più di 0,20 | 693 |
-| più di 0,30 | 365 |
-
-Molte di queste celle sono quasi tutte mare. Con almeno il 20 % di terra, 1.411 celle cambiano di più
-di 0,05 e 430 passerebbero 0,30, il valore da cui il motore considera una cella tutta costruita.
+| Differenza fra «solo terra» e valore attuale | Tutte | Con almeno il 20 % di terra |
+|---|---|---|
+| più di 0,02 | 2.989 | 2.153 |
+| più di 0,05 | 2.097 | 1.402 |
+| più di 0,10 | 1.379 | 832 |
+| più di 0,20 | 691 | 330 |
+| più di 0,30 | 363 | 132 |
 
 | Cella | Comune | Oggi | Solo terra | Quota di mare |
 |---|---|---|---|---|
-| `it-puglia\|135\|166` | Bari | 0,180 | 0,935 | 0,94 |
-| `it-puglia\|66\|196` | Taranto | 0,173 | 0,877 | 0,93 |
-| `it-campania\|72\|62` | Castellammare di Stabia | 0,257 | 0,984 | 0,89 |
-| `it-friuli-venezia-giulia\|3\|115` | Trieste | 0,106 | 0,864 | 0,91 |
+| `it-sicilia\|197\|291` | Melilli | 0,219 | 0,791 | 0,75 |
+| `it-campania\|78\|60` | Torre Annunziata | 0,300 | 0,851 | 0,76 |
+| `it-sardegna\|226\|117` | Olbia | 0,259 | 0,805 | 0,74 |
+| `it-liguria\|69\|108` | Genova | 0,341 | 0,855 | 0,70 |
+| `it-puglia\|147\|127` | Trani | 0,291 | 0,795 | 0,76 |
+
+Con almeno il 20 % di terra, 428 celle passerebbero 0,30: fuori dalla mappa ISPRA è il valore da cui
+il motore considera una cella tutta costruita. L'amplificazione della pioggia cresce invece su tutte.
 
 ## Limiti
 
 - La direzione è rassicurante: il pericolo da pioggia può risultare più basso sulle coste costruite.
   Quanto cambiano i punteggi **non è misurato qui**.
 - I confini comunali sono la maschera di terra: porti e moli fuori dal confine contano come mare.
+- Le celle verso l'estero sono tolte con riquadri di coordinate: vicino a Ventimiglia e Trieste il
+  taglio è approssimato.
 - Con lo strato 2018 l'effetto non è stato controllato.
+- La misura viene da uno script di lavoro, non da un comando di `limen`.
 
 ## Fonte
 

@@ -102,6 +102,9 @@ class _Conn:
     async def executemany(self, _sql: str, rows: list[tuple[str, float]]) -> None:
         self.updates.extend(rows)
 
+    async def fetchval(self, _sql: str, _ids: list[str]) -> int:
+        return 0
+
 
 def _use(monkeypatch: pytest.MonkeyPatch, module: Any, conn: _Conn) -> None:
     @asynccontextmanager
@@ -123,6 +126,22 @@ async def test_sync_imperviousness_writes_covered_cells(
     )
     assert written == 1
     assert conn.updates == [("dentro", pytest.approx(0.4)), ("fuori", None)]
+
+
+async def test_an_unreadable_raster_never_clears_good_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raster = _geotiff(tmp_path / "imd.tif", np.full((10, 10), 40.0))
+    conn = _Conn({"dentro": _INSIDE})
+    _use(monkeypatch, imperv, conn)
+
+    def _disco_staccato(*_: object, **__: object) -> None:
+        raise rasterio.errors.RasterioIOError("read failed")
+
+    monkeypatch.setattr("rasterio.mask.mask", _disco_staccato)
+    with pytest.raises(OSError, match="read failed"):
+        await imperv.sync_imperviousness_for_aois(aoi_ids=["it-x"], raster_path=raster)
+    assert conn.updates == []
 
 
 async def test_sync_imperviousness_with_no_coverage_writes_nothing(
