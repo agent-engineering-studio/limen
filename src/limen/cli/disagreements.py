@@ -59,8 +59,8 @@ def testo(errori: Sequence[cd.Errore], r: confronto.Raccolta) -> str:
             "- Il primo e l'ultimo giorno del periodo non vedono quello accanto, fuori periodo.",
             "- Una zona senza una misura completa non conta fra gli avvisi. Accanto a un evento "
             "mancato impedisce di escludere il luogo sbagliato: il caso è «non si può dire».",
-            "- Un avviso in un altro comune della stessa zona, lo stesso giorno, non conta come "
-            "«luogo sbagliato».",
+            "- «Luogo sbagliato»: Limen avvisava un altro comune della stessa zona, o una zona "
+            "confinante. Una zona ha decine di comuni: può voler dire anche molti chilometri.",
             "- Uno sbaglio di luogo o di giorno può contare due volte: come evento mancato e "
             "come avviso senza evento.",
             f"- Un evento può entrare nel registro fino a {confronto.GIORNI_DI_RACCOLTA} giorni "
