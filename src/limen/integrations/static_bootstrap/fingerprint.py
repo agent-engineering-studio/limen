@@ -76,7 +76,8 @@ STEP_VERSION: dict[str, int] = {
     "flow_graph": 1,
     # I parametri di `config/twi.yaml` stanno nell'impronta, non qui.
     "twi": 1,
-    "imperviousness": 1,
+    # 2: media sulla sola terra della cella, il mare viene da CORINE (#1060).
+    "imperviousness": 2,
     "water_wetness": 1,
     # 2: la litologia si legge da `legenda_li` e non più dalla prima colonna
     # di testo (`gml_id`), che dava «unknown» a ogni cella d'Italia.

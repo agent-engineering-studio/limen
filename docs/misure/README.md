@@ -6,6 +6,7 @@ riscrive questo indice: non modificarlo a mano.
 
 | generato | report | versioni | commit | comando |
 |---|---|---|---|---|
+| 2026-12-26 | [suolo_solo_terra_2026-12-26.md](suolo_solo_terra_2026-12-26.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `aa5229ab4386` | `rep_terra.py` |
 | 2026-12-26 | [suolo_coste_2026-12-26.md](suolo_coste_2026-12-26.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `f24260765d05` | `coste_rep.py` |
 | 2026-12-26 | [soil_landslides_2026-12-26.md](soil_landslides_2026-12-26.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `c33cc72d74e9` | `limen soil-landslides` |
 | 2026-12-26 | [suolo_2024_effetto_2026-12-26.md](suolo_2024_effetto_2026-12-26.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `da82064693f2` | `rep.py` |

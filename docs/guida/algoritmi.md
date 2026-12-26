@@ -271,7 +271,7 @@ e non la somma: due segnali modesti non fanno un'alluvione grave.
 | Pioggia prevista | I millimetri attesi nelle prossime {{param:flood.pluvial.window_hours}} ore | [Open-Meteo](#/fonti/open-meteo) |
 | Pioggia già caduta | I millimetri misurati nelle ultime {{param:flood.pluvial.observed.hours}} ore | [radar e pluviometri della Protezione Civile](#/fonti/dpc-radar) |
 | Umidità del suolo | Quanta acqua il terreno può ancora bere | [Open-Meteo](#/fonti/open-meteo) |
-| Suolo coperto | La quota di asfalto e cemento | [Imperviousness](#/fonti/imperviousness) |
+| Suolo coperto | La quota di asfalto e cemento sulla terra della cella, senza il mare | [Imperviousness](#/fonti/imperviousness) |
 | Portata | Il picco del fiume nei prossimi 7 giorni, rispetto alla sua piena ordinaria | [GloFAS](#/fonti/glofas) |
 | Incendio recente | I mesi dall'ultimo fuoco nella cella | [EFFIS](#/fonti/effis), [NASA FIRMS](#/fonti/firms) |
 

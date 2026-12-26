@@ -861,3 +861,24 @@ async def test_un_raster_del_suolo_che_non_serve_non_segna_il_passo_come_fatto(
     scrivi(16.8, 41.25)
     await bootstrap_static_for_aoi(_AOI_ID)
     assert all(v == pytest.approx(0.4) for v in await valori())
+
+    # CORINE arrivato dopo dice dov'è il mare: la media va rifatta, non creduta fatta.
+    corine = tmp_path / "clc.tif"
+    corine.write_bytes(raster.read_bytes())
+    with rasterio.open(corine, "r+") as dst:
+        dst.write(np.full((100, 100), 211, dtype="uint8"), 1)
+    async with acquire() as conn:
+        await conn.execute("UPDATE cell_static_factors SET imperviousness_norm = 0.7")
+    await bootstrap_static_for_aoi(_AOI_ID)
+    assert await valori() == {0.7}
+    monkeypatch.setenv("LIMEN_CORINE_RASTER", str(corine))
+    await bootstrap_static_for_aoi(_AOI_ID)
+    assert all(v == pytest.approx(0.4) for v in await valori())
+
+    # E se poi manca, la media buona non si rifà col mare dentro, neanche forzando.
+    async with acquire() as conn:
+        await conn.execute("UPDATE cell_static_factors SET imperviousness_norm = 0.8")
+    monkeypatch.delenv("LIMEN_CORINE_RASTER")
+    for force in (False, True):
+        await bootstrap_static_for_aoi(_AOI_ID, force=force)
+        assert await valori() == {0.8}

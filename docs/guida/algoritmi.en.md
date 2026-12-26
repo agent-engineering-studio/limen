@@ -271,7 +271,7 @@ not the sum: two modest signals do not make a severe flood.
 | Forecast rain | The millimetres expected in the next {{param:flood.pluvial.window_hours}} hours | [Open-Meteo](#/fonti/open-meteo) |
 | Rain already fallen | The millimetres measured in the last {{param:flood.pluvial.observed.hours}} hours | [Protezione Civile radar and rain gauges](#/fonti/dpc-radar) |
 | Soil moisture | How much water the ground can still absorb | [Open-Meteo](#/fonti/open-meteo) |
-| Sealed soil | The share of asphalt and concrete | [Imperviousness](#/fonti/imperviousness) |
+| Sealed soil | The share of asphalt and concrete on the land of the cell, without the sea | [Imperviousness](#/fonti/imperviousness) |
 | Discharge | The river's peak in the next 7 days, against its ordinary high flow | [GloFAS](#/fonti/glofas) |
 | Recent wildfire | Months since the last fire in the cell | [EFFIS](#/fonti/effis), [NASA FIRMS](#/fonti/firms) |
 
