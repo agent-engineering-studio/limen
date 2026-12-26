@@ -122,7 +122,7 @@ async def test_sync_imperviousness_writes_covered_cells(
         aoi_ids=["it-x", "it-vuota"], raster_path=raster
     )
     assert written == 1
-    assert conn.updates == [("dentro", pytest.approx(0.4))]
+    assert conn.updates == [("dentro", pytest.approx(0.4)), ("fuori", None)]
 
 
 async def test_sync_imperviousness_with_no_coverage_writes_nothing(

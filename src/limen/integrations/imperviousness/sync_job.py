@@ -116,7 +116,9 @@ async def sync_imperviousness_for_aois(
                    SET imperviousness_norm = $2, updated_at = now()
                  WHERE cell_id = $1
                 """,
-                list(means.items()),
+                # Anche le celle senza dato: il valore di una mappa precedente non deve
+                # restare con l'etichetta di quella nuova.
+                [(cell_id, means.get(cell_id)) for cell_id in cells],
             )
         written += len(means)
         log.info("imperviousness.aoi.done", aoi_id=aoi_id, cells_written=len(means))
