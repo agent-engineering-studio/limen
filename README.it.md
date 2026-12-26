@@ -42,7 +42,7 @@ claude mcp add --scope user --transport http limen http://127.0.0.1:8766/mcp
 
 Poi chiedi, per esempio: «Con Limen, com'è la situazione a Potenza oggi?» oppure «Quali comuni della Campania sono più a rischio, e perché?». Claude legge i dati e non può cambiare i punteggi.
 
-Sul Mac `scripts/mac.sh avvia` riaccende tutto e `scripts/mac.sh ferma` lo spegne. I dettagli sono nella [guida all'installazione](./docs/guida/installare.md) e nella [guida per Claude](./docs/claude-mcp.md).
+Su Linux il server per Claude si accende con la riga `LIMEN_AGENTI=1` nel file `.env`. Sul Mac è già acceso: `scripts/mac.sh avvia` riaccende tutto e `scripts/mac.sh ferma` lo spegne. I dettagli sono nella [guida all'installazione](./docs/guida/installare.md) e nella [guida per Claude](./docs/claude-mcp.md).
 
 ## Il collaudo
 
