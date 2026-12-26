@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from limen_core.susceptibility import SpatialCV, block_bootstrap
+from limen_core.susceptibility import SpatialCV, bins, block_bootstrap
 from numpy.typing import NDArray
 
 from limen.cli import hrl_compare, provenienza
@@ -41,6 +41,7 @@ from limen.core.logging import get_logger
 from limen.data.db import acquire, lifespan_pool
 from limen.data.repos import susceptibility_lab_repo
 from limen.data.repos.aoi_repo import list_aoi_ids
+from limen.data.repos.catalogo_verita_repo import landslide_overlay, overlaid
 from limen.integrations.imperviousness import compare
 from limen.integrations.imperviousness.fetch import DEST_2024
 from limen.integrations.imperviousness.sync_job import IMPERVIOUSNESS_RASTER_ENV
@@ -56,6 +57,9 @@ MIN_GAIN = 0.01
 GO_SHARE = 2 / 3
 MIN_REGIONS = 10
 AREA_SHARE = 0.20
+#: Solo per la tabella descrittiva, aggiunta dopo la misura.
+FLAT_DEG = 5.0
+DATED_SOURCES = ("franeitalia", "IR", "NR")
 TRUTHS = {"iffi": "IFFI", "dated": "Frane datate"}
 _WORKERS = 5
 
@@ -68,6 +72,8 @@ class Region:
     cells: list[lab.LabCell]
     boxes: dict[str, Box]
     dated: frozenset[str]
+    #: Frane datate usate, per fonte.
+    sources: dict[str, int]
 
 
 def zonal(
@@ -180,6 +186,32 @@ def measure(region: Region, soil: Mapping[str, tuple[float, float]], truth: str)
     return out
 
 
+def context(
+    regions: Sequence[Region], soils: Sequence[Mapping[str, tuple[float, float]]]
+) -> list[dict[str, Any]]:
+    """Quota di celle franose per pendenza e suolo sigillato. Descrittiva, non decide."""
+    classify = soil_class("density")
+    counts: dict[tuple[bool, str], list[int]] = {}
+    for region, soil in zip(regions, soils, strict=True):
+        for c in with_soil(region.cells, {"density": soil}):
+            slope, sealed = c.values.get("slope_deg"), classify(c)
+            if not isinstance(slope, float) or sealed is None:
+                continue
+            n = counts.setdefault((slope >= FLAT_DEG, sealed), [0, 0, 0])
+            n[0] += 1
+            n[1] += c.landslide
+            n[2] += c.cell_id in region.dated
+    # In ordine di quota sigillata, non alfabetico.
+    of = bins(EDGES["density"])
+    order = [of(v) for v in (0.0, *EDGES["density"])]
+    return [
+        {"steep": steep, "sealed": sealed, "cells": n, "iffi": iffi, "dated": dated}
+        for (steep, sealed), (n, iffi, dated) in sorted(
+            counts.items(), key=lambda kv: (kv[0][0], order.index(kv[0][1]))
+        )
+    ]
+
+
 def outcome(result: Mapping[str, Any]) -> str | None:
     """``benefit``, ``worse`` o ``none``; ``None`` se la regione non è valutata."""
     if not result.get("evaluated"):
@@ -211,25 +243,30 @@ def verdict(regions: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return {"static": decision, "temporal": "INCONCLUSIVE", "counts": counts}
 
 
-async def _load(aoi: str) -> Region:
+_DATED_SQL = """
+SELECT g.id, e.source, count(*) AS n
+  FROM grid_cells g JOIN landslide_events e ON ST_Intersects(g.geom, e.geom)
+ WHERE g.aoi_id = $1 AND e.geographic_accuracy IN ('P0', 'P1') AND e.source = ANY($2::text[])
+ GROUP BY g.id, e.source
+"""
+
+
+async def load(aoi: str) -> Region:
     rows = await susceptibility_lab_repo.cells(aoi)
+    sql, extra = overlaid(_DATED_SQL, await landslide_overlay(), 3)
     async with acquire() as conn:
         boxes = await conn.fetch(
             "SELECT id, ST_XMin(g) AS x0, ST_YMin(g) AS y0, ST_XMax(g) AS x1, ST_YMax(g) AS y1 "
             "FROM (SELECT id, ST_Transform(geom, 3035) AS g FROM grid_cells WHERE aoi_id = $1) t",
             aoi,
         )
-        dated = await conn.fetch(
-            "SELECT DISTINCT g.id FROM grid_cells g JOIN landslide_events e "
-            "ON ST_Intersects(g.geom, e.geom) "
-            "WHERE g.aoi_id = $1 AND e.geographic_accuracy IN ('P0', 'P1')",
-            aoi,
-        )
+        dated = await conn.fetch(sql, aoi, list(DATED_SOURCES), *extra)
     return Region(
         aoi,
         to_cells(rows),
         {str(r["id"]): (r["x0"], r["y0"], r["x1"], r["y1"]) for r in boxes},
         frozenset(str(r["id"]) for r in dated),
+        {s: sum(r["n"] for r in dated if r["source"] == s) for s in DATED_SOURCES},
     )
 
 
@@ -327,8 +364,29 @@ def markdown(doc: Mapping[str, Any]) -> str:
         lines.append(f"| {zone} | {t['cells']} | {t['cases']} | {' | '.join(cells)} |")
     lines += [
         "",
+        "## Dove stanno le frane, per pendenza e suolo sigillato",
+        "",
+        "Tabella aggiunta dopo aver visto i risultati: descrive, non decide. Quota di celle con",
+        f"almeno una frana; «pianura» è una pendenza media sotto {FLAT_DEG:.0f}°.",
+        "",
+        "| Terreno | Quota sigillata | Celle | Frane datate | IFFI |",
+        "|---|---|---|---|---|",
+    ]
+    for k in doc["context"]:
+        lines.append(
+            f"| {'pendio' if k['steep'] else 'pianura'} | {k['sealed']} | {k['cells']} "
+            f"| {k['dated'] / k['cells']:.2%} | {k['iffi'] / k['cells']:.1%} |"
+        )
+    total = sum(r["cells"] for r in doc["regions"])
+    covered = sum(r["iffi"]["covered"] for r in doc["regions"])
+    used = ", ".join(f"{s} {n}" for s, n in doc["dated_sources"].items())
+    lines += [
+        "",
         "## Limiti",
         "",
+        f"- Celle {total}: {total - covered} escluse per tutti i modelli perché la mappa ne copre",
+        f"  meno dell'{MIN_COVERAGE:.0%}. Frane datate usate, per fonte: {used}.",
+        f"- Dove la AUC di partenza supera {1 - MIN_GAIN:.2f} il beneficio minimo è impossibile.",
         "- IFFI e le frane datate si censiscono di più vicino a case e strade: un guadagno può",
         "  misurare dove si guarda, non dove frana.",
         "- Una cella senza frana censita non è una cella stabile.",
@@ -351,7 +409,7 @@ async def run() -> int:
     wanted = [a.strip() for a in os.environ.get(AOI_ENV, "").split(",") if a.strip()]
     async with lifespan_pool():
         aois = wanted or sorted(await list_aoi_ids())
-        regions = [await _load(a) for a in aois]
+        regions = [await load(a) for a in aois]
     total = sum(len(r.cells) for r in regions)
     log.info("soil_landslides.loaded", regions=len(regions), cells=total)
     try:
@@ -393,6 +451,8 @@ async def run() -> int:
         }
     doc["verdict"] = verdict(measured)
     doc["edges"] = EDGES
+    doc["context"] = context(regions, soils)
+    doc["dated_sources"] = {s: sum(r.sources[s] for r in regions) for s in DATED_SOURCES}
     out = reports_dir()
     out.mkdir(parents=True, exist_ok=True)
     report = provenienza.scrivi_report(
@@ -405,4 +465,14 @@ async def run() -> int:
     return 0
 
 
-__all__ = ["markdown", "measure", "outcome", "run", "verdict", "with_soil", "zonal"]
+__all__ = [
+    "context",
+    "load",
+    "markdown",
+    "measure",
+    "outcome",
+    "run",
+    "verdict",
+    "with_soil",
+    "zonal",
+]

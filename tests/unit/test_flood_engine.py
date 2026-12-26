@@ -175,8 +175,8 @@ def test_dry_soil_damps_the_same_rain() -> None:
     assert 0.0 < dry < wet
 
 
-def test_sealed_ground_multiplies_the_trigger_and_unknown_does_not_dampen_it() -> None:
-    """0,4 di suolo sigillato vale 1,24; ignoto vale 1, non «più permeabile» (#1062)."""
+def test_sealed_ground_multiplies_the_trigger_and_unknown_does_not_amplify() -> None:
+    """0,4 di suolo sigillato vale 1,24; ignoto non amplifica, come lo 0 % (#1062)."""
     t = _thresholds()
     rain = (t.pluvial.threshold_mm + t.pluvial.saturation_mm) / 2
 

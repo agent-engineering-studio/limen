@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -65,17 +66,48 @@ def test_misura_una_regione_e_trova_un_segnale_costruito(monkeypatch: pytest.Mon
     monkeypatch.setattr(lab, "config", lambda: few)
     cells = [_cell(i, landslide=i % 7 == 0) for i in range(3600)]
     soil = {c.cell_id: (0.5 if c.landslide else 0.0, 1.0) for c in cells}
-    region = sl.Region("it-prova", cells, {}, frozenset({"c1", "c2"}))
+    region = sl.Region("it-prova", cells, {}, frozenset({"c1", "c2"}), {"franeitalia": 2})
     out = {"aoi": "it-prova", **{truth: sl.measure(region, soil, truth) for truth in sl.TRUTHS}}
     assert out["iffi"]["evaluated"] and out["iffi"]["auc_density"] == pytest.approx(1.0)
     assert sl.outcome(out["iffi"]) == "benefit"
     # Due frane datate non bastano: non valutata, non «nessun beneficio».
     assert out["dated"] == {"cases": 2, "covered": 3600, "evaluated": False}
     assert sl.outcome(out["dated"]) is None
-    doc = {"regions": [out], "tiles": {}, "verdict": sl.verdict([out])}
+    doc = {
+        "regions": [{**out, "cells": 3600}],
+        "tiles": {},
+        "verdict": sl.verdict([out]),
+        "context": sl.context([region], [soil]),
+        "dated_sources": region.sources,
+    }
+    assert [(k["cells"], k["iffi"], k["dated"]) for k in doc["context"]] == [
+        (3085, 0, 2),
+        (515, 515, 0),
+    ]
     text = sl.markdown(doc)
     assert "**Dove (statico): INCONCLUSIVE. Quando (temporale): INCONCLUSIVE.**" in text
     assert "| it-prova | 515 |" in text and "| it-prova | 2 |" in text
+
+
+def test_pochi_blocchi_non_si_valutano(monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg = lab.config()
+    few = cfg.model_copy(update={"bootstrap": cfg.bootstrap.model_copy(update={"resamples": 5})})
+    monkeypatch.setattr(lab, "config", lambda: few)
+    cells = [_cell(i, landslide=i % 3 == 0) for i in range(600)]  # 60 x 10 km: 24 blocchi
+    soil = {c.cell_id: (0.5 if c.landslide else 0.0, 1.0) for c in cells}
+    out = sl.measure(sl.Region("it-prova", cells, {}, frozenset(), {}), soil, "iffi")
+    assert out["cases"] == 200 and out["blocks"] == 24
+    assert out["evaluated"] is False
+
+
+def test_le_tessere_scalano_la_densita_non_la_variazione(monkeypatch: pytest.MonkeyPatch) -> None:
+    grid = np.full((10, 10), 40.0)
+    monkeypatch.setattr(
+        sl.compare, "read", lambda path, encoding: (grid, from_origin(0, 1000, 100, 100), None)
+    )
+    out = sl._tile_soil(Path("campioni"), "E42N24", {"c": (0, 0, 1000, 1000)})
+    assert out["density"]["c"] == (pytest.approx(0.4), 1.0)
+    assert out["change"]["c"] == (pytest.approx(40.0), 1.0)
 
 
 def _r(gain: float, low: float, high: float) -> dict[str, Any]:

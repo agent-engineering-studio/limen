@@ -71,7 +71,7 @@ def ambiente(env: Mapping[str, str]) -> dict[str, str]:
         if any(s in nome.upper() for s in _SEGRETI):
             continue
         valore = _CREDENZIALI_URL.sub("://<credenziali>@", env[nome])
-        out[nome] = _PERCORSO if valore.startswith(("/", "~", "./")) else valore
+        out[nome] = _PERCORSO if valore.startswith(("/", "~", "./", "unix:")) else valore
     return out
 
 
