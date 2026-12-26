@@ -257,6 +257,40 @@ describe("schede dei pericoli", () => {
   });
 });
 
+describe("un pericolo non misurato nelle schede", () => {
+  it("è «—» e grigio, mai «0,00»; uno zero misurato resta «0,00»", async () => {
+    vi.spyOn(defaultApiClient, "getHazards").mockResolvedValue(HAZARDS);
+    vi.spyOn(defaultApiClient, "getCellMultiHazard").mockResolvedValue({
+      scope: "cell",
+      cell_id: "it-basilicata|1|1",
+      aoi_id: "it-basilicata",
+      worst_hazard: "wildfire",
+      worst_level: "High",
+      hazards_at_moderate: ["wildfire"],
+      hazards_at_high: ["wildfire"],
+      per_hazard: [
+        { hazard: "landslide", score: 0, level: "None", computed_at: null, measured: true },
+        { hazard: "flood", score: 0, level: "None", computed_at: null, measured: false },
+        { hazard: "wildfire", score: 0.67, level: "High", computed_at: null, measured: true },
+      ],
+    });
+    vi.spyOn(defaultApiClient, "getCellBreakdown").mockResolvedValue(WILDFIRE_ROW);
+    const { container } = render(
+      <HazardProvider>
+        <CellPopup cellId="it-basilicata|1|1" />
+      </HazardProvider>,
+    );
+    await waitFor(() => expect(container.querySelectorAll(".popup-scheda")).toHaveLength(3));
+    const [frana, allagamento] = [...container.querySelectorAll(".popup-scheda")];
+    expect(frana!.textContent).toContain("0,00");
+    expect(allagamento!.textContent).toContain("—");
+    expect(allagamento!.textContent).toContain("non misurato");
+    expect(allagamento!.textContent).not.toContain("0,00");
+    const chip = allagamento!.querySelector<HTMLElement>(".popup-scheda-chip");
+    expect(chip!.style.background).toContain("--muted");
+  });
+});
+
 describe("CellPopup in inglese", () => {
   it("traduce componenti, classe e lettura dell'incendio, con il punto decimale", async () => {
     vi.spyOn(defaultApiClient, "getHazards").mockResolvedValue(HAZARDS);

@@ -32,6 +32,8 @@ const NOME: Record<Lingua, Record<string, string>> = {
   en: { landslide: "landslides", flood: "flood", wildfire: "wildfire" },
 };
 
+const FINESTRA_AVVISI_MS = 72 * 3600_000;
+
 /** «tra 2 h 14 min», «tra 8 min», o `null` se l'orario non è noto. */
 export function traQuanto(
   iso: string | null,
@@ -84,6 +86,9 @@ const T = testi(
     prossima: (q: string) => `prossima ${q}`,
     quiete:
       "Nessun avviso previsionale nelle ultime 72 ore: nessuna regione con celle previste in classe alta. La mappa mostra anche le moderate.",
+    senzaPrevisione:
+      "Nessuna previsione calcolata nelle ultime 72 ore: non si può dire se ci siano pericoli in arrivo.",
+    avvisiIgnoti: "Avvisi previsionali non disponibili in questo momento.",
     inviati: "Avvisi previsionali inviati nelle ultime 72 ore",
     riga: (pericolo: string, celle: number, classe: string, h: number) =>
       ` · ${pericolo} · ${celle} celle ≥ ${classe} a +${h} h`,
@@ -105,6 +110,9 @@ const T = testi(
     prossima: (q: string) => `next ${q}`,
     quiete:
       "No forecast notices in the last 72 hours: no region has cells forecast in a high class. The map also shows the moderate ones.",
+    senzaPrevisione:
+      "No forecast computed in the last 72 hours: it cannot say whether any hazard is coming.",
+    avvisiIgnoti: "Forecast notices are not available right now.",
     inviati: "Forecast notices sent in the last 72 hours",
     riga: (pericolo: string, celle: number, classe: string, h: number) =>
       ` · ${pericolo} · ${celle} ${celle === 1 ? "cell" : "cells"} ≥ ${classe} at +${h} h`,
@@ -129,7 +137,7 @@ export default function PrevisioneTesta(): JSX.Element {
   const loc = useLocale();
   const etichette = useEtichetteRischio();
   const regione = useNomiAoi();
-  const [allerte, setAllerte] = useState<ForecastAlertItem[] | null>(null);
+  const [allerte, setAllerte] = useState<ForecastAlertItem[] | "errore" | null>(null);
   const [adesso, setAdesso] = useState(() => Date.now());
   useInterval(() => setAdesso(Date.now()), 30_000, { autoInvoke: true });
 
@@ -139,13 +147,16 @@ export default function PrevisioneTesta(): JSX.Element {
       .getForecastAlerts({ sinceHours: 72 }, ctrl.signal)
       .then((r) => setAllerte(r.items))
       .catch(() => {
-        if (!ctrl.signal.aborted) setAllerte([]);
+        if (!ctrl.signal.aborted) setAllerte("errore");
       });
     return () => ctrl.abort();
   }, []);
 
   const corseCelle = schedule?.cells.last_run_by_hazard ?? {};
   const ultimaCella = Object.values(corseCelle).sort().pop() ?? null;
+  // «Nessun avviso» è una buona notizia solo se una previsione recente c'è.
+  const recente =
+    ultimaCella !== null && adesso - new Date(ultimaCella).getTime() <= FINESTRA_AVVISI_MS;
   // La demo è una fotografia: nessuna corsa la aggiornerà, quindi nessuna «prossima».
   const prossimaCorsa = config.demo ? null : (schedule?.cells.next_run_at ?? null);
   const prossimaCella = traQuanto(prossimaCorsa, adesso, lingua);
@@ -163,7 +174,12 @@ export default function PrevisioneTesta(): JSX.Element {
 
       <RigaProvenienza />
 
-      {allerte === null ? null : allerte.length === 0 ? (
+      {allerte === null || (allerte !== "errore" && allerte.length === 0 && !schedule) ? null : allerte ===
+          "errore" || (allerte.length === 0 && !recente) ? (
+        <div className="prev-stato is-unknown" role="status">
+          <span>{allerte === "errore" ? t.avvisiIgnoti : t.senzaPrevisione}</span>
+        </div>
+      ) : allerte.length === 0 ? (
         <div className="prev-stato is-quiet">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
             <path d="M5 12l5 5L20 7" stroke="currentColor" strokeWidth="2" />

@@ -4443,6 +4443,9 @@ html[lang="en"] .app-nav a {
   background: rgb(111 207 151 / 7%);
   border: 1px solid rgb(111 207 151 / 25%);
 }
+.prev-stato.is-unknown {
+  border: 1px solid var(--line-contrast);
+}
 .prev-stato.is-quiet svg {
   color: var(--ok);
   flex: none;

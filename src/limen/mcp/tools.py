@@ -791,7 +791,8 @@ async def multi_hazard_summary(
         if cell_id:
             rows = await conn.fetch(
                 """
-                SELECT hazard_type, risk_score, risk_level, computed_at
+                SELECT hazard_type, risk_score, risk_level, computed_at,
+                       COALESCE(measured, true) AS measured
                 FROM mv_latest_risk
                 WHERE cell_id = $1
                 ORDER BY hazard_type
@@ -830,6 +831,8 @@ async def multi_hazard_summary(
                         ),
                         "level": str(r["risk_level"]) if r["risk_level"] is not None else None,
                         "computed_at": (r["computed_at"].isoformat() if r["computed_at"] else None),
+                        # Uno zero non misurato non è «nessun pericolo».
+                        "measured": bool(r["measured"]),
                     }
                     for r in rows
                 ],

@@ -795,6 +795,8 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
         {(["landslide", "flood", "wildfire"] as HazardType[]).map((h) => {
           const v = quadro.per_hazard.find((x) => x.hazard === h);
           const livello = (v?.level ?? "None") as RiskLevel;
+          // Senza misura non c'è un numero: «0,00» si leggerebbe «nessun pericolo».
+          const punteggio = v?.measured === false ? null : (v?.score ?? null);
           return (
             <button
               key={h}
@@ -806,24 +808,25 @@ export function CellPopup(props: CellPopupProps): JSX.Element | null {
             >
               <span
                 className="popup-scheda-chip"
-                // In demo senza valore è grigio, mai il colore di «nessuno».
+                // Senza valore è grigio, mai il colore di «nessuno».
                 style={{
                   background:
-                    config.demo && v?.score == null
-                      ? "var(--muted)"
-                      : RISK_COLOR_BY_LEVEL[livello],
+                    punteggio === null ? "var(--muted)" : RISK_COLOR_BY_LEVEL[livello],
                 }}
                 aria-hidden
               />
               {t.schede[h]}{" "}
               <strong>
-                {v?.score == null
+                {punteggio === null
                   ? "—"
-                  : v.score.toLocaleString(loc, {
+                  : punteggio.toLocaleString(loc, {
                       minimumFractionDigits: 2,
                       maximumFractionDigits: 2,
                     })}
               </strong>
+              {v?.measured === false ? (
+                <span className="sr-only"> {t.nonMisurato}</span>
+              ) : null}
             </button>
           );
         })}

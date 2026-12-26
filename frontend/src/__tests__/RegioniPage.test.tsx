@@ -130,6 +130,11 @@ describe("RegioniPage", () => {
     expect(testo).toContain("non l'allerta");
     expect(testo).not.toMatch(/alluvion/i);
     expect(testo).toContain("nessun segnale");
+    // Verde solo dove il bollettino dice «nessuna»; senza bollettino è grigio.
+    const punti = [...container.querySelectorAll<HTMLElement>(".cb-allerta-punto")];
+    expect(punti).toHaveLength(2);
+    expect(punti[0]!.style.background).not.toContain("--muted");
+    expect(punti[1]!.style.background).toContain("--muted");
     const pdf = screen.getByRole("link", { name: "Scarica il rapporto (PDF)" });
     expect(pdf.getAttribute("href")).toMatch(/\/api\/regioni\/rapporto\.pdf$/);
     const una = screen.getAllByRole("link", {

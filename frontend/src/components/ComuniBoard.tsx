@@ -1083,7 +1083,11 @@ export function RigaAllerta({
       <Group gap={6} wrap="nowrap" align="baseline">
         <span
           className="cb-allerta-punto"
-          style={{ background: COLORE_ALLERTA[massima] }}
+          style={{
+            // Senza il bollettino di oggi è grigio: verde direbbe «nessuna allerta».
+            background:
+              massima === 0 && allerta.oggi === null ? "var(--muted)" : COLORE_ALLERTA[massima],
+          }}
           aria-hidden
         />
         <Text span size="xs">

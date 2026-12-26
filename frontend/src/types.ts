@@ -672,6 +672,8 @@ export interface CellMultiHazardResponse {
     score: number | null;
     level: RiskLevel | null;
     computed_at: string | null;
+    /** `false`: il dato mancava, e il punteggio zero non vuol dire niente. */
+    measured?: boolean;
   }[];
 }
 

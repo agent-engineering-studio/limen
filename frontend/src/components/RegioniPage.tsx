@@ -245,7 +245,10 @@ function Scheda({
       <p className="reg-allerta">
         <span
           className="cb-allerta-punto"
-          style={{ background: COLORE_ALLERTA[r.allerta?.oggi ?? 0] }}
+          style={{
+            // Senza il bollettino di oggi è grigio: verde direbbe «nessuna allerta».
+            background: r.allerta?.oggi == null ? "var(--muted)" : COLORE_ALLERTA[r.allerta.oggi],
+          }}
           aria-hidden
         />
         <strong>{t.allertaUfficiale}</strong>: {t.oggi}{" "}

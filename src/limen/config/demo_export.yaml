@@ -962,6 +962,7 @@ per_cella:
       - "per_hazard.*.score"
       - "per_hazard.*.level"
       - "per_hazard.*.computed_at"
+      - "per_hazard.*.measured"
   - richieste:
       - /api/cell/{cella}/forecast-horizons?hazard={hazard}
     parametri:

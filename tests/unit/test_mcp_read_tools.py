@@ -189,8 +189,27 @@ async def test_recent_alerts_falls_back_on_a_bad_threshold(
 
 async def test_multi_hazard_summary_for_a_cell(monkeypatch: pytest.MonkeyPatch) -> None:
     per_hazard = [
-        {"hazard_type": "flood", "risk_score": None, "risk_level": None, "computed_at": None},
-        {"hazard_type": "landslide", "risk_score": 0.61234, "risk_level": "High", "computed_at": T},
+        {
+            "hazard_type": "flood",
+            "risk_score": None,
+            "risk_level": None,
+            "computed_at": None,
+            "measured": True,
+        },
+        {
+            "hazard_type": "landslide",
+            "risk_score": 0.61234,
+            "risk_level": "High",
+            "computed_at": T,
+            "measured": True,
+        },
+        {
+            "hazard_type": "wildfire",
+            "risk_score": 0.0,
+            "risk_level": "None",
+            "computed_at": T,
+            "measured": False,
+        },
     ]
     worst = {
         "aoi_id": "it-x",
@@ -219,7 +238,10 @@ async def test_multi_hazard_summary_for_a_cell(monkeypatch: pytest.MonkeyPatch) 
         "score": None,
         "level": None,
         "computed_at": None,
+        "measured": True,
     }
+    # Uno zero non misurato si riconosce: non è «nessun pericolo».
+    assert out["per_hazard"][2]["measured"] is False
 
 
 async def test_multi_hazard_summary_rejects_an_unknown_cell(
