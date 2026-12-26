@@ -85,7 +85,7 @@ export LIMEN_COMPOSE="${stack_args[*]}"
 # Il profilo meteo è sempre acceso: senza l'istanza propria ogni sweep degrada.
 stack_profiles=(--profile meteo)
 [ "$(env_value LIMEN_GEOSERVER)" != 1 ] || stack_profiles+=(--profile geoserver)
-if [ -n "$registry" ] || [ -n "$domain" ]; then stack_profiles+=(--profile frontend-static); else stack_profiles+=(--profile frontend); fi
+if [ -n "$registry$domain$docker_limen" ]; then stack_profiles+=(--profile frontend-static); else stack_profiles+=(--profile frontend); fi
 [ -z "$domain" ] || stack_profiles+=(--profile proxy)
 [ "$(env_value LIMEN_AGENTI)" != 1 ] || stack_profiles+=(--profile agenti)
 if [ -n "$registry" ] && [ -n "$(env_value LIMEN_LAB_IMAGE_TAG)" ]; then stack_profiles+=(--profile lab-follows-main); fi

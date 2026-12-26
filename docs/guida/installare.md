@@ -35,7 +35,7 @@ Scrivi `--disco interno` per tenere tutto sul disco del Mac. Limen non formatta 
 
 Per accendere e spegnere:
 
-- `scripts/mac.sh avvia` accende i servizi che calcolano.
+- `scripts/mac.sh avvia` accende i servizi che calcolano, la mappa e il server per Claude. Alla fine scrive i due indirizzi da aprire.
 - `scripts/mac.sh stato` mostra cosa è acceso e lo spazio rimasto.
 - `scripts/mac.sh ferma` spegne tutto. Usalo sempre prima di scollegare il disco.
 

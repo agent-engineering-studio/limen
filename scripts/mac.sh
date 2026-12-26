@@ -5,7 +5,7 @@
 # LIMEN_BACKUP_DIR, se c'è). Lo stack resta quello di scripts/stack.sh.
 #
 #   scripts/mac.sh macchina   accende la macchina virtuale (la crea la prima volta)
-#   scripts/mac.sh avvia      la macchina, poi i servizi che calcolano
+#   scripts/mac.sh avvia      la macchina, i servizi che calcolano, la mappa e il server per Claude
 #   scripts/mac.sh ferma      servizi e macchina; i dati restano. Prima di espellere il disco
 #   scripts/mac.sh stato      macchina, container e spazio; legge soltanto
 #   scripts/mac.sh ambiente   le variabili per usare docker e colima a mano
@@ -47,8 +47,14 @@ else
 fi
 export COLIMA_HOME="$radice/colima"
 socket="unix://$COLIMA_HOME/limen/docker.sock"
-# Senza laboratorio, agenti e MCP: qui si calcola e si esporta soltanto.
+# Senza laboratorio e agenti: qui si calcola, si esporta e si guarda.
 servizi=(postgres openmeteo openmeteo-sync-ifs openmeteo-sync-icon core api pg_tileserv)
+vista=(frontend-static mcp)
+indirizzo=http://localhost:5173
+if [ -n "$(env_value LIMEN_DOMINIO)" ]; then
+  vista+=(proxy)
+  indirizzo="https://$(env_value LIMEN_DOMINIO)"
+fi
 
 controlla() {
   controlla_disco || exit 1
@@ -87,6 +93,12 @@ case "${1:-}" in
     richiedi_socket
     macchina
     scripts/stack.sh compose up -d --no-build "${servizi[@]}"
+    # A parte: se la mappa non parte, i calcoli e l'aggiornamento del sito vanno avanti.
+    if scripts/stack.sh compose up -d "${vista[@]}"; then
+      echo "[mac] mappa: $indirizzo  Claude: http://127.0.0.1:8766/mcp"
+    else
+      echo "[mac] i calcoli girano, ma la mappa o il server per Claude non sono partiti: guarda sopra" >&2
+    fi
     ;;
   ferma)
     controlla

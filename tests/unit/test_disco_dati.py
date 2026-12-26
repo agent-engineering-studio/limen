@@ -205,6 +205,36 @@ def test_mac_si_ferma_senza_disco(clone: Path) -> None:
     assert chiamate == ""
 
 
+def _mac(clone: Path, extra: str = "") -> tuple[subprocess.CompletedProcess[str], str]:
+    env = "LIMEN_DISCO_DATI=/\nLIMEN_DOCKER_HOST=unix:///limen/colima/limen/docker.sock\n" + extra
+    return _lancia(clone, env, "scripts/mac.sh", "avvia", LIMEN_MAC_PROVA="1")
+
+
+def test_mac_accende_anche_la_mappa_e_il_server_per_claude(clone: Path) -> None:
+    esito, chiamate = _mac(clone)
+    assert esito.returncode == 0, esito.stderr
+    calcoli, vista = (r for r in chiamate.splitlines() if " up -d" in r)
+    assert calcoli.endswith("core api pg_tileserv")
+    assert vista.endswith("up -d frontend-static mcp")
+    assert "--profile frontend-static" in vista
+    assert "http://localhost:5173" in esito.stdout
+
+
+def test_mac_con_un_dominio_accende_anche_il_proxy(clone: Path) -> None:
+    esito, chiamate = _mac(clone, "LIMEN_DOMINIO=localhost\n")
+    assert chiamate.splitlines()[-1].endswith("frontend-static mcp proxy")
+    assert "https://localhost" in esito.stdout
+
+
+def test_mac_la_mappa_rotta_non_ferma_i_calcoli(clone: Path) -> None:
+    docker = clone.parent / "finti" / "docker"
+    docker.write_text(docker.read_text() + 'case "$*" in *frontend-static\\ mcp) exit 1 ;; esac\n')
+    esito, chiamate = _mac(clone)
+    assert esito.returncode == 0
+    assert "core api pg_tileserv" in chiamate
+    assert "non sono partiti" in esito.stderr
+
+
 def test_build_non_scarica_le_immagini_appena_costruite(clone: Path) -> None:
     """`lab` e `lab-api` usano `limen/api` senza `build:`: su Docker Hub non c'è."""
     esito, chiamate = _lancia(clone, "", "scripts/stack.sh", "build")
