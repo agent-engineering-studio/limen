@@ -42,6 +42,10 @@ class WekeoError(RuntimeError):
     """WEkEO non dà quello che serve; il messaggio non contiene credenziali."""
 
 
+class TooManyError(WekeoError):
+    """La ricerca non sta in una pagina."""
+
+
 @dataclass(frozen=True, slots=True)
 class Product:
     id: str
@@ -61,9 +65,14 @@ async def _send(step: str, method: str, url: str, **kwargs: Any) -> httpx.Respon
 
 def _checked(response: httpx.Response, step: str) -> dict[str, Any]:
     if response.status_code >= 400:
-        # Il corpo di un accesso rifiutato ripete il nome utente: resta fuori.
-        detail = "" if step == "accesso" else f": {response.text[:300]}"
-        raise WekeoError(f"WEkEO, {step}: HTTP {response.status_code}{detail}")
+        # Il corpo può ripetere il nome utente, e l'errore arriva alla pagina di
+        # installazione: ne resta solo se manca la licenza.
+        hint = (
+            " (accetta la licenza dei dati sul sito di WEkEO)"
+            if "terms" in response.text.lower()
+            else ""
+        )
+        raise WekeoError(f"WEkEO, {step}: HTTP {response.status_code}{hint}")
     try:
         body = response.json()
     except ValueError:
@@ -124,7 +133,7 @@ class Wekeo:
         except (KeyError, TypeError, ValueError):
             raise WekeoError("WEkEO, ricerca: la risposta non è quella attesa") from None
         if total > len(products):
-            raise WekeoError("la ricerca ha più di una pagina: restringi la richiesta")
+            raise TooManyError("la ricerca ha più di una pagina: restringi la richiesta")
         return products
 
     async def _content(self, product: Product) -> bytes:
@@ -233,4 +242,4 @@ def _rasters(content: bytes, product_id: str) -> dict[str, bytes]:
     return out
 
 
-__all__ = ["IMPERVIOUSNESS", "LICENSE", "Product", "Wekeo", "WekeoError", "intact"]
+__all__ = ["IMPERVIOUSNESS", "LICENSE", "Product", "TooManyError", "Wekeo", "WekeoError", "intact"]

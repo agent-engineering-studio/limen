@@ -435,7 +435,7 @@ score.
 | [**HR-DTM 5 m v1.3**](https://zenodo.org/records/24009736) (CNR-IRPI, Panza et al.; default) or **TINITALY 10 m** (INGV) | elevation → slope, aspect, curvature | landslide, wildfire | CC BY 4.0 | no |
 | [**CORINE Land Cover 2018**](https://groupware.sinanet.isprambiente.it) (SINAnet/ISPRA) | land cover → fuel type | wildfire | Copernicus open access (EU Reg. 1159/2013) | no |
 | [**Geolithological Map of Italy 1:500k**](https://gn.mase.gov.it) (MASE, Geoportale Nazionale) | rock and soil type | landslide | CC BY 4.0 | no |
-| [**Copernicus Land — imperviousness**](https://land.copernicus.eu) | sealed soil (%) | flood (urban runoff) | Copernicus Land open licence | no |
+| [**Copernicus Land — imperviousness**](https://land.copernicus.eu) | sealed soil (%) | flood (urban runoff) | Copernicus Land open licence | free [WEkEO](https://wekeo.copernicus.eu/register) account for 2024; none for 2018 |
 | [**OpenStreetMap**](https://www.openstreetmap.org) | roads, railways; basemap | exposure; map | ODbL | no |
 | [**Copernicus Land — EGMS**](https://egms.land.copernicus.eu) | ground velocity from Sentinel-1 InSAR (Ortho L3, 100 m) | ML features (not yet the map) | Copernicus Land open licence | free CLMS service key |
 | [**INGV**](https://terremoti.ingv.it) | earthquakes (FDSN), ShakeMap | landslide (seismic term) | CC-BY 4.0 | no |
@@ -646,12 +646,13 @@ catches the errors the server sends with "200 OK", and writes the file only
 when every tile is in.
 
 **How Limen uses it.** `limen imperviousness-fetch` (and `limen fetch-static`)
-downloads with it the **sealed-soil** raster for every seeded AOI, at 100 m
+downloads with it the 2018 **sealed-soil** raster for every seeded AOI, at 100 m
 in LAEA Europe; the per-cell factor that amplifies the rain-driven flood
 trigger is computed from it. Every request goes through Limen's
 `fetch_with_retry` (the library's `send` hook). An interrupted download
 resumes from the tiles already in, and the file carries its provenance
-(service URL, interpolation, valid range) as GeoTIFF tags. Code:
+(service URL, interpolation, valid range) as GeoTIFF tags. With a WEkEO
+account the 2024 map comes from WEkEO instead, without this library. Code:
 [`integrations/imperviousness/`](../src/limen/integrations/imperviousness/).
 
 **For AI agents.** `imageserver-mcp` (`pip install "imageserver-export[mcp]"`)
@@ -995,7 +996,7 @@ Desktop, and the fix for each:
 | `--da-zero` dies mid-seed with `Error 255`, Docker socket gone | Docker Desktop auto-updated and restarted itself | Docker Desktop settings: turn off *Automatically download updates* and *Resource Saver*, turn on *Start Docker Desktop when you sign in*; on the host `sudo pmset -a sleep 0 disksleep 0`. The script is re-runnable: launch it again |
 | `geoserver-init` "stops immediately" and the map has no IFFI/PAI | it is a one-shot job (exits 0); the static-data step (`scripts/load_static_data.sh`) used to skip the download when `GEOSERVER_SOURCE__DB_DSN` was unset | fixed by #426: the download always runs and `limen load-vectors` loads the vectors into Limen's database, no variable needed. GeoServer is opt-in (`LIMEN_GEOSERVER=1`) |
 | the Mac (i9, 16 GB) swaps, the API takes minutes to start, healthchecks time out | the full stack is 17 containers; GeoServer alone is 1.4 GB of Java at 300 % CPU even when idle | since #426 `make up` starts the essential profile (7 containers, plus Open-Meteo and IRENE; `LIMEN_IRENE=0` drops IRENE); `LIMEN_GEOSERVER=1` and `LIMEN_AGENTI=1` add the rest |
-| `data-status` reports the sealed-soil layer missing for flood | the raster is not part of `static-data` | `uv run limen imperviousness-fetch`, set `LIMEN_IMPERVIOUSNESS_RASTER` to the printed path, `uv run limen bootstrap-static` (only the new step runs) |
+| `data-status` reports the sealed-soil layer missing for flood | the raster is not part of `static-data` | set `WEKEO__USERNAME` and `WEKEO__PASSWORD` (free account, 2024 map; without them Limen tries the EEA 2018 service), then `scripts/load_static_data.sh` |
 
 With `LIMEN_IMAGE_PREFIX` set, the published SPA needs the reverse proxy
 even on a single machine: `LIMEN_DOMINIO=localhost` plus
@@ -1056,8 +1057,8 @@ only). Images are `linux/amd64`. Third-party images are pinned (pg_tileserv
   computed per-cell factors (instead of the ~47 GB of rasters they come
   from) to the backup store; `limen static-snapshot import` loads them on a
   new instance after `migrate` and `seed`. Then `limen calibrate`.
-- **`uv run limen fetch-static`** downloads what needs no account: the CLMS
-  sealed-soil raster and the OSM roads and railways, with a manifest of
+- **`uv run limen fetch-static`** downloads the CLMS sealed-soil raster
+  (2024 with a WEkEO account, otherwise 2018) and the OSM roads and railways, with a manifest of
   sizes and sha256. DTM, CORINE, geology and the ISPRA layers are downloaded
   by the static-data step of `scripts/init_data.sh` (see the Quick start).
 - **`scripts/load_static_data.sh`** runs the same commands on the host when `uv` is
@@ -1119,7 +1120,7 @@ on a server.
 |---|---|
 | **Data** — all of it, on a new machine | `scripts/init_data.sh` (migrate, seed, events, static data, calibrate) |
 | static layers only | `scripts/load_static_data.sh` (`… flood` for the flood layers) |
-| downloads with no account (CLMS, OSM) | `uv run limen fetch-static`; `uv run limen imperviousness-fetch`, `uv run limen water-wetness-fetch`; `scripts/osm_data.sh` |
+| public downloads (CLMS, OSM) | `uv run limen fetch-static`; `uv run limen imperviousness-fetch`, `uv run limen water-wetness-fetch`; `scripts/osm_data.sh` |
 | recent sealed soil, trial samples (free WEkEO account) | `uv run limen hrl-samples`, then `uv run limen hrl-compare` |
 | per-cell factors, which layers are loaded | `uv run limen bootstrap-static`, `uv run limen data-status` |
 | events | `uv run limen ingest-events` (`--hazard flood`), `uv run limen ingest-fire-history` |

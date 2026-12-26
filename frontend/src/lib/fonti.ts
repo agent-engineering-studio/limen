@@ -681,8 +681,8 @@ export const FONTI: readonly Fonte[] = [
     id: "imperviousness",
     ente: "Copernicus Land Monitoring Service",
     dataset: t(
-      "HRL Imperviousness Density 2018",
-      "HRL Imperviousness Density 2018",
+      "HRL Imperviousness Density 2024 (o 2018)",
+      "HRL Imperviousness Density 2024 (or 2018)",
     ),
     ruolo: "calcolo",
     pericoli: ["flood"],
@@ -691,37 +691,34 @@ export const FONTI: readonly Fonte[] = [
       "How much soil is sealed.",
     ),
     accesso: t(
-      "Servizio ImageServer dell'Agenzia europea dell'ambiente, aperto e senza account, a 100 m; poi il bootstrap fa la media per cella. A dicembre 2026 il servizio non risponde: chi installa ora resta senza questo dato.",
-      "European Environment Agency ImageServer, open and without an account, at 100 m; then the bootstrap averages it per cell. In December 2026 the service does not answer: a new installation goes without this data.",
+      "WEkEO, il servizio Copernicus di EUMETSAT, ECMWF, Mercator Ocean e Agenzia europea dell'ambiente: la mappa 2024 a 100 m, gratuita con un account. Senza account Limen prova la mappa 2018 dal servizio aperto dell'Agenzia, che a dicembre 2026 non risponde. Poi il bootstrap fa la media per cella.",
+      "WEkEO, the Copernicus service run by EUMETSAT, ECMWF, Mercator Ocean and the European Environment Agency: the 2024 map at 100 m, free with an account. Without an account Limen tries the 2018 map from the Agency's open service, which in December 2026 does not answer. Then the bootstrap averages it per cell.",
     ),
     interpretazione: t(
-      "Solo il ramo pluviale dell'alluvione: la pioggia vale fino a 1,6 volte dove il suolo è tutto sigillato (1 + 0,6 × quota impermeabile); e una cella non studiata, piatta e costruita per almeno il 30 %, ha suscettibilità fino a 0,80.",
-      "Only the pluvial branch of floods: rain counts up to 1.6 times where the soil is fully sealed (1 + 0.6 × sealed share); and an unstudied cell that is flat and at least 30% built up has susceptibility up to 0.80.",
+      "Solo il ramo pluviale dell'alluvione: la pioggia vale fino a 1,6 volte dove il suolo è tutto sigillato (1 + 0,6 × quota impermeabile); e una cella non studiata, piatta e costruita per almeno il 30 %, ha suscettibilità fino a 0,80. Il calcolo è stato tarato con la mappa 2018: il 2024 è lo stesso prodotto, ma il confronto diretto fra i due anni non è stato possibile.",
+      "Only the pluvial branch of floods: rain counts up to 1.6 times where the soil is fully sealed (1 + 0.6 × sealed share); and an unstudied cell that is flat and at least 30% built up has susceptibility up to 0.80. The computation was tuned with the 2018 map: 2024 is the same product, but a direct comparison of the two years was not possible.",
     ),
     licenza: "Copernicus, accesso libero (Reg. UE 1159/2013)",
     attribuzione: COPERNICUS_CLMS,
     url: "https://land.copernicus.eu/en/products/high-resolution-layer-imperviousness",
     ottenere: {
-      accesso: "libero",
+      accesso: "registrazione",
       passi: [
         t(
-          "Non serve iscriversi né avere una chiave.",
-          "No sign-up and no key are needed.",
+          "Apri la pagina d'iscrizione di WEkEO, scegli nome utente e password e conferma con il link che arriva per email. L'account è gratuito.",
+          "Open the WEkEO sign-up page, choose a username and password and confirm with the link you receive by email. The account is free.",
         ),
         t(
-          "Scarica il raster con il comando qui sotto (lo fa anche lo script di carico).",
-          "Download the raster with the command below (the loading script does it too).",
+          "Metti WEKEO__USERNAME e WEKEO__PASSWORD nel file .env, la password tra apici singoli. Sul sito di WEkEO accetta anche la licenza dei dati Copernicus sul suolo: senza, lo scarico viene rifiutato.",
+          "Put WEKEO__USERNAME and WEKEO__PASSWORD in the .env file, the password in single quotes. On the WEkEO site also accept the licence of the Copernicus land data: without it the download is refused.",
         ),
         t(
-          "Indica il file in LIMEN_IMPERVIOUSNESS_RASTER.",
-          "Point LIMEN_IMPERVIOUSNESS_RASTER to the file.",
-        ),
-        t(
-          "Lancia scripts/load_static_data.sh per calcolare la media per cella.",
-          "Run scripts/load_static_data.sh to compute the per-cell average.",
+          "Lancia scripts/load_static_data.sh: scarica la mappa e calcola la media per cella.",
+          "Run scripts/load_static_data.sh: it downloads the map and computes the per-cell average.",
         ),
       ],
-      variabile: "LIMEN_IMPERVIOUSNESS_RASTER",
+      registrazione: "https://wekeo.copernicus.eu/register",
+      variabile: "WEKEO__USERNAME",
       comando: "limen imperviousness-fetch",
     },
     senza: t(
@@ -1861,56 +1858,6 @@ export const FONTI: readonly Fonte[] = [
       "Nothing is missing: Limen does not use it today, so no number changes.",
     ),
     copernicus: "CEMS",
-  },
-  {
-    id: "wekeo-suolo",
-    ente: "Copernicus Land Monitoring Service, via WEkEO",
-    dataset: t(
-      "HRL Imperviousness, anni recenti (obiettivo: 2024)",
-      "HRL Imperviousness, recent years (target: 2024)",
-    ),
-    ruolo: "valutazione",
-    pericoli: ["flood"],
-    cosa: t(
-      "Quanto suolo è asfaltato o costruito, più di recente della mappa 2018 prevista dal calcolo.",
-      "How much soil is sealed, more recently than the 2018 map the computation is built for.",
-    ),
-    accesso: t(
-      "WEkEO, il servizio Copernicus di EUMETSAT, ECMWF, Mercator Ocean e Agenzia europea dell'ambiente: dati gratuiti, con un account. Il dataset è EO:EEA:DAT:HRL:IMP.",
-      "WEkEO, the Copernicus service run by EUMETSAT, ECMWF, Mercator Ocean and the European Environment Agency: free data, with an account. The dataset is EO:EEA:DAT:HRL:IMP.",
-    ),
-    interpretazione: t(
-      "Provata su tre quadrati di 100 km attorno a Milano, Bologna e alla Daunia (#1060). Fra il 2021 e il 2024 il suolo sigillato cresce in media di 0,01-0,07 punti, ma il totale cala un po' per correzioni tecniche del prodotto. L'ordine dei comuni è quasi quello dei dati ISPRA. Il calcolo prevede ancora il 2018.",
-      "Tried on three 100 km squares around Milan, Bologna and the Daunia area (#1060). Between 2021 and 2024 sealed soil grows by 0.01-0.07 points on average, but the total drops slightly because of technical corrections to the product. The order of the municipalities is almost that of the ISPRA data. The computation is still built for 2018.",
-    ),
-    licenza: "Copernicus, accesso libero (Reg. UE 1159/2013)",
-    attribuzione: COPERNICUS_CLMS,
-    url: "https://wekeo.copernicus.eu/data",
-    ottenere: {
-      accesso: "registrazione",
-      passi: [
-        t(
-          "Limen oggi non usa questo dato: l'account serve solo a chi vuole provarlo. È gratuito: apri la pagina d'iscrizione qui sotto e scegli nome utente e password.",
-          "Limen does not use this data today: the account is only for those who want to try it. It is free: open the sign-up page below and choose a username and password.",
-        ),
-        t(
-          "Conferma con il link che arriva per email.",
-          "Confirm with the link you receive by email.",
-        ),
-        t(
-          "Metti WEKEO__USERNAME e WEKEO__PASSWORD nel file .env, la password tra apici singoli.",
-          "Put WEKEO__USERNAME and WEKEO__PASSWORD in the .env file, the password in single quotes.",
-        ),
-      ],
-      registrazione: "https://wekeo.copernicus.eu/register",
-      variabile: "WEKEO__USERNAME",
-    },
-    senza: t(
-      "Non manca niente: il calcolo prevede la mappa 2018, quindi nessun numero cambia.",
-      "Nothing is missing: the computation is built for the 2018 map, so no number changes.",
-    ),
-    facoltativa: true,
-    copernicus: "CLMS",
   },
   {
     id: "effis-combustibile",

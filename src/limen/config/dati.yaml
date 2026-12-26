@@ -191,12 +191,14 @@ voci:
     bootstrap_step: imperviousness
     variabile: LIMEN_IMPERVIOUSNESS_RASTER
     procura_con: limen imperviousness-fetch
-    fonte: Copernicus Land Monitoring Service — Imperviousness Density 2018 (EEA)
+    fonte: >-
+      Copernicus Land Monitoring Service — Imperviousness Density 2024 (WEkEO,
+      con account gratuito) o 2018 (EEA)
     url: https://land.copernicus.eu
     licenza: Copernicus, accesso libero (Reg. UE 1159/2013)
     attribuzione: >-
       Generated using European Union's Copernicus Land Monitoring Service
-      information (Imperviousness Density 2018)
+      information (Imperviousness Density)
     peso_gb: 0.005
 
   - id: acqua_temporanea

@@ -430,7 +430,7 @@ calcolare il punteggio di oggi.
 | [**HR-DTM 5 m v1.2**](https://zenodo.org/records/18921767) (CNR-IRPI, Panza et al.; predefinito) o **TINITALY 10 m** (INGV) | quota → pendenza, esposizione, curvatura | frana, incendio | CC BY 4.0 | no |
 | [**CORINE Land Cover 2018**](https://groupware.sinanet.isprambiente.it) (SINAnet/ISPRA) | uso del suolo → tipo di combustibile | incendio | accesso libero Copernicus (Reg. UE 1159/2013) | no |
 | [**Carta geolitologica d'Italia 1:500k**](https://gn.mase.gov.it) (MASE, Geoportale Nazionale) | tipo di roccia e di terreno | frana | CC BY 4.0 | no |
-| [**Copernicus Land — impermeabilizzazione**](https://land.copernicus.eu) | suolo sigillato (%) | allagamento (deflusso urbano) | licenza aperta Copernicus Land | no |
+| [**Copernicus Land — impermeabilizzazione**](https://land.copernicus.eu) | suolo sigillato (%) | allagamento (deflusso urbano) | licenza aperta Copernicus Land | account [WEkEO](https://wekeo.copernicus.eu/register) gratuito per il 2024; nessuno per il 2018 |
 | [**OpenStreetMap**](https://www.openstreetmap.org) | strade, ferrovie; mappa di base | esposizione; mappa | ODbL | no |
 | [**Copernicus Land — EGMS**](https://egms.land.copernicus.eu) | velocità del suolo da InSAR Sentinel-1 (Ortho L3, 100 m) | feature ML (non ancora la mappa) | licenza aperta Copernicus Land | chiave di servizio CLMS gratuita |
 | [**INGV**](https://terremoti.ingv.it) | terremoti (FDSN), ShakeMap | frana (termine sismico) | CC-BY 4.0 | no |
@@ -887,8 +887,8 @@ mcp-geo-server al suo commit).
   store dei backup i fattori per cella già calcolati (invece dei ~47 GB di
   raster da cui derivano); `limen static-snapshot import` li carica su una
   nuova istanza dopo `migrate` e `seed`. Poi `limen calibrate`.
-- **`uv run limen fetch-static`** scarica quello che non richiede account: il raster
-  CLMS del suolo sigillato e strade e ferrovie OSM, con un manifest di
+- **`uv run limen fetch-static`** scarica il raster CLMS del suolo sigillato
+  (2024 con l'account WEkEO, altrimenti 2018) e strade e ferrovie OSM, con un manifest di
   dimensioni e sha256. DTM, CORINE, geologia e strati ISPRA li scarica il
   passo dei dati statici di `scripts/init_data.sh` (vedi l'Avvio rapido).
 - **`scripts/load_static_data.sh`** lancia gli stessi comandi sull'host se c'è `uv`,
@@ -952,7 +952,7 @@ dello stack; `uv run limen …` sull'host, su un server, può essere
 |---|---|
 | **Dati** — tutti, su una macchina nuova | `scripts/init_data.sh` (migrate, seed, eventi, dati statici, calibrate) |
 | solo gli strati statici | `scripts/load_static_data.sh` (`… flood` per quelli dell'alluvione) |
-| download senza account (CLMS, OSM) | `uv run limen fetch-static`; `uv run limen imperviousness-fetch`, `uv run limen water-wetness-fetch`; `scripts/osm_data.sh` |
+| download pubblici (CLMS, OSM) | `uv run limen fetch-static`; `uv run limen imperviousness-fetch`, `uv run limen water-wetness-fetch`; `scripts/osm_data.sh` |
 | suolo sigillato recente, campioni di prova (account WEkEO gratuito) | `uv run limen hrl-samples`, poi `uv run limen hrl-compare` |
 | fattori per cella, quali strati ci sono | `uv run limen bootstrap-static`, `uv run limen data-status` |
 | eventi | `uv run limen ingest-events` (`--hazard flood`), `uv run limen ingest-fire-history` |

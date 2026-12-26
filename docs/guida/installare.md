@@ -64,7 +64,7 @@ Le impostazioni stanno in un file di testo, `.env`. L'installazione lo crea da s
 | `OPENMETEO__PROFILE` | `autonomous` usa un servizio meteo tuo; `public` quello pubblico, che ha un limite giornaliero |
 | `COPERNICUS__EWDS_KEY` | la chiave gratuita per i dati dei fiumi |
 | `FIRMS_MAP_KEY` | la chiave gratuita per i fuochi visti dai satelliti |
-| `WEKEO__USERNAME`, `WEKEO__PASSWORD` | l'account gratuito [WEkEO](https://wekeo.copernicus.eu/register) per il suolo impermeabilizzato recente; per ora solo campioni di prova, la mappa non lo usa |
+| `WEKEO__USERNAME`, `WEKEO__PASSWORD` | l'account gratuito [WEkEO](https://wekeo.copernicus.eu/register) per la mappa 2024 del suolo impermeabilizzato: la licenza dei dati va accettata sul loro sito. Senza, la pioggia non pesa di più sulle zone costruite |
 | `LLM__PROVIDER` | `none`: Limen non chiama nessun modello AI |
 | `MCP_ADMIN_TOKEN` | la parola segreta per i comandi che avviano calcoli; vuota, restano spenti |
 

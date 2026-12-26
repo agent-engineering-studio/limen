@@ -137,10 +137,10 @@ manca. Amplifica il **solo** ramo pluviale dell'alluvione: il cemento
 non fa crescere un fiume, fa scorrere la stessa pioggia invece di
 lasciarla infiltrare.
 
-**Italia** (e tutta l'area EEA): `make imperviousness-data` scarica
-l'HRL Imperviousness Density 2018 di Copernicus Land dall'ImageServer
-pubblico dell'EEA — **senza account**, a differenza di quanto suggerisce
-la pagina del prodotto. Copre il riquadro delle AOI seminate a 100 m in
+**Italia** (e tutta l'area EEA): `limen imperviousness-fetch` scarica
+l'HRL Imperviousness Density di Copernicus Land: il 2024 da WEkEO con un
+account gratuito, senza account il 2018 dall'ImageServer pubblico
+dell'EEA (che a dicembre 2026 non risponde). Copre il riquadro delle AOI seminate a 100 m in
 EPSG:3035; l'Italia intera sta in ~4,6 MB. **Altrove**: GHSL BUILT-S
 (JRC, globale, superficie costruita in m² per pixel — va riscalata a
 0-100), oppure la classe "built-up" di ESA WorldCover come frazione.

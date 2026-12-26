@@ -67,6 +67,9 @@ predefinito LIMEN_CORINE_RASTER "$GEOSERVER_DATI/clc2018_it/clc2018_it_100m.tif"
 predefinito LIMEN_GEOLOGICAL_SHAPEFILE "$GEOSERVER_DATI/carta_geolitologica/carta_geolitologica.shp"
 predefinito LIMEN_OSM_ROADS "$RADICE/osm/osm_roads.gpkg"
 predefinito LIMEN_OSM_RAILWAYS "$RADICE/osm/osm_rails.gpkg"
+# L'anno del suolo sigillato lo sceglie `limen imperviousness-fetch`: 2024 con
+# l'account WEkEO, altrimenti 2018. Qui si prende quello che c'è.
+predefinito LIMEN_IMPERVIOUSNESS_RASTER "$RADICE/sealing/clms_imd_2024/imd_2024_100m.tif"
 predefinito LIMEN_IMPERVIOUSNESS_RASTER "$RADICE/sealing/clms_imd_2018/imd_2018_100m.tif"
 predefinito LIMEN_WATER_WETNESS_RASTER "$RADICE/water_wetness/hrl_ww_2018/ww_2018_50m.tif"
 # Il riferimento della cumulata d'innesco frane (#676): il file è la cache del
@@ -264,8 +267,8 @@ if [ -n "${LIMEN_IMPERVIOUSNESS_RASTER:-}" ] && [ -e "${LIMEN_IMPERVIOUSNESS_RAS
   ok "CLMS Imperviousness — amplificazione del ramo pluviale"
 else
   skip "LIMEN_IMPERVIOUSNESS_RASTER non impostata o file assente"
-  echo "            → 'uv run limen imperviousness-fetch' lo scarica: l'EEA serve lo stesso"
-  echo "              prodotto CLMS senza account. Poi punta la variabile al file."
+  echo "            → 'uv run limen imperviousness-fetch' lo scarica: il 2024 con l'account"
+  echo "              WEkEO gratuito (WEKEO__USERNAME e WEKEO__PASSWORD), senza il 2018 dall'EEA."
 fi
 
 if [ -n "${LIMEN_WATER_WETNESS_RASTER:-}" ] && [ -e "${LIMEN_WATER_WETNESS_RASTER}" ]; then
@@ -333,16 +336,37 @@ else
   echo "  saltato: la cartella dei dati di base non si crea (vedi sopra)"
 fi
 
-# I due raster che l'EEA serve senza account (impermeabilizzazione e acqua
+# I due raster Copernicus del suolo (impermeabilizzazione e acqua
 # temporanea, #420): li scaricava solo la pagina di installazione, così
 # `make up` su un host nuovo li lasciava fuori. Con il file già lì non vanno in
 # rete; il riquadro viene dalle AOI, che up-stack ha già seminato.
 if [ "$SCARICA" = 1 ]; then
-  for quadrupla in \
-    "LIMEN_IMPERVIOUSNESS_RASTER:LIMEN_IMPERVIOUSNESS_DEST:imperviousness-fetch:$RADICE/sealing/clms_imd_2018/imd_2018_100m.tif" \
-    "LIMEN_WATER_WETNESS_RASTER:LIMEN_WATER_WETNESS_DEST:water-wetness-fetch:$RADICE/water_wetness/hrl_ww_2018/ww_2018_50m.tif"; do
-    IFS=: read -r v dest_var comando percorso <<<"$quadrupla"
-    [ -n "${!v:-}" ] && [ -e "${!v}" ] && continue
+  if [ -z "${LIMEN_IMPERVIOUSNESS_RASTER:-}" ] || [ ! -e "$LIMEN_IMPERVIOUSNESS_RASTER" ]; then
+    mkdir -p "$RADICE/sealing"
+    radice="$(cd "$RADICE" && pwd)"
+    if [ "$MODO" = docker ]; then
+      # In scrittura solo per questo comando.
+      CONTAINER_PRIMA=(${CONTAINER[@]+"${CONTAINER[@]}"})
+      CONTAINER+=(-v "$radice/sealing:$radice/sealing" -e "DATA_ROOT=$radice")
+      limen imperviousness-fetch || echo "  (imperviousness-fetch non completato: il prossimo giro riprende le tessere)"
+      CONTAINER=(${CONTAINER_PRIMA[@]+"${CONTAINER_PRIMA[@]}"})
+    else
+      DATA_ROOT="$radice" limen imperviousness-fetch || echo "  (imperviousness-fetch non completato: il prossimo giro riprende le tessere)"
+    fi
+    unset LIMEN_IMPERVIOUSNESS_RASTER
+    if [ "$MODO" != docker ] && [ -n "${LIMEN_IMPERVIOUSNESS_DEST:-}" ]; then
+      predefinito LIMEN_IMPERVIOUSNESS_RASTER "$LIMEN_IMPERVIOUSNESS_DEST"
+    fi
+    predefinito LIMEN_IMPERVIOUSNESS_RASTER "$radice/sealing/clms_imd_2024/imd_2024_100m.tif"
+    predefinito LIMEN_IMPERVIOUSNESS_RASTER "$radice/sealing/clms_imd_2018/imd_2018_100m.tif"
+    if [ "$MODO" = docker ] && [ -n "${LIMEN_IMPERVIOUSNESS_RASTER:-}" ]; then
+      cartella="$(dirname "$LIMEN_IMPERVIOUSNESS_RASTER")"
+      CONTAINER+=(-v "$cartella:$cartella:ro" -e "LIMEN_IMPERVIOUSNESS_RASTER=$LIMEN_IMPERVIOUSNESS_RASTER")
+    fi
+  fi
+  if [ -z "${LIMEN_WATER_WETNESS_RASTER:-}" ] || [ ! -e "$LIMEN_WATER_WETNESS_RASTER" ]; then
+    v=LIMEN_WATER_WETNESS_RASTER dest_var=LIMEN_WATER_WETNESS_DEST comando=water-wetness-fetch
+    percorso="$RADICE/water_wetness/hrl_ww_2018/ww_2018_50m.tif"
     mkdir -p "$(dirname "$percorso")"
     if [ "$MODO" = docker ]; then
       cartella="$(cd "$(dirname "$percorso")" && pwd)"
@@ -362,7 +386,7 @@ if [ "$SCARICA" = 1 ]; then
         CONTAINER+=(-v "$(dirname "$percorso"):$(dirname "$percorso"):ro" -e "$v=$percorso")
       fi
     fi
-  done
+  fi
 fi
 
 say "4/7  Sorgenti"

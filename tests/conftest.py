@@ -46,6 +46,13 @@ def _retry_without_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_http.RETRY_POLICY, "wait", wait_none())
 
 
+@pytest.fixture(autouse=True)
+def _senza_account_wekeo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con l'account nel `.env` di chi lancia i test il suolo verrebbe da WEkEO."""
+    monkeypatch.setenv("WEKEO__USERNAME", "")
+    monkeypatch.setenv("WEKEO__PASSWORD", "")
+
+
 def register_flood_mocks(mock: respx.Router) -> None:
     """Mock the flood/marine endpoints the default workflow calls.
 

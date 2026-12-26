@@ -26,9 +26,9 @@ Limen starts without any key. Some Copernicus and NASA data are open and free, b
 |---|---|---|
 | River discharge (GloFAS) | [Copernicus EWDS](https://ewds.climate.copernicus.eu/how-to-api) | `COPERNICUS__EWDS_KEY` |
 | Fires seen by satellites | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/api/map_key/) | `FIRMS_MAP_KEY` |
-| Recent sealed soil, on trial: Limen does not use it yet | [WEkEO](https://wekeo.copernicus.eu/register) | `WEKEO__USERNAME`, `WEKEO__PASSWORD` |
+| Sealed soil (flooding in towns) | [WEkEO](https://wekeo.copernicus.eu/register) | `WEKEO__USERNAME`, `WEKEO__PASSWORD` |
 
-For WEkEO: fill in the form, confirm with the link you receive by email, then write the username and password in `.env`, the password in single quotes.
+For WEkEO: fill in the form, confirm with the link you receive by email, then write the username and password in `.env`, the password in single quotes. On the WEkEO site also accept the licence of the Copernicus land data: without it the download is refused.
 
 Limen supports decisions. Its results are estimates, **not official Civil Protection warnings**.
 

@@ -26,9 +26,9 @@ Limen parte senza chiavi. Alcuni dati Copernicus e NASA sono aperti e gratuiti, 
 |---|---|---|
 | Portata dei fiumi (GloFAS) | [Copernicus EWDS](https://ewds.climate.copernicus.eu/how-to-api) | `COPERNICUS__EWDS_KEY` |
 | Fuochi visti dai satelliti | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/api/map_key/) | `FIRMS_MAP_KEY` |
-| Suolo impermeabilizzato recente, in prova: Limen non lo usa ancora | [WEkEO](https://wekeo.copernicus.eu/register) | `WEKEO__USERNAME`, `WEKEO__PASSWORD` |
+| Suolo impermeabilizzato (allagamenti in città) | [WEkEO](https://wekeo.copernicus.eu/register) | `WEKEO__USERNAME`, `WEKEO__PASSWORD` |
 
-Per WEkEO: compila il modulo, conferma con il link che arriva per email, poi scrivi nome utente e password nel `.env`, la password tra apici singoli.
+Per WEkEO: compila il modulo, conferma con il link che arriva per email, poi scrivi nome utente e password nel `.env`, la password tra apici singoli. Sul sito di WEkEO accetta anche la licenza dei dati Copernicus sul suolo: senza, lo scarico viene rifiutato.
 
 Limen aiuta a decidere. I suoi risultati sono stime, **non allerte ufficiali della Protezione Civile**.
 
