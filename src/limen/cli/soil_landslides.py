@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from limen_core.susceptibility import BlockInterval, SpatialCV, block_bootstrap
+from limen_core.susceptibility import SpatialCV, block_bootstrap
 from numpy.typing import NDArray
 
 from limen.cli import hrl_compare, provenienza
@@ -118,6 +118,16 @@ def with_soil(
     return out
 
 
+def _pair(
+    cells: Sequence[lab.LabCell],
+    cfg: lab.LabConfig,
+    base: Mapping[str, Callable[[lab.LabCell], str | None]],
+) -> tuple[SpatialCV, SpatialCV]:
+    """Il modello ``base`` e lo stesso con la densità, sugli stessi fold."""
+    with_density = {**base, "density": soil_class("density")}
+    return cross_validate(cells, cfg, base), cross_validate(cells, cfg, with_density)
+
+
 def _gain(
     cells: Sequence[lab.LabCell],
     cfg: lab.LabConfig,
@@ -125,34 +135,25 @@ def _gain(
     *,
     strata: bool,
 ) -> dict[str, Any]:
-    """AUC di ``base`` e quanto cambia aggiungendo la densità, sugli stessi fold."""
-    before = cross_validate(cells, cfg, base)
-    after = cross_validate(cells, cfg, {**base, "density": soil_class("density")})
+    """AUC di ``base`` e quanto cambia aggiungendo la densità."""
+    before, after = _pair(cells, cfg, base)
 
-    def interval(
-        cv: SpatialCV,
-        versus: SpatialCV | None = None,
-        where: Callable[[int], bool] | None = None,
-    ) -> BlockInterval:
-        return block_bootstrap(
-            cv,
-            versus=versus,
+    def delta(where: Callable[[int], bool] | None = None) -> dict[str, Any]:
+        b = block_bootstrap(
+            after,
+            versus=before,
             where=where,
             resamples=cfg.bootstrap.resamples,
             level=cfg.bootstrap.level,
             seed=cfg.bootstrap.seed,
         )
-
-    def delta(where: Callable[[int], bool] | None = None) -> dict[str, Any]:
-        b = interval(after, before, where)
         return {"gain": b.auc, "low": b.low, "high": b.high, "blocks": b.blocks, "cases": b.cases}
 
     labels = [c.landslide for c in cells]
     out = delta()
     for name, cv in (("base", before), ("density", after)):
-        scores = [h.score for h in sorted(cv.held_out, key=lambda h: h.index)]
-        curve = lab.rate_curve(scores, labels)
-        out[f"auc_{name}"] = interval(cv).auc
+        curve = lab.rate_curve([h.score for h in cv.held_out], labels)
+        out[f"auc_{name}"] = cv.pooled_auc
         out[f"recall_{name}"] = lab.capture_at(curve, AREA_SHARE)
     if strata:
         present = {c.stratum for c in cells if c.landslide}
@@ -160,24 +161,22 @@ def _gain(
     return out
 
 
-def measure_region(region: Region, soil: Mapping[str, tuple[float, float]]) -> dict[str, Any]:
+def measure(region: Region, soil: Mapping[str, tuple[float, float]], truth: str) -> dict[str, Any]:
+    """Una regione contro una verità; ``evaluated`` dice se basta per la decisione."""
     cfg = lab.config()
-    covered = with_soil(region.cells, {"density": soil})
-    out: dict[str, Any] = {"aoi": region.aoi, "cells": len(region.cells), "covered": len(covered)}
+    cells = with_soil(region.cells, {"density": soil})
+    if truth == "dated":
+        cells = [replace(c, landslide=c.cell_id in region.dated) for c in cells]
+    cases = sum(c.landslide for c in cells)
+    if cases < MIN_CASES or cases == len(cells):
+        return {"cases": cases, "covered": len(cells), "evaluated": False}
     factors = lab.fr_factors(cfg.fr)
-    without_landuse = {k: v for k, v in factors.items() if k != "landuse"}
-    for truth in TRUTHS:
-        cells = covered
-        if truth == "dated":
-            cells = [replace(c, landslide=c.cell_id in region.dated) for c in covered]
-        cases = sum(c.landslide for c in cells)
-        if cases < MIN_CASES or cases == len(cells):
-            out[truth] = {"cases": cases, "evaluated": False}
-            continue
-        main = _gain(cells, cfg, factors, strata=truth == "iffi")
-        main["evaluated"] = main["gain"] is not None and main["blocks"] >= MIN_BLOCKS
-        main["without_landuse"] = _gain(cells, cfg, without_landuse, strata=False)
-        out[truth] = main
+    out = _gain(cells, cfg, factors, strata=truth == "iffi")
+    before, after = _pair(cells, cfg, {k: v for k, v in factors.items() if k != "landuse"})
+    a, b = before.pooled_auc, after.pooled_auc
+    out["gain_without_landuse"] = None if a is None or b is None else b - a
+    out["covered"] = len(cells)
+    out["evaluated"] = out["gain"] is not None and out["blocks"] >= MIN_BLOCKS
     return out
 
 
@@ -292,7 +291,7 @@ def markdown(doc: Mapping[str, Any]) -> str:
                 f"| {r['aoi']} | {t['cases']} | {_f(t['auc_base'])} | {_f(t['auc_density'])} "
                 f"| {_signed(t['gain'])} | {_signed(t['low'])} … {_signed(t['high'])} "
                 f"| {_f(t['recall_base'])} | {_f(t['recall_density'])} "
-                f"| {_OUTCOME_IT[outcome(t)]} | {_signed(t['without_landuse']['gain'])} |"
+                f"| {_OUTCOME_IT[outcome(t)]} | {_signed(t['gain_without_landuse'])} |"
             )
         lines.append("")
     lines += [
@@ -369,9 +368,18 @@ async def run() -> int:
     with ProcessPoolExecutor(_WORKERS) as pool:
         # Le regioni grandi per prime: i processi finiscono insieme.
         order = sorted(range(len(regions)), key=lambda i: -len(regions[i].cells))
-        jobs = {i: pool.submit(measure_region, regions[i], soils[i]) for i in order}
         by_tile = {z: pool.submit(comparison, cells, cfg) for z, cells in local.items()}
-        measured = [jobs[i].result() for i in range(len(regions))]
+        jobs = {
+            (i, t): pool.submit(measure, regions[i], soils[i], t) for i in order for t in TRUTHS
+        }
+        measured = [
+            {
+                "aoi": r.aoi,
+                "cells": len(r.cells),
+                **{t: jobs[i, t].result() for t in TRUTHS},
+            }
+            for i, r in enumerate(regions)
+        ]
         doc: dict[str, Any] = {
             "regions": measured,
             "tiles": {
@@ -397,4 +405,4 @@ async def run() -> int:
     return 0
 
 
-__all__ = ["markdown", "measure_region", "outcome", "run", "verdict", "with_soil", "zonal"]
+__all__ = ["markdown", "measure", "outcome", "run", "verdict", "with_soil", "zonal"]

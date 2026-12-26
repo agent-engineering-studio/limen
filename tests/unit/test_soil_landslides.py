@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import numpy as np
@@ -10,6 +11,9 @@ from rasterio.transform import from_origin
 
 from limen.cli import soil_landslides as sl
 from limen.core import susceptibility_lab as lab
+from limen.core.models.risk import CellFeatureBundle, DynamicInputs, RiskLevel, StaticFactors
+from limen.core.scoring.engine import MultiFactorScoringEngine
+from limen.core.scoring.regional_thresholds import load_regional_thresholds
 
 
 def test_zonal_media_copertura_e_ignoto() -> None:
@@ -62,11 +66,11 @@ def test_misura_una_regione_e_trova_un_segnale_costruito(monkeypatch: pytest.Mon
     cells = [_cell(i, landslide=i % 7 == 0) for i in range(3600)]
     soil = {c.cell_id: (0.5 if c.landslide else 0.0, 1.0) for c in cells}
     region = sl.Region("it-prova", cells, {}, frozenset({"c1", "c2"}))
-    out = sl.measure_region(region, soil)
+    out = {"aoi": "it-prova", **{truth: sl.measure(region, soil, truth) for truth in sl.TRUTHS}}
     assert out["iffi"]["evaluated"] and out["iffi"]["auc_density"] == pytest.approx(1.0)
     assert sl.outcome(out["iffi"]) == "benefit"
     # Due frane datate non bastano: non valutata, non «nessun beneficio».
-    assert out["dated"] == {"cases": 2, "evaluated": False}
+    assert out["dated"] == {"cases": 2, "covered": 3600, "evaluated": False}
     assert sl.outcome(out["dated"]) is None
     doc = {"regions": [out], "tiles": {}, "verdict": sl.verdict([out])}
     text = sl.markdown(doc)
@@ -99,3 +103,20 @@ def test_la_regola_del_protocollo(
     v = sl.verdict(regions)
     assert v["static"] == atteso
     assert v["temporal"] == "INCONCLUSIVE"
+
+
+def test_il_solo_asfalto_non_fa_una_frana_nel_motore_di_produzione() -> None:
+    engine = MultiFactorScoringEngine(load_regional_thresholds())
+
+    def score(sealed: float | None) -> Any:
+        return engine.score(
+            CellFeatureBundle(
+                aoi_id="it-prova",
+                cell_id="c",
+                static=StaticFactors(cell_id="c", slope_deg=0.5, imperviousness_norm=sealed),
+                dynamic=DynamicInputs(valuation_time=datetime(2026, 12, 26, tzinfo=UTC)),
+            )
+        )
+
+    assert score(1.0).score == score(0.0).score == score(None).score
+    assert score(1.0).level is RiskLevel.None_
