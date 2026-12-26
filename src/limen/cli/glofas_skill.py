@@ -48,6 +48,7 @@ from glofas_ewds.glofas import reforecast_members
 from limen.cli import glofas_canary, provenienza
 from limen.config.settings import get_settings
 from limen.core import glofas_skill as gs
+from limen.core import glofas_v5
 from limen.core.logging import get_logger
 from limen.integrations.copernicus import ewds_glofas
 
@@ -182,21 +183,33 @@ def _env_int(name: str, default: int) -> int:
 
 
 def _blocked_v5_report(now: datetime, cfg: gs.SkillConfig) -> int:
-    """La skill v4 non può acquisire v5 con il planner e le soglie legacy."""
+    """Dal ciclo v5 in poi niente richieste senza la prova del canary (#1044).
+
+    Con la prova valida manca ancora un pezzo: le soglie di piena del protocollo
+    sono quelle ufficiali di v4, e una portata v5 confrontata con loro non misura
+    niente.
+    """
     out = reports_dir()
     out.mkdir(parents=True, exist_ok=True)
     name = f"glofas_skill_{now:%Y%m%dT%H%MZ}"
-    reason = "Mancano la prova del reforecast v5, il planner e il lettore compatibili."
+    problem = glofas_v5.proof_problem(
+        glofas_canary.read_proof(),
+        glofas_canary.reforecast_v5_fingerprint(cfg.canary),
+        now,
+        cfg.canary.proof_max_age_days,
+    )
+    reason = problem or "La prova v5 è valida; mancano le soglie di piena GloFAS v5."
     doc = {
         "protocol": cfg.version,
         "config_sha256": hashlib.sha256(gs.config_text().encode("utf-8")).hexdigest(),
         "outcome": "inconclusive",
         "gate": {"outcome": "inconclusive", "reason": reason},
-        "stopped": "reforecast_v5_unverified",
+        "stopped": "reforecast_v5_unverified" if problem else "reforecast_v5_no_thresholds",
+        "v5_proof_valid": problem is None,
         "fetched": [],
-        "glofas_version": glofas_canary.REFORECAST_V5_VERSION,
+        "glofas_version": glofas_v5.VERSION,
         "library_version": glofas_ewds.__version__,
-        "data_folder": str(data_folder(glofas_canary.REFORECAST_V5_VERSION)),
+        "data_folder": str(data_folder(glofas_v5.VERSION)),
         "requests": 0,
     }
     _write_json(out / f"{name}.metriche.json", doc)
@@ -205,14 +218,14 @@ def _blocked_v5_report(now: datetime, cfg: gs.SkillConfig) -> int:
         f"# Skill GloFAS (#1044)\n\n**INCONCLUSIVE**: {reason}\n\n"
         "Nessuna richiesta EWDS; i frammenti legacy restano intatti.\n",
     )
-    log.info("glofas_skill.reforecast_v5_unverified", reason=reason)
+    log.info("glofas_skill.reforecast_v5_stopped", reason=reason)
     return 0
 
 
 async def run(now: datetime | None = None, client: Retriever | None = None) -> int:
     now = now or datetime.now(UTC)
     cfg = gs.config()
-    if now.date() >= glofas_canary.REFORECAST_V5_FIRST_CYCLE:
+    if now.date() >= glofas_v5.FIRST_CYCLE:
         return _blocked_v5_report(now, cfg)
     try:
         years = gs.parse_years(os.getenv("LIMEN_GLOFAS_SKILL_YEARS", ""), cfg.years)

@@ -195,6 +195,8 @@ class FattiFile:
     emissione: datetime | None
     anticipi_ore: tuple[float, ...]
     attributi: Mapping[str, str]
+    #: Per asse: quanti punti, il primo e l'ultimo.
+    griglia: Mapping[str, tuple[int, float, float]] = field(default_factory=dict)
 
     def come_dict(self) -> dict[str, Any]:
         return {
@@ -202,6 +204,7 @@ class FattiFile:
             "issued_utc": None if self.emissione is None else self.emissione.isoformat(),
             "leads_hours": list(self.anticipi_ore),
             "attributes": dict(self.attributi),
+            "grid": {k: list(v) for k, v in self.griglia.items()},
         }
 
 
@@ -237,7 +240,12 @@ def fatti_file(path: Path) -> FattiFile:
             )
         nome_a = next((n for n in _ANTICIPO if n in ds.variables), None)
         anticipi = tuple(_in_ore(ds.variables[nome_a])) if nome_a is not None else ()
-        return FattiFile(tuple(sorted(ds.variables)), emissione, anticipi, attributi)
+        griglia: dict[str, tuple[int, float, float]] = {}
+        for asse in ("latitude", "longitude"):
+            if asse in ds.variables and ds.variables[asse].size:
+                punti = np.atleast_1d(np.asarray(ds.variables[asse][:], dtype=float))
+                griglia[asse] = (len(punti), float(punti[0]), float(punti[-1]))
+        return FattiFile(tuple(sorted(ds.variables)), emissione, anticipi, attributi, griglia)
 
 
 def versione_accertata(fatti: FattiFile, segni: Mapping[str, str]) -> bool:
@@ -257,21 +265,29 @@ async def giorni_offerti(url: str, mese: int) -> list[str]:
 
     I vincoli pubblici del dataset: niente chiave, niente coda.
     """
-    corpo = {
-        "inputs": {
-            "system_version": [GLOFAS_VERSION],
-            "hydrological_model": ["lisflood"],
-            "hmonth": [f"{mese:02d}"],
-        }
-    }
+    giorni: list[str] = (
+        await vincoli_ri_previsione(
+            url,
+            {
+                "system_version": [GLOFAS_VERSION],
+                "hydrological_model": ["lisflood"],
+                "hmonth": [f"{mese:02d}"],
+            },
+        )
+    )["hday"]
+    return giorni
+
+
+async def vincoli_ri_previsione(url: str, scelti: Mapping[str, list[str]]) -> dict[str, Any]:
+    """I valori che l'EWDS offre per le ri-previsioni, dati quelli già ``scelti``."""
     risposta = await fetch_with_retry(
         "POST",
         _VINCOLI.format(url=url.rstrip("/"), dataset=REFORECAST_DATASET),
-        json=corpo,
+        json={"inputs": dict(scelti)},
     )
     risposta.raise_for_status()
-    giorni: list[str] = risposta.json()["hday"]
-    return giorni
+    vincoli: dict[str, Any] = risposta.json()
+    return vincoli
 
 
 def scarica(cartella: Path, inizio: date, fine: date, *, client: Retriever) -> list[Path]:
@@ -334,4 +350,5 @@ __all__ = [
     "serie_per_nodo",
     "transitorio",
     "versione_accertata",
+    "vincoli_ri_previsione",
 ]

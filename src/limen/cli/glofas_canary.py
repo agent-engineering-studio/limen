@@ -8,7 +8,10 @@ Una richiesta minima, una alla volta, sul riquadro piccolo intorno al Po
 * ``forecast`` (default): la richiesta di `glofas_previsione` (corsa di
   controllo, sette giorni d'anticipo) per la corsa di ieri;
 * ``reforecast``: una corsa di controllo delle ri-previsioni, l'ultimo anno
-  offerto, il primo giorno che i vincoli pubblici dell'EWDS offrono nel mese;
+  offerto, il primo giorno che i vincoli pubblici dell'EWDS offrono nel mese.
+  Con la forma ``v5`` (#1044) l'ultima corsa operativa v5 del catalogo, mai una
+  pre-rilascio: se non c'è, nessuna richiesta. Il file resta su disco, e un GO
+  scrive la prova che `limen glofas-skill` pretende prima di scaricare;
 * ``historical``: un giorno dello storico «intermediate», il più recente
   sicuramente pubblicato.
 
@@ -47,6 +50,7 @@ import asyncio
 import hashlib
 import json
 import os
+import shutil
 import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -55,6 +59,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import glofas_ewds
+import httpx
 import numpy as np
 import numpy.typing as npt
 from glofas_ewds import (
@@ -73,11 +78,12 @@ from glofas_ewds import (
     reforecast_request,
 )
 from glofas_ewds.request import FORECAST_DAYS, REFORECAST_CONTROL
+from tenacity import RetryError
 
 from limen.cli import provenienza
 from limen.config.settings import get_settings
 from limen.core import glofas_skill as gs
-from limen.core import lab_evidence
+from limen.core import glofas_v5, lab_evidence
 from limen.core.logging import get_logger
 from limen.integrations.copernicus import ewds_glofas
 
@@ -106,6 +112,9 @@ class Probe:
     #: Il giorno della corsa o dello storico chiesto.
     day: date
     read: Callable[[Path, tuple[float, float]], npt.NDArray[np.float64] | None]
+    #: Falso finché nessun file vero di quel prodotto è stato letto: se il lettore
+    #: non lo legge il difetto può essere nostro, e non prova un'incompatibilità.
+    reader_proven: bool = True
 
 
 def _read_forecast(path: Path, node: tuple[float, float]) -> npt.NDArray[np.float64] | None:
@@ -179,13 +188,19 @@ def _c(name: str, outcome: lab_evidence.Outcome, reason: str = "") -> lab_eviden
 
 
 def fetch(
-    client: Retriever, probe: Probe, node: tuple[float, float]
+    client: Retriever | None, probe: Probe, node: tuple[float, float], keep: Path | None = None
 ) -> tuple[list[lab_evidence.Criterion], dict[str, Any]]:
-    """Manda la richiesta e legge il file: i criteri della compatibilità e i fatti del file."""
+    """Manda la richiesta e legge il file: i criteri della compatibilità e i fatti del file.
+
+    Con ``keep`` il file resta: la stessa richiesta non si rimanda, si rilegge.
+    """
     with tempfile.TemporaryDirectory(prefix="limen-glofas-canary-") as tmp:
         target = Path(tmp) / "canary.nc"
+        kept = keep is not None and keep.exists()
         try:
-            client.retrieve(probe.dataset, probe.request, str(target))
+            if not kept:
+                assert client is not None
+                client.retrieve(probe.dataset, probe.request, str(target))
         except Exception as exc:
             text = f"{type(exc).__name__}: {str(exc)[:500]}"
             if ewds_glofas.coda_piena(exc):
@@ -203,20 +218,28 @@ def fetch(
                 "stage": "request",
                 "error": text,
             }
+        source = keep if kept and keep is not None else target
+        details: dict[str, Any] = {"stage": "read", "requests": 0 if kept else 1}
         try:
-            facts = ewds_glofas.fatti_file(target)
-            values = probe.read(target, node)
+            details["file_sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
+            facts = ewds_glofas.fatti_file(source)
+            if keep is not None and not kept:
+                # Solo un NetCDF leggibile resta: altro si richiede alla prossima corsa.
+                keep.parent.mkdir(parents=True, exist_ok=True)
+                part = keep.with_suffix(".part")
+                shutil.copyfile(source, part)
+                part.replace(keep)
+            details["file"] = facts.come_dict()
+            values = probe.read(source, node)
         except Exception as exc:
             text = f"{type(exc).__name__}: {str(exc)[:500]}"
-            return [
-                _c("request", "GO"),
-                _c("read", "NO-GO", f"il lettore della produzione non legge il file: {text}"),
-            ], {"stage": "read", "error": text}
-    return [_c("request", "GO"), _c("read", "GO")], {
-        "stage": "read",
-        "facts": facts,
-        "values": values,
-    }
+            failed = (
+                _c("read", "NO-GO", f"il lettore della produzione non legge il file: {text}")
+                if probe.reader_proven
+                else _c("read", "inconclusive", f"il lettore non è ancora provato su v5: {text}")
+            )
+            return [_c("request", "GO"), failed], {**details, "error": text}
+    return [_c("request", "GO"), _c("read", "GO")], {**details, "facts": facts, "values": values}
 
 
 def value_criteria(
@@ -295,42 +318,63 @@ def version_criteria(
     return out, verified
 
 
-# ECMWF EWDS API (Medium-Range Reforecast, version 5.0):
-# https://confluence.ecmwf.int/spaces/CEMS/pages/242067432/EWDS%2BAPI
-REFORECAST_V5_FIRST_CYCLE = date(2026, 12, 13)
-REFORECAST_V5_VERSION = "version_5_0"
+#: I segni di versione del reforecast stanno a parte: è un altro dataset.
+REFORECAST_V5_MARKERS = "v5-reforecast"
+PROOF = "reforecast_v5_proof.json"
 
 
-def reforecast_v5_plan(area: Any) -> Probe:
-    """Piano documentato; il lettore NetCDF corrente non legge GRIB/zip."""
-    reference = REFORECAST_V5_FIRST_CYCLE
-    hindcast = reference.replace(year=2022)
-    leads = tuple(24.0 * d for d in range(1, FORECAST_DAYS + 1))
-    request = {
-        "system_version": [REFORECAST_V5_VERSION],
-        "product_type": ["control_reforecast"],
-        "timespan": ["time_mean"],
-        "variable": ["average_river_discharge_in_the_last_24_hours"],
-        "year": [str(reference.year)],
-        "month": [f"{reference.month:02d}"],
-        "day": [f"{reference.day:02d}"],
-        "hyear": [str(hindcast.year)],
-        "hmonth": [f"{hindcast.month:02d}"],
-        "hday": [f"{hindcast.day:02d}"],
-        "leadtime_hour": [str(int(h)) for h in leads],
-        "data_format": "grib",
-        "download_format": "zip",
-        "area": list(area),
-    }
+def reforecast_v5_probe(offer: glofas_v5.Offer, area: Any) -> Probe:
     return Probe(
         "reforecast",
         REFORECAST_DATASET,
-        request,
-        _midnight(hindcast),
-        leads,
-        hindcast,
-        _reader_reforecast(hindcast),
+        glofas_v5.request(offer, area),
+        _midnight(offer.hindcast),
+        glofas_v5.leads_hours(),
+        offer.hindcast,
+        _reader_reforecast(offer.hindcast),
+        reader_proven=False,
     )
+
+
+def reforecast_v5_folder() -> Path:
+    """Il file e la prova del canary v5, accanto ai frammenti v5 e mai fra quelli v4."""
+    from glofas_ewds.local import data_folder
+
+    return data_folder() / "reforecast-skill" / glofas_v5.VERSION / "canary"
+
+
+def reforecast_v5_fingerprint(cfg: gs.Canary) -> str:
+    # Le date non entrano nell'impronta: una qualunque va bene.
+    day = glofas_v5.FIRST_CYCLE
+    return glofas_v5.fingerprint(
+        glofas_v5.request(glofas_v5.Offer(day, day), cfg.area),
+        glofas_ewds.__version__,
+        cfg.version_markers.get(REFORECAST_V5_MARKERS, {}),
+    )
+
+
+def read_proof() -> dict[str, Any] | None:
+    try:
+        value = json.loads((reforecast_v5_folder() / PROOF).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+async def reforecast_v5_offer(url: str, today: date) -> glofas_v5.Offer | None:
+    """L'ultima corsa operativa v5 che il catalogo pubblico offre: niente chiave, niente coda."""
+    for year, month in glofas_v5.months_to_search(today):
+        chosen = {"system_version": [glofas_v5.VERSION], "year": [str(year)]}
+        chosen["month"] = [f"{month:02d}"]
+        cycle = glofas_v5.latest_cycle(
+            year, month, await ewds_glofas.vincoli_ri_previsione(url, chosen), today
+        )
+        if cycle is not None:
+            chosen["day"] = [f"{cycle.day:02d}"]
+            chosen["product_type"] = [glofas_v5.PRODUCT]
+            chosen["variable"] = [glofas_v5.VARIABLE]
+            return glofas_v5.offer(cycle, await ewds_glofas.vincoli_ri_previsione(url, chosen))
+    return None
 
 
 def plan(
@@ -344,8 +388,6 @@ def plan(
     if kind == "forecast":
         return forecast_probe(now.date() - timedelta(days=1), cfg.area, form)
     if kind == "reforecast":
-        if form.nome == "v5":
-            return reforecast_v5_plan(cfg.area)
         year, month = REFORECAST_YEARS[1], now.month
         day = int(sorted(offered or ["01"])[0])
         return reforecast_probe(date(year, month, day), cfg.area, form)
@@ -385,14 +427,14 @@ def evaluate(
         return criteria, details
     values = details["values"]
     criteria = criteria + value_criteria(probe, values, facts)
-    markers = cfg.version_markers.get(form, {})
+    v5_reforecast = probe.kind == "reforecast" and form == "v5"
+    markers = cfg.version_markers.get(REFORECAST_V5_MARKERS if v5_reforecast else form, {})
     vcrit, verified = version_criteria(probe, facts, form, markers)
     criteria += vcrit
     v = None if values is None else np.atleast_2d(values)
     finite = None if v is None else v[np.isfinite(v)]
     return criteria, {
-        "stage": "read",
-        "file": facts.come_dict(),
+        **{k: x for k, x in details.items() if k not in ("facts", "values")},
         "members_leads": None if v is None else list(v.shape),
         "peak_m3s": round(float(finite.max()), 2) if finite is not None and finite.size else None,
         "data_version": {
@@ -426,12 +468,23 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
         if kind == "reforecast" and form.nome != "v5"
         else None
     )
-    probe = plan(kind, form, now, cfg.canary, offered)
-    # #1044: la documentazione API conferma GRIB/zip; il lettore presente
-    # legge NetCDF. Non inviare una richiesta che non possiamo verificare.
-    reforecast_blocked = kind == "reforecast" and form.nome == "v5"
-    skip = reforecast_blocked or before_cutover(probe, form.nome, cfg.canary)
-    if client is None and not skip:
+    v5_reforecast = kind == "reforecast" and form.nome == "v5"
+    offer, no_offer = None, "il catalogo EWDS non offre ancora una corsa operativa v5"
+    if v5_reforecast:
+        try:
+            offer = await reforecast_v5_offer(copernicus.ewds_url, now.date())
+        except (httpx.HTTPError, RetryError, KeyError, ValueError) as exc:
+            no_offer = f"il catalogo EWDS non si legge: {type(exc).__name__}"
+            log.warning("integration.degraded", source="ewds_constraints", error=str(exc)[:300])
+        # Senza offerta la richiesta del report è quella del primo ciclo, non inviata.
+        first = glofas_v5.FIRST_CYCLE
+        planned = offer or glofas_v5.Offer(first, first.replace(year=first.year - 1))
+        probe = reforecast_v5_probe(planned, cfg.canary.area)
+    else:
+        probe = plan(kind, form, now, cfg.canary, offered)
+    keep = reforecast_v5_folder() / f"{glofas_v5.digest(probe.request)[:16]}.nc" if offer else None
+    skip = (v5_reforecast and offer is None) or before_cutover(probe, form.nome, cfg.canary)
+    if client is None and not skip and not (keep is not None and keep.exists()):
         if copernicus.ewds_key is None or not copernicus.attivo:
             log.error("glofas_canary.manca_chiave", hint="imposta COPERNICUS__EWDS_KEY")
             return 2
@@ -440,29 +493,15 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
         )
     # Una richiesta piccola, una sola: niente timeout, che la lascerebbe nella
     # coda dell'account condiviso con la produzione, e niente nuovo tentativo.
-    fetched = (
-        None
-        if skip or client is None
-        else await asyncio.to_thread(fetch, client, probe, cfg.canary.node)
-    )
-    if reforecast_blocked:
-        reason = (
-            "ciclo di riferimento non ancora raggiunto"
-            if now.date() < REFORECAST_V5_FIRST_CYCLE
-            else "formato GRIB/zip documentato; lettore e prova di provenienza v5 non disponibili"
-        )
-        criteria = [_c("reforecast_v5_reader", "inconclusive", reason)]
-        details: dict[str, Any] = {
-            "stage": "plan",
-            "reference_cycle": REFORECAST_V5_FIRST_CYCLE.isoformat(),
-            "data_version": {
-                "requested": REFORECAST_V5_VERSION,
-                "markers": {},
-                "verified": False,
-            },
-        }
+    fetched = None if skip else await asyncio.to_thread(fetch, client, probe, cfg.canary.node, keep)
+    if v5_reforecast and offer is None:
+        criteria = [_c("reference_cycle", "inconclusive", no_offer)]
+        details: dict[str, Any] = {"stage": "plan"}
     else:
         criteria, details = evaluate(probe, form.nome, cfg.canary, fetched)
+    if v5_reforecast:
+        details["reference_cycle"] = None if offer is None else offer.cycle.isoformat()
+        details["hindcast"] = None if offer is None else offer.hindcast.isoformat()
     outcome, reasons = lab_evidence.combine(criteria)
     upper = _UPPER[outcome]
     doc: dict[str, Any] = {
@@ -501,11 +540,26 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
             "data_version": details.get("data_version"),
             "issued_utc": details.get("file", {}).get("issued_utc"),
         },
-        counts={"requests": 0 if fetched is None else 1},
+        counts={"requests": 0 if fetched is None else details.get("requests", 1)},
         coverage={"leads_expected": len(probe.leads_hours), "node": list(cfg.canary.node)},
         exclusions=[],
         criteria=criteria,
     )
+    if offer is not None and upper != "INCONCLUSIVE":
+        # Una coda piena non cancella una prova buona: quella scade da sola.
+        folder = reforecast_v5_folder()
+        folder.mkdir(parents=True, exist_ok=True)
+        proof = {
+            "outcome": upper,
+            "fingerprint": reforecast_v5_fingerprint(cfg.canary),
+            "reference_cycle": offer.cycle.isoformat(),
+            "hindcast": offer.hindcast.isoformat(),
+            "verified_at": now.isoformat(),
+            "file_sha256": details.get("file_sha256"),
+        }
+        part = folder / f"{PROOF}.part"
+        part.write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
+        part.replace(folder / PROOF)
     out = reports_dir()
     out.mkdir(parents=True, exist_ok=True)
     name = f"glofas_canary_{probe.kind}_{form.nome}_{now:%Y%m%dT%H%MZ}"
@@ -556,11 +610,19 @@ def report_body(doc: Mapping[str, Any], reasons: list[str]) -> str:
     if "error" in doc:
         lines += ["", f"Errore ({doc['stage']}): `{doc['error']}`"]
     f = doc.get("file")
+    if doc.get("reference_cycle"):
+        lines.append(
+            f"- Corsa di riferimento: {doc['reference_cycle']}, data storica {doc['hindcast']}"
+        )
+    if doc.get("file_sha256"):
+        lines.append(f"- SHA-256 del file: `{doc['file_sha256']}`")
     if f:
+        grid = f["grid"]
         lines += [
             "",
             f"Nel file: emissione {f['issued_utc'] or '—'}, anticipi {f['leads_hours'] or '—'} h, "
-            f"membri e anticipi {doc['members_leads']}, picco {doc['peak_m3s']} m³/s.",
+            f"membri e anticipi {doc.get('members_leads') or '—'}, "
+            f"picco {doc.get('peak_m3s') or '—'} m³/s, griglia {grid or '—'}.",
             "",
             "Attributi che possono dire la versione:",
             "",
@@ -579,7 +641,9 @@ __all__ = [
     "forecast_probe",
     "historical_probe",
     "plan",
+    "read_proof",
     "reforecast_probe",
+    "reforecast_v5_fingerprint",
     "report_body",
     "run",
     "value_criteria",
