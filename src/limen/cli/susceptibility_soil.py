@@ -57,7 +57,7 @@ def _eligible_value(
     return value, "eligible"
 
 
-def _cv(
+def cross_validate(
     rows: Sequence[lab.LabCell],
     cfg: lab.LabConfig,
     factors: Mapping[str, Callable[[lab.LabCell], str | None]],
@@ -99,7 +99,7 @@ def _interval(
     }
 
 
-def _candidate(field: str) -> Callable[[lab.LabCell], str | None]:
+def soil_class(field: str) -> Callable[[lab.LabCell], str | None]:
     of = bins(EDGES[field])
 
     def classify(c: lab.LabCell) -> str | None:
@@ -108,14 +108,14 @@ def _candidate(field: str) -> Callable[[lab.LabCell], str | None]:
     return classify
 
 
-def _in_stratum(cells: Sequence[lab.LabCell], stratum: str) -> Callable[[int], bool]:
+def in_stratum(cells: Sequence[lab.LabCell], stratum: str) -> Callable[[int], bool]:
     def contains(i: int) -> bool:
         return cells[i].stratum == stratum
 
     return contains
 
 
-def _comparison(cells: Sequence[lab.LabCell], cfg: lab.LabConfig) -> dict[str, Any]:
+def comparison(cells: Sequence[lab.LabCell], cfg: lab.LabConfig) -> dict[str, Any]:
     base = lab.fr_factors(cfg.fr)
     variants: dict[str, tuple[str, ...]] = {
         "fr_base": (),
@@ -129,12 +129,12 @@ def _comparison(cells: Sequence[lab.LabCell], cfg: lab.LabConfig) -> dict[str, A
     if not cells or not any(labels) or all(labels):
         return {"status": "INCONCLUSIVE", "reason": "one_or_no_classes", "models": out}
     try:
-        base_cv = _cv(cells, cfg, base)
+        base_cv = cross_validate(cells, cfg, base)
         for name, additions in variants.items():
             factors = dict(base)
             for field in additions:
-                factors[field] = _candidate(field)
-            cv = _cv(cells, cfg, factors) if additions else base_cv
+                factors[field] = soil_class(field)
+            cv = cross_validate(cells, cfg, factors) if additions else base_cv
             if [(h.index, h.fold, h.block) for h in cv.held_out] != [
                 (h.index, h.fold, h.block) for h in base_cv.held_out
             ]:
@@ -152,9 +152,9 @@ def _comparison(cells: Sequence[lab.LabCell], cfg: lab.LabConfig) -> dict[str, A
                 "unscored": sum(s is None for s in scores),
                 "strata": {
                     st: {
-                        "auc": _interval(cv, cfg, where=_in_stratum(cells, st)),
+                        "auc": _interval(cv, cfg, where=in_stratum(cells, st)),
                         "minus_fr_base": _interval(
-                            cv, cfg, versus=base_cv, where=_in_stratum(cells, st)
+                            cv, cfg, versus=base_cv, where=in_stratum(cells, st)
                         ),
                     }
                     for st in lab.STRATA
@@ -228,7 +228,7 @@ def evaluate(
         "common_cells": len(complete),
         "excluded_cells": len(ids) - len(complete),
         "coverage_reasons": counts,
-        "comparison": _comparison(complete, cfg),
+        "comparison": comparison(complete, cfg),
         "limits": [
             "No independent temporal holdout or episode/polygon grouping verified.",
             "Unmapped IFFI cells are not confirmed negatives.",

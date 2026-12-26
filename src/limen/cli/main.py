@@ -65,6 +65,7 @@ Usage:
     limen imperviousness-fetch CLMS sealed-soil raster: 2024 (WEkEO account) or 2018 (EEA).
     limen hrl-samples        Campioni HRL 2018/2021/2024 da WEkEO, solo ricerca (#1060).
     limen hrl-compare        HRL 2021 contro 2024 e contro ISPRA, sui campioni (#1060).
+    limen soil-landslides    Il suolo sigillato aiuta a dire dove frana? Sola misura (#1061).
     limen water-wetness-fetch Scarica l'HRL WaterWetness 2018 (EEA, aperto, #420).
     limen fetch-static       Sorgenti statiche pubbliche, verificate con il manifest (#305).
     limen review-alerts      Sampled manual-review checklist for the alert FAR protocol.
@@ -201,6 +202,7 @@ from limen.cli.sensore import build_subparser as _build_sensore_subparser
 from limen.cli.sensore import run as _run_sensore
 from limen.cli.server import run as _run_server
 from limen.cli.shadow_report import run as _run_shadow_report
+from limen.cli.soil_landslides import run as _run_soil_landslides
 from limen.cli.source_canary import run as _run_source_canary
 from limen.cli.static_snapshot import build_subparser as _build_static_snapshot_subparser
 from limen.cli.static_snapshot import run as _run_static_snapshot
@@ -265,6 +267,10 @@ def _build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "hrl-compare",
         help="confronta i campioni HRL 2021 e 2024 fra loro e con ISPRA (#1060)",
+    )
+    sub.add_parser(
+        "soil-landslides",
+        help="misura: il suolo sigillato aiuta a dire dove frana? (#1061)",
     )
     sub.add_parser(
         "water-wetness-fetch",
@@ -983,6 +989,7 @@ def main(argv: list[str] | None = None) -> int:
         "imperviousness-fetch": _run_imperviousness_fetch,
         "hrl-samples": _run_hrl_samples,
         "hrl-compare": _run_hrl_compare,
+        "soil-landslides": _run_soil_landslides,
         "water-wetness-fetch": _run_water_wetness_fetch,
         "fetch-static": _run_fetch_static,
         "review-alerts": _run_review_alerts,
