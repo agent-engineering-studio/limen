@@ -633,11 +633,14 @@ modello può fare.
    |---|---|
    | causa di un disaccordo (#1055) | `tool_case_list`, `tool_case_check` (#1058) |
    | prefiltro delle notizie (#1057) | nessuno: i titoli arrivano in un file scritto dalla skill |
-   | testi delle regioni | `tool_text_context`, `check_numbers` |
 
-   L'acqua da satellite (#1072) resta **fuori da questo ADR**: è un modello di
-   immagini, non un agente con strumenti, e vive nel laboratorio con le sue
-   regole. Se un compito dovrà scrivere, avrà un token suo, valido solo per
+   I testi delle regioni non sono più un compito candidato (26/12/2026): li
+   scrive l'AI esterna, che li invia a `limen-ops` con i controlli di sempre.
+
+   L'analisi delle immagini satellitari (#1072) resta **fuori da questo ADR**: è un modello di
+   immagini, non un agente con strumenti. Se una misura le dà un GO, la avvia
+   l'AI esterna via MCP quando chiede il report, in un processo separato, con
+   una specifica sua. Se un compito dovrà scrivere, avrà un token suo, valido solo per
    gli strumenti di quel compito e revocabile da solo: serve una modifica al
    server e un aggiornamento di questo ADR.
 5. **Chi fa cosa.** Il ciclo di calcolo, i testi, la verifica degli eventi e la
@@ -657,7 +660,6 @@ modello può fare.
    |---|---|
    | causa di un disaccordo (#1055) | la regola semplice, o «non classificato» |
    | prefiltro delle notizie (#1057) | nessuno scarto: la skill legge tutte le notizie |
-   | testi delle regioni | li scrive la skill di Claude, altrimenti testo deterministico |
 
 8. **Telemetria spenta** (`PYDANTIC_AI_NO_VERSION_CHECK=1`, nessun esportatore)
    e nessun ritentativo nascosto: `max_retries=0` nel client del modello e
