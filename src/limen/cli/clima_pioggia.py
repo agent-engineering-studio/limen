@@ -237,6 +237,8 @@ async def clima_aoi(
                 # richiesta la risposta supera le decine di MB.
                 batch_size=25,
                 model=_MODELLO,
+                # Un anno tutto «non misurato» non è un anno senza pioggia.
+                require_precipitation=True,
             )
             serie_anno = grid[: len(gruppo)]
             if len(serie_anno) < len(gruppo) or not all(serie_anno):
@@ -357,7 +359,10 @@ async def run() -> int:
                     [lon, lat, mm] for lon, lat, mm in righe
                 ]
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(clima), encoding="utf-8")
+            # Uno stop a metà scrittura lascerebbe un file che non si legge più.
+            parziale = path.with_name(path.name + ".tmp")
+            parziale.write_text(json.dumps(clima), encoding="utf-8")
+            parziale.replace(path)
             noti = [mm for _, _, mm in nodi if mm is not None]
             log.info(
                 "clima_pioggia.aoi.done",

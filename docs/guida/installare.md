@@ -96,6 +96,8 @@ Per rifare un caricamento o aggiungere dati a mano serve anche [uv](https://docs
 scripts/init_data.sh
 ```
 
+Se si è fermato solo il calcolo sui dati già scaricati, basta `docker exec limen-core limen data process`.
+
 Puoi fermarlo e rilanciarlo: salta ciò che è già fatto. Se una fonte non risponde, prosegue con le altre. Per vedere cosa è stato caricato e cosa manca:
 
 ```

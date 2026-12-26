@@ -96,6 +96,8 @@ To redo a load or add data by hand you also need [uv](https://docs.astral.sh/uv/
 scripts/init_data.sh
 ```
 
+If only the computation on data already downloaded stopped, `docker exec limen-core limen data process` is enough.
+
 You can stop it and run it again: it skips what is already done. If a source does not answer, it goes on with the others. To see what has been loaded and what is missing:
 
 ```

@@ -384,7 +384,7 @@ async def elabora_dati() -> None:
     # dello sweep: il riferimento della pioggia (senza, le frane restano su Caine
     # e segnalano anche a cielo sereno) e la catena FWI.
     if on_instance("archive"):
-        passi += ["rain-accumulation-climatology", "fwi-backfill"]
+        passi += ["fwi-backfill", "rain-accumulation-climatology"]
         if radice := os.getenv("DATA_ROOT"):
             ambiente.setdefault("LIMEN_RAIN_ACC_FILE", f"{radice}/clima/clima_pioggia.json")
     else:
