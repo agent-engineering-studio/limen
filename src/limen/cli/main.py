@@ -63,6 +63,8 @@ Usage:
     limen geodata-sync       Gli shapefile di GeoServer: IFFI, PAI, idraulica, ISTAT, CORINE, …
     limen load-vectors       IFFI, PAI, idraulica e comuni in Limen, senza GeoServer (#426).
     limen imperviousness-fetch Download the CLMS sealed-soil raster (public EEA service).
+    limen hrl-samples        Campioni HRL 2018/2021/2024 da WEkEO, solo ricerca (#1060).
+    limen hrl-compare        HRL 2021 contro 2024 e contro ISPRA, sui campioni (#1060).
     limen water-wetness-fetch Scarica l'HRL WaterWetness 2018 (EEA, aperto, #420).
     limen fetch-static       Sorgenti statiche pubbliche, verificate con il manifest (#305).
     limen review-alerts      Sampled manual-review checklist for the alert FAR protocol.
@@ -153,6 +155,8 @@ from limen.cli.glofas_ewds import run as _run_glofas_ewds
 from limen.cli.glofas_riferimenti import run as _run_glofas_riferimenti
 from limen.cli.glofas_skill import run as _run_glofas_skill
 from limen.cli.glofas_soglie import run as _run_glofas_soglie
+from limen.cli.hrl_compare import run as _run_hrl_compare
+from limen.cli.hrl_samples import run as _run_hrl_samples
 from limen.cli.idrometri_misura import run as _run_idrometri_misura
 from limen.cli.imperviousness_fetch import run as _run_imperviousness_fetch
 from limen.cli.ingest_events import run as _run_ingest_events
@@ -253,6 +257,14 @@ def _build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "imperviousness-fetch",
         help="scarica il raster CLMS del suolo sigillato dal servizio pubblico EEA",
+    )
+    sub.add_parser(
+        "hrl-samples",
+        help="scarica da WEkEO i campioni HRL di Milano, Bologna e Daunia (#1060)",
+    )
+    sub.add_parser(
+        "hrl-compare",
+        help="confronta i campioni HRL 2021 e 2024 fra loro e con ISPRA (#1060)",
     )
     sub.add_parser(
         "water-wetness-fetch",
@@ -969,6 +981,8 @@ def main(argv: list[str] | None = None) -> int:
         "data-status": _run_data_status,
         "jobs": _run_jobs,
         "imperviousness-fetch": _run_imperviousness_fetch,
+        "hrl-samples": _run_hrl_samples,
+        "hrl-compare": _run_hrl_compare,
         "water-wetness-fetch": _run_water_wetness_fetch,
         "fetch-static": _run_fetch_static,
         "review-alerts": _run_review_alerts,

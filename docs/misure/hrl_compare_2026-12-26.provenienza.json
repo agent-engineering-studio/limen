@@ -1,0 +1,16 @@
+{
+  "report": "hrl_compare_2026-12-26.md",
+  "generato": "2026-12-26T09:04:23+00:00",
+  "limen": "0.1.0",
+  "commit": "24a9a53728b670434e9a352127dcaff435ecfe0c",
+  "versioni": {
+    "landslide": "limen-deterministic-v1.1",
+    "flood": "flood-v1.4.0",
+    "wildfire": "wildfire-v1.1.1"
+  },
+  "comando": "main.py hrl-compare",
+  "ambiente": {
+    "LIMEN_HRL_ISPRA": "<percorso locale>",
+    "LIMEN_REPORTS_DIR": "<percorso locale>"
+  }
+}

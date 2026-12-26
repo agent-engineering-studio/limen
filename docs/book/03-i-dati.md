@@ -266,6 +266,14 @@ Monitoring Service information».
 scorre: è il meccanismo degli allagamenti improvvisi in città. Per questo
 pesa solo sull'allagamento da pioggia intensa, non sulla piena dei fiumi.
 
+**Se manca.** Il servizio europeo che lo distribuisce senza account a dicembre
+2026 non risponde. Chi installa Limen ora resta senza questo dato: la pioggia
+non viene amplificata sulle zone costruite, e in città il punteggio può
+risultare più basso. I prodotti 2021 e 2024 si trovano su WEkEO, con un account
+gratuito: per ora sono stati solo misurati su tre campioni
+([report](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/hrl_compare_2026-12-26.md)),
+non entrano nel calcolo.
+
 **Licenza.** Dati Copernicus, liberi con la stessa citazione.
 
 ### Il tipo di roccia

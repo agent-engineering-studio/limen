@@ -691,8 +691,8 @@ export const FONTI: readonly Fonte[] = [
       "How much soil is sealed.",
     ),
     accesso: t(
-      "Servizio ImageServer dell'Agenzia europea dell'ambiente, aperto e senza account, a 100 m; poi il bootstrap fa la media per cella.",
-      "European Environment Agency ImageServer, open and without an account, at 100 m; then the bootstrap averages it per cell.",
+      "Servizio ImageServer dell'Agenzia europea dell'ambiente, aperto e senza account, a 100 m; poi il bootstrap fa la media per cella. A dicembre 2026 il servizio non risponde: chi installa ora resta senza questo dato.",
+      "European Environment Agency ImageServer, open and without an account, at 100 m; then the bootstrap averages it per cell. In December 2026 the service does not answer: a new installation goes without this data.",
     ),
     interpretazione: t(
       "Solo il ramo pluviale dell'alluvione: la pioggia vale fino a 1,6 volte dove il suolo è tutto sigillato (1 + 0,6 × quota impermeabile); e una cella non studiata, piatta e costruita per almeno il 30 %, ha suscettibilità fino a 0,80.",
@@ -1872,16 +1872,16 @@ export const FONTI: readonly Fonte[] = [
     ruolo: "valutazione",
     pericoli: ["flood"],
     cosa: t(
-      "Quanto suolo è asfaltato o costruito, più di recente della mappa 2018 usata oggi.",
-      "How much soil is sealed, more recently than the 2018 map used today.",
+      "Quanto suolo è asfaltato o costruito, più di recente della mappa 2018 prevista dal calcolo.",
+      "How much soil is sealed, more recently than the 2018 map the computation is built for.",
     ),
     accesso: t(
       "WEkEO, il servizio Copernicus di EUMETSAT, ECMWF, Mercator Ocean e Agenzia europea dell'ambiente: dati gratuiti, con un account. Il dataset è EO:EEA:DAT:HRL:IMP.",
       "WEkEO, the Copernicus service run by EUMETSAT, ECMWF, Mercator Ocean and the European Environment Agency: free data, with an account. The dataset is EO:EEA:DAT:HRL:IMP.",
     ),
     interpretazione: t(
-      "Non ancora acquisita (#1060): prima si controlla che il 2024 ci sia, poi si confronta con il 2018. Oggi il calcolo usa il 2018.",
-      "Not acquired yet (#1060): first we check that 2024 is there, then we compare it with 2018. Today the computation uses 2018.",
+      "Provata su tre quadrati di 100 km attorno a Milano, Bologna e alla Daunia (#1060). Fra il 2021 e il 2024 il suolo sigillato cresce in media di 0,01-0,07 punti, ma il totale cala un po' per correzioni tecniche del prodotto. L'ordine dei comuni è quasi quello dei dati ISPRA. Il calcolo prevede ancora il 2018.",
+      "Tried on three 100 km squares around Milan, Bologna and the Daunia area (#1060). Between 2021 and 2024 sealed soil grows by 0.01-0.07 points on average, but the total drops slightly because of technical corrections to the product. The order of the municipalities is almost that of the ISPRA data. The computation is still built for 2018.",
     ),
     licenza: "Copernicus, accesso libero (Reg. UE 1159/2013)",
     attribuzione: COPERNICUS_CLMS,
@@ -1906,8 +1906,8 @@ export const FONTI: readonly Fonte[] = [
       variabile: "WEKEO__USERNAME",
     },
     senza: t(
-      "Non manca niente: Limen oggi usa la mappa 2018, quindi nessun numero cambia.",
-      "Nothing is missing: Limen uses the 2018 map today, so no number changes.",
+      "Non manca niente: il calcolo prevede la mappa 2018, quindi nessun numero cambia.",
+      "Nothing is missing: the computation is built for the 2018 map, so no number changes.",
     ),
     facoltativa: true,
     copernicus: "CLMS",
