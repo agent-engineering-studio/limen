@@ -138,7 +138,7 @@ serve ciascuno e cosa succede se manca.
 | Aree allagabili | ISPRA (mosaico nazionale 2020) | alta, media, bassa probabilità | CC BY-SA 4.0 | alluvione |
 | Pendenza del terreno | CNR-IRPI, modello del terreno a 5 m | un punto ogni 5 m | CC BY 4.0 | frana, incendio |
 | Bosco, campi, città (CORINE 2018) | Copernicus, distribuito da ISPRA | pixel da 100 m | dati Copernicus, liberi con citazione | incendio |
-| Suolo coperto da asfalto e cemento | Copernicus (2018) | pixel da 10-20 m | dati Copernicus, liberi con citazione | alluvione |
+| Suolo coperto da asfalto e cemento | Copernicus (2024 o 2018) | pixel da 10-20 m | dati Copernicus, liberi con citazione | alluvione |
 | Tipo di roccia | Ministero dell'Ambiente (carta 1:500.000) | poligoni | CC BY 4.0, con una clausola ambigua | frana |
 | Strade e ferrovie | OpenStreetMap | linee | ODbL | importanza dell'avviso |
 | Confini dei comuni | ISTAT (2023) | poligoni | CC BY 4.0 | classifica dei comuni, avvisi |
@@ -260,19 +260,25 @@ Monitoring Service information».
 ### Il suolo impermeabilizzato
 
 **Cosa misura.** Quanta parte del suolo è coperta da asfalto, cemento e tetti
-(Copernicus, 2018).
+(Copernicus, 2024 o 2018).
 
 **Perché conta.** Dove il suolo è sigillato la pioggia non si infiltra e
 scorre: è il meccanismo degli allagamenti improvvisi in città. Per questo
 pesa solo sull'allagamento da pioggia intensa, non sulla piena dei fiumi.
 
-**Se manca.** Il servizio europeo che lo distribuisce senza account a dicembre
-2026 non risponde. Chi installa Limen ora resta senza questo dato: la pioggia
-non viene amplificata sulle zone costruite, e in città il punteggio può
-risultare più basso. I prodotti 2021 e 2024 si trovano su WEkEO, con un account
-gratuito: per ora sono stati solo misurati su tre campioni
-([report](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/hrl_compare_2026-12-26.md)),
-non entrano nel calcolo.
+**Quale anno.** Con un account WEkEO gratuito Limen scarica la mappa 2024. Senza
+account prova quella del 2018 dal servizio aperto europeo, che a dicembre 2026
+non risponde. Una mappa già caricata non viene mai sostituita da sola.
+
+**Se manca.** La pioggia non viene amplificata sulle zone costruite e in città
+il punteggio risulta più basso. Con 100 mm in 72 ore su tutta Italia, senza la
+mappa 136 celle di Milano su 183 sarebbero «nessun rischio»; con la mappa, 2.
+
+**Limiti.** Il calcolo è stato tarato con la mappa 2018, e i due anni non si sono
+potuti confrontare. Il
+[confronto con ISPRA](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/hrl_compare_2026-12-26.md)
+su tre campioni mostra lo stesso ordine fra i comuni. Mancano ancora
+allagamenti urbani datati per verificare i nuovi livelli.
 
 **Licenza.** Dati Copernicus, liberi con la stessa citazione.
 

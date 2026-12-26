@@ -2,8 +2,8 @@
 
 Scarica sotto ``DATA_ROOT`` quello che si ottiene senza un account:
 
-* il suolo sigillato CLMS dall'ImageServer aperto dell'EEA
-  (``sealing/clms_imd_2018/imd_2018_100m.tif``, come ``imperviousness-fetch``);
+* il suolo sigillato CLMS, come ``imperviousness-fetch``: il 2024 con l'account
+  WEkEO gratuito, senza il 2018 dall'ImageServer aperto dell'EEA;
 * strade principali e ferrovia da OpenStreetMap (``osm/osm_roads.gpkg``,
   ``osm/osm_rails.gpkg``, gli stessi filtri di ``scripts/osm_data.sh``), estratte
   dal PBF di Geofabrik con pyogrio: niente GDAL sull'host.
@@ -38,10 +38,11 @@ from limen.data.db import lifespan_pool
 from limen.data.repos.dati_download_repo import blocco_download
 from limen.integrations._http import SharedHttpClient, call_with_retry
 from limen.integrations.imperviousness.fetch import (
-    CLMS_IMD_2018_URL,
     _resolve_dest,
     fetch_imperviousness,
+    source_url,
 )
+from limen.integrations.wekeo import WekeoError
 
 log = get_logger(__name__)
 
@@ -175,15 +176,19 @@ async def run() -> int:
             return 1
         dest = _resolve_dest(None)
         if dest.exists() and _chiave(radice, dest) not in manifest:
-            await _registra(radice, manifest, dest, CLMS_IMD_2018_URL)
+            await _registra(radice, manifest, dest, source_url())
         if not dest.exists():
-            scritto = await fetch_imperviousness()
+            try:
+                scritto = await fetch_imperviousness()
+            except WekeoError as exc:
+                log.error("fetch_static.wekeo_failed", error=str(exc))
+                return 1
             if scritto is None:
                 log.error(
                     "fetch_static.no_aoi", hint="prima limen seed: il riquadro viene dalle AOI"
                 )
                 return 1
-            await _registra(radice, manifest, scritto, CLMS_IMD_2018_URL)
+            await _registra(radice, manifest, scritto, source_url())
             _scrivi(radice, manifest)
         await osm(radice, manifest, os.environ.get(OSM_PBF_URL_ENV) or OSM_PBF_URL)
         await SharedHttpClient.aclose()

@@ -1,4 +1,9 @@
-"""Scarica il raster CLMS Imperviousness Density dal servizio pubblico EEA.
+"""Scarica il raster CLMS Imperviousness Density: 2024 da WEkEO o 2018 dall'EEA.
+
+Con l'account WEkEO nel `.env` si scarica il 2024 (`recent.py`); senza, il 2018
+dal servizio aperto dell'EEA, descritto qui sotto. Un raster già presente non si
+sostituisce mai da solo con quello di un altro anno: i punteggi cambierebbero
+senza che nessuno l'abbia chiesto.
 
 Il dataset è l'HRL Imperviousness Density 2018 di Copernicus Land — lo stesso
 prodotto che ``land.copernicus.eu`` distribuisce dietro registrazione. Non
@@ -35,9 +40,12 @@ import httpx
 from imageserver_export import Grid, ImageServer, eea
 
 from limen.config.percorsi import radice_dati
+from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 from limen.data.db import acquire
 from limen.integrations._http import fetch_with_retry
+from limen.integrations.imperviousness.recent import SOURCE_2024, fetch_2024
+from limen.integrations.wekeo import Wekeo
 
 log = get_logger(__name__)
 
@@ -47,6 +55,7 @@ CLMS_IMD_2018_URL = eea("HRL_ImperviousnessDensity_2018")
 DEST_ENV = "LIMEN_IMPERVIOUSNESS_DEST"
 IMPERVIOUSNESS_FORCE_ENV = "LIMEN_IMPERVIOUSNESS_FORCE"
 DEFAULT_DEST = Path("data/sealing/clms_imd_2018/imd_2018_100m.tif")
+DEST_2024 = Path("data/sealing/clms_imd_2024/imd_2024_100m.tif")
 
 #: Risoluzione di lavoro. Il nativo è 10 m, ma le celle sono da 1 km: a 100 m
 #: ogni cella conserva ~100 pixel, abbastanza per una media stabile, e il
@@ -83,14 +92,29 @@ async def aoi_bounds_4326() -> tuple[float, float, float, float] | None:
     return (float(row["x0"]), float(row["y0"]), float(row["x1"]), float(row["y1"]))
 
 
-def _resolve_dest(dest: Path | str | None) -> Path:
-    if dest is not None:
-        return Path(dest)
-    env_value = os.environ.get(DEST_ENV)
-    if env_value:
-        return Path(env_value)
+def _choose(dest: Path | str | None) -> tuple[Path, bool]:
+    """Dove va il raster, e se è il 2024."""
+    wekeo = get_settings().wekeo
+    account = bool(wekeo.username and wekeo.password)
+    explicit = dest if dest is not None else os.environ.get(DEST_ENV)
+    if explicit:
+        return Path(explicit), account
     # Sotto la radice dati del deployment (#302).
-    return radice_dati() / DEFAULT_DEST.relative_to("data")
+    old, new = (radice_dati() / p.relative_to("data") for p in (DEFAULT_DEST, DEST_2024))
+    if new.exists():
+        return new, True
+    if old.exists():
+        return old, False
+    return (new, True) if account else (old, False)
+
+
+def _resolve_dest(dest: Path | str | None) -> Path:
+    return _choose(dest)[0]
+
+
+def source_url() -> str:
+    """Da dove viene il raster che ``fetch_imperviousness`` scrive o trova."""
+    return SOURCE_2024 if _choose(None)[1] else CLMS_IMD_2018_URL
 
 
 async def _send(method: str, url: str, **kwargs: Any) -> httpx.Response:
@@ -110,10 +134,13 @@ async def fetch_imperviousness(
     Sicuro da rieseguire: con il file già presente non scarica niente a meno
     di ``force``.
     """
-    target = _resolve_dest(dest)
+    target, recent = _choose(dest)
     if target.exists() and not force:
         log.info("imperviousness.fetch.skip", reason="destination exists", path=str(target))
         return target
+
+    if recent:
+        return await fetch_2024(Wekeo(get_settings().wekeo), target)
 
     box = bounds_4326 or await aoi_bounds_4326()
     if box is None:
@@ -162,10 +189,12 @@ async def fetch_imperviousness(
 __all__ = [
     "CLMS_IMD_2018_URL",
     "DEFAULT_DEST",
+    "DEST_2024",
     "DEST_ENV",
     "IMPERVIOUSNESS_FORCE_ENV",
     "NODATA",
     "RESOLUTION_M",
     "aoi_bounds_4326",
     "fetch_imperviousness",
+    "source_url",
 ]

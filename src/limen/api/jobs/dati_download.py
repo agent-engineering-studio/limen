@@ -162,10 +162,15 @@ async def _litologia() -> None:
 
 async def _impermeabilizzazione() -> None:
     from limen.integrations.imperviousness.fetch import _resolve_dest, fetch_imperviousness
+    from limen.integrations.wekeo import WekeoError
 
     if _resolve_dest(None).exists():
         return
-    if await fetch_imperviousness() is None:
+    try:
+        path = await fetch_imperviousness()
+    except WekeoError as exc:
+        raise DownloadFallitoError(str(exc)) from exc
+    if path is None:
         raise DownloadFallitoError(
             "Nessuna regione seminata: il riquadro da scaricare viene dalle regioni. "
             "Esegui prima `limen seed`."

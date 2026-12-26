@@ -64,7 +64,7 @@ The settings live in a text file, `.env`. The installation creates it for you. A
 | `OPENMETEO__PROFILE` | `autonomous` uses a weather service of your own; `public` the public one, which has a daily limit |
 | `COPERNICUS__EWDS_KEY` | the free key for river data |
 | `FIRMS_MAP_KEY` | the free key for fires seen by satellites |
-| `WEKEO__USERNAME`, `WEKEO__PASSWORD` | the free [WEkEO](https://wekeo.copernicus.eu/register) account for recent sealed-soil data; trial samples only for now, the map does not use it |
+| `WEKEO__USERNAME`, `WEKEO__PASSWORD` | the free [WEkEO](https://wekeo.copernicus.eu/register) account for the 2024 sealed-soil map: without it, rain does not weigh more on built-up areas |
 | `LLM__PROVIDER` | `none`: Limen calls no AI model |
 | `MCP_ADMIN_TOKEN` | the secret word for the commands that start computations; empty, they stay off |
 

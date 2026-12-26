@@ -67,7 +67,14 @@ predefinito LIMEN_CORINE_RASTER "$GEOSERVER_DATI/clc2018_it/clc2018_it_100m.tif"
 predefinito LIMEN_GEOLOGICAL_SHAPEFILE "$GEOSERVER_DATI/carta_geolitologica/carta_geolitologica.shp"
 predefinito LIMEN_OSM_ROADS "$RADICE/osm/osm_roads.gpkg"
 predefinito LIMEN_OSM_RAILWAYS "$RADICE/osm/osm_rails.gpkg"
-predefinito LIMEN_IMPERVIOUSNESS_RASTER "$RADICE/sealing/clms_imd_2018/imd_2018_100m.tif"
+# Il suolo sigillato: con l'account WEkEO si scarica il 2024, senza il 2018. Un
+# raster già presente resta quello.
+SUOLO="$RADICE/sealing/clms_imd_2018/imd_2018_100m.tif"
+predefinito LIMEN_IMPERVIOUSNESS_RASTER "$RADICE/sealing/clms_imd_2024/imd_2024_100m.tif"
+predefinito LIMEN_IMPERVIOUSNESS_RASTER "$SUOLO"
+if [ -n "${WEKEO__USERNAME:-}" ] && [ -n "${WEKEO__PASSWORD:-}" ]; then
+  SUOLO="$RADICE/sealing/clms_imd_2024/imd_2024_100m.tif"
+fi
 predefinito LIMEN_WATER_WETNESS_RASTER "$RADICE/water_wetness/hrl_ww_2018/ww_2018_50m.tif"
 # Il riferimento della cumulata d'innesco frane (#676): il file è la cache del
 # download, che sono ore; si tiene sotto la radice e non nel container.
@@ -264,8 +271,8 @@ if [ -n "${LIMEN_IMPERVIOUSNESS_RASTER:-}" ] && [ -e "${LIMEN_IMPERVIOUSNESS_RAS
   ok "CLMS Imperviousness — amplificazione del ramo pluviale"
 else
   skip "LIMEN_IMPERVIOUSNESS_RASTER non impostata o file assente"
-  echo "            → 'uv run limen imperviousness-fetch' lo scarica: l'EEA serve lo stesso"
-  echo "              prodotto CLMS senza account. Poi punta la variabile al file."
+  echo "            → 'uv run limen imperviousness-fetch' lo scarica: il 2024 con l'account"
+  echo "              WEkEO gratuito (WEKEO__USERNAME e WEKEO__PASSWORD), senza il 2018 dall'EEA."
 fi
 
 if [ -n "${LIMEN_WATER_WETNESS_RASTER:-}" ] && [ -e "${LIMEN_WATER_WETNESS_RASTER}" ]; then
@@ -333,13 +340,13 @@ else
   echo "  saltato: la cartella dei dati di base non si crea (vedi sopra)"
 fi
 
-# I due raster che l'EEA serve senza account (impermeabilizzazione e acqua
+# I due raster Copernicus del suolo (impermeabilizzazione e acqua
 # temporanea, #420): li scaricava solo la pagina di installazione, così
 # `make up` su un host nuovo li lasciava fuori. Con il file già lì non vanno in
 # rete; il riquadro viene dalle AOI, che up-stack ha già seminato.
 if [ "$SCARICA" = 1 ]; then
   for quadrupla in \
-    "LIMEN_IMPERVIOUSNESS_RASTER:LIMEN_IMPERVIOUSNESS_DEST:imperviousness-fetch:$RADICE/sealing/clms_imd_2018/imd_2018_100m.tif" \
+    "LIMEN_IMPERVIOUSNESS_RASTER:LIMEN_IMPERVIOUSNESS_DEST:imperviousness-fetch:$SUOLO" \
     "LIMEN_WATER_WETNESS_RASTER:LIMEN_WATER_WETNESS_DEST:water-wetness-fetch:$RADICE/water_wetness/hrl_ww_2018/ww_2018_50m.tif"; do
     IFS=: read -r v dest_var comando percorso <<<"$quadrupla"
     [ -n "${!v:-}" ] && [ -e "${!v}" ] && continue

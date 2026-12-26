@@ -1,10 +1,8 @@
 """``limen imperviousness-fetch`` — scarica il raster CLMS del suolo sigillato.
 
-L'unico layer per cella che restava non ottenibile: la documentazione mandava
-a ``land.copernicus.eu``, che chiede un account, e finché non c'era il file
-`imperviousness_norm` restava NULL su tutte le celle. Il dato è pubblico
-altrove — l'EEA serve lo stesso prodotto su un ImageServer aperto — quindi il
-comando lo scarica e basta.
+Con l'account WEkEO gratuito nel `.env` scarica il 2024; senza, il 2018 dal
+servizio aperto dell'EEA (che a dicembre 2026 non risponde). Senza il file
+`imperviousness_norm` resta NULL e la pioggia non pesa di più sul costruito.
 
 Idempotente: con il file già presente non scarica niente. ``LIMEN_IMPERVIOUSNESS_FORCE=1``
 per rifarlo, ``LIMEN_IMPERVIOUSNESS_DEST`` per scriverlo altrove.
@@ -26,6 +24,7 @@ from limen.integrations.imperviousness.fetch import (
     fetch_imperviousness,
 )
 from limen.integrations.imperviousness.sync_job import IMPERVIOUSNESS_RASTER_ENV
+from limen.integrations.wekeo import WekeoError
 
 log = get_logger(__name__)
 
@@ -35,7 +34,11 @@ async def run() -> int:
     force = os.environ.get(IMPERVIOUSNESS_FORCE_ENV, "").strip().lower() in {"1", "true", "yes"}
 
     async with lifespan_pool(settings.db):
-        path = await fetch_imperviousness(force=force)
+        try:
+            path = await fetch_imperviousness(force=force)
+        except WekeoError as exc:
+            log.error("imperviousness_fetch.wekeo_failed", error=str(exc))
+            return 1
 
     if path is None:
         log.error(
