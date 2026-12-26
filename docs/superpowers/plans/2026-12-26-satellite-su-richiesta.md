@@ -93,3 +93,19 @@ Il candidato si chiude senza misura, per decisione: li scrive l'AI esterna via M
 - I dati di prova sono mondiali: un GO non dimostra la stessa qualità in Italia. Il risultato sugli
   eventi italiani già visti dal modello, se riportato, è segnato come non valido per il verdetto.
 - L'immagine arriva quando passa il satellite, spesso giorni dopo: l'acqua può essersi già ritirata.
+
+## Esito della parte A, 26/12/2026
+
+| | Esito | CSI modello | CSI regola migliore | Falsi allarmi |
+|---|---|---|---|---|
+| Alluvioni, 17 eventi | **GO** | 0,632 | 0,417 | 23 % contro 44 % |
+| Incendi, 21 eventi | **GO** con Sentinel-2 | 0,843 | 0,673 | 14 % contro 29 % |
+
+- **Alluvioni sotto le nubi:** il solo radar basta (0,666).
+- **Incendi sotto le nubi:** il modello trova il 4 % del bruciato e la regola radar sbaglia l'80 % di
+  ciò che segna. La parte B risponde «non osservato», e non usa la regola semplice come previsto sopra.
+- **Alluvioni piccole:** sotto 3 km² spesso sfuggono. Una mappa vuota non prova che non ci sia stata acqua.
+- L'acqua permanente va tolta con una mappa a parte: il modello non la distingue dalla piena.
+
+Il documento completo è in `copernicus-ems`, `docs/terramind-impactmesh-results.md`. La parte B
+aspetta una specifica approvata.
