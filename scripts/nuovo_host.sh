@@ -5,7 +5,7 @@
 #   ./scripts/nuovo_host.sh --controlla    solo i prerequisiti, non tocca niente
 #   ./scripts/nuovo_host.sh --ripristina   dal backup notturno (#304): stato, poi lo stack
 #   ./scripts/nuovo_host.sh --da-zero      stack nuovo: seed, eventi, calibrazione, FWI
-#   ./scripts/nuovo_host.sh --solo-stack   stack e seed; i dati dal browser (lo usa installa.sh)
+#   ./scripts/nuovo_host.sh --solo-stack   stack, seed e download in coda (lo usa installa.sh)
 #
 # Prima: Docker, il repository, e un .env (cp .env.example .env, poi almeno
 # DATA_ROOT; per --ripristina anche le BACKUP__*). I comandi `limen`
@@ -320,6 +320,9 @@ if [ "$MODO" = "--solo-stack" ]; then
         docker compose "${ENV_ARGS[@]}" -f infra/docker/docker-compose.backup.yml --profile backup run --rm minio-init; } || stop "MinIO del backup non è partito: guarda sopra, poi rilancia"
       ;;
   esac
+  # Solo ciò che manca: su un'installazione già piena non scarica niente.
+  say "dati del territorio: li scarica limen-core, in sottofondo"
+  limen data download --missing || no "download non accodati: chiedili dalla pagina di installazione"
 else
   say "dati statici (scripts/load_static_data.sh)"
   scripts/load_static_data.sh || no "dati statici incompleti: guarda sopra, poi scripts/load_static_data.sh"
@@ -345,7 +348,8 @@ limen jobs || { no "limen jobs non ha risposto"; esito=1; }
 cat <<FINE
 
 Fatto. Cosa si riempie da sé, e quando:
-  - la mappa: il primo sweep orario scrive latest_risk entro l'ora;
+  - i dati del territorio, se mancano: li scarica limen-core, può durare ore;
+  - la mappa: ogni ora, più precisa quando quei dati ci sono tutti;
   - la previsione per cella: alle 02, 08, 14, 20 :20 UTC;
   - il backup notturno: alle ${SCHEDULER__NIGHTLY_HOUR_UTC:-2}:00 UTC, se BACKUP__BUCKET è impostato;
   - i riferimenti GloFAS: una quota di nodi ogni notte, settimane per tutti.

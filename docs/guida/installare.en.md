@@ -80,13 +80,15 @@ Keys are secret: keep them only in these files, never in a chat or a repository.
 
 ## Loading the data
 
-The installation already prepares everything by itself, the first time. It can take hours, and goes in this order:
+The installation already prepares everything by itself, the first time, in this order:
 
 1. it creates the database tables;
 2. it splits the regions into one-kilometre cells;
-3. it loads past landslides and floods;
-4. it downloads terrain, land use, geology and hazard maps;
-5. it links the cells to the municipalities and calibrates the computations.
+3. it downloads terrain, land use, geology and hazard maps;
+4. it brings these data into the cells, links them to the municipalities and loads past landslides (floods arrive the following night);
+5. it calibrates the computations.
+
+The first two steps take a few minutes. The others go on in the background, even for hours: the page the installation points you to at the end tells how far they are.
 
 To redo a load or add data by hand you also need [uv](https://docs.astral.sh/uv/), the program that starts Python:
 

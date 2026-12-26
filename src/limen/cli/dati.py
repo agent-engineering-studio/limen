@@ -12,10 +12,11 @@ import argparse
 import sys
 
 from limen.config.catalogo_dati import CatalogoDati, Livello, carica_catalogo
-from limen.core.installazione import byte_stimati, scaricabili
+from limen.core.installazione import byte_stimati, mancanti, scaricabili
 from limen.core.logging import get_logger
 from limen.data.db import lifespan_pool
 from limen.data.migrate import run_migrations
+from limen.data.repos import copertura_repo
 from limen.data.repos import dati_download_repo as repo
 
 log = get_logger(__name__)
@@ -30,6 +31,12 @@ def build_subparser(top: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     gruppo.add_argument("voci", nargs="*", default=[], metavar="ITEM")
     gruppo.add_argument(
         "--essential", dest="essenziali", action="store_true", help="le voci essenziali"
+    )
+    gruppo.add_argument(
+        "--missing",
+        dest="mancanti",
+        action="store_true",
+        help="le voci essenziali che mancano in almeno una regione",
     )
     gruppo.add_argument(
         "--all", dest="tutte", action="store_true", help="tutte le voci che si scaricano"
@@ -75,6 +82,13 @@ async def stato(catalogo: CatalogoDati) -> int:
     return 0
 
 
+async def essenziali_mancanti(catalogo: CatalogoDati) -> list[str]:
+    copertura = await copertura_repo.leggi(catalogo)
+    per_pericolo = mancanti(catalogo, totali=copertura.totali, per_regione=copertura.per_regione)
+    ids = {i for voci in per_pericolo.values() for i in voci}
+    return [v.id for v in catalogo.voci if v.id in ids and v.deriva_da is None]
+
+
 async def run(args: argparse.Namespace) -> int:
     catalogo = carica_catalogo()
     async with lifespan_pool():
@@ -85,7 +99,7 @@ async def run(args: argparse.Namespace) -> int:
             accodata = await repo.accoda([repo.ELABORAZIONE], byte_totali={})
             sys.stdout.write("In coda: lo fa il worker.\n" if accodata else "È già in corso.\n")
             return 0
-        voci = scelte(args, catalogo)
+        voci = await essenziali_mancanti(catalogo) if args.mancanti else scelte(args, catalogo)
         accodate = await repo.accoda(voci, byte_totali=byte_stimati(catalogo))
         gia = sorted(set(voci) - set(accodate))
         print(

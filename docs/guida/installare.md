@@ -80,13 +80,15 @@ Le chiavi sono segrete: tienile solo in questi file, mai in una chat o in un rep
 
 ## Caricare i dati
 
-L'installazione prepara già tutto da sola, la prima volta. Può durare ore, e in quest'ordine:
+L'installazione prepara già tutto da sola, la prima volta, in quest'ordine:
 
 1. crea le tabelle del database;
 2. divide le regioni in celle di un chilometro;
-3. carica le frane e le alluvioni del passato;
-4. scarica terreno, uso del suolo, geologia e mappe di pericolosità;
-5. collega le celle ai comuni e calibra i calcoli.
+3. scarica terreno, uso del suolo, geologia e mappe di pericolosità;
+4. porta questi dati nelle celle, le collega ai comuni e carica le frane del passato (le alluvioni arrivano la notte dopo);
+5. calibra i calcoli.
+
+I primi due passi durano pochi minuti. Gli altri proseguono in sottofondo, anche per ore: a che punto sono lo dice la pagina che l'installazione ti indica alla fine.
 
 Per rifare un caricamento o aggiungere dati a mano serve anche [uv](https://docs.astral.sh/uv/), il programma che avvia Python:
 

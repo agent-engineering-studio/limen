@@ -17,6 +17,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   numero di casi e i limiti (#1066).** Prima citavano la sola Basilicata.
 
 * **`scripts/mac.sh avvia` accende anche la mappa e il server per Claude (#1066).**
+* **L'installazione scarica da sola i dati essenziali che mancano (#1066).** La
+  guida lo prometteva, ma i download partivano solo chiedendoli dal browser.
+  Nuova opzione: `limen data download --missing`. IRENE resta spento: riservava
+  7 GB senza che nessuno lo chiamasse.
 * **L'installazione evita le porte di altri programmi (#1066).** Su `localhost`,
   se 80 o 443 sono occupate, ne sceglie altre e stampa l'indirizzo giusto.
 * **La macchina virtuale del Mac parte anche con i backup dentro la cartella di
