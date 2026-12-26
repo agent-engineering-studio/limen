@@ -955,7 +955,7 @@ two (8 at most).
 
 | Afterwards | Command |
 |---|---|
-| start only what computes (database, weather, `core`, `api`, tiles) | `scripts/mac.sh avvia` |
+| start what computes, the map (`http://localhost:5173`, or `https://localhost` after `installa.sh`) and the MCP server for Claude | `scripts/mac.sh avvia` |
 | stop, **before ejecting the disk** | `scripts/mac.sh ferma` |
 | state of machine, containers and disk | `scripts/mac.sh stato` |
 | use `docker` by hand on this machine | `eval "$(scripts/mac.sh ambiente)"` |

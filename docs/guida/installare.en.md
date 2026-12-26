@@ -35,7 +35,7 @@ Write `--disco interno` to keep everything on the Mac's own disk. Limen never fo
 
 To turn it on and off:
 
-- `scripts/mac.sh avvia` starts the services that do the computing.
+- `scripts/mac.sh avvia` starts the services that do the computing, the map and the server for Claude. At the end it prints the two addresses to open.
 - `scripts/mac.sh stato` shows what is running and the space left.
 - `scripts/mac.sh ferma` stops everything. Always use it before unplugging the disk.
 

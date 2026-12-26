@@ -699,7 +699,7 @@ services:
     image: ${LIMEN_IMAGE_PREFIX:-limen/}api:${LIMEN_IMAGE_TAG:-0.1}
     container_name: limen-mcp
     restart: unless-stopped
-    # Per gli agenti AI, non per la mappa: parte con LIMEN_AGENTI=1 (#426).
+    # Per gli agenti AI, non per la mappa: parte con LIMEN_AGENTI=1 (#426) o, su un Mac, con scripts/mac.sh.
     profiles: ["agenti"]
     depends_on:
       core:
