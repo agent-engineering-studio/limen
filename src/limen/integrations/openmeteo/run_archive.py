@@ -92,6 +92,15 @@ def grid_nodes(
     ]
 
 
+def nearest_node(lon: float, lat: float) -> Node:
+    """Il nodo del reticolo più vicino; fuori dal riquadro torna un nodo non archiviato."""
+    min_lon, min_lat = ITALY_BBOX[:2]
+    return (
+        round(min_lon + round((lon - min_lon) / GRID_STEP_DEG) * GRID_STEP_DEG, 4),
+        round(min_lat + round((lat - min_lat) / GRID_STEP_DEG) * GRID_STEP_DEG, 4),
+    )
+
+
 def node_key(node: Node) -> str:
     return f"{node[0]:.4f},{node[1]:.4f}"
 

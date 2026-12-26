@@ -104,7 +104,7 @@ class ResolvedProfile:
 
 
 def is_public_url(url: str) -> bool:
-    host = (urlsplit(url).hostname or "").lower()
+    host = (urlsplit(url).hostname or "").lower().rstrip(".")
     return host.endswith("open-meteo.com")
 
 

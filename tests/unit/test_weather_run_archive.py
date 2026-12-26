@@ -276,8 +276,46 @@ async def test_senza_istanza_non_si_ripiega_sull_api_pubblica(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("OPENMETEO__FORECAST_URL", "")
+    monkeypatch.setenv("OPENMETEO__PROFILE", "")
     get_settings.cache_clear()
     assert await weather_archive.run() == 2
+    monkeypatch.setenv("OPENMETEO__PROFILE", "public")
+    get_settings.cache_clear()
+    assert await weather_archive.run() == 2
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["https://api.open-meteo.com", "https://api.open-meteo.com.", "https://API.open-meteo.com/"],
+)
+async def test_l_api_pubblica_e_rifiutata_anche_se_chiesta(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    async def corse(**_: object) -> list[ra.RunOutcome]:
+        raise AssertionError("nessuna richiesta all'API pubblica")
+
+    monkeypatch.setattr(ra, "archive_runs", corse)
+    assert await weather_archive.run(base_url=url) == 2
+    monkeypatch.setenv("OPENMETEO__PROFILE", "autonomous")
+    monkeypatch.setenv("OPENMETEO__INSTANCE_URL", url)
+    get_settings.cache_clear()
+    assert await weather_archive.run() == 2
+
+
+async def test_l_indirizzo_viene_dal_profilo(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENMETEO__FORECAST_URL", "")
+    monkeypatch.setenv("OPENMETEO__PROFILE", "autonomous")
+    monkeypatch.setenv("OPENMETEO__INSTANCE_URL", "http://istanza:8080")
+    get_settings.cache_clear()
+    chiesti: list[str] = []
+
+    async def corse(*, url: str, **_: object) -> list[ra.RunOutcome]:
+        chiesti.append(url)
+        return []
+
+    monkeypatch.setattr(ra, "archive_runs", corse)
+    assert await weather_archive.run() == 0
+    assert chiesti == ["http://istanza:8080/v1/forecast"]
 
 
 async def test_retention_zero_tiene_tutto(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

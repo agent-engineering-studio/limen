@@ -9,3 +9,6 @@ scarto_mm: 20.0
 # Un avviso senza evento noto, ma con almeno questa pioggia misurata: forse è
 # successo qualcosa che nessuno ha registrato.
 pioggia_evento_mm: 20.0
+# Una corsa meteo arriva ore dopo il suo inizio: quella che Limen poteva avere è
+# iniziata almeno queste ore prima della sua previsione.
+ritardo_corsa_ore: 9
