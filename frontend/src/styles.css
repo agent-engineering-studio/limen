@@ -18,6 +18,9 @@
   --accent-soft: rgb(255 138 31 / 12%);
   --accent-line: rgb(255 138 31 / 35%);
   --on-accent: #1a0f05;
+  /* Le classi hanno gli stessi colori nei due temi: anche il testo sopra. */
+  --su-classe-chiara: #1a0f05;
+  --su-classe-scura: #e6ecf2;
   --amber: #ff8a1f;
   --amber-hover: #ffa04a;
   --amber-deep: #ffa552;
@@ -1228,11 +1231,11 @@ h3 {
   font-weight: 700;
   padding: 3px 10px;
   margin-left: 8px;
-  color: var(--on-accent);
+  color: var(--su-classe-chiara);
   vertical-align: 6px;
 }
 .level-chip.on-dark {
-  color: var(--ink);
+  color: var(--su-classe-scura);
 }
 /* Le tre schede del popup: sempre tutte, con il loro numero, così una cella
    con l'incendio alto non si apre sulle barre delle frane senza dirlo. */
@@ -2423,11 +2426,11 @@ h3 {
   font-weight: 700;
   padding: 3px 10px;
   margin-left: 8px;
-  color: var(--on-accent);
+  color: var(--su-classe-chiara);
   vertical-align: 6px;
 }
 .level-chip.on-dark {
-  color: var(--ink);
+  color: var(--su-classe-scura);
 }
 /* Le tre schede del popup: sempre tutte, con il loro numero, così una cella
    con l'incendio alto non si apre sulle barre delle frane senza dirlo. */
@@ -4406,11 +4409,11 @@ html[lang="en"] .app-nav a {
 }
 .hz-badge.tone-alert {
   background: #f58a30;
-  color: var(--on-accent);
+  color: var(--su-classe-chiara);
 }
 .hz-badge.tone-watch {
   background: #f2d45c;
-  color: var(--on-accent);
+  color: var(--su-classe-chiara);
 }
 .hz-badge.tone-unknown,
 .hz-badge.tone-quiet {

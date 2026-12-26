@@ -293,7 +293,10 @@ async def tool_comune_risk(istat_code: str) -> dict[str, Any]:
 
 
 async def tool_top_comuni(limit: int = 10, aoi_id: str | None = None) -> list[dict[str, Any]]:
-    """Comuni ordinati dal peggiore fra tutti i pericoli."""
+    """Comuni ordinati dal peggiore fra tutti i pericoli.
+
+    Solo quelli da Moderato in su: possono essere meno di ``limit``, anche nessuno.
+    """
     return await top_comuni(limit=limit, aoi_id=aoi_id)
 
 

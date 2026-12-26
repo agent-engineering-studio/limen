@@ -123,11 +123,15 @@ _REGISTRO: dict[str, Esito] = {}
 
 @cache
 def _host_open_meteo_locali() -> frozenset[str]:
-    from limen.config.settings import get_settings
+    # Dal profilo risolto: con ``OPENMETEO__PROFILE=autonomous`` gli URL singoli sono vuoti.
+    from limen.integrations.openmeteo.profile import INSTANCE_PATHS, current, is_public_url
 
-    om = get_settings().openmeteo
-    urls = (om.forecast_url, om.archive_url, om.flood_url, om.marine_url)
-    return frozenset(h for u in urls if u and (h := urlsplit(str(u)).hostname))
+    urls = current().urls
+    return frozenset(
+        h
+        for e in INSTANCE_PATHS
+        if not is_public_url(urls[e]) and (h := urlsplit(urls[e]).hostname)
+    )
 
 
 def fonte_di(url: str) -> str | None:

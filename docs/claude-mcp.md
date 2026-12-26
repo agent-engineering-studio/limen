@@ -3,7 +3,7 @@
 Limen ha un server MCP, `limen-ops`: Claude lo usa per leggere i dati della
 **tua** installazione e rispondere a domande in italiano. La
 demo statica non ha un server: per questa guida serve Limen installato
-([come si installa](./manual.md#installing-on-a-server)).
+([come si installa](./guida/installare.md)).
 
 > **Non è un'allerta ufficiale.** Limen è uno strumento di studio. Per le
 > allerte valgono i bollettini della Protezione Civile e del tuo Comune.
@@ -28,8 +28,9 @@ claude mcp add --scope user --transport stdio limen -- \
 Il comando legge il `.env` di quella cartella, quindi si collega allo stesso
 database di Limen.
 
-Se invece Limen gira tutto in Docker, accendi il contenitore del server
-(`LIMEN_AGENTI=1` nel `.env`, poi `make up`) e collega l'indirizzo locale:
+Se invece Limen gira tutto in Docker, collega l'indirizzo locale. Su un Mac il
+server lo accende già `scripts/mac.sh avvia`; su Linux serve `LIMEN_AGENTI=1`
+nel `.env`, poi `make up`:
 
 ```sh
 claude mcp add --scope user --transport http limen http://127.0.0.1:8766/mcp
@@ -68,7 +69,8 @@ Non esporre la porta 8766 su Internet per aggirare il limite.
 
 ## Cosa può fare Claude
 
-Gli strumenti sono 38. Trentacinque leggono soltanto:
+Gli strumenti sono 47: 33 sui dati di Limen (`tool_*`) e 14 sui dati aperti.
+Trentanove leggono soltanto:
 
 | Per sapere | Strumenti |
 |---|---|
@@ -76,12 +78,16 @@ Gli strumenti sono 38. Trentacinque leggono soltanto:
 | le classifiche | `tool_top_comuni`, `tool_top_risk_cells`, `tool_risk_summary` |
 | il perché di un punteggio | `tool_cell_breakdown` |
 | le allerte di Limen e il quadro nazionale | `tool_recent_alerts`, `tool_national_report` |
+| se i calcoli sono aggiornati | `tool_cycle_status` |
+| gli eventi veri a confronto con la previsione e il bollettino | `tool_case_list`, `tool_case_check` |
 | la pioggia dal radar e il bollettino ufficiale | `tool_radar_*` |
 | le piogge prima delle frane | `tool_landslide_zone_rain`, `tool_rain_before_landslides` |
 | i dati aperti intorno a un punto | `rain_at`, `landslides_near`, `flood_water`, `ground_motion`, `evidence`, … |
 
-Tre strumenti scrivono o avviano calcoli: `tool_run_monitor`,
-`tool_build_report`, `tool_forecast_history`. Funzionano solo con
+Otto strumenti scrivono o avviano calcoli: `tool_run_monitor`,
+`tool_build_report`, `tool_forecast_history`, `tool_cycle_start`,
+`tool_text_save`, `tool_export`, `tool_event_record` e
+`tool_bulletin_archive`. Funzionano solo con
 `MCP_ADMIN_TOKEN` nel `.env` e con lo stesso valore passato alla chiamata.
 **Senza quella variabile sono spenti**, ed è l'impostazione consigliata.
 
@@ -99,6 +105,10 @@ motore di Limen, e Claude li legge.
 - **«Non misurato» non vuol dire «nessun pericolo».** Vuol dire che mancava un
   dato e Limen non ha potuto calcolare. Un valore vuoto (`null`) o una risposta
   vuota va letto così, mai come zero.
+- **Una classifica può essere corta.** `tool_top_comuni` elenca solo i Comuni
+  da Moderato in su: in una giornata calma possono essere due, o nessuno.
+- **Una segnalazione non è un messaggio inviato.** Limen registra le celle sopra
+  soglia anche con le notifiche spente.
 - **Guarda la data.** Le risposte riguardano l'ultimo calcolo della tua
   installazione. Se il computer era spento, possono essere vecchie: chiedi a
   Claude a quando risalgono i dati.

@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 import pytest
 
+from limen.config.settings import OpenMeteoSettings
 from limen.core import salute as regole
 from limen.core.models.hazard import HazardType
 from limen.data.repos.job_runs_repo import JobRun
@@ -195,3 +196,26 @@ def test_l_endpoint_dice_la_fonte_guasta_e_il_pericolo_che_ne_risente(
     assert corpo["dischi"] == [{"nome": "Dati (DATA_ROOT)", "libero_gb": 120.0, "totale_gb": 500.0}]
     assert corpo["backup"]["stato"] == "saltato"
     assert "usd" not in r.text.lower() and "$" not in r.text
+
+
+@pytest.mark.parametrize(
+    ("om", "attesa"),
+    [
+        (OpenMeteoSettings(profile="autonomous"), "openmeteo_locale"),
+        (OpenMeteoSettings(forecast_url="http://openmeteo:8080/v1/forecast"), "openmeteo_locale"),
+        (OpenMeteoSettings(profile="public"), None),
+    ],
+)
+def test_l_istanza_propria_si_riconosce_anche_dal_profilo(
+    monkeypatch: pytest.MonkeyPatch, om: OpenMeteoSettings, attesa: str | None
+) -> None:
+    from limen.integrations.openmeteo import profile
+
+    monkeypatch.undo()
+    monkeypatch.setattr(profile, "current", lambda: profile.resolve(om))
+    salute._host_open_meteo_locali.cache_clear()
+    try:
+        assert salute.fonte_di("http://openmeteo:8080/v1/forecast") == attesa
+        assert salute.fonte_di("https://api.open-meteo.com/v1/forecast") == "openmeteo"
+    finally:
+        salute._host_open_meteo_locali.cache_clear()

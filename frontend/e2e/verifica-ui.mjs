@@ -8,7 +8,7 @@
 //     --add-host host.docker.internal:host-gateway \
 //     -e LIMEN_UI_BASE=https://host.docker.internal \
 //     -v "$PWD":/repo -w /repo/frontend/e2e \
-//     mcr.microsoft.com/playwright:v1.49.0-noble node verifica-ui.mjs
+//     mcr.microsoft.com/playwright:v1.55.1-noble node verifica-ui.mjs
 //
 // Variabili: LIMEN_UI_BASE, LIMEN_UI_IMG (cartella delle immagini),
 // LIMEN_UI_RESULTS (cartella dei JSON), LIMEN_UI_WAIT_MS (attesa dopo `load`,

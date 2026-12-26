@@ -852,29 +852,56 @@ EPSG:4326; distances and areas in EPSG:3035. More in
 We test every formula against **real past events** and publish the numbers,
 including the uncomfortable ones.
 
-<p align="center">
-  <img src="images/wildfire-backtest.svg" alt="Wildfire backtest in Basilicata: in 2025, 79% of days with a real fire were in Limen's high class, against a base rate of 43%; in 2024, 100% against 28%." width="100%">
-</p>
-
-**Why two bars.** A system that says "danger" every summer day catches every
+**Why two numbers.** A system that says "danger" every summer day catches every
 fire and is useless. So every check reports the **hit rate** (how often a
 real event had been flagged) **next to the base rate** (how often the system
 flags anyway). The gap between them is the skill.
 
 | What | Result | Against |
 |---|---|---|
-| Wildfire, Basilicata 2025 (EFFIS perimeters) | **79 %** hit rate | 43 % base rate |
-| Wildfire, Basilicata 2024 | **100 %** hit rate | 28 % base rate |
+| Wildfire, Italy 2024: 2,231 burnt cells | **62 %** flagged beforehand | 11 % base rate |
+| Wildfire, Italy 2025: 4,347 burnt cells | **68 %** flagged beforehand | 12 % base rate |
+| Wildfire, Italy 2026 up to 10 November: 10,160 cells | **62 %** flagged beforehand | 14 % base rate |
+| Flooding, Emilia-Romagna, September-October 2024: 1,175 flooded cells | **77 %** flagged beforehand | 7 % base rate |
+| Landslides, 12 regions, one month each: 312 municipalities with a landslide | **232 municipalities** (74 %) flagged | about 10 % of municipalities flagged each day |
 | Landslide ML challenger (37k samples, spatial-block CV) | **AUC-PR 0.60** | 0.28 for the deterministic engine |
 | Wildfire ML challenger (one season, 30,066 samples) | **AUC-PR 0.352** | 0.237 for FWI alone |
 | Landslide rain threshold re-fitted on e-ITALICA | ~95 % of real landslides above threshold | 64 % with the historical threshold |
 | Real landslides reaching ≥ Moderate (rain-gauge rainfall) | ~63–77 % | — |
 
-**Where we honestly stand** (#122). With reanalysis rainfall, the **"high"**
-landslide class still catches few landslides: Liguria, November 2019, 11 % of
-131 landslides with 0.17 % of cell-hours on alert; the Marche, May 2014, none
-of 172. The score ranks cells well within a region, but the rainfall signal as
-we read it today is the limit, and it is the next piece of work. The ML
+How to read the table: for wildfire and flooding the class that counts is
+"High", for landslides "Moderate". An event is "flagged beforehand" if the class
+was there on one of the three days before **or on the day itself**; the base rate
+covers a single day, so the real advantage is smaller than it looks.
+
+**Where we honestly stand.**
+
+- **Many alerts are false.** For flooding, 78 % of the flagged days checked by
+  satellite had no water. For wildfire almost every flagged cell then does not
+  burn: Limen says where a fire would find the right conditions, not where
+  someone will light one.
+- **In the North, few wildfires are seen.** In 2026 the "high" threshold caught
+  11 % of the burnt cells in Piedmont, 3 % in Lombardy, none in Veneto.
+- **Landslides are still the weak point.** The target is 90 % of the
+  municipalities with 10 % on alert: at the "Moderate" threshold only 2 tests
+  out of 12 get there, Calabria and Puglia. Results go from 100 % in Puglia (6 municipalities) to 11 % in
+  Lazio (19): the limit is the rainfall as we read it today.
+- **Flooding was measured with river discharge.** Where that data is missing,
+  and the map says so, only rain counts: there, these numbers do not hold.
+- **By default earthquakes do not enter the score.** In the October 2026 test on
+  the 2016-17 sequence they caught no extra landslide out of 40, with many more
+  alerts: 23 times as many in Marche, +25 % in Abruzzo. The catalogue used only
+  holds landslides caused by rain, so it does not say how much they would help
+  with those caused by earthquakes.
+
+The wildfire, flooding and landslide measurements are from November 2026.
+Wildfires are compared with the EFFIS burnt areas used at the time, which also
+count heat not coming from vegetation, as on Etna; Limen now uses others, and the
+measurement has not been repeated. The flooding formula has also changed since
+(from 1.3 to 1.4), and that measurement has not been repeated either. The full
+reports, region by region, are in [docs/misure](./misure/README.md) (in Italian).
+
+The ML
 models stay **challengers** in shadow mode: the deterministic engine remains
 the authoritative one until a model beats it on spatial cross-validation and
 the backtest, and promotion is a manual decision.
