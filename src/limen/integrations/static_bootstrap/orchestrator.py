@@ -10,6 +10,7 @@ even when those datasets are not yet wired up.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, replace
 
 from limen.core.logging import get_logger
@@ -695,14 +696,21 @@ async def bootstrap_static_for_aoi(aoi_id: str, *, force: bool = False) -> Boots
 
     imperv_fp = fingerprint.of_env_file(IMPERVIOUSNESS_RASTER_ENV)
     if await gate.needs("imperviousness", imperv_fp):
-        imperv_written = await sync_imperviousness_for_aois(aoi_ids=[aoi_id])
-        if imperv_written:
-            log.info(
-                "static_bootstrap.imperviousness_done",
-                aoi_id=aoi_id,
-                rows_written=imperv_written,
-            )
-        await gate.done("imperviousness", rows_written=imperv_written, **imperv_fp.details)
+        try:
+            imperv_written = await sync_imperviousness_for_aois(aoi_ids=[aoi_id])
+        except (OSError, ValueError) as errore:
+            log.error("static_bootstrap.imperviousness_fallito", aoi_id=aoi_id, errore=str(errore))
+        else:
+            if imperv_written:
+                log.info(
+                    "static_bootstrap.imperviousness_done",
+                    aoi_id=aoi_id,
+                    rows_written=imperv_written,
+                )
+            # Un raster che non copre la regione lascia i valori di prima: segnarlo come
+            # fatto darebbe loro l'etichetta della mappa nuova.
+            if imperv_written or not os.environ.get(IMPERVIOUSNESS_RASTER_ENV):
+                await gate.done("imperviousness", rows_written=imperv_written, **imperv_fp.details)
 
     # HRL WaterWetness (#420) — stesso contratto: senza raster, skip pulito.
     from limen.integrations.water_wetness import sync_water_wetness_for_aois

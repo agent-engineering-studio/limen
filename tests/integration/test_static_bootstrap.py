@@ -811,3 +811,53 @@ async def test_quota_sul_fondo_valle(reset_db: None, pg_pool: object) -> None:
     # La 4 vede le colonne 1-5: il minimo è la 1 (140 m); la 0 è fuori finestra.
     assert q[4] == 380.0
     assert q[5] is None
+
+
+async def test_un_raster_del_suolo_che_non_serve_non_segna_il_passo_come_fatto(
+    reset_db: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """File illeggibile o altrove: i valori buoni restano e il giro dopo riprova."""
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    await _seed(reset_db)
+    await bootstrap_static_for_aoi(_AOI_ID)
+    async with acquire() as conn:
+        await conn.execute("UPDATE cell_static_factors SET imperviousness_norm = 0.7")
+
+    raster = tmp_path / "imd.tif"
+
+    def scrivi(ovest: float, nord: float) -> None:
+        with rasterio.open(
+            raster,
+            "w",
+            driver="GTiff",
+            width=100,
+            height=100,
+            count=1,
+            dtype="uint8",
+            crs="EPSG:4326",
+            transform=from_origin(ovest, nord, 0.002, 0.002),
+        ) as dst:
+            dst.write(np.full((100, 100), 40, dtype="uint8"), 1)
+
+    async def valori() -> set[float | None]:
+        async with acquire() as conn:
+            rows = await conn.fetch("SELECT imperviousness_norm AS v FROM cell_static_factors")
+        return {r["v"] for r in rows}
+
+    monkeypatch.setenv("LIMEN_IMPERVIOUSNESS_RASTER", str(raster))
+    raster.write_bytes(b"non un raster")
+    await bootstrap_static_for_aoi(_AOI_ID)
+    assert await valori() == {0.7}
+
+    scrivi(9.0, 46.0)  # un'altra parte d'Italia
+    for _ in range(2):
+        esito = await bootstrap_static_for_aoi(_AOI_ID)
+        assert "imperviousness" in esito.summary
+        assert await valori() == {0.7}
+
+    scrivi(16.8, 41.25)
+    await bootstrap_static_for_aoi(_AOI_ID)
+    assert all(v == pytest.approx(0.4) for v in await valori())
