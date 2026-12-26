@@ -14,8 +14,7 @@ progetto ha pagato per imparare. Le righe che finiscono con
 file non sono nel tuo contesto finché non li leggi.
 
 Procedura:
-0. Leggi i file di `.claude/rules/` le cui aree il diff tocca (nel dubbio, tutti:
-   sono dieci e brevi).
+0. Leggi i file di `.claude/rules/` le cui aree il diff tocca (nel dubbio, tutti).
 1. Ottieni il diff: `git diff main...HEAD` più `git diff` e `git diff --cached`
    (o il target che ti viene indicato). Usa Bash solo per comandi git in lettura.
 2. Per ogni file toccato leggi il contesto necessario, non solo l'hunk.
