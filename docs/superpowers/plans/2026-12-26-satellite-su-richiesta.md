@@ -1,6 +1,6 @@
 # TerraMind specializzato, avviato dall'AI esterna con il report
 
-> Piano da approvare. Prima la misura, poi il collegamento, che parte solo con un GO.
+> Piano approvato il 26/12/2026. Prima la misura, poi il collegamento, che parte solo con un GO.
 
 **Obiettivo.** Quando l'AI esterna (Claude) chiede il report, può far partire via MCP l'analisi
 satellitare di un evento: dove c'è acqua, dove è bruciato. Il risultato entra nel report come
@@ -27,8 +27,14 @@ Per le frane non c'è un modello equivalente fra quelli trovati: restano fuori.
 
 Il modello delle alluvioni è stato costruito con EMSR664, 705, 762, 795, 855 (addestramento) e 843
 (convalida): sono sei delle nostre otto attivazioni. Mancano solo EMSR659 e EMSR800, troppo poche per
-un verdetto. Si usano gli eventi che gli autori hanno tenuto fuori: `test_holdout`, 562 ritagli di 12
-alluvioni e 1.270 ritagli di 42 incendi. Controllato sugli elenchi pubblicati: nessuno di questi eventi è in `train` o `val`.
+un verdetto.
+
+**Corretto prima di calcolare qualsiasi punteggio.** Gli elenchi di prova oggi pubblicati
+(`test_holdout`) sono stati rifatti nell'estate 2026, dopo i pesi del 20/11/2025: 5 delle 12
+alluvioni e molti incendi erano fra i dati con cui i pesi sono stati costruiti. Si usano quindi gli
+elenchi `train` e `val` pubblicati **insieme ai pesi**, e un evento vale solo se non c'è in nessuno
+dei due: 17 alluvioni (838 ritagli) e 21 incendi (816 ritagli). Il protocollo è in `copernicus-ems`,
+`docs/terramind-impactmesh-protocol.md`.
 
 ## Parte A · Misura (senza toccare Limen)
 
@@ -38,7 +44,7 @@ Codice in `copernicus-ems`, `benchmarks/`, come la prova di oggi. Pesi e dati su
 2. Prova tecnica: 16 ritagli, al massimo 15 minuti e 8 GiB. Se non ci sta, ci si ferma.
 3. Confronto sugli stessi pixel con la regola semplice: per l'acqua la soglia radar prima/dopo, per
    il bruciato la differenza dell'indice NBR. Le soglie della regola si scelgono sugli eventi di `test`
-   fuori da `test_holdout`.
+   che il modello ha già visto, mai su quelli del verdetto.
 4. Tre situazioni:
    - **principale**: senza l'immagine successiva all'evento, che quando si chiede il report di solito
      non esiste ancora (al suo posto si ripete quella dell'evento);
@@ -87,8 +93,3 @@ Il candidato si chiude senza misura, per decisione: li scrive l'AI esterna via M
 - I dati di prova sono mondiali: un GO non dimostra la stessa qualità in Italia. Il risultato sugli
   eventi italiani già visti dal modello, se riportato, è segnato come non valido per il verdetto.
 - L'immagine arriva quando passa il satellite, spesso giorni dopo: l'acqua può essersi già ritirata.
-
-## Serve il sì per
-
-1. scaricare i due modelli (1,3 GB) e i dati di prova (circa 17 GB) su CrucialHD;
-2. eseguire la parte A e aprire la PR con i risultati.
