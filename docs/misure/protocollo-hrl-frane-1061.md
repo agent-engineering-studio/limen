@@ -92,6 +92,6 @@ perdita di alberi, distanza dalle strade, sfidante ML. S e S senza IFFI non sono
 rifatte: restano le misure della #824. Senza un beneficio statico non si è simulata la
 previsione a 72 ore. Per riaprire servono frane datate rilevate sul
 terreno o dall'alto, non dalla cronaca. Ne esistono due inventari, con i caricatori già
-pronti ma non caricati in questa installazione: Emilia-Romagna 2023
-(`python -m limen.cli.ingest_rer2023`) e Marche-Umbria 2022 (`python -m limen.cli.ingest_marche_umbria`). Coprono solo
-quelle zone e pochi eventi.
+pronti ma non caricati in questa installazione: Emilia-Romagna 2023 (RER2023) e
+Marche-Umbria 2022. Li carica `limen ingest-events --hazard landslide`. Coprono solo quelle
+zone e pochi eventi.
