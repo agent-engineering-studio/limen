@@ -1,11 +1,14 @@
 # Misure di riferimento
 
 I report di misura che giustificano un cambio di `model_version` o che il libro cita,
-con la loro provenienza. Si aggiungono con `limen archivia-report REPORT.md`, che
+con la loro provenienza. Si aggiungono con `limen archive-report REPORT.md`, che
 riscrive questo indice: non modificarlo a mano.
 
 | generato | report | versioni | commit | comando |
 |---|---|---|---|---|
+| 2026-12-25 | [caso_isarco-2021-08.md](caso_isarco-2021-08.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `33c568f32792` | `limen case-report` |
+| 2026-12-07 | [failure_report_2026-12-07.md](failure_report_2026-12-07.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `ede8c1b311a6` | `limen failure-report` |
+| 2026-12-07 | [catalogo_verita_2026-12-07.md](catalogo_verita_2026-12-07.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `d796bc5a899c` | `limen catalogo-verita` |
 | 2026-12-05 | [catalogo_verita_2026-12-05.md](catalogo_verita_2026-12-05.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `8ba21c65120a` | `main.py catalogo-verita` |
 | 2026-11-26 | [backtest_wildfire_it-valle-d-aosta_2026-01-01_2026-11-25_Moderate-tetto95-35.md](backtest_wildfire_it-valle-d-aosta_2026-01-01_2026-11-25_Moderate-tetto95-35.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `89882ad5b114` | `limen backtest-wildfire` |
 | 2026-11-26 | [backtest_wildfire_it-trentino-alto-adige_2026-01-01_2026-11-25_Moderate-tetto95-35.md](backtest_wildfire_it-trentino-alto-adige_2026-01-01_2026-11-25_Moderate-tetto95-35.md) | `limen-deterministic-v1.1`, `flood-v1.4.0`, `wildfire-v1.1.1` | `89882ad5b114` | `limen backtest-wildfire` |

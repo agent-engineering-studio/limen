@@ -666,3 +666,11 @@ issue:
         priorita: 5
         parametri:
           LIMEN_GLOFAS_CANARY_DATASET: historical
+
+  - numero: 1075
+    titolo: "Limen Lab · Snapshot versionato e replay del caso Open Data Hub"
+    pericolo: flood
+    corse:
+      - nome: "#1075 Piena dell'Isarco 2021: rapporto dallo snapshot"
+        comando: case-report
+        priorita: 5
