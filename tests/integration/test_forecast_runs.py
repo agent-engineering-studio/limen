@@ -153,6 +153,7 @@ async def test_la_testata_sa_della_corsa_senza_righe(reset_db: None, pg_pool: ob
     assert "flood" not in corse
     # Nessuna delle due ha registrato regioni misurate: «zero celle» non è calma.
     assert stato["cells"]["gaps"] == ["landslide", "wildfire"]
-    assert stato["notices_checked"] is True
+    # E nessuna dice di aver spedito gli avvisi.
+    assert stato["notices_checked"] is False
     # La frana ha una corsa anche senza righe in `latest_forecast`.
     assert "landslide" in stato["cells"]["last_run_by_hazard"]

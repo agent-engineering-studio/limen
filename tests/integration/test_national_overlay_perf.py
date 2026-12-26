@@ -77,6 +77,24 @@ async def test_one_scan_summaries_equal_the_per_hazard_ones(reset_db: None) -> N
     assert tutte["landslide"][0]["high_or_above"] == 2
 
 
+async def test_unmeasured_cells_are_counted_apart(reset_db: None) -> None:
+    """Un Moderato senza pioggia misurata è la sola predisposizione: non conta."""
+    await _seed()
+    async with acquire() as conn:
+        await conn.execute(
+            "UPDATE latest_risk SET measured = false "
+            "WHERE hazard_type = 'flood' OR cell_id = 'it-test|0|0'"
+        )
+    tutte = await tools.risk_summaries()
+    frane, alluvioni = tutte["landslide"][0], tutte["flood"][0]
+    assert (frane["high_or_above"], frane["not_measured"], frane["cells_scored"]) == (1, 1, 3)
+    assert (alluvioni["moderate"], alluvioni["not_measured"]) == (0, 2)
+    assert alluvioni["max_score"] is None
+    top = await tools.top_risk_cells(limit=10, hazard="landslide")
+    assert [c["cell_id"] for c in top] == ["it-test|0|1", "it-test|0|2"]
+    assert await tools.risk_summary(hazard="flood") == [alluvioni]
+
+
 async def test_the_top_cells_index_is_usable(reset_db: None) -> None:
     await _seed()
     async with acquire() as conn, conn.transaction():

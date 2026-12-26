@@ -21,7 +21,11 @@ from limen.api.endpoints import comuni as comuni_ep
 from limen.api.endpoints import risk as risk_ep
 from limen.data.repos import forecast_runs_repo
 from limen.data.repos.forecast_runs_repo import componi_corse, fasce, stato_fascia
-from limen.data.repos.forecast_schedule import pericoli_scoperti, stato_corse_per_pericolo
+from limen.data.repos.forecast_schedule import (
+    avvisi_per_comune_controllati,
+    pericoli_scoperti,
+    stato_corse_per_pericolo,
+)
 
 
 def _t(giorno: int, ora: int, minuto: int = 0) -> datetime:
@@ -198,6 +202,31 @@ def test_una_corsa_senza_misure_non_e_una_previsione_calma() -> None:
     assert pericoli_scoperti([], abilitati, (24, 48), 2) == abilitati
     # Senza sapere quante sono le regioni non si dichiara completo niente.
     assert pericoli_scoperti(righe, ["landslide"], (24, 48), 0) == ["landslide"]
+
+
+def test_nessun_avviso_vale_solo_se_gli_avvisi_sono_stati_controllati() -> None:
+    def riga(hazard: str, ora: int, spedisce: bool | None, status: str = "ok") -> dict[str, Any]:
+        return {
+            "hazard": hazard,
+            "status": status,
+            "started_at": _t(7, ora),
+            "comune_notices": spedisce,
+        }
+
+    dal = _t(7, 2)
+    due = ["landslide", "flood"]
+    buone = [riga("landslide", 8, True), riga("flood", 8, True)]
+    assert avvisi_per_comune_controllati(buone, due, dal) is True
+    # Un recupero a mano dopo la corsa del worker non la cancella.
+    assert avvisi_per_comune_controllati([riga("flood", 9, False), *buone], due, dal) is True
+    for guasta in (
+        riga("flood", 8, False),  # calcolata senza spedire
+        riga("flood", 8, None),  # corsa di una versione precedente
+        riga("flood", 1, True),  # worker fermo da allora
+        riga("flood", 8, True, "error"),
+    ):
+        assert avvisi_per_comune_controllati([buone[0], guasta], due, dal) is False
+    assert avvisi_per_comune_controllati([], [], dal) is False
 
 
 @pytest.fixture

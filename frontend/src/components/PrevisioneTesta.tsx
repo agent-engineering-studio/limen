@@ -162,9 +162,8 @@ export default function PrevisioneTesta(): JSX.Element {
   const ultimaCella = Object.values(corseCelle).sort().pop() ?? null;
   // «Nessun avviso» è una buona notizia solo se una previsione recente c'è.
   const coperti = coveredHazards(schedule, adesso);
-  const scoperti = [
-    ...new Set([...(schedule?.cells.gaps ?? []), ...Object.keys(corseCelle)]),
-  ].filter((h) => !coperti.has(h));
+  const scoperti =
+    schedule?.cells.gaps ?? Object.keys(corseCelle).filter((h) => !coperti.has(h));
   const tranquillo =
     coperti.size > 0 && scoperti.length === 0 && schedule?.notices_checked !== false;
   // La demo è una fotografia: nessuna corsa la aggiornerà, quindi nessuna «prossima».

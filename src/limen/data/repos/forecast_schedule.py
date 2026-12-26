@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from limen.data.caching.postgres_cache import PostgresCache
@@ -28,7 +28,8 @@ NEXT_FIRE_KEY = "scheduler:next_fire"
 _REGISTRO_PER_PERICOLO_SQL = """
 SELECT scope AS hazard, status, started_at, finished_at,
        (metrics->>'total')::int AS cells,
-       metrics->'completed_aois' AS completed
+       metrics->'completed_aois' AS completed,
+       (metrics->>'comune_notices')::boolean AS comune_notices
 FROM job_runs
 WHERE job_id = $1
   AND scope IS NOT NULL
@@ -52,7 +53,8 @@ def pericoli_scoperti(
     """Pure: i pericoli per cui «nessuna riga» non vuol dire «sotto Moderato».
 
     `righe` dalla più recente. Un pericolo è coperto solo se la sua ultima
-    corsa conclusa è riuscita e ha misurato **ogni** regione a ogni orizzonte:
+    corsa conclusa è riuscita e ha misurato ogni regione a ogni orizzonte (almeno
+    una cella: quelle rimaste senza dato le trova `_NON_MISURATI_SQL`):
     una corsa senza meteo finisce «ok» con zero celle, come una calma.
     """
     ultima: dict[str, dict[str, Any]] = {}
@@ -102,6 +104,30 @@ def stato_corse_per_pericolo(righe: list[dict[str, Any]]) -> dict[str, dict[str,
         if stato["last_ok_at"] is None and r["status"] == "ok":
             stato["last_ok_at"] = r["started_at"].isoformat()
     return out
+
+
+#: I pericoli con celle previste senza dato: `latest_forecast` le tiene tutte.
+_NON_MISURATI_SQL = """
+SELECT DISTINCT hazard_type::text AS hazard FROM latest_forecast
+WHERE target_at > now() AND measured IS FALSE
+"""
+
+
+def avvisi_per_comune_controllati(
+    righe: list[dict[str, Any]], abilitati: Sequence[str], dal: datetime
+) -> bool:
+    """Pure: ogni pericolo ha una corsa riuscita da `dal` che spediva gli avvisi.
+
+    Una corsa di recupero a mano calcola senza spedire, e con
+    ``FORECAST__ENABLED=false`` non spedisce nessuno: «nessun avviso» non
+    vorrebbe dire «nessun comune sopra soglia».
+    """
+    fatti = {
+        str(r["hazard"])
+        for r in righe
+        if r["status"] == "ok" and r.get("comune_notices") and r["started_at"] >= dal
+    }
+    return bool(abilitati) and fatti.issuperset(abilitati)
 
 
 async def forecast_schedule(
@@ -178,12 +204,20 @@ async def forecast_schedule(
         async with acquire() as conn:
             registro = await conn.fetch(_REGISTRO_PER_PERICOLO_SQL, cells_job_id)
             regioni = int(await conn.fetchval(_REGIONI_SQL) or 0)
+            senza_dato = {str(r["hazard"]) for r in await conn.fetch(_NON_MISURATI_SQL)}
     except Exception:
-        registro, regioni = [], 0
+        registro, regioni, senza_dato = [], 0, set()
     from limen.agents.workflows.forecast_history import FORECAST_HORIZONS
 
-    gaps = pericoli_scoperti([dict(r) for r in registro], abilitati, FORECAST_HORIZONS, regioni)
-    per_pericolo = stato_corse_per_pericolo([dict(r) for r in registro])
+    righe = [dict(r) for r in registro]
+    scoperti = pericoli_scoperti(righe, abilitati, FORECAST_HORIZONS, regioni)
+    gaps = [h for h in abilitati if h in scoperti or h in senza_dato]
+    dal = datetime.now(UTC) - timedelta(hours=interval_hours * 2)
+    if alert_level == "comune":
+        avvisi = avvisi_per_comune_controllati(righe, abilitati, dal)
+    else:
+        avvisi = conclusa is not None and conclusa.status == "ok" and conclusa.started_at >= dal
+    per_pericolo = stato_corse_per_pericolo(righe)
     for pericolo, stato in per_pericolo.items():
         if stato["last_ok_at"] is not None:
             ultime[pericolo] = max(ultime.get(pericolo, ""), stato["last_ok_at"])
@@ -195,13 +229,7 @@ async def forecast_schedule(
             "runs_by_hazard": per_pericolo,
             "gaps": gaps,
         },
-        "notices_checked": alert_level == "comune"
-        or (
-            conclusa is not None
-            and conclusa.status == "ok"
-            and (datetime.now(conclusa.started_at.tzinfo) - conclusa.started_at).total_seconds()
-            < interval_hours * 2 * 3600
-        ),
+        "notices_checked": avvisi,
         "interval_hours": interval_hours,
         "horizon_hours": horizon_hours,
         "next_run_at": prossimo,

@@ -189,9 +189,11 @@ async def test_la_previsione_notturna_gira_per_ogni_pericolo(
     monkeypatch.setattr(job, "tracked", _tracked)
     deps = SimpleNamespace(
         settings=SimpleNamespace(
+            forecast=SimpleNamespace(enabled=True),
+            alert=SimpleNamespace(level="cell"),
             hazards=SimpleNamespace(
                 enabled=[HazardType.LANDSLIDE, HazardType.FLOOD, HazardType.WILDFIRE]
-            )
+            ),
         )
     )
 

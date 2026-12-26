@@ -416,7 +416,7 @@ def test_unmeasured_hazard_is_never_reported_as_calm() -> None:
         "cascades": {},
     }
     it = tools.render_national_report_it(report)
-    assert "frane: nessuna zona sopra il livello basso" in it
+    assert "frane: nessuna zona sopra il livello basso, 1 senza dati" in it
     assert "alluvione: dati non misurati" in it
     assert "Nessuna zona d'Italia" not in it
     en = tools.render_national_report_en(report)

@@ -34,6 +34,8 @@ const T = testi(
       `${nome}: corsa ${q}, nessuna cella da Moderato in su`,
     corsaFallita: (nome: string, q: string, mostrata: string | null) =>
       `${nome}: corsa ${q} fallita${mostrata ? `, mostrata quella ${mostrata}` : ""}`,
+    corsaIncompleta: (nome: string, q: string) =>
+      `${nome}: corsa ${q} incompleta, dove manca il dato non si può dire`,
     senzaCorsaBreve: (nome: string) => `${nome}: corsa mancante`,
     valida: (q: string, h: number) => `valida per ${q}, ${h} h dopo la corsa`,
     fermoPerMovimento: "Scorrimento automatico spento: il sistema chiede meno movimento",
@@ -64,6 +66,8 @@ const T = testi(
     corsaVuota: (nome: string, q: string) => `${nome}: run ${q}, no cell at Moderate or above`,
     corsaFallita: (nome: string, q: string, mostrata: string | null) =>
       `${nome}: run ${q} failed${mostrata ? `, showing ${mostrata}` : ""}`,
+    corsaIncompleta: (nome: string, q: string) =>
+      `${nome}: run ${q} incomplete, nothing can be said where data is missing`,
     senzaCorsaBreve: (nome: string) => `${nome}: run missing`,
     valida: (q: string, h: number) => `valid for ${q}, ${h} h after the run`,
     fermoPerMovimento: "Autoplay off: the system asks for reduced motion",
@@ -242,6 +246,9 @@ export function Timeline({
     const q = (iso: string): string => quando(new Date(iso).getTime(), loc);
     if (esito?.state === "failed") {
       return { manca: true, testo: t.corsaFallita(n, q(esito.started_at), ultimaOk ? q(ultimaOk) : null) };
+    }
+    if (esito && schedule?.cells.gaps?.includes(h)) {
+      return { manca: true, testo: t.corsaIncompleta(n, q(esito.started_at)) };
     }
     if (esito?.state === "empty") return { manca: false, testo: t.corsaVuota(n, q(esito.started_at)) };
     return ultimaOk

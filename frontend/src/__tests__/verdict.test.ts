@@ -96,6 +96,16 @@ describe("dati non misurati", () => {
     expect(v.tone).toBe("quiet");
     expect(v.note).toContain("3 aree senza dati");
   });
+  it("la riga del pericolo dice quante aree sono senza dati", () => {
+    const parte = { totals: { ...zero, not_measured: 9 }, computed_at: null };
+    const m = verdictFromHazards([
+      { hazard: "landslide", label_it: "Frane", ...parte },
+      { hazard: "flood", label_it: "Alluvione", ...parte },
+    ]);
+    expect(m.lines[0]!.text).toContain("9 aree senza dati");
+    // Le stesse celle non si contano due volte.
+    expect(m.headline.note).toContain("9 aree senza dati");
+  });
   it("il titolo d'insieme non tace il pericolo non misurato", () => {
     const m = verdictFromHazards([
       { hazard: "landslide", label_it: "Frane", totals: { ...zero, not_measured: 0 }, computed_at: null },

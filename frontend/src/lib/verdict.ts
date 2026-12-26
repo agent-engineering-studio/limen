@@ -37,6 +37,7 @@ const T = testi(
     rigaQuieta: "nessuna area sopra la soglia",
     ignoto: "Dati non misurati: non si può dire se ci sia pericolo",
     rigaIgnota: "non misurato",
+    rigaInParte: (aree: string) => `${aree} senza dati`,
     inParte: (aree: string) => `${aree} senza dati: lì non si può dire.`,
     nessunPericolo: (n: number) => `Per nessuno dei ${n} pericoli sorvegliati.`,
   },
@@ -51,6 +52,7 @@ const T = testi(
     rigaQuieta: "no area above the threshold",
     ignoto: "Data not measured: hazard cannot be assessed",
     rigaIgnota: "not measured",
+    rigaInParte: (aree: string) => `${aree} without data`,
     inParte: (aree: string) => `${aree} without data: nothing can be said there.`,
     nessunPericolo: (n: number) => `For none of the ${n} monitored hazards.`,
   },
@@ -140,7 +142,9 @@ export function verdictFromHazards(
       label: b.label_it,
       text:
         v.tone === "quiet"
-          ? t.rigaQuieta
+          ? [t.rigaQuieta, b.totals.not_measured ? t.rigaInParte(plurale(b.totals.not_measured, lingua)) : null]
+              .filter(Boolean)
+              .join(", ")
           : v.tone === "unknown"
             ? t.rigaIgnota
             : v.text.toLowerCase(),
@@ -158,7 +162,8 @@ export function verdictFromHazards(
 
   const peggiore = ordinate[0];
   if (peggiore === undefined || peggiore.tone === "quiet") {
-    const mancanti = blocchi.reduce((n, b) => n + (b.totals.not_measured ?? 0), 0);
+    // Il massimo e non la somma: le celle senza dati sono spesso le stesse.
+    const mancanti = Math.max(0, ...blocchi.map((b) => b.totals.not_measured ?? 0));
     return {
       headline: {
         tone: "quiet",

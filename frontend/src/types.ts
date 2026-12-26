@@ -598,7 +598,8 @@ export interface NationalRegionSummary {
   aoi_id: string;
   computed_at: string;
   cells_scored: number;
-  max_score: number;
+  /** `null`: nessuna cella misurata. */
+  max_score: number | null;
   high_or_above: number;
   moderate: number;
 }
