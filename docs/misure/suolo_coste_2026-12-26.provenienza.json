@@ -1,0 +1,13 @@
+{
+  "report": "suolo_coste_2026-12-26.md",
+  "generato": "2026-12-26T12:52:29+00:00",
+  "limen": "0.1.0",
+  "commit": "f24260765d05f966462b8134843d66b2b573c7ff",
+  "versioni": {
+    "landslide": "limen-deterministic-v1.1",
+    "flood": "flood-v1.4.0",
+    "wildfire": "wildfire-v1.1.1"
+  },
+  "comando": "coste_rep.py",
+  "ambiente": {}
+}
