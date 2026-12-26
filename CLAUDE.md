@@ -127,7 +127,8 @@ short row here and its reasoning there.
 
 - **Edit existing files** rather than creating new ones unless a new module is
   genuinely needed.
-- **No documentation files** (`*.md`) without an explicit user request.
+- **No documentation files** (`*.md`) without an explicit user request; the
+  specs and plans required by «Specs» are the exception.
 - **No comments** unless the *why* is non-obvious (hidden constraint, subtle
   invariant, workaround). Don't narrate what the code does.
 - **No future-proofing**: don't add validation/fallbacks for cases that can't
@@ -156,6 +157,20 @@ short row here and its reasoning there.
 
 ---
 
+## Specs
+
+- **Needed** for a new feature or a change crossing several areas (e.g. engine + API + SPA).
+  **Not needed** for bug fixes, dependency updates, text, or measurements that change no behaviour.
+- **Where:** `docs/superpowers/specs/YYYY-MM-DD-<slug>-design.md`, written with `limen-spec`:
+  requirements `FR-001`, success criteria `SC-001`. The plan goes in `docs/superpowers/plans/`,
+  and each task says `Covers: FR-001`.
+- **Order:** spec → user's approval → plan → `limen-converge plan` → code → `limen-converge code`
+  and `invariant-reviewer` → PR.
+- If the intent changes, update the spec first. A spec never overrides an invariant.
+- New specs, plans, skills, agents and rule files are written in English.
+
+---
+
 ## Skills to reach for
 
 When the task matches, invoke these skills (via Skill tool / slash command)
@@ -167,6 +182,8 @@ before reaching for raw bash:
 | `simplify` | Quick post-edit cleanup pass (same engine as `code-review --fix`). |
 | `run` | When you need to actually run `limen seed` / `limen migrate` / `limen monitor-once` to see output. |
 | `claude-api` | Any change to the Anthropic factory in `agents/llm_factory/` or to the LiteLLM model roles. |
+| `limen-spec` | Before a new feature or a change crossing several areas: writes the spec with numbered requirements. |
+| `limen-converge` | After the plan (`plan`) and before the PR (`code`) of a change that has a spec: what is not covered yet. |
 | `limen-refresh` | Daily 10:00 update of the data and the public site (`scripts/refresh.sh`: backup, cycle, export, publish, verify). |
 | `limen-wiki` | Update `#/come-funziona` and `#/integrazioni` (sources `docs/guida/*.md`, IT + EN) from docs, YAML and code; proposes/builds anatomy figures. |
 | `limen-fact-check` | Check news of landslides/floods/fires against what Limen forecast beforehand and update `#/verifiche`. |
@@ -227,6 +244,7 @@ models, in parallel.
 | `migration-reviewer` | `sonnet`, effort high | Checklist review with SQL reasoning, narrow scope | read-only + git | Every new `NNN_*.sql` |
 | `db-inspector` | `sonnet`, effort medium | Writes correct SQL against a known schema; read-only transaction | Bash (psql via `docker exec`), read-only | When a number from the DB beats a guess. **Operational DB: needs user approval** |
 | `source-prober` | `sonnet`, effort medium | Reads the client, reproduces the call, compares formats | Bash (curl), WebFetch, read-only | An integration returns empty/zero — before blaming credentials or quota |
+| `spec-reviewer` | `sonnet`, effort high | Checklist review, one requirement at a time, with evidence | read-only + git | Before the PR of a change that has a spec, through `limen-converge` |
 | `invariant-reviewer` | `opus`, effort high | Cross-file judgement against the whole invariants table and `.claude/rules/`; a miss here ships a reassuring zero | read-only + git | Before every non-trivial commit/PR |
 | `scoring-analyst` | `opus`, effort high | Causal reasoning across YAML → bundle → engine → breakdown, and the cost of moving the V1 champion | read-only | A score looks wrong, an event was missed, or before touching `config/hazards/*.yaml` |
 

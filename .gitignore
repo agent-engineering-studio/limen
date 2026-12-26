@@ -70,6 +70,8 @@ site/
 !.claude/skills/limen-fact-check/
 !.claude/skills/limen-wiki/
 !.claude/skills/limen-refresh/
+!.claude/skills/limen-spec/
+!.claude/skills/limen-converge/
 !.claude/skills/anatomy/
 
 # MLflow local tracking store
