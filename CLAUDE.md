@@ -316,6 +316,8 @@ uv run limen lab add "nome" --aoi it-liguria -p LIMEN_BACKTEST_START=… -p LIME
                                 # from the worker), `lab proposals list|accept ID|reject ID`
                                 # `lab campaign start --hazard H [--strategy halving|random] --note …`,
                                 # `lab campaign list|show ID|cancel ID` (multi-fidelity, #876)
+uv run limen case-report        # the August 2021 Isarco flood from a frozen snapshot in the package: coverage, peaks,
+                                # figure; no network, no DB (#1075)
 uv run limen lead-time 077014 wildfire 2026-10-10T15:00+02:00   # how early Limen saw an event (JSON)
 
 scripts/init_data.sh        # a new machine's data: migrate, seed, events, static layers, calibrate

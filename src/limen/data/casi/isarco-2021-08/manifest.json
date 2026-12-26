@@ -1,0 +1,186 @@
+{
+  "formato": 1,
+  "caso": "isarco-2021-08",
+  "titolo": "Piena dell'alto Isarco, 4-5 agosto 2021",
+  "versione": 1,
+  "finestra": {
+    "inizio": "2021-08-03T22:00:00Z",
+    "fine": "2021-08-05T22:00:00Z"
+  },
+  "cutoff_esempio": "2021-08-04T20:00:00Z",
+  "licenza": "CC0-1.0",
+  "fonti_licenza": [
+    "https://data.civis.bz.it/it/dataset/misure-meteo-e-idrografiche (CC0)",
+    "https://docs.opendatahub.com/licensing/ (misure dei dataset aperti: in genere CC0)"
+  ],
+  "attribuzione": "Provincia autonoma di Bolzano – Alto Adige, misure meteo e idrografiche; ripubblicate da Open Data Hub",
+  "origine": "SIAG: i due canali espongono gli stessi sensori, non sono due prove indipendenti",
+  "stazioni": {
+    "37230PG": {
+      "nome": "Isarco a Campo di Trens",
+      "lon": 11.47787,
+      "lat": 46.8707,
+      "quota_m": 927.36
+    },
+    "32470PG": {
+      "nome": "Isarco a Vipiteno",
+      "lon": 11.442841,
+      "lat": 46.892976,
+      "quota_m": 942
+    },
+    "36750PG": {
+      "nome": "Rio Ridanna a Vipiteno",
+      "lon": 11.43143,
+      "lat": 46.88395
+    },
+    "37100MS": {
+      "nome": "Vipiteno",
+      "lon": 11.4386,
+      "lat": 46.885,
+      "quota_m": 943
+    }
+  },
+  "serie": [
+    {
+      "stazione": "37230PG",
+      "variabile": "portata",
+      "passo_minuti": 10
+    },
+    {
+      "stazione": "37230PG",
+      "variabile": "livello",
+      "passo_minuti": 10
+    },
+    {
+      "stazione": "32470PG",
+      "variabile": "portata",
+      "passo_minuti": 10
+    },
+    {
+      "stazione": "32470PG",
+      "variabile": "livello",
+      "passo_minuti": 10
+    },
+    {
+      "stazione": "36750PG",
+      "variabile": "portata",
+      "passo_minuti": 10
+    },
+    {
+      "stazione": "36750PG",
+      "variabile": "livello",
+      "passo_minuti": 10
+    },
+    {
+      "stazione": "37100MS",
+      "variabile": "pioggia",
+      "passo_minuti": 5,
+      "accumulo": "intervallo"
+    }
+  ],
+  "grezzi": [
+    {
+      "file": "prov_37230PG_Q.json.gz",
+      "canale": "provincia",
+      "url": "https://geoservices.buergernetz.bz.it/services/meteo/v1/timeseries?station_code=37230PG&sensor_code=Q&date_from=20210804&date_to=20210806&output_format=JSON",
+      "scaricato": "2026-12-25T18:35:24Z",
+      "byte": 15120,
+      "sha256": "cebe4b2fcdc1d1100f4bc7edc6a702b81326eda3e8f2cbb7fb1071b1247220dc",
+      "stazione": "37230PG",
+      "variabile": "portata"
+    },
+    {
+      "file": "prov_37230PG_W.json.gz",
+      "canale": "provincia",
+      "url": "https://geoservices.buergernetz.bz.it/services/meteo/v1/timeseries?station_code=37230PG&sensor_code=W&date_from=20210804&date_to=20210806&output_format=JSON",
+      "scaricato": "2026-12-25T18:35:26Z",
+      "byte": 15319,
+      "sha256": "e9e009907b452868221a1f1ec78d1c0c31f33e2222327b20fadf867afc2260ec",
+      "stazione": "37230PG",
+      "variabile": "livello"
+    },
+    {
+      "file": "prov_32470PG_Q.json.gz",
+      "canale": "provincia",
+      "url": "https://geoservices.buergernetz.bz.it/services/meteo/v1/timeseries?station_code=32470PG&sensor_code=Q&date_from=20210804&date_to=20210806&output_format=JSON",
+      "scaricato": "2026-12-25T18:35:28Z",
+      "byte": 15030,
+      "sha256": "e42501f738e30d1cf994cfb492f20c0b89a26fb0545df0ed86cd87a8e25d4fa2",
+      "stazione": "32470PG",
+      "variabile": "portata"
+    },
+    {
+      "file": "prov_32470PG_W.json.gz",
+      "canale": "provincia",
+      "url": "https://geoservices.buergernetz.bz.it/services/meteo/v1/timeseries?station_code=32470PG&sensor_code=W&date_from=20210804&date_to=20210806&output_format=JSON",
+      "scaricato": "2026-12-25T18:35:30Z",
+      "byte": 15178,
+      "sha256": "6897c91bcb1509c0a952e58e6dc35058778fdd65804d70ca803273ee81af7bfd",
+      "stazione": "32470PG",
+      "variabile": "livello"
+    },
+    {
+      "file": "prov_36750PG_Q.json.gz",
+      "canale": "provincia",
+      "url": "https://geoservices.buergernetz.bz.it/services/meteo/v1/timeseries?station_code=36750PG&sensor_code=Q&date_from=20210804&date_to=20210806&output_format=JSON",
+      "scaricato": "2026-12-25T18:35:31Z",
+      "byte": 15049,
+      "sha256": "951f472780cc9691650e935314204e9cab7b57ac0279618555be192d4b6d8120",
+      "stazione": "36750PG",
+      "variabile": "portata"
+    },
+    {
+      "file": "prov_36750PG_W.json.gz",
+      "canale": "provincia",
+      "url": "https://geoservices.buergernetz.bz.it/services/meteo/v1/timeseries?station_code=36750PG&sensor_code=W&date_from=20210804&date_to=20210806&output_format=JSON",
+      "scaricato": "2026-12-25T18:35:33Z",
+      "byte": 15319,
+      "sha256": "14e495357d17cb0dd2c2a9ad0a46786f6d06c8ab41118ac4e978c766c2f21c31",
+      "stazione": "36750PG",
+      "variabile": "livello"
+    },
+    {
+      "file": "prov_37100MS_N.json.gz",
+      "canale": "provincia",
+      "url": "https://geoservices.buergernetz.bz.it/services/meteo/v1/timeseries?station_code=37100MS&sensor_code=N&date_from=20210804&date_to=20210806&output_format=JSON",
+      "scaricato": "2026-12-25T18:35:49Z",
+      "byte": 29429,
+      "sha256": "0d4cc7291b37bd723f880fb5e75909b73678e09488f002d7f1231404c566d528",
+      "stazione": "37100MS",
+      "variabile": "pioggia"
+    },
+    {
+      "file": "hub_hist.json.gz",
+      "canale": "hub",
+      "url": "https://mobility.api.opendatahub.com/v2/flat,node/MeteoStation/flow-rate,water-level/2021-08-03T22:00:00/2021-08-07?limit=-1&where=scode.in.(37230PG,32470PG,36750PG)",
+      "scaricato": "2026-12-25T23:44:39Z",
+      "byte": 1113971,
+      "sha256": "24ad3c16389fad9af0f5ff570b17ce304b8c56aed5535f7c9d54cfa7ebd0ed94"
+    },
+    {
+      "file": "hub_rain.json.gz",
+      "canale": "hub",
+      "url": "https://mobility.api.opendatahub.com/v2/flat,node/MeteoStation/precipitation/2021-08-03T22:00:00/2021-08-07?limit=-1&where=scode.eq.37100MS",
+      "scaricato": "2026-12-25T23:44:39Z",
+      "byte": 499546,
+      "sha256": "acf4390915f12200a33cdb91abadb8ff34f8881eaa8694427284ca326ef803db"
+    }
+  ],
+  "trasformazioni": [
+    "ora locale (CEST) portata a UTC",
+    "finestra di due giorni di calendario italiani, fine esclusa",
+    "dall'Hub solo il passo della serie: i totali giornalieri di pioggia nello stesso tipo sono scartati",
+    "Provincia e Hub allo stesso istante sono una lettura sola, con il valore provinciale",
+    "nessuna interpolazione: un passo senza lettura resta mancante"
+  ],
+  "maschera_qualita": "assente: le fonti dichiarano dati grezzi, non validati, e non danno un campo di qualità",
+  "impatto_indipendente": "Report pericoli naturali 2021 della Provincia, evento ED30 2021046: documenta la piena a Chiusa, a valle; non è un perimetro allagato a Vipiteno e non è incluso qui",
+  "previsioni_emesse": [],
+  "limiti": [
+    "il livello vale solo dentro la stessa stazione: lo zero idrometrico non è pubblicato",
+    "salvo la portata di 32470PG, l'ora di registrazione dell'Hub è circa due ore dopo la misura, quanto il fuso estivo: può essere un ritardo o un'ora locale scritta come UTC",
+    "la portata di 32470PG sull'Hub porta un'ora di registrazione del 2022: è stata ricaricata, e quando la Provincia l'avesse pubblicata non si sa",
+    "37230PG non ha dati sull'Hub in questa finestra",
+    "del reticolo idrografico si conosce solo il nome del corso d'acqua"
+  ]
+}

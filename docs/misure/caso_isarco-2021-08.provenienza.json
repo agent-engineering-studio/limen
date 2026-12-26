@@ -1,0 +1,15 @@
+{
+  "report": "caso_isarco-2021-08.md",
+  "generato": "2026-12-25T23:44:59+00:00",
+  "limen": "0.1.0",
+  "commit": "33c568f32792e7d5dab9fd2e8fc30585dc0d8ea4",
+  "versioni": {
+    "landslide": "limen-deterministic-v1.1",
+    "flood": "flood-v1.4.0",
+    "wildfire": "wildfire-v1.1.1"
+  },
+  "comando": "limen case-report",
+  "ambiente": {
+    "LIMEN_REPORTS_DIR": "<percorso locale>"
+  }
+}
