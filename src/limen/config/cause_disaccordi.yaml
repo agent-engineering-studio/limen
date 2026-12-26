@@ -1,0 +1,11 @@
+# Le regole che danno una causa agli errori di Limen (#1055). Sola misura: nessun
+# motore legge questo file. Numeri fissati il 26/12/2026 con zero casi nel registro;
+# cambiarli dopo averne visto uno è selezione opportunistica.
+
+# Il meteo ha sbagliato se la pioggia misurata e quella prevista differiscono di
+# almeno questo rapporto E di almeno questi millimetri.
+rapporto_pioggia: 2.0
+scarto_mm: 20.0
+# Un avviso senza evento noto, ma con almeno questa pioggia misurata: forse è
+# successo qualcosa che nessuno ha registrato.
+pioggia_evento_mm: 20.0

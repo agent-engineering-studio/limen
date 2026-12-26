@@ -301,6 +301,7 @@ uv run limen verifications-report   # verified events vs forecasts per hazard, w
 uv run limen dpc-bulletins --archive  # every past DPC bulletin, one row per issue (dpc_bollettini, 139): what was
                                 # known the day before an event; plain `dpc-bulletins` = the latest one (#1058)
 uv run limen forecast-vs-bulletin  # the same events vs Limen and the DPC bulletin of the day before (#1054)
+uv run limen disagreements      # one cause for each Limen error, by a fixed simple rule; read-only (#1055)
 uv run limen collect-events    # news → Claude extractor → two outlets → verifiche_eventi (#347; daily job too)
 uv run limen measure --hazard wildfire --feature slope_deg --estimate 2021-2023 --verify 2024-2026
                                 # read-only stratified AUC + observed/expected of a per-cell feature (#480)

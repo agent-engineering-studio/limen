@@ -9,7 +9,7 @@ import pytest
 from dpc_radar.bulletins import Bulletin, Zone
 from shapely.geometry import MultiPolygon, box
 
-from limen.cli import forecast_vs_bulletin
+from limen.cli import disagreements, forecast_vs_bulletin
 from limen.cli.seed import run as run_seed
 from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
@@ -106,6 +106,16 @@ async def test_il_rapporto_da_registro_e_previsioni_salvate(
         assert "| Anticipo mediano, visti da entrambi | — | — |" in corpo
         [csv_] = tmp_path.glob("*_disaccordi.csv")
         assert "prova-1054,solo Limen,si,no,0,0" in csv_.read_text("utf-8")
+
+        assert await disagreements.run(None, giorno) == 0
+        [cause] = tmp_path.glob("cause_disaccordi_*.csv")
+        # L'evento era in avviso: la frana è vista, nessun errore.
+        assert cause.read_text("utf-8").splitlines()[1:] == []
+        async with acquire() as conn:
+            await conn.execute("UPDATE comune_alerts SET alert = false WHERE istat_code = '999201'")
+        assert await disagreements.run(None, giorno) == 0
+        [riga] = cause.read_text("utf-8").splitlines()[1:]
+        assert riga.startswith("landslide,evento mancato,2026-12-20,qui,prova-1054,non si può dire")
 
         async def vuoto() -> list[str]:
             return []

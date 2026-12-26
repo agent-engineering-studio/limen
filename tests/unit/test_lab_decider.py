@@ -840,7 +840,11 @@ async def test_outcomes_are_closed_from_the_subject_state(
     async def _pending() -> list[ai_repo.PendingOutcome]:
         return [
             ai_repo.PendingOutcome(1, _item(version_status="rolled_back")),
-            ai_repo.PendingOutcome(2, _item(version_status="active")),
+            # `outcomes()` legge l'ora vera: con `_NOW` fisso la finestra prima o poi scade.
+            ai_repo.PendingOutcome(
+                2,
+                _item(version_status="active", decided_at=datetime.now(UTC) - timedelta(days=3)),
+            ),
             ai_repo.PendingOutcome(
                 3,
                 _item(

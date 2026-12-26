@@ -38,6 +38,7 @@ Usage:
     limen lead-time          Quanto prima Limen ha visto un evento, in JSON.
     limen bulletin-check     Un evento contro Limen e il bollettino del giorno prima, in JSON.
     limen forecast-vs-bulletin  Eventi veri contro Limen e il bollettino: il rapporto (#1054).
+    limen disagreements      Perché Limen ha sbagliato, caso per caso, sola lettura (#1055).
     limen region-text        I testi delle regioni scritti da Claude: list | context | save.
     limen sensor             Registro dei sensori dei cittadini: approve, revoke (#253).
     limen measure            AUC e osservate/attese di una feature per cella (#480).
@@ -880,6 +881,17 @@ def _build_parser() -> argparse.ArgumentParser:
     rapporto.add_argument(
         "--to", dest="al", type=date.fromisoformat, help="default: quattro giorni fa, al più ieri"
     )
+    cause = sub.add_parser(
+        "disagreements",
+        help="una causa per ogni errore di Limen, con una regola semplice: rapporto e CSV in "
+        "LIMEN_REPORTS_DIR, sola lettura (#1055)",
+    )
+    cause.add_argument(
+        "--from", dest="dal", type=date.fromisoformat, help="default: la prima previsione salvata"
+    )
+    cause.add_argument(
+        "--to", dest="al", type=date.fromisoformat, help="default: quattro giorni fa, al più ieri"
+    )
     sub.add_parser(
         "ingest-fire-history",
         help=(
@@ -1230,6 +1242,10 @@ def main(argv: list[str] | None = None) -> int:
         from limen.cli import forecast_vs_bulletin
 
         return asyncio.run(forecast_vs_bulletin.run(args.dal, args.al))
+    if args.command == "disagreements":
+        from limen.cli import disagreements
+
+        return asyncio.run(disagreements.run(args.dal, args.al))
     if args.command == "ems-sentinel1":
         from limen.cli import ems_sentinel1
 
