@@ -16,6 +16,7 @@ from dataclasses import dataclass, replace
 from limen.core.logging import get_logger
 from limen.core.scoring.regional_thresholds import load_regional_thresholds
 from limen.data.db import acquire
+from limen.data.repos import dataset_versions_repo
 from limen.data.repos.aoi_repo import get_aoi
 from limen.data.repos.cell_static_factors_repo import count_factors
 from limen.integrations.static_bootstrap import fingerprint
@@ -695,6 +696,25 @@ async def bootstrap_static_for_aoi(aoi_id: str, *, force: bool = False) -> Boots
     from limen.integrations.imperviousness.sync_job import IMPERVIOUSNESS_RASTER_ENV
 
     imperv_fp = fingerprint.of_env_file(IMPERVIOUSNESS_RASTER_ENV)
+    if imperv_fp.available:
+        # Il mare viene da CORINE: se quel file arriva dopo, o cambia, la media va rifatta.
+        mare = fingerprint.of_env_file(CORINE_RASTER_ENV)
+        if mare.available:
+            imperv_fp = replace(
+                imperv_fp,
+                parts=(*imperv_fp.parts, *mare.parts),
+                details={**imperv_fp.details, "corine": mare.details["path"]},
+            )
+        else:
+            # Neanche con --force: la media col mare resterebbe, perché al ritorno di CORINE
+            # la sua versione risulta già calcolata.
+            fatto = await dataset_versions_repo.latest(
+                fingerprint.SOURCE, f"imperviousness:{aoi_id}"
+            )
+            if fatto is not None and fatto.metadata.get("corine"):
+                imperv_fp = fingerprint.missing(
+                    f"{CORINE_RASTER_ENV} manca: resta la media sulla sola terra"
+                )
     if await gate.needs("imperviousness", imperv_fp):
         try:
             imperv_written = await sync_imperviousness_for_aois(aoi_ids=[aoi_id])

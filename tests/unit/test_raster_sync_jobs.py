@@ -91,6 +91,127 @@ def test_cell_means_on_a_missing_raster_raises(tmp_path: Path) -> None:
         imperv.cell_means(raster_path=tmp_path / "manca.tif", cells={})
 
 
+def _coast(tmp_path: Path, sea_columns: int, *, sea: int = 523) -> dict[str, Path]:
+    """Terra coperta all'80 % a destra; a sinistra mare, che il prodotto dà a 0."""
+    imd = np.full((10, 10), 80.0)
+    imd[:, :sea_columns] = 0.0
+    corine = np.full((10, 10), 111.0)
+    corine[:, :sea_columns] = sea
+    return {
+        "raster_path": _geotiff(tmp_path / "imd.tif", imd),
+        "corine_path": _geotiff(tmp_path / "clc.tif", corine, nodata=0),
+    }
+
+
+@pytest.mark.parametrize("sea", [521, 522, 523])
+def test_the_sea_does_not_dilute_a_coastal_town(tmp_path: Path, sea: int) -> None:
+    means = imperv.cell_means(**_coast(tmp_path, 5, sea=sea), cells={"costa": _INSIDE})
+    assert means == {"costa": pytest.approx(0.8)}
+
+
+def test_a_sliver_of_land_keeps_the_whole_cell_mean(tmp_path: Path) -> None:
+    """Un pontile in mezzo al mare non è una città: una colonna su otto è terra."""
+    means = imperv.cell_means(**_coast(tmp_path, 8), cells={"molo": _INSIDE})
+    assert means == {"molo": pytest.approx(0.1)}
+
+
+def test_a_quarter_of_land_is_enough(tmp_path: Path) -> None:
+    """64 pixel nella cella: con 16 di terra si conta la terra, con 15 la cella intera."""
+    paths = _coast(tmp_path, 7)
+    assert imperv.cell_means(**paths, cells={"costa": _INSIDE}) == {"costa": pytest.approx(0.8)}
+    for name, land in (("raster_path", 0.0), ("corine_path", 523.0)):
+        with rasterio.open(paths[name]) as src:
+            band = src.read(1)
+        band[5, 7] = land
+        _geotiff(paths[name], band, nodata=0 if name == "corine_path" else None)
+    means = imperv.cell_means(**paths, cells={"costa": _INSIDE})
+    assert means == {"costa": pytest.approx(0.8 * 15 / 64)}
+
+
+def test_corine_on_another_grid_and_projection(tmp_path: Path) -> None:
+    """In produzione CORINE è in UTM a 100 m e la mappa del suolo in LAEA."""
+    from rasterio.crs import CRS
+    from rasterio.warp import Resampling, calculate_default_transform, reproject
+
+    paths = _coast(tmp_path, 5)
+    utm = tmp_path / "clc_utm.tif"
+    with rasterio.open(paths["corine_path"]) as src:
+        crs = CRS.from_epsg(32633)
+        transform, width, height = calculate_default_transform(
+            src.crs, crs, src.width, src.height, *src.bounds, resolution=37
+        )
+        with rasterio.open(
+            utm,
+            "w",
+            driver="GTiff",
+            width=width,
+            height=height,
+            count=1,
+            dtype="int16",
+            crs=crs,
+            transform=transform,
+            nodata=0,
+        ) as dst:
+            reproject(rasterio.band(src, 1), rasterio.band(dst, 1), resampling=Resampling.nearest)
+    means = imperv.cell_means(
+        raster_path=paths["raster_path"], corine_path=utm, cells={"costa": _INSIDE}
+    )
+    assert means == {"costa": pytest.approx(0.8, abs=0.02)}
+
+
+def test_an_unreadable_corine_stops_the_step(tmp_path: Path) -> None:
+    paths = _coast(tmp_path, 5)
+    paths["corine_path"].write_bytes(b"non un raster")
+    with pytest.raises(OSError):
+        imperv.cell_means(**paths, cells={"costa": _INSIDE})
+
+
+def test_a_corine_without_known_classes_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Codici 1-44 invece di 111-523: il mare non si riconosce, e va detto."""
+    seen: list[str] = []
+    monkeypatch.setattr(imperv.log, "warning", lambda event, **_: seen.append(event))
+    imperv.cell_means(**_coast(tmp_path, 5), cells={"costa": _INSIDE})
+    assert seen == []
+    paths = _coast(tmp_path, 5, sea=44)
+    _geotiff(paths["corine_path"], np.full((10, 10), 44.0))
+    imperv.cell_means(**paths, cells={"costa": _INSIDE})
+    assert seen == ["imperviousness.corine_senza_classi"]
+
+
+def test_a_paved_harbour_never_lowers_the_mean(tmp_path: Path) -> None:
+    """CORINE chiama mare i moli: il cemento che la mappa ci vede resta contato."""
+    paths = _coast(tmp_path, 5)
+    porto = np.full((10, 10), 20.0)
+    porto[:, :3] = 0.0
+    porto[:, 3:5] = 100.0
+    _geotiff(paths["raster_path"], porto)
+    means = imperv.cell_means(**paths, cells={"porto": _INSIDE})
+    assert means == {"porto": pytest.approx((2 * 1.0 + 4 * 0.2) / 6)}
+
+
+def test_land_outside_corine_still_counts(tmp_path: Path) -> None:
+    """0 in CORINE è l'estero, non il mare: il suolo oltre confine resta nella media."""
+    paths = _coast(tmp_path, 4, sea=0)
+    assert imperv.cell_means(**paths, cells={"confine": _INSIDE}) == {
+        "confine": pytest.approx(0.8 * 5 / 8)
+    }
+
+
+async def test_the_sync_reads_the_sea_from_the_corine_of_the_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _coast(tmp_path, 5)
+    conn = _Conn({"costa": _INSIDE})
+    _use(monkeypatch, imperv, conn)
+    monkeypatch.setenv(corine_sync.CORINE_RASTER_ENV, str(paths["corine_path"]))
+    await imperv.sync_imperviousness_for_aois(aoi_ids=["it-x"], raster_path=paths["raster_path"])
+    monkeypatch.setenv(corine_sync.CORINE_RASTER_ENV, str(tmp_path / "manca.tif"))
+    await imperv.sync_imperviousness_for_aois(aoi_ids=["it-x"], raster_path=paths["raster_path"])
+    assert conn.updates == [("costa", pytest.approx(0.8)), ("costa", pytest.approx(0.4))]
+
+
 class _Conn:
     def __init__(self, cells: dict[str, Any]) -> None:
         self._cells = cells
