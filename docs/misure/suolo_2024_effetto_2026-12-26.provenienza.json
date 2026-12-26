@@ -1,0 +1,13 @@
+{
+  "report": "suolo_2024_effetto_2026-12-26.md",
+  "generato": "2026-12-26T10:54:04+00:00",
+  "limen": "0.1.0",
+  "commit": "da82064693f2a33e906706930cc85802381ac4ee",
+  "versioni": {
+    "landslide": "limen-deterministic-v1.1",
+    "flood": "flood-v1.4.0",
+    "wildfire": "wildfire-v1.1.1"
+  },
+  "comando": "rep.py",
+  "ambiente": {}
+}
