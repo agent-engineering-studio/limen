@@ -18,6 +18,18 @@ The public map shows a snapshot of the data, with its date. Next to it, the same
 
 <img src="docs/images/screenshots/wiki.webp" alt="The wiki: where to start for citizens, municipal technicians and developers" width="100%">
 
+## Free accounts for the data
+
+Limen starts without any key. Some Copernicus and NASA data are open and free, but can only be downloaded with an account. Credentials go in the `.env` file, never in a chat or in the repository.
+
+| Data | Sign-up | Variables in `.env` |
+|---|---|---|
+| River discharge (GloFAS) | [Copernicus EWDS](https://ewds.climate.copernicus.eu/how-to-api) | `COPERNICUS__EWDS_KEY` |
+| Fires seen by satellites | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/api/map_key/) | `FIRMS_MAP_KEY` |
+| Recent sealed soil, on trial: Limen does not use it yet | [WEkEO](https://wekeo.copernicus.eu/register) | `WEKEO__USERNAME`, `WEKEO__PASSWORD` |
+
+For WEkEO: fill in the form, confirm with the link you receive by email, then write the username and password in `.env`, the password in single quotes.
+
 Limen supports decisions. Its results are estimates, **not official Civil Protection warnings**.
 
 Contains modified Copernicus Emergency Management Service information, 2026. Map © OpenStreetMap contributors. All sources and licences are in the [manual](./docs/manual.md#licences-and-attribution). The code is released under [EUPL-1.2](./LICENSE).
