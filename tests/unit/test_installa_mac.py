@@ -26,7 +26,7 @@ class Mac:
         self.registro = base / "registro"
         (self.clone / "scripts").mkdir(parents=True)
         self.finti.mkdir()
-        for nome in ("installa.sh", "mac.sh", "stack.sh", "env.sh"):
+        for nome in ("installa.sh", "mac.sh", "stack.sh", "env.sh", "entro.sh"):
             shutil.copy(_RADICE / "scripts" / nome, self.clone / "scripts")
         shutil.copy(_RADICE / ".env.example", self.clone)
         seme = self.clone / "src/limen/data/seed"
