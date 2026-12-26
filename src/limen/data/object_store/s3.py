@@ -77,7 +77,8 @@ class S3ObjectStore(ObjectStore):
         except self._client.exceptions.NoSuchKey as e:
             raise FileNotFoundError(key) from e
         body = resp["Body"]
-        return await asyncio.to_thread(body.read)
+        data: bytes = await asyncio.to_thread(body.read)
+        return data
 
     async def exists(self, key: str) -> bool:
         try:

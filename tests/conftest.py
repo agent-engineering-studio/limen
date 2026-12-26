@@ -298,6 +298,9 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
         # earlier test in the same session already refreshed.
         with contextlib.suppress(Exception):
             await conn.execute("UPDATE mv_refresh_state SET refreshed_at = 'epoch'::timestamptz")
+        # `hazards` è seminata dalle migrazioni e non si svuota: un test che
+        # spegne un pericolo lo lascerebbe spento ai file dopo sullo stesso worker.
+        await conn.execute("UPDATE hazards SET enabled = true")
     await sync_parameter_limits()
     yield
 

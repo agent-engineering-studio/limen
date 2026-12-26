@@ -70,7 +70,7 @@ vi.mock("maplibre-gl", () => {
   };
 });
 
-// jsdom non implementa `matchMedia` né `ResizeObserver`, e Mantine li usa
+// jsdom non implementa `ResizeObserver` (e, nelle versioni vecchie, `matchMedia`), e Mantine li usa
 // entrambi: il provider interroga lo schema di colori del sistema, e i
 // componenti che misurano lo spazio osservano il proprio contenitore. Senza
 // questi due, il provider non monta e ogni componente figlio riporta
