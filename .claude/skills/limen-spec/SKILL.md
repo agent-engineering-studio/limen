@@ -23,10 +23,11 @@ skill for the format of its written design.
    issue nor the code gives it. Ask one question at a time and recommend an answer. Settle the rest
    yourself and list it under Assumptions.
 3. **Write** `docs/superpowers/specs/YYYY-MM-DD-<slug>-design.md` from
-   [spec-template.md](./spec-template.md). Delete the sections that do not apply.
+   [spec-template.md](./spec-template.md). Delete the sections that do not apply, except
+   Edge cases, Invariants touched and Open points: there write "none" and why.
 4. **Check it** against the list below and fix what fails.
 5. **Hand it over.** Give the path, the assumptions, and any open point. Wait for the user's
-   approval: it is needed before the plan.
+   approval: it is needed before the plan. Then set `Status: approved YYYY-MM-DD`.
 6. **Plan** with `superpowers:writing-plans`. Every task carries a line
    `Covers: FR-001, SC-002`; a task that covers none says why (`Covers: none, <reason>`).
    Then run `limen-converge plan`.

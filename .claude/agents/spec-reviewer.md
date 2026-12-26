@@ -14,7 +14,8 @@ Method:
 1. List every `FR-NNN` and `SC-NNN` of the spec, and every scenario. If the spec has no
    identifiers, use its goals and number them in order (G1, G2, ...). Skip the ones marked
    `Withdrawn`.
-2. Get the change with `git diff <base>...HEAD --stat`, then read the code. Requirements may be met
+2. Get the change with `git diff <base>...HEAD --stat`, plus `git diff`, `git diff --cached` and
+   `git status --short` for uncommitted work, then read the code. Requirements may be met
    by code that was already there, so search beyond the diff.
 3. For each item find the code that implements it **and** the test that would fail without it. Read
    both: a matching name is not evidence.

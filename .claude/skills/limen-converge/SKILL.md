@@ -18,7 +18,7 @@ Read the spec and the plan yourself. Report:
 
 - requirements with no task, and tasks with no requirement and no reason;
 - vague, duplicate or conflicting requirements;
-- open `[NEEDS CLARIFICATION]` points;
+- open `[NEEDS CLARIFICATION]` points, or a spec whose status is still draft;
 - tasks that contradict the spec or an invariant.
 
 Write nothing. An uncovered requirement or an open point must be settled before the code starts.
@@ -27,8 +27,8 @@ Write nothing. An uncovered requirement or an open point must be settled before 
 
 1. Give the `spec-reviewer` agent the spec path, the plan path and the base branch. Do not tell it
    what you think is done.
-2. Check every `partial`, `missing` and `contradicts` by opening the evidence it cites. Correct the
-   verdict if it is wrong, and say so.
+2. Open the evidence of every verdict, `covered` included: a `covered` whose lines do not show it is
+   downgraded. Correct a wrong verdict, and say so.
 3. Append the confirmed gaps to the end of the plan:
 
    ```markdown
@@ -39,11 +39,12 @@ Write nothing. An uncovered requirement or an open point must be settled before 
 
    Only append. Never edit, tick, renumber or delete an existing task. With no gaps, leave the
    plan unchanged.
-4. Report to the user in their language: the table of verdicts, what was appended, what could not
-   be verified and what it would take.
+4. Report to the user in their language: the table of verdicts, what was appended, the
+   unrequested work, the covered items with no test, and what could not be verified.
 
 Never edit the spec or the code here. If the code is right and the spec is wrong, say so and let
-the user decide. `not verified` is not `covered`: do not call the change complete while one is left.
+the user decide. `not verified` is not `covered`: list each one in the PR with what
+will settle it (a run, a deploy, a measurement).
 
 After the gaps are closed, run it again. The rules are a separate check: `invariant-reviewer`.
 

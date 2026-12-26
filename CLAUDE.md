@@ -127,7 +127,8 @@ short row here and its reasoning there.
 
 - **Edit existing files** rather than creating new ones unless a new module is
   genuinely needed.
-- **No documentation files** (`*.md`) without an explicit user request.
+- **No documentation files** (`*.md`) without an explicit user request; the
+  specs and plans required by «Specs» are the exception.
 - **No comments** unless the *why* is non-obvious (hidden constraint, subtle
   invariant, workaround). Don't narrate what the code does.
 - **No future-proofing**: don't add validation/fallbacks for cases that can't
