@@ -350,6 +350,8 @@ vuote="$(env_files . | while IFS= read -r f; do
   sed -nE 's/^([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' "$f" | sort -u | while IFS= read -r k; do
     case "$k" in
       (DB__TILES_PASSWORD | DB__LAB_PASSWORD | DB__LAB_AGENTS_PASSWORD | INSTALLAZIONE__TOKEN | LAB__ADMIN_TOKEN) ;;
+      # Vuota la scrive nuovo_host.sh: vuol dire «niente sensori».
+      (PUBBLICO__URL) ;;
       # (Le parentesi aperte dei casi servono alla bash 3.2 del Mac.) Il valore che conta è quello del file che vince.
       (*) [[ "$(valore "$k")" =~ [^[:space:]] ]] || printf '          %s (%s)\n' "$k" "${f#./}" ;;
     esac
