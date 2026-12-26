@@ -157,6 +157,18 @@ def test_gli_errori_noti_di_clean_si_ammettono() -> None:
     assert _errori_non_ammessi('psql:ruoli.sql:5: ERROR:  role "limen" already exists') == []
 
 
+def test_si_ripristina_su_un_installazione_con_gli_strati_gia_caricati() -> None:
+    """Il backup esclude le tabelle di `sorgenti`: lo schema resta com'è (#1066)."""
+    err = (
+        "pg_restore: error: could not execute query: ERROR:  {}\n"
+        "Command was: DROP SCHEMA IF EXISTS {};\n"
+    )
+    pieno = "cannot drop schema {} because other objects depend on it"
+    assert _errori_non_ammessi(err.format(pieno.format("sorgenti"), "sorgenti")) == []
+    assert _errori_non_ammessi(err.format('schema "sorgenti" already exists', "sorgenti")) == []
+    assert _errori_non_ammessi(err.format(pieno.format("public"), "public")) != []
+
+
 def test_ogni_altro_errore_ferma_il_ripristino() -> None:
     cattivo = STDERR_POSTGIS + (
         'pg_restore: error: could not execute query: ERROR:  type "geometry" does not exist\n'

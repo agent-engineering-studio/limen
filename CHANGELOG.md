@@ -24,6 +24,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 * **L'installazione calcola il riferimento storico della pioggia (#1066).** Senza,
   le frane usavano il metodo di riserva e segnalavano anche a cielo sereno,
   diversamente dalla mappa pubblica. Serve il servizio meteo locale.
+* **Il ripristino funziona anche su un'installazione con gli strati ISPRA già
+  caricati (#1066).** Prima si fermava a metà, senza la verifica finale.
 * **L'installazione si può rilanciare anche senza un indirizzo pubblico (#1066).**
 * **L'installazione scarica da sola i dati essenziali che mancano (#1066).** La
   guida lo prometteva, ma i download partivano solo chiedendoli dal browser.
