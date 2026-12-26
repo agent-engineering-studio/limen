@@ -282,10 +282,11 @@ su tre campioni mostra lo stesso ordine fra i comuni. Mancano ancora
 allagamenti urbani datati per verificare i nuovi livelli: ce ne sono
 [2 sui 30 necessari](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/suolo_allagamenti_urbani_2026-12-26.md).
 
-**Per le frane non si usa.** È stato provato e scartato: aiuta a ritrovare le frane
+**Il motore delle frane non lo usa.** È stato provato e scartato: aiuta a ritrovare le frane
 raccontate dalla cronaca, ma non quelle dell'inventario IFFI. La spiegazione più
 semplice è che le frane si segnalano di più vicino a case e strade
 ([misura](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/protocollo-hrl-frane-1061.md)).
+Lo sfidante sperimentale, che non decide i punteggi, può leggerlo.
 
 **Licenza.** Dati Copernicus, liberi con la stessa citazione.
 

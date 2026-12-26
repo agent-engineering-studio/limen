@@ -44,7 +44,7 @@ Regioni valutate 18: beneficio in 16, nessuno in 2, peggioramento in 0.
 | it-calabria | 247 | 0.690 | 0.757 | +0.067 | +0.056 … +0.078 | 0.466 | 0.603 | beneficio | +0.095 |
 | it-campania | 443 | 0.708 | 0.769 | +0.060 | +0.048 … +0.073 | 0.428 | 0.546 | beneficio | +0.093 |
 | it-emilia-romagna | 351 | 0.727 | 0.745 | +0.018 | +0.013 … +0.022 | 0.439 | 0.474 | beneficio | +0.021 |
-| it-friuli-venezia-giulia | 167 | 0.727 | 0.736 | +0.009 | +0.002 … +0.017 | 0.494 | 0.521 | nessuno | +0.009 |
+| it-friuli-venezia-giulia | 167 | 0.727 | 0.736 | +0.009 | +0.002 … +0.017 | 0.494 | 0.521 | nessuno | +0.008 |
 | it-lazio | 307 | 0.654 | 0.705 | +0.052 | +0.040 … +0.063 | 0.417 | 0.518 | beneficio | +0.081 |
 | it-liguria | 972 | 0.726 | 0.775 | +0.049 | +0.037 … +0.061 | 0.429 | 0.481 | beneficio | +0.058 |
 | it-lombardia | 605 | 0.799 | 0.812 | +0.013 | +0.010 … +0.016 | 0.582 | 0.625 | beneficio | +0.017 |
@@ -57,7 +57,7 @@ Regioni valutate 18: beneficio in 16, nessuno in 2, peggioramento in 0.
 | it-toscana | 541 | 0.655 | 0.773 | +0.118 | +0.102 … +0.134 | 0.403 | 0.628 | beneficio | +0.192 |
 | it-trentino-alto-adige | 293 | 0.736 | 0.775 | +0.039 | +0.030 … +0.049 | 0.548 | 0.638 | beneficio | +0.052 |
 | it-umbria | 165 | 0.603 | 0.687 | +0.084 | +0.069 … +0.103 | 0.370 | 0.473 | beneficio | +0.105 |
-| it-valle-d-aosta | 103 | 0.681 | 0.744 | +0.063 | +0.043 … +0.086 | 0.466 | 0.534 | beneficio | +0.102 |
+| it-valle-d-aosta | 103 | 0.681 | 0.744 | +0.063 | +0.043 … +0.086 | 0.466 | 0.534 | beneficio | +0.103 |
 | it-veneto | 397 | 0.767 | 0.780 | +0.013 | +0.010 … +0.017 | 0.521 | 0.544 | beneficio | +0.014 |
 
 ## IFFI, per affidabilità dell'inventario
@@ -95,8 +95,29 @@ Differenza di AUC dal FR di base, con l'intervallo al 95 %.
 | bologna | 10065 | 5765 | -0.001 (-0.001 … +0.000) | -0.000 (-0.000 … +0.000) | -0.001 (-0.001 … +0.000) |
 | daunia | 10235 | 5349 | +0.002 (+0.001 … +0.003) | -0.000 (-0.001 … -0.000) | +0.002 (+0.001 … +0.003) |
 
+## Dove stanno le frane, per pendenza e suolo sigillato
+
+Tabella aggiunta dopo aver visto i risultati: descrive, non decide. Quota di celle con
+almeno una frana; «pianura» è una pendenza media sotto 5°.
+
+| Terreno | Quota sigillata | Celle | Frane datate | IFFI |
+|---|---|---|---|---|
+| pianura | <0.01 | 28491 | 0.11% | 3.5% |
+| pianura | 0.01-0.1 | 42528 | 0.31% | 3.8% |
+| pianura | 0.1-0.3 | 14432 | 1.23% | 5.0% |
+| pianura | 0.3-0.6 | 6124 | 2.78% | 4.6% |
+| pianura | >=0.6 | 1279 | 4.85% | 3.7% |
+| pendio | <0.01 | 154623 | 0.86% | 62.0% |
+| pendio | 0.01-0.1 | 51319 | 6.06% | 72.7% |
+| pendio | 0.1-0.3 | 8247 | 14.45% | 66.6% |
+| pendio | 0.3-0.6 | 1508 | 24.54% | 55.3% |
+| pendio | >=0.6 | 133 | 33.83% | 40.6% |
+
 ## Limiti
 
+- Celle 312550: 3603 escluse per tutti i modelli perché la mappa ne copre
+  meno dell'80%. Frane datate usate, per fonte: franeitalia 4612, IR 1974, NR 2132.
+- Dove la AUC di partenza supera 0.99 il beneficio minimo è impossibile.
 - IFFI e le frane datate si censiscono di più vicino a case e strade: un guadagno può
   misurare dove si guarda, non dove frana.
 - Una cella senza frana censita non è una cella stabile.
@@ -112,8 +133,8 @@ funding by the European Union; dati modificati (media per cella). Frane: ISPRA I
 
 | | |
 |---|---|
-| generato | 2026-12-26T11:18:47+00:00 |
-| commit | `fddf3323ef05dd874b58a2057c998201b52dc24f` |
+| generato | 2026-12-26T11:27:43+00:00 |
+| commit | `c33cc72d74e9393dafd3bafc2fa8aa32ec4a47db` |
 | limen | 0.1.0 |
 | landslide | `limen-deterministic-v1.1` |
 | flood | `flood-v1.4.0` |
@@ -121,6 +142,6 @@ funding by the European Union; dati modificati (media per cella). Frane: ISPRA I
 | comando | `limen soil-landslides` |
 | `LIMEN_BACKUP_COPIA` | `<percorso locale>` |
 | `LIMEN_DISCO_DATI` | `<percorso locale>` |
-| `LIMEN_DOCKER_HOST` | `unix:///Volumes/CrucialHD/limen/colima/limen/docker.sock` |
+| `LIMEN_DOCKER_HOST` | `<percorso locale>` |
 | `LIMEN_IRENE` | `0` |
 | `LIMEN_REPORTS_DIR` | `<percorso locale>` |

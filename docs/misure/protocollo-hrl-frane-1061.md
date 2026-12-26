@@ -76,24 +76,22 @@ Le due verità si contraddicono. Con le frane datate c'è beneficio in 16 region
 IFFI in 2 su 20, e 10 peggiorano. La variazione fisica 2021-2024 non aggiunge niente nelle
 tre tessere.
 
-**Perché, letto dopo la misura** (descrittivo, non decide): quota di celle con almeno una
-frana, per pendenza media della cella e suolo sigillato.
+**Perché, letto dopo la misura** (descrittivo, non decide): la tabella «Dove stanno le
+frane» del report. In pianura le celle con una frana datata sono circa 44 volte più
+frequenti dove è quasi tutto costruito che dove non lo è (4,85 % contro 0,11 %); quelle IFFI
+no (3,7 % contro 3,5 %). La spiegazione più semplice è che le frane datate vengono in gran
+parte dalla cronaca e si notano dove ci sono case e strade. Anche i tagli stradali possono
+contare: questi dati non separano le due cause. Un motore addestrato così potrebbe
+imparare dove si guarda invece di dove frana.
 
-| Suolo sigillato | Pianura (< 5°): datate | Pianura: IFFI | Pendio (≥ 5°): datate | Pendio: IFFI |
-|---|---|---|---|---|
-| meno dell'1 % | 0,10 % | 3,5 % | 0,9 % | 61,9 % |
-| 1-10 % | 0,31 % | 3,8 % | 6,1 % | 72,6 % |
-| 10-30 % | 1,24 % | 5,1 % | 14,4 % | 66,4 % |
-| 30-60 % | 2,76 % | 4,5 % | 24,5 % | 55,4 % |
-| oltre il 60 % | 4,85 % | 3,7 % | 33,8 % | 40,6 % |
-
-In pianura le frane datate sono circa 48 volte più frequenti dove è quasi tutto costruito,
-quelle IFFI no. La spiegazione più semplice è che le frane datate vengono dalla cronaca e
-si notano dove ci sono case e strade. I tagli stradali possono contare, ma questi dati non
-separano le due cause. Un motore addestrato così imparerebbe dove si guarda.
+Nel report una frana sul bordo fra due celle conta per ognuna, perciò i totali per fonte
+superano di poco le righe del catalogo.
 
 **Non provati:** quota sigillata a monte del versante (manca una geometria dei bacini),
 perdita di alberi, distanza dalle strade, sfidante ML. S e S senza IFFI non sono state
 rifatte: restano le misure della #824. Senza un beneficio statico non si è simulata la
-previsione a 72 ore. Per riaprire serve un catalogo di frane datate che non dipenda da
-dove abita la gente, per esempio da satellite.
+previsione a 72 ore. Per riaprire servono frane datate rilevate sul
+terreno o dall'alto, non dalla cronaca. Ne esistono due inventari, con i caricatori già
+pronti ma non caricati in questa installazione: Emilia-Romagna 2023
+(`limen ingest-rer2023`) e Marche-Umbria 2022 (`limen ingest-marche-umbria`). Coprono solo
+quelle zone e pochi eventi.

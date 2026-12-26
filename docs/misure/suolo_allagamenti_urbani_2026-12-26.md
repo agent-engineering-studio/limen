@@ -8,22 +8,22 @@ urbani datati in più regioni**.
 
 Conteggio in sola lettura del 26 dicembre 2026 sul database del Mac. «Lampo» è la classe
 «Flash flood» di Copernicus EMS; una cella è urbana con almeno il 30 % di suolo sigillato
-nel 2024 (lo stesso `impervious_full` del motore).
+nel 2024 (lo stesso `impervious_full` del motore). Conta ogni cella toccata dall'area allagata.
 
 | Attivazione | Giorno | Regioni | Celle allagate | Lampo | Lampo e urbane | Comuni |
 |---|---|---|---|---|---|---|
-| EMSR659 | 2023-05-02 | Emilia-Romagna | 199 | 1 | 0 | 0 |
-| EMSR664 | 2023-05-16 | Emilia-Romagna | 1332 | 465 | 22 | 5 |
-| EMSR705 | 2023-11-02 | Toscana | 221 | 45 | 20 | 5 |
-| EMSR721 | 2024-05-14 | Lombardia | 93 | 0 | 0 | 0 |
-| EMSR762 | 2024-09-18 | Emilia-Romagna | 278 | 58 | 0 | 0 |
-| EMSR771 | 2024-10-20 | Emilia-Romagna, Lombardia | 887 | 0 | 0 | 0 |
-| EMSR795 | 2025-03-14 | Toscana | 155 | 0 | 0 | 0 |
-| EMSR800 | 2025-04-17 | Piemonte | 11 | 0 | 0 | 0 |
-| EMSR843 | 2025-09-22 | Lombardia | 37 | 0 | 0 | 0 |
-| EMSR855 | 2026-01-06 | Lazio | 33 | 0 | 0 | 0 |
-| EMSR858 | 2026-01-20 | Sardegna | 88 | 20 | 0 | 0 |
-| EMSR871 | 2026-03-31 | Basilicata, Molise, Puglia | 156 | 0 | 0 | 0 |
+| EMSR659 | 2023-05-02 | Emilia-Romagna | 259 | 28 | 0 | 0 |
+| EMSR664 | 2023-05-16 | Emilia-Romagna | 1596 | 673 | 34 | 7 |
+| EMSR705 | 2023-11-02 | Toscana | 274 | 55 | 24 | 5 |
+| EMSR721 | 2024-05-14 | Lombardia | 105 | 0 | 0 | 0 |
+| EMSR762 | 2024-09-18 | Emilia-Romagna | 364 | 72 | 0 | 0 |
+| EMSR771 | 2024-10-20 | Emilia-Romagna, Lombardia | 1105 | 0 | 0 | 0 |
+| EMSR795 | 2025-03-14 | Toscana | 179 | 0 | 0 | 0 |
+| EMSR800 | 2025-04-17 | Piemonte | 12 | 0 | 0 | 0 |
+| EMSR843 | 2025-09-22 | Lombardia | 46 | 0 | 0 | 0 |
+| EMSR855 | 2026-01-06 | Lazio | 39 | 0 | 0 | 0 |
+| EMSR858 | 2026-01-20 | Sardegna | 101 | 22 | 0 | 0 |
+| EMSR871 | 2026-03-31 | Basilicata, Molise, Puglia | 192 | 0 | 0 | 0 |
 
 Gli episodi con almeno una cella urbana «lampo» sono **2, in 2 regioni**. Non sono nemmeno
 allagamenti urbani puri: nelle stesse attivazioni sono esondati i fiumi, e «Flash flood»
@@ -51,9 +51,14 @@ Lombardia ed Emilia-Romagna: con questi dati darebbero numeri senza valore di pr
 ## Che cosa è verificato
 
 Con prove automatiche, non con eventi veri: 0,4 di suolo sigillato moltiplica per 1,24;
-senza pioggia l'asfalto da solo non alza niente; un dato mancante non vale «terreno
-permeabile»; il ramo dei fiumi non cambia in nessuna variante; una mappa non si usa prima
-del suo rilascio. L'effetto della mappa 2024 sui punteggi, che non è una verifica contro
+senza pioggia l'asfalto da solo non alza niente; il ramo dei fiumi non cambia in nessuna variante; una mappa non si usa prima
+del suo rilascio.
+
+**Un limite confermato:** dove il dato manca, il motore non amplifica la pioggia, come se il
+suolo non fosse sigillato. In città il punteggio può quindi essere troppo basso. Nel
+confronto fra varianti, invece, una cella senza dato viene esclusa.
+
+L'effetto della mappa 2024 sui punteggi, che non è una verifica contro
 eventi, è in [suolo_2024_effetto_2026-12-26.md](suolo_2024_effetto_2026-12-26.md).
 
 ## Quando si riapre
@@ -66,7 +71,7 @@ pronto: `limen backtest-flood --hrl-input` ([protocollo](protocollo_hrl_pluviale
 
 ```sql
 WITH poligoni AS (
-  SELECT activation_code, event_type, event_time::date AS giorno, ST_PointOnSurface(geom) AS p
+  SELECT activation_code, event_type, event_time::date AS giorno, geom AS p
     FROM flood_events
 ), celle AS (
   SELECT p.activation_code, p.event_type, p.giorno, g.aoi_id, g.id, f.imperviousness_norm AS i,
