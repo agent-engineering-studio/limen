@@ -124,7 +124,8 @@ async def fetch_2024(client: Wekeo, dest: Path) -> Path | None:
             raise WekeoError(f"prodotto di un altro anno o risoluzione: {p.id}")
         tile = _TILE.search(p.id)
         if tile and tile[0] in tiles:
-            products[tile[0]] = p
+            # Se il catalogo offre due revisioni, la più recente: _R02 dopo _R01.
+            products[tile[0]] = max(p, products.get(tile[0], p), key=lambda q: q.id)
     if not products:
         raise WekeoError("nessuna tessera 2024 per le celle seminate")
     if missing := sorted(tiles - products.keys()):

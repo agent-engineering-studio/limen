@@ -1057,8 +1057,8 @@ only). Images are `linux/amd64`. Third-party images are pinned (pg_tileserv
   computed per-cell factors (instead of the ~47 GB of rasters they come
   from) to the backup store; `limen static-snapshot import` loads them on a
   new instance after `migrate` and `seed`. Then `limen calibrate`.
-- **`uv run limen fetch-static`** downloads what needs no account: the CLMS
-  sealed-soil raster and the OSM roads and railways, with a manifest of
+- **`uv run limen fetch-static`** downloads the CLMS sealed-soil raster
+  (2024 with a WEkEO account, otherwise 2018) and the OSM roads and railways, with a manifest of
   sizes and sha256. DTM, CORINE, geology and the ISPRA layers are downloaded
   by the static-data step of `scripts/init_data.sh` (see the Quick start).
 - **`scripts/load_static_data.sh`** runs the same commands on the host when `uv` is
@@ -1120,7 +1120,7 @@ on a server.
 |---|---|
 | **Data** — all of it, on a new machine | `scripts/init_data.sh` (migrate, seed, events, static data, calibrate) |
 | static layers only | `scripts/load_static_data.sh` (`… flood` for the flood layers) |
-| downloads with no account (CLMS, OSM) | `uv run limen fetch-static`; `uv run limen imperviousness-fetch`, `uv run limen water-wetness-fetch`; `scripts/osm_data.sh` |
+| public downloads (CLMS, OSM) | `uv run limen fetch-static`; `uv run limen imperviousness-fetch`, `uv run limen water-wetness-fetch`; `scripts/osm_data.sh` |
 | recent sealed soil, trial samples (free WEkEO account) | `uv run limen hrl-samples`, then `uv run limen hrl-compare` |
 | per-cell factors, which layers are loaded | `uv run limen bootstrap-static`, `uv run limen data-status` |
 | events | `uv run limen ingest-events` (`--hazard flood`), `uv run limen ingest-fire-history` |

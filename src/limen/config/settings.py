@@ -1048,8 +1048,8 @@ class GeodatiSettings(BaseSettings):
 class WekeoSettings(BaseModel):
     """WEkEO, il servizio Copernicus dei prodotti del suolo (#1060).
 
-    Account gratuito. Senza, i campioni HRL non si scaricano: nessun punteggio
-    li legge. ``BaseModel`` di proposito: un ``BaseSettings`` leggerebbe anche le
+    Account gratuito. Serve al suolo sigillato 2024 del ramo pluviale e ai
+    campioni di ricerca. ``BaseModel`` di proposito: un ``BaseSettings`` leggerebbe anche le
     variabili nude ``URL`` e ``USERNAME``, e a ``url`` si manda la password.
     """
 

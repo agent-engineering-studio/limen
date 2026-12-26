@@ -62,7 +62,7 @@ Usage:
     limen exposure-sync      Residenti in aree a pericolo frana/alluvione per comune (ISPRA).
     limen geodata-sync       Gli shapefile di GeoServer: IFFI, PAI, idraulica, ISTAT, CORINE, …
     limen load-vectors       IFFI, PAI, idraulica e comuni in Limen, senza GeoServer (#426).
-    limen imperviousness-fetch Download the CLMS sealed-soil raster (public EEA service).
+    limen imperviousness-fetch CLMS sealed-soil raster: 2024 (WEkEO account) or 2018 (EEA).
     limen hrl-samples        Campioni HRL 2018/2021/2024 da WEkEO, solo ricerca (#1060).
     limen hrl-compare        HRL 2021 contro 2024 e contro ISPRA, sui campioni (#1060).
     limen water-wetness-fetch Scarica l'HRL WaterWetness 2018 (EEA, aperto, #420).

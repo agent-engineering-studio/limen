@@ -65,9 +65,14 @@ async def _send(step: str, method: str, url: str, **kwargs: Any) -> httpx.Respon
 
 def _checked(response: httpx.Response, step: str) -> dict[str, Any]:
     if response.status_code >= 400:
-        # Il corpo di un accesso rifiutato ripete il nome utente: resta fuori.
-        detail = "" if step == "accesso" else f": {response.text[:300]}"
-        raise WekeoError(f"WEkEO, {step}: HTTP {response.status_code}{detail}")
+        # Il corpo può ripetere il nome utente, e l'errore arriva alla pagina di
+        # installazione: ne resta solo se manca la licenza.
+        hint = (
+            " (accetta la licenza dei dati sul sito di WEkEO)"
+            if "terms" in response.text.lower()
+            else ""
+        )
+        raise WekeoError(f"WEkEO, {step}: HTTP {response.status_code}{hint}")
     try:
         body = response.json()
     except ValueError:

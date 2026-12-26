@@ -271,8 +271,9 @@ account prova quella del 2018 dal servizio aperto europeo, che a dicembre 2026
 non risponde. Una mappa già caricata non viene mai sostituita da sola.
 
 **Se manca.** La pioggia non viene amplificata sulle zone costruite e in città
-il punteggio risulta più basso. Con 100 mm in 72 ore su tutta Italia, senza la
-mappa 136 celle di Milano su 183 sarebbero «nessun rischio»; con la mappa, 2.
+il punteggio risulta più basso. Nella
+[misura del 26 dicembre 2026](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/suolo_2024_effetto_2026-12-26.md),
+con 100 mm in 72 ore su tutta Italia, senza la mappa 136 celle di Milano su 183 sarebbero «nessun rischio»; con la mappa, 2.
 
 **Limiti.** Il calcolo è stato tarato con la mappa 2018, e i due anni non si sono
 potuti confrontare. Il

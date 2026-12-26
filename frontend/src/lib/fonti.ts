@@ -709,8 +709,8 @@ export const FONTI: readonly Fonte[] = [
           "Open the WEkEO sign-up page, choose a username and password and confirm with the link you receive by email. The account is free.",
         ),
         t(
-          "Metti WEKEO__USERNAME e WEKEO__PASSWORD nel file .env, la password tra apici singoli. Al primo scarico WEkEO può chiedere di accettare la licenza dei dati nel suo sito.",
-          "Put WEKEO__USERNAME and WEKEO__PASSWORD in the .env file, the password in single quotes. On the first download WEkEO may ask you to accept the data licence on its site.",
+          "Metti WEKEO__USERNAME e WEKEO__PASSWORD nel file .env, la password tra apici singoli. Sul sito di WEkEO accetta anche la licenza dei dati Copernicus sul suolo: senza, lo scarico viene rifiutato.",
+          "Put WEKEO__USERNAME and WEKEO__PASSWORD in the .env file, the password in single quotes. On the WEkEO site also accept the licence of the Copernicus land data: without it the download is refused.",
         ),
         t(
           "Lancia scripts/load_static_data.sh: scarica la mappa e calcola la media per cella.",

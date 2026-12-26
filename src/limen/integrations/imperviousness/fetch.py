@@ -112,9 +112,18 @@ def _resolve_dest(dest: Path | str | None) -> Path:
     return _choose(dest)[0]
 
 
-def source_url() -> str:
-    """Da dove viene il raster che ``fetch_imperviousness`` scrive o trova."""
-    return SOURCE_2024 if _choose(None)[1] else CLMS_IMD_2018_URL
+def source_url(path: Path) -> str:
+    """Da dove viene il raster ``path``: lo dice il suo tag, o il nome se non ne ha."""
+    import rasterio
+    from rasterio.errors import RasterioIOError
+
+    layer = None
+    try:
+        with rasterio.open(path) as src:
+            layer = src.tags().get("limen_layer")
+    except RasterioIOError:
+        pass
+    return SOURCE_2024 if "2024" in (layer or path.name) else CLMS_IMD_2018_URL
 
 
 async def _send(method: str, url: str, **kwargs: Any) -> httpx.Response:

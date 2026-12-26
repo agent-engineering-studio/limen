@@ -176,7 +176,7 @@ async def run() -> int:
             return 1
         dest = _resolve_dest(None)
         if dest.exists() and _chiave(radice, dest) not in manifest:
-            await _registra(radice, manifest, dest, source_url())
+            await _registra(radice, manifest, dest, source_url(dest))
         if not dest.exists():
             try:
                 scritto = await fetch_imperviousness()
@@ -188,7 +188,7 @@ async def run() -> int:
                     "fetch_static.no_aoi", hint="prima limen seed: il riquadro viene dalle AOI"
                 )
                 return 1
-            await _registra(radice, manifest, scritto, source_url())
+            await _registra(radice, manifest, scritto, source_url(scritto))
             _scrivi(radice, manifest)
         await osm(radice, manifest, os.environ.get(OSM_PBF_URL_ENV) or OSM_PBF_URL)
         await SharedHttpClient.aclose()

@@ -5,7 +5,9 @@ servizio aperto dell'EEA (che a dicembre 2026 non risponde). Senza il file
 `imperviousness_norm` resta NULL e la pioggia non pesa di più sul costruito.
 
 Idempotente: con il file già presente non scarica niente. ``LIMEN_IMPERVIOUSNESS_FORCE=1``
-per rifarlo, ``LIMEN_IMPERVIOUSNESS_DEST`` per scriverlo altrove.
+per rifarlo, ``LIMEN_IMPERVIOUSNESS_DEST`` per scriverlo altrove. Per passare dal
+2018 al 2024: account nel `.env` e ``LIMEN_IMPERVIOUSNESS_DEST`` su
+``$DATA_ROOT/sealing/clms_imd_2024/imd_2024_100m.tif``. Cambia i punteggi alluvione.
 
 Dopo, `LIMEN_IMPERVIOUSNESS_RASTER` va puntato sul file e
 ``limen bootstrap-static`` riempie le celle: il comando lo stampa, non lo

@@ -194,6 +194,14 @@ async def test_un_anno_che_non_c_e_non_diventa_un_altro(
     assert list(tmp_path.rglob("*.tif")) == []
 
 
+def test_l_errore_dice_la_licenza_e_non_il_corpo() -> None:
+    body = "Terms Accepted: missing for utente-x"
+    with pytest.raises(wekeo.WekeoError) as exc:
+        wekeo._checked(httpx.Response(404, text=body), "ricerca")
+    assert "HTTP 404" in str(exc.value) and "licenza" in str(exc.value)
+    assert "utente-x" not in str(exc.value)
+
+
 async def test_un_prodotto_di_un_altro_anno_si_rifiuta(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cfg: WekeoSettings
 ) -> None:

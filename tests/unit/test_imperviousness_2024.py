@@ -84,7 +84,16 @@ async def test_solo_le_tessere_delle_celle_e_un_raster_solo(tmp_path: Path, grid
         # 254 e 255 non sono valori del prodotto: «senza dato», mai zero.
         assert r.read(1)[1].tolist() == [255, 255, 7, 255, 255, 7]
         assert r.tags()["limen_layer"] == "clms_imd_2024"
+    # Il tag vince sul nome del file.
+    assert fetch.source_url(dest.rename(tmp_path / "imd_2018.tif")) == recent.SOURCE_2024
     assert not list(tmp_path.rglob("*.part"))
+
+
+async def test_fra_due_revisioni_la_piu_recente(tmp_path: Path, grid: None) -> None:
+    new = _id("E43N24").replace("_R01", "_R02")
+    client = _Client([new, _id("E43N24")])
+    await recent.fetch_2024(client, tmp_path / "imd.tif")  # type: ignore[arg-type]  # client finto
+    assert client.fetched == [new]
 
 
 async def test_una_tessera_che_fallisce_non_lascia_un_raster_a_meta(
@@ -134,7 +143,7 @@ def test_quale_anno(
         path[presente].parent.mkdir(parents=True)
         path[presente].write_bytes(b"tif")
     assert fetch._resolve_dest(None) == path[anno]
-    assert (fetch.source_url() == recent.SOURCE_2024) == (anno == "2024")
+    assert (fetch.source_url(path[anno]) == recent.SOURCE_2024) == (anno == "2024")
 
 
 async def test_la_pagina_di_installazione_dice_perche(
