@@ -6,6 +6,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+* **«Salute» riconosce il servizio meteo locale (#1066).** Con
+  `OPENMETEO__PROFILE=autonomous` restava «senza notizie»: la pagina guardava
+  solo gli URL singoli, che col profilo sono vuoti.
+* **Il rapporto nazionale non chiama più «allerte operative» le segnalazioni
+  registrate (#1066).** Con le notifiche spente nessuna è stata inviata.
+* **Le misure pubblicate nel manuale sono quelle nazionali in archivio, con il
+  numero di casi e i limiti (#1066).** Prima citavano la sola Basilicata.
+
+### Security
+
+* filelock 4.7, setuptools 84 e, per le prove nel browser, Playwright 1.55.1.
+  Restano senza una versione corretta APScheduler, LightGBM e Pillow: i difetti
+  segnalati stanno in funzioni che Limen non usa o su file che produce da sé.
+
 ### Changed
 
 * **Librerie aggiornate, dentro la stessa versione maggiore.** dpc-radar 0.9.1
