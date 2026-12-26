@@ -175,6 +175,28 @@ def test_dry_soil_damps_the_same_rain() -> None:
     assert 0.0 < dry < wet
 
 
+def test_sealed_ground_multiplies_the_trigger_and_unknown_does_not_amplify() -> None:
+    """0,4 di suolo sigillato vale 1,24; ignoto non amplifica, come lo 0 % (#1062)."""
+    t = _thresholds()
+    rain = (t.pluvial.threshold_mm + t.pluvial.saturation_mm) / 2
+
+    def trigger(sealed: float | None, mm: float = rain) -> float:
+        return pluvial_trigger(
+            mm,
+            soil_moisture=0.3,
+            imperviousness=sealed,
+            pluvial=t.pluvial,
+            imperviousness_cfg=t.imperviousness,
+        )
+
+    bare = trigger(0.0)
+    assert bare > 0.0 and trigger(1.0) < 1.0  # lontano dalla saturazione
+    assert trigger(0.4) / bare == pytest.approx(1.24)
+    assert trigger(1.0) / bare == pytest.approx(1.6)
+    assert trigger(None) == bare
+    assert trigger(1.0, 0.0) == 0.0
+
+
 def test_unknown_soil_moisture_sits_between_dry_and_saturated() -> None:
     """Indovinare "asciutto" sopprimerebbe un'allerta vera, indovinare
     "bagnato" ne inventerebbe una.

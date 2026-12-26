@@ -26,10 +26,12 @@ def test_ambiente_tiene_le_manopole_senza_segreti_ne_percorsi() -> None:
         "LIMEN_API_KEY": "x",
         "LIMEN_MINIO_ROOT_USER": "x",
         "LIMEN_COMMIT": "abc",
+        "LIMEN_DOCKER_HOST": "unix:///Volumes/Disco/docker.sock",
         "HOME": "/Users/qualcuno",
     }
     assert ambiente(env) == {
         "LIMEN_BACKTEST_AOI": "it-sicilia",
+        "LIMEN_DOCKER_HOST": "<percorso locale>",
         "LIMEN_REPORTS_DIR": "<percorso locale>",
         "SCORING__ENGINE": "deterministic",
     }

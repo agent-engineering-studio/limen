@@ -86,7 +86,7 @@ FINE_SOURCE = "https://doi.org/10.2909/f0bcb6f0-d775-4218-bec1-13adea01ff8f"
 ISPRA_SOURCE = "https://www.snpambiente.it/wp-content/uploads/2026/10/consumo_suolo_2026_dati_principali-1.xlsx"
 
 
-def _path(folder: Path, product_id: str) -> Path:
+def sample_path(folder: Path, product_id: str) -> Path:
     return folder / product_id / f"{product_id}.tif"
 
 
@@ -103,10 +103,10 @@ def tile_report(folder: Path, tile: str) -> tuple[dict[str, Any], dict[str, Any]
         _retrieved(folder, name.format(tile))
     native = {}
     for key, (name, _, _, _, encoding, _, _) in PRODUCTS.items():
-        native[key] = compare.read(_path(folder, name.format(tile)), encoding)
+        native[key] = compare.read(sample_path(folder, name.format(tile)), encoding)
     km = {k: compare.block_mean(v[0], 10, MIN_COVERAGE) for k, v in native.items()}
-    fine, _, _ = compare.read(_path(folder, FINE.format(tile)), "percent")
-    confidence, _, _ = compare.read(_path(folder, CONFIDENCE.format(tile)), "percent")
+    fine, _, _ = compare.read(sample_path(folder, FINE.format(tile)), "percent")
+    confidence, _, _ = compare.read(sample_path(folder, CONFIDENCE.format(tile)), "percent")
     sealed = np.isfinite(fine) & (fine > 0) & np.isfinite(confidence)
     change = km["imdc"][np.isfinite(km["imdc"])]
     by_difference = km["imd_2024"] - km["imd_2021"]
@@ -147,7 +147,7 @@ def write_snapshots(folder: Path, tile: str) -> list[str]:
             encoding=encoding,
             retrieval_date=retrieved,
         )
-        artifact = snapshot(_path(folder, product_id), metadata, min_coverage=MIN_COVERAGE)
+        artifact = snapshot(sample_path(folder, product_id), metadata, min_coverage=MIN_COVERAGE)
         # Il nome segue il manifest: metadati corretti o un altro scarico fanno uno
         # snapshot nuovo accanto al vecchio, che resta immutabile.
         digest = hashlib.sha256(json.dumps(artifact["manifest"], sort_keys=True).encode())

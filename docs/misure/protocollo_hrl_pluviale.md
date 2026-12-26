@@ -1,6 +1,7 @@
 # HRL e alluvioni pluviali: protocollo di replay offline (#1062)
 
-Stato: **INCONCLUSIVE**. È disponibile una prima modalità di confronto
+Stato: **INCONCLUSIVE**. Il 26/12/2026 gli episodi urbani datati sono 2 sui 30
+richiesti: [conteggio](suolo_allagamenti_urbani_2026-12-26.md). È disponibile una prima modalità di confronto
 appaiato sul motore del backtest esistente; nessun dato operativo è stato
 interrogato, nessun raster è stato scaricato, nessuna misura reale né nuova
 calibrazione è attestata qui.
