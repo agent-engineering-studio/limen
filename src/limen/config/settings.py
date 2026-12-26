@@ -1045,6 +1045,20 @@ class GeodatiSettings(BaseSettings):
     mosaico_pai: Literal["pai_frane", "pai_frane_2024"] = "pai_frane_2024"
 
 
+class WekeoSettings(BaseSettings):
+    """WEkEO, il servizio Copernicus dei prodotti del suolo (#1060).
+
+    Account gratuito. Senza, i campioni HRL non si scaricano: nessun punteggio
+    li legge.
+    """
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    url: str = "https://gateway.prod.wekeo2.eu"
+    username: str = ""
+    password: SecretStr | None = None
+
+
 class CopernicusSettings(BaseSettings):
     """L'Early Warning Data Store di Copernicus (EWDS): GloFAS.
 
@@ -1965,6 +1979,7 @@ class Settings(BaseSettings):
     egms: EgmsSettings = Field(default_factory=EgmsSettings)
     geodati: GeodatiSettings = Field(default_factory=GeodatiSettings)
     copernicus: CopernicusSettings = Field(default_factory=CopernicusSettings)
+    wekeo: WekeoSettings = Field(default_factory=WekeoSettings)
     radar_archive: RadarArchiveSettings = Field(default_factory=RadarArchiveSettings)
     weather_batch: WeatherBatchSettings = Field(default_factory=WeatherBatchSettings)
     pluviometri: PluviometriSettings = Field(default_factory=PluviometriSettings)

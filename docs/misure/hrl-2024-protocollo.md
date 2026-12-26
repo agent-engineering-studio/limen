@@ -1,15 +1,25 @@
 # HRL 2024: dataset sperimentale, fase 1 (#1060)
 
-Stato della misura reale: **INCONCLUSIVE** al 18 dicembre 2026. La richiesta
-di metadati al candidato EEA
-`GioLandPublic/HRL_ImperviousnessDensity_2024/ImageServer?f=pjson`
-ha restituito una pagina HTML che annuncia un'interruzione temporanea dei
-servizi EEA. Non dimostra che l'endpoint esista. Nessun raster reale 2024 è
-stato scaricato o verificato e nessuna quota è stata consumata.
-Il catalogo [CLMS IMD 2024](https://land.copernicus.eu/en/products/high-resolution-layer-imperviousness/imperviousness-density-2024)
-annuncia il rilascio del prodotto, dichiara «Validation pending» e indica
-DOI distinti 10 m e 100 m. I download ufficiali CLMS/WEkEO sono una via
-separata; nessun processo di download autenticato è stato avviato.
+Stato al 26 dicembre 2026: **2021 e 2024 acquisiti e verificati** su tre tessere
+europee da 100 km (Milano, Bologna, Daunia), da WEkEO, dataset
+`EO:EEA:DAT:HRL:IMP`. **2018: INCONCLUSIVE.** Il catalogo lo offre
+(`IMD_2018_100m_eu_03035_v020`), ma WEkEO lo prende dal server dell'Agenzia
+europea dell'ambiente, che risponde 503; l'ImageServer pubblico risponde 403.
+
+Codifica letta dai file: densità 0-100, 255 fuori copertura; variazione e
+supporto `offset201` (100 = nessun cambio, 201 = invariato non sigillato).
+I file non dichiarano un nodata: lo esclude il decodificatore.
+
+```bash
+uv run limen hrl-samples     # 19 file, circa 200 MB, in $DATA_ROOT/research/hrl
+LIMEN_HRL_ISPRA=ispra.csv uv run limen hrl-compare   # report e snapshot da 1 km
+```
+
+`hrl-samples` vuole `WEKEO__USERNAME` e `WEKEO__PASSWORD`, e la licenza dei dati
+accettata una volta sul sito di WEkEO. Rilanciarlo non riscarica ciò che c'è.
+Il CSV ISPRA (`istat_code,ha_2021,ha_2024,pct_2025,ha_2025`) viene dalla tabella
+comunale SNPA 2026 (CC BY 4.0), togliendo agli ettari 2025 gli incrementi netti
+degli anni seguenti.
 
 ## Procedura operativa
 
@@ -84,9 +94,6 @@ identico è idempotente; un file esistente diverso è rifiutato.
 0 distinto da ignoto, delta signed/offset, risoluzione 10 m mantenuta,
 copertura parziale, release futura, immutabilità. Nessun servizio esterno.
 
-Per chiudere #1060 mancano acquisizione e verifica reali di IMD 2021/24,
-IMDC/IMDCS, confidence, confronto ISPRA su perimetro e anno compatibili,
-test sui perimetri di Milano/Bologna/Daunia e pubblicazione dei manifest
-verificati. Solo dopo si valuta l'integrazione con le pipeline esistenti,
-a valle delle misure #1062 e #1061. Nessuna modifica a bootstrap, DB,
-soglie o configurazione operativa.
+Per il confronto con il 2018 si aspetta che il server europeo torni. Solo dopo
+si valuta l'integrazione con le pipeline esistenti, a valle delle misure #1062 e
+#1061. Nessuna modifica a bootstrap, DB, soglie o configurazione operativa.

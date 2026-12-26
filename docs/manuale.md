@@ -953,6 +953,7 @@ dello stack; `uv run limen …` sull'host, su un server, può essere
 | **Dati** — tutti, su una macchina nuova | `scripts/init_data.sh` (migrate, seed, eventi, dati statici, calibrate) |
 | solo gli strati statici | `scripts/load_static_data.sh` (`… flood` per quelli dell'alluvione) |
 | download senza account (CLMS, OSM) | `uv run limen fetch-static`; `uv run limen imperviousness-fetch`, `uv run limen water-wetness-fetch`; `scripts/osm_data.sh` |
+| suolo sigillato recente, campioni di prova (account WEkEO gratuito) | `uv run limen hrl-samples`, poi `uv run limen hrl-compare` |
 | fattori per cella, quali strati ci sono | `uv run limen bootstrap-static`, `uv run limen data-status` |
 | eventi | `uv run limen ingest-events` (`--hazard flood`), `uv run limen ingest-fire-history` |
 | archivio radar | `uv run dpc-radar init "$DATA_ROOT/dpc-radar" --history` |

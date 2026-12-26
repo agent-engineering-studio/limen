@@ -1120,6 +1120,7 @@ on a server.
 | **Data** — all of it, on a new machine | `scripts/init_data.sh` (migrate, seed, events, static data, calibrate) |
 | static layers only | `scripts/load_static_data.sh` (`… flood` for the flood layers) |
 | downloads with no account (CLMS, OSM) | `uv run limen fetch-static`; `uv run limen imperviousness-fetch`, `uv run limen water-wetness-fetch`; `scripts/osm_data.sh` |
+| recent sealed soil, trial samples (free WEkEO account) | `uv run limen hrl-samples`, then `uv run limen hrl-compare` |
 | per-cell factors, which layers are loaded | `uv run limen bootstrap-static`, `uv run limen data-status` |
 | events | `uv run limen ingest-events` (`--hazard flood`), `uv run limen ingest-fire-history` |
 | radar archive | `uv run dpc-radar init "$DATA_ROOT/dpc-radar" --history` |
