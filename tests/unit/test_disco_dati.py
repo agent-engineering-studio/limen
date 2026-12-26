@@ -215,7 +215,7 @@ def test_mac_accende_anche_la_mappa_e_il_server_per_claude(clone: Path) -> None:
     assert esito.returncode == 0, esito.stderr
     calcoli, vista = (r for r in chiamate.splitlines() if " up -d" in r)
     assert calcoli.endswith("core api pg_tileserv")
-    assert vista.endswith("up -d frontend-static mcp")
+    assert vista.endswith("--wait-timeout 120 frontend-static mcp")
     assert "--profile frontend-static" in vista
     assert "http://localhost:5173" in esito.stdout
 
@@ -224,6 +224,17 @@ def test_mac_con_un_dominio_accende_anche_il_proxy(clone: Path) -> None:
     esito, chiamate = _mac(clone, "LIMEN_DOMINIO=localhost\n")
     assert chiamate.splitlines()[-1].endswith("frontend-static mcp proxy")
     assert "https://localhost" in esito.stdout
+
+
+@pytest.mark.parametrize("comando", ["up", "down"])
+def test_sul_mac_il_server_per_claude_segue_lo_stack(clone: Path, comando: str) -> None:
+    """Compose ignora i servizi dei profili spenti: `down` lascerebbe acceso `limen-mcp`."""
+    env = "LIMEN_DISCO_DATI=/\nLIMEN_DOCKER_HOST=unix:///limen/colima/limen/docker.sock\n"
+    env += f"DB__TILES_PASSWORD={'a' * 32}\n"
+    _, chiamate = _lancia(clone, env, "scripts/stack.sh", comando)
+    assert "--profile agenti" in chiamate
+    _, chiamate = _lancia(clone, "", "scripts/stack.sh", "down")
+    assert "--profile agenti" not in chiamate
 
 
 def test_mac_la_mappa_rotta_non_ferma_i_calcoli(clone: Path) -> None:

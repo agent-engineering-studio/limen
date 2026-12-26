@@ -65,6 +65,8 @@ domain=$(env_value LIMEN_DOMINIO)
 [ -n "$registry" ] || export LIMEN_LAB_IMAGE_TAG=
 # Dietro il proxy la SPA chiama API, tile e WMS sulla propria origine (#330).
 if [ -n "$domain" ]; then
+  # «localhost» vuol dire solo questa macchina: il proxy non esce sulla rete.
+  [ "$domain" != localhost ] || [ -n "$(env_value LIMEN_PROXY_BIND)" ] || export LIMEN_PROXY_BIND=127.0.0.1
   [ -n "$(env_value VITE_API_URL)" ] || export VITE_API_URL=/
   [ -n "$(env_value VITE_TILESERV_URL)" ] || export VITE_TILESERV_URL=/tiles
   [ -n "$(env_value VITE_GEOSERVER_WMS_URL)" ] || export VITE_GEOSERVER_WMS_URL=/geoserver/ispra/wms
@@ -87,7 +89,8 @@ stack_profiles=(--profile meteo)
 [ "$(env_value LIMEN_GEOSERVER)" != 1 ] || stack_profiles+=(--profile geoserver)
 if [ -n "$registry$domain$docker_limen" ]; then stack_profiles+=(--profile frontend-static); else stack_profiles+=(--profile frontend); fi
 [ -z "$domain" ] || stack_profiles+=(--profile proxy)
-[ "$(env_value LIMEN_AGENTI)" != 1 ] || stack_profiles+=(--profile agenti)
+# Sul Mac il server per Claude lo accende mac.sh: senza il profilo `down` lo lascerebbe acceso.
+[ "$(env_value LIMEN_AGENTI)" != 1 ] && [ -z "$docker_limen" ] || stack_profiles+=(--profile agenti)
 if [ -n "$registry" ] && [ -n "$(env_value LIMEN_LAB_IMAGE_TAG)" ]; then stack_profiles+=(--profile lab-follows-main); fi
 
 compose() { docker compose "${stack_args[@]}" "${stack_profiles[@]}" "$@"; }

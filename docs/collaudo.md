@@ -33,8 +33,8 @@ I criteri sono fissati qui, prima di cominciare, e non cambiano dopo aver visto 
 
 ## Come si svolge
 
-1. **Interfaccia e Claude sul Mac.** Oggi `scripts/mac.sh avvia` accende i calcoli ma non la mappa né il
-   server per Claude. Si aggiungono, così si aprono con un comando solo: la mappa su
+1. **Interfaccia e Claude sul Mac.** `scripts/mac.sh avvia` accendeva i calcoli ma non la mappa né il
+   server per Claude. Ora si aprono con un comando solo: la mappa su
    `http://localhost:5173`, Claude su `http://127.0.0.1:8766/mcp`.
 2. **Prove sull'installazione in uso** (2–6, 8): sola lettura. I guasti si simulano nei test o nella
    copia di prova, mai sui dati veri.

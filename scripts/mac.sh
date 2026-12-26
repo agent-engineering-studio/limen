@@ -20,6 +20,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=stack.sh
 . scripts/stack.sh
+# shellcheck source=entro.sh
+. scripts/entro.sh
 
 stop() { echo "[mac] $*" >&2; exit 1; }
 
@@ -93,8 +95,9 @@ case "${1:-}" in
     richiedi_socket
     macchina
     scripts/stack.sh compose up -d --no-build "${servizi[@]}"
-    # A parte: se la mappa non parte, i calcoli e l'aggiornamento del sito vanno avanti.
-    if scripts/stack.sh compose up -d "${vista[@]}"; then
+    # A parte e con un tetto suo: se la mappa non parte o si blocca, i calcoli e
+    # l'aggiornamento del sito (refresh.sh dà 20 minuti a tutto) vanno avanti.
+    if entro 600 scripts/stack.sh compose up -d --wait --wait-timeout 120 "${vista[@]}"; then
       echo "[mac] mappa: $indirizzo  Claude: http://127.0.0.1:8766/mcp"
     else
       echo "[mac] i calcoli girano, ma la mappa o il server per Claude non sono partiti: guarda sopra" >&2
