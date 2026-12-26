@@ -67,7 +67,7 @@ Le impostazioni stanno in un file di testo, `.env`. L'installazione lo crea da s
 |---|---|
 | `INSTALLAZIONE__REGIONI` | le regioni da calcolare; `tutte` per l'Italia intera |
 | `DATA_ROOT` | la cartella di tutti i dati |
-| `OPENMETEO__PROFILE` | `autonomous` usa un servizio meteo tuo; `public` quello pubblico, che ha un limite giornaliero |
+| `OPENMETEO__PROFILE` | `autonomous`, consigliato, usa un servizio meteo tuo; `public` quello pubblico, che ha un limite giornaliero e non dà la storia della pioggia: le frane segnalano di più, anche a cielo sereno |
 | `COPERNICUS__EWDS_KEY` | la chiave gratuita per i dati dei fiumi |
 | `FIRMS_MAP_KEY` | la chiave gratuita per i fuochi visti dai satelliti |
 | `WEKEO__USERNAME`, `WEKEO__PASSWORD` | l'account gratuito [WEkEO](https://wekeo.copernicus.eu/register) per la mappa 2024 del suolo impermeabilizzato: la licenza dei dati va accettata sul loro sito. Senza, la pioggia non pesa di più sulle zone costruite |
@@ -86,7 +86,7 @@ L'installazione prepara già tutto da sola, la prima volta, in quest'ordine:
 2. divide le regioni in celle di un chilometro;
 3. scarica terreno, uso del suolo, geologia e mappe di pericolosità;
 4. porta questi dati nelle celle, le collega ai comuni e carica le frane del passato (le alluvioni arrivano la notte dopo);
-5. calibra i calcoli.
+5. calibra i calcoli e ricostruisce la storia della pioggia e degli incendi, se usi `--meteo autonomous`.
 
 I primi due passi durano pochi minuti. Gli altri proseguono in sottofondo, anche per molte ore, quasi tutte per il modello del terreno; fino ad allora le frane sono grigie, «non misurato». A che punto sono lo dice la pagina che l'installazione ti indica alla fine.
 

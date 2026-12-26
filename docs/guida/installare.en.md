@@ -67,7 +67,7 @@ The settings live in a text file, `.env`. The installation creates it for you. A
 |---|---|
 | `INSTALLAZIONE__REGIONI` | the regions to compute; `tutte` for the whole of Italy |
 | `DATA_ROOT` | the folder of all the data |
-| `OPENMETEO__PROFILE` | `autonomous` uses a weather service of your own; `public` the public one, which has a daily limit |
+| `OPENMETEO__PROFILE` | `autonomous`, recommended, uses a weather service of your own; `public` the public one, which has a daily limit and does not give the rain history: landslides flag more, even under clear skies |
 | `COPERNICUS__EWDS_KEY` | the free key for river data |
 | `FIRMS_MAP_KEY` | the free key for fires seen by satellites |
 | `WEKEO__USERNAME`, `WEKEO__PASSWORD` | the free [WEkEO](https://wekeo.copernicus.eu/register) account for the 2024 sealed-soil map; accept the data licence on their site. Without it, rain does not weigh more on built-up areas |
@@ -86,7 +86,7 @@ The installation already prepares everything by itself, the first time, in this 
 2. it splits the regions into one-kilometre cells;
 3. it downloads terrain, land use, geology and hazard maps;
 4. it brings these data into the cells, links them to the municipalities and loads past landslides (floods arrive the following night);
-5. it calibrates the computations.
+5. it calibrates the computations and rebuilds the history of rain and fires, if you use `--meteo autonomous`.
 
 The first two steps take a few minutes. The others go on in the background, even for many hours, mostly for the terrain model; until then landslides are grey, «not measured». The page the installation points you to at the end tells how far they are.
 

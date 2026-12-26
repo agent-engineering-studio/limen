@@ -21,6 +21,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   «calme» (#1066).** In un'installazione nuova la mappa restava tranquilla finché
   non arrivava. Il punteggio non cambia. Una regione aggiunta a un sito già
   pubblicato ferma l'aggiornamento finché i suoi dati non ci sono.
+* **L'installazione calcola il riferimento storico della pioggia (#1066).** Senza,
+  le frane usavano il metodo di riserva e segnalavano anche a cielo sereno,
+  diversamente dalla mappa pubblica. Serve il servizio meteo locale.
+* **L'installazione si può rilanciare anche senza un indirizzo pubblico (#1066).**
 * **L'installazione scarica da sola i dati essenziali che mancano (#1066).** La
   guida lo prometteva, ma i download partivano solo chiedendoli dal browser.
   Nuova opzione: `limen data download --missing`. IRENE resta spento: riservava

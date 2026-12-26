@@ -378,6 +378,7 @@ async def test_la_catena_fwi_solo_con_un_istanza_propria(
     finally:
         get_settings.cache_clear()
     assert ("fwi-backfill" in passi) is attesa
+    assert ("rain-accumulation-climatology" in passi) is attesa
 
 
 async def test_il_passo_riporta_il_codice_del_processo() -> None:

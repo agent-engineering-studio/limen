@@ -380,12 +380,15 @@ async def elabora_dati() -> None:
     limen = shutil.which("limen") or "limen"
     ambiente = os.environ | {"LIMEN_STATICI": "qui", "LIMEN_STATICI_SCARICA": "0"}
     passi = list(_PASSI_FINALI)
-    # La catena FWI parte dall'archivio ERA5: settimane di giorni per ogni nodo,
-    # che sull'API pubblica consumerebbero il tetto giornaliero dello sweep.
+    # Dall'archivio ERA5, che sull'API pubblica consumerebbe il tetto giornaliero
+    # dello sweep: il riferimento della pioggia (senza, le frane restano su Caine
+    # e segnalano anche a cielo sereno) e la catena FWI.
     if on_instance("archive"):
-        passi.append("fwi-backfill")
+        passi += ["rain-accumulation-climatology", "fwi-backfill"]
+        if radice := os.getenv("DATA_ROOT"):
+            ambiente.setdefault("LIMEN_RAIN_ACC_FILE", f"{radice}/clima/clima_pioggia.json")
     else:
-        log.info("dati_elaborazione.fwi_saltato", motivo="nessuna istanza Open-Meteo propria")
+        log.info("dati_elaborazione.archivio_saltato", motivo="nessuna istanza Open-Meteo propria")
     falliti = [
         await _esegui_passo("fattori per cella", bash, _SCRIPT_STATICI, ambiente=ambiente),
         *[await _esegui_passo(p, limen, p, ambiente=ambiente) for p in passi],
