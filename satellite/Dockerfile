@@ -18,5 +18,5 @@ RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 libgl
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 HF_HUB_OFFLINE=1 MPLCONFIGDIR=/tmp/mpl
 USER limen
-EXPOSE 8770
-CMD ["uvicorn", "--factory", "limen_satellite.app:create_app", "--host", "0.0.0.0", "--port", "8770"]
+EXPOSE 8771
+CMD ["uvicorn", "--factory", "limen_satellite.app:create_app", "--host", "0.0.0.0", "--port", "8771"]

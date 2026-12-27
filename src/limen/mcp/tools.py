@@ -10,12 +10,13 @@ hourly scoring critical path, and nothing can alter a persisted score.
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import json
 import os
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from limen.config.catalogo_dati import carica_catalogo
 from limen.core.dati_di_base import completezza
@@ -24,6 +25,10 @@ from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.core.models.risk import segnali_da_factors
 from limen.data.db import acquire
 from limen.data.repos import dati_di_base_repo
+
+if TYPE_CHECKING:
+    from limen.core.satellite_analysis import Analisi
+    from limen.data.object_store import ObjectStore
 
 log = get_logger(__name__)
 
@@ -464,19 +469,61 @@ async def satellite_start(
     store = build_object_store(get_settings().object_store)
     try:
         gia = next((a for a in await archivio.elenca(store) if a.id == nuova.id), None)
-        if gia is not None and gia.result is not None and gia.result.outcome == "observed":
-            return {"analysis_id": gia.id, "running": False, "note": "già fatta: leggi l'esito"}
+        if gia is not None:
+            # Finita e mai letta, o ancora in corso: rifarla la pagherebbe due volte.
+            esito = gia.result or await servizio.esito(gia.id)
+            if esito is None:
+                return {"analysis_id": gia.id, "running": True, "note": "già in corso"}
+            if esito.outcome == "observed":
+                await archivio.salva(store, gia.model_copy(update={"result": esito}))
+                return {"analysis_id": gia.id, "running": False, "note": "già fatta: leggi l'esito"}
         if manca := await servizio.impedimento(nuova):
             return {"analysis_id": nuova.id, "outcome": "not_run", "reason": manca}
         unita = await servizio.costo(nuova)
         await cdse_budget.prenota(unita, nuova.id, adesso, cdse_budget.ANALISI)
-        await servizio.avvia(nuova, unita)
+        # Prima dell'avvio: un'analisi partita senza scheda non la troverebbe più nessuno.
+        await archivio.salva(store, nuova)
     except servizio.ServizioSpentoError:
         return {"analysis_id": nuova.id, "outcome": "not_run", "reason": "service_off"}
     except (servizio.RifiutataError, cdse_budget.OltreTettoError) as exc:
         return {"error": str(exc)}
-    await archivio.salva(store, nuova)
+    try:
+        await servizio.avvia(nuova, unita)
+    except (servizio.ServizioSpentoError, servizio.RifiutataError) as exc:
+        return {
+            "analysis_id": nuova.id,
+            "error": f"avvio non confermato ({exc}): controlla con satellite_status",
+            "units_reserved": unita,
+        }
+    _segui(store, nuova)
     return {"analysis_id": nuova.id, "running": True, "units_reserved": unita}
+
+
+#: Le analisi che questo server sta seguendo: senza un riferimento asyncio può perderle.
+_seguite: set[asyncio.Task[None]] = set()
+_ATTESA_S = 15.0
+_GIRI = 80  # venti minuti: oltre i quindici che il servizio concede
+
+
+def _segui(store: ObjectStore, analisi: Analisi) -> None:
+    """Salva l'esito appena c'è, così resta leggibile anche a servizio spento."""
+    from limen.data import satellite_analyses as archivio
+    from limen.integrations import satellite_service as servizio
+
+    async def segui() -> None:
+        for _ in range(_GIRI):
+            await asyncio.sleep(_ATTESA_S)
+            try:
+                esito = await servizio.esito(analisi.id)
+            except servizio.ServizioSpentoError:
+                continue
+            if esito is not None:
+                await archivio.salva(store, analisi.model_copy(update={"result": esito}))
+                return
+
+    compito = asyncio.create_task(segui())
+    _seguite.add(compito)
+    compito.add_done_callback(_seguite.discard)
 
 
 async def satellite_status(analysis_id: str | None = None) -> dict[str, Any]:
@@ -502,10 +549,8 @@ async def satellite_status(analysis_id: str | None = None) -> dict[str, Any]:
                 in_corso = esito is None
             except servizio.ServizioSpentoError:
                 spento = True
-            if esito is not None:
-                await archivio.salva(store, a.model_copy(update={"result": esito}))
         if esito is None and spento:
-            # Non si salva: riacceso, il servizio può ancora avere l'esito.
+            # Riacceso, il servizio può ancora avere l'esito.
             esito = analisi.non_eseguita("service_off")
         fuori.append(
             {

@@ -729,7 +729,9 @@ services:
       IOT__CITTADINI__DB_PASSWORD: ""
       # Unset ⇒ the run_monitor admin tool is disabled (fail-closed).
       MCP_ADMIN_TOKEN: ${MCP_ADMIN_TOKEN:-}
-      SATELLITE__URL: http://satellite:8770
+      SATELLITE__URL: http://satellite:8771
+      # Il tetto vale anche qui, non solo per i comandi dell'host.
+      COPERNICUS__CDSE_PU_MENSILI: ${COPERNICUS__CDSE_PU_MENSILI:-1000}
       # I 14 strumenti di sola lettura sui dati aperti di limen-agents accanto
       # ai tool_* (default acceso); false lascia solo quelli di Limen.
       MCP__DATI_APERTI: ${MCP__DATI_APERTI:-true}
@@ -801,7 +803,7 @@ services:
     secrets:
       - cdse
     ports:
-      - "${LIMEN_SATELLITE_BIND:-127.0.0.1}:8770:8770"
+      - "${LIMEN_SATELLITE_BIND:-127.0.0.1}:8771:8771"
     deploy:
       replicas: 1
       resources:
@@ -809,7 +811,7 @@ services:
           memory: 8g
     healthcheck:
       # Dice che il servizio risponde; se pesi e credenziali ci sono lo dice /health.
-      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8770/health', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8771/health', timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3

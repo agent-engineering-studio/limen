@@ -32,7 +32,7 @@ def write(folder: Path, result: Result) -> None:
     part.replace(folder / "result.json")
 
 
-def not_run(ask: Ask, reason: Reason, units: float = 0.0) -> Result:
+def not_run(ask: Ask, reason: Reason, units: float | None = None) -> Result:
     w = model.WEIGHTS[ask.hazard]
     return Result(
         id=ask.id,
@@ -42,7 +42,7 @@ def not_run(ask: Ask, reason: Reason, units: float = 0.0) -> Result:
         reason=reason,
         model=w.name,
         revision=w.revision,
-        units=round(units, 1),
+        units=None if units is None else round(units, 1),
     )
 
 
@@ -53,14 +53,17 @@ async def execute(ask: Ask) -> Result:
         model.check_weights(weights, ask.hazard)
     except model.WeightsError:
         log.exception("weights refused")
-        return not_run(ask, "weights")
+        return not_run(ask, "weights", 0)
     try:
         credentials = Credentials.from_env()
     except (EmsError, OSError, ValueError):
-        return not_run(ask, "no_credentials")
+        return not_run(ask, "no_credentials", 0)
     west, south, east, north = ask.bounds
     ring = [[west, south], [east, south], [east, north], [west, north], [west, south]]
-    async with open_client(timeout=60) as web, SentinelHub(credentials) as hub:
+    # Senza un client suo SentinelHub ritenta da solo, e ogni tentativo può costare unità che
+    # nessuno conta: qui li fa e li conta `Analysis`.
+    async with open_client(timeout=60) as web, httpx.AsyncClient(timeout=300) as paid:
+        hub = SentinelHub(credentials, paid)
 
         async def catalogue(collection: str, start: datetime, end: datetime) -> list[Scene]:
             area = {"type": "Polygon", "coordinates": [ring]}

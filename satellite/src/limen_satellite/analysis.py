@@ -6,6 +6,7 @@ il tempo e la memoria torna libera quando finisce.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -74,7 +75,8 @@ def max_cost(hazard: model.Hazard, grid: imagery.Grid, cfg: Config) -> float:
         probe = imagery.cloud_request(grid, any_day, cfg.clouds.step_px).pu
         total += 3 * (optical + cfg.clouds.probes * probe)
         largest = max(largest, optical)
-    return round(total + (cfg.attempts - 1) * largest, 1)
+    # Per eccesso: arrotondata in giù, la prenotazione fermerebbe l'ultima richiesta.
+    return math.ceil(10 * (total + (cfg.attempts - 1) * largest)) / 10
 
 
 @dataclass(slots=True)
@@ -113,6 +115,9 @@ class Analysis:
             db, ok = imagery.read_radar(await self._get(imagery.radar_request(grid, p.time)), floor)
             radar.append(db)
             seen &= ok
+        # Le nubi si contano dopo: un radar che non copre l'area non è «nuvoloso».
+        if seen.mean() < self.cfg.visible_min:
+            raise NotObservedError(self._absent())
         bands = []
         for i, p in enumerate(s2_dates or ()):
             values, scene, ok = imagery.read_optical(
@@ -122,7 +127,7 @@ class Analysis:
             if MOMENTS[i] != "month_before":
                 seen &= imagery.clear(scene, ok)
         if seen.mean() < self.cfg.visible_min:
-            raise NotObservedError("cloudy" if optical else self._absent())
+            raise NotObservedError("cloudy")
 
         found = self._mark(grid, bands or None, radar, dem) & seen
         if permanent is not None:
@@ -140,7 +145,7 @@ class Analysis:
             visible_pct=round(100 * float(seen.mean()), 1),
             images=images,
             credit=credit if permanent is None else f"{credit}. {WATER_CREDIT}",
-            caution=CAUTION if found.any() else f"{CAUTION_EMPTY} {CAUTION}",
+            caution=CAUTION if km2 > 0 else f"{CAUTION_EMPTY} {CAUTION}",
         )
 
     def _mark(
@@ -211,8 +216,9 @@ class Analysis:
     async def _get(self, request: imagery.Request) -> bytes:
         """Una richiesta: ogni tentativo si conta, perché una risposta persa può essere costata."""
         for attempt in range(self.cfg.attempts):
-            if self.units + request.pu > self.ask.max_units:
-                raise UnitsError(f"more than {self.ask.max_units:.0f} units")
+            allowed = min(self.ask.max_units, self.cfg.limits.units)
+            if self.units + request.pu > allowed:
+                raise UnitsError(f"more than {allowed:.0f} units")
             self.units += request.pu
             try:
                 return await self.hub.process(request.body, pu=request.pu)

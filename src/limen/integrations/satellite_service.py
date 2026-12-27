@@ -26,6 +26,10 @@ class ServizioSpentoError(RuntimeError):
 class RifiutataError(ValueError):
     """Il servizio risponde e dice di no: area troppo grande, un'altra analisi in corso."""
 
+    def __init__(self, motivo: str, stato: int | None = None) -> None:
+        super().__init__(motivo)
+        self.stato = stato
+
 
 async def _chiama(metodo: str, percorso: str, **kwargs: Any) -> dict[str, Any]:
     cfg = get_settings().satellite
@@ -35,10 +39,12 @@ async def _chiama(metodo: str, percorso: str, **kwargs: Any) -> dict[str, Any]:
         risposta = await fetch_with_retry(
             metodo, url, max_attempts=1, timeout=cfg.timeout_seconds, **kwargs
         )
+        # `fetch_with_retry` restituisce i 4xx, non li solleva.
+        risposta.raise_for_status()
         corpo = risposta.json()
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code in (404, 409, 422):
-            raise RifiutataError(_motivo(exc.response)) from exc
+            raise RifiutataError(_motivo(exc.response), exc.response.status_code) from exc
         log.warning("integration.degraded", source="satellite", status=exc.response.status_code)
         raise ServizioSpentoError(_motivo(exc.response)) from exc
     except (httpx.HTTPError, ValueError) as exc:
@@ -98,11 +104,14 @@ async def esito(analisi: str) -> Esito | None:
     """``None`` finché gira; un'analisi che il servizio non conosce più è interrotta."""
     try:
         corpo = await _chiama("GET", f"/analyses/{analisi}")
-    except RifiutataError:
+    except RifiutataError as exc:
+        if exc.stato != 404:
+            raise ServizioSpentoError(str(exc)) from exc
         return non_eseguita("interrupted")
     if corpo.get("running"):
         return None
     try:
         return Esito.model_validate(corpo.get("result"))
     except ValidationError as exc:
-        raise ServizioSpentoError("il servizio satellitare ha dato un esito illeggibile") from exc
+        log.warning("satellite_analysis.esito_illeggibile", analisi=analisi, error=str(exc))
+        return non_eseguita("failed")

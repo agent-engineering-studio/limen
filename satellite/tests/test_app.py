@@ -5,7 +5,9 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 
+import httpx
 import pytest
+from copernicus_ems import sentinelhub
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -106,6 +108,7 @@ async def test_a_service_stopped_halfway_says_so_and_starts_again(tmp_path: Path
     assert status is not None
     assert status.result is not None
     assert (status.result.outcome, status.result.reason) == ("not_run", "interrupted")
+    assert status.result.units is None
     runner.start(ask())
     await finish(runner)
 
@@ -127,6 +130,28 @@ async def test_the_job_checks_the_weights_first(
     monkeypatch.setenv("SATELLITE_WEIGHTS_DIR", str(tmp_path))
     result = await job.execute(ask())
     assert (result.outcome, result.reason, result.units) == ("not_run", "weights", 0)
+
+
+async def test_a_paid_request_is_sent_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """La libreria ritenta da sola se apre lei il client: spenderebbe unità non contate."""
+    clients: list[object] = []
+
+    class Hub(sentinelhub.SentinelHub):
+        def __init__(self, credentials: sentinelhub.Credentials, client: httpx.AsyncClient) -> None:
+            clients.append(client._transport)
+            super().__init__(credentials, client)
+
+    async def nothing(*_: object, **__: object) -> list[object]:
+        return []
+
+    monkeypatch.setenv("CDSE_CLIENT_ID", "id")
+    monkeypatch.setenv("CDSE_CLIENT_SECRET", "chiave")
+    monkeypatch.setattr(model, "check_weights", lambda *_: None)
+    monkeypatch.setattr(job, "SentinelHub", Hub)
+    monkeypatch.setattr(job, "fetch_scenes", nothing)
+    result = await job.execute(ask())
+    assert result.outcome == "not_observed"
+    assert [type(c) for c in clients] == [httpx.AsyncHTTPTransport]
 
 
 def test_a_result_cannot_hide_a_missing_measure() -> None:

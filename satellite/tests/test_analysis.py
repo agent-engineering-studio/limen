@@ -7,7 +7,7 @@ import pytest
 from copernicus_ems.errors import EmsError
 from copernicus_ems.scenes import SENTINEL_2_L2A
 
-from limen_satellite import config, water
+from limen_satellite import config, imagery, water
 from limen_satellite.analysis import UnitsError, check, max_cost
 from tests.conftest import EVENT, NOW, Hub, analysis, ask, scene
 
@@ -57,6 +57,20 @@ async def test_radar_that_does_not_cover_the_area_is_not_dry(hub: Hub) -> None:
     assert (result.outcome, result.reason) == ("not_observed", "no_pass")
 
 
+async def test_missing_radar_is_not_called_cloudy() -> None:
+    hub = Hub()
+    hub.radar_seen = False
+    result = await analysis([*RADAR, *OPTICAL], hub, "wildfire").run()
+    assert (result.outcome, result.reason) == ("not_observed", "no_pass")
+
+
+async def test_a_few_pixels_that_round_to_zero_carry_the_warning(hub: Hub) -> None:
+    result = await analysis(RADAR, hub, marked=1).run()
+    assert result.event_km2 == 0
+    assert result.caution is not None
+    assert "does not prove" in result.caution
+
+
 async def test_a_wildfire_needs_a_clear_image() -> None:
     clear = await analysis([*RADAR, *OPTICAL], Hub(), "wildfire").run()
     assert clear.outcome == "observed"
@@ -75,6 +89,16 @@ async def test_a_cloudy_first_pass_leaves_room_to_the_next() -> None:
 
 async def test_spending_stops_at_the_limit(hub: Hub) -> None:
     run = analysis(RADAR, hub, ask=ask(max_units=2))
+    with pytest.raises(UnitsError):
+        await run.run()
+    assert run.units <= 2
+
+
+async def test_the_service_limit_holds_whatever_the_caller_allows(hub: Hub) -> None:
+    cfg = config.load()
+    tight = cfg.model_copy(update={"limits": cfg.limits.model_copy(update={"units": 2})})
+    run = analysis(RADAR, hub, ask=ask(max_units=10_000))
+    run.cfg = tight
     with pytest.raises(UnitsError):
         await run.run()
     assert run.units <= 2
@@ -109,3 +133,14 @@ def test_events_out_of_reach_are_refused() -> None:
         check(ask(event_at=NOW + timedelta(days=1)), NOW, cfg)
     with pytest.raises(ValueError, match="archive"):
         check(ask(event_at=EVENT.replace(year=2015)), NOW, cfg)
+
+
+@pytest.mark.parametrize("hazard", ["flood", "wildfire"])
+def test_the_booked_units_are_never_rounded_down(hazard: str) -> None:
+    cfg = config.load()
+    for rows in range(1, 9):
+        for cols in range(1, 9):
+            grid = imagery.Grid(epsg=32632, x0=0, y1=0, width=cols * 256, height=rows * 256)
+            radar = imagery.radar_request(grid, EVENT).pu
+            exact = 3 * radar + imagery.terrain_request(grid).pu + (cfg.attempts - 1) * radar
+            assert max_cost(ask(hazard).hazard, grid, cfg) >= exact

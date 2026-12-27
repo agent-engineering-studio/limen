@@ -81,7 +81,7 @@ class Result(BaseModel):
     revision: str
     credit: str | None = None
     caution: str | None = None
-    units: float = 0.0
+    units: float | None = None  # None: interrotta, non si sa quanto ha speso
     seconds: float = 0.0
 
     @model_validator(mode="after")

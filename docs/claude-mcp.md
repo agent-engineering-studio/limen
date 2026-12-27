@@ -146,6 +146,9 @@ fino a 8 GB di memoria durante un'analisi:
    `DATI` è il valore di `DATA_ROOT` nel `.env`;
 3. scrivi `LIMEN_SATELLITE=1` nel `.env` e riavvia lo stack.
 
+Per spegnerlo togli la riga e lancia
+`scripts/stack.sh compose --profile satellite stop satellite`.
+
 Un'analisi usa decine o centinaia delle unità mensili, secondo l'area; quelle
 massime si prenotano prima di partire. Un Comune oltre 400 km² si rifiuta.
 

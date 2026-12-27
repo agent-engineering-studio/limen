@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import ast
-from collections.abc import AsyncIterator
+import asyncio
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -45,23 +46,19 @@ class Servizio:
         }
         self.analisi: httpx.Response = httpx.Response(200, json={"running": True})
         self.costo: httpx.Response = httpx.Response(200, json={"units": 120.5})
+        self.avvio: httpx.Response = httpx.Response(202, json={"running": True})
         self.chiamate: list[str] = []
 
-    async def __call__(self, metodo: str, url: str, **kwargs: Any) -> httpx.Response:
-        assert kwargs["max_attempts"] == 1
-        percorso = httpx.URL(url).path
-        self.chiamate.append(f"{metodo} {percorso}")
-        richiesta = httpx.Request(metodo, url)
+    def __call__(self, richiesta: httpx.Request) -> httpx.Response:
+        percorso = richiesta.url.path
+        self.chiamate.append(f"{richiesta.method} {percorso}")
         if self.spento:
             raise httpx.ConnectError("rifiutata", request=richiesta)
         if percorso == "/health":
-            risposta = httpx.Response(200, json=self.salute)
-        elif percorso == "/cost":
-            risposta = self.costo
-        else:
-            risposta = self.analisi
-        risposta.request = richiesta
-        return risposta.raise_for_status()
+            return httpx.Response(200, json=self.salute)
+        if percorso == "/cost":
+            return self.costo
+        return self.avvio if richiesta.method == "POST" else self.analisi
 
 
 @pytest.fixture
@@ -70,9 +67,16 @@ def store(tmp_path: Path) -> FilesystemObjectStore:
 
 
 @pytest.fixture
-def finto(monkeypatch: pytest.MonkeyPatch, store: FilesystemObjectStore) -> Servizio:
+def finto(monkeypatch: pytest.MonkeyPatch, store: FilesystemObjectStore) -> Iterator[Servizio]:
     s = Servizio()
-    monkeypatch.setattr(servizio, "fetch_with_retry", s)
+    # Il client HTTP vero, fino al filo: `fetch_with_retry` restituisce i 4xx invece di sollevarli.
+    client = httpx.AsyncClient(transport=httpx.MockTransport(s))
+
+    async def condiviso() -> httpx.AsyncClient:
+        return client
+
+    monkeypatch.setattr("limen.integrations._http.SharedHttpClient.get", condiviso)
+    monkeypatch.setattr(tools, "_ATTESA_S", 0.0)
     monkeypatch.setattr("limen.data.object_store.build_object_store", lambda _: store)
     monkeypatch.setenv(tools.ADMIN_TOKEN_ENV, "giusto")
 
@@ -86,7 +90,9 @@ def finto(monkeypatch: pytest.MonkeyPatch, store: FilesystemObjectStore) -> Serv
         yield Conn()
 
     monkeypatch.setattr("limen.data.db.acquire", acquire)
-    return s
+    yield s
+    for compito in list(tools._seguite):
+        compito.cancel()
 
 
 @pytest.fixture
@@ -193,19 +199,24 @@ async def test_un_analisi_gia_osservata_non_si_paga_due_volte(
     assert prenotate == []
 
 
-async def test_lo_stato_salva_l_esito_e_resta_leggibile_a_servizio_spento(
-    finto: Servizio, store: FilesystemObjectStore
+async def test_l_esito_si_salva_da_solo_e_si_legge_a_servizio_spento(
+    finto: Servizio, prenotate: list[tuple[float, str, str]], store: FilesystemObjectStore
 ) -> None:
-    await archivio.salva(store, _analisi())
-    in_corso = (await tools.satellite_status())["analyses"][0]
-    assert (in_corso["running"], in_corso["result"]) == (True, None)
-
+    await _avvia()
     finto.analisi = httpx.Response(200, json={"running": False, "result": VISTO})
-    assert (await tools.satellite_status())["analyses"][0]["result"]["event_km2"] == 3.2
+    await asyncio.gather(*tools._seguite)
     finto.spento = True
-    dopo = await tools.satellite_status(_analisi().id)
+    dopo = await tools.satellite_status("flood-039008-202605162000")
     assert dopo["analyses"][0]["result"]["event_km2"] == 3.2
     assert "mai «nessun danno»" in dopo["note"]
+
+
+async def test_lo_stato_non_scrive(finto: Servizio, store: FilesystemObjectStore) -> None:
+    await archivio.salva(store, _analisi())
+    assert (await tools.satellite_status())["analyses"][0]["running"] is True
+    finto.analisi = httpx.Response(200, json={"running": False, "result": VISTO})
+    assert (await tools.satellite_status())["analyses"][0]["result"]["event_km2"] == 3.2
+    assert (await archivio.elenca(store))[0].result is None
 
 
 async def test_spento_a_meta_e_riacceso(finto: Servizio, store: FilesystemObjectStore) -> None:
@@ -241,12 +252,67 @@ async def test_esito_letto_dal_servizio(
 
 
 @pytest.mark.parametrize(
-    "corpo", [{"running": False}, {"running": False, "result": {"outcome": "observed"}}, []]
+    "corpo", [{"running": False}, {"running": False, "result": {"outcome": "observed"}}]
 )
 async def test_un_esito_rotto_non_diventa_zero(finto: Servizio, corpo: Any) -> None:
     finto.analisi = httpx.Response(200, json=corpo)
+    assert await servizio.esito("flood-039008-202605162000") == non_eseguita("failed")
+
+
+@pytest.mark.parametrize("risposta", [httpx.Response(422, json={}), httpx.Response(200, json=[])])
+async def test_una_risposta_inattesa_non_e_un_esito(
+    finto: Servizio, risposta: httpx.Response
+) -> None:
+    finto.analisi = risposta
     with pytest.raises(servizio.ServizioSpentoError):
         await servizio.esito("flood-039008-202605162000")
+
+
+async def test_due_avvii_insieme_il_secondo_non_risulta_in_corso(
+    finto: Servizio, prenotate: list[tuple[float, str, str]]
+) -> None:
+    finto.avvio = httpx.Response(409, json={"detail": "another analysis is running: flood-x"})
+    esito = await _avvia()
+    assert "another analysis is running" in esito["error"]
+    assert "running" not in esito
+    finto.analisi = httpx.Response(404, json={"detail": "unknown analysis"})
+    assert (await tools.satellite_status())["analyses"][0]["result"]["reason"] == "interrupted"
+
+
+async def test_un_avvio_non_confermato_lascia_la_scheda(
+    finto: Servizio, prenotate: list[tuple[float, str, str]], store: FilesystemObjectStore
+) -> None:
+    finto.avvio = httpx.Response(500)
+    assert "avvio non confermato" in (await _avvia())["error"]
+    assert len(await archivio.elenca(store)) == 1
+
+
+@pytest.mark.parametrize(
+    ("risposta", "in_corso"),
+    [({"running": False, "result": VISTO}, False), ({"running": True}, True)],
+)
+async def test_una_finita_e_mai_letta_non_si_ripaga(
+    finto: Servizio,
+    prenotate: list[tuple[float, str, str]],
+    store: FilesystemObjectStore,
+    risposta: dict[str, Any],
+    in_corso: bool,
+) -> None:
+    await archivio.salva(store, _analisi())
+    finto.analisi = httpx.Response(200, json=risposta)
+    assert (await _avvia())["running"] is in_corso
+    assert prenotate == []
+    assert "POST /analyses" not in finto.chiamate
+
+
+async def test_le_unita_del_modello_contano_nel_tetto(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def somma(_s: str, dataset: str, _k: str, _d: datetime) -> float:
+        return {cdse_budget.COPPIE: 1.0, cdse_budget.FOTO: 10.0, cdse_budget.ANALISI: 100.0}[
+            dataset
+        ]
+
+    monkeypatch.setattr(cdse_budget.dataset_versions_repo, "sum_metadata_since", somma)
+    assert await cdse_budget.speso(EVENTO) == 111.0
 
 
 @pytest.mark.parametrize(

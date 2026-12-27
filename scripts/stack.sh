@@ -162,7 +162,7 @@ case "${1:-}" in
     echo "[up] pronto. API http://localhost:8080/docs, mappa http://localhost:5173 (o il dominio)."
     echo "     I fattori statici li carica limen-core in background; i download: scripts/load_static_data.sh"
     ;;
-  down) compose --profile irene down ;;
+  down) compose --profile irene --profile satellite down ;;
   build) volumes; build ;;
   disco) ;;  # solo il controllo qui sopra
   db)

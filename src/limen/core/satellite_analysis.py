@@ -59,7 +59,7 @@ class Esito(_Rigido):
     revision: str | None = None
     credit: str | None = None
     caution: str | None = None
-    units: float = 0.0
+    units: float | None = None
     seconds: float = 0.0
 
     @model_validator(mode="after")

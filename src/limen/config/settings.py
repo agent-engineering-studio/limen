@@ -1067,7 +1067,7 @@ class SatelliteSettings(BaseSettings):
 
     model_config = SettingsConfigDict(extra="ignore")
 
-    url: str = "http://127.0.0.1:8770"
+    url: str = "http://127.0.0.1:8771"
     timeout_seconds: float = Field(default=10.0, gt=0)
 
 
