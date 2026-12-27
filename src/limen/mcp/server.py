@@ -55,6 +55,8 @@ from limen.mcp.tools import (
     run_monitor,
     satellite_images_start,
     satellite_images_status,
+    satellite_start,
+    satellite_status,
     text_context,
     text_save,
     top_comuni,
@@ -123,6 +125,11 @@ Read tools (open):
   saw: flood_km2 is a minimum, for observable_pct of the land only. With status
   not_observable, no_pass, not_yet or failed, or with water null (never looked
   for), it is not known: never say "no flood". Not an official warning.
+* satellite_status(analysis_id?) → what the TerraMind model saw on satellite
+  images after an event. outcome is observed (event_km2 is an estimate: give
+  visible_pct, caution and credit with it), not_observed or not_run (it is not
+  known, reason says why): report these two as they are, never as "no damage".
+  Zero km² does not prove that nothing happened.
 * cycle_status() → are scores and forecasts fresh enough to publish
   (`pronto`), what is late, and the jobs this server started.
 * text_context(aoi_id?, hazard?) → without aoi_id, the regions whose text is
@@ -161,6 +168,11 @@ Admin tools (MCP_ADMIN_TOKEN, fail-closed):
   around an event, in the background; `when` with its offset. Costs about 50
   units of the monthly Copernicus cap (the GFM water map costs none); asking
   again a few days later only fetches what was missing. Then poll satellite_images_status.
+* satellite_start(admin_token, istat_code, hazard, when) → analyse the satellite
+  images of one municipality after a flood or a wildfire (landslides have no
+  model: use the photos). Takes minutes and up to a few hundred units of the
+  monthly Copernicus cap, so only for a verified event worth a report. Then
+  poll satellite_status.
 * bulletin_archive(admin_token, from_day?, to_day?) → import the past DPC
   bulletins, each one once.
 
@@ -440,6 +452,11 @@ async def tool_satellite_images_status(set_id: str | None = None) -> dict[str, A
     return await satellite_images_status(set_id)
 
 
+async def tool_satellite_status(analysis_id: str | None = None) -> dict[str, Any]:
+    """What the satellite model saw after an event: observed, not observed or not run."""
+    return await satellite_status(analysis_id)
+
+
 async def tool_text_context(aoi_id: str | None = None, hazard: str | None = None) -> dict[str, Any]:
     """Numbers and writing rules for one region's text; without aoi_id, the regions to write."""
     return await text_context(aoi_id, hazard)
@@ -503,6 +520,17 @@ async def tool_satellite_images_start(
         return {"error": str(exc)}
 
 
+async def tool_satellite_start(
+    admin_token: str, istat_code: str, hazard: str, when: str
+) -> dict[str, Any]:
+    """Analyse the satellite images of a municipality after a flood or wildfire (admin only)."""
+    try:
+        return await satellite_start(istat_code, hazard, when, admin_token)
+    except AdminAuthError as exc:
+        log.warning("limen.mcp.satellite_start_denied", reason=str(exc))
+        return {"error": str(exc)}
+
+
 async def tool_text_save(
     admin_token: str,
     aoi_id: str,
@@ -554,6 +582,7 @@ STRUMENTI_LETTURA: tuple[Callable[..., Awaitable[Any]], ...] = (
     tool_situation,
     tool_cycle_status,
     tool_satellite_images_status,
+    tool_satellite_status,
     tool_text_context,
     tool_case_list,
     tool_case_check,
@@ -576,6 +605,7 @@ STRUMENTI_ADMIN: tuple[Callable[..., Awaitable[Any]], ...] = (
     tool_forecast_history,
     tool_cycle_start,
     tool_satellite_images_start,
+    tool_satellite_start,
     tool_text_save,
     tool_export,
     tool_event_record,

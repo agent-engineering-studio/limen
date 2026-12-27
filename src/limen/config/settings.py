@@ -1058,6 +1058,19 @@ class WekeoSettings(BaseModel):
     password: SecretStr | None = None
 
 
+class SatelliteSettings(BaseSettings):
+    """Il servizio che analizza le immagini dopo un evento (#1052), in `satellite/`.
+
+    È un container a parte, spento di base: se non risponde l'analisi risulta
+    «non eseguita» e il resto di Limen non se ne accorge.
+    """
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    url: str = "http://127.0.0.1:8771"
+    timeout_seconds: float = Field(default=10.0, gt=0)
+
+
 class CopernicusSettings(BaseSettings):
     """L'Early Warning Data Store di Copernicus (EWDS): GloFAS.
 
@@ -1979,6 +1992,7 @@ class Settings(BaseSettings):
     egms: EgmsSettings = Field(default_factory=EgmsSettings)
     geodati: GeodatiSettings = Field(default_factory=GeodatiSettings)
     copernicus: CopernicusSettings = Field(default_factory=CopernicusSettings)
+    satellite: SatelliteSettings = Field(default_factory=SatelliteSettings)
     wekeo: WekeoSettings = Field(default_factory=WekeoSettings)
     radar_archive: RadarArchiveSettings = Field(default_factory=RadarArchiveSettings)
     weather_batch: WeatherBatchSettings = Field(default_factory=WeatherBatchSettings)

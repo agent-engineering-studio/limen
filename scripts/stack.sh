@@ -95,6 +95,8 @@ if [ -n "$registry$domain$docker_limen" ]; then stack_profiles+=(--profile front
 [ -z "$domain" ] || stack_profiles+=(--profile proxy)
 # Sul Mac il server per Claude lo accende sempre mac.sh: senza il profilo `down` lo lascerebbe acceso.
 [ "$(env_value LIMEN_AGENTI)" = 0 ] && [ -z "$docker_limen" ] || stack_profiles+=(--profile agenti)
+# Le analisi satellitari: spente di base, chiedono i pesi e fino a 8 GB (docs/claude-mcp.md).
+[ "$(env_value LIMEN_SATELLITE)" != 1 ] || stack_profiles+=(--profile satellite)
 if [ -n "$registry" ] && [ -n "$(env_value LIMEN_LAB_IMAGE_TAG)" ]; then stack_profiles+=(--profile lab-follows-main); fi
 
 compose() { docker compose "${stack_args[@]}" "${stack_profiles[@]}" "$@"; }
@@ -160,7 +162,7 @@ case "${1:-}" in
     echo "[up] pronto. API http://localhost:8080/docs, mappa http://localhost:5173 (o il dominio)."
     echo "     I fattori statici li carica limen-core in background; i download: scripts/load_static_data.sh"
     ;;
-  down) compose --profile irene down ;;
+  down) compose --profile irene --profile satellite down ;;
   build) volumes; build ;;
   disco) ;;  # solo il controllo qui sopra
   db)

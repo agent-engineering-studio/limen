@@ -69,8 +69,8 @@ Non esporre la porta 8766 su Internet per aggirare il limite.
 
 ## Cosa può fare Claude
 
-Gli strumenti sono 49: 35 sui dati di Limen (`tool_*`) e 14 sui dati aperti.
-Quaranta leggono soltanto:
+Gli strumenti sono 51: 37 sui dati di Limen (`tool_*`) e 14 sui dati aperti.
+Quarantuno leggono soltanto:
 
 | Per sapere | Strumenti |
 |---|---|
@@ -82,13 +82,14 @@ Quaranta leggono soltanto:
 | gli eventi veri a confronto con la previsione e il bollettino | `tool_case_list`, `tool_case_check` |
 | la pioggia dal radar e il bollettino ufficiale | `tool_radar_*` |
 | le foto dal satellite già salvate | `tool_satellite_images_status` |
+| che cosa il modello ha visto dal satellite dopo un evento | `tool_satellite_status` |
 | le piogge prima delle frane | `tool_landslide_zone_rain`, `tool_rain_before_landslides` |
 | i dati aperti intorno a un punto | `rain_at`, `landslides_near`, `flood_water`, `ground_motion`, `evidence`, … |
 
-Nove strumenti scrivono o avviano calcoli: `tool_run_monitor`,
+Dieci strumenti scrivono o avviano calcoli: `tool_run_monitor`,
 `tool_build_report`, `tool_forecast_history`, `tool_cycle_start`,
-`tool_satellite_images_start`, `tool_text_save`, `tool_export`, `tool_event_record` e
-`tool_bulletin_archive`. Funzionano solo con
+`tool_satellite_images_start`, `tool_satellite_start`, `tool_text_save`,
+`tool_export`, `tool_event_record` e `tool_bulletin_archive`. Funzionano solo con
 `MCP_ADMIN_TOKEN` nel `.env` e con lo stesso valore passato alla chiamata.
 **Senza quella variabile sono spenti**, ed è l'impostazione consigliata.
 
@@ -111,6 +112,45 @@ senza consumare unità. In `water`, `flood_km2` è un minimo e vale solo per la
 parte dell'area che il satellite ha potuto giudicare (`observable_pct`). Con
 `not_observable`, `no_pass`, `not_yet` o `failed` non si sa: Claude non deve
 raccontarlo come «nessun allagamento». Non è un'allerta ufficiale.
+
+### L'analisi delle immagini satellitari
+
+`tool_satellite_start` fa stimare a un modello (TerraMind, di IBM ed ESA) i
+chilometri quadrati allagati o bruciati nel territorio di un Comune, dalle
+immagini radar e ottiche prima e dopo l'evento. L'esito, che si legge con
+`tool_satellite_status`, è uno di tre:
+
+| Esito | Vuol dire |
+|---|---|
+| `observed` | il satellite ha visto l'area; `event_km2` è una stima, con la quota visibile e l'avvertenza |
+| `not_observed` | nubi, o nessun passaggio utile: non si sa |
+| `not_run` | servizio spento, tempo scaduto, tetto delle unità: non si sa |
+
+Zero km² non prova che non sia successo niente: gli eventi piccoli spesso
+sfuggono al modello. Per le frane non c'è un modello. Il risultato non cambia
+un punteggio o un'allerta e non va sul sito pubblico.
+
+I modelli stanno in un servizio a parte, **spento di base**. Per accenderlo
+servono le credenziali del Copernicus Data Space, 1,4 GB di disco per i pesi e
+fino a 8 GB di memoria durante un'analisi:
+
+1. costruisci il servizio, `scripts/stack.sh compose --profile satellite build satellite`;
+2. scarica i pesi, alla versione fissata e controllati con la loro impronta:
+
+   ```bash
+   mkdir -p DATI/satellite/pesi DATI/satellite/analisi
+   docker run --rm -v DATI/satellite/pesi:/weights limen/satellite:0.1 \
+     python -m limen_satellite.weights /weights
+   ```
+
+   `DATI` è il valore di `DATA_ROOT` nel `.env`;
+3. scrivi `LIMEN_SATELLITE=1` nel `.env` e riavvia lo stack.
+
+Per spegnerlo togli la riga e lancia
+`scripts/stack.sh compose --profile satellite stop satellite`.
+
+Un'analisi usa decine o centinaia delle unità mensili, secondo l'area; quelle
+massime si prenotano prima di partire. Un Comune oltre 400 km² si rifiuta.
 
 Claude non può cambiare un punteggio, una classe o un'allerta: li calcola il
 motore di Limen, e Claude li legge.

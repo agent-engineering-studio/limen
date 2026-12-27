@@ -33,8 +33,18 @@ def test_il_backend_ha_i_suoi_servizi() -> None:
         "lab-api",
         "lab-updater",
         "mcp",
+        "satellite",
         "mosquitto",
     }
+
+
+def test_il_servizio_satellitare_e_spento_e_chiuso_di_base() -> None:
+    """#1052: si accende solo con il suo profilo e risponde solo a questa macchina."""
+    satellite = BACKEND["services"]["satellite"]
+    assert satellite["profiles"] == ["satellite"]
+    assert satellite["ports"] == ["${LIMEN_SATELLITE_BIND:-127.0.0.1}:8771:8771"]
+    assert set(satellite["environment"]) == {"CDSE_CREDENTIALS_FILE"}
+    assert "satellite" not in str([s.get("depends_on") for s in BACKEND["services"].values()])
 
 
 def test_il_frontend_ha_i_suoi_servizi_e_la_config_del_proxy() -> None:
