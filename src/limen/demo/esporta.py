@@ -477,9 +477,10 @@ async def esporta(
         for regione in aoi:
             nazionali |= await lettore.sezione(client, contratto.per_aoi, {"aoi": regione}, lette)
         nazionali |= await lettore.sezione(lab, contratto.lab, {}, lette)
-        nazionali[FOTO_SATELLITE] = await _foto_satellite(
-            client, nazionali[FOTO_SATELLITE], scritti
-        )
+        if FOTO_SATELLITE in nazionali:
+            nazionali[FOTO_SATELLITE] = await _foto_satellite(
+                client, nazionali[FOTO_SATELLITE], scritti
+            )
         for richiesta, payload in nazionali.items():
             scritti.scrivi(f"api/{nome_file(richiesta)}", payload)
         await ferma()
