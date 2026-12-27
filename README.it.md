@@ -44,6 +44,10 @@ Poi chiedi, per esempio: «Con Limen, com'è la situazione a Potenza oggi?» opp
 
 Il server per Claude parte con il resto. Sul Mac `scripts/mac.sh avvia` riaccende i calcoli, la mappa e il server, e `scripts/mac.sh ferma` lo spegne. I dettagli sono nella [guida all'installazione](./docs/guida/installare.md) e nella [guida per Claude](./docs/claude-mcp.md).
 
+## La documentazione
+
+Tutta la documentazione, divisa per domanda, è nella [wiki di Limen](./docs/README.md).
+
 ## Il collaudo
 
 Prima di chiamarla «prima versione», Limen passa undici prove: installazione da zero, dati, mappa, risposte a Claude, guasti, ripristino e sicurezza. Le prove, i criteri e i risultati sono in [Il collaudo](./docs/collaudo.md).

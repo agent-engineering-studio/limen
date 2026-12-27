@@ -124,6 +124,8 @@ const T = testi(
     ] as readonly (readonly [string, readonly Voce[]])[],
     libro: "Il libro",
     libroCosa: "Per approfondire, capitolo per capitolo.",
+    documentazione: "Tutta la documentazione",
+    documentazioneCosa: "La wiki completa del progetto su GitHub: manuale, API, dati, misure e decisioni.",
   },
   {
     titolo: "Wiki",
@@ -236,6 +238,8 @@ const T = testi(
     ],
     libro: "The book",
     libroCosa: "To go deeper, chapter by chapter. In Italian.",
+    documentazione: "All the documentation",
+    documentazioneCosa: "The full project wiki on GitHub: manual, API, data, measurements and decisions. Mostly in Italian.",
   },
 );
 
@@ -338,6 +342,12 @@ export default function WikiPage(): JSX.Element {
             </a>
           </h2>
           <p>{t.libroCosa}</p>
+          <h2>
+            <a href={config.docsUrl} target="_blank" rel="noreferrer">
+              {t.documentazione}
+            </a>
+          </h2>
+          <p>{t.documentazioneCosa}</p>
         </>
       )}
     </article>
