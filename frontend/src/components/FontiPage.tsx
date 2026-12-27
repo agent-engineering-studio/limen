@@ -37,7 +37,7 @@ const T = testi(
     copernicusTesto:
       "Una parte grande di Limen viene da Copernicus, il programma europeo di osservazione della Terra: dati gratuiti e aperti, senza registrazione o con una chiave gratuita. Ecco quali, da quale servizio e come Limen li legge.",
     copernicusNota:
-      "Limen non è un servizio Copernicus né è approvato dalla Commissione europea: usa i dati alle condizioni della loro licenza.",
+      "Limen non è un servizio Copernicus né è approvato dalla Commissione europea: usa i dati alle condizioni della loro licenza. Il programma è gestito dalla Commissione europea e i marchi Copernicus appartengono all'Unione europea.",
     ruolo: "Ruolo",
     licenza: "Licenza",
     attribuzione: "Attribuzione",
@@ -78,7 +78,7 @@ const T = testi(
     copernicusTesto:
       "A large part of Limen comes from Copernicus, the European Earth observation programme: free and open data, without registration or with a free key. Here is which, from which service and how Limen reads them.",
     copernicusNota:
-      "Limen is not a Copernicus service and is not endorsed by the European Commission: it uses the data under the terms of their licence.",
+      "Limen is not a Copernicus service and is not endorsed by the European Commission: it uses the data under the terms of their licence. The programme is managed by the European Commission and the Copernicus trade marks are owned by the European Union.",
     ruolo: "Role",
     licenza: "Licence",
     attribuzione: "Attribution",
