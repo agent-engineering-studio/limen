@@ -15,11 +15,17 @@
 -- (078) e le colonne di prima restano identiche. Nessun dato si riscrive.
 
 CREATE OR REPLACE VIEW v_comune_tiles AS
-WITH ordinati AS (
+WITH base AS (
+    -- Senza nemmeno una cella calcolata `m.measured` è vero (067: il LEFT JOIN
+    -- a vuoto dà NULL, letto «misurato»): mai calcolato è un buco come gli altri.
+    SELECT m.*, m.measured AND m.n_cells > 0 AS misurato
+    FROM mv_comune_risk m
+),
+ordinati AS (
     SELECT m.*,
            row_number() OVER (
                PARTITION BY m.istat_code
-               ORDER BY CASE WHEN m.measured THEN 0 ELSE 1 END,
+               ORDER BY CASE WHEN m.misurato THEN 0 ELSE 1 END,
                         CASE m.worst_class
                             WHEN 'VeryHigh' THEN 4
                             WHEN 'High'     THEN 3
@@ -30,16 +36,16 @@ WITH ordinati AS (
                         m.max_score DESC NULLS LAST,
                         m.hazard_type::text
            ) AS rn,
-           max(m.priority) FILTER (WHERE m.measured)
+           max(m.priority) FILTER (WHERE m.misurato)
                OVER (PARTITION BY m.istat_code) AS attention,
-           bool_or(m.measured) OVER (PARTITION BY m.istat_code) AS any_measured,
-           string_agg(m.hazard_type::text, ',') FILTER (WHERE NOT m.measured)
+           bool_or(m.misurato) OVER (PARTITION BY m.istat_code) AS any_measured,
+           string_agg(m.hazard_type::text, ',') FILTER (WHERE NOT m.misurato)
                OVER (
                    PARTITION BY m.istat_code
                    ORDER BY m.hazard_type::text
                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                ) AS non_misurati
-    FROM mv_comune_risk m
+    FROM base m
 )
 SELECT istat_code,
        name,

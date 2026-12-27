@@ -223,9 +223,9 @@ another map.** Each source is a SQL view or function; the path is
 |---|---|---|
 | `public.v_risk_tiles` | — (landslide only) | `cell_id`, `aoi_id`, `risk_score`, `risk_level`, `computed_at`, `measured` |
 | `public.risk_at` | `p_hazard` (default `landslide`), `hours_ago` (default 0) | `cell_id`, `risk_score`, `risk_level`, `measured` |
-| `public.multi_hazard_at` | none | `cell_id`, `worst_hazard`, `worst_level`, `worst_score`, `measured`, `hazards_scored`, `hazards_at_high` |
+| `public.multi_hazard_at` | none | `cell_id`, `worst_hazard`, `worst_level`, `worst_score`, `measured`, `hazards_scored`, `hazards_at_high`, `unmeasured_hazards` |
 | `public.forecast_at` | `p_horizon` (24, 48 or 72; default 24), `p_hazard` (empty = the worst) | `cell_id`, `risk_score`, `risk_level`, `worst_level`, `worst_hazard`, `target_at` |
-| `public.v_region_tiles` | — (landslide only) | `aoi_id`, `name`, `cells`, `moderate`, `high_or_above`, `max_score`, `risk_level` |
+| `public.v_region_tiles` | — (landslide only) | `aoi_id`, `name`, `cells`, `moderate`, `high_or_above`, `max_score`, `risk_level`, `measured` |
 | `public.v_comune_tiles` | — | `istat_code`, `name`, `worst_hazard`, `worst_class`, `max_score`, `attention`, `measured`, `unmeasured_hazards` |
 | `public.v_dpc_allerte_oggi` | — | `zona`, `livello` (0 green … 3 red), `emesso`: the day's official warning |
 

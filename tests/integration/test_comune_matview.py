@@ -147,6 +147,11 @@ async def test_la_tile_elenca_i_pericoli_non_misurati(reset_db: None) -> None:
         assert [c["unmeasured_hazards"] for c in await _celle_insieme(conn)] == [""] * 2
         # Un pericolo acceso ma mai calcolato è un buco come uno non misurato.
         await conn.execute("DELETE FROM latest_risk WHERE hazard_type = 'landslide'")
+        await conn.execute("SELECT refresh_mv_comune_risk()")
         mai = await _celle_insieme(conn)
+        comune_mai = await conn.fetchval(
+            "SELECT unmeasured_hazards FROM v_comune_tiles WHERE istat_code='C001'"
+        )
+    assert comune_mai == "landslide"
     assert pieno == ""
     assert [c["unmeasured_hazards"] for c in mai] == ["landslide"] * 2
