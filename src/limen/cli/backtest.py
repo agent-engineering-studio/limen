@@ -1371,17 +1371,32 @@ async def _fetch_cella_comune(aoi_id: str) -> dict[str, tuple[str, ...]]:
 # Open-Meteo historical fetch (one ERA5 series per sampling node)
 # ---------------------------------------------------------------------------
 async def _antecedenti_regione(
-    aoi_id: str, bbox: tuple[float, ...], start: datetime, end: datetime
+    aoi_id: str,
+    bbox: tuple[float, ...],
+    start: datetime,
+    end: datetime,
+    *,
+    model: str | None = None,
 ) -> Antecedenti | None:
-    """Gli antecedenti al centro dell'area, come li legge lo sweep operativo."""
+    """Gli antecedenti al centro dell'area, come li legge lo sweep operativo.
+
+    ``model`` è quello della pioggia: l'istanza Open-Meteo propria, senza un
+    modello nominato, risponde con tutti null e l'umidità resterebbe neutra.
+    """
     snapshot = await OpenMeteoHttpClient().get_meteo_snapshot(
         aoi_id=aoi_id,
         bbox=(bbox[0], bbox[1], bbox[2], bbox[3]),
         window_start=start - timedelta(days=31),
         window_end=end,
         use_archive=True,
+        model=model,
     )
     return Antecedenti.da_serie(list(snapshot.samples)) if snapshot is not None else None
+
+
+def suolo_misurato(antecedenti: Sequence[Antecedenti | None]) -> bool:
+    """Falso se nessun nodo ha un'ora di umidità: il motore userebbe il neutro."""
+    return any(a is not None and a.umidita for a in antecedenti)
 
 
 def rain_was_measured(node_rainfall: Sequence[SerieNodo]) -> bool:
@@ -2074,7 +2089,15 @@ async def run() -> int:
                     if modo == "nodo":
                         antecedenti = per_nodo
                     else:
-                        antecedenti = [await _antecedenti_regione(aoi_id, bbox, start, end)]
+                        antecedenti = [
+                            await _antecedenti_regione(aoi_id, bbox, start, end, model=rain_model)
+                        ]
+                    if not suolo_misurato(antecedenti):
+                        log.warning(
+                            "backtest.suolo.non_misurato",
+                            aoi_id=aoi_id,
+                            rain_model=rain_model or "default",
+                        )
                 if not rain_was_measured(node_rainfall):
                     # Zero millimetres on every node for the whole window is
                     # not weather, it is a model the archive does not serve.

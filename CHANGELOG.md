@@ -8,6 +8,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+* **`limen backtest` legge l'umidità del suolo anche dall'istanza meteo propria
+  (#1066).** Senza un modello nominato l'istanza risponde vuoto, e la misura usava
+  un valore neutro senza dirlo. Se l'umidità manca ancora, ora il comando avvisa.
 * **Un'area con un pericolo non misurato e gli altri calmi è grigia, non calma
   (#1066).** `v_comune_tiles` e `multi_hazard_at` elencano i pericoli senza misura
   in `unmeasured_hazards`, `v_region_tiles` espone `measured` (migrazione 140).
