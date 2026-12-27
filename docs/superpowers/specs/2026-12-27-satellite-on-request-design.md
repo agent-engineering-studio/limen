@@ -1,6 +1,6 @@
 # Satellite images and analysis on request
 
-Date: 2026-12-27. Status: draft, awaiting approval. Issues: #1050, #1051, #1052 (part C). Epic: #1047.
+Date: 2026-12-27. Status: approved 2026-12-27. Issues: #1050, #1051, #1052 (part C). Epic: #1047.
 
 ## Intent
 
