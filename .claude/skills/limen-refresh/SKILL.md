@@ -17,7 +17,7 @@ Tutti i passi stanno in `scripts/refresh.sh`. Tu lo lanci, leggi l'esito e lo ra
    scripts/refresh.sh
    ```
 
-   Rilanciarlo riprende solo ciò che oggi non è riuscito. `--forza` solo se l'utente chiede di rifare l'aggiornamento di oggi. `--prova` prepara e controlla senza pubblicare.
+   Rilanciarlo riprende solo ciò che oggi non è riuscito. `--forza` solo se l'utente chiede di rifare l'aggiornamento di oggi. `--prova` prepara e controlla senza pubblicare. `--pubblica` manda online l'ultima fotografia già controllata, anche quella fatta con `tool_export`: solo se l'utente lo chiede.
 
 3. Alla fine guarda il codice d'uscita:
 

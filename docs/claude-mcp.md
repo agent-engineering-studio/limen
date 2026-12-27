@@ -28,9 +28,9 @@ claude mcp add --scope user --transport stdio limen -- \
 Il comando legge il `.env` di quella cartella, quindi si collega allo stesso
 database di Limen.
 
-Se invece Limen gira tutto in Docker, collega l'indirizzo locale. Su un Mac il
-server lo accende già `scripts/mac.sh avvia`; su Linux serve `LIMEN_AGENTI=1`
-nel `.env`, poi `make up`:
+Se invece Limen gira tutto in Docker, collega l'indirizzo locale. Il server
+parte con il resto dello stack (`scripts/mac.sh avvia` su un Mac, `make up` su
+Linux):
 
 ```sh
 claude mcp add --scope user --transport http limen http://127.0.0.1:8766/mcp
@@ -90,6 +90,11 @@ Otto strumenti scrivono o avviano calcoli: `tool_run_monitor`,
 `tool_bulletin_archive`. Funzionano solo con
 `MCP_ADMIN_TOKEN` nel `.env` e con lo stesso valore passato alla chiamata.
 **Senza quella variabile sono spenti**, ed è l'impostazione consigliata.
+
+`tool_cycle_start` porta i dati in pari e `tool_export` prepara la fotografia
+del sito e la controlla: funzionano anche quando Claude è collegato al
+container. **Nessuno strumento pubblica**: per mandare online l'ultima
+fotografia controllata si lancia `scripts/refresh.sh --pubblica` sul computer.
 
 Claude non può cambiare un punteggio, una classe o un'allerta: li calcola il
 motore di Limen, e Claude li legge.

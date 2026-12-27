@@ -229,6 +229,7 @@ condivise=(
   "$(dotenv GEOSERVER_SHAPEFILE_DIR)"
   "$RADICE/sealing"
   "$RADICE/osm"
+  "$RADICE/demo"
 )
 [ -n "${condivise[1]}" ] || condivise[1]="$RADICE/geoserver"
 for d in "${condivise[@]}"; do

@@ -9,7 +9,7 @@ import LayerCataloguePage from "../components/LayerCataloguePage";
 import { defaultApiClient } from "../lib/api-client";
 import { costruisciCatalogo, filtraCatalogo, statoStatico } from "../lib/catalogo-livelli";
 import { MapStateProvider, useMapState } from "../lib/map-state";
-import { modeOfPage, pageFromHash } from "../lib/navigation";
+import { MENU_PUBBLICO, pageFromHash, vociAttive } from "../lib/navigation";
 import { OVERLAYS } from "../lib/overlays";
 import { fireEvent, render, screen, waitFor, within } from "../test-utils";
 import type { LayersCoverageResponse, StaticLayerCoverage } from "../types";
@@ -140,7 +140,7 @@ describe("il catalogo", () => {
 describe("la rotta", () => {
   it("#/livelli apre il catalogo, nel monitoraggio", () => {
     expect(pageFromHash("#/livelli")).toBe("livelli");
-    expect(modeOfPage("livelli")).toBe("monitoring");
+    expect(vociAttive(MENU_PUBBLICO, "livelli")[0]).toBe("analysis");
   });
 });
 

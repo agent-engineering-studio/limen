@@ -433,6 +433,24 @@ A novembre, dopo il cancello sull'innesco e alla soglia «Moderato», il 74 %
 (232 su 312) con un carico medio del 9,7 %, ma fino al 15 % in alcune regioni:
 l'obiettivo resta da raggiungere.
 
+### 9. Il suolo coperto da cemento: una bocciatura e un «non si sa»
+
+**L'ipotesi.** La mappa Copernicus 2024 del suolo coperto da asfalto e cemento
+può migliorare le previsioni di frane e allagamenti da pioggia.
+
+**Frane: scartato.** Con le frane raccontate dalla cronaca il dato aiuta in 16
+regioni su 18. Con l'inventario ufficiale IFFI aiuta in 2 su 20 e in 10
+peggiora. La spiegazione più semplice è che le frane si segnalano di più vicino
+a case e strade. Il dato non entra nel punteggio delle frane[^suolo-frane].
+
+**Allagamenti: non si può dire.** Il motore usa già questo dato. Per verificare
+se con la mappa nuova prevede meglio servono almeno 30 allagamenti urbani
+datati: ce ne sono 2. La mappa 2024 è in uso perché quella del 2018 non si
+scarica più, non perché sia stata promossa da una misura[^suolo-citta].
+
+[^suolo-frane]: [Protocollo ed esito](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/protocollo-hrl-frane-1061.md), 26 dicembre 2026.
+[^suolo-citta]: [Conteggio degli episodi](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/suolo_allagamenti_urbani_2026-12-26.md) ed [effetto sui punteggi](https://github.com/agent-engineering-studio/limen/blob/main/docs/misure/suolo_2024_effetto_2026-12-26.md), 26 dicembre 2026.
+
 !!! info "Perché raccontare quello che non funziona"
     Un finanziatore, un ente o un ricercatore che legge solo i successi non
     ha modo di sapere quanto fidarsi. Un registro pubblico delle prove

@@ -19,7 +19,7 @@
 #   LIMEN_IMAGE_PREFIX (+ LIMEN_IMAGE_TAG)  immagini da GHCR invece che costruite (#303)
 #   LIMEN_DOMINIO                           reverse proxy Caddy e SPA statica (#306)
 #   LIMEN_GEOSERVER=1                       GeoServer, solo per i WMS di PAI e IFFI (#426)
-#   LIMEN_AGENTI=1                          il server MCP per gli agenti
+#   LIMEN_AGENTI=0                          senza il server MCP per Claude e gli altri agenti
 #   LIMEN_IRENE=0                           niente IRENE (7 GB di memoria, 770 MB di pesi)
 #   LIMEN_SENSORI_DIR                       core monta il certificato dell'ingestore (#252)
 #   LIMEN_LAB_IMAGE_TAG (con il registro)   lab e lab-api seguono main (lab-updater)
@@ -51,6 +51,10 @@ controlla_disco() {
 # Upstream postgis/postgis non ha arm64: su Apple Silicon l'immagine multi-arch.
 if [ "$(uname -m)" = arm64 ]; then POSTGIS_BASE=${POSTGIS_BASE:-imresamu/postgis:16-3.5}; fi
 export POSTGIS_BASE=${POSTGIS_BASE:-postgis/postgis:16-3.5}
+# Le fotografie del sito stanno dove le cerca scripts/refresh.sh sull'host.
+disco_dati=$(env_value LIMEN_DISCO_DATI)
+[ -z "$disco_dati" ] || export LIMEN_FOTO_DIR="${disco_dati%/}/limen/demo"
+unset disco_dati
 # Il bootstrap GeoServer legge dati montati dall'host: gira con l'uid di chi li ha.
 GEO_INIT_UID=$(id -u)
 GEO_INIT_GID=$(id -g)
@@ -89,8 +93,8 @@ stack_profiles=(--profile meteo)
 [ "$(env_value LIMEN_GEOSERVER)" != 1 ] || stack_profiles+=(--profile geoserver)
 if [ -n "$registry$domain$docker_limen" ]; then stack_profiles+=(--profile frontend-static); else stack_profiles+=(--profile frontend); fi
 [ -z "$domain" ] || stack_profiles+=(--profile proxy)
-# Sul Mac il server per Claude lo accende mac.sh: senza il profilo `down` lo lascerebbe acceso.
-[ "$(env_value LIMEN_AGENTI)" != 1 ] && [ -z "$docker_limen" ] || stack_profiles+=(--profile agenti)
+# Sul Mac il server per Claude lo accende sempre mac.sh: senza il profilo `down` lo lascerebbe acceso.
+[ "$(env_value LIMEN_AGENTI)" = 0 ] && [ -z "$docker_limen" ] || stack_profiles+=(--profile agenti)
 if [ -n "$registry" ] && [ -n "$(env_value LIMEN_LAB_IMAGE_TAG)" ]; then stack_profiles+=(--profile lab-follows-main); fi
 
 compose() { docker compose "${stack_args[@]}" "${stack_profiles[@]}" "$@"; }
@@ -105,6 +109,9 @@ volumes() {
   data_root=${data_root:-$(env_value LIMEN_DATA_ROOT)}
   data_root=${data_root:-$STACK_ROOT/data}
   mkdir -p "$data_root/ispra-idrogeo" "$data_root/copernicus-ems"
+  # Senza, lo stack parte lo stesso: è `tool_export` che poi dice di non poter scrivere.
+  mkdir -p "${LIMEN_FOTO_DIR:-$data_root/demo}" ||
+    echo "[stack] non riesco a creare la cartella delle fotografie" >&2
 }
 
 wait_api() {

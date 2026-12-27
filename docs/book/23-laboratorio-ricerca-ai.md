@@ -290,6 +290,11 @@ automaticamente verificati. L'assenza di una notizia non dimostra
 l'assenza di un evento. Il Failure Agent propone cause falsificabili
 e non sostituisce le verifiche di radar, inventari e portate.
 
+Un esempio è il suolo coperto da cemento ([capitolo 5](05-misurare.md)): sulle
+frane di cronaca sembrava utile, sull'inventario ufficiale no. Un dato si prova
+su due verità raccolte in modo diverso, e con meno casi del minimo fissato prima
+l'esito è «inconcludente».
+
 ## Adozione, UI e governo
 
 ```mermaid

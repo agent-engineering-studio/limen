@@ -1,96 +1,138 @@
-// «Notifiche» (#838): il bot attivo spiega l'iscrizione, quello spento i passi
-// per chi installa, e un errore non dichiara mai il bot attivo.
+// «Notifiche» sul sito pubblico (#1066): comuni previsti sopra soglia, avvisi
+// partiti, e un elenco vuoto che dice perché è vuoto.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import NotificationsPage from "../components/NotificationsPage";
 import { defaultApiClient } from "../lib/api-client";
-import { modeOfPage, pageFromHash } from "../lib/navigation";
-import { render, screen, waitFor } from "../test-utils";
-import type { TelegramNotificationsResponse } from "../types";
+import { render, screen, waitFor, within } from "../test-utils";
+import type { ComuneAlertItem, ComuneAlertsResponse, ForecastSchedule, HazardType } from "../types";
 
-function risposta(extra: Partial<TelegramNotificationsResponse>): TelegramNotificationsResponse {
-  return {
-    configured: true,
-    bot_username: "limen_allerte_bot",
-    bot_url: "https://t.me/limen_allerte_bot",
-    max_municipalities: 10,
-    commands: [
-      {
-        command: "/comune",
-        usage: "/comune <nome>",
-        description_it: "Iscrive al comune.",
-        description_en: "Subscribes to a municipality.",
-      },
-      {
-        command: "/stop",
-        usage: "/stop",
-        description_it: "Cancella la chat.",
-        description_en: "Deletes the chat.",
-      },
-    ],
-    messages: [
-      { kind: "alert", command: null, description_it: "Le allerte.", description_en: "Alerts." },
-      {
-        kind: "forecast",
-        command: "/previsioni",
-        description_it: "Le previsioni.",
-        description_en: "Forecasts.",
-      },
-    ],
-    ...extra,
-  };
-}
+const comune = (nome: string, alert: boolean | null): ComuneAlertItem => ({
+  istat_code: nome,
+  name: nome,
+  aoi_id: "it-toscana",
+  lon: null,
+  lat: null,
+  value: alert === null ? null : 0.5,
+  cutoff: 0.4,
+  alert,
+  measured_now: alert !== null,
+  level: alert ? "High" : null,
+});
 
-afterEach(() => vi.restoreAllMocks());
+const risposta = (
+  hazard: HazardType,
+  horizon_h: number,
+  items: ComuneAlertItem[],
+  day: string | null = "2026-12-30",
+): ComuneAlertsResponse => ({ hazard, horizon_h, day, items });
+
+const programma = (notices_checked: boolean): ForecastSchedule => ({
+  notices_checked,
+  cells: { next_run_at: null, last_run_by_hazard: {} },
+  interval_hours: 6,
+  horizon_hours: 48,
+  next_run_at: null,
+  running_since: null,
+  last_run: null,
+});
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  vi.spyOn(defaultApiClient, "getForecastAlerts").mockResolvedValue({ items: [] });
+  vi.spyOn(defaultApiClient, "getForecastSchedule").mockResolvedValue(programma(true));
+  vi.spyOn(defaultApiClient, "getComuneAlerts").mockImplementation((h, ore = 0) =>
+    Promise.resolve(risposta(h, ore, [comune("Lucca", false)])),
+  );
+});
+
+const sezione = (nome: string) => within(screen.getByRole("region", { name: nome }));
 
 describe("NotificationsPage", () => {
-  it("ha la sua rotta nel menu del monitoraggio", () => {
-    expect(pageFromHash("#/notifiche")).toBe("notifiche");
-    expect(modeOfPage("notifiche")).toBe("monitoring");
-  });
-
-  it("con il bot attivo dà il link, i comandi e la privacy", async () => {
-    vi.spyOn(defaultApiClient, "getTelegramNotifications").mockResolvedValue(risposta({}));
-    render(<NotificationsPage />);
-    const link = await screen.findByRole("link", { name: /@limen_allerte_bot/ });
-    expect(link).toHaveAttribute("href", "https://t.me/limen_allerte_bot");
-    expect(screen.getByText("Notifiche Telegram attive")).toBeInTheDocument();
-    expect(screen.getByText("/comune <nome>")).toBeInTheDocument();
-    expect(screen.getByText(/Le previsioni\./)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Dati personali" })).toHaveAttribute(
-      "href",
-      "#/privacy",
-    );
-    expect(screen.queryByText(/non ancora attive/)).not.toBeInTheDocument();
-  });
-
-  it("in inglese usa le descrizioni inglesi", async () => {
-    vi.spyOn(defaultApiClient, "getTelegramNotifications").mockResolvedValue(risposta({}));
-    render(<NotificationsPage />, { lingua: "en" });
-    expect(await screen.findByText(/Subscribes to a municipality\./)).toBeInTheDocument();
-  });
-
-  it("senza bot dice che non è attivo e dà i passi per crearlo", async () => {
-    vi.spyOn(defaultApiClient, "getTelegramNotifications").mockResolvedValue(
-      risposta({ configured: false, bot_username: null, bot_url: null }),
+  it("dice comune, pericolo e orizzonte, e conta i non misurati", async () => {
+    vi.spyOn(defaultApiClient, "getComuneAlerts").mockImplementation((h, ore = 0) =>
+      Promise.resolve(
+        risposta(
+          h,
+          ore,
+          h === "flood" && ore === 72
+            ? [comune("Pisa", true), comune("Lucca", false), comune("Prato", null)]
+            : [comune("Lucca", false)],
+        ),
+      ),
     );
     render(<NotificationsPage />);
-    expect(
-      await screen.findByText("Notifiche Telegram non ancora attive su questa installazione"),
-    ).toBeInTheDocument();
+
+    const allagamenti = sezione("Allagamento");
+    expect(await allagamenti.findByText("1 comune sopra soglia")).toBeInTheDocument();
+    const riga = allagamenti.getByText(/Pisa \(/).closest("li")!;
+    expect(riga).toHaveTextContent("fra 72 ore, per il 30 dicembre");
+    expect(riga).toHaveTextContent("1 comune non misurato: non si sa.");
+    expect(riga).not.toHaveTextContent("Lucca");
+    expect(sezione("Frana").getAllByText(/Nessun comune sopra soglia, su 1 misurati/)).toHaveLength(3);
+  });
+
+  it.each([
+    ["senza corsa", () => Promise.resolve(risposta("flood", 24, [], null))],
+    ["tutto non misurato", () => Promise.resolve(risposta("flood", 24, [comune("Pisa", null)]))],
+    ["lettura fallita", () => Promise.reject(new Error("404"))],
+  ])("%s: non calcolata, mai «nessun comune»", async (_nome, legge) => {
+    vi.spyOn(defaultApiClient, "getComuneAlerts").mockImplementation(legge);
+    render(<NotificationsPage />);
+
+    await waitFor(() => expect(screen.getAllByText(/Non calcolata o non disponibile/)).toHaveLength(9));
+    expect(screen.queryByText(/Nessun comune sopra soglia/)).toBeNull();
+  });
+
+  it("un avviso senza comune dice la regione e quante celle", async () => {
+    vi.spyOn(defaultApiClient, "getForecastAlerts").mockResolvedValue({
+      items: [
+        {
+          aoi_id: "it-toscana",
+          hazard_type: "flood",
+          horizon_h: 48,
+          max_level: "High",
+          max_score: 0.46,
+          cells_alerted: 2,
+          summary: null,
+          dispatched_at: "2026-12-27T02:51:42Z",
+          istat_code: null,
+          comune: null,
+        },
+      ],
+    });
+    render(<NotificationsPage />);
+
+    const riga = (await screen.findByText(/2 celle da 1 km²/)).closest("tr")!;
+    expect(riga).toHaveTextContent("Allagamento");
+    expect(riga).toHaveTextContent("a +48 ore");
+    expect(riga).toHaveTextContent("03:51");
+  });
+
+  it("nessun avviso: lo dice solo se il controllo è girato", async () => {
+    const { unmount } = render(<NotificationsPage />);
+    expect(await screen.findByText("Nessun avviso partito nelle ultime 72 ore.")).toBeInTheDocument();
+    unmount();
+
+    vi.spyOn(defaultApiClient, "getForecastSchedule").mockResolvedValue(programma(false));
+    render(<NotificationsPage />);
+    expect(await screen.findByText(/non risulta che il controllo/)).toBeInTheDocument();
+    expect(screen.queryByText("Nessun avviso partito nelle ultime 72 ore.")).toBeNull();
+  });
+
+  it("spiega come accendere il bot e non chiede niente al bot", () => {
+    const bot = vi.spyOn(defaultApiClient, "getTelegramNotifications");
+    const { container } = render(<NotificationsPage />);
+
     expect(screen.getByRole("link", { name: "@BotFather" })).toBeInTheDocument();
-    expect(screen.getByText(/NOTIFICATIONS__TELEGRAM__SUBSCRIPTIONS__ENABLED=true/)).toBeInTheDocument();
-    expect(screen.getByText(/docker compose up -d --no-deps api core/)).toBeInTheDocument();
-    expect(screen.queryByText("Notifiche Telegram attive")).not.toBeInTheDocument();
+    expect(screen.getByText(/BOT_TOKEN=<token>/)).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/chat_id/);
+    expect(bot).not.toHaveBeenCalled();
   });
 
-  it("se la lettura fallisce non dichiara il bot attivo", async () => {
-    vi.spyOn(defaultApiClient, "getTelegramNotifications").mockRejectedValue(new Error("rete"));
-    render(<NotificationsPage />);
-    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
-    expect(screen.getByText(/Non riesco a sapere/)).toBeInTheDocument();
-    expect(screen.queryByText("Notifiche Telegram attive")).not.toBeInTheDocument();
-    expect(screen.queryByText(/non ancora attive/)).not.toBeInTheDocument();
+  it("in inglese", async () => {
+    render(<NotificationsPage />, { lingua: "en" });
+    expect(await screen.findByText("No notice sent in the last 72 hours.")).toBeInTheDocument();
   });
 });

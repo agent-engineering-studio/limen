@@ -1,10 +1,12 @@
-// Il piè di pagina del sito pubblico: attribuzioni e collegamenti.
+// Il piè di pagina fuori dalla mappa: attribuzioni e collegamenti.
 
 import type { JSX } from "react";
 
 import { BMC_PAGINA } from "../../lib/buymeacoffee";
 import { AVVISO_DI_PIENA, copernicusModificato, meteoEcmwf } from "../../lib/attribuzioni";
 import { testi, useLingua, useTesti } from "../../lib/i18n";
+import { config } from "../../lib/env";
+import { indirizzoPubblico } from "../../lib/sito-pubblico";
 import { LinkDemo } from "../FasciaDemo";
 
 const T = testi(
@@ -15,6 +17,7 @@ const T = testi(
     privacy: "Dati personali",
     partecipa: "Come partecipare",
     sostieni: "Sostieni Limen",
+    sito: "Sito pubblico",
   },
   {
     dati: "ISPRA IdroGEO and IFFI (CC BY-SA 4.0), CNR-IRPI (CC BY 4.0), ISTAT, ECMWF and others",
@@ -23,6 +26,7 @@ const T = testi(
     privacy: "Personal data",
     partecipa: "How to take part",
     sostieni: "Support Limen",
+    sito: "Public site",
   },
 );
 
@@ -41,7 +45,13 @@ export default function PiePagina(): JSX.Element {
         {AVVISO_DI_PIENA[lingua]} {meteoEcmwf(undefined, lingua)}
       </p>
       <p className="zen-pie-link">
-        <LinkDemo />
+        {config.demo ? (
+          <LinkDemo />
+        ) : (
+          <a href={indirizzoPubblico()} target="_blank" rel="noreferrer">
+            {t.sito}
+          </a>
+        )}
         <a href="#/partecipare">{t.partecipa}</a>
         <a href="#/privacy">{t.privacy}</a>
         <a href={BMC_PAGINA} target="_blank" rel="noreferrer">

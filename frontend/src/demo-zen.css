@@ -32,6 +32,20 @@ html[data-sito="pubblico"] {
   .zen-nav a:hover {
     color: var(--ink);
   }
+  .zen-nav .nav-modo {
+    padding: 4px 0;
+    border-radius: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    box-shadow: none;
+    color: var(--muted);
+    font-size: inherit;
+    font-weight: 400;
+  }
+  .zen-nav .nav-modo:hover {
+    color: var(--ink);
+  }
+  .zen-nav .nav-modo.on,
   .zen-nav a[aria-current="page"] {
     color: var(--ink);
     border-bottom-color: var(--accent);
@@ -106,8 +120,7 @@ html[data-sito="pubblico"] {
   }
 
   /* Home. */
-  .zen-colonna,
-  .zen-pie {
+  .zen-colonna {
     max-width: 660px;
     margin: 0 auto;
     padding-inline: 24px;
@@ -140,28 +153,6 @@ html[data-sito="pubblico"] {
     border-bottom: 2px solid var(--accent);
     padding-bottom: 4px;
   }
-  .zen-pie {
-    padding-block: 40px 48px;
-    font-size: 12.5px;
-    line-height: 1.6;
-    color: var(--muted);
-  }
-  .zen-pie p {
-    margin: 0 0 8px;
-  }
-  .zen-pie a,
-  .zen-pie .link-demo a {
-    color: var(--ink-soft);
-  }
-  .zen-pie-link {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 14px;
-  }
-  .zen-pie .link-demo {
-    justify-content: flex-start;
-  }
-
   /* Mappa a tutta pagina: la testata le sta sopra, su un fondo scuro. */
   .app-shell.is-dashboard {
     position: relative;

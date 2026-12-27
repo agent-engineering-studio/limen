@@ -25,6 +25,8 @@ interface ViteEnv {
   readonly VITE_MAP_GLYPHS_URL?: string;
   /** Base URL of the published book (Zensical), for the contextual links. */
   readonly VITE_BOOK_URL?: string;
+  /** Il sito pubblico, dove stanno le pagine che l'installazione non ha (#1066). */
+  readonly VITE_PUBLIC_SITE_URL?: string;
 }
 
 const env: ViteEnv =
@@ -131,4 +133,8 @@ export const config = {
   // sua copia. Il default è il `site_url` di zensical.toml. Solo link: la
   // scheda della cella non dipende mai dal sito del libro per mostrare i dati.
   bookUrl: (env.VITE_BOOK_URL || "https://agentengineering.it/limen/libro/").replace(/\/*$/, "/"),
+  publicSiteUrl: (env.VITE_PUBLIC_SITE_URL || "https://agentengineering.it/limen/").replace(
+    /\/*$/,
+    "/",
+  ),
 } as const;

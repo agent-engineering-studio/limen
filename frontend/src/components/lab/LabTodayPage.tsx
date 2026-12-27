@@ -214,7 +214,7 @@ const T = testi(
     falsiSenza: "Senza un evento",
     falsiAttesa: "Ancora da giudicare",
     proveTitolo: "Prove in corso",
-    nessunaProva: "Nessuna prova in corso o in coda.",
+    nessunaProva: "Nessuna prova in corso o in coda. Le prove girano solo dove il laboratorio è acceso: questo elenco vuoto non dice niente sui risultati.",
     fineProve: (d: string, n: number) =>
       `${n === 1 ? "La prova dovrebbe finire" : `Le ${n} prove, una dopo l'altra, dovrebbero finire`} verso ${d}.`,
     fineProveIgnote: (n: number) =>
@@ -392,7 +392,7 @@ const T = testi(
     falsiSenza: "Without an event",
     falsiAttesa: "Still to judge",
     proveTitolo: "Trials in progress",
-    nessunaProva: "No trial running or queued.",
+    nessunaProva: "No trial running or queued. Trials only run where the laboratory is on: this empty list says nothing about the results.",
     fineProve: (d: string, n: number) =>
       `${n === 1 ? "The trial should end" : `The ${n} trials, one after another, should end`} around ${d}.`,
     fineProveIgnote: (n: number) =>
