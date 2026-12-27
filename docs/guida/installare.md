@@ -12,7 +12,8 @@
 | I dati | l'ultima fotografia pubblicata | ricalcolati ogni ora |
 | Le regioni | quelle della fotografia | quelle che scegli |
 | Interrogare i dati | no | sì, da API, da Claude o da QGIS |
-| Avvisi | no | Telegram, email, MQTT, webhook |
+| Le pagine | tutte: mappa, analisi, laboratorio, wiki, dati | mappa, stato dell'installazione, regioni; per il resto apre il sito pubblico |
+| Avvisi | solo l'elenco | Telegram, email, MQTT, webhook |
 
 ## Cosa serve
 
@@ -118,6 +119,8 @@ Per aggiungere una regione dopo, cambia `INSTALLAZIONE__REGIONI` e rilancia il c
 | quattro volte al giorno | previsione a 24, 48 e 72 ore |
 | ogni notte | manutenzione, controlli e backup |
 
+Il laboratorio di ricerca, che misura quanto ci prendono i modelli, su Linux è già acceso. Su un Mac è spento perché usa fino a 3 GB di memoria in più: per accenderlo scrivi `LIMEN_LAB=1` nel `.env` e rilancia `scripts/mac.sh avvia`.
+
 Il computer deve restare acceso. Se è spento la mappa mostra l'ultimo calcolo, con la sua data.
 
 La parte sugli incendi ha bisogno di storia: l'installazione ricostruisce i giorni passati, e per rifarlo c'è `docker exec limen-core limen fwi-backfill`. Senza, i suoi indici impiegano circa un mese ad assestarsi.
@@ -127,6 +130,16 @@ La parte sugli incendi ha bisogno di storia: l'installazione ricostruisce i gior
 - **Dalla mappa.** Clicca una cella o cerca un comune.
 - **Da un programma.** L'API è pubblica e di sola lettura; l'elenco completo è su `/docs` della tua installazione. Gli esempi sono in [Integrazioni](#/integrazioni).
 - **Da Claude.** Limen ha un server MCP, cioè un collegamento per gli assistenti AI. Claude legge i dati e risponde in italiano, senza chiavi dentro Limen. Non può cambiare un punteggio. La [guida per collegarlo](https://github.com/agent-engineering-studio/limen/blob/main/docs/claude-mcp.md) ha i comandi pronti.
+
+## Pubblicare una copia statica
+
+Su un Mac con i dati su un disco esterno puoi pubblicare la tua fotografia dei dati su GitHub Pages, come fa il sito pubblico:
+
+- `scripts/refresh.sh` fa tutto: backup, dati in pari, fotografia, controlli, pubblicazione.
+- `scripts/refresh.sh --prova` prepara e controlla la fotografia senza pubblicarla. Può farlo anche Claude, con lo strumento `tool_export`.
+- `scripts/refresh.sh --pubblica` pubblica l'ultima fotografia che ha superato i controlli, se ha meno di 24 ore.
+
+Si pubblica solo dal computer, mai da un container: lì dentro non c'è il token di GitHub.
 
 ## Backup e ripristino
 

@@ -380,9 +380,21 @@ def test_pubblica_sceglie_l_ultima_fotografia_pronta(refresh: Refresh) -> None:
 
     assert esito.returncode == 0, esito.stderr
     assert refresh.passi == ["pubblica --si", str(demo / "2026-12-21-100000")]
-    assert (demo / ".ultima-pubblicazione").read_text().strip()
+    # Non è di oggi: la corsa quotidiana deve ancora pubblicare la sua.
+    assert not (demo / ".ultima-pubblicazione").exists()
     assert not (demo / ".ultimo-backup").exists()
     assert not (demo / ".refresh.lock").exists()
+
+
+def test_pubblica_una_fotografia_di_oggi_vale_per_la_giornata(refresh: Refresh) -> None:
+    demo = refresh.disco / "limen/demo"
+    di_oggi = demo / f"{datetime.now(UTC):%Y-%m-%d}-000000-abcd"
+    di_oggi.mkdir(parents=True)
+    (di_oggi / ".pronta").touch()
+    refresh.pubblicazione("exit 0")
+
+    assert refresh.lancia("--pubblica").returncode == 0
+    assert (demo / ".ultima-pubblicazione").read_text().strip()
 
 
 def test_pubblica_senza_fotografie_pronte_o_fallita(refresh: Refresh) -> None:

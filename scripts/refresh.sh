@@ -153,7 +153,10 @@ pubblica() { # pubblica CARTELLA
   dico "pubblico"
   scripts/pubblica_demo.sh --si "$1" 2>&1 | tee -a "$LOG" || fermo "pubblicazione non riuscita: vedi $LOG"
   touch "$1/.pronta"
-  echo "$OGGI" >"$SITO_FATTO"
+  # Una fotografia di ieri non toglie quella di oggi alla corsa quotidiana.
+  case "${1##*/}" in
+    "$(date -u +%F)"-*) echo "$OGGI" >"$SITO_FATTO" ;;
+  esac
 }
 if [ "$PUBBLICA" = 1 ]; then
   pronta=$(find "$DEMO" -mindepth 2 -maxdepth 2 -name .pronta | sort -r | head -n 1)

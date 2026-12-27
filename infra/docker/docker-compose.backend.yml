@@ -740,6 +740,8 @@ services:
     volumes:
       # Le fotografie, nella cartella da cui l'host le pubblica.
       - ${LIMEN_FOTO_DIR:-${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/demo}:/var/lib/limen/demo
+      # `export-demo` passa dalle rotte dell'API, che aprono l'object store.
+      - limen-objects:/var/lib/limen/objects:ro
     ports:
       - "${LIMEN_MCP_BIND:-127.0.0.1}:8766:8766"
     # Senza questa riga il container eredita dall'immagine la sonda dell'API,

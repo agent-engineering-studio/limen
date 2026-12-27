@@ -49,8 +49,9 @@ else
 fi
 export COLIMA_HOME="$radice/colima"
 socket="unix://$COLIMA_HOME/limen/docker.sock"
-# Senza laboratorio e agenti: qui si calcola, si esporta e si guarda.
+# Gli agenti mai; il laboratorio solo se chiesto, perché pesa su memoria e disco.
 servizi=(postgres openmeteo openmeteo-sync-ifs openmeteo-sync-icon core api pg_tileserv)
+[ "$(env_value LIMEN_LAB)" != 1 ] || servizi+=(lab)
 vista=(frontend-static mcp)
 indirizzo=http://localhost:5173
 if [ -n "$(env_value LIMEN_DOMINIO)" ]; then

@@ -5257,6 +5257,8 @@ html[lang="en"] .app-nav a {
   margin: 0 auto;
 }
 .guida-testo.explainer {
+  /* Con i margini automatici una cella di griglia si allarga al contenuto. */
+  width: 100%;
   max-width: 780px;
   min-width: 0;
 }

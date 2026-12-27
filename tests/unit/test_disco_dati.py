@@ -220,6 +220,14 @@ def test_mac_accende_anche_la_mappa_e_il_server_per_claude(clone: Path) -> None:
     assert "http://localhost:5173" in esito.stdout
 
 
+def test_mac_accende_il_laboratorio_solo_se_chiesto(clone: Path) -> None:
+    for valore, atteso in (("0", "pg_tileserv"), ("1", "pg_tileserv lab")):
+        esito, chiamate = _mac(clone, f"LIMEN_LAB={valore}\n")
+        assert esito.returncode == 0, esito.stderr
+        calcoli = next(r for r in chiamate.splitlines() if " up -d" in r)
+        assert calcoli.endswith(atteso)
+
+
 def test_mac_con_un_dominio_accende_anche_il_proxy(clone: Path) -> None:
     esito, chiamate = _mac(clone, "LIMEN_DOMINIO=localhost\n")
     accesi = [r for r in chiamate.splitlines() if " up -d" in r]

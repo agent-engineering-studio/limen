@@ -38,7 +38,7 @@ bundle. A route the product does not have opens on the public site. The containe
 Covers: FR-001, FR-002, FR-003, FR-004, FR-008, FR-009, FR-011, FR-012, FR-013, FR-014, SC-002
 
 **Files:** create `frontend/src/pagine/{tipi,operative,pubbliche,prodotto}.ts(x)`,
-`frontend/src/lib/sito-pubblico.ts`, `frontend/src/components/RegistraSensorePage.tsx`; modify `App.tsx`,
+`frontend/src/lib/sito-pubblico.ts`, `frontend/src/components/SulSitoPubblico.tsx`; modify `App.tsx`,
 `AppNav.tsx`, `HomePage.tsx`, `lib/navigation.ts`, `lib/env.ts`, `vite.config.ts`, `InstallazionePage.tsx`,
 `zen/PiePagina.tsx`, `Dockerfile`, `docker-compose.frontend.yml`, `env/network.env.example`.
 
@@ -51,13 +51,13 @@ Covers: FR-001, FR-002, FR-003, FR-004, FR-008, FR-009, FR-011, FR-012, FR-013, 
 - `indirizzoPubblico(hash: string): string`; `apriSulSitoPubblico(pagine: Pagine, hash: string): string | null`,
   the address when the product does not have the page, else `null`. In the public build always `null`.
 
-- [ ] Tests (`src/__tests__/prodotti.test.tsx`): menu entries and order of both products; every public entry
+- [x] Tests (`src/__tests__/prodotti.test.tsx`): menu entries and order of both products; every public entry
   has a page; `#/come-funziona/in-breve` and `#/laboratorio?x=1` give the public address with the hash
   kept; `#/installazione?token=abc`, `#/dashboard?cella=…`, `#/regioni` and `""` give `null`; a click on a
   removed route calls `window.open` and not the hash; an empty variable gives the default address.
-- [ ] Implement; the build of the operator bundle fails if a module of a removed page or its text enters it
+- [x] Implement; the build of the operator bundle fails if a module of a removed page or its text enters it
   (plugin in `vite.config.ts`, list of files, `generateBundle`).
-- [ ] Both builds pass: `npm run build` and `VITE_DEMO=1 npx vite build --base=/limen/`; compare sizes.
+- [x] Both builds pass: `npm run build` and `VITE_DEMO=1 npx vite build --base=/limen/`; compare sizes.
 
 ### Task 2: notifications from the snapshot
 
@@ -69,11 +69,11 @@ it and shown in `InstallazionePage`), `NotificationsPage.test.tsx`, new `StatoBo
 - Sources: `getComuniAlerts` for hazard × horizon 24/48/72 (municipalities over the threshold),
   `getForecastAlerts({ sinceHours: 72 })` (notices sent, region when there is no municipality),
   `getForecastSchedule` (did the run succeed).
-- [ ] Tests: a row shows municipality, hazard, horizon; empty with a successful run says that no
+- [x] Tests: a row shows municipality, hazard, horizon; empty with a successful run says that no
   municipality is over the threshold; empty with no successful run, or a failed read, says that it was not
   computed; municipalities not measured are counted, never dropped in silence; the page has the steps to
   turn on the bot; no text contains `chat_id` or a token value.
-- [ ] Implement; `npx vitest run` on the two files.
+- [x] Implement; `npx vitest run` on the two files.
 
 ### Task 3: exports of a municipality from the map
 
@@ -84,10 +84,10 @@ Covers: FR-010
 
 - `EsportaComune({ comune }: { comune: ComuneRisk }): JSX.Element`: CSV, GeoJSON, PDF. In the public build
   `ComuniBoard` keeps `FissaNelWorkspace`; it must not import `WorkspacePage` in the operator build.
-- [ ] Tests: CSV and GeoJSON have the same content as the workspace export of one municipality; the PDF
+- [x] Tests: CSV and GeoJSON have the same content as the workspace export of one municipality; the PDF
   link is `dossierPdfUrl(config.apiUrl, [istat])`; events not readable ⇒ the export says so on screen;
   the side panel links to `#/regioni`.
-- [ ] Implement; run the workspace, board and new tests.
+- [x] Implement; run the workspace, board and new tests.
 
 ### Task 4: cycle and snapshot from the MCP container
 
@@ -106,10 +106,10 @@ Covers: FR-016, FR-017, FR-018
   process check stays as today.
 - A snapshot that passed the checks gets `.pronta`. `scripts/refresh.sh --pubblica` (host only) publishes the
   newest one with that mark and marks the site as done; none ⇒ exit 1.
-- [ ] Tests: the two modes in the container without `docker` or `gh` on the path; refusal of the default
+- [x] Tests: the two modes in the container without `docker` or `gh` on the path; refusal of the default
   mode; lock of the other side with a fresh and an old beat; `--pubblica` picks the newest ready snapshot
   and refuses an incomplete one; `avvia` finds the script in the image path.
-- [ ] Implement, `shellcheck`, the two test files, `mypy`.
+- [x] Implement, `shellcheck`, the two test files, `mypy`.
 
 ### Task 5: one setting for the laboratory worker
 
@@ -119,7 +119,7 @@ Covers: FR-015
 
 - `LIMEN_LAB=1` in the `.env` adds `lab` to the services of `mac.sh avvia`. On Linux it already starts with the
   stack. `lab-api` and `lab-agents` stay as they are.
-- [ ] Test: with and without the setting. Then implement.
+- [x] Test: with and without the setting. Then implement.
 
 ### Task 6: guides, skill and rules
 
@@ -128,7 +128,7 @@ Covers: FR-015, FR-017
 **Files:** `docs/guida/installare(.en).md` and generated content, `docs/claude-mcp.md`, `docs/manual.md`,
 `docs/manuale.md`, `.claude/skills/limen-refresh/SKILL.md`, `.claude/rules/frontend.md`, `CLAUDE.md` (frontend row).
 
-- [ ] Two products, how to publish a snapshot made through MCP, the laboratory setting.
+- [x] Two products, how to publish a snapshot made through MCP, the laboratory setting.
 
 ### Task 7: checks
 
