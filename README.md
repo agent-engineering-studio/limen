@@ -42,7 +42,14 @@ claude mcp add --scope user --transport http limen http://127.0.0.1:8766/mcp
 
 Then ask, for example: "With Limen, what is the situation in Potenza today?" or "Which municipalities in Puglia are most at risk, and why?". Claude reads the data and cannot change the scores.
 
-The server for Claude starts with the rest. On a Mac `scripts/mac.sh avvia` turns the computations, the map and the server on again, and `scripts/mac.sh ferma` turns it off. The details are in the [installation guide](./docs/guida/installare.en.md) and in the [guide for Claude](./docs/claude-mcp.md) (in Italian).
+The server for Claude starts with the rest. To check the connection, type `/mcp` inside Claude Code. To turn everything on and off:
+
+| | On | Off |
+|---|---|---|
+| Mac | `scripts/mac.sh avvia` | `scripts/mac.sh ferma` |
+| Linux | `make up` | `make down` |
+
+Claude only reads. The few tools that start a computation or save something are off until you write `MCP_ADMIN_TOKEN` in `.env`. The details are in the [installation guide](./docs/guida/installare.en.md) and in the [guide for Claude](./docs/claude-mcp.md) (in Italian).
 
 ## Documentation
 
