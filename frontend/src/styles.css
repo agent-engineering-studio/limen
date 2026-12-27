@@ -8586,3 +8586,76 @@ html[lang="en"] .app-nav a {
 .salute .mantine-List-itemLabel {
   min-width: 0;
 }
+
+/* --- Foto satellitari (#1047), dentro il riquadro dei livelli --- */
+.satellite-foto {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.satellite-foto p,
+.satellite-elenco,
+.satellite-dati {
+  margin: 0;
+  padding: 0;
+}
+.satellite-elenco {
+  list-style: none;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.satellite-voce {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+.satellite-voce:hover,
+.satellite-voce[aria-pressed="true"] {
+  background: var(--hover);
+}
+.satellite-voce[aria-pressed="true"] {
+  font-weight: 700;
+}
+.satellite-voce:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.satellite-scelta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.satellite-dati {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+}
+.satellite-dati dt {
+  color: var(--muted);
+}
+.satellite-dati dd {
+  margin: 0;
+}
+.satellite-assente,
+.satellite-credito {
+  color: var(--muted);
+}
+/* Il riquadro «Altro» del sito pubblico e quello dei livelli scorrono. */
+.map-livelli:has(.satellite-foto) {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.satellite-credito-mappa {
+  width: fit-content;
+  max-width: min(100%, 420px);
+  margin-bottom: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: 12px;
+}

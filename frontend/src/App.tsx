@@ -21,12 +21,15 @@ import PrevisioneTesta from "./components/PrevisioneTesta";
 import RicercaComune, { eCodiceIstat } from "./components/RicercaComune";
 import MapSidePanel, { SIDE_PANEL_ID } from "./components/MapSidePanel";
 import RiskMap from "./components/RiskMap";
+import SatellitePhotos, { CreditoFoto } from "./components/SatellitePhotos";
 import SelettoreVista from "./components/SelettoreVista";
 import SituationBar from "./components/SituationBar";
 import Timeline from "./components/Timeline";
 import ShadowPanel from "./components/ShadowPanel";
 import SulSitoPubblico from "./components/SulSitoPubblico";
 import { useForecastSchedule } from "./lib/forecast-schedule";
+import { useFotoSatellite } from "./lib/satellite-hooks";
+import { durataCamera } from "./lib/rilievo";
 import { useBuyMeACoffee } from "./lib/buymeacoffee";
 import { useAttributionHeight, useTopStackHeight } from "./lib/map-stack";
 import { MOBILE_PANEL_QUERY, statoDaHash, useMapState, type CellaPrevista } from "./lib/map-state";
@@ -316,6 +319,7 @@ export function App(): JSX.Element {
   const { lingua } = useLingua();
   const livelloAllerta = useLivelloAllerta();
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const foto = useFotoSatellite();
   const zoomSlotRef = useRef<HTMLDivElement | null>(null);
   const pilaAlta = useTopStackHeight();
   const attribuzione = useAttributionHeight();
@@ -548,6 +552,19 @@ export function App(): JSX.Element {
     </>
   );
   const controlloLivelli = (
+    <>
+    <SatellitePhotos
+      stato={foto}
+      onVola={([ovest, sud, est, nord]) =>
+        mapRef.current?.fitBounds(
+          [
+            [ovest, sud],
+            [est, nord],
+          ],
+          { padding: 40, duration: durataCamera(900) },
+        )
+      }
+    />
     <OverlayControl
       attivi={overlayAttivi}
       onToggle={toggleOverlay}
@@ -555,6 +572,7 @@ export function App(): JSX.Element {
       onOpacita={impostaOpacita}
       zoom={area?.zoom ?? config.defaultZoom}
     />
+    </>
   );
 
   const cercaComune = (
@@ -630,7 +648,13 @@ export function App(): JSX.Element {
           <CompareMaps confronto={confronta} mapRef={mapRef} />
         ) : (
           <>
-            <RiskMap mapRef={mapRef} zoomSlotRef={zoomSlotRef} attribuzioneRef={attribuzione.ref} />
+            <RiskMap
+              mapRef={mapRef}
+              zoomSlotRef={zoomSlotRef}
+              attribuzioneRef={attribuzione.ref}
+              foto={foto.foto}
+              onErroreFoto={foto.segnalaRotta}
+            />
             {config.demo ? null : (
               <LivelloAttivo orizzonte={orizzonte} zoom={area?.zoom ?? config.defaultZoom} />
             )}
@@ -689,6 +713,7 @@ export function App(): JSX.Element {
         {confronta ? null : (
         <div className="map-pila map-pila-basso">
           <div className="map-legenda">
+            <CreditoFoto stato={foto} />
             {config.demo ? (
               <>
                 <LivelloAttivo orizzonte={orizzonte} zoom={area?.zoom ?? config.defaultZoom} />
