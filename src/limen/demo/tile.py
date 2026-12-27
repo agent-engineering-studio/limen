@@ -147,7 +147,7 @@ VISTE: dict[str, Vista] = {
         layer="public.v_comune_tiles",
         sql=(
             "SELECT istat_code, name, worst_hazard::text AS worst_hazard, worst_class, "
-            "n_alert, measured, geom FROM v_comune_tiles"
+            "n_alert, measured, unmeasured_hazards, geom FROM v_comune_tiles"
         ),
         campi={
             "istat_code": _TESTO,
@@ -156,6 +156,7 @@ VISTE: dict[str, Vista] = {
             "worst_class": _TESTO,
             "n_alert": _NUM,
             "measured": _BOOL,
+            "unmeasured_hazards": _TESTO,
         },
         fonti=(_METEO, _FRANE, _IDRAULICA, _RADAR, _ISTAT),
         zoom=(6, 10),

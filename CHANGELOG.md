@@ -8,6 +8,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+* **Nella vista larga un comune con un pericolo non misurato e gli altri calmi è
+  grigio, non calmo (#1066).** `v_comune_tiles` elenca i pericoli senza misura in
+  `unmeasured_hazards` (migrazione 140). Punteggi e classi non cambiano.
 * **`limen cycle`, `forecast-history`, `monitor-once` e gli strumenti MCP
   equivalenti si fermano se il servizio meteo locale non ha un indirizzo dove
   girano (#1066).** Lanciati a mano dal computer sostituivano la previsione buona

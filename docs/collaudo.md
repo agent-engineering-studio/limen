@@ -129,12 +129,10 @@ I più importanti; l'elenco completo è nel [CHANGELOG](../CHANGELOG.md).
 - **Installazione:** non scaricava da sola i dati essenziali, non si poteva rilanciare senza un indirizzo
   pubblico e si fermava se un altro programma usava le stesse porte.
 
-### Un limite ancora aperto
+### Il comune grigio nella vista larga
 
-Con la vista larga sull'Italia, un comune prende il colore del pericolo peggiore **fra quelli misurati**. Se
-le frane non sono misurate ma un altro pericolo sì, a quella distanza il comune non diventa grigio. Avvicinando
-la mappa, le celle mostrano il grigio giusto. Nei dati di oggi il caso non si presenta: tutte le celle sono
-misurate. Per correggerlo serve cambiare la struttura del database, e quindi una decisione del curatore.
+Durante il collaudo, con la vista larga sull'Italia, un comune con le frane non misurate e gli altri pericoli
+calmi sembrava calmo. Ora è grigio. Se un altro pericolo è almeno moderato, il comune tiene quel colore.
 
 ### Che cosa manca oggi, e che cosa cambia
 

@@ -4,13 +4,13 @@ import type { HazardType } from "../types";
 import { coloreComune } from "../lib/risk-tiles";
 import { COLORE_IGNOTO, riskColorsFor } from "../lib/risk-colors";
 
-function colore(hazard: HazardType, multi: boolean, zoom: number, peggiore: string, classe: string, measured = true): string {
+function colore(hazard: HazardType, multi: boolean, zoom: number, peggiore: string, classe: string, measured = true, nonMisurati?: string): string {
   const e = expression.createExpression(coloreComune(hazard, multi, 8), "fill-color");
   if (e.result === "error") throw new Error(JSON.stringify(e.value));
   return String(
     e.value.evaluate({ zoom }, {
       type: 3,
-      properties: { worst_hazard: peggiore, worst_class: classe, measured },
+      properties: { worst_hazard: peggiore, worst_class: classe, measured, ...(nonMisurati === undefined ? {} : { unmeasured_hazards: nonMisurati }) },
     } as never),
   );
 }
@@ -31,5 +31,26 @@ describe("il colore dei comuni", () => {
 
   it("con tutti i pericoli resta il peggiore dei tre", () => {
     expect(colore("landslide", true, 9, "wildfire", "Moderate")).toBe(riskColorsFor("landslide").Moderate);
+  });
+
+  it("calmo sugli altri ma con le frane non misurate è grigio, non calmo", () => {
+    for (const classe of ["None", "Low"]) {
+      expect(colore("landslide", true, 7.2, "wildfire", classe, true, "landslide")).toBe(COLORE_IGNOTO);
+      expect(colore("landslide", false, 7.2, "wildfire", classe, true, "landslide")).toBe(COLORE_IGNOTO);
+    }
+  });
+
+  it("un pericolo da Moderato in su resta colorato anche se un altro non è misurato", () => {
+    expect(colore("landslide", true, 7.2, "wildfire", "Moderate", true, "landslide")).toBe(
+      riskColorsFor("landslide").Moderate,
+    );
+  });
+
+  it("il buco di un altro pericolo non ingrigisce quello scelto", () => {
+    expect(colore("landslide", false, 7.2, "landslide", "Low", true, "flood")).toBe(riskColorsFor("landslide").Low);
+  });
+
+  it("tutto misurato resta com'era", () => {
+    expect(colore("landslide", true, 7.2, "landslide", "Low", true, "")).toBe(riskColorsFor("landslide").Low);
   });
 });

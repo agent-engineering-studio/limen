@@ -295,8 +295,12 @@ export function filtroSoglia(
   return [
     "any",
     ["==", ["get", "measured"], false],
+    // Solo il layer dei comuni porta l'elenco dei pericoli senza misura.
+    ...(prop === "worst_class"
+      ? [["!=", ["coalesce", ["get", "unmeasured_hazards"], ""], ""]]
+      : []),
     ["in", ["get", prop], ["literal", SOPRA_SOGLIA]],
-  ] as maplibregl.FilterSpecification;
+  ] as unknown as maplibregl.FilterSpecification;
 }
 
 // Le stazioni si scaricano solo a livello acceso: una sorgente GeoJSON con un

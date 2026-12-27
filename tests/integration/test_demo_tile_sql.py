@@ -220,6 +220,10 @@ async def test_le_tile_statiche(reset_db: None, pg_pool: object, tmp_path: Path)
 
     comuni = _elementi(tmp_path / "comuni.pmtiles", "public.v_comune_tiles")
     assert {(c["istat_code"], c["measured"]) for c in comuni} == {("007003", False)}
+    # Nessun pericolo misurato ⇒ tutti e tre in elenco.
+    assert {frozenset(c["unmeasured_hazards"].split(",")) for c in comuni} == {
+        frozenset({"landslide", "flood", "wildfire"})
+    }
     regioni = _tile(tmp_path / "regioni.pmtiles")
     assert {z for z, _, _ in regioni} == set(range(9))
     with (tmp_path / "divergenza.pmtiles").open("rb") as f:

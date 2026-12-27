@@ -40,6 +40,14 @@ describe("solo sopra soglia", () => {
       ["in", ["get", "worst_level"], ["literal", ["Moderate", "High", "VeryHigh"]]],
     ]);
   });
+
+  it("acceso tiene anche i comuni con un pericolo non misurato", () => {
+    expect(filtroSoglia("worst_class", true)).toContainEqual([
+      "!=",
+      ["coalesce", ["get", "unmeasured_hazards"], ""],
+      "",
+    ]);
+  });
 });
 
 describe("ispettore accanto alla cella", () => {

@@ -105,3 +105,30 @@ async def test_la_ricerca_trova_il_comune_per_codice_istat(reset_db: None) -> No
     assert [c["istat_code"] for c in per_codice] == ["C001"]
     assert [c["istat_code"] for c in per_nome] == ["C001"]
     assert pezzo == []
+
+
+async def test_la_tile_elenca_i_pericoli_non_misurati(reset_db: None) -> None:
+    """Frane non misurate e incendi calmi: la vista lo dice (#1066)."""
+    await _seed_minimal()
+    async with acquire() as conn:
+        await conn.execute("UPDATE hazards SET enabled = hazard IN ('landslide', 'wildfire')")
+        await conn.execute("UPDATE risk_assessments SET measured = false")
+        await conn.execute(
+            "INSERT INTO risk_assessments (cell_id, hazard_type, score, class, computed_at, "
+            "horizon, pipeline_version, measured) "
+            "SELECT id, 'wildfire', 0.1, 'None', now(), 'now', 'v1', true FROM grid_cells"
+        )
+        await conn.execute("SELECT rebuild_latest_risk()")
+        await conn.execute("SELECT refresh_mv_comune_risk()")
+        tile = await conn.fetchrow("SELECT * FROM v_comune_tiles WHERE istat_code='C001'")
+        assert tile is not None
+        assert tile["measured"] is True
+        assert tile["worst_hazard"] == "wildfire"
+        assert tile["unmeasured_hazards"] == "landslide"
+
+        await conn.execute("UPDATE latest_risk SET measured = true")
+        await conn.execute("SELECT refresh_mv_comune_risk()")
+        pieno = await conn.fetchval(
+            "SELECT unmeasured_hazards FROM v_comune_tiles WHERE istat_code='C001'"
+        )
+    assert pieno == ""

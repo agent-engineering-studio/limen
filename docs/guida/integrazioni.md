@@ -232,7 +232,7 @@ string.
 | `public.multi_hazard_at` | nessuno | `cell_id`, `worst_hazard`, `worst_level`, `worst_score`, `measured`, `hazards_scored`, `hazards_at_high` |
 | `public.forecast_at` | `p_horizon` (24, 48 o 72; default 24), `p_hazard` (vuoto = il peggiore) | `cell_id`, `risk_score`, `risk_level`, `worst_level`, `worst_hazard`, `target_at` |
 | `public.v_region_tiles` | — (solo frane) | `aoi_id`, `name`, `cells`, `moderate`, `high_or_above`, `max_score`, `risk_level` |
-| `public.v_comune_tiles` | — | `istat_code`, `name`, `worst_hazard`, `worst_class`, `max_score`, `attention`, `measured` |
+| `public.v_comune_tiles` | — | `istat_code`, `name`, `worst_hazard`, `worst_class`, `max_score`, `attention`, `measured`, `unmeasured_hazards` |
 | `public.v_dpc_allerte_oggi` | — | `zona`, `livello` (0 verde … 3 rosso), `emesso`: l'allerta ufficiale del giorno |
 
 Tre cose da sapere per usarle bene:
