@@ -85,7 +85,7 @@ describe("NotificationsPage", () => {
     expect(screen.queryByText(/Nessun comune sopra soglia/)).toBeNull();
   });
 
-  it("un avviso senza comune è della regione", async () => {
+  it("un avviso senza comune dice la regione e quante celle", async () => {
     vi.spyOn(defaultApiClient, "getForecastAlerts").mockResolvedValue({
       items: [
         {
@@ -104,7 +104,7 @@ describe("NotificationsPage", () => {
     });
     render(<NotificationsPage />);
 
-    const riga = (await screen.findByText(/tutta la regione/)).closest("tr")!;
+    const riga = (await screen.findByText(/2 celle da 1 km²/)).closest("tr")!;
     expect(riga).toHaveTextContent("Allagamento");
     expect(riga).toHaveTextContent("fra 48 ore");
     expect(riga).toHaveTextContent("03:51");

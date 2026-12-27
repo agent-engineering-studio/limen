@@ -8578,3 +8578,11 @@ html[lang="en"] .app-nav a {
 .zen-pie .link-demo {
   justify-content: flex-start;
 }
+
+/* I comandi lunghi dei passi del bot scorrono dentro il loro riquadro. */
+.salute .mantine-List-itemWrapper {
+  max-width: 100%;
+}
+.salute .mantine-List-itemLabel {
+  min-width: 0;
+}

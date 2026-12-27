@@ -45,7 +45,7 @@ const T = testi(
       "Nessun avviso in elenco, ma non risulta che il controllo degli avvisi sia girato di recente: non vuol dire che non ci sia pericolo.",
     avvisiNonLetti: "Gli avvisi non si leggono in questa fotografia.",
     soloUltimi: (n: number) => `Sono i ${n} più recenti: possono essercene altri.`,
-    regione: "tutta la regione",
+    celle: (n: number) => (n === 1 ? "1 cella da 1 km²" : `${n} celle da 1 km²`),
     colonne: { quando: "Partito", dove: "Dove", pericolo: "Pericolo", orizzonte: "Per", classe: "Classe" },
     ricevere: "Ricevere gli avvisi del tuo comune",
     ricevereTesto:
@@ -72,7 +72,7 @@ const T = testi(
       "No notice listed, but there is no sign that the notice check ran recently: it does not mean there is no hazard.",
     avvisiNonLetti: "Notices cannot be read in this snapshot.",
     soloUltimi: (n: number) => `These are the ${n} most recent: there may be more.`,
-    regione: "whole region",
+    celle: (n: number) => (n === 1 ? "one 1 km² cell" : `${n} cells of 1 km²`),
     colonne: { quando: "Sent", dove: "Where", pericolo: "Hazard", orizzonte: "For", classe: "Class" },
     ricevere: "Receiving your municipality's notices",
     ricevereTesto:
@@ -240,7 +240,7 @@ function Avvisi(): JSX.Element {
                     })}
                   </td>
                   <td>
-                    {a.comune ? `${a.comune}, ${nome(a.aoi_id)}` : `${nome(a.aoi_id)}, ${t.regione}`}
+                    {a.comune ? `${a.comune}, ${nome(a.aoi_id)}` : `${nome(a.aoi_id)}, ${t.celle(a.cells_alerted)}`}
                   </td>
                   <td>{NOMI_PERICOLO[lingua][a.hazard_type]}</td>
                   <td>{t.fra(a.horizon_h)}</td>
