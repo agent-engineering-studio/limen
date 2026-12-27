@@ -122,6 +122,12 @@ const COMUNE_LAYER_ID = "limen-comune-fill";
 const COMUNE_BADGE_ID = "limen-comune-badge";
 const WORST_HAZARD_LAYER_ID = "limen-worst-hazard";
 const WORST_HAZARD_LETTER_ID = "limen-worst-hazard-lettera";
+const FOTO_ID = "limen-foto";
+/** I riempimenti che coprirebbero la foto, pieni e attenuati. */
+const RIEMPIMENTI = [REGION_LAYER_ID, COMUNE_LAYER_ID, LAYER_ID];
+const OPACITA_CELLE = 0.7;
+const OPACITA_CON_FOTO = 0.15;
+const LIVELLO_FOTO = { id: FOTO_ID, type: "raster" as const, source: FOTO_ID };
 const COMUNE_MIN_ZOOM = 7;
 const COMUNE_MAX_ZOOM = 11;
 // Sotto questo zoom una cella da 1 km è sub-pixel: mostriamo il
@@ -273,6 +279,14 @@ export interface RiskMapProps {
   /** Alla prima apertura porta la mappa sulla posizione del browser, se è in
    *  Italia. Spento quando un link diretto ha già un posto da mostrare. */
   readonly geolocalizza?: boolean;
+  /** La foto satellitare da stendere sopra la base, sotto il rischio. */
+  readonly foto?: FotoMappa | null;
+  readonly onErroreFoto?: (url: string) => void;
+}
+
+export interface FotoMappa {
+  url: string;
+  coordinates: [[number, number], [number, number], [number, number], [number, number]];
 }
 
 const NESSUN_OVERLAY: ReadonlySet<string> = new Set();
@@ -433,6 +447,13 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
     multi ? "" : `?hazard=${encodeURIComponent(hazard)}`
   }`;
   const urlStazioniRef = useRef(urlStazioni);
+  const foto = props.foto ?? null;
+  const fotoRef = useRef(foto);
+  fotoRef.current = foto;
+  const erroreFotoRef = useRef(props.onErroreFoto);
+  erroreFotoRef.current = props.onErroreFoto;
+  // Il primo livello sopra la base e il rilievo: la foto sta subito sotto.
+  const sopraFotoRef = useRef<string | undefined>(undefined);
   const hazardRef = useRef<HazardType>(hazard);
   hazardRef.current = hazard;
   urlStazioniRef.current = urlStazioni;
@@ -698,7 +719,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
           // tiene la palette di default anche quando il selettore dice altro:
           // colorarla come l'incendio direbbe che mostra l'incendio.
           "fill-color": maplibreColorMatch() as never,
-          "fill-opacity": 0.7,
+          "fill-opacity": fotoRef.current ? OPACITA_CON_FOTO : OPACITA_CELLE,
           "fill-outline-color": "#2c3846",
         },
       },
@@ -712,7 +733,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
         maxzoom: COMUNE_MAX_ZOOM,
         paint: {
           "fill-color": coloreComune(hazard, multi, cellMinZoom) as never,
-          "fill-opacity": 0.7,
+          "fill-opacity": fotoRef.current ? OPACITA_CON_FOTO : OPACITA_CELLE,
           "fill-outline-color": "#2c3846",
         },
         ...conFiltro(COMUNE_LAYER_ID),
@@ -754,7 +775,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
           "fill-color": cellFillColor as never,
           // 0,7 e non meno: la scala è verificata a questa opacità sopra la
           // base scura, e più trasparente le classi si avvicinano.
-          "fill-opacity": 0.7,
+          "fill-opacity": fotoRef.current ? OPACITA_CON_FOTO : OPACITA_CELLE,
           "fill-outline-color": "#0a0e13",
         },
         ...conFiltro(LAYER_ID),
@@ -1169,6 +1190,15 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       conOpacita(l, fattoreDi(l.id, opacitaRef.current)),
     );
 
+    sopraFotoRef.current = presenti.find(
+      (l) => l.id !== BASEMAP_LAYER.id && l.id !== HILLSHADE_LAYER_ID,
+    )?.id;
+    if (fotoRef.current) {
+      sources[FOTO_ID] = { type: "image", ...fotoRef.current };
+      const sopra = layersConOpacita.findIndex((l) => l.id === sopraFotoRef.current);
+      layersConOpacita.splice(sopra, 0, LIVELLO_FOTO);
+    }
+
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: {
@@ -1332,6 +1362,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
     map.on("error", (e: unknown) => {
       const sourceId = (e as { sourceId?: string }).sourceId;
       if (sourceId === SOURCE_ID) setLivelloAssente(true);
+      if (sourceId === FOTO_ID && fotoRef.current) erroreFotoRef.current?.(fotoRef.current.url);
     });
     map.on("sourcedata", (e: maplibregl.MapSourceDataEvent) => {
       if (e.sourceId === SOURCE_ID && e.isSourceLoaded)
@@ -1442,6 +1473,40 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       map.off("idle", apply);
     };
   }, [esagerazione]);
+
+  // La foto satellitare, senza ricostruire la mappa.
+  const fotoApplicataRef = useRef(foto);
+  useEffect(() => {
+    if (foto === fotoApplicataRef.current) return;
+    fotoApplicataRef.current = foto;
+    const map = mappaRef.current;
+    if (!map) return;
+    const apply = (): void => {
+      const scelta = fotoRef.current;
+      const src = map.getSource(FOTO_ID) as maplibregl.ImageSource | undefined;
+      if (!scelta) {
+        if (src) {
+          map.removeLayer(FOTO_ID);
+          map.removeSource(FOTO_ID);
+        }
+      } else if (src) {
+        src.updateImage(scelta);
+      } else {
+        map.addSource(FOTO_ID, { type: "image", ...scelta });
+        map.addLayer(LIVELLO_FOTO, sopraFotoRef.current);
+      }
+      for (const id of RIEMPIMENTI) {
+        if (map.getLayer(id)) {
+          map.setPaintProperty(id, "fill-opacity", scelta ? OPACITA_CON_FOTO : OPACITA_CELLE);
+        }
+      }
+    };
+    if (map.isStyleLoaded()) apply();
+    else map.once("idle", apply);
+    return () => {
+      map.off("idle", apply);
+    };
+  }, [foto]);
 
   // I livelli di contesto, senza ricostruire la mappa.
   useEffect(() => {

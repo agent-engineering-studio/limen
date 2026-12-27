@@ -2011,3 +2011,39 @@ export interface Osservatorio {
   hazards: PericoloOss[];
   experiments: EsperimentoOss[];
 }
+
+export type SatelliteKind = "optical" | "radar";
+export type SatelliteMoment = "before" | "after";
+
+/** Una foto Sentinel di un'area (`GET /api/satellite/images`). */
+export interface SatelliteImage {
+  kind: SatelliteKind;
+  moment: SatelliteMoment;
+  /** Null: l'immagine non c'è, e `missing_reason` dice perché. */
+  file: string | null;
+  satellite: string | null;
+  acquired_at: string | null;
+  cloud_pct: number | null;
+  hours_from_event: number | null;
+  missing_reason: "cloudy" | "no_pass" | "not_yet" | "failed" | null;
+}
+
+export interface SatelliteSet {
+  id: string;
+  istat_code: string;
+  name: string;
+  aoi_id: string;
+  hazard: HazardType;
+  event_at: string;
+  created_at: string;
+  /** Ovest, sud, est, nord in gradi. */
+  bounds: [number, number, number, number];
+  attribution: string;
+  images: SatelliteImage[];
+}
+
+export interface SatelliteImagesResponse {
+  /** False: l'archivio non si è potuto leggere, non «nessuna immagine». */
+  available: boolean;
+  sets: SatelliteSet[];
+}
