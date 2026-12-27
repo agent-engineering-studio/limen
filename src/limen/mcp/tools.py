@@ -391,7 +391,9 @@ async def satellite_images_start(
     esito = await lavori.avvia_limen(
         "satellite_images", ["satellite-images", istat_code, pericolo.value, evento.isoformat()]
     )
-    return esito if "error" in esito else {**esito, "set_id": id_serie(evento, istat_code, pericolo)}
+    return (
+        esito if "error" in esito else {**esito, "set_id": id_serie(evento, istat_code, pericolo)}
+    )
 
 
 async def satellite_images_status(set_id: str | None = None) -> dict[str, Any]:

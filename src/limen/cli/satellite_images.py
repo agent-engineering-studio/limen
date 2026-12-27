@@ -185,6 +185,9 @@ class _Giro:
             dati = _in_webp(tiff, self.cfg.resa.qualita_webp)
         except (EmsError, httpx.HTTPError, RasterioError, ValueError) as exc:
             log.warning("integration.degraded", source="cdse", image=nome, error=str(exc))
+            gia = self.gia.get((tipo, momento))
+            if gia is not None and gia.file:
+                return gia
             return foto.Foto(kind=tipo, moment=momento, missing_reason="failed")
         await archivio.salva_foto(self.store, self.serie, nome, dati)
         return foto.Foto(

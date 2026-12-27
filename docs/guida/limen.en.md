@@ -185,6 +185,22 @@ sending anything, with those sent per cell. If they stay under the cap of
 72-hour forecasts become per municipality, and a municipality is notified
 again on the same day only if it moves up a class.
 
+### Satellite photos
+
+After an event Claude can ask Limen for the photos of the European Sentinel
+satellites over a municipality: one in colour and one from radar, before and
+after. When there are any, the list is in the layers panel of the map. Each
+photo states the satellite, the date, the hours from the event and, for the
+colour ones, how much cloud there was.
+
+- **They are for looking, not for computing**: no score, class or alert
+  changes because of a photo.
+- One point of the image is 10 metres wide: a small landslide or flood **may
+  not be visible**. Not seeing it does not mean it did not happen.
+- Radar sees at night and through clouds. Still water is dark.
+- When a photo is missing, Limen says why: too much cloud, no pass, not taken
+  yet, download failed.
+
 ## The territory in cells
 
 ### Why a 1 km grid

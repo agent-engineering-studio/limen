@@ -87,8 +87,10 @@ def stato() -> dict[str, Any]:
             "avviato": lavoro.avviato.isoformat(),
             "in_corso": codice is None,
             "riuscito": None if codice is None else codice == 0,
-            "ultime_righe": [_PERCORSO.sub("…", r) for r in righe if r.startswith("[refresh]") or "satellite_images." in r][
-                -5:
-            ],
+            "ultime_righe": [
+                _PERCORSO.sub("…", r)
+                for r in righe
+                if r.startswith("[refresh]") or "satellite_images." in r
+            ][-5:],
         }
     return out

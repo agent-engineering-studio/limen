@@ -27,8 +27,8 @@ from limen.config.catalogo_dati import catalogo_per
 from limen.config.settings import get_settings
 from limen.core.eventi import attribuzione
 from limen.core.logging import get_logger
-from limen.core.satellite_images import Serie, carica_config, scegli_pubbliche
 from limen.core.models.hazard import HazardType
+from limen.core.satellite_images import Serie, carica_config, scegli_pubbliche
 from limen.data.db import acquire
 from limen.demo.contratto import (
     Contratto,

@@ -15,7 +15,7 @@ import pytest
 from fastapi import FastAPI
 from rasterio.io import MemoryFile
 
-from limen.api.dependencies import get_deps
+from limen.api.dependencies import _get_deps
 from limen.api.endpoints import satellite
 from limen.cli import satellite_images as comando
 from limen.core import satellite_images as foto
@@ -47,9 +47,7 @@ def _scena(quando: datetime, *, tipo: str = "s2", orbita: int = 1, intera: bool 
 def _tiff(bande: list[int], lato: int = 8) -> bytes:
     dati = np.stack([np.full((lato, lato), b, dtype="uint8") for b in bande])
     with MemoryFile() as m:
-        with m.open(
-            driver="GTiff", width=lato, height=lato, count=len(bande), dtype="uint8"
-        ) as d:
+        with m.open(driver="GTiff", width=lato, height=lato, count=len(bande), dtype="uint8") as d:
             d.write(dati)
         return bytes(m.read())
 
@@ -190,9 +188,10 @@ async def test_quattro_foto_salvate_con_data_e_attribuzione(mondo: SimpleNamespa
     assert [(f.kind, f.moment) for f in serie.images] == list(foto.FOTO)
     assert serie.attribution == "Contains modified Copernicus Sentinel data 2026"
     assert [f.hours_from_event for f in serie.images] == [-48.0, 24.0, -120.0, 24.0]
-    with MemoryFile(
-        await archivio.leggi_foto(mondo.store, serie.id, "radar_after.webp")
-    ) as m, m.open() as src:
+    with (
+        MemoryFile(await archivio.leggi_foto(mondo.store, serie.id, "radar_after.webp")) as m,
+        m.open() as src,
+    ):
         assert src.driver == "WEBP"
 
 
@@ -221,12 +220,22 @@ async def test_le_nubi_sull_area_scartano_la_foto_ottica(mondo: SimpleNamespace)
     assert esito["mancanti"] == {"optical_before": "cloudy", "optical_after": "cloudy"}
 
 
-async def test_una_foto_gia_salvata_resta_se_lo_scarico_nuovo_fallisce(
-    mondo: SimpleNamespace,
-) -> None:
+async def test_uno_scarico_fallito_si_dice(mondo: SimpleNamespace) -> None:
     mondo.rotte = True
     esito = await _esegui(mondo)
-    assert set(esito["mancanti"].values()) == {"failed"}
+    assert set(esito["mancanti"].values()) == {"failed"} and esito["foto"] == 0
+
+
+async def test_una_foto_gia_salvata_resta_se_quella_nuova_fallisce(
+    mondo: SimpleNamespace,
+) -> None:
+    await _esegui(mondo)
+    mondo.s2 = [_scena(EVENTO - timedelta(days=1)), mondo.s2[1]]
+    mondo.rotte = True
+    esito = await _esegui(mondo)
+    assert esito["foto"] == 4
+    [serie] = await archivio.elenca(mondo.store)
+    assert serie.images[0].hours_from_event == -48.0
 
 
 async def test_si_conservano_solo_le_serie_piu_recenti(mondo: SimpleNamespace) -> None:
@@ -244,7 +253,7 @@ async def test_si_conservano_solo_le_serie_piu_recenti(mondo: SimpleNamespace) -
 def _client(store: object) -> httpx.AsyncClient:
     app = FastAPI()
     app.include_router(satellite.router)
-    app.dependency_overrides[get_deps] = lambda: SimpleNamespace(object_store=store)
+    app.dependency_overrides[_get_deps] = lambda: SimpleNamespace(object_store=store)
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
 
 

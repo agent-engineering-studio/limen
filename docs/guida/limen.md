@@ -175,6 +175,22 @@ partiti per cella. Se restano sotto il tetto del 10% dei comuni-giorno, le
 notifiche, Telegram, il riepilogo e le previsioni a 72 ore diventano per
 comune, e un comune riparte nello stesso giorno solo se sale di classe.
 
+### Le foto dal satellite
+
+Dopo un evento Claude può chiedere a Limen le foto dei satelliti europei
+Sentinel per il territorio di un comune: una a colori e una radar, prima e
+dopo. Se ce ne sono, l'elenco sta nel pannello dei livelli della mappa. Ogni
+foto dice il satellite, la data, le ore dall'evento e, per quelle a colori,
+quante nubi c'erano.
+
+- **Sono da guardare, non da calcolare**: nessun punteggio, classe o avviso
+  cambia per una foto.
+- Un punto dell'immagine è largo 10 metri: una frana o un allagamento piccoli
+  **possono non vedersi**. Non vederli non vuol dire che non ci siano stati.
+- Il radar vede anche di notte e attraverso le nubi. L'acqua ferma è scura.
+- Se una foto manca, Limen scrive perché: troppe nubi, nessun passaggio, non
+  ancora scattata, scarico fallito.
+
 ## Il territorio in celle
 
 ### Perché una griglia da 1 km

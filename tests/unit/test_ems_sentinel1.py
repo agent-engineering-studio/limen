@@ -90,8 +90,8 @@ def mondo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Mondo:
     async def attivazioni() -> list[Any]:
         return [SimpleNamespace(activation_code="EMSR762", event_time=_EVENTO)]
 
-    async def somma(*_a: object) -> float:
-        return m.speso
+    async def somma(_source: str, dataset: str, *_a: object) -> float:
+        return m.speso if dataset == ems_sentinel1.DATASET else 0.0
 
     async def registra(**kw: Any) -> int:
         m.registrate.append(kw)
