@@ -198,6 +198,7 @@ class CheckStatus:
         if self.state != "unknown":
             return None
         what = {_UNREAD.get(p.fact, _UNREAD_EVENTS) for p in self.progress if p.value is None}
+        what = what or {_UNREAD["always"]}
         return {
             lang: f"{said} {', '.join(sorted(w[k] for w in what))}"
             for k, (lang, said) in enumerate((("it", "non si legge:"), ("en", "not readable:")))
@@ -257,6 +258,8 @@ def evaluate(
     facts: Facts,
     newest: Mapping[str, Any] | None,
     finished: Mapping[str, Any] | None = None,
+    *,
+    runs_read: bool = True,
 ) -> CheckStatus:
     """``newest``: la corsa più recente; ``finished``: l'ultima finita, che resta
     l'ultimo rapporto mentre la seguente è in coda, corre o è fallita."""
@@ -267,7 +270,8 @@ def evaluate(
     decision = False
     if check.closed is not None:
         state = "failed" if check.closed.state == "failed" else "passed"
-    elif mature is None:
+    elif mature is None or (check.run is not None and mature and not runs_read):
+        # Senza il registro non si sa se una corsa c'è stata: non «maturo».
         state = "unknown"
     elif not mature:
         state = "waiting"

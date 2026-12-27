@@ -180,6 +180,8 @@ def test_outlets_are_counted_by_name_not_by_site() -> None:
     assert outlets([{"testata": "la Repubblica", "url": u} for u in two_sites]) == 1
     assert outlets([{"testata": "ANSA"}, {"ente": "Vigili del Fuoco"}]) == 2
     assert outlets([{"url": google}, {"url": google}]) == 0
+    copied = "Frana sulla statale 18, strada chiusa"
+    assert outlets([{"testata": t, "titolo": copied} for t in ("ANSA", "ANSA.it")]) == 1
 
 
 def test_a_partly_measured_day_is_never_calm() -> None:

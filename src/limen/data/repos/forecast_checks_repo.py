@@ -136,14 +136,23 @@ async def _runs(_: date) -> dict[str, int | None]:
                 return e.metriche
         return {}
 
-    canary = await last(
-        "glofas-canary", LIMEN_GLOFAS_CANARY_DATASET="reforecast", LIMEN_GLOFAS_CANARY_FORM="v5"
-    )
+    canary = [
+        e.metriche
+        for e in await esperimenti_repo.finished_by_commands(["glofas-canary"], 200)
+        if e.metriche
+        and e.parametri.get("LIMEN_GLOFAS_CANARY_DATASET") == "reforecast"
+        and e.parametri.get("LIMEN_GLOFAS_CANARY_FORM") == "v5"
+    ]
+    # Un ciclo pubblicato non sparisce: un catalogo che oggi non risponde non lo cancella.
+    if any(m.get("reference_cycle") for m in canary):
+        cycle: int | None = 1
+    else:
+        cycle = None if canary and canary[0].get("catalogue_read") is False else 0
     consistency = await last("quality-check", LIMEN_QUALITY_CHECK_NAME="forecast_consistency")
     return {
         "limen_errors": int((await last("forecast-vs-bulletin")).get("limen_errors", 0)),
         "explained_errors": int((await last("disagreements")).get("explained_errors", 0)),
-        "glofas_v5_cycle": int(canary.get("reference_cycle") is not None),
+        "glofas_v5_cycle": cycle,
         # `None` scritto dalla corsa: manca l'archivio del radar o delle previsioni.
         "rain_days": consistency.get("rain_days", 0),
     }
@@ -177,13 +186,13 @@ async def statuses(today: date | None = None) -> dict[str, Any]:
     runs: dict[str, dict[str, Any]] = {}
     finished: dict[str, dict[str, Any]] = {}
     names = [c.run_name for c in checks if c.run]
+    runs_read = True
     try:
         runs = await esperimenti_repo.latest_by_names(names)
         finished = await esperimenti_repo.latest_by_names(names, solo_finite=True)
     except Exception as exc:
         log.warning("integration.degraded", label="forecast_checks.latest_runs", error=str(exc))
-        # Senza il registro non si sa se una corsa c'è stata: non «maturo».
-        facts = dict.fromkeys(facts)
+        runs_read = False
     return {
         "generated_at": datetime.now(UTC).isoformat(),
         "checks": [
@@ -191,7 +200,15 @@ async def statuses(today: date | None = None) -> dict[str, Any]:
             for c in checks
             # Un controllo ritirato esce dall'elenco: non è né superato né fallito.
             if c.closed is None or c.closed.state != "withdrawn"
-            for status in (fc.evaluate(c, facts, runs.get(c.run_name), finished.get(c.run_name)),)
+            for status in (
+                fc.evaluate(
+                    c,
+                    facts,
+                    runs.get(c.run_name),
+                    finished.get(c.run_name),
+                    runs_read=runs_read,
+                ),
+            )
         ],
     }
 

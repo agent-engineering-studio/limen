@@ -38,6 +38,7 @@ from limen.data.repos import (
     quality_checks_repo,
     verifiche_eventi_repo,
 )
+from limen.data.repos.candidati_eventi_repo import conta_testate
 from limen.integrations.dpc.merging_archive import MergingArchive
 from limen.integrations.openmeteo import run_archive
 
@@ -67,18 +68,19 @@ _OUTCOMES = {"GO": "superato", "NO-GO": "non superato", "inconclusive": "non si 
 
 
 def outlets(sources: Any) -> int:
-    """Le fonti diverse di un evento, per nome della testata o dell'ente.
+    """Le fonti diverse di un evento: le testate, contate come fa la raccolta (lo stesso
+    articolo ricopiato vale una volta), più gli enti.
 
     Non per sito: gli eventi raccolti da soli hanno tutti il link di Google News, e una
     testata può avere più siti. Il sito vale solo se il nome manca.
     """
-    seen = set()
-    for f in sources if isinstance(sources, list) else []:
-        name = str(f.get("testata") or f.get("ente") or "").strip().casefold()
+    rows = [f for f in sources if isinstance(f, dict)] if isinstance(sources, list) else []
+    others = set()
+    for f in rows:
         host = urlsplit(str(f.get("url") or "")).netloc.removeprefix("www.")
-        if name or (host and host != "news.google.com"):
-            seen.add(name or host)
-    return len(seen)
+        if not f.get("testata") and (f.get("ente") or (host and host != "news.google.com")):
+            others.add(str(f.get("ente") or host).strip().casefold())
+    return conta_testate(tuple(rows)) + len(others)
 
 
 async def _events(hazard: HazardType, start: date, end: date) -> list[fa.AcceptanceEvent]:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -61,6 +62,41 @@ def test_unknown_says_what_was_not_read() -> None:
         reason = fc.evaluate(c, dict.fromkeys(fc.FACTS), None).as_dict()["reason"]
         assert reason["it"].startswith("non si legge: ") and len(reason["en"]) > 15
     assert fc.evaluate(CHECKS["rain_bias"], {"rain_days": 0}, None).as_dict()["reason"] is None
+
+
+def test_without_the_run_registry_a_mature_check_is_unknown_with_its_true_counts() -> None:
+    got = fc.evaluate(CHECKS["acceptance_flood"], _full(), None, runs_read=False).as_dict()
+    assert got["state"] == "unknown" and "corse del laboratorio" in got["reason"]["it"]
+    assert got["progress"][0]["value"] == 10_000
+    few = fc.evaluate(CHECKS["acceptance_flood"], dict.fromkeys(fc.FACTS, 0), None, runs_read=False)
+    assert few.state == "waiting"
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected"),
+    [
+        ([{"reference_cycle": None, "catalogue_read": True}], 0),
+        ([{"reference_cycle": None, "catalogue_read": False}], None),
+        (
+            [{"reference_cycle": None, "catalogue_read": False}, {"reference_cycle": "2026-12-13"}],
+            1,
+        ),
+        ([], 0),
+    ],
+)
+async def test_an_unreadable_catalogue_is_not_a_missing_cycle(
+    monkeypatch: pytest.MonkeyPatch, answers: list[dict[str, Any]], expected: int | None
+) -> None:
+    from limen.data.repos import forecast_checks_repo as repo
+
+    form = {"LIMEN_GLOFAS_CANARY_DATASET": "reforecast", "LIMEN_GLOFAS_CANARY_FORM": "v5"}
+
+    async def _finished(commands: list[str], _: int) -> list[Any]:
+        found = answers if commands == ["glofas-canary"] else []
+        return [SimpleNamespace(metriche=m, parametri=form) for m in found]
+
+    monkeypatch.setattr(repo.esperimenti_repo, "finished_by_commands", _finished)
+    assert (await repo._runs(date(2026, 12, 29)))["glofas_v5_cycle"] == expected
 
 
 def test_every_criterion_quotes_its_issue() -> None:
@@ -197,9 +233,19 @@ def test_an_unread_check_keeps_its_old_reading_and_a_stopped_lab_is_named() -> N
     now = {"checks": [{"id": "a", "state": "unknown"}, {"id": "b", "state": "mature"}]}
     assert [c["state"] for c in baseline(old, now)["checks"]] == ["waiting", "mature"]
     c = CHECKS["missed_events"]
-    for newest, named in ((None, 1), (_run("in_coda"), 1), (_run(), 0)):
-        status = {**fc.evaluate(c, _full(), newest).as_dict(), "next_due": None}
-        assert len(still_waiting({"checks": [status]})) == named
+    for newest, due, named in (
+        (None, "2026-12-27", 1),
+        (_run("in_coda"), "2026-12-28", 1),
+        (_run(), "2026-12-28", 0),
+        # L'ultima è riuscita, ma quella di oggi nessuno l'ha messa in coda.
+        (_run(), "2026-12-27", 1),
+    ):
+        status = {
+            **fc.evaluate(c, _full(), newest).as_dict(),
+            "next_due": f"{due}T00:00:00+00:00",
+        }
+        now = {"generated_at": "2026-12-27T10:00:00+00:00", "checks": [status]}
+        assert len(still_waiting(now)) == named
 
 
 def test_changes_say_only_what_moved() -> None:
@@ -215,3 +261,22 @@ def test_changes_say_only_what_moved() -> None:
     assert changes(before, same) == []
     (row,) = changes(before, now)
     assert row.startswith("da «in attesa» a superato")
+
+
+def test_every_field_of_the_page_is_declared_for_the_public_site() -> None:
+    from limen.demo.contratto import carica_contratto, filtra
+
+    contract = carica_contratto()
+    entry = next(v for v in contract.voci() if "/api/lab/forecast-checks" in v.richieste)
+    done = {**_run(outcome="GO"), "finito_at": datetime(2026, 12, 29, tzinfo=UTC)}
+    closed = CHECKS["error_causes"].model_copy(
+        update={"closed": fc.Closed(state="failed", on=date(2027, 1, 9), note="pochi casi")}
+    )
+    rows = [
+        {**fc.evaluate(c, facts, done).as_dict(), "next_due": None}
+        for c in (*CHECKS.values(), closed)
+        for facts in (_full(), dict.fromkeys(fc.FACTS))
+    ]
+    page = {"generated_at": "2026-12-29T09:00:00+00:00", "checks": rows}
+    # Un campo non dichiarato fermerebbe la pubblicazione del mattino.
+    assert filtra(page, *contract.campi(entry), dove="forecast-checks") == page

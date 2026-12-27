@@ -505,11 +505,13 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
         else None
     )
     v5_reforecast = kind == "reforecast" and form.nome == "v5"
+    catalogue_read = True
     offer, no_offer = None, "il catalogo EWDS non offre ancora una corsa operativa v5"
     if v5_reforecast:
         try:
             offer = await reforecast_v5_offer(copernicus.ewds_url, now.date())
         except (httpx.HTTPError, RetryError, KeyError, TypeError, ValueError) as exc:
+            catalogue_read = False
             no_offer = f"il catalogo EWDS non si legge: {type(exc).__name__}"
             log.warning("integration.degraded", source="ewds_constraints", error=str(exc)[:300])
         # Senza offerta la richiesta del report è quella del primo ciclo, non inviata.
@@ -538,6 +540,7 @@ async def run(now: datetime | None = None, client: Retriever | None = None) -> i
     else:
         criteria, details = evaluate(probe, form.nome, cfg.canary, fetched)
     if v5_reforecast:
+        details["catalogue_read"] = catalogue_read
         details["reference_cycle"] = None if offer is None else offer.cycle.isoformat()
         details["hindcast"] = None if offer is None else offer.hindcast.isoformat()
     outcome, reasons = lab_evidence.combine(criteria)

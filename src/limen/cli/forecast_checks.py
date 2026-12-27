@@ -72,7 +72,11 @@ def still_waiting(now: dict[str, Any]) -> list[str]:
         for c in now["checks"]
         if c["every"]
         and c["state"] in ("mature", "inconclusive")
-        and c["newest_run_state"] != "finito"
+        # Fermo anche dopo una corsa riuscita: il periodo è già cominciato e non è in coda.
+        and (
+            c["newest_run_state"] != "finito"
+            or (c["next_due"] is not None and c["next_due"] <= now["generated_at"])
+        )
     ]
 
 
