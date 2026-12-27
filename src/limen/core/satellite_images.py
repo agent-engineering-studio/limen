@@ -109,6 +109,7 @@ class AcquaVista(_Rigido):
     risoluzione_m: float = Field(ge=20)
     osservabile_min: float = Field(gt=0, le=1)
     passaggio_minuti: float = Field(gt=0, le=45)
+    durata_max_minuti: float = Field(gt=0)
     colori: ColoriAcqua
 
 

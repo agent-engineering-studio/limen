@@ -41,12 +41,13 @@ acqua:
   risoluzione_m: 20        # quella nativa di GFM
   osservabile_min: 0.5     # sotto, «non osservabile»: il resto dell'area non si sa
   passaggio_minuti: 10     # le scene di uno stesso passaggio sono a 25 secondi l'una dall'altra
+  durata_max_minuti: 5     # se la fonte è lenta il resto del tempo è delle foto
   # Gli stessi della legenda, in frontend/src/lib/satellite.ts.
   colori:
     allagato: {colore: "#6fd3ee", opacita: 1}
     abituale: {colore: "#2f62c4", opacita: 1}
     non_osservabile: {colore: "#4f5965", opacita: 0.85}   # il grigio di «non misurato»
-    asciutto: {colore: "#f3ead2", opacita: 0.25}
+    asciutto: {colore: "#f3ead2", opacita: 0.5}
 
 # Le foto si cancellano solo per questa regola: le serie più vecchie oltre il numero.
 conserva_serie: 60

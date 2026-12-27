@@ -340,6 +340,19 @@ async def test_il_tetto_finito_a_meta_tiene_cio_che_e_stato_scaricato(
     assert len(await archivio.elenca(mondo.store)) == 1
 
 
+async def test_se_le_foto_non_possono_partire_l_acqua_resta(
+    mondo: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def finito(*_a: Any) -> None:
+        raise cdse_budget.OltreTettoError("finito")
+
+    monkeypatch.setattr(cdse_budget, "controlla", finito)
+    with pytest.raises(cdse_budget.OltreTettoError):
+        await _esegui(mondo)
+    [serie] = await archivio.elenca(mondo.store)
+    assert serie.water is not None and serie.water.status == "not_yet"
+
+
 async def test_la_coppia_radar_non_mescola_le_orbite(mondo: SimpleNamespace) -> None:
     mondo.s1 = [_scena(EVENTO - timedelta(days=1), tipo="s1", orbita=7)]
     await _esegui(mondo)

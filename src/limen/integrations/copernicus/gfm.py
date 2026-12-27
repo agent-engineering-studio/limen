@@ -2,16 +2,16 @@
 
 L'impronta di un prodotto nel catalogo è quella della **tessera**, non della scena:
 se il satellite ha guardato l'area lo dicono solo i pixel. Chi chiama legge prima il
-raster dell'allagato, che pesa poco, e gli altri due solo per il passaggio buono.
+raster dell'allagato, che pesa poco, e gli altri solo per un passaggio che c'è.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from pydantic import AwareDatetime, BaseModel
 
 from limen.core.satellite_images import CRS_MAPPA, AcquaVista, Riquadro
 from limen.core.satellite_water import VUOTO, Scena
@@ -20,7 +20,35 @@ from limen.integrations._http import fetch_with_retry
 if TYPE_CHECKING:
     from numpy.typing import NDArray
 
-_RASTER = ("ensemble_flood_extent", "exclusion_mask", "reference_water_mask")
+
+class _Raster(BaseModel):
+    href: str
+
+
+class _Assets(BaseModel):
+    ensemble_flood_extent: _Raster
+    exclusion_mask: _Raster
+    reference_water_mask: _Raster
+
+
+class _Proprieta(BaseModel):
+    datetime: AwareDatetime
+
+
+class _Item(BaseModel):
+    id: str
+    properties: _Proprieta
+    assets: _Assets
+
+
+class _Collegamento(BaseModel):
+    rel: str
+    body: dict[str, Any] | None = None
+
+
+class _Pagina(BaseModel):
+    features: list[_Item]
+    links: list[_Collegamento] = []
 
 
 async def cerca(area: Riquadro, dal: datetime, al: datetime, cfg: AcquaVista) -> list[Scena]:
@@ -34,29 +62,24 @@ async def cerca(area: Riquadro, dal: datetime, al: datetime, cfg: AcquaVista) ->
     }
     scene: list[Scena] = []
     for _ in range(cfg.pagine_max):
-        pagina = (await fetch_with_retry("POST", cfg.catalogo, json=corpo)).json()
-        scene += [_scena(i, cfg) for i in pagina["features"]]
-        corpo = _seguito(pagina.get("links", ()))
+        risposta = await fetch_with_retry("POST", cfg.catalogo, json=corpo)
+        pagina = _Pagina.model_validate_json(risposta.content)
+        scene += [_scena(i, cfg) for i in pagina.features if dal <= i.properties.datetime <= al]
+        # L'indirizzo della pagina dopo resta il nostro, non quello della risposta.
+        corpo = next((c.body for c in pagina.links if c.rel == "next"), None)
         if corpo is None:
             return scene
     raise ValueError(f"il catalogo GFM ha più di {cfg.pagine_max} pagine")
 
 
-def _seguito(collegamenti: Iterable[dict[str, Any]]) -> dict[str, Any] | None:
-    """Il corpo della pagina dopo. L'indirizzo resta il nostro, non quello della risposta."""
-    for c in collegamenti:
-        if c.get("rel") == "next":
-            corpo: dict[str, Any] = c["body"]
-            return corpo
-    return None
-
-
-def _scena(item: dict[str, Any], cfg: AcquaVista) -> Scena:
-    indirizzi = [str(item["assets"][nome]["href"]) for nome in _RASTER]
+def _scena(item: _Item, cfg: AcquaVista) -> Scena:
+    a = item.assets
+    indirizzi = [
+        r.href for r in (a.ensemble_flood_extent, a.exclusion_mask, a.reference_water_mask)
+    ]
     if fuori := [u for u in indirizzi if not u.startswith(cfg.archivio)]:
         raise ValueError(f"indirizzo GFM fuori dall'archivio: {fuori[0]}")
-    quando = datetime.fromisoformat(item["properties"]["datetime"])
-    return Scena(str(item["id"]), quando, *indirizzi)
+    return Scena(item.id, item.properties.datetime, *indirizzi)
 
 
 async def leggi(url: str, area: Riquadro, pixel: int) -> NDArray[np.uint8]:
@@ -66,9 +89,9 @@ async def leggi(url: str, area: Riquadro, pixel: int) -> NDArray[np.uint8]:
     from rasterio.transform import from_bounds
     from rasterio.warp import Resampling, reproject
 
-    dati = (await fetch_with_retry("GET", url)).content
+    dati = (await fetch_with_retry("GET", url, follow_redirects=False)).content
     fuori = np.full((pixel, pixel), VUOTO, dtype="uint8")
-    with MemoryFile(dati) as memoria, memoria.open() as src:
+    with MemoryFile(dati) as memoria, memoria.open(driver="GTiff") as src:
         reproject(
             rasterio.band(src, 1),
             fuori,

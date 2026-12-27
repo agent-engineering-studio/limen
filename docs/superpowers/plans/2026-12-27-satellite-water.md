@@ -27,7 +27,7 @@ migration, no processing units.
 - `water` is `null` for a set saved before this change: not searched, so nothing is shown.
 - `status`: `observed` | `not_observable` (a pass, but less than half of the area can be judged) |
   `no_pass` | `not_yet` | `failed`. Only the first two have a file; the others have `null` everywhere else.
-- `observable_pct` is the share GFM could judge, water included. `flood_km2` is a lower bound; with
+- `observable_pct` is the share of the land (usual water left out) that GFM could judge. `flood_km2` is a lower bound; with
   `not_observable` it is `null` when no flood was seen, never 0.
 - The image has the `bounds` of the set, one colour per class, and is served like the photos.
 
@@ -36,12 +36,12 @@ migration, no processing units.
 | flood seen | `#6fd3ee` | 1 |
 | water usually there | `#2f62c4` | 1 |
 | not observable | `#4f5965` (the "not measured" grey) | 0.85 |
-| observed, no flood | `#f3ead2` | 0.25 |
+| observed, no flood | `#f3ead2` | 0.5 |
 
 ## Pass and pixels
 
-- Passes after the event, grouped when their scenes are minutes apart; the first whose flood extent has
-  data on at least `ricerca.copertura_min` of the square. None: `not_yet` inside the search window, else `no_pass`.
+- Passes after the event, grouped when their scenes are minutes apart; the first whose exclusion mask
+  has data (it is empty only outside the scene; the flood extent is also empty over the sea) on at least `ricerca.copertura_min` of the square. None: `not_yet` inside the search window, else `no_pass`.
 - A pixel seen by two scenes takes flood, then usual water, then dry; it is not observable only if no scene judges it.
 
 ## Tasks

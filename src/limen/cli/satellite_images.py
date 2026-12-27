@@ -149,7 +149,7 @@ class _Giro:
     """Una serie in lavorazione. La scheda si salva dopo ogni foto: ciò che è
     stato pagato resta anche se il giro si ferma a metà."""
 
-    hub: SentinelHub
+    hub: SentinelHub | None
     store: ObjectStore
     cfg: foto.ConfigFoto
     area: foto.Riquadro
@@ -201,6 +201,7 @@ class _Giro:
         """Una richiesta, ogni tentativo prenotato: una risposta persa può essere costata."""
         from copernicus_ems.errors import EmsError
 
+        assert self.hub is not None
         for ultimo in [False] * (self.cfg.rete.tentativi - 1) + [True]:
             await cdse_budget.prenota(r.pu, f"{self.id}:{cosa}", datetime.now(UTC))
             self.spese += r.pu
@@ -278,16 +279,20 @@ class _Giro:
         await archivio.salva(self.store, self.serie())
 
     async def acqua(self) -> None:
-        """L'acqua vista da GFM; se non riesce tiene quella di prima, se vale."""
+        """L'acqua vista da GFM; senza una mappa nuova tiene quella di prima, se vale."""
         from rasterio.errors import RasterioError
 
         try:
-            self.vista = await self._acqua()
-        except (httpx.HTTPError, RasterioError, ValueError, KeyError) as exc:
-            log.warning("integration.degraded", source="gfm", error=str(exc))
-            self.vista = foto.acqua_riusabile(self.gia_acqua, self.evento) or foto.Acqua(
-                status="failed"
+            async with asyncio.timeout(self.cfg.acqua.durata_max_minuti * 60):
+                vista = await self._acqua()
+        except (httpx.HTTPError, RasterioError, ValueError, TimeoutError) as exc:
+            log.warning(
+                "integration.degraded", source="gfm", error=str(exc), error_type=type(exc).__name__
             )
+            vista = foto.Acqua(status="failed")
+        # Un catalogo per un momento vuoto non cancella ciò che si è già visto.
+        gia = None if vista.file else foto.acqua_riusabile(self.gia_acqua, self.evento)
+        self.vista = gia or vista
         await archivio.salva(self.store, self.serie())
 
     async def _acqua(self) -> foto.Acqua:
@@ -297,21 +302,20 @@ class _Giro:
         scene = await gfm.cerca(self.area, self.evento, min(fine, self.adesso), cfg)
         for passaggio in satellite_water.passaggi(scene, cfg.passaggio_minuti):
             piene = [await gfm.leggi(s.piena, self.area, lato) for s in passaggio]
-            if satellite_water.quota_ripresa(piene) < self.cfg.ricerca.copertura_min:
+            if all((p == satellite_water.VUOTO).all() for p in piene):
+                continue
+            escluse = [await gfm.leggi(s.esclusione, self.area, lato) for s in passaggio]
+            if satellite_water.quota_ripresa(escluse) < self.cfg.ricerca.copertura_min:
                 continue
             utili = [
-                (s, p)
-                for s, p in zip(passaggio, piene, strict=True)
-                if (p != satellite_water.VUOTO).any()
+                (s, p, e)
+                for s, p, e in zip(passaggio, piene, escluse, strict=True)
+                if (e != satellite_water.VUOTO).any()
             ]
             classi = satellite_water.unisci(
                 [
-                    satellite_water.classifica(
-                        piena,
-                        await gfm.leggi(s.esclusione, self.area, lato),
-                        await gfm.leggi(s.acqua, self.area, lato),
-                    )
-                    for s, piena in utili
+                    satellite_water.classifica(p, e, await gfm.leggi(s.acqua, self.area, lato))
+                    for s, p, e in utili
                 ]
             )
             quando = utili[0][0].quando
@@ -355,11 +359,26 @@ async def esegui(
 
     cfg = foto.carica_config()
     comune = await _comune(istat)
-    credenziali = Credentials.from_env()
     area = foto.riquadro(comune.lon, comune.lat, cfg.area.lato_km)
-    await cdse_budget.controlla(foto.costo_massimo(area, cfg), adesso)
     await archivio.prova_scrittura(store)
+    prima = await archivio.leggi(store, foto.id_serie(evento, istat, hazard))
+    giro = _Giro(
+        hub=None,
+        store=store,
+        cfg=cfg,
+        area=area,
+        comune=comune,
+        hazard=hazard,
+        evento=evento,
+        adesso=adesso,
+        gia={(f.kind, f.moment): f for f in prima.images} if prima else {},
+        gia_acqua=prima.water if prima else None,
+    )
+    # Per prima: non costa niente e non chiede chiavi, quindi resta anche se le foto non partono.
+    await giro.acqua()
 
+    credenziali = Credentials.from_env()
+    await cdse_budget.controlla(foto.costo_massimo(area, cfg), adesso)
     dal = evento - timedelta(days=cfg.ricerca.prima_giorni)
     al = min(evento + timedelta(days=cfg.ricerca.dopo_giorni), adesso)
     async with open_client(timeout=60, send=_send) as catalogo:
@@ -369,22 +388,8 @@ async def esegui(
         }
     passaggi = {c: foto.passaggi(s, area, cfg.ricerca.copertura_min) for c, s in scene.items()}
 
-    prima = await archivio.leggi(store, foto.id_serie(evento, istat, hazard))
     async with SentinelHub(credenziali, send=_send) as hub:
-        giro = _Giro(
-            hub=hub,
-            store=store,
-            cfg=cfg,
-            area=area,
-            comune=comune,
-            hazard=hazard,
-            evento=evento,
-            adesso=adesso,
-            gia={(f.kind, f.moment): f for f in prima.images} if prima else {},
-            gia_acqua=prima.water if prima else None,
-        )
-        # Per prima: non costa niente, e resta anche se le foto si fermano.
-        await giro.acqua()
+        giro.hub = hub
         radar_prima, radar_dopo = foto.coppia_radar(passaggi[SENTINEL_1_GRD], evento)
         await giro.ottica(passaggi[SENTINEL_2_L2A], "before")
         await giro.ottica(passaggi[SENTINEL_2_L2A], "after")

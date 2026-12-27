@@ -8690,3 +8690,13 @@ html[lang="en"] .app-nav a {
   background: var(--panel);
   font-size: 12px;
 }
+.satellite-credito-mappa p {
+  margin: 4px 0 0;
+}
+/* Sul telefono i riquadri coprirebbero tutta l'immagine: finché c'è, la scala
+   del rischio, che sotto è attenuata, lascia il posto alla sua legenda. */
+@media (max-width: 720px) {
+  .map-legenda > .satellite-credito-mappa ~ * {
+    display: none;
+  }
+}

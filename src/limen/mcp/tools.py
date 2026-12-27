@@ -417,7 +417,8 @@ async def satellite_images_status(set_id: str | None = None) -> dict[str, Any]:
         "note": (
             "Una foto assente ha il suo motivo: non vuol dire che non sia successo niente. "
             "water.flood_km2 è un minimo, vale solo per observable_pct dell'area e non è "
-            "un'allerta."
+            "un'allerta. water con status not_observable, no_pass, not_yet o failed vuol dire "
+            "che non si sa, e water null che non è stata cercata: mai «nessun allagamento»."
         ),
     }
 

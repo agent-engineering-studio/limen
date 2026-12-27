@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -35,11 +36,13 @@ def _r(*valori: int) -> Any:
 
 
 def test_ogni_punto_ha_la_sua_classe_e_cio_che_manca_non_e_asciutto() -> None:
-    #            asciutto  allagato  escluso  fuori  abituale  acqua ignota
+    #       asciutto, allagato, escluso, senza dato, abituale, acqua ignota, mare, mare fuori scena
     classi = acqua.classifica(
-        _r(0, 1, 1, VUOTO, 0, 0), _r(0, 0, 1, 0, 0, 0), _r(0, 0, 0, 0, 1, VUOTO)
+        _r(0, 1, 1, VUOTO, 0, 0, VUOTO, VUOTO),
+        _r(0, 0, 1, 0, 0, 0, 0, VUOTO),
+        _r(0, 0, 0, 0, 1, VUOTO, 1, 1),
     )
-    assert classi.tolist() == [[1, 3, 0, 0, 2, 0]]
+    assert classi.tolist() == [[1, 3, 0, 0, 2, 0, 2, 0]]
 
 
 def test_due_scene_vale_quella_che_ha_potuto_giudicare() -> None:
@@ -51,6 +54,24 @@ def test_i_quattro_colori_sono_diversi_e_nessuno_e_invisibile() -> None:
     assert rgba.shape == (4, 1, 4)
     assert len({tuple(rgba[:3, 0, i]) for i in range(4)}) == 4
     assert (rgba[3] > 0).all()
+
+
+def test_non_osservabile_e_asciutto_non_si_confondono_sul_fondo_scuro() -> None:
+    def luminanza(c: foto.Colore) -> float:
+        fondo = (0x15, 0x1C, 0x25)
+        misto = [c.opacita * v + (1 - c.opacita) * f for v, f in zip(c.rgba, fondo, strict=False)]
+        lin = [
+            v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+            for v in (m / 255 for m in misto)
+        ]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+    colori = CFG.acqua.colori
+    ignoto, asciutto, allagato = map(
+        luminanza, (colori.non_osservabile, colori.asciutto, colori.allagato)
+    )
+    assert (asciutto + 0.05) / (ignoto + 0.05) >= 1.5
+    assert (allagato + 0.05) / (asciutto + 0.05) >= 1.5
 
 
 def test_la_legenda_della_mappa_usa_gli_stessi_colori() -> None:
@@ -81,15 +102,25 @@ def test_poca_area_giudicabile_non_da_mai_zero_chilometri() -> None:
     assert (vista.status, vista.flood_km2) == ("not_observable", 100.0)
     tutta = _scheda(1, 1, 1, 2)
     assert (tutta.status, tutta.flood_km2, tutta.permanent_km2) == ("observed", 0.0, 100.0)
+    # Tre quarti di mare non rendono giudicabile la terra.
+    assert _scheda(2, 2, 2, 0).status == "not_observable"
     assert tutta.attribution == (
         "Contains modified Copernicus Emergency Management Service information, 2023"
     )
 
 
-def _geotiff(valore: int, da: float = 0.0) -> bytes:
-    """Un raster sull'area: ``valore`` dalla quota ``da`` della larghezza, prima vuoto."""
+def test_pochi_punti_allagati_non_si_arrotondano_a_zero() -> None:
+    classi = np.full((1000, 1000), acqua.ASCIUTTO, dtype="uint8")
+    classi[0, :5] = acqua.ALLAGATO
+    assert acqua.scheda(classi, "x", EVENTO, EVENTO, CFG).flood_km2 == 0.01
+
+
+def _geotiff(valore: int, da: float = 0.0, a: float | None = None) -> bytes:
+    """Un raster sull'area: vuoto prima della quota ``da`` della larghezza, zero dopo ``a``."""
     dati = np.full((1, 200, 200), valore, dtype="uint8")
     dati[:, :, : round(200 * da)] = VUOTO
+    if a is not None:
+        dati[:, :, round(200 * a) :] = 0
     with MemoryFile() as m:
         with m.open(
             driver="GTiff",
@@ -193,8 +224,8 @@ async def test_si_usa_il_primo_passaggio_che_copre_l_area(fonte: SimpleNamespace
     vista = await _acqua(fonte)
     assert (vista.status, vista.file) == ("observed", "water_after_20230522T000000.webp")
     assert (vista.flood_km2, vista.hours_from_event) == (400.0, 120.0)
-    # Le due maschere pesanti solo per il passaggio scelto, e niente dopo.
-    assert sum(u.endswith("mask.tif") for u in fonte.chiesti) == 2
+    # L'acqua abituale solo per il passaggio scelto, e niente dopo.
+    assert sum(u.endswith("water_mask.tif") for u in fonte.chiesti) == 1
     assert not any("20230523" in u for u in fonte.chiesti)
     dati = await archivio.leggi_foto(fonte.store, "20230517-040012-flood", vista.file or "")
     with MemoryFile(dati) as mem, mem.open() as src:
@@ -252,6 +283,57 @@ async def test_se_la_fonte_e_giu_resta_l_acqua_gia_salvata(fonte: SimpleNamespac
         fonte, gia_acqua=prima, evento=EVENTO + timedelta(days=2), adesso=EVENTO + timedelta(days=9)
     )
     assert dopo == foto.Acqua(status="failed")
+
+
+async def test_sulla_costa_il_mare_non_fa_scartare_il_passaggio(fonte: SimpleNamespace) -> None:
+    quando = EVENTO + timedelta(days=1)
+    _aggiungi(fonte, quando, piena=1, da=0.5)
+    base = f"{fonte.base}{quando:%Y%m%dT%H%M%S}/"
+    fonte.raster[f"{base}exclusion_mask.tif"] = _geotiff(0)
+    fonte.raster[f"{base}reference_water_mask.tif"] = _geotiff(1, a=0.5)
+    vista = await _acqua(fonte)
+    assert (vista.status, vista.flood_km2, vista.permanent_km2, vista.observable_pct) == (
+        "observed",
+        200.0,
+        200.0,
+        100.0,
+    )
+
+
+async def test_un_catalogo_per_un_momento_vuoto_non_cancella_l_acqua(
+    fonte: SimpleNamespace,
+) -> None:
+    _aggiungi(fonte, EVENTO + timedelta(days=1))
+    prima = await _acqua(fonte)
+    fonte.items.clear()
+    assert await _acqua(fonte, gia_acqua=prima) == prima
+
+
+@pytest.mark.parametrize("quando", [None, "2023-05-18T05:00:00", "ieri"])
+async def test_una_risposta_malfatta_non_ferma_le_foto(
+    fonte: SimpleNamespace, quando: str | None
+) -> None:
+    _aggiungi(fonte, EVENTO + timedelta(days=1))
+    fonte.items[0]["properties"]["datetime"] = quando
+    assert (await _acqua(fonte)).status == "failed"
+
+
+async def test_una_scena_di_prima_dell_evento_non_diventa_dopo(fonte: SimpleNamespace) -> None:
+    _aggiungi(fonte, EVENTO - timedelta(hours=1), piena=1)
+    assert (await _acqua(fonte)).status == "no_pass"
+
+
+async def test_una_fonte_lenta_lascia_il_tempo_alle_foto(
+    fonte: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def lenta(*_a: Any, **_k: Any) -> Any:
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(gfm, "cerca", lenta)
+    cfg = CFG.model_copy(
+        update={"acqua": CFG.acqua.model_copy(update={"durata_max_minuti": 0.0005})}
+    )
+    assert (await _acqua(fonte, cfg=cfg)).status == "failed"
 
 
 async def test_l_acqua_da_sola_basta_a_tenere_la_serie(fonte: SimpleNamespace) -> None:

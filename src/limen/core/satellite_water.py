@@ -50,22 +50,28 @@ def passaggi(scene: Iterable[Scena], minuti: float) -> list[list[Scena]]:
     return gruppi
 
 
-def quota_ripresa(piene: Sequence[NDArray[np.uint8]]) -> float:
-    """La parte dell'area che almeno una scena ha ripreso."""
-    viste = np.zeros(piene[0].shape, dtype=bool)
-    for p in piene:
-        viste |= p != VUOTO
+def quota_ripresa(esclusioni: Sequence[NDArray[np.uint8]]) -> float:
+    """La parte dell'area che almeno una scena ha ripreso.
+
+    Lo dice la maschera di esclusione, vuota solo fuori scena. Il raster
+    dell'allagato è vuoto anche sul mare: sulla costa farebbe scartare ogni passaggio.
+    """
+    viste = np.zeros(esclusioni[0].shape, dtype=bool)
+    for e in esclusioni:
+        viste |= e != VUOTO
     return float(viste.mean())
 
 
 def classifica(
     piena: NDArray[np.uint8], esclusione: NDArray[np.uint8], acqua: NDArray[np.uint8]
 ) -> NDArray[np.uint8]:
-    """Le classi di una scena. Un dato che manca in uno dei tre raster non si giudica."""
-    giudicabile = (piena != VUOTO) & (esclusione == 0) & (acqua != VUOTO)
+    """Le classi di una scena. Un dato che manca non si giudica, tranne il mare: lì
+    GFM non scrive l'allagato, ma la scena c'è e l'acqua è quella di sempre."""
+    di_norma = (acqua != 0) & (acqua != VUOTO)
+    giudicabile = (esclusione == 0) & (acqua != VUOTO) & ((piena != VUOTO) | di_norma)
     classi = np.full(piena.shape, NON_OSSERVABILE, dtype="uint8")
     classi[giudicabile] = ASCIUTTO
-    classi[giudicabile & (acqua != 0)] = ABITUALE
+    classi[giudicabile & di_norma] = ABITUALE
     classi[giudicabile & (piena == 1)] = ALLAGATO
     return classi
 
@@ -90,8 +96,12 @@ def scheda(
 ) -> Acqua:
     """I numeri di ciò che si è visto. L'allagato è un minimo: vale solo dove si giudica."""
     km2 = cfg.area.lato_km**2 / classi.size
-    allagato, abituale = (round(float((classi == c).sum()) * km2, 2) for c in (ALLAGATO, ABITUALE))
-    quota = float((classi != NON_OSSERVABILE).mean())
+    allagati, abituali, asciutti = (
+        int((classi == c).sum()) for c in (ALLAGATO, ABITUALE, ASCIUTTO)
+    )
+    # Il mare e i laghi non contano: metà golfo non rende giudicabile la città.
+    terra = classi.size - abituali
+    quota = (allagati + asciutti) / terra if terra else 0.0
     basta = quota >= cfg.acqua.osservabile_min
     return Acqua(
         status="observed" if basta else "not_observable",
@@ -100,8 +110,13 @@ def scheda(
         acquired_at=quando,
         hours_from_event=ore_dall_evento(quando, evento),
         # Zero km² con meno di metà area giudicabile sembrerebbe «nessun allagamento».
-        flood_km2=allagato if basta or allagato > 0 else None,
-        permanent_km2=abituale,
+        flood_km2=_km2(allagati * km2) if basta or allagati else None,
+        permanent_km2=_km2(abituali * km2),
         observable_pct=round(100 * quota, 1),
         attribution=attribuzione(HazardType.FLOOD.value, quando.year),
     )
+
+
+def _km2(valore: float) -> float:
+    """Due decimali, ma ciò che si è visto non si arrotonda a zero."""
+    return max(round(valore, 2), 0.01) if valore else 0.0

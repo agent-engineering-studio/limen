@@ -256,7 +256,7 @@ describe("L'acqua vista dal satellite", () => {
       allagato: { colore: "#6fd3ee", opacita: 1 },
       abituale: { colore: "#2f62c4", opacita: 1 },
       non_osservabile: { colore: "#4f5965", opacita: 0.85 },
-      asciutto: { colore: "#f3ead2", opacita: 0.25 },
+      asciutto: { colore: "#f3ead2", opacita: 0.5 },
     });
   });
 

@@ -119,7 +119,10 @@ Read tools (open):
 * satellite_images_status(set_id?) → the saved Sentinel photos before and
   after an event, and the running job. An image that is missing has its
   missing_reason; at 10 m a small landslide or flood may not be visible, so
-  never read a photo as "nothing happened".
+  never read a photo as "nothing happened". `water` is the flood Copernicus GFM
+  saw: flood_km2 is a minimum, for observable_pct of the land only. With status
+  not_observable, no_pass, not_yet or failed, or with water null (never looked
+  for), it is not known: never say "no flood". Not an official warning.
 * cycle_status() → are scores and forecasts fresh enough to publish
   (`pronto`), what is late, and the jobs this server started.
 * text_context(aoi_id?, hazard?) → without aoi_id, the regions whose text is
@@ -156,7 +159,7 @@ Admin tools (MCP_ADMIN_TOKEN, fail-closed):
 * satellite_images_start(admin_token, istat_code, hazard, when) → ask for the
   Sentinel photos (optical and radar, before and after) of one municipality
   around an event, in the background; `when` with its offset. Costs about 50
-  units of the monthly Copernicus cap; asking again a few days later only
+  units of the monthly Copernicus cap (the GFM water map costs none); asking again a few days later only
   fetches what was missing. Then poll satellite_images_status.
 * bulletin_archive(admin_token, from_day?, to_day?) → import the past DPC
   bulletins, each one once.
