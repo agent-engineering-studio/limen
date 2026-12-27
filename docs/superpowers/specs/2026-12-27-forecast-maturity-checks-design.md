@@ -1,6 +1,6 @@
 # Forecast maturity checks and final acceptance of the forecasts
 
-Date: 2026-12-27. Status: approved 2026-12-27, extended the same day with FR-020 and FR-021. Issues: #1044, #1054, #1055, #1056, #1057.
+Date: 2026-12-27. Status: approved 2026-12-27, extended the same day with FR-020, FR-021 and FR-022, and with FR-014.5 changed. Issues: #1044, #1054, #1055, #1056, #1057.
 Epic: #1048.
 
 ## Intent
@@ -106,11 +106,18 @@ checks, and the acceptance protocol.
   2. no event used to choose a threshold is used to judge it;
   3. every hit rate has its base rate beside it;
   4. a second count, written in SQL without the application code, gives the same numbers;
-  5. with the event dates shuffled inside the same season, the hit rate falls to the base rate. If it
-     does not, the method rewards chance and the verdict is NO-GO.
+  5. each event is moved to a random day of the same season, in its own comuni, 2,000 times. The real
+     hit rate must be above the upper limit of the shuffled ones (97.5 %). If it is not, the method
+     rewards chance and the verdict is NO-GO. The national base rate stays beside it (point 3) and is
+     not the term of comparison: events fall in the more fragile places, so even a good forecast
+     would stay above it. (Changed 2026-12-27, approved by the curator; it was "the hit rate falls to
+     the base rate".)
 - **FR-015** (results): the verdict MUST use the values already fixed in `benchmark.yaml`: at least 90 %
   of events caught within 72 hours, with at most 10 % of comune-days in alert, on at least 30 events
   in 10 episodes. Below those counts it is INCONCLUSIVE.
+- **FR-022**: Events that could not be measured MUST NOT make the verdict better. If counting them all
+  as missed brings the hit rate below the target, the verdict cannot be GO: it is INCONCLUSIVE, unless
+  another point gives NO-GO. (Added 2026-12-27, approved by the curator.)
 - **FR-016**: Replays of the past and live forecasts MUST be reported apart. A replay MUST NOT be
   called a forecast.
 - **FR-017**: No check and no verdict MUST change a threshold, a score or an alert. An improvement
