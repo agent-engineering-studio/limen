@@ -122,11 +122,14 @@ def test_la_frase_ecmwf_accompagna_il_meteo() -> None:
     assert _FRASE_ECMWF in attribuzioni
     for dove in (
         "components/RiskMap.tsx",
-        "components/HomePage.tsx",
         "components/zen/PiePagina.tsx",
         "lib/fonti.ts",
+        "lib/fonti-export.ts",
     ):
         assert "meteoEcmwf(" in (_SPA / dove).read_text(encoding="utf-8"), dove
+    # Fuori dalla mappa la frase la porta il piè di pagina.
+    for dove in ("App.tsx", "components/zen/HomeZen.tsx"):
+        assert "<PiePagina />" in (_SPA / dove).read_text(encoding="utf-8"), dove
 
 
 def test_il_dwd_e_citato_dove_si_vedono_i_suoi_modelli() -> None:

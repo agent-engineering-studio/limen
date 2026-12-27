@@ -106,7 +106,7 @@ describe("NotificationsPage", () => {
 
     const riga = (await screen.findByText(/2 celle da 1 km²/)).closest("tr")!;
     expect(riga).toHaveTextContent("Allagamento");
-    expect(riga).toHaveTextContent("fra 48 ore");
+    expect(riga).toHaveTextContent("a +48 ore");
     expect(riga).toHaveTextContent("03:51");
   });
 

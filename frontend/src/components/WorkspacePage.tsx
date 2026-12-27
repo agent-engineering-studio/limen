@@ -660,7 +660,7 @@ function Elenco({ shared, t }: { shared: string[] | null; t: Testi }): JSX.Eleme
   const entries: ExportEntry[] = pins.flatMap((istat) => {
     const c = loaded[istat];
     if (!c) return [];
-    const events = atlas.stato === "ok" ? eventsFor(istat, atlas.dato.events) : [];
+    const events = atlas.stato === "ok" ? eventsFor(istat, atlas.dato.events) : null;
     return [{ comune: c, events, boundary: boundaryOf(confini, istat) }];
   });
   const esclusi = pins.length - entries.length;

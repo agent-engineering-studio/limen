@@ -42,7 +42,7 @@ claude mcp add --scope user --transport http limen http://127.0.0.1:8766/mcp
 
 Then ask, for example: "With Limen, what is the situation in Potenza today?" or "Which municipalities in Puglia are most at risk, and why?". Claude reads the data and cannot change the scores.
 
-On Linux the server for Claude needs the line `LIMEN_AGENTI=1` in the `.env` file. On a Mac it is already on: `scripts/mac.sh avvia` turns the computations, the map and the server on again, and `scripts/mac.sh ferma` turns it off. The details are in the [installation guide](./docs/guida/installare.en.md) and in the [guide for Claude](./docs/claude-mcp.md) (in Italian).
+The server for Claude starts with the rest. On a Mac `scripts/mac.sh avvia` turns the computations, the map and the server on again, and `scripts/mac.sh ferma` turns it off. The details are in the [installation guide](./docs/guida/installare.en.md) and in the [guide for Claude](./docs/claude-mcp.md) (in Italian).
 
 ## Acceptance testing
 

@@ -57,11 +57,11 @@ function Formati({ comune }: { comune: ComuneRisk }): JSX.Element {
   const istat = comune.istat_code;
   const atlas = useAtlas();
   const confini = useBoundaries([istat]);
-  const { provenance, partial } = useProvenance();
-  const inLettura = atlas.stato === "loading" || confini.stato === "loading";
+  const { provenance, partial, loading } = useProvenance();
+  const inLettura = atlas.stato === "loading" || confini.stato === "loading" || loading;
   const voce = {
     comune,
-    events: atlas.stato === "ok" ? eventsFor(istat, atlas.dato.events) : [],
+    events: atlas.stato === "ok" ? eventsFor(istat, atlas.dato.events) : null,
     boundary: boundaryOf(confini, istat),
   };
   return (

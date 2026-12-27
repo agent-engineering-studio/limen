@@ -45,8 +45,9 @@ const T = testi(
       "Nessun avviso in elenco, ma non risulta che il controllo degli avvisi sia girato di recente: non vuol dire che non ci sia pericolo.",
     avvisiNonLetti: "Gli avvisi non si leggono in questa fotografia.",
     soloUltimi: (n: number) => `Sono i ${n} più recenti: possono essercene altri.`,
+    piu: (h: number) => `a +${h} ore`,
     celle: (n: number) => (n === 1 ? "1 cella da 1 km²" : `${n} celle da 1 km²`),
-    colonne: { quando: "Partito", dove: "Dove", pericolo: "Pericolo", orizzonte: "Per", classe: "Classe" },
+    colonne: { quando: "Partito", dove: "Dove", pericolo: "Pericolo", orizzonte: "Orizzonte", classe: "Classe" },
     ricevere: "Ricevere gli avvisi del tuo comune",
     ricevereTesto:
       "Un bot Telegram scrive a chi si iscrive quando il pericolo sale nei comuni scelti. Il bot sta in un'installazione di Limen, non su questo sito.",
@@ -72,8 +73,9 @@ const T = testi(
       "No notice listed, but there is no sign that the notice check ran recently: it does not mean there is no hazard.",
     avvisiNonLetti: "Notices cannot be read in this snapshot.",
     soloUltimi: (n: number) => `These are the ${n} most recent: there may be more.`,
+    piu: (h: number) => `at +${h} hours`,
     celle: (n: number) => (n === 1 ? "one 1 km² cell" : `${n} cells of 1 km²`),
-    colonne: { quando: "Sent", dove: "Where", pericolo: "Hazard", orizzonte: "For", classe: "Class" },
+    colonne: { quando: "Sent", dove: "Where", pericolo: "Hazard", orizzonte: "Horizon", classe: "Class" },
     ricevere: "Receiving your municipality's notices",
     ricevereTesto:
       "A Telegram bot writes to subscribers when the hazard rises in the municipalities they chose. The bot lives in a Limen installation, not on this site.",
@@ -243,7 +245,7 @@ function Avvisi(): JSX.Element {
                     {a.comune ? `${a.comune}, ${nome(a.aoi_id)}` : `${nome(a.aoi_id)}, ${t.celle(a.cells_alerted)}`}
                   </td>
                   <td>{NOMI_PERICOLO[lingua][a.hazard_type]}</td>
-                  <td>{t.fra(a.horizon_h)}</td>
+                  <td>{t.piu(a.horizon_h)}</td>
                   <td>{RISK_LABEL_BY_LEVEL[lingua][a.max_level as RiskLevel] ?? a.max_level}</td>
                 </tr>
               ))}

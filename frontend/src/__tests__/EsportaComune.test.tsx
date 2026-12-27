@@ -42,7 +42,12 @@ describe("EsportaComune", () => {
       "application/geo+json",
     ]);
     expect(scarica.mock.calls[0]![2]).toContain(c.istat_code);
-    expect(JSON.parse(scarica.mock.calls[1]![2]).features).toHaveLength(1);
+    // Gli eventi non si sono letti: nel file restano vuoti, non zero.
+    const righe = scarica.mock.calls[0]![2].trimEnd().split("\r\n");
+    expect(righe.at(-1)).toMatch(/,$/);
+    const { features } = JSON.parse(scarica.mock.calls[1]![2]);
+    expect(features).toHaveLength(1);
+    expect(features[0].properties.verified_events).toBeNull();
     expect(screen.getByRole("link", { name: "Scarica PDF" })).toHaveAttribute(
       "href",
       workspace.dossierPdfUrl(config.apiUrl, [c.istat_code]),

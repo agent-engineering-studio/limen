@@ -205,7 +205,8 @@ export type Boundary = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 
 export interface ExportEntry {
   comune: ComuneRisk;
-  events: AtlasEvent[];
+  /** `null` = non letti: nel file resta vuoto, mai zero. */
+  events: AtlasEvent[] | null;
   /** Il confine semplificato (#848); senza, l'export ripiega sul centroide. */
   boundary?: { geometry: Boundary; tolerance_m: number };
 }
@@ -243,7 +244,7 @@ export function buildCsv(entries: readonly ExportEntry[], p: Provenance): string
     `# generated_at: ${p.generated_at}`,
     `# model_versions: ${HAZARDS.map((h) => `${h}=${p.model_versions[h] ?? "unknown"}`).join("; ")}`,
     `# engine: ${p.engine ?? "unknown"}; weather_model: ${p.weather_model ?? "unknown"}`,
-    `# verified_events_recent: last ${p.events_window_days} days of the events atlas`,
+    `# verified_events_recent: last ${p.events_window_days} days of the events atlas; empty = not read, not zero`,
     "# forecast_peak empty = below Moderate in the 72 h forecast; measured=false = not measured, not zero",
     ...p.attributions.map((a) => `# attribution: ${a}`),
     ...p.sources.map((s) => `# source: ${s.holder}, ${s.dataset} (${s.licence}) ${s.url}`),
@@ -265,7 +266,7 @@ export function buildCsv(entries: readonly ExportEntry[], p: Provenance): string
           h.forecastClass,
           h.forecastScore,
           h.forecastTargetAt,
-          events.filter((e) => e.hazard === h.hazard).length,
+          events && events.filter((e) => e.hazard === h.hazard).length,
         ]
           .map(csvCell)
           .join(","),
@@ -314,7 +315,7 @@ export function buildGeoJson(
             },
           ]),
         ),
-        verified_events: events.map((e) => ({
+        verified_events: events && events.map((e) => ({
           id: e.id,
           hazard: e.hazard,
           event_at: e.event_at,

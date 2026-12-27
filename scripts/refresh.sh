@@ -154,9 +154,7 @@ pubblica() { # pubblica CARTELLA
   scripts/pubblica_demo.sh --si "$1" 2>&1 | tee -a "$LOG" || fermo "pubblicazione non riuscita: vedi $LOG"
   touch "$1/.pronta"
   # Una fotografia di ieri non toglie quella di oggi alla corsa quotidiana.
-  case "${1##*/}" in
-    "$(date -u +%F)"-*) echo "$OGGI" >"$SITO_FATTO" ;;
-  esac
+  [ "$(date -r "$1/.limen-refresh" +%F 2>/dev/null)" != "$OGGI" ] || echo "$OGGI" >"$SITO_FATTO"
 }
 if [ "$PUBBLICA" = 1 ]; then
   pronta=$(find "$DEMO" -mindepth 2 -maxdepth 2 -name .pronta | sort -r | head -n 1)
@@ -243,6 +241,8 @@ fi
 FOTO=$(mktemp -d "$DEMO/$(date -u +%F-%H%M%S)-XXXX")
 fatta=0
 touch "$FOTO/.limen-refresh"
+# `mktemp` la fa privata, ma chi la scrive e chi la pubblica possono essere utenti diversi.
+chmod 755 "$FOTO"
 # Solo le cartelle nate qui, riconoscibili dal segno: il resto non si tocca.
 find "$DEMO" -mindepth 2 -maxdepth 2 -name .limen-refresh | sort -r | tail -n +$((TIENI + 1)) |
   while IFS= read -r segno; do

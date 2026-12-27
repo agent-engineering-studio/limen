@@ -19,7 +19,7 @@
 #   LIMEN_IMAGE_PREFIX (+ LIMEN_IMAGE_TAG)  immagini da GHCR invece che costruite (#303)
 #   LIMEN_DOMINIO                           reverse proxy Caddy e SPA statica (#306)
 #   LIMEN_GEOSERVER=1                       GeoServer, solo per i WMS di PAI e IFFI (#426)
-#   LIMEN_AGENTI=1                          il server MCP per gli agenti
+#   LIMEN_AGENTI=0                          senza il server MCP per Claude e gli altri agenti
 #   LIMEN_IRENE=0                           niente IRENE (7 GB di memoria, 770 MB di pesi)
 #   LIMEN_SENSORI_DIR                       core monta il certificato dell'ingestore (#252)
 #   LIMEN_LAB_IMAGE_TAG (con il registro)   lab e lab-api seguono main (lab-updater)
@@ -93,8 +93,8 @@ stack_profiles=(--profile meteo)
 [ "$(env_value LIMEN_GEOSERVER)" != 1 ] || stack_profiles+=(--profile geoserver)
 if [ -n "$registry$domain$docker_limen" ]; then stack_profiles+=(--profile frontend-static); else stack_profiles+=(--profile frontend); fi
 [ -z "$domain" ] || stack_profiles+=(--profile proxy)
-# Sul Mac il server per Claude lo accende mac.sh: senza il profilo `down` lo lascerebbe acceso.
-[ "$(env_value LIMEN_AGENTI)" != 1 ] && [ -z "$docker_limen" ] || stack_profiles+=(--profile agenti)
+# Sul Mac il server per Claude lo accende sempre mac.sh: senza il profilo `down` lo lascerebbe acceso.
+[ "$(env_value LIMEN_AGENTI)" = 0 ] && [ -z "$docker_limen" ] || stack_profiles+=(--profile agenti)
 if [ -n "$registry" ] && [ -n "$(env_value LIMEN_LAB_IMAGE_TAG)" ]; then stack_profiles+=(--profile lab-follows-main); fi
 
 compose() { docker compose "${stack_args[@]}" "${stack_profiles[@]}" "$@"; }

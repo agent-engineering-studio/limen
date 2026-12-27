@@ -36,7 +36,6 @@ legge l'esito. Su una macchina di prova, **mai** con le allerte di produzione.
 Nel `.env`:
 
 ```dotenv
-LIMEN_AGENTI=1                       # avvia il container mcp (limen-ops su :8766)
 OPENDECISION__MCP_TOOLS=true         # i quattro strumenti del protocollo
 OPENDECISION__APP_ID=limen           # lo stesso --id della registrazione
 OPENDECISION__PUBLIC_URL=http://127.0.0.1:<porta della SPA di OpenDecision>

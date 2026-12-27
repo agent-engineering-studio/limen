@@ -28,9 +28,9 @@ claude mcp add --scope user --transport stdio limen -- \
 Il comando legge il `.env` di quella cartella, quindi si collega allo stesso
 database di Limen.
 
-Se invece Limen gira tutto in Docker, collega l'indirizzo locale. Su un Mac il
-server lo accende già `scripts/mac.sh avvia`; su Linux serve `LIMEN_AGENTI=1`
-nel `.env`, poi `make up`:
+Se invece Limen gira tutto in Docker, collega l'indirizzo locale. Il server
+parte con il resto dello stack (`scripts/mac.sh avvia` su un Mac, `make up` su
+Linux):
 
 ```sh
 claude mcp add --scope user --transport http limen http://127.0.0.1:8766/mcp

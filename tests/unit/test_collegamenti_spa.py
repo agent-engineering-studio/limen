@@ -85,7 +85,8 @@ def test_ancore_degli_algoritmi() -> None:
 
     guida = (_RADICE / "docs/guida/algoritmi.md").read_text(encoding="utf-8")
     esistenti = {ancora(x) for x in re.findall(r"^#{2,3} (.+)$", guida, re.M)}
-    testo = _TS.read_text(encoding="utf-8")
+    sezioni = _TS.with_name("sezioni-algoritmi.ts")
+    testo = _TS.read_text(encoding="utf-8") + sezioni.read_text(encoding="utf-8")
     mappe = re.findall(r"const SEZIONE\w*: Record<\w+, string> = \{(.*?)\};", testo, re.S)
     assert len(mappe) == 2
     usate = {x for m in mappe for x in re.findall(r': "([^"]+)"', m)}

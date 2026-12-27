@@ -390,6 +390,7 @@ def test_pubblica_una_fotografia_di_oggi_vale_per_la_giornata(refresh: Refresh) 
     demo = refresh.disco / "limen/demo"
     di_oggi = demo / f"{datetime.now(UTC):%Y-%m-%d}-000000-abcd"
     di_oggi.mkdir(parents=True)
+    (di_oggi / ".limen-refresh").touch()
     (di_oggi / ".pronta").touch()
     refresh.pubblicazione("exit 0")
 

@@ -32,7 +32,7 @@ export type Lettura<V> =
 
 /** Versioni del modello e motore: la provenienza degli export. Un errore
  *  lascia `unknown`, non blocca l'export. */
-export function useProvenance(): { provenance: Provenance; partial: boolean } {
+export function useProvenance(): { provenance: Provenance; partial: boolean; loading: boolean } {
   const { lingua } = useLingua();
   const [versions, setVersions] = useState<Partial<Record<HazardType, string>>>({});
   const [engine, setEngine] = useState<{ engine: string | null; meteo: string | null }>({
@@ -40,6 +40,7 @@ export function useProvenance(): { provenance: Provenance; partial: boolean } {
     meteo: null,
   });
   const [partial, setPartial] = useState(false);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     const ctrl = new AbortController();
     void Promise.allSettled(
@@ -53,6 +54,7 @@ export function useProvenance(): { provenance: Provenance; partial: boolean } {
       });
       setVersions(v);
       setPartial(res.some((r) => r.status === "rejected"));
+      setLoading(false);
     });
     defaultApiClient
       .getProvenienza(ctrl.signal)
@@ -72,7 +74,7 @@ export function useProvenance(): { provenance: Provenance; partial: boolean } {
       }),
     [lingua, versions, engine],
   );
-  return { provenance, partial };
+  return { provenance, partial, loading };
 }
 
 export function useAtlas(): Lettura<EventsAtlasResponse> {

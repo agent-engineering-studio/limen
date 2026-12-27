@@ -452,7 +452,7 @@ municipality, any cascades between hazards and a link to the map.
 dedicated Telegram bot lets anyone subscribe to their municipalities
 (`/comune Bari`): they always receive those municipalities' alerts, and on
 request the forecasts and the daily summary. The
-[Notifications](#/notifiche) page explains how to subscribe or, if the bot
+[State of the installation](#/installazione) page explains how to subscribe or, if the bot
 is not active, how to create and connect it.
 
 ## Weather: own instance or public API
