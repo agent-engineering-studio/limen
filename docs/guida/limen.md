@@ -101,7 +101,8 @@ stesso significato: sono nella sezione dei motori.
 
 Una cella **grigia** non è stata misurata: il dato che serviva (il meteo per
 l'incendio, la pioggia o la portata per gli allagamenti, la pioggia e la
-pendenza per le frane) non è arrivato. Per un
+pendenza per le frane) non è arrivato. Con tutti i pericoli insieme basta che
+ne manchi uno, se gli altri sono sotto Moderato. Per un
 motore che moltiplica, l'assenza di dato darebbe zero — indistinguibile da
 una cella davvero calma. È l'unico modo in cui un sistema di allerta
 sbaglierebbe **in direzione rassicurante**, e Limen lo impedisce: il grigio è

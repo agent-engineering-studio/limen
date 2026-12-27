@@ -589,8 +589,9 @@ tocca.
 ### "pg_tileserv risponde 404 su una vista appena creata"
 
 Il catalogo di pg_tileserv si legge all'avvio. Una migrazione che crea una
-vista o una funzione di tile non la rende visibile finché il container non
-riparte: `docker compose -p limen restart pg_tileserv`. Un 404 su una
+vista, una funzione di tile o una colonna nuova non la rende visibile finché il
+container non riparte (`scripts/deploy.sh` e `scripts/mac.sh avvia` lo
+fanno da soli): `docker compose -p limen restart pg_tileserv`. Un 404 su una
 vista che esiste in Postgres è quasi sempre questo, non un errore di nome.
 
 L'altra causa è il ruolo. pg_tileserv si collega come `limen_tiles`

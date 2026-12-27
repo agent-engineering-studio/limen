@@ -104,6 +104,8 @@ case "${1:-}" in
     # A parte e con un tetto suo: se la mappa non parte o si blocca, i calcoli e
     # l'aggiornamento del sito (refresh.sh dà 20 minuti a tutto) vanno avanti.
     if entro 600 scripts/stack.sh compose up -d --wait --wait-timeout 120 "${vista[@]}"; then
+      # Qui le migrazioni sono applicate, e il catalogo delle tile si legge all'avvio.
+      scripts/stack.sh compose restart pg_tileserv || echo "[mac] riavvia pg_tileserv: le tile hanno il catalogo di prima" >&2
       echo "[mac] mappa: $indirizzo  Claude: http://127.0.0.1:8766/mcp"
     else
       echo "[mac] i calcoli girano, ma la mappa o il server per Claude non sono partiti: guarda sopra" >&2
