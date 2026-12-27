@@ -257,9 +257,11 @@ def test_sul_mac_il_server_per_claude_segue_lo_stack(clone: Path, comando: str) 
     _, chiamate = _lancia(clone, env, "scripts/stack.sh", comando)
     assert "--profile agenti" in chiamate
     # Su Linux parte con lo stack, e si spegne con una riga.
-    _, chiamate = _lancia(clone, "", "scripts/stack.sh", comando)
+    linux = f"DB__TILES_PASSWORD={'a' * 32}\nDATA_ROOT={clone.parent}/dati\n"
+    _, chiamate = _lancia(clone, linux, "scripts/stack.sh", comando)
     assert "--profile agenti" in chiamate
-    _, chiamate = _lancia(clone, "LIMEN_AGENTI=0\n", "scripts/stack.sh", comando)
+    _, chiamate = _lancia(clone, linux + "LIMEN_AGENTI=0\n", "scripts/stack.sh", comando)
+    assert chiamate
     assert "--profile agenti" not in chiamate
 
 
