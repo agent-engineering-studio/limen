@@ -340,6 +340,16 @@ nazionali:
       - "sets.*.images.*.relative_orbit"
       - "sets.*.images.*.hours_from_event"
       - "sets.*.images.*.missing_reason"
+      - "sets.*.water"          # null: serie salvata prima che si cercasse l'acqua
+      - "sets.*.water.status"
+      - "sets.*.water.file"
+      - "sets.*.water.satellite"
+      - "sets.*.water.acquired_at"
+      - "sets.*.water.hours_from_event"
+      - "sets.*.water.flood_km2"
+      - "sets.*.water.permanent_km2"
+      - "sets.*.water.observable_pct"
+      - "sets.*.water.attribution"
   - richieste:
       - /api/alerts/forecast?since_hours=72
     ammessi:

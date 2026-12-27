@@ -191,6 +191,19 @@ quante nubi c'erano.
 - Se una foto manca, Limen scrive perché: troppe nubi, nessun passaggio, non
   ancora scattata, scarico fallito.
 
+Accanto alle foto c'è la voce **Acqua**: la mappa degli allagamenti che
+Copernicus ricava dal primo passaggio radar dopo l'evento che copre l'area.
+Distingue quattro cose: l'allagamento visto, l'acqua che c'è di solito, dove il
+satellite ha guardato senza vedere allagamenti e dove non può giudicare.
+
+- **Il grigio non vuol dire asciutto.** In città, nei boschi e sui pendii il
+  radar non riesce a dire se c'è acqua. Se può giudicare meno di metà
+  dell'area, Limen lo scrive.
+- I chilometri quadrati sono **un minimo**, e il passaggio può arrivare giorni
+  dopo il picco, quando l'acqua si è già ritirata.
+- Nessun passaggio vuol dire «non si sa», mai «nessun allagamento».
+- Non è un'allerta ufficiale e non cambia nessun punteggio.
+
 ## Il territorio in celle
 
 ### Perché una griglia da 1 km

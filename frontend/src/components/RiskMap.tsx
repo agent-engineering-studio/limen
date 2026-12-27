@@ -127,7 +127,17 @@ const FOTO_ID = "limen-foto";
 const RIEMPIMENTI = [REGION_LAYER_ID, COMUNE_LAYER_ID, LAYER_ID];
 const OPACITA_CELLE = 0.7;
 const OPACITA_CON_FOTO = 0.15;
-const LIVELLO_FOTO = { id: FOTO_ID, type: "raster" as const, source: FOTO_ID };
+const livelloFoto = (foto: FotoMappa) => ({
+  id: FOTO_ID,
+  type: "raster" as const,
+  source: FOTO_ID,
+  paint: { "raster-resampling": foto.resampling ?? "linear" },
+});
+const sorgenteFoto = ({ url, coordinates }: FotoMappa) => ({
+  type: "image" as const,
+  url,
+  coordinates,
+});
 const COMUNE_MIN_ZOOM = 7;
 const COMUNE_MAX_ZOOM = 11;
 // Sotto questo zoom una cella da 1 km è sub-pixel: mostriamo il
@@ -287,6 +297,8 @@ export interface RiskMapProps {
 export interface FotoMappa {
   url: string;
   coordinates: [[number, number], [number, number], [number, number], [number, number]];
+  /** `nearest` per un'immagine a classi; le foto restano lineari. */
+  resampling?: "linear" | "nearest";
 }
 
 const NESSUN_OVERLAY: ReadonlySet<string> = new Set();
@@ -1194,9 +1206,9 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       (l) => l.id !== BASEMAP_LAYER.id && l.id !== HILLSHADE_LAYER_ID,
     )?.id;
     if (fotoRef.current) {
-      sources[FOTO_ID] = { type: "image", ...fotoRef.current };
+      sources[FOTO_ID] = sorgenteFoto(fotoRef.current);
       const sopra = layersConOpacita.findIndex((l) => l.id === sopraFotoRef.current);
-      layersConOpacita.splice(sopra, 0, LIVELLO_FOTO);
+      layersConOpacita.splice(sopra, 0, livelloFoto(fotoRef.current));
     }
 
     const map = new maplibregl.Map({
@@ -1490,10 +1502,11 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
           map.removeSource(FOTO_ID);
         }
       } else if (src) {
-        src.updateImage(scelta);
+        src.updateImage({ url: scelta.url, coordinates: scelta.coordinates });
+        map.setPaintProperty(FOTO_ID, "raster-resampling", scelta.resampling ?? "linear");
       } else {
-        map.addSource(FOTO_ID, { type: "image", ...scelta });
-        map.addLayer(LIVELLO_FOTO, sopraFotoRef.current);
+        map.addSource(FOTO_ID, sorgenteFoto(scelta));
+        map.addLayer(livelloFoto(scelta), sopraFotoRef.current);
       }
       for (const id of RIEMPIMENTI) {
         if (map.getLayer(id)) {

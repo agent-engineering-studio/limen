@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 Tipo = Literal["optical", "radar"]
 Momento = Literal["before", "after"]
 Motivo = Literal["cloudy", "no_pass", "not_yet", "failed"]
+EsitoAcqua = Literal["observed", "not_observable", "no_pass", "not_yet", "failed"]
 
 #: L'ordine in cui l'API elenca le quattro foto di una serie.
 FOTO: tuple[tuple[Tipo, Momento], ...] = (
@@ -36,7 +37,9 @@ FOTO: tuple[tuple[Tipo, Momento], ...] = (
     ("radar", "before"),
     ("radar", "after"),
 )
-FILE = re.compile(r"^(optical|radar)_(before|after)_\d{8}T\d{6}\.webp$")
+FILE = re.compile(r"^((optical|radar)_(before|after)|water_after)_\d{8}T\d{6}\.webp$")
+#: La proiezione in cui la mappa disegna le immagini.
+CRS_MAPPA = "EPSG:3857"
 ID_SERIE = re.compile(r"^\d{8}-\d{6}-(landslide|flood|wildfire)$")
 
 _RAGGIO = 6378137.0
@@ -80,6 +83,35 @@ class Resa(_Rigido):
     qualita_webp: int = Field(ge=1, le=100)
 
 
+class Colore(_Rigido):
+    colore: str = Field(pattern=r"^#[0-9a-f]{6}$")
+    opacita: float = Field(gt=0, le=1)
+
+    @property
+    def rgba(self) -> tuple[int, int, int, int]:
+        r, g, b = bytes.fromhex(self.colore[1:])
+        return r, g, b, round(255 * self.opacita)
+
+
+class ColoriAcqua(_Rigido):
+    allagato: Colore
+    abituale: Colore
+    non_osservabile: Colore
+    asciutto: Colore
+
+
+class AcquaVista(_Rigido):
+    catalogo: str = Field(pattern=r"^https://")
+    archivio: str = Field(pattern=r"^https://.+/$")
+    raccolta: str
+    per_pagina: int = Field(gt=0, le=1000)
+    pagine_max: int = Field(gt=0)
+    risoluzione_m: float = Field(ge=20)
+    osservabile_min: float = Field(gt=0, le=1)
+    passaggio_minuti: float = Field(gt=0, le=45)
+    colori: ColoriAcqua
+
+
 class Pubblico(_Rigido):
     serie: int = Field(ge=0)
     peso_mb: float = Field(ge=0)
@@ -91,6 +123,7 @@ class ConfigFoto(_Rigido):
     nubi: Nubi
     rete: Rete
     resa: Resa
+    acqua: AcquaVista
     conserva_serie: int = Field(gt=0)
     pubblico: Pubblico
 
@@ -117,6 +150,22 @@ class Foto(BaseModel):
     missing_reason: Motivo | None = None
 
 
+class Acqua(BaseModel):
+    """L'acqua vista da GFM dopo l'evento, oppure perché non si sa."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: EsitoAcqua
+    file: str | None = None
+    satellite: str | None = None
+    acquired_at: datetime | None = None
+    hours_from_event: float | None = None
+    flood_km2: float | None = None
+    permanent_km2: float | None = None
+    observable_pct: float | None = None
+    attribution: str | None = None
+
+
 class Serie(BaseModel):
     """La scheda di una serie: la risposta dell'API, un elemento per evento."""
 
@@ -132,6 +181,12 @@ class Serie(BaseModel):
     bounds: tuple[float, float, float, float]
     attribution: str
     images: list[Foto]
+    #: ``None``: serie salvata prima che si cercasse l'acqua.
+    water: Acqua | None = None
+
+    def file_salvati(self) -> list[str]:
+        nomi = [f.file for f in self.images] + [self.water.file if self.water else None]
+        return [n for n in nomi if n]
 
 
 def id_serie(evento: datetime, istat: str, hazard: HazardType) -> str:
@@ -241,9 +296,9 @@ def coppia_radar(
     return (None, dopo[0]) if dopo else (prima[0] if prima else None, None)
 
 
-def nome_file(tipo: Tipo, momento: Momento, p: Passaggio) -> str:
+def nome_file(tipo: Tipo | Literal["water"], momento: Momento, quando: datetime) -> str:
     """Un file per passaggio: una scheda vecchia non punta mai a un'immagine nuova."""
-    return f"{tipo}_{momento}_{p.quando.astimezone(UTC):%Y%m%dT%H%M%S}.webp"
+    return f"{tipo}_{momento}_{quando.astimezone(UTC):%Y%m%dT%H%M%S}.webp"
 
 
 def ore_dall_evento(quando: datetime, evento: datetime) -> float:
@@ -258,6 +313,13 @@ def riusabile(gia: Foto | None, evento: datetime, orbita: int | None) -> Foto | 
     if (gia.acquired_at < evento) != (gia.moment == "before"):
         return None
     if gia.kind == "radar" and gia.relative_orbit != orbita:
+        return None
+    return gia.model_copy(update={"hours_from_event": ore_dall_evento(gia.acquired_at, evento)})
+
+
+def acqua_riusabile(gia: Acqua | None, evento: datetime) -> Acqua | None:
+    """L'acqua già salvata, se resta dopo l'evento anche con l'ora corretta."""
+    if gia is None or gia.file is None or gia.acquired_at is None or gia.acquired_at < evento:
         return None
     return gia.model_copy(update={"hours_from_event": ore_dall_evento(gia.acquired_at, evento)})
 
@@ -412,14 +474,14 @@ def attribuzione(foto: Sequence[Foto]) -> str:
 
 
 def scegli_pubbliche(serie: Sequence[Serie], pesi: dict[str, int], limite: Pubblico) -> list[Serie]:
-    """Le serie più recenti con almeno una foto, finché stanno nel numero e nel peso."""
+    """Le serie più recenti con almeno un'immagine, finché stanno nel numero e nel peso."""
     scelte: list[Serie] = []
     resto = limite.peso_mb * 1_000_000
     for s in sorted(serie, key=lambda s: s.event_at, reverse=True):
         peso = pesi.get(s.id, 0)
         if len(scelte) >= limite.serie:
             break
-        if not any(f.file for f in s.images) or peso > resto:
+        if not s.file_salvati() or peso > resto:
             continue
         scelte.append(s)
         resto -= peso

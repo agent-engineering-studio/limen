@@ -8,6 +8,9 @@ del sito leggono solo ciò che è salvato.
 **Non entra nel punteggio, né negli alert.** Una foto già salvata per lo stesso
 passaggio non si richiede: rilanciare il comando fra qualche giorno costa solo
 le foto che mancavano.
+
+Nello stesso giro cerca l'acqua vista da Copernicus GFM (:mod:`limen.core.satellite_water`):
+dati aperti, nessuna unità. Se manca l'una restano le altre.
 """
 
 from __future__ import annotations
@@ -24,16 +27,19 @@ import httpx
 
 from limen.config.settings import get_settings
 from limen.core import satellite_images as foto
+from limen.core import satellite_water
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.data import satellite_images as archivio
 from limen.data.db import acquire, connessione_dedicata, lifespan_pool
 from limen.data.object_store import ObjectStore, build_object_store
 from limen.integrations._http import SharedHttpClient, fetch_with_retry
-from limen.integrations.copernicus import cdse_budget
+from limen.integrations.copernicus import cdse_budget, gfm
 
 if TYPE_CHECKING:
+    import numpy as np
     from copernicus_ems.sentinelhub import SentinelHub
+    from numpy.typing import NDArray
 
 log = get_logger(__name__)
 
@@ -107,6 +113,12 @@ def _in_webp(tiff: bytes, qualita: int, copertura_min: float) -> bytes:
     if colori.shape[0] == 1:
         colori = np.repeat(colori, 3, axis=0)
     rgba = np.concatenate([colori, maschera]).astype("uint8")
+    return _webp(rgba, QUALITY=qualita)
+
+
+def _webp(rgba: NDArray[np.uint8], **opzioni: Any) -> bytes:
+    from rasterio.io import MemoryFile
+
     with MemoryFile() as memoria:
         with memoria.open(
             driver="WEBP",
@@ -114,7 +126,7 @@ def _in_webp(tiff: bytes, qualita: int, copertura_min: float) -> bytes:
             height=rgba.shape[1],
             count=4,
             dtype="uint8",
-            QUALITY=qualita,
+            **opzioni,
         ) as dst:
             dst.write(rgba)
         return bytes(memoria.read())
@@ -146,7 +158,9 @@ class _Giro:
     evento: datetime
     adesso: datetime
     gia: dict[tuple[str, str], foto.Foto]
+    gia_acqua: foto.Acqua | None = None
     fatte: dict[tuple[str, str], foto.Foto] = field(default_factory=dict)
+    vista: foto.Acqua | None = None
     spese: float = field(default=0.0)
 
     @property
@@ -172,6 +186,7 @@ class _Giro:
             bounds=self.area.bounds,
             attribution=foto.attribuzione(immagini),
             images=immagini,
+            water=self.vista or foto.acqua_riusabile(self.gia_acqua, self.evento),
         )
 
     def _orbita_salvata(self, tipo: foto.Tipo, momento: foto.Momento) -> int | None:
@@ -262,6 +277,50 @@ class _Giro:
         self.fatte[(tipo, momento)] = fatta
         await archivio.salva(self.store, self.serie())
 
+    async def acqua(self) -> None:
+        """L'acqua vista da GFM; se non riesce tiene quella di prima, se vale."""
+        from rasterio.errors import RasterioError
+
+        try:
+            self.vista = await self._acqua()
+        except (httpx.HTTPError, RasterioError, ValueError, KeyError) as exc:
+            log.warning("integration.degraded", source="gfm", error=str(exc))
+            self.vista = foto.acqua_riusabile(self.gia_acqua, self.evento) or foto.Acqua(
+                status="failed"
+            )
+        await archivio.salva(self.store, self.serie())
+
+    async def _acqua(self) -> foto.Acqua:
+        cfg = self.cfg.acqua
+        lato = round(self.cfg.area.lato_km * 1000 / cfg.risoluzione_m)
+        fine = self.evento + timedelta(days=self.cfg.ricerca.dopo_giorni)
+        scene = await gfm.cerca(self.area, self.evento, min(fine, self.adesso), cfg)
+        for passaggio in satellite_water.passaggi(scene, cfg.passaggio_minuti):
+            piene = [await gfm.leggi(s.piena, self.area, lato) for s in passaggio]
+            if satellite_water.quota_ripresa(piene) < self.cfg.ricerca.copertura_min:
+                continue
+            utili = [
+                (s, p)
+                for s, p in zip(passaggio, piene, strict=True)
+                if (p != satellite_water.VUOTO).any()
+            ]
+            classi = satellite_water.unisci(
+                [
+                    satellite_water.classifica(
+                        piena,
+                        await gfm.leggi(s.esclusione, self.area, lato),
+                        await gfm.leggi(s.acqua, self.area, lato),
+                    )
+                    for s, piena in utili
+                ]
+            )
+            quando = utili[0][0].quando
+            nome = foto.nome_file("water", "after", quando)
+            immagine = _webp(satellite_water.colora(classi, cfg), LOSSLESS=True)
+            await archivio.salva_foto(self.store, self.id, nome, immagine)
+            return satellite_water.scheda(classi, nome, quando, self.evento, self.cfg)
+        return foto.Acqua(status="not_yet" if self.adesso < fine else "no_pass")
+
     def _assente(self, tipo: foto.Tipo, momento: foto.Momento, *, nuvolose: bool) -> foto.Foto:
         motivo = foto.motivo_assenza(momento, self.evento, self.adesso, self.cfg, nuvolose=nuvolose)
         return foto.Foto(kind=tipo, moment=momento, missing_reason=motivo)
@@ -272,7 +331,7 @@ class _Giro:
         richiesta = foto.richiesta_ottica if tipo == "optical" else foto.richiesta_radar
         tiff = await self._chiedi(richiesta(self.area, p, self.cfg), f"{tipo}_{momento}")
         dati = _in_webp(tiff, self.cfg.resa.qualita_webp, self.cfg.ricerca.copertura_min)
-        nome = foto.nome_file(tipo, momento, p)
+        nome = foto.nome_file(tipo, momento, p.quando)
         await archivio.salva_foto(self.store, self.id, nome, dati)
         return foto.Foto(
             kind=tipo,
@@ -322,7 +381,10 @@ async def esegui(
             evento=evento,
             adesso=adesso,
             gia={(f.kind, f.moment): f for f in prima.images} if prima else {},
+            gia_acqua=prima.water if prima else None,
         )
+        # Per prima: non costa niente, e resta anche se le foto si fermano.
+        await giro.acqua()
         radar_prima, radar_dopo = foto.coppia_radar(passaggi[SENTINEL_1_GRD], evento)
         await giro.ottica(passaggi[SENTINEL_2_L2A], "before")
         await giro.ottica(passaggi[SENTINEL_2_L2A], "after")
@@ -337,6 +399,7 @@ async def esegui(
         "mancanti": {
             f"{f.kind}_{f.moment}": f.missing_reason for f in serie.images if f.missing_reason
         },
+        "acqua": serie.water.status if serie.water else None,
         "unita": round(giro.spese, 1),
         "serie_tolte": len(tolte),
     }
