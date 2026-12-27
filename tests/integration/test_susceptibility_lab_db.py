@@ -10,6 +10,7 @@ import pytest
 
 from limen.cli import susceptibility_lab as cli
 from limen.cli.seed import run as run_seed
+from limen.core import susceptibility_lab as lab
 from limen.data.db import acquire
 from limen.data.repos import susceptibility_lab_repo
 from tests.conftest import SEED_SMALL_AOI
@@ -75,6 +76,11 @@ async def test_the_command_writes_report_metrics_manifest_and_cells(
     monkeypatch.setenv("LIMEN_REPORTS_DIR", str(tmp_path))
     monkeypatch.setenv(cli.AOI_ENV, SEED_SMALL_AOI)
     monkeypatch.setenv(cli.SEED_ENV, "")
+    # Qui conta che i file escano completi, non l'ampiezza degli intervalli: con i
+    # 500 ricampionamenti del protocollo il test durava 80 secondi in CI.
+    cfg = lab.config()
+    breve = cfg.bootstrap.model_copy(update={"resamples": 20})
+    monkeypatch.setattr(lab, "config", lambda: cfg.model_copy(update={"bootstrap": breve}))
     assert await cli.run() == 0
 
     metrics = list(tmp_path.glob("*.metriche.json"))

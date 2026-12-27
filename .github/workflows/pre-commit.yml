@@ -23,9 +23,9 @@ jobs:
 
       - name: Sync dependencies (all groups)
         # The local mypy hook runs `uv run mypy` against this venv, so the
-        # real third-party stubs (httpx, structlog, fastapi, torch, …) are
+        # real third-party stubs (httpx, structlog, fastapi, …) are
         # present — an isolated hook would flood with import-not-found.
-        run: uv sync --all-groups
+        run: uv sync --all-groups --no-group dl
 
       - name: Restore pre-commit cache
         uses: actions/cache@v6
