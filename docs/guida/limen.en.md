@@ -105,7 +105,8 @@ not mean the same thing: they are in the section on the engines.
 
 A **grey** cell has not been measured: the data it needed (the weather for
 wildfire, the rain or the discharge for flooding, the rain and the
-slope for landslides) did not arrive. For an
+slope for landslides) did not arrive. With all hazards together, one missing is
+enough if the others are below Moderate. For an
 engine that multiplies, missing data would give zero — indistinguishable
 from a genuinely calm cell. It is the only way a warning system could go
 wrong **in the reassuring direction**, and Limen prevents it: the grey is

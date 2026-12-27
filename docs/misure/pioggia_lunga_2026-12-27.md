@@ -26,7 +26,8 @@ Il cancello tarato di A è quello già in uso.
 | C, cancello 0,80 | 156 su 266 (58,6 %) | 10,25 % |
 
 B meno A: **−9,4 punti**, intervallo al 90 % da −13,4 a −5,5. Perdono più di 10
-punti Campania, Liguria, Piemonte, Sicilia e Umbria.
+punti Campania, Liguria, Piemonte, Sicilia e Umbria. Anche il Veneto (da 6 a 5 su
+7), che però ha meno dei 10 comuni chiesti dal criterio 4.
 
 | Criterio | Esito per B |
 |---|---|
@@ -56,6 +57,10 @@ Comuni colti e, fra parentesi, comuni-giorno a Moderato:
 | friuli-venezia-giulia | 2010-11 | 7 | 6 (11,7 %) | 6 (11,2 %) | 6 (8,7 %) |
 | veneto | 2009-04 | 7 | 6 (2,7 %) | 5 (3,5 %) | 4 (3,0 %) |
 
+Pioggia e umidità ERA5 ci sono per ogni ora e ogni nodo delle sedici finestre (zero
+valori mancanti, su una griglia di circa 0,25° controllata a parte). Lo zero della
+Puglia è quindi misurato: ERA5 vi vede al massimo 35 mm in 24 ore.
+
 ## Che cosa si impara
 
 - A parità di cancello la pioggia lunga recupera davvero dei mancati (a 0,60 B
@@ -75,5 +80,12 @@ rapporti in archivio dà gli stessi comuni colti e lo stesso carico, a meno di
 0,01 punti; con le piogge lunghe dà gli stessi numeri del motore ufficiale in
 Umbria, dicembre 2008 (B 0,70: 5 e 11,12 %; C 0,60: 8 e 25,15 %; C 0,80: 5 e 7,58 %).
 
+Lo script vettoriale non è versionato. Una misura del 27/11/2026 (#712) aveva già
+provato un cancello su 48 e 72 ore sulle dodici finestre di taratura: 252 comuni su
+312, con il 17,3 % di carico. Le sedici finestre di prova non ne facevano parte.
+
 Durante la prova è emerso un difetto di `limen backtest`: con l'istanza propria
 l'umidità del suolo restava al valore neutro senza dirlo. È corretto nello stesso ramo.
+
+Frane: e-ITALICA (CC BY 4.0). Contiene informazioni modificate del Copernicus Climate
+Change Service (ERA5) 2026.

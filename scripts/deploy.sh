@@ -91,6 +91,9 @@ if [ "$migrations" = 1 ]; then
   done
 fi
 compose up -d --no-deps --remove-orphans "${services[@]}"
+# Il catalogo delle tile si legge all'avvio: una colonna nuova non si vede prima.
+# Sempre, non solo con migrazioni: un deploy interrotto e rilanciato non le conta più.
+compose restart pg_tileserv || say "riavvia pg_tileserv: le tile hanno il catalogo di prima"
 
 ready=0
 for _ in $(seq 1 40); do

@@ -1394,6 +1394,11 @@ async def _antecedenti_regione(
     return Antecedenti.da_serie(list(snapshot.samples)) if snapshot is not None else None
 
 
+def suolo_misurato(antecedenti: Sequence[Antecedenti | None]) -> bool:
+    """Falso se nessun nodo ha un'ora di umidità: il motore userebbe il neutro."""
+    return any(a is not None and a.umidita for a in antecedenti)
+
+
 def rain_was_measured(node_rainfall: Sequence[SerieNodo]) -> bool:
     """False when no node received a single drop over the whole window.
 
@@ -2087,6 +2092,12 @@ async def run() -> int:
                         antecedenti = [
                             await _antecedenti_regione(aoi_id, bbox, start, end, model=rain_model)
                         ]
+                    if not suolo_misurato(antecedenti):
+                        log.warning(
+                            "backtest.suolo.non_misurato",
+                            aoi_id=aoi_id,
+                            rain_model=rain_model or "default",
+                        )
                 if not rain_was_measured(node_rainfall):
                     # Zero millimetres on every node for the whole window is
                     # not weather, it is a model the archive does not serve.

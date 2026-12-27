@@ -6,7 +6,13 @@
 import type { HazardType } from "../types";
 import { baseDati } from "./demo";
 import { config } from "./env";
-import { COLORE_IGNOTO, maplibreColorMatch, maplibreMultiHazardColorMatch } from "./risk-colors";
+import {
+  COLORE_IGNOTO,
+  NON_MISURATI,
+  coloreInsieme,
+  maplibreColorMatch,
+  maplibreMultiHazardColorMatch,
+} from "./risk-colors";
 
 /** Il pericolo di `v_risk_tiles`, fissato in SQL (migrazione 028). */
 const PERICOLO_DELLA_VISTA: HazardType = "landslide";
@@ -167,16 +173,22 @@ export function riskTileUrl(tileserv: string, src: Pick<RiskTileSource, "tileLay
 
 const TRASPARENTE = "rgba(0,0,0,0)";
 
-/** Il colore del comune. `v_comune_tiles` porta solo il pericolo peggiore dei
- *  tre: con un pericolo solo scelto si colora se è quello, e mai dove si
- *  vedono già le celle, o un incendio tingerebbe la mappa delle frane. */
+/** Il colore del comune. `v_comune_tiles` porta solo il pericolo peggiore fra i
+ *  misurati: con un pericolo solo scelto si colora se è quello, e mai dove si
+ *  vedono già le celle, o un incendio tingerebbe la mappa delle frane.
+ *
+ *  `unmeasured_hazards` dice quali pericoli non sono misurati: il comune è
+ *  grigio se manca quello scelto o, nella vista d'insieme, se ne manca uno e
+ *  gli altri sono calmi. Una classe da Moderato in su resta colorata. Le tile
+ *  scritte prima della colonna non hanno l'attributo e restano come prima. */
 export function coloreComune(
   hazard: HazardType,
   multi: boolean,
   cellMinZoom: number,
 ): unknown {
+  if (multi) return coloreInsieme("worst_class");
   const classe = maplibreColorMatch("worst_class");
-  if (multi) return classe;
+  const senzaMisura = ["in", hazard, NON_MISURATI];
   const altro = [
     "all",
     ["!=", ["get", "worst_hazard"], hazard],
@@ -184,6 +196,17 @@ export function coloreComune(
   ];
   // Dove le celle non sono mai state calcolate non c'è niente da vedere sopra:
   // il comune resta grigio, non vuoto.
-  const sottoLeCelle = ["case", ["==", ["get", "measured"], false], COLORE_IGNOTO, TRASPARENTE];
-  return ["step", ["zoom"], ["case", altro, TRASPARENTE, classe], cellMinZoom, sottoLeCelle];
+  const sottoLeCelle = [
+    "case",
+    ["any", ["==", ["get", "measured"], false], senzaMisura],
+    COLORE_IGNOTO,
+    TRASPARENTE,
+  ];
+  return [
+    "step",
+    ["zoom"],
+    ["case", senzaMisura, COLORE_IGNOTO, altro, TRASPARENTE, classe],
+    cellMinZoom,
+    sottoLeCelle,
+  ];
 }

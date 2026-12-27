@@ -50,7 +50,7 @@ import {
 import { posizioneInItalia, ZOOM_POSIZIONE } from "../lib/posizione";
 import { COLORE_LIVELLO, popupStazione, RAGGIO_LIVELLO } from "../lib/stazioni";
 import type { ProprietaStazione } from "../lib/stazioni";
-import { maplibreColorMatch, maplibreWorstHazardLine } from "../lib/risk-colors";
+import { NON_MISURATI, maplibreColorMatch, maplibreWorstHazardLine } from "../lib/risk-colors";
 import { assicuraPmtiles } from "../lib/pmtiles";
 import { coloreComune, maxzoomSorgente, riskTileSource, urlTile } from "../lib/risk-tiles";
 import { LETTERE } from "./HazardSelector";
@@ -290,13 +290,19 @@ const SOPRA_SOGLIA = ["Moderate", "High", "VeryHigh"];
 export function filtroSoglia(
   prop: string,
   attivo: boolean,
+  /** Il pericolo scelto, o `null` nella vista d'insieme. */
+  pericolo: HazardType | null = null,
 ): maplibregl.FilterSpecification | null {
   if (!attivo) return null;
   return [
     "any",
     ["==", ["get", "measured"], false],
+    // Solo le tile del peggiore fra più pericoli elencano quelli senza misura.
+    ...(prop === "risk_level"
+      ? []
+      : [pericolo === null ? ["!=", NON_MISURATI, ""] : ["in", pericolo, NON_MISURATI]]),
     ["in", ["get", prop], ["literal", SOPRA_SOGLIA]],
-  ] as maplibregl.FilterSpecification;
+  ] as unknown as maplibregl.FilterSpecification;
 }
 
 // Le stazioni si scaricano solo a livello acceso: una sorgente GeoJSON con un
@@ -466,8 +472,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
   }, [onCellClick]);
   const haClick = onCellClick !== undefined;
   // L'attributo che porta la classe, per livello. Le regioni non ci sono:
-  // `v_region_tiles` non espone `measured`, e filtrarle toglierebbe proprio
-  // le regioni senza dato insieme a quelle tranquille.
+  // il loro colore è la cella peggiore, e filtrarle svuoterebbe l'Italia.
   const attributoClasse: Record<string, string> = {
     [COMUNE_LAYER_ID]: "worst_class",
     [LAYER_ID]: sorgente.classAttribute,
@@ -491,6 +496,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
       const f = filtroSoglia(
         attributoClasse[layerId] ?? "risk_level",
         sogliaRef.current,
+        multi ? null : hazard,
       );
       return f ? { filter: f } : {};
     };
@@ -1494,7 +1500,7 @@ export function RiskMap(props: RiskMapProps): JSX.Element {
     const apply = (): void => {
       for (const [id, prop] of Object.entries(attributoClasse)) {
         if (map.getLayer(id))
-          map.setFilter(id, filtroSoglia(prop, sogliaRef.current));
+          map.setFilter(id, filtroSoglia(prop, sogliaRef.current, multi ? null : hazard));
       }
     };
     if (map.isStyleLoaded()) apply();

@@ -46,7 +46,7 @@ SELECT
             'priority', round(COALESCE(priority, 0)::numeric, 3),
             'n_cells',  n_cells,
             'n_alert',  n_alert,
-            'measured', measured
+            'measured', measured AND n_cells > 0
         )
     ) AS hazards,
     -- Il peggiore fra i pericoli: è ciò che ordina la classifica e ciò che
@@ -72,8 +72,9 @@ SELECT
     ST_Y((array_agg(centroid))[1])         AS lat,
     -- Solo fra i pericoli misurati: ordinare sulla priorità di uno zero per
     -- assenza di dato metterebbe in coda un comune di cui non sappiamo
-    -- niente, che è il posto sbagliato.
-    max(COALESCE(priority, 0)) FILTER (WHERE measured) AS max_priority
+    -- niente, che è il posto sbagliato. Senza celle calcolate la vista dice
+    -- «misurato» (067), e non lo è.
+    max(COALESCE(priority, 0)) FILTER (WHERE measured AND n_cells > 0) AS max_priority
 FROM mv_comune_risk
 GROUP BY istat_code, name, aoi_id
 """

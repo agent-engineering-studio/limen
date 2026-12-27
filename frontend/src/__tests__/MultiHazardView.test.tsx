@@ -156,7 +156,10 @@ describe("colore della vista d'insieme", () => {
     // La scala sta dentro il `case` che protegge le celle non misurate
     // (#143): la guardia viene prima, la classe resta quella di sempre.
     expect(expr[0]).toBe("case");
-    const scala = expr[3] as unknown[];
+    // Prima ancora viene il caso «uno non misurato, gli altri calmi» (#1066).
+    const misurate = expr[3] as unknown[];
+    expect(misurate[0]).toBe("case");
+    const scala = misurate[3] as unknown[];
     expect(scala[0]).toBe("match");
     // Sulla classe, non sul pericolo: è tutto il cambiamento.
     expect(scala[1]).toEqual(["get", "worst_level"]);

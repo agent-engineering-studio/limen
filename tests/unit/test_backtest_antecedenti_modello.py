@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ast
+import inspect
 from datetime import UTC, datetime
 from typing import Any
 
@@ -25,3 +27,24 @@ async def test_gli_antecedenti_nominano_il_modello(monkeypatch: pytest.MonkeyPat
     assert esito is None
     assert chieste[0]["model"] == "era5"
     assert chieste[0]["use_archive"] is True
+
+
+def test_la_replica_passa_il_modello_della_pioggia() -> None:
+    chiamate = [
+        n
+        for n in ast.walk(ast.parse(inspect.getsource(backtest)))
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Name)
+        and n.func.id == "_antecedenti_regione"
+    ]
+    assert chiamate
+    for c in chiamate:
+        assert {k.arg: ast.unparse(k.value) for k in c.keywords}["model"] == "rain_model"
+
+
+def test_suolo_misurato_distingue_il_vuoto() -> None:
+    ora = datetime(2008, 12, 1, tzinfo=UTC)
+    vuoto = backtest.Antecedenti(pioggia_giorno={ora.date(): 3.0}, umidita=[])
+    pieno = backtest.Antecedenti(pioggia_giorno={}, umidita=[(ora, 0.3)])
+    assert not backtest.suolo_misurato([None, vuoto])
+    assert backtest.suolo_misurato([None, vuoto, pieno])

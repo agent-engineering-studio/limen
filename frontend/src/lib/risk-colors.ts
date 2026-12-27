@@ -192,7 +192,26 @@ export function maplibreColorMatch(
  * ripiego copre le celle senza valutazione.
  */
 export function maplibreMultiHazardColorMatch(): unknown {
-  return maplibreColorMatch("worst_level", "landslide");
+  return coloreInsieme("worst_level");
+}
+
+/** I pericoli senza misura di un'area; vuoto anche nelle tile scritte prima
+ *  dell'attributo. */
+export const NON_MISURATI = ["coalesce", ["get", "unmeasured_hazards"], ""] as const;
+
+/** Il colore del peggiore fra più pericoli: grigio se uno non è misurato e gli
+ *  altri sono calmi. Da Moderato in su la classe resta. */
+export function coloreInsieme(prop: string): unknown {
+  return [
+    "case",
+    [
+      "all",
+      ["!=", NON_MISURATI, ""],
+      ["!", ["in", ["get", prop], ["literal", ["Moderate", "High", "VeryHigh"]]]],
+    ],
+    COLORE_IGNOTO,
+    maplibreColorMatch(prop),
+  ];
 }
 
 /**

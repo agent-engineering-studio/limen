@@ -222,7 +222,9 @@ def test_mac_accende_anche_la_mappa_e_il_server_per_claude(clone: Path) -> None:
 
 def test_mac_con_un_dominio_accende_anche_il_proxy(clone: Path) -> None:
     esito, chiamate = _mac(clone, "LIMEN_DOMINIO=localhost\n")
-    assert chiamate.splitlines()[-1].endswith("frontend-static mcp proxy")
+    accesi = [r for r in chiamate.splitlines() if " up -d" in r]
+    assert accesi[-1].endswith("frontend-static mcp proxy")
+    assert chiamate.splitlines()[-1].endswith("restart pg_tileserv")
     assert "https://localhost" in esito.stdout
 
 

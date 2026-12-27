@@ -34,11 +34,18 @@ describe("solo sopra soglia", () => {
   it("acceso tiene da Moderato in su, e le aree non misurate", () => {
     // Togliere le grigie insieme alle tranquille le farebbe passare per
     // tranquille: «non so» non è «niente» (#143).
-    expect(filtroSoglia("worst_level", true)).toEqual([
+    expect(filtroSoglia("risk_level", true)).toEqual([
       "any",
       ["==", ["get", "measured"], false],
-      ["in", ["get", "worst_level"], ["literal", ["Moderate", "High", "VeryHigh"]]],
+      ["in", ["get", "risk_level"], ["literal", ["Moderate", "High", "VeryHigh"]]],
     ]);
+  });
+
+  it("acceso tiene anche i comuni con un pericolo non misurato", () => {
+    const buchi = ["coalesce", ["get", "unmeasured_hazards"], ""];
+    expect(filtroSoglia("worst_level", true)).toContainEqual(["!=", buchi, ""]);
+    // Con un pericolo scelto conta solo il suo buco.
+    expect(filtroSoglia("worst_class", true, "landslide")).toContainEqual(["in", "landslide", buchi]);
   });
 });
 
