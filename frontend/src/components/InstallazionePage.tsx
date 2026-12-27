@@ -26,6 +26,7 @@ import type {
 } from "../types";
 import { config } from "../lib/env";
 import SoloInstallata from "./SoloInstallata";
+import StatoBot from "./StatoBot";
 
 const CHIAVE_TOKEN = "limen-installazione-token";
 const AGGIORNA_OGNI_MS = 5000;
@@ -71,6 +72,9 @@ function peso(byte: number): string {
 const T = testi(
   {
     demoTitolo: "Installazione e salute",
+    altro: "Altro",
+    meteo: "Stato del meteo: modelli e ultimo aggiornamento",
+    sensori: "Sensori: guida e registrazione",
     demoTesto:
       "Mostra quali dati ha l'installazione, a che punto sono i download e lo stato del server: fonti, celle non misurate, disco e backup. Con il token di installazione si avviano i download e si aggiungono regioni da monitorare.",
     occhiello: "Installazione",
@@ -136,6 +140,9 @@ const T = testi(
   },
   {
     demoTitolo: "Installation and health",
+    altro: "More",
+    meteo: "Weather status: models and latest update",
+    sensori: "Sensors: guide and registration",
     demoTesto:
       "It shows which data the installation has, how the downloads are going and how the server is doing: sources, unmeasured cells, disk and backup. With the installation token you start downloads and add regions to monitor.",
     occhiello: "Installation",
@@ -474,6 +481,19 @@ function Installazione(): JSX.Element {
             </div>
           );
         })}
+      </section>
+      <StatoBot />
+
+      <section>
+        <h2>{t.altro}</h2>
+        <ul>
+          <li>
+            <a href="#/meteo">{t.meteo}</a>
+          </li>
+          <li>
+            <a href="#/sensori">{t.sensori}</a>
+          </li>
+        </ul>
       </section>
     </main>
   );

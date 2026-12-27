@@ -15,7 +15,7 @@ import { useId } from "react";
 import type { JSX } from "react";
 
 import { AVVISO_DI_PIENA, copernicusModificato, meteoEcmwf } from "../lib/attribuzioni";
-import { sezioneComponente } from "../lib/collegamenti";
+import { sezioneComponente } from "../lib/sezioni-algoritmi";
 import { locale, testi, useLingua } from "../lib/i18n";
 import { componentConcept } from "../lib/knowledge";
 import type { ConceptId } from "../lib/knowledge";

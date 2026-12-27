@@ -1009,6 +1009,21 @@ dello stack; `uv run limen …` sull'host, su un server, può essere
 
 ---
 
+### Due prodotti: il sito pubblico e la tua installazione
+
+Il sito pubblico su GitHub Pages ha tutte le pagine, sull'ultima fotografia
+pubblicata. La tua installazione ha solo quelle operative: mappa, regioni,
+stato dell'installazione, meteo, sensori e privacy; per il resto apre il sito
+pubblico (`VITE_PUBLIC_SITE_URL`).
+
+- `scripts/refresh.sh` fa backup, dati in pari, fotografia, controlli e pubblicazione.
+- `scripts/refresh.sh --prova` prepara e controlla la fotografia; `tool_export` fa
+  lo stesso da Claude, anche attraverso il container `mcp`.
+- `scripts/refresh.sh --pubblica` pubblica l'ultima fotografia controllata, solo dall'host.
+- `LIMEN_LAB=1` nel `.env` accende il laboratorio su un Mac; su Linux è già acceso.
+- Su un server Linux installato prima di questa versione, rendi scrivibile per il
+  container la cartella delle fotografie: rilancia `scripts/nuovo_host.sh`.
+
 ## Backup e ripristino
 
 Limen salva il suo **stato** ogni notte, fuori dal server. Il database pesa

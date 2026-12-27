@@ -32,7 +32,7 @@ import ComuneAlertBadge, { useComuneAlerts } from "./ComuneAlertBadge";
 import ComuneTrend from "./ComuneTrend";
 import { useConceptDisclosure } from "./ConceptHint";
 import ConfrontoCorse from "./ConfrontoCorse";
-import { FissaNelWorkspace } from "./WorkspacePage";
+import type { AzioniComune } from "../pagine/tipi";
 import { COLORE_ALLERTA } from "../lib/overlays";
 import { LETTERE } from "./HazardSelector";
 import type {
@@ -1188,9 +1188,12 @@ export function ComuniBoard({
   onComune,
   onCella,
   cerca = "",
+  azioni: Azioni,
 }: {
   /** Il testo della ricerca, che sta nella barra in alto (#155). */
   cerca?: string;
+  /** Cosa si può fare con il comune aperto: dipende dal prodotto (`pagine/`). */
+  azioni?: AzioniComune;
   /** Porta la mappa sul comune. Cliccare una riga senza che la mappa si
    *  muova è la cosa che rende inutile una classifica geografica. */
   onComune?: (c: ComuneRisk) => void;
@@ -1420,7 +1423,7 @@ export function ComuniBoard({
                           hazard={pericolo ?? selected}
                         />
                         <DettaglioCelle istatCode={c.istat_code} onCella={onCella} />
-                        <FissaNelWorkspace istat={c.istat_code} nome={c.name} />
+                        {Azioni ? <Azioni comune={c} /> : null}
                       </Stack>
                     ) : null}
                   </Box>

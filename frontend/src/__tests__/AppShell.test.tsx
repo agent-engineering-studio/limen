@@ -1,13 +1,13 @@
-// La shell Geo Intelligence (#840): modalità della testata, barra della
-// situazione, esito della ricerca.
+// La shell Geo Intelligence (#840): rotte, barra della situazione, esito della
+// ricerca. I menu stanno in `prodotti.test.tsx`.
 
-import { fireEvent, render, screen, waitFor, within } from "../test-utils";
+import { fireEvent, render, screen, waitFor } from "../test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MantineProvider } from "@mantine/core";
 import { render as renderNudo } from "@testing-library/react";
 
-import AppNav, { SelettoreTema } from "../components/AppNav";
+import { SelettoreTema } from "../components/AppNav";
 import RicercaComune, { eCodiceIstat } from "../components/RicercaComune";
 import { LinguaProvider } from "../lib/i18n";
 import { CHIAVE_TEMA, GESTORE_TEMA, theme } from "../lib/theme";
@@ -18,7 +18,7 @@ import SituationBar, {
 } from "../components/SituationBar";
 import { defaultApiClient } from "../lib/api-client";
 import { HazardProvider } from "../lib/hazard";
-import { NAV_GROUPS, modeOfPage, pageFromHash } from "../lib/navigation";
+import { pageFromHash } from "../lib/navigation";
 import type {
   HazardsResponse,
   NationalHazardBlock,
@@ -106,94 +106,6 @@ describe("le rotte restano quelle di prima", () => {
     ["#/installazione", "installazione"],
   ])("%s apre %s", (hash, page) => {
     expect(pageFromHash(hash)).toBe(page);
-  });
-
-  it("ogni rotta del menu sta in una sola modalità", () => {
-    expect(modeOfPage("dashboard")).toBe("monitoring");
-    expect(modeOfPage("verifiche")).toBe("analysis");
-    expect(modeOfPage("shadow")).toBe("research");
-    expect(modeOfPage("home")).toBeNull();
-    const pagine = NAV_GROUPS.flatMap((g) => g.items.flatMap((i) => i.pages));
-    expect(new Set(pagine).size).toBe(pagine.length);
-  });
-
-  it("ogni voce porta a un hash che riapre la sua pagina", () => {
-    for (const g of NAV_GROUPS) {
-      for (const i of g.items) {
-        expect(i.pages).toContain(pageFromHash(i.href));
-      }
-    }
-  });
-});
-
-describe("la testata in tre modalità", () => {
-  it("segna la modalità e la voce aperta", () => {
-    render(<AppNav page="fonti" />);
-    const nav = screen.getAllByRole("navigation", { name: "Navigazione" })[0]!;
-    const ricerca = within(nav).getByRole("button", { name: /Ricerca/ });
-    expect(ricerca).toHaveClass("on");
-    expect(ricerca.textContent).toContain("Fonti");
-    expect(within(nav).getByRole("button", { name: /Monitoraggio/ })).not.toHaveClass("on");
-  });
-
-  it("il menu di una modalità porta alle rotte di sempre", async () => {
-    render(<AppNav page="dashboard" />);
-    const modo = screen.getByRole("button", { name: /Monitoraggio/ });
-    expect(modo).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(modo);
-    expect(modo).toHaveAttribute("aria-expanded", "true");
-    const elenco = await waitFor(() => {
-      const el = document.getElementById(modo.getAttribute("aria-controls") ?? "");
-      expect(el).not.toBeNull();
-      return el!;
-    });
-    const [mappa, laboratorio, regioni] = within(elenco).getAllByRole("link", { hidden: true });
-    expect(mappa).toHaveTextContent("Mappa");
-    // Il laboratorio sta accanto alla mappa: è una vista a tutta pagina come lei.
-    expect(laboratorio).toHaveAttribute("href", "#/lab");
-    expect(mappa).toHaveAttribute("href", "#/dashboard");
-    expect(mappa).toHaveAttribute("aria-current", "page");
-    expect(regioni).toHaveTextContent("Regioni da monitorare");
-    expect(regioni).toHaveAttribute("href", "#/regioni");
-    expect(regioni).not.toHaveAttribute("aria-current");
-
-    // Una voce scelta chiude l'elenco.
-    fireEvent.click(regioni!);
-    await waitFor(() => expect(modo).toHaveAttribute("aria-expanded", "false"));
-  });
-
-  it("Esc sul bottone chiude l'elenco", () => {
-    render(<AppNav page="dashboard" />);
-    const modo = screen.getByRole("button", { name: /Analisi/ });
-    fireEvent.click(modo);
-    expect(modo).toHaveAttribute("aria-expanded", "true");
-    fireEvent.keyDown(modo, { key: "Escape" });
-    expect(modo).toHaveAttribute("aria-expanded", "false");
-  });
-
-  it("sul telefono un bottone apre il cassetto con tutte le voci", async () => {
-    render(<AppNav page="verifiche" />);
-    const burger = screen.getByRole("button", { name: "Apri il menu" });
-    expect(burger).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(burger);
-    const dialogo = await screen.findByRole("dialog", { name: "Menu" });
-    expect(burger).toHaveAttribute("aria-expanded", "true");
-    expect(within(dialogo).getByRole("heading", { name: "Analisi" })).toBeInTheDocument();
-    const verifiche = within(dialogo).getByRole("link", { name: "Verifiche" });
-    expect(verifiche).toHaveAttribute("aria-current", "page");
-    expect(within(dialogo).getByRole("link", { name: "Home" })).toHaveAttribute("href", "#/");
-
-    // Scegliere una voce chiude il cassetto.
-    fireEvent.click(verifiche);
-    await waitFor(() => expect(burger).toHaveAttribute("aria-expanded", "false"));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  });
-
-  it("parla inglese", () => {
-    render(<AppNav page="guida" />, { lingua: "en" });
-    expect(screen.getByRole("button", { name: /Research/ }).textContent).toContain(
-      "How it works",
-    );
   });
 });
 

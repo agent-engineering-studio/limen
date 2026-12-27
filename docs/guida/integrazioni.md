@@ -458,7 +458,7 @@ riepilogo per comune, eventuali cascate tra pericoli e link alla mappa.
 **Iscrizioni per comune.** Accanto al canale degli operatori, un bot
 Telegram dedicato lascia a chiunque iscriversi ai propri comuni
 (`/comune Bari`): riceve sempre le allerte di quei comuni, e a richiesta le
-previsioni e il riepilogo giornaliero. La pagina [Notifiche](#/notifiche)
+previsioni e il riepilogo giornaliero. La pagina [Stato dell'installazione](#/installazione)
 spiega come iscriversi o, se il bot non è attivo, come crearlo e collegarlo.
 
 ## Il meteo: istanza propria o API pubblica

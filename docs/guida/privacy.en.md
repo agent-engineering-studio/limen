@@ -28,7 +28,7 @@ the Limen project. For any request about personal data:
 | You send an expert contribution | the IP address | to limit submissions, against spam | legitimate interest (Art. 6.1.f) | in memory only, one hour; never written to disk |
 | You register a sensor | email, exact position of the sensor, photos and notes | to answer the request, tie the sensor to a cell, delete everything when you ask | performance of your request (Art. 6.1.b) | email and position while the sensor is registered; photos and notes only in the email to the maintainer, deleted after 12 months |
 | You receive alerts | email address or Telegram chat | to send you the alerts | decided by the organisation running the installation | until the organisation removes you from the list |
-| You subscribe to the Telegram bot ([Notifications](#/notifiche)) | the chat identifier, the ISTAT codes of the chosen municipalities, the preferences; a shared location only serves to find the municipality and is not kept | to send you your municipalities' alerts | performance of your request (Art. 6.1.b) | until you send `/stop` or block the bot |
+| You subscribe to the Telegram bot ([State of the installation](#/installazione)) | the chat identifier, the ISTAT codes of the chosen municipalities, the preferences; a shared location only serves to find the municipality and is not kept | to send you your municipalities' alerts | performance of your request (Art. 6.1.b) | until you send `/stop` or block the bot |
 
 **What never enters.** No personal data goes to the artificial intelligence
 models: the regions' explanatory texts are written from numbers and place

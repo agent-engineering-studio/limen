@@ -1,8 +1,9 @@
 """I lavori lunghi che ``limen-ops`` avvia: portare i dati in pari, fotografarli.
 
 Passano tutti da ``scripts/refresh.sh``, che ha già il controllo del disco, il
-lucchetto contro due corse insieme, i tetti di tempo e l'indirizzo dell'istanza
-meteo visto dall'host. Nel container lo script non c'è: lì si rifiuta.
+lucchetto contro due corse insieme e i tetti di tempo. Sull'host è quello del
+repository; nel container ``mcp`` è la copia dell'immagine, in modo ridotto
+(``LIMEN_NEL_CONTAINER=1``: niente backup né pubblicazione).
 """
 
 from __future__ import annotations
@@ -20,6 +21,8 @@ from limen.core.logging import get_logger
 log = get_logger(__name__)
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "refresh.sh"
+#: Nell'immagine il pacchetto sta nel virtualenv, e lo script non gli è accanto.
+SCRIPT_IMMAGINE = Path("/app/scripts/refresh.sh")
 #: Il modo di ``refresh.sh`` per ogni lavoro. Nessuno dei due pubblica.
 MODI = {"cycle": "--dati", "export": "--prova"}
 
@@ -39,20 +42,21 @@ _lavori: dict[str, _Lavoro] = {}
 
 async def avvia(nome: str) -> dict[str, Any]:
     """Avvia e torna subito; l'esito si legge con :func:`stato`."""
-    if not SCRIPT.is_file():
-        return {"error": "disponibile solo dove c'è il repository di Limen, non nel container"}
+    script = SCRIPT if SCRIPT.is_file() else SCRIPT_IMMAGINE
+    if not script.is_file():
+        return {"error": "manca refresh.sh: serve il repository di Limen o il container mcp"}
     if any(v.processo.returncode is None for v in _lavori.values()):
         return {"error": "un altro lavoro è in corso: leggi tool_cycle_status"}
     with tempfile.NamedTemporaryFile(prefix=f"limen-{nome}-", suffix=".log", delete=False) as f:
         uscita = Path(f.name)
         processo = await asyncio.create_subprocess_exec(
             "bash",
-            str(SCRIPT),
+            str(script),
             MODI[nome],
             stdin=asyncio.subprocess.DEVNULL,
             stdout=f,
             stderr=asyncio.subprocess.STDOUT,
-            cwd=SCRIPT.parents[1],
+            cwd=script.parents[1],
             # Il client può chiudere il server MCP a metà: il lavoro finisce lo stesso.
             start_new_session=True,
         )

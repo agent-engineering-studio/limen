@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import WeatherPage from "../components/WeatherPage";
 import { defaultApiClient } from "../lib/api-client";
-import { pageFromHash, modeOfPage } from "../lib/navigation";
+import { MENU_PUBBLICO, pageFromHash, vociAttive } from "../lib/navigation";
 import { fireEvent, render, screen, waitFor, within } from "../test-utils";
 import type { WeatherModel, WeatherStatusResponse } from "../types";
 
@@ -99,7 +99,7 @@ afterEach(() => vi.restoreAllMocks());
 describe("rotta", () => {
   it("#/meteo apre la pagina in Ricerca", () => {
     expect(pageFromHash("#/meteo")).toBe("meteo");
-    expect(modeOfPage("meteo")).toBe("research");
+    expect(vociAttive(MENU_PUBBLICO, "meteo")[0]).toBe("data");
   });
 });
 

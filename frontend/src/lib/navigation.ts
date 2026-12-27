@@ -1,9 +1,6 @@
-// Le rotte della SPA e le tre modalità della testata (#840).
-//
-// Le modalità — Monitoraggio, Analisi, Ricerca — sono un modo di raggruppare
-// le rotte che esistono già, non tre applicazioni: ogni voce porta all'hash
-// di sempre, quindi i link condivisi e lo stato della mappa nell'URL restano
-// validi.
+// Le rotte della SPA e i menu dei due prodotti (#1066). Ogni voce porta
+// all'hash di sempre, quindi i link condivisi e lo stato della mappa nell'URL
+// restano validi.
 
 import { rottaMappa } from "./map-state";
 
@@ -94,10 +91,9 @@ export function redirectOf(hash: string = window.location.hash): string | null {
   return null;
 }
 
-export type NavMode = "monitoring" | "analysis" | "research";
-
 export type NavItemId =
   | "map"
+  | "analysis"
   | "regions"
   | "layers"
   | "notifications"
@@ -105,12 +101,12 @@ export type NavItemId =
   | "atlas"
   | "workspace"
   | "laboratory"
+  | "experiments"
   | "observatory"
-  | "guide"
-  | "integrations"
-  | "sensors"
-  | "sources"
-  | "weather";
+  | "wiki"
+  | "data"
+  | "install"
+  | "status";
 
 export interface NavItem {
   id: NavItemId;
@@ -119,56 +115,59 @@ export interface NavItem {
   pages: readonly Page[];
 }
 
+/** Una voce del menu che ne apre altre. */
 export interface NavGroup {
-  mode: NavMode;
+  id: NavItemId;
   items: readonly NavItem[];
 }
 
-export const NAV_GROUPS: readonly NavGroup[] = [
+export type NavEntry = NavItem | NavGroup;
+
+/** Il menu del sito pubblico (#1066): tutto ciò che spiega, analizza e studia. */
+export const MENU_PUBBLICO: readonly NavEntry[] = [
+  { id: "map", href: "#/dashboard", pages: ["dashboard"] },
   {
-    mode: "monitoring",
+    id: "analysis",
     items: [
-      { id: "map", href: "#/dashboard", pages: ["dashboard"] },
-      { id: "laboratory", href: "#/lab", pages: ["lab", "labTechnical", "laboratorio"] },
       { id: "regions", href: "#/regioni", pages: ["regioni"] },
       { id: "layers", href: "#/livelli", pages: ["livelli"] },
       { id: "notifications", href: "#/notifiche", pages: ["notifiche"] },
-    ],
-  },
-  {
-    mode: "analysis",
-    items: [
       { id: "checks", href: "#/verifiche", pages: ["verifiche"] },
       { id: "atlas", href: "#/atlante", pages: ["atlante"] },
       { id: "workspace", href: "#/workspace", pages: ["workspace"] },
     ],
   },
   {
-    mode: "research",
+    id: "laboratory",
     items: [
+      { id: "experiments", href: "#/lab", pages: ["lab", "labTechnical", "laboratorio"] },
       { id: "observatory", href: "#/osservatorio", pages: ["osservatorio"] },
-      { id: "guide", href: "#/come-funziona", pages: ["guida", "wiki", "algoritmi", "collegamenti", "installare", "science", "shadow"] },
-      { id: "integrations", href: "#/integrazioni", pages: ["integrations"] },
-      { id: "sensors", href: "#/sensori", pages: ["sensori"] },
-      { id: "sources", href: "#/fonti", pages: ["fonti"] },
-      { id: "weather", href: "#/meteo", pages: ["meteo"] },
     ],
   },
+  {
+    id: "wiki",
+    href: "#/wiki",
+    pages: ["wiki", "guida", "algoritmi", "collegamenti", "science", "shadow", "integrations", "sensori"],
+  },
+  { id: "data", href: "#/fonti", pages: ["fonti", "meteo"] },
+  { id: "install", href: "#/installare", pages: ["installare", "installazione"] },
 ];
 
-/** La modalità della pagina, o `null` per quelle fuori dal menu (home,
- *  privacy, installazione…). */
-export function modeOfPage(page: Page): NavMode | null {
-  for (const g of NAV_GROUPS) {
-    if (g.items.some((i) => i.pages.includes(page))) return g.mode;
-  }
-  return null;
-}
+/** Il menu dell'installazione Docker; il link al sito pubblico lo aggiunge `AppNav`. */
+export const MENU_INSTALLAZIONE: readonly NavEntry[] = [
+  { id: "map", href: "#/dashboard", pages: ["dashboard", "regioni"] },
+  { id: "status", href: "#/installazione", pages: ["installazione", "meteo", "sensori"] },
+];
 
-export function itemOfPage(page: Page): NavItem | null {
-  for (const g of NAV_GROUPS) {
-    const item = g.items.find((i) => i.pages.includes(page));
-    if (item) return item;
+/** Le voci accese per `page`: quella in testata e, in un gruppo, la sua. */
+export function vociAttive(menu: readonly NavEntry[], page: Page): NavItemId[] {
+  for (const voce of menu) {
+    if (!("items" in voce)) {
+      if (voce.pages.includes(page)) return [voce.id];
+      continue;
+    }
+    const dentro = voce.items.find((i) => i.pages.includes(page));
+    if (dentro) return [voce.id, dentro.id];
   }
-  return null;
+  return [];
 }

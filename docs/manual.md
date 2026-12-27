@@ -346,7 +346,7 @@ All of these are **free**. None is needed to start.
 | Variable | What it switches on | Where to get it | Without it |
 |---|---|---|---|
 | `LIMEN_GEOSERVER=1` | the [mcp-geo-server](#mcp-geo-server) stack: GeoServer, its PostGIS, web UI and geo MCP servers, for the PAI/IFFI WMS overlays (~2 GB of RAM). The numbers do not need it: the ISPRA and ISTAT vectors are loaded into Limen's own database by `limen load-vectors` | nothing to get | no WMS overlays (PMTiles ones still work) |
-| `LIMEN_AGENTI=1` | the `limen-ops` MCP server for AI agents (OpenClaw & co.) | nothing to get | no MCP for agents |
+| `LIMEN_AGENTI=0` | turns off, on Linux, the `limen-ops` MCP server for Claude and other AI agents | nothing to get | the server starts with the stack |
 | `LIMEN_DEM_RASTER` | use your own terrain model (e.g. TINITALY 10 m) instead of the HR-DTM 5 m downloaded at init | a GeoTIFF on disk ([`data/README.md`](../data/README.md)) | the downloaded HR-DTM is used |
 | `FIRMS_MAP_KEY` | live NASA satellite fire detections every 45 min; a fire can start a run within hours | [firms.modaps.eosdis.nasa.gov/api/map_key](https://firms.modaps.eosdis.nasa.gov/api/map_key/): *Get MAP_KEY*, type your e-mail, the key (32 lowercase letters and digits) arrives by e-mail; check it with `uv run firms status Italy` (that command reads `FIRMS_MAP_KEY`, one underscore) | only the yearly archive (no key needed) |
 | `COPERNICUS__EWDS_KEY` | river discharge forecast and each river's *ordinary high flow* from Copernicus GloFAS | ECMWF account on [ewds.climate.copernicus.eu](https://ewds.climate.copernicus.eu/how-to-api); accept the CEMS-Floods licence once | GloFAS via the public Open-Meteo API |
@@ -1177,6 +1177,21 @@ on a server.
 | docs bundle and links | `uv run python scripts/build_docs_bundle.py`, `uv run python scripts/check_doc_links.py` |
 
 ---
+
+### Two products: the public site and your installation
+
+The public site on GitHub Pages has every page, on the last published snapshot.
+Your installation has only the operational ones: map, regions, state of the
+installation, weather, sensors and privacy; the rest opens the public site
+(`VITE_PUBLIC_SITE_URL`).
+
+- `scripts/refresh.sh` does backup, up-to-date data, snapshot, checks and publication.
+- `scripts/refresh.sh --prova` prepares and checks the snapshot; `tool_export` does
+  the same from Claude, also through the `mcp` container.
+- `scripts/refresh.sh --pubblica` publishes the last checked snapshot, only from the host.
+- `LIMEN_LAB=1` in the `.env` turns on the laboratory on a Mac; on Linux it is already on.
+- On a Linux host installed before this version, make the snapshot folder writable
+  for the container: run `scripts/nuovo_host.sh` again.
 
 ## Backup and restore
 

@@ -49,8 +49,34 @@ const anteprima = {
 };
 const demo = ["1", "true", "yes", "on"].includes((process.env.VITE_DEMO ?? "").toLowerCase());
 
+// I due prodotti (#1066): il sito pubblico legge le pagine da `pubbliche.tsx`.
+const sitoPubblico = {
+  name: "limen-sito-pubblico",
+  enforce: "pre" as const,
+  resolveId(this: { resolve: (id: string, da?: string) => unknown }, id: string, da?: string) {
+    return id.endsWith("/pagine/prodotto") ? this.resolve(id.replace(/prodotto$/, "pubbliche"), da) : null;
+  },
+};
+
+// Ciò che l'immagine Docker non deve contenere, nemmeno per un import
+// indiretto: la build si ferma.
+const SOLO_PUBBLICHE =
+  /src\/(pagine\/pubbliche|content\/(algoritmi|guida|installare|integrazioni|partecipare|verifiche)|lib\/(collegamenti|fonti|lab-dashboard|lab-today|ricerca-wiki)\.|components\/(figure\/|lab\/|Simulatore\.|zen\/HomeZen|(Algoritmi|Collegamenti|EventsAtlas|Fonti|Guida|Installare|Integrations|Laboratorio|LayerCatalogue|Notifications|Osservatorio|Partecipa|Science|ShadowDiagnostics|Verifiche|Wiki|Workspace)Page))/;
+const soloOperativa = {
+  name: "limen-solo-operativa",
+  generateBundle(_: unknown, bundle: Record<string, { modules?: Record<string, { renderedLength: number }> }>) {
+    const estranei = Object.values(bundle)
+      .flatMap((c) => Object.entries(c.modules ?? {}))
+      .filter(([id, m]) => m.renderedLength > 0 && SOLO_PUBBLICHE.test(id))
+      .map(([id]) => id.replace(/^.*\/src\//, "src/"));
+    if (estranei.length > 0) {
+      throw new Error(`pagine del sito pubblico nell'installazione: ${estranei.join(", ")}`);
+    }
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), ...(demo ? [anteprima] : [])],
+  plugins: [react(), ...(demo ? [anteprima, sitoPubblico] : [soloOperativa])],
   server: {
     port: 5173,
     host: true,

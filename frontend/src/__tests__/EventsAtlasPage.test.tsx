@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import EventsAtlasPage, { eventoDaHash } from "../components/EventsAtlasPage";
 import { defaultApiClient } from "../lib/api-client";
-import { modeOfPage, pageFromHash } from "../lib/navigation";
+import { MENU_PUBBLICO, pageFromHash, vociAttive } from "../lib/navigation";
 import { fireEvent, render, screen, waitFor, within } from "../test-utils";
 import type { AtlasDiagnosis, AtlasEvent, EventsAtlasResponse } from "../types";
 
@@ -112,7 +112,7 @@ describe("l'atlante degli eventi", () => {
   it("ha la sua rotta in Analisi, e il deep link sceglie l'evento", () => {
     expect(pageFromHash("#/atlante")).toBe("atlante");
     expect(pageFromHash("#/atlante/frana-b")).toBe("atlante");
-    expect(modeOfPage("atlante")).toBe("analysis");
+    expect(vociAttive(MENU_PUBBLICO, "atlante")[0]).toBe("analysis");
     expect(eventoDaHash("#/atlante/frana-b")).toBe("frana-b");
     expect(eventoDaHash("#/atlante")).toBeNull();
   });

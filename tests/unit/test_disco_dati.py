@@ -220,6 +220,14 @@ def test_mac_accende_anche_la_mappa_e_il_server_per_claude(clone: Path) -> None:
     assert "http://localhost:5173" in esito.stdout
 
 
+def test_mac_accende_il_laboratorio_solo_se_chiesto(clone: Path) -> None:
+    for valore, atteso in (("0", "pg_tileserv"), ("1", "pg_tileserv lab")):
+        esito, chiamate = _mac(clone, f"LIMEN_LAB={valore}\n")
+        assert esito.returncode == 0, esito.stderr
+        calcoli = next(r for r in chiamate.splitlines() if " up -d" in r)
+        assert calcoli.endswith(atteso)
+
+
 def test_mac_con_un_dominio_accende_anche_il_proxy(clone: Path) -> None:
     esito, chiamate = _mac(clone, "LIMEN_DOMINIO=localhost\n")
     accesi = [r for r in chiamate.splitlines() if " up -d" in r]
@@ -248,7 +256,12 @@ def test_sul_mac_il_server_per_claude_segue_lo_stack(clone: Path, comando: str) 
     env += f"DB__TILES_PASSWORD={'a' * 32}\n"
     _, chiamate = _lancia(clone, env, "scripts/stack.sh", comando)
     assert "--profile agenti" in chiamate
-    _, chiamate = _lancia(clone, "", "scripts/stack.sh", "down")
+    # Su Linux parte con lo stack, e si spegne con una riga.
+    linux = f"DB__TILES_PASSWORD={'a' * 32}\nDATA_ROOT={clone.parent}/dati\n"
+    _, chiamate = _lancia(clone, linux, "scripts/stack.sh", comando)
+    assert "--profile agenti" in chiamate
+    _, chiamate = _lancia(clone, linux + "LIMEN_AGENTI=0\n", "scripts/stack.sh", comando)
+    assert chiamate
     assert "--profile agenti" not in chiamate
 
 

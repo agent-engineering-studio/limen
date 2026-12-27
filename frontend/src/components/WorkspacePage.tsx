@@ -22,14 +22,9 @@ import {
   WORKSPACE_ROUTE,
   alertsFor,
   boundaryPath,
-  buildCsv,
-  buildGeoJson,
-  buildProvenance,
   dossierHash,
   dossierPdfUrl,
-  download,
   eventsFor,
-  exportFileName,
   hazardSummaries,
   loadPins,
   pinComune,
@@ -41,13 +36,21 @@ import {
   type HazardSummary,
   type Provenance,
 } from "../lib/workspace";
+import {
+  boundaryOf,
+  confineDi,
+  esporta,
+  useAtlas,
+  useBoundaries,
+  useProvenance,
+  type Lettura,
+} from "../lib/workspace-hooks";
 import type {
   AtlasOutcome,
   ComuneDetailResponse,
   ComuneGeometry,
   ComuneRisk,
   ComuneSituationLinks,
-  ComuniBoundaries,
   EventsAtlasResponse,
   ForecastRunsResponse,
   HazardType,
@@ -257,12 +260,6 @@ const T = testi(
 
 type Testi = (typeof T)["it"];
 
-type Lettura<V> =
-  | { stato: "loading" }
-  | { stato: "ok"; dato: V }
-  | { stato: "missing" }
-  | { stato: "error" };
-
 /** La classe come etichetta scritta, con il colore accanto e mai da solo. */
 function Classe({ level }: { level: RiskLevel }): JSX.Element {
   const { lingua } = useLingua();
@@ -292,66 +289,6 @@ function useHashView() {
   return useMemo(() => viewFromHash(hash), [hash]);
 }
 
-/** Versioni del modello e motore: la provenienza degli export. Un errore
- *  lascia `unknown`, non blocca l'export. */
-function useProvenance(): { provenance: Provenance; partial: boolean } {
-  const { lingua } = useLingua();
-  const [versions, setVersions] = useState<Partial<Record<HazardType, string>>>({});
-  const [engine, setEngine] = useState<{ engine: string | null; meteo: string | null }>({
-    engine: null,
-    meteo: null,
-  });
-  const [partial, setPartial] = useState(false);
-  useEffect(() => {
-    const ctrl = new AbortController();
-    void Promise.allSettled(
-      HAZARDS.map((h) => defaultApiClient.getLegend(ctrl.signal, h)),
-    ).then((res) => {
-      if (ctrl.signal.aborted) return;
-      const v: Partial<Record<HazardType, string>> = {};
-      res.forEach((r, i) => {
-        const h = HAZARDS[i];
-        if (h && r.status === "fulfilled") v[h] = r.value.model_version;
-      });
-      setVersions(v);
-      setPartial(res.some((r) => r.status === "rejected"));
-    });
-    defaultApiClient
-      .getProvenienza(ctrl.signal)
-      .then((p) => setEngine({ engine: p.motore, meteo: p.meteo_modello }))
-      .catch(() => {});
-    return () => ctrl.abort();
-  }, []);
-  // La data di generazione è quella del clic: si ricalcola in `esporta`.
-  const provenance = useMemo(
-    () =>
-      buildProvenance({
-        lingua,
-        now: new Date(),
-        modelVersions: versions,
-        engine: engine.engine,
-        weatherModel: engine.meteo,
-      }),
-    [lingua, versions, engine],
-  );
-  return { provenance, partial };
-}
-
-function useAtlas(): Lettura<EventsAtlasResponse> {
-  const [atlas, setAtlas] = useState<Lettura<EventsAtlasResponse>>({ stato: "loading" });
-  useEffect(() => {
-    const ctrl = new AbortController();
-    defaultApiClient
-      .getEventsAtlas(EVENTS_DAYS, ctrl.signal)
-      .then((dato) => setAtlas({ stato: "ok", dato }))
-      .catch(() => {
-        if (!ctrl.signal.aborted) setAtlas({ stato: "error" });
-      });
-    return () => ctrl.abort();
-  }, []);
-  return atlas;
-}
-
 function useComune(istat: string, tentativo: number): Lettura<ComuneDetailResponse> {
   const [l, setL] = useState<Lettura<ComuneDetailResponse>>({ stato: "loading" });
   useEffect(() => {
@@ -367,39 +304,6 @@ function useComune(istat: string, tentativo: number): Lettura<ComuneDetailRespon
     return () => ctrl.abort();
   }, [istat, tentativo]);
   return l;
-}
-
-/** I confini dei comuni dati, in una richiesta: se non rispondono le schede
- *  restano senza sagoma e l'export ripiega sul centroide. */
-function useBoundaries(codes: readonly string[]): Lettura<ComuniBoundaries> {
-  const chiave = codes.join(",");
-  const [l, setL] = useState<Lettura<ComuniBoundaries>>({ stato: "loading" });
-  useEffect(() => {
-    if (!chiave) return;
-    const ctrl = new AbortController();
-    setL({ stato: "loading" });
-    defaultApiClient
-      .getComuniBoundaries(chiave.split(","), ctrl.signal)
-      .then((dato) => setL({ stato: "ok", dato }))
-      .catch(() => {
-        if (!ctrl.signal.aborted) setL({ stato: "error" });
-      });
-    return () => ctrl.abort();
-  }, [chiave]);
-  return l;
-}
-
-function confineDi(l: Lettura<ComuniBoundaries>, istat: string): ComuneGeometry | null {
-  if (l.stato !== "ok") return null;
-  return l.dato.features.find((f) => f.properties.istat_code === istat) ?? null;
-}
-
-function boundaryOf(
-  l: Lettura<ComuniBoundaries>,
-  istat: string,
-): { geometry: Boundary; tolerance_m: number } | undefined {
-  const f = confineDi(l, istat);
-  return f && l.stato === "ok" ? { geometry: f.geometry, tolerance_m: l.dato.tolerance_m } : undefined;
 }
 
 /** Il collegamento a OpenDecision esiste solo se l'istanza lo configura. */
@@ -444,26 +348,6 @@ function Confine({
     </svg>
   );
 }
-
-function esporta(
-  formato: "csv" | "geojson",
-  entries: readonly ExportEntry[],
-  base: Provenance,
-): void {
-  const now = new Date();
-  const p = { ...base, generated_at: now.toISOString() };
-  if (formato === "csv") {
-    download(exportFileName("csv", now), "text/csv;charset=utf-8", buildCsv(entries, p));
-  } else {
-    download(
-      exportFileName("geojson", now),
-      "application/geo+json",
-      JSON.stringify(buildGeoJson(entries, p), null, 2),
-    );
-  }
-}
-
-// --- elenco --------------------------------------------------------------
 
 function Ricerca({
   pins,
@@ -776,7 +660,7 @@ function Elenco({ shared, t }: { shared: string[] | null; t: Testi }): JSX.Eleme
   const entries: ExportEntry[] = pins.flatMap((istat) => {
     const c = loaded[istat];
     if (!c) return [];
-    const events = atlas.stato === "ok" ? eventsFor(istat, atlas.dato.events) : [];
+    const events = atlas.stato === "ok" ? eventsFor(istat, atlas.dato.events) : null;
     return [{ comune: c, events, boundary: boundaryOf(confini, istat) }];
   });
   const esclusi = pins.length - entries.length;

@@ -7,12 +7,6 @@ import CellPopup from "./components/CellPopup";
 import CompareMaps from "./components/CompareMaps";
 import ComuniBoard from "./components/ComuniBoard";
 import ErroreLocale from "./components/ErroreLocale";
-import GuidaPage from "./components/GuidaPage";
-import AlgoritmiPage from "./components/AlgoritmiPage";
-import CollegamentiPage from "./components/CollegamentiPage";
-import InstallarePage from "./components/InstallarePage";
-import WikiPage from "./components/WikiPage";
-import RegioniPage from "./components/RegioniPage";
 import { defaultApiClient } from "./lib/api-client";
 import { RISK_TEXT_BY_LEVEL, useEtichetteRischio } from "./lib/risk-colors";
 import { LINGUE, testi, useLingua, useLocale, useTesti } from "./lib/i18n";
@@ -20,18 +14,6 @@ import type { ComuneCell, ComuneRisk } from "./types";
 import AppNav, { SelettoreTema } from "./components/AppNav";
 import AvvisoAi from "./components/AvvisoAi";
 import FreshnessBadge from "./components/FreshnessBadge";
-import HomePage from "./components/HomePage";
-import FontiPage from "./components/FontiPage";
-import WeatherPage from "./components/WeatherPage";
-import EventsAtlasPage from "./components/EventsAtlasPage";
-import WorkspacePage from "./components/WorkspacePage";
-import LayerCataloguePage from "./components/LayerCataloguePage";
-import InstallazionePage from "./components/InstallazionePage";
-import IntegrationsPage from "./components/IntegrationsPage";
-import PartecipaPage from "./components/PartecipaPage";
-import NotificationsPage from "./components/NotificationsPage";
-import PrivacyPage from "./components/PrivacyPage";
-import SensoriPage from "./components/SensoriPage";
 import LegendPanel from "./components/LegendPanel";
 import NationalStrip from "./components/NationalStrip";
 import OverlayControl from "./components/OverlayControl";
@@ -42,14 +24,8 @@ import RiskMap from "./components/RiskMap";
 import SelettoreVista from "./components/SelettoreVista";
 import SituationBar from "./components/SituationBar";
 import Timeline from "./components/Timeline";
-import SciencePage from "./components/SciencePage";
-import { LabDashboardPage } from "./components/lab/LabDashboardPage";
-import { LabTodayPage } from "./components/lab/LabTodayPage";
-import LaboratorioPage from "./components/LaboratorioPage";
-import OsservatorioPage from "./components/OsservatorioPage";
-import ShadowDiagnosticsPage from "./components/ShadowDiagnosticsPage";
 import ShadowPanel from "./components/ShadowPanel";
-import VerifichePage from "./components/VerifichePage";
+import SulSitoPubblico from "./components/SulSitoPubblico";
 import { useForecastSchedule } from "./lib/forecast-schedule";
 import { useBuyMeACoffee } from "./lib/buymeacoffee";
 import { useAttributionHeight, useTopStackHeight } from "./lib/map-stack";
@@ -57,6 +33,7 @@ import { MOBILE_PANEL_QUERY, statoDaHash, useMapState, type CellaPrevista } from
 import { defaultCompare } from "./lib/map-compare";
 import { pageFromHash, redirectOf, type Page } from "./lib/navigation";
 import { useHazard, useNomePericolo } from "./lib/hazard";
+import { fuoriDaQui, linkFuori } from "./lib/sito-pubblico";
 import { config } from "./lib/env";
 import { OVERLAYS, overlayDisponibile, testoOverlay } from "./lib/overlays";
 import { useLivelloAllerta } from "./lib/comune-alerts-layer";
@@ -65,6 +42,7 @@ import FasciaDemo, { LinkDemo } from "./components/FasciaDemo";
 import LegendaZen from "./components/zen/LegendaZen";
 import PiePagina from "./components/zen/PiePagina";
 import TestataZen from "./components/zen/TestataZen";
+import { AZIONI_COMUNE, PAGINE } from "./pagine/prodotto";
 
 const T = testi(
   {
@@ -99,9 +77,9 @@ const T = testi(
     evidenziato: "evidenziato",
     togliEvidenziazione: "Togli l'evidenziazione del comune",
     tag: "soglia",
+    regioni: "Regioni da monitorare: elenco e PDF",
     lingua: "Lingua",
     nomeLingua: { it: "Italiano", en: "English" },
-    soloItaliano: "",
     saltaAlContenuto: "Salta al contenuto",
     altro: "Altro",
     elenco: "Elenco",
@@ -143,10 +121,9 @@ const T = testi(
     evidenziato: "highlighted",
     togliEvidenziazione: "Remove the municipality highlight",
     tag: "threshold",
+    regioni: "Regions to watch: list and PDF",
     lingua: "Language",
     nomeLingua: { it: "Italiano", en: "English" },
-    soloItaliano:
-      "This page is available in Italian only for now. The English version is on its way.",
     saltaAlContenuto: "Skip to content",
     altro: "More",
     elenco: "List",
@@ -157,17 +134,6 @@ const T = testi(
     ricercaFallita: "Search failed: try again shortly",
   },
 );
-
-/** Le pagine lunghe non ancora tradotte: in inglese lo si dice in testa,
- *  invece di lasciare il lettore davanti a un muro d'italiano senza ragione. */
-function SoloItaliano(): JSX.Element | null {
-  const t = useTesti(T);
-  return t.soloItaliano ? (
-    <p className="nota-lingua" role="note" lang="en">
-      {t.soloItaliano}
-    </p>
-  ) : null;
-}
 
 /** Il selettore della lingua in testata: due bottoni, la lingua attiva
  *  segnata. Due sole lingue non meritano un menu a tendina. */
@@ -338,6 +304,12 @@ export function InterruttoreSoglia({
   );
 }
 
+/** Senza una home (l'installazione) si parte dalla mappa. */
+function paginaAttuale(): Page {
+  const pagina = pageFromHash();
+  return pagina === "home" && !PAGINE.home ? "dashboard" : pagina;
+}
+
 export function App(): JSX.Element {
   const { view } = useHazard();
   const t = useTesti(T);
@@ -369,7 +341,9 @@ export function App(): JSX.Element {
     confronta,
     impostaConfronta,
   } = useMapState();
-  const [page, setPage] = useState<Page>(() => pageFromHash());
+  const [page, setPage] = useState<Page>(paginaAttuale);
+  const [fuori, setFuori] = useState(() => fuoriDaQui(PAGINE, window.location.hash));
+  const Pagina = PAGINE[page];
   const [cerca, setCerca] = useState("");
   const [esitoRicerca, setEsitoRicerca] = useState<string | null>(null);
   const [puntoIspettore, setPuntoIspettore] = useState<{
@@ -391,11 +365,24 @@ export function App(): JSX.Element {
 
   const cellaLink = link.cella;
 
+  // Il link a una pagina che qui non c'è si apre accanto: la mappa resta dov'è.
+  useEffect(() => {
+    const onClick = (e: MouseEvent): void => {
+      const indirizzo = linkFuori(PAGINE, e);
+      if (!indirizzo) return;
+      e.preventDefault();
+      window.open(indirizzo, "_blank", "noopener");
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, []);
+
   useEffect(() => {
     const onHash = (): void => {
       const nuovo = redirectOf();
       if (nuovo) window.location.replace(nuovo);
-      setPage(pageFromHash());
+      setPage(paginaAttuale());
+      setFuori(fuoriDaQui(PAGINE, window.location.hash));
       // Sul telefono il foglio si richiude a ogni cambio di pagina, salvo un
       // link che dice come lo vuole. Dopo, e non subito: la mappa riscriverebbe
       // l'URL prima che MapStateProvider lo legga, e il link perdeva `hazard`.
@@ -624,11 +611,17 @@ export function App(): JSX.Element {
       <MapSidePanel mapRef={mapRef}>
         {config.demo ? cercaComune : null}
         <NationalStrip />
+        {config.demo ? null : (
+          <p className="rail-sezione">
+            <a href="#/regioni">{t.regioni}</a>
+          </p>
+        )}
         <PrevisioneTesta />
         <ComuniBoard
           onComune={vaiAlComune}
           onCella={vaiAllaCella}
           cerca={cerca}
+          azioni={AZIONI_COMUNE}
         />
         <ShadowPanel />
       </MapSidePanel>
@@ -785,108 +778,15 @@ export function App(): JSX.Element {
         className={`app-main ${page === "dashboard" ? "is-dashboard" : ""}`}
       >
       <ErroreLocale chiave={page}>
-        {page === "home" ? (
-          <HomePage />
-        ) : page === "regioni" ? (
-          <div className="explainer-area">
-            <RegioniPage />
-          </div>
-        ) : page === "verifiche" ? (
-          <div className="explainer-area">
-            <VerifichePage />
-          </div>
-        ) : page === "atlante" ? (
-          <div className="explainer-area">
-            <EventsAtlasPage />
-          </div>
-        ) : page === "workspace" ? (
-          <div className="explainer-area">
-            <WorkspacePage />
-          </div>
-        ) : page === "livelli" ? (
-          <div className="explainer-area">
-            <LayerCataloguePage />
-          </div>
-        ) : page === "guida" ? (
-          <div className="explainer-area">
-            <SoloItaliano />
-            <GuidaPage />
-          </div>
-        ) : page === "wiki" ? (
-          <div className="explainer-area">
-            <WikiPage />
-          </div>
-        ) : page === "algoritmi" ? (
-          <div className="explainer-area">
-            <AlgoritmiPage />
-          </div>
-        ) : page === "collegamenti" ? (
-          <div className="explainer-area">
-            <CollegamentiPage />
-          </div>
-        ) : page === "installare" ? (
-          <div className="explainer-area">
-            <InstallarePage />
-          </div>
-        ) : page === "science" ? (
-          <div className="explainer-area">
-            <SoloItaliano />
-            <SciencePage />
-          </div>
-        ) : page === "lab" ? (
-          <LabTodayPage />
-        ) : page === "labTechnical" ? (
-          <LabDashboardPage />
-        ) : page === "laboratorio" ? (
-          <div className="explainer-area">
-            <LaboratorioPage />
-          </div>
-        ) : page === "osservatorio" ? (
-          <div className="explainer-area">
-            <OsservatorioPage />
-          </div>
-        ) : page === "shadow" ? (
-          <div className="explainer-area">
-            <ShadowDiagnosticsPage />
-          </div>
-        ) : page === "integrations" ? (
-          <div className="explainer-area">
-            <SoloItaliano />
-            <IntegrationsPage />
-          </div>
-        ) : page === "sensori" ? (
-          <div className="explainer-area">
-            <SensoriPage />
-          </div>
-        ) : page === "partecipare" ? (
-          <div className="explainer-area">
-            <PartecipaPage />
-          </div>
-        ) : page === "privacy" ? (
-          <div className="explainer-area">
-            <PrivacyPage />
-          </div>
-        ) : page === "fonti" ? (
-          <div className="explainer-area">
-            <FontiPage />
-          </div>
-        ) : page === "notifiche" ? (
-          <div className="explainer-area">
-            <NotificationsPage />
-          </div>
-        ) : page === "meteo" ? (
-          <div className="explainer-area">
-            <WeatherPage />
-          </div>
-        ) : page === "installazione" ? (
-          <div className="explainer-area">
-            <InstallazionePage />
-          </div>
-        ) : (
+        {page === "dashboard" ? (
           dashboard
+        ) : Pagina ? (
+          <Pagina />
+        ) : (
+          <SulSitoPubblico indirizzo={fuori ?? ""} />
         )}
       </ErroreLocale>
-      {config.demo && page !== "home" && page !== "dashboard" ? <PiePagina /> : null}
+      {page !== "home" && page !== "dashboard" ? <PiePagina /> : null}
       </main>
     </div>
   );

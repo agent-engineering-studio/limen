@@ -12,7 +12,8 @@
 | The data | the last published snapshot | recomputed every hour |
 | The regions | those in the snapshot | those you choose |
 | Querying the data | no | yes, from the API, Claude or QGIS |
-| Alerts | no | Telegram, email, MQTT, webhook |
+| The pages | all of them: map, analysis, laboratory, wiki, data | map, state of the installation, regions; for the rest it opens the public site |
+| Alerts | the list only | Telegram, email, MQTT, webhook |
 
 ## What you need
 
@@ -118,6 +119,8 @@ To add a region later, change `INSTALLAZIONE__REGIONI` and run the command again
 | four times a day | the forecast at 24, 48 and 72 hours |
 | every night | maintenance, checks and backup |
 
+The research laboratory, which measures how often the models are right, is already on under Linux. On a Mac it is off because it uses up to 3 GB more memory: to turn it on, write `LIMEN_LAB=1` in the `.env` and run `scripts/mac.sh avvia` again.
+
 The computer must stay on. If it is off, the map shows the last computation, with its date.
 
 The wildfire part needs history: the installation rebuilds the past days, and `docker exec limen-core limen fwi-backfill` does it again. Without it, its indices take about a month to settle.
@@ -127,6 +130,16 @@ The wildfire part needs history: the installation rebuilds the past days, and `d
 - **From the map.** Click a cell or search for a municipality.
 - **From a program.** The API is public and read-only; the full list is at `/docs` on your installation. Examples are in [Integrations](#/integrazioni).
 - **From Claude.** Limen has an MCP server, a connection for AI assistants. Claude reads the data and answers your questions, with no keys inside Limen. It cannot change a score. The [guide to connect it](https://github.com/agent-engineering-studio/limen/blob/main/docs/claude-mcp.md) (in Italian) has the commands ready.
+
+## Publishing a static copy
+
+On a Mac with the data on an external disk you can publish your own snapshot of the data on GitHub Pages, as the public site does:
+
+- `scripts/refresh.sh` does everything: backup, up-to-date data, snapshot, checks, publication.
+- `scripts/refresh.sh --prova` prepares and checks the snapshot without publishing it. Claude can do it too, with the `tool_export` tool.
+- `scripts/refresh.sh --pubblica` publishes the last snapshot that passed the checks, if it is less than 24 hours old.
+
+Publication only happens from the computer, never from a container: the GitHub token is not in there.
 
 ## Backup and restore
 

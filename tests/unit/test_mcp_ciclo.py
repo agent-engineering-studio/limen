@@ -95,8 +95,22 @@ async def test_il_lavoro_parte_in_sottofondo_e_l_esito_si_legge_dopo(
     assert (await _finito("cycle"))["ultime_righe"] == ["[refresh] modo --dati, vedi …"]
 
 
-async def test_nel_container_lo_dice(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+async def test_nel_container_lo_script_e_quello_dell_immagine(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    script = tmp_path / "app" / "scripts" / "refresh.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text('echo "[refresh] modo $1"\n')
     monkeypatch.setattr(lavori, "SCRIPT", tmp_path / "non-c-e.sh")
+    monkeypatch.setattr(lavori, "SCRIPT_IMMAGINE", script)
+
+    assert (await lavori.avvia("cycle"))["avviato"] == "cycle"
+    assert (await _finito("cycle"))["ultime_righe"] == ["[refresh] modo --dati"]
+
+
+async def test_senza_script_lo_dice(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(lavori, "SCRIPT", tmp_path / "non-c-e.sh")
+    monkeypatch.setattr(lavori, "SCRIPT_IMMAGINE", tmp_path / "neanche-questo.sh")
     assert "container" in (await lavori.avvia("cycle"))["error"]
     assert lavori.stato() == {}
 

@@ -1,4 +1,3 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import InstallazionePage, {
@@ -7,7 +6,7 @@ import InstallazionePage, {
   semaforo,
 } from "../components/InstallazionePage";
 import { ApiClientError, defaultApiClient } from "../lib/api-client";
-import { render as renderLingua } from "../test-utils";
+import { fireEvent, render, screen, waitFor } from "../test-utils";
 import type { InstallazioneStato, VoceDato } from "../types";
 
 function voce(id: string, extra: Partial<VoceDato> = {}): VoceDato {
@@ -225,7 +224,7 @@ describe("InstallazionePage", () => {
 
   it("in inglese", async () => {
     vi.spyOn(defaultApiClient, "getInstallazioneStato").mockResolvedValue(stato());
-    renderLingua(<InstallazionePage />, { lingua: "en" });
+    render(<InstallazionePage />, { lingua: "en" });
     expect(await screen.findByText("Not ready")).toBeInTheDocument();
     expect(screen.getByText("Is Limen ready?")).toBeInTheDocument();
   });

@@ -10,7 +10,7 @@ import OsservatorioPage, {
   urlReport,
 } from "../components/OsservatorioPage";
 import { defaultApiClient } from "../lib/api-client";
-import { modeOfPage, pageFromHash } from "../lib/navigation";
+import { MENU_PUBBLICO, pageFromHash, vociAttive } from "../lib/navigation";
 import { render } from "../test-utils";
 import type { LetturaOss, Osservatorio } from "../types";
 
@@ -190,7 +190,7 @@ describe("pure", () => {
 
   it("la rotta sta nella modalità Ricerca", () => {
     expect(pageFromHash("#/osservatorio")).toBe("osservatorio");
-    expect(modeOfPage("osservatorio")).toBe("research");
+    expect(vociAttive(MENU_PUBBLICO, "osservatorio")[0]).toBe("laboratory");
   });
 });
 

@@ -28,7 +28,7 @@ curatore del progetto Limen. Per ogni richiesta sui dati personali:
 | Mandi un contributo da esperto | l'indirizzo IP | limitare gli invii, contro lo spam | legittimo interesse (art. 6.1.f) | solo in memoria, un'ora; mai scritto su disco |
 | Registri un sensore | email, posizione esatta del sensore, foto e note | rispondere alla richiesta, legare il sensore a una cella, cancellare tutto quando lo chiedi | esecuzione della tua richiesta (art. 6.1.b) | email e posizione finché il sensore è registrato; foto e note solo nella mail al curatore, cancellata dopo 12 mesi |
 | Ricevi gli avvisi | indirizzo email o chat Telegram | mandarti gli avvisi | li decide l'ente che gestisce l'installazione | finché l'ente non ti toglie dall'elenco |
-| Ti iscrivi al bot Telegram ([Notifiche](#/notifiche)) | l'identificativo della chat, i codici ISTAT dei comuni scelti, le preferenze; la posizione condivisa serve solo a trovare il comune e non si conserva | mandarti le allerte dei tuoi comuni | esecuzione della tua richiesta (art. 6.1.b) | finché non scrivi `/stop` o blocchi il bot |
+| Ti iscrivi al bot Telegram ([Stato dell'installazione](#/installazione)) | l'identificativo della chat, i codici ISTAT dei comuni scelti, le preferenze; la posizione condivisa serve solo a trovare il comune e non si conserva | mandarti le allerte dei tuoi comuni | esecuzione della tua richiesta (art. 6.1.b) | finché non scrivi `/stop` o blocchi il bot |
 
 **Che cosa non entra mai.** Nessun dato personale va ai modelli di
 intelligenza artificiale: i testi spiegati delle regioni sono scritti a partire

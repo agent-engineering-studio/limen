@@ -6,9 +6,11 @@
 #   scripts/refresh.sh --forza    tutto, anche se oggi è già riuscito
 #   scripts/refresh.sh --prova    prepara e controlla, senza backup né pubblicazione
 #   scripts/refresh.sh --dati     porta solo in pari punteggi e previsione
+#   scripts/refresh.sh --pubblica pubblica l'ultima fotografia che ha superato i controlli
 #
 # Esce con 0 se è tutto a posto, 1 se il sito non è stato aggiornato, 2 se il
 # sito è aggiornato ma il backup no. Se un passo fallisce il sito resta quello di prima.
+# Nel container MCP (LIMEN_NEL_CONTAINER=1) ci sono solo --dati e --prova.
 #
 # Nel .env, facoltativa: LIMEN_BACKUP_COPIA, la cartella (fuori dal disco dei
 # dati) dove copiare gli ultimi backup.
@@ -19,8 +21,12 @@ cd "$(dirname "$0")/.."
 if [ -z "${LIMEN_SVEGLIO:-}" ] && command -v caffeinate >/dev/null; then
   LIMEN_SVEGLIO=1 exec caffeinate -i bash scripts/refresh.sh "$@"
 fi
-# shellcheck source=stack.sh
-. scripts/stack.sh
+# Nel container non ci sono né .env né Docker: l'ambiente è già quello giusto.
+if [ "${LIMEN_NEL_CONTAINER:-}" = 1 ]; then QUI=container; else
+  QUI=host
+  # shellcheck source=stack.sh
+  . scripts/stack.sh
+fi
 # Ogni passo ha un tetto: uno appeso terrebbe il lucchetto anche domani.
 # shellcheck source=entro.sh
 . scripts/entro.sh
@@ -29,74 +35,146 @@ TIENI=3
 FORZA=0
 PROVA=0
 DATI=0
+PUBBLICA=0
 for a in "$@"; do
   case "$a" in
     --forza) FORZA=1 ;;
     --prova) PROVA=1 ;;
     --dati) DATI=1 ;;
-    *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64 ;;
+    --pubblica) PUBBLICA=1 ;;
+    *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64 ;;
   esac
 done
 
 if [ "$DATI$PROVA" = 11 ]; then echo "[refresh] --dati e --prova insieme non hanno senso" >&2; exit 64; fi
+if [ "$PUBBLICA" = 1 ] && [ "$DATI$PROVA" != 00 ]; then
+  echo "[refresh] --pubblica va da solo" >&2
+  exit 64
+fi
+if [ "$QUI" = container ] && [ "$DATI$PROVA" = 00 ]; then
+  echo "[refresh] nel container ci sono solo --dati e --prova: backup e pubblicazione si fanno sull'host" >&2
+  exit 64
+fi
 
 dico() { echo "[refresh] $(date +%H:%M:%S) $*"; }
 fermo() { echo "[refresh] FERMO: $*" >&2; exit 1; }
 
-DISCO=$(env_value LIMEN_DISCO_DATI)
-[ -n "$DISCO" ] || fermo "nel .env manca LIMEN_DISCO_DATI: non so dove scrivere i dati"
-controlla_disco || fermo "$DISCO non è collegato"
-BASE="${DISCO%/}/limen"
-DEMO="$BASE/demo"
+if [ "$QUI" = host ]; then
+  DISCO=$(env_value LIMEN_DISCO_DATI)
+  [ -n "$DISCO" ] || fermo "nel .env manca LIMEN_DISCO_DATI: non so dove scrivere i dati"
+  controlla_disco || fermo "$DISCO non è collegato"
+  BASE="${DISCO%/}/limen"
+  DEMO="$BASE/demo"
+  LOG_DIR="$BASE/log"
+  LIMEN="${LIMEN_COMANDO:-.venv/bin/limen}"
+  [ -x "$LIMEN" ] || fermo "manca $LIMEN: lancia 'uv sync'"
+  mkdir -p "$DEMO" "$LOG_DIR"
+else
+  DEMO="${LIMEN_DEMO_DIR:-/var/lib/limen/demo}"
+  LOG_DIR="$DEMO/log"
+  LIMEN="${LIMEN_COMANDO:-limen}"
+  if ! mkdir -p "$LOG_DIR" 2>/dev/null || [ ! -w "$DEMO" ] || [ ! -w "$LOG_DIR" ]; then
+    fermo "$DEMO non è scrivibile dal container"
+  fi
+fi
 OGGI=$(date +%F)
 SITO_FATTO="$DEMO/.ultima-pubblicazione"
 BACKUP_FATTO="$DEMO/.ultimo-backup"
-LIMEN="${LIMEN_COMANDO:-.venv/bin/limen}"
-[ -x "$LIMEN" ] || fermo "manca $LIMEN: lancia 'uv sync'"
-mkdir -p "$DEMO" "$BASE/log"
 
-fatto_oggi() { [ "$FORZA$PROVA$DATI" = 000 ] && [ "$(cat "$1" 2>/dev/null)" = "$OGGI" ]; }
+fatto_oggi() { [ "$FORZA$PROVA$DATI$PUBBLICA" = 0000 ] && [ "$(cat "$1" 2>/dev/null)" = "$OGGI" ]; }
 if fatto_oggi "$SITO_FATTO" && fatto_oggi "$BACKUP_FATTO"; then
   dico "oggi sito e backup sono già a posto. Con --forza li rifaccio."
   exit 0
 fi
 
-# Una corsa per volta. Il lucchetto di un processo morto non conta, e nemmeno
-# quello di un processo che dopo un riavvio ha preso lo stesso numero.
+# Una corsa per volta, dall'host o dal container. Il lucchetto di un processo
+# morto non conta, e nemmeno quello di un processo che dopo un riavvio ha preso
+# lo stesso numero. L'altro lato non vede i processi: lì conta il battito.
 LUCCHETTO="$DEMO/.refresh.lock"
+in_corsa() { # in_corsa PID: una corsa di questo lato?
+  if [ "$QUI" = host ]; then
+    ps -o command= -p "$1" 2>/dev/null | grep -q refresh.sh
+    return
+  fi
+  # Nell'immagine `ps` non c'è. Il nostro stesso numero è di una corsa di prima.
+  [ "$1" != $$ ] && kill -0 "$1" 2>/dev/null || return 1
+  [ ! -r "/proc/$1/cmdline" ] || grep -q refresh.sh "/proc/$1/cmdline"
+}
 if ! mkdir "$LUCCHETTO" 2>/dev/null; then
   [ -s "$LUCCHETTO/pid" ] || sleep 2
   altro=$(cat "$LUCCHETTO/pid" 2>/dev/null || true)
-  if [ -n "$altro" ] && ps -o command= -p "$altro" 2>/dev/null | grep -q refresh.sh; then
-    fermo "un'altra corsa è in atto (processo $altro)"
+  dove=$(cat "$LUCCHETTO/dove" 2>/dev/null || true)
+  dove=${dove:-host}
+  if [ "$dove" = "$QUI" ]; then
+    if [ -n "$altro" ] && in_corsa "$altro"; then
+      fermo "un'altra corsa è in atto (processo $altro)"
+    fi
+  else
+    segno="$LUCCHETTO/battito"
+    [ -e "$segno" ] || segno="$LUCCHETTO"
+    if [ -n "$(find "$segno" -maxdepth 0 -mmin -5 2>/dev/null)" ]; then
+      fermo "un'altra corsa è in atto ($dove)"
+    fi
   fi
   dico "tolgo il lucchetto di una corsa interrotta"
+  rm -f "$LUCCHETTO/pid" "$LUCCHETTO/dove" "$LUCCHETTO/battito"
 fi
+echo "$QUI" >"$LUCCHETTO/dove"
+touch "$LUCCHETTO/battito"
 echo $$ >"$LUCCHETTO/pid"
+# Si ferma anche se la corsa muore senza passare da esci(). Senza l'uscita dello
+# script: chi la legge aspetterebbe anche lui.
+(
+  trap 'kill "${attesa:-}" 2>/dev/null; exit 0' TERM
+  while kill -0 $$ 2>/dev/null; do
+    sleep 60 &
+    attesa=$!
+    wait "$attesa"
+    touch "$LUCCHETTO/battito" 2>/dev/null || break
+  done
+) </dev/null >/dev/null 2>&1 &
+BATTITO=$!
 FOTO=""
 fatta=1
 esci() {
+  kill "$BATTITO" 2>/dev/null || true
+  wait "$BATTITO" 2>/dev/null || true
   # Una fotografia a metà non deve contare fra quelle da tenere.
   [ "$fatta" = 1 ] || rm -rf "$FOTO"
-  rm -f "$LUCCHETTO/pid"
+  rm -f "$LUCCHETTO/pid" "$LUCCHETTO/dove" "$LUCCHETTO/battito"
   rmdir "$LUCCHETTO" 2>/dev/null || true
 }
 trap esci EXIT
 
-LOG="$BASE/log/refresh-$OGGI.log"
+LOG="$LOG_DIR/refresh-$OGGI.log"
 dico "registro completo: $LOG"
 
-acceso=$(entro 60 docker inspect -f '{{.State.Running}}' limen-core 2>/dev/null || true)
-if [ "$acceso" != true ]; then
-  dico "accendo i servizi"
-  entro 1200 scripts/mac.sh avvia >>"$LOG" 2>&1 || fermo "i servizi non partono"
+pubblica() { # pubblica CARTELLA
+  dico "pubblico"
+  scripts/pubblica_demo.sh --si "$1" 2>&1 | tee -a "$LOG" || fermo "pubblicazione non riuscita: vedi $LOG"
+  touch "$1/.pronta"
+  # Una fotografia di ieri non toglie quella di oggi alla corsa quotidiana.
+  [ "$(date -r "$1/.limen-refresh" +%F 2>/dev/null)" != "$OGGI" ] || echo "$OGGI" >"$SITO_FATTO"
+}
+if [ "$PUBBLICA" = 1 ]; then
+  pronta=$(find "$DEMO" -mindepth 2 -maxdepth 2 -name .pronta | sort -r | head -n 1)
+  [ -n "$pronta" ] || fermo "nessuna fotografia ha superato i controlli: prima scripts/refresh.sh --prova"
+  pubblica "$(dirname "$pronta")"
+  exit 0
 fi
 
 # Come il worker: a 30 secondi le regioni più grandi si perdono.
 export DB__COMMAND_TIMEOUT_SECONDS=120
-# Dall'host l'istanza meteo è sulla porta pubblicata, non su http://openmeteo:8080.
-meteo=$(env_value LIMEN_OPENMETEO_BIND)
-export OPENMETEO__INSTANCE_URL="http://${meteo:-127.0.0.1}:8085"
+if [ "$QUI" = host ]; then
+  acceso=$(entro 60 docker inspect -f '{{.State.Running}}' limen-core 2>/dev/null || true)
+  if [ "$acceso" != true ]; then
+    dico "accendo i servizi"
+    entro 1200 scripts/mac.sh avvia >>"$LOG" 2>&1 || fermo "i servizi non partono"
+  fi
+  # Dall'host l'istanza meteo è sulla porta pubblicata, non su http://openmeteo:8080.
+  meteo=$(env_value LIMEN_OPENMETEO_BIND)
+  export OPENMETEO__INSTANCE_URL="http://${meteo:-127.0.0.1}:8085"
+fi
 
 copia_backup() { # l'ultimo backup nella cartella LIMEN_BACKUP_COPIA
   local dove ultimo nome vecchia
@@ -159,9 +237,12 @@ if [ "$DATI" = 1 ]; then
   exit 0
 fi
 
-FOTO=$(mktemp -d "$DEMO/$OGGI-$(date +%H%M%S)-XXXX")
+# In UTC: host e container hanno fusi diversi, e il nome dà l'ordine.
+FOTO=$(mktemp -d "$DEMO/$(date -u +%F-%H%M%S)-XXXX")
 fatta=0
 touch "$FOTO/.limen-refresh"
+# `mktemp` la fa privata, ma chi la scrive e chi la pubblica possono essere utenti diversi.
+chmod 755 "$FOTO"
 # Solo le cartelle nate qui, riconoscibili dal segno: il resto non si tocca.
 find "$DEMO" -mindepth 2 -maxdepth 2 -name .limen-refresh | sort -r | tail -n +$((TIENI + 1)) |
   while IFS= read -r segno; do
@@ -172,7 +253,7 @@ dico "preparo la fotografia dei dati"
 # Il nowcast ricalcola ogni quarto d'ora dove piove e lo sweep ogni ora: può
 # servire più di un tentativo.
 for tentativo in 1 2 3 4 5 6; do
-  giro="$BASE/log/export-$OGGI.log"
+  giro="$LOG_DIR/export-$OGGI.log"
   if entro 1200 "$LIMEN" export-demo --output "$FOTO" >"$giro" 2>&1; then
     fatta=1
     cat "$giro" >>"$LOG"
@@ -196,11 +277,10 @@ done
 
 if [ "$PROVA" = 1 ]; then
   scripts/pubblica_demo.sh --prova "$FOTO" 2>&1 | tee -a "$LOG" || fermo "la fotografia non supera i controlli"
+  touch "$FOTO/.pronta"
   dico "prova finita: niente pubblicato"
   exit 0
 fi
 
-dico "pubblico"
-scripts/pubblica_demo.sh --si "$FOTO" 2>&1 | tee -a "$LOG" || fermo "pubblicazione non riuscita: vedi $LOG"
-echo "$OGGI" >"$SITO_FATTO"
+pubblica "$FOTO"
 fine

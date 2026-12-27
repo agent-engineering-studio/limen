@@ -287,7 +287,6 @@ allerte**:
 
 ```bash
 # nel .env
-LIMEN_AGENTI=1          # avvia il container mcp
 MCP__EVENTI=true
 make up
 # limen-ops risponde su http://127.0.0.1:8766/mcp (loopback, LIMEN_MCP_BIND)
