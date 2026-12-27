@@ -1,6 +1,6 @@
 # Public site and operator UI: two products from one SPA
 
-Date: 2026-12-27. Status: draft, awaiting approval. Issue: #1066. Epic: none.
+Date: 2026-12-27. Status: approved 2026-12-27. Issue: #1066. Epic: none.
 
 ## Intent
 
