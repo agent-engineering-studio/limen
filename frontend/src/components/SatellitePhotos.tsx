@@ -3,9 +3,16 @@ import { SegmentedControl, UnstyledButton } from "@mantine/core";
 
 import { NOMI_PERICOLO } from "../lib/hazard";
 import { testi, useLingua, useLocale, useTesti } from "../lib/i18n";
-import { immagineDi } from "../lib/satellite";
+import { COLORI_ACQUA, fileDi, immagineDi } from "../lib/satellite";
 import type { FotoSatellite } from "../lib/satellite-hooks";
-import type { SatelliteImage, SatelliteKind, SatelliteMoment, SatelliteSet } from "../types";
+import type {
+  SatelliteImage,
+  SatelliteKind,
+  SatelliteMoment,
+  SatelliteSet,
+  SatelliteView,
+  SatelliteWater,
+} from "../types";
 
 const T = testi(
   {
@@ -33,6 +40,25 @@ const T = testi(
     attenuati: "Mentre la foto è sulla mappa, i colori del rischio sono attenuati.",
     nota: "A 10 metri una piccola frana o un piccolo allagamento possono non vedersi. La foto non cambia la stima di Limen.",
     togli: "Togli la foto",
+    water: "Acqua",
+    visto: "Allagamento visto",
+    almeno: (km2: string) => `almeno ${km2} km²`,
+    nessuno: "nessuno, nella parte che il satellite ha potuto giudicare",
+    ignoto: "non si sa",
+    giudicabile: "Area giudicabile",
+    abituale: "Acqua abituale",
+    pocoVisibile: "Il satellite può giudicare meno di metà dell'area: il resto non si sa.",
+    acqua_no_pass: "Acqua: nessun passaggio del satellite sull'area, quindi non si sa",
+    acqua_not_yet: "Acqua: mappa non ancora disponibile, riprova fra qualche giorno",
+    acqua_failed: "Acqua: download non riuscito",
+    legenda: "Legenda dell'acqua",
+    l_allagato: "Allagamento visto",
+    l_abituale: "Acqua che c'è di solito",
+    l_non_osservabile: "Non osservabile (non vuol dire asciutto)",
+    l_asciutto: "Osservato, senza allagamento",
+    nonAllerta: "Non è un'allerta ufficiale.",
+    notaAcqua:
+      "A 20 metri un allagamento piccolo, in città o sotto gli alberi può non vedersi. L'acqua vista non cambia la stima di Limen.",
   },
   {
     titolo: "Satellite photos",
@@ -59,6 +85,25 @@ const T = testi(
     attenuati: "While the photo is on the map, the risk colours are faded.",
     nota: "At 10 metres a small landslide or flood may not be visible. The photo does not change Limen's estimate.",
     togli: "Remove the photo",
+    water: "Water",
+    visto: "Flooding seen",
+    almeno: (km2: string) => `at least ${km2} km²`,
+    nessuno: "none, in the part the satellite could judge",
+    ignoto: "not known",
+    giudicabile: "Area that can be judged",
+    abituale: "Usual water",
+    pocoVisibile: "The satellite can judge less than half of the area: the rest is not known.",
+    acqua_no_pass: "Water: no satellite pass over the area, so it is not known",
+    acqua_not_yet: "Water: map not available yet, try again in a few days",
+    acqua_failed: "Water: download failed",
+    legenda: "Water legend",
+    l_allagato: "Flooding seen",
+    l_abituale: "Water that is usually there",
+    l_non_osservabile: "Not observable (does not mean dry)",
+    l_asciutto: "Observed, no flooding",
+    nonAllerta: "This is not an official warning.",
+    notaAcqua:
+      "At 20 metres a small flood, in a town or under trees, may not be visible. The water seen does not change Limen's estimate.",
   },
 );
 
@@ -66,51 +111,72 @@ const MOMENTI: readonly SatelliteMoment[] = ["before", "after"];
 const TIPI: readonly SatelliteKind[] = ["optical", "radar"];
 
 /** L'etichetta di un'immagine: «Ottica, dopo». */
-export function useNomeImmagine(): (kind: SatelliteKind, moment: SatelliteMoment) => string {
+export function useNomeImmagine(): (kind: SatelliteView, moment: SatelliteMoment) => string {
   const t = useTesti(T);
   return (kind, moment) => `${t[kind]}, ${t[moment].toLowerCase()}`;
 }
 
-/** Si spegne la scelta che non ha immagine con l'altra com'è; resta accesa se
- *  è l'unica strada per arrivarci (due sole immagini in diagonale). */
-function disponibile(
-  set: SatelliteSet,
-  attuale: { kind: SatelliteKind; moment: SatelliteMoment },
-  kind: SatelliteKind,
-  moment: SatelliteMoment,
-): boolean {
-  const c = (k: SatelliteKind, m: SatelliteMoment): boolean => Boolean(immagineDi(set, k, m)?.file);
-  if (c(kind, moment)) return true;
-  if (kind === attuale.kind) {
-    const altro = TIPI.find((k) => k !== kind)!;
-    return c(altro, moment) && !c(altro, attuale.moment);
-  }
-  const altro = MOMENTI.find((m) => m !== moment)!;
-  return c(kind, altro) && !c(attuale.kind, altro);
+interface Vista {
+  kind: SatelliteView;
+  moment: SatelliteMoment;
 }
 
-function Dati({ immagine }: { immagine: SatelliteImage }): JSX.Element {
+const ha = (set: SatelliteSet, kind: SatelliteView, moment: SatelliteMoment): boolean =>
+  Boolean(fileDi(set, kind, moment));
+
+/** Il momento che non ha la foto di questo tipo resta acceso se è l'unica
+ *  strada per arrivare all'altra (due sole immagini in diagonale). Dall'acqua,
+ *  che c'è solo «dopo», si torna a una foto che esiste. */
+function momentoDisponibile(set: SatelliteSet, attuale: Vista, moment: SatelliteMoment): boolean {
+  const { kind } = attuale;
+  if (kind === "water") return moment === "after" || TIPI.some((k) => ha(set, k, moment));
+  if (ha(set, kind, moment)) return true;
+  const altro = TIPI.find((k) => k !== kind)!;
+  return ha(set, altro, moment) && !ha(set, altro, attuale.moment);
+}
+
+/** Lo stesso per il tipo; l'acqua è accesa quando ha il suo file. */
+function tipoDisponibile(set: SatelliteSet, attuale: Vista, kind: SatelliteView): boolean {
+  if (kind === "water") return Boolean(set.water?.file);
+  if (ha(set, kind, attuale.moment)) return true;
+  const altro = MOMENTI.find((m) => m !== attuale.moment)!;
+  return ha(set, kind, altro) && !ha(set, attuale.kind, altro);
+}
+
+function useData(): (iso: string) => string {
+  const loc = useLocale();
+  return (iso) =>
+    new Date(iso).toLocaleString(loc, {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Europe/Rome",
+    });
+}
+
+function Passaggio({
+  satellite,
+  acquisita,
+  ore,
+}: {
+  satellite: string | null;
+  acquisita: string | null;
+  ore: number | null;
+}): JSX.Element {
   const t = useTesti(T);
   const loc = useLocale();
+  const data = useData();
   const numero = (n: number): string => n.toLocaleString(loc, { maximumFractionDigits: 1 });
-  const ore = immagine.hours_from_event;
   return (
-    <dl className="satellite-dati">
+    <>
       <dt>{t.satellite}</dt>
-      <dd>{immagine.satellite}</dd>
-      {immagine.acquired_at ? (
+      <dd>{satellite}</dd>
+      {acquisita ? (
         <>
           <dt>{t.acquisita}</dt>
-          <dd>
-            {new Date(immagine.acquired_at).toLocaleString(loc, {
-              day: "numeric",
-              month: "long",
-              year: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-              timeZone: "Europe/Rome",
-            })}
-          </dd>
+          <dd>{data(acquisita)}</dd>
         </>
       ) : null}
       {ore !== null ? (
@@ -119,6 +185,79 @@ function Dati({ immagine }: { immagine: SatelliteImage }): JSX.Element {
           <dd>{(ore < 0 ? t.prima : t.dopo)(numero(Math.abs(ore)))}</dd>
         </>
       ) : null}
+    </>
+  );
+}
+
+function DatiAcqua({ acqua }: { acqua: SatelliteWater }): JSX.Element {
+  const t = useTesti(T);
+  const loc = useLocale();
+  const numero = (n: number, cifre: number): string =>
+    n.toLocaleString(loc, { maximumFractionDigits: cifre });
+  const { flood_km2: allagati, permanent_km2: abituali, observable_pct: quota } = acqua;
+  return (
+    <>
+      <dl className="satellite-dati">
+        <Passaggio
+          satellite={acqua.satellite}
+          acquisita={acqua.acquired_at}
+          ore={acqua.hours_from_event}
+        />
+        <dt>{t.visto}</dt>
+        <dd>
+          {allagati !== null && allagati > 0
+            ? t.almeno(numero(allagati, 2))
+            : allagati === 0 && acqua.status === "observed"
+              ? t.nessuno
+              : t.ignoto}
+        </dd>
+        <dt>{t.giudicabile}</dt>
+        <dd>{quota === null ? t.ignoto : `${numero(quota, 1)} %`}</dd>
+        <dt>{t.abituale}</dt>
+        <dd>{abituali === null ? t.ignoto : `${numero(abituali, 2)} km²`}</dd>
+      </dl>
+      {acqua.status === "not_observable" ? (
+        <p className="satellite-avviso">{t.pocoVisibile}</p>
+      ) : null}
+    </>
+  );
+}
+
+function LegendaAcqua({ compatta = false }: { compatta?: boolean }): JSX.Element {
+  const t = useTesti(T);
+  return (
+    <ul
+      className={compatta ? "satellite-legenda satellite-legenda-compatta" : "satellite-legenda"}
+      aria-label={t.legenda}
+    >
+      {(Object.keys(COLORI_ACQUA) as (keyof typeof COLORI_ACQUA)[]).map((classe) => (
+        <li key={classe}>
+          <span className="satellite-quadratino" aria-hidden>
+            <span
+              style={{
+                background: COLORI_ACQUA[classe].colore,
+                opacity: COLORI_ACQUA[classe].opacita,
+              }}
+            />
+          </span>
+          {t[`l_${classe}`]}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Dati({ immagine }: { immagine: SatelliteImage }): JSX.Element {
+  const t = useTesti(T);
+  const loc = useLocale();
+  const numero = (n: number): string => n.toLocaleString(loc, { maximumFractionDigits: 1 });
+  return (
+    <dl className="satellite-dati">
+      <Passaggio
+        satellite={immagine.satellite}
+        acquisita={immagine.acquired_at}
+        ore={immagine.hours_from_event}
+      />
       {immagine.kind === "optical" ? (
         <>
           <dt>{t.nuvole}</dt>
@@ -143,7 +282,12 @@ export default function SatellitePhotos({
   const { dati, scelta, insieme } = stato;
   if (!dati || (dati.available && dati.sets.length === 0)) return null;
   const recenti = [...dati.sets].sort((a, b) => Date.parse(b.event_at) - Date.parse(a.event_at));
-  const immagine = insieme && scelta ? immagineDi(insieme, scelta.kind, scelta.moment) : undefined;
+  const immagine =
+    insieme && scelta && scelta.kind !== "water"
+      ? immagineDi(insieme, scelta.kind, scelta.moment)
+      : undefined;
+  const acqua = insieme?.water;
+  const acquaVista = scelta?.kind === "water" && acqua?.file ? acqua : null;
   return (
     <div className="satellite-foto" role="group" aria-label={t.titolo}>
       <span className="eyebrow">{t.titolo}</span>
@@ -180,14 +324,14 @@ export default function SatellitePhotos({
             data={MOMENTI.map((m) => ({
               value: m,
               label: t[m],
-              disabled: !disponibile(insieme, scelta, scelta.kind, m),
+              disabled: !momentoDisponibile(insieme, scelta, m),
             }))}
             onChange={(v) => {
               const m = v as SatelliteMoment;
-              const k = immagineDi(insieme, scelta.kind, m)?.file
+              const k = ha(insieme, scelta.kind, m)
                 ? scelta.kind
-                : TIPI.find((x) => x !== scelta.kind)!;
-              stato.mostra(k, m);
+                : TIPI.find((x) => x !== scelta.kind && ha(insieme, x, m));
+              if (k) stato.mostra(k, m);
             }}
           />
           <SegmentedControl
@@ -195,14 +339,15 @@ export default function SatellitePhotos({
             size="xs"
             aria-label={t.tipo}
             value={scelta.kind}
-            data={TIPI.map((k) => ({
+            data={(acqua ? [...TIPI, "water" as const] : TIPI).map((k) => ({
               value: k,
               label: t[k],
-              disabled: !disponibile(insieme, scelta, k, scelta.moment),
+              disabled: !tipoDisponibile(insieme, scelta, k),
             }))}
             onChange={(v) => {
-              const k = v as SatelliteKind;
-              const m = immagineDi(insieme, k, scelta.moment)?.file
+              const k = v as SatelliteView;
+              if (k === "water") return stato.mostra(k, "after");
+              const m = ha(insieme, k, scelta.moment)
                 ? scelta.moment
                 : MOMENTI.find((x) => x !== scelta.moment)!;
               stato.mostra(k, m);
@@ -210,6 +355,7 @@ export default function SatellitePhotos({
           />
           <div aria-live="polite">
             {immagine?.file ? <Dati immagine={immagine} /> : null}
+            {acquaVista ? <DatiAcqua acqua={acquaVista} /> : null}
             {insieme.images
               .filter((i) => !i.file)
               .map((i) => (
@@ -217,10 +363,21 @@ export default function SatellitePhotos({
                   {t.assente(nome(i.kind, i.moment), t[i.missing_reason ?? "failed"])}
                 </p>
               ))}
+            {acqua && !acqua.file ? (
+              <p className="satellite-assente">
+                {acqua.status === "no_pass" || acqua.status === "not_yet"
+                  ? t[`acqua_${acqua.status}`]
+                  : t.acqua_failed}
+              </p>
+            ) : null}
           </div>
           {stato.rotta ? <p role="alert">{t.rotta}</p> : null}
-          <p className="satellite-credito">{insieme.attribution}</p>
-          <p>{t.nota}</p>
+          {acquaVista ? <LegendaAcqua /> : null}
+          <p className="satellite-credito">
+            {acquaVista ? acquaVista.attribution : insieme.attribution}
+          </p>
+          {acquaVista ? <p>{t.nonAllerta}</p> : null}
+          <p>{acquaVista ? t.notaAcqua : t.nota}</p>
           {stato.foto ? <p>{t.attenuati}</p> : null}
           <UnstyledButton className="map-bottone" onClick={stato.togli}>
             {t.togli}
@@ -238,7 +395,11 @@ export function CreditoFoto({ stato }: { stato: FotoSatellite }): JSX.Element | 
   const nome = useNomeImmagine();
   const { insieme, scelta, foto } = stato;
   if (!insieme || !scelta || !foto) return null;
-  const quando = immagineDi(insieme, scelta.kind, scelta.moment)?.acquired_at;
+  const acqua = scelta.kind === "water" ? insieme.water : null;
+  const quando =
+    scelta.kind === "water"
+      ? acqua?.acquired_at
+      : immagineDi(insieme, scelta.kind, scelta.moment)?.acquired_at;
   return (
     <div className="satellite-credito-mappa" data-testid="foto-credito">
       <strong>
@@ -247,7 +408,13 @@ export function CreditoFoto({ stato }: { stato: FotoSatellite }): JSX.Element | 
       {quando
         ? ` · ${new Date(quando).toLocaleDateString(loc, { timeZone: "Europe/Rome" })}`
         : ""}
-      <span> · {insieme.attribution}</span>
+      <span> · {acqua ? acqua.attribution : insieme.attribution}</span>
+      {acqua ? (
+        <>
+          <LegendaAcqua compatta />
+          <p>{t.nonAllerta}</p>
+        </>
+      ) : null}
       <p>{t.attenuati}</p>
     </div>
   );

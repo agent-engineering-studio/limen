@@ -90,11 +90,30 @@ describe("la foto sulla mappa", () => {
       coordinates: altra.coordinates,
     });
 
+    vista.rerender(<RiskMap foto={{ ...altra, url: "http://api.test/water.webp", resampling: "nearest" }} />);
+    expect(setPaintProperty).toHaveBeenCalledWith("limen-foto", "raster-resampling", "nearest");
+    vista.rerender(<RiskMap foto={altra} />);
+    expect(setPaintProperty).toHaveBeenCalledWith("limen-foto", "raster-resampling", "linear");
+
     vista.rerender(<RiskMap foto={null} />);
     expect(removeLayer).toHaveBeenCalledWith("limen-foto");
     expect(removeSource).toHaveBeenCalledWith("limen-foto");
     expect(setPaintProperty).toHaveBeenLastCalledWith("limen-risk-fill", "fill-opacity", 0.7);
     expect(Finta.ultimeOpzioni).toBe(stile);
+  });
+
+  it("l'acqua nasce senza sfumare i colori delle classi, le foto no", () => {
+    const paint = () =>
+      Finta.ultimeOpzioni.style.layers.find((l) => l.id === "limen-foto")?.paint;
+    render(<RiskMap foto={{ ...FOTO, resampling: "nearest" }} />);
+    expect(paint()).toEqual({ "raster-resampling": "nearest" });
+    expect(Finta.ultimeOpzioni.style.sources["limen-foto"]).toEqual({
+      type: "image",
+      url: FOTO.url,
+      coordinates: FOTO.coordinates,
+    });
+    render(<RiskMap foto={FOTO} />);
+    expect(paint()).toEqual({ "raster-resampling": "linear" });
   });
 
   it("un errore della sua sorgente avvisa chi l'ha chiesta", () => {

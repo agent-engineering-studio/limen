@@ -8644,6 +8644,37 @@ html[lang="en"] .app-nav a {
 .satellite-credito {
   color: var(--muted);
 }
+.satellite-avviso {
+  font-weight: 700;
+}
+.satellite-legenda {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.satellite-legenda li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.satellite-legenda-compatta {
+  flex-direction: row;
+  flex-wrap: wrap;
+  column-gap: 10px;
+}
+.satellite-quadratino {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--line);
+}
+.satellite-quadratino span {
+  display: block;
+  height: 100%;
+}
 /* Il riquadro «Altro» del sito pubblico e quello dei livelli scorrono. */
 .map-livelli:has(.satellite-foto) {
   max-height: 60vh;
@@ -8658,4 +8689,14 @@ html[lang="en"] .app-nav a {
   border-radius: 8px;
   background: var(--panel);
   font-size: 12px;
+}
+.satellite-credito-mappa p {
+  margin: 4px 0 0;
+}
+/* Sul telefono i riquadri coprirebbero tutta l'immagine: finché c'è, la scala
+   del rischio, che sotto è attenuata, lascia il posto alla sua legenda. */
+@media (max-width: 720px) {
+  .map-legenda > .satellite-credito-mappa ~ * {
+    display: none;
+  }
 }

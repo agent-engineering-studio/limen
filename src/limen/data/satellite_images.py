@@ -52,7 +52,7 @@ async def salva_foto(store: ObjectStore, serie: str, nome: str, dati: bytes) -> 
 
 async def togli_superate(store: ObjectStore, serie: Serie) -> None:
     """Toglie i file che la scheda appena salvata non nomina più."""
-    tenute = {f.file for f in serie.images} | {"manifest.json"}
+    tenute = {*serie.file_salvati(), "manifest.json"}
     for k in await store.list(f"{RADICE}/{serie.id}/"):
         if k.rsplit("/", 1)[-1] not in tenute:
             await store.delete(k)

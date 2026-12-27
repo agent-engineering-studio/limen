@@ -27,7 +27,7 @@ from limen.cli.seed import run as run_seed
 from limen.config.settings import Settings
 from limen.core.lab import programma
 from limen.core.models.hazard import HazardType
-from limen.core.satellite_images import FOTO, Foto, Serie
+from limen.core.satellite_images import FOTO, Acqua, Foto, Serie
 from limen.data import satellite_images as archivio
 from limen.data.db import acquire, get_pool
 from limen.data.object_store.filesystem import FilesystemObjectStore
@@ -257,11 +257,11 @@ async def test_le_foto_satellitari_escono_con_la_loro_scheda(
         bounds=(8.5, 45.7, 8.8, 46.0),
         attribution="Contains modified Copernicus Sentinel data 2026",
         images=foto,
+        water=Acqua(status="observed", file="water_after_20261226T110000.webp"),
     )
     await archivio.salva(store, serie)
-    for f in foto:
-        if f.file:
-            await archivio.salva_foto(store, serie.id, f.file, b"RIFF-prova")
+    for nome in serie.file_salvati():
+        await archivio.salva_foto(store, serie.id, nome, b"RIFF-prova")
     client, _ = clienti
     app = client._transport.app  # type: ignore[attr-defined]
     app.state.deps = replace(app.state.deps, object_store=store)
@@ -276,7 +276,9 @@ async def test_le_foto_satellitari_escono_con_la_loro_scheda(
     assert sorted(p.name for p in cartella.iterdir()) == [
         "radar_after_20261226T110000.webp",
         "radar_before_20261226T110000.webp",
+        "water_after_20261226T110000.webp",
     ]
+    assert scheda["sets"][0]["water"]["status"] == "observed"
     assert f"satellite/{serie.id}/radar_after_20261226T110000.webp" in _json(data / "file.json")
 
 

@@ -176,9 +176,14 @@ def mondo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[SimpleNam
 
     monkeypatch.setenv("CDSE_CLIENT_ID", "sh-prova")
     monkeypatch.setenv("CDSE_CLIENT_SECRET", "segreto")
+
+    async def nessuna_acqua(*_a: Any) -> list[Any]:
+        return []
+
     monkeypatch.setattr("copernicus_ems.scenes.fetch_scenes", fetch_scenes)
     monkeypatch.setattr("copernicus_ems.sentinelhub.SentinelHub", Hub)
     monkeypatch.setattr(comando, "_comune", comune)
+    monkeypatch.setattr(comando.gfm, "cerca", nessuna_acqua)
     monkeypatch.setattr(cdse_budget, "speso", lambda _a: somma())
     monkeypatch.setattr(cdse_budget.dataset_versions_repo, "record", registra)
     yield m
@@ -191,6 +196,7 @@ async def _esegui(m: SimpleNamespace, adesso: datetime = ADESSO) -> dict[str, An
 async def test_quattro_foto_salvate_con_data_e_attribuzione(mondo: SimpleNamespace) -> None:
     esito = await _esegui(mondo)
     assert esito["foto"] == 4 and esito["mancanti"] == {}
+    assert esito["acqua"] == "not_yet"
     [serie] = await archivio.elenca(mondo.store)
     assert serie.id == "20261225-012141-wildfire"
     assert [(f.kind, f.moment) for f in serie.images] == list(foto.FOTO)
@@ -332,6 +338,19 @@ async def test_il_tetto_finito_a_meta_tiene_cio_che_e_stato_scaricato(
     esito = await _esegui(mondo)
     assert esito["foto"] == 2
     assert len(await archivio.elenca(mondo.store)) == 1
+
+
+async def test_se_le_foto_non_possono_partire_l_acqua_resta(
+    mondo: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def finito(*_a: Any) -> None:
+        raise cdse_budget.OltreTettoError("finito")
+
+    monkeypatch.setattr(cdse_budget, "controlla", finito)
+    with pytest.raises(cdse_budget.OltreTettoError):
+        await _esegui(mondo)
+    [serie] = await archivio.elenca(mondo.store)
+    assert serie.water is not None and serie.water.status == "not_yet"
 
 
 async def test_la_coppia_radar_non_mescola_le_orbite(mondo: SimpleNamespace) -> None:

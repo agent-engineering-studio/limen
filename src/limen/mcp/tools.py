@@ -378,7 +378,7 @@ async def cycle_start(admin_token: str | None = None) -> dict[str, Any]:
 async def satellite_images_start(
     istat_code: str, hazard: str, when: str, admin_token: str | None = None
 ) -> dict[str, Any]:
-    """Chiede le foto Sentinel di un comune prima e dopo un evento, in sottofondo. Admin only."""
+    """Chiede foto Sentinel e acqua vista da GFM attorno a un evento, in sottofondo. Admin only."""
     check_admin_token(admin_token)
     from limen.cli.satellite_images import RichiestaNonValidaError, interpreta
     from limen.core.satellite_images import id_serie
@@ -414,7 +414,12 @@ async def satellite_images_status(set_id: str | None = None) -> dict[str, Any]:
         "available": True,
         "sets": [s.model_dump(mode="json") for s in scelte],
         "job": lavoro,
-        "note": "Una foto assente ha il suo motivo: non vuol dire che non sia successo niente.",
+        "note": (
+            "Una foto assente ha il suo motivo: non vuol dire che non sia successo niente. "
+            "water.flood_km2 è un minimo, vale solo per observable_pct dell'area e non è "
+            "un'allerta. water con status not_observable, no_pass, not_yet o failed vuol dire "
+            "che non si sa, e water null che non è stata cercata: mai «nessun allagamento»."
+        ),
     }
 
 

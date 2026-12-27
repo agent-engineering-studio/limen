@@ -201,6 +201,19 @@ colour ones, how much cloud there was.
 - When a photo is missing, Limen says why: too much cloud, no pass, not taken
   yet, download failed.
 
+Next to the photos there is **Water**: the flood map that Copernicus makes from
+the first radar pass after the event that covers the area. It tells four things
+apart: the flood that was seen, the water that is usually there, where the
+satellite looked and saw no flood, and where it cannot judge.
+
+- **Grey does not mean dry.** In towns, woods and on slopes radar cannot tell
+  whether there is water. When it can judge less than half of the area, Limen
+  says so.
+- The square kilometres are **a minimum**, and the pass may come days after the
+  peak, when the water has already gone down.
+- No pass means "not known", never "no flood".
+- It is not an official alert and it changes no score.
+
 ## The territory in cells
 
 ### Why a 1 km grid

@@ -106,6 +106,12 @@ pannello dei livelli. Non cambiano nessun calcolo, e a 10 metri per punto una
 frana o un allagamento piccoli possono non vedersi. Se la foto «dopo» non c'è
 ancora, la stessa richiesta fra qualche giorno scarica solo quella.
 
+La stessa richiesta cerca anche l'acqua vista da Copernicus GFM dopo l'evento,
+senza consumare unità. In `water`, `flood_km2` è un minimo e vale solo per la
+parte dell'area che il satellite ha potuto giudicare (`observable_pct`). Con
+`not_observable`, `no_pass`, `not_yet` o `failed` non si sa: Claude non deve
+raccontarlo come «nessun allagamento». Non è un'allerta ufficiale.
+
 Claude non può cambiare un punteggio, una classe o un'allerta: li calcola il
 motore di Limen, e Claude li legge.
 

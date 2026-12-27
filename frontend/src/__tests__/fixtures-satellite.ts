@@ -1,4 +1,9 @@
-import type { SatelliteImage, SatelliteImagesResponse, SatelliteSet } from "../types";
+import type {
+  SatelliteImage,
+  SatelliteImagesResponse,
+  SatelliteSet,
+  SatelliteWater,
+} from "../types";
 
 export const presente = (
   kind: SatelliteImage["kind"],
@@ -63,5 +68,30 @@ export const BARI: SatelliteSet = {
     assente("radar", "after", "not_yet"),
   ],
 };
+
+export const acqua = (extra: Partial<SatelliteWater> = {}): SatelliteWater => ({
+  status: "observed",
+  file: "water_after_20261221T051946.webp",
+  satellite: "Sentinel-1",
+  acquired_at: "2026-12-21T05:19:46Z",
+  hours_from_event: 23.3,
+  flood_km2: 0.38,
+  permanent_km2: 0.5,
+  observable_pct: 72.1,
+  attribution: "Contains modified Copernicus Emergency Management Service information, 2026",
+  ...extra,
+});
+
+export const senzaFile = (status: SatelliteWater["status"]): SatelliteWater => ({
+  status,
+  file: null,
+  satellite: null,
+  acquired_at: null,
+  hours_from_event: null,
+  flood_km2: null,
+  permanent_km2: null,
+  observable_pct: null,
+  attribution: null,
+});
 
 export const RISPOSTA: SatelliteImagesResponse = { available: true, sets: [BARI, SANGIANO] };

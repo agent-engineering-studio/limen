@@ -2,14 +2,15 @@ import * as maplibregl from "maplibre-gl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "../App";
-import SatellitePhotos from "../components/SatellitePhotos";
+import SatellitePhotos, { CreditoFoto } from "../components/SatellitePhotos";
 import { ApiClientError, defaultApiClient } from "../lib/api-client";
 import { HazardProvider } from "../lib/hazard";
 import { MapStateProvider } from "../lib/map-state";
+import { COLORI_ACQUA } from "../lib/satellite";
 import { useFotoSatellite } from "../lib/satellite-hooks";
 import { fireEvent, render, screen, waitFor, within } from "../test-utils";
-import type { SatelliteImagesResponse } from "../types";
-import { presente, RISPOSTA, SANGIANO } from "./fixtures-satellite";
+import type { SatelliteImagesResponse, SatelliteSet, SatelliteWater } from "../types";
+import { acqua, BARI, presente, RISPOSTA, SANGIANO, senzaFile } from "./fixtures-satellite";
 
 const vola = vi.fn();
 
@@ -177,6 +178,157 @@ describe("Foto satellitari", () => {
     await waitFor(() => expect(spia).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r));
     expect(screen.queryByRole("group", { name: "Foto satellitari" })).toBeNull();
+  });
+});
+
+const ALLUVIONE: SatelliteSet = { ...SANGIANO, hazard: "flood", water: acqua() };
+const LEGENDA = [
+  "Allagamento visto",
+  "Acqua che c'è di solito",
+  "Non osservabile (non vuol dire asciutto)",
+  "Osservato, senza allagamento",
+];
+
+function Acqua() {
+  const foto = useFotoSatellite();
+  return (
+    <>
+      <SatellitePhotos stato={foto} onVola={vola} />
+      <CreditoFoto stato={foto} />
+      <output data-testid="mappa">
+        {foto.foto ? `${foto.foto.url} ${foto.foto.resampling}` : "niente"}
+      </output>
+    </>
+  );
+}
+
+async function apri(set: SatelliteSet, lingua: "it" | "en" = "it") {
+  rispondi({ available: true, sets: [set] });
+  render(<Acqua />, { lingua });
+  fireEvent.click(await sangiano());
+}
+
+const mappa = () => screen.getByTestId("mappa").textContent;
+const radio = (name: string) => screen.getByRole("radio", { name });
+const voce = (dt: string) => screen.getByText(dt, { selector: "dt" }).nextElementSibling;
+
+describe("L'acqua vista dal satellite", () => {
+  it("senza acqua cercata non se ne dice niente", async () => {
+    await apri({ ...SANGIANO, water: null });
+    expect(screen.queryByRole("radio", { name: "Acqua" })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Acqua|allagamento visto|allerta ufficiale/);
+  });
+
+  it("per un'alluvione si apre sull'acqua, con i suoi dati, attribuzione e avviso", async () => {
+    await apri(ALLUVIONE);
+    expect(mappa()).toMatch(/water_after_20261221T051946\.webp nearest$/);
+    expect(radio("Acqua")).toBeChecked();
+    expect(radio("Dopo")).toBeChecked();
+    expect(voce("Satellite")).toHaveTextContent("Sentinel-1");
+    expect(voce("Acquisita il")).toHaveTextContent("21 dicembre 2026 alle ore 06:19");
+    expect(voce("Distanza dall'evento")).toHaveTextContent("23,3 ore dopo l'evento");
+    expect(voce("Allagamento visto")).toHaveTextContent("almeno 0,38 km²");
+    expect(voce("Area giudicabile")).toHaveTextContent("72,1 %");
+    expect(voce("Acqua abituale")).toHaveTextContent("0,5 km²");
+    expect(screen.queryByText(/meno di metà/)).toBeNull();
+    expect(screen.queryByText(SANGIANO.attribution, { exact: false })).toBeNull();
+    const credito = screen.getByTestId("foto-credito");
+    expect(screen.getAllByText(/Emergency Management Service information, 2026/)).toHaveLength(2);
+    expect(screen.getAllByText(/Non è un'allerta ufficiale\./)).toHaveLength(2);
+    expect(credito).toHaveTextContent("Sangiano · Acqua, dopo · 21/12/2026");
+    expect(
+      screen.getByText(/A 20 metri un allagamento piccolo.*non cambia la stima di Limen/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/10 metri/)).toBeNull();
+  });
+
+  it("la legenda ha quattro voci con colore e testo, nel pannello e sulla mappa", async () => {
+    await apri(ALLUVIONE);
+    for (const testo of LEGENDA) {
+      expect(screen.getAllByText(testo, { selector: "li" })).toHaveLength(2);
+    }
+    const colori = Object.values(COLORI_ACQUA);
+    const campioni = screen.getByTestId("foto-credito").querySelectorAll("li [aria-hidden] > span");
+    expect([...campioni].map((c) => (c as HTMLElement).style.opacity)).toEqual(
+      colori.map((c) => String(c.opacita)),
+    );
+    expect(COLORI_ACQUA).toEqual({
+      allagato: { colore: "#6fd3ee", opacita: 1 },
+      abituale: { colore: "#2f62c4", opacita: 1 },
+      non_osservabile: { colore: "#4f5965", opacita: 0.85 },
+      asciutto: { colore: "#f3ead2", opacita: 0.5 },
+    });
+  });
+
+  it("«Prima» torna a una foto che esiste, e le foto restano lineari", async () => {
+    await apri(ALLUVIONE);
+    fireEvent.click(radio("Prima"));
+    expect(mappa()).toMatch(/optical_before\.webp linear$/);
+    expect(screen.queryByText("Allagamento visto")).toBeNull();
+    expect(screen.getAllByText(SANGIANO.attribution, { exact: false })).toHaveLength(2);
+    expect(screen.queryByText(/Non è un'allerta/)).toBeNull();
+    fireEvent.click(radio("Acqua"));
+    expect(mappa()).toMatch(/water_after.* nearest$/);
+    expect(radio("Dopo")).toBeChecked();
+    fireEvent.click(radio("Radar"));
+    expect(mappa()).toMatch(/radar_after\.webp linear$/);
+  });
+
+  it.each([
+    [{ flood_km2: 0 }, "nessuno, nella parte che il satellite ha potuto giudicare"],
+    [{ flood_km2: null }, "non si sa"],
+    [{ flood_km2: 0, status: "not_observable" }, "non si sa"],
+    [{ flood_km2: 1.2, status: "not_observable" }, "almeno 1,2 km²"],
+  ] as [Partial<SatelliteWater>, string][])("allagamento %o: %s", async (extra, atteso) => {
+    await apri({ ...ALLUVIONE, water: acqua(extra) });
+    expect(voce("Allagamento visto")?.textContent).toBe(atteso);
+  });
+
+  it("sotto la metà giudicabile lo dice in evidenza", async () => {
+    await apri({
+      ...ALLUVIONE,
+      water: acqua({ status: "not_observable", flood_km2: null, observable_pct: 31 }),
+    });
+    expect(
+      screen.getByText(
+        "Il satellite può giudicare meno di metà dell'area: il resto non si sa.",
+      ),
+    ).toHaveClass("satellite-avviso");
+  });
+
+  it.each([
+    ["no_pass", "Acqua: nessun passaggio del satellite sull'area, quindi non si sa"],
+    ["not_yet", "Acqua: mappa non ancora disponibile, riprova fra qualche giorno"],
+    ["failed", "Acqua: download non riuscito"],
+  ] as const)("stato %s: voce spenta e motivo a parole", async (status, motivo) => {
+    await apri({ ...ALLUVIONE, water: senzaFile(status) });
+    expect(radio("Acqua")).toBeDisabled();
+    expect(screen.getByText(motivo)).toBeInTheDocument();
+    expect(mappa()).toMatch(/radar_after\.webp linear$/);
+    expect(screen.queryByText(/nessuna alluvione|nessun allagamento/i)).toBeNull();
+    expect(screen.queryByText(/Non è un'allerta/)).toBeNull();
+  });
+
+  it("una serie senza foto ma con l'acqua si guarda", async () => {
+    rispondi({ available: true, sets: [{ ...BARI, water: acqua() }] });
+    render(<Acqua />);
+    fireEvent.click(await screen.findByRole("button", { name: /Bari/ }));
+    expect(mappa()).toMatch(/water_after.* nearest$/);
+    expect(radio("Prima")).toBeDisabled();
+    expect(radio("Ottica")).toBeDisabled();
+    expect(radio("Radar")).toBeDisabled();
+  });
+
+  it("parla inglese", async () => {
+    await apri(
+      { ...ALLUVIONE, water: acqua({ status: "not_observable", flood_km2: null }) },
+      "en",
+    );
+    expect(radio("Water")).toBeChecked();
+    expect(voce("Flooding seen")).toHaveTextContent("not known");
+    expect(screen.getAllByText("Not observable (does not mean dry)")).toHaveLength(2);
+    expect(screen.getAllByText(/This is not an official warning\./)).toHaveLength(2);
+    expect(screen.getByText(/can judge less than half/)).toBeInTheDocument();
   });
 });
 

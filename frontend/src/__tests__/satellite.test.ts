@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../lib/api-client";
 import { creaFetchDemo } from "../lib/demo-fetch";
 import { angoliDi, primaImmagine, urlImmagine } from "../lib/satellite";
-import { assente, presente, RISPOSTA, SANGIANO } from "./fixtures-satellite";
+import { acqua, assente, BARI, presente, RISPOSTA, SANGIANO, senzaFile } from "./fixtures-satellite";
 
 describe("foto satellitari: le funzioni pure", () => {
   it("indirizza le immagini all'API, o ai dati della demo, mai a Copernicus", () => {
@@ -47,6 +47,28 @@ describe("foto satellitari: le funzioni pure", () => {
     expect(scelta(tutte)).toBe("radar before");
     tutte[2] = assente("radar", "before", "failed");
     expect(scelta(tutte)).toBeNull();
+  });
+});
+
+describe("la prima immagine con l'acqua", () => {
+  const prima = (set: typeof SANGIANO) => {
+    const i = primaImmagine(set);
+    return i && `${i.kind} ${i.moment}`;
+  };
+
+  it("per un'alluvione è l'acqua, se ha un file", () => {
+    const flood = { ...SANGIANO, hazard: "flood" as const };
+    expect(prima({ ...flood, water: acqua() })).toBe("water after");
+    expect(prima({ ...flood, water: senzaFile("no_pass") })).toBe("radar after");
+    expect(prima({ ...flood, water: null })).toBe("radar after");
+  });
+
+  it("per gli altri pericoli restano prima le foto", () => {
+    expect(prima({ ...SANGIANO, water: acqua() })).toBe("radar after");
+  });
+
+  it("senza foto è l'acqua, per qualunque pericolo", () => {
+    expect(prima({ ...BARI, hazard: "wildfire", water: acqua() })).toBe("water after");
   });
 });
 

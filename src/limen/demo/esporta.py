@@ -383,15 +383,13 @@ async def _foto_satellite(
     # In ordine di evento, e non più del necessario: le altre non si leggono nemmeno.
     for s in serie[: 2 * limite.serie]:
         foto[s.id] = {}
-        for f in s.images:
-            if f.file is None:
-                continue
-            immagine = await client.get(f"{FOTO_SATELLITE}/{s.id}/{f.file}")
+        for nome in s.file_salvati():
+            immagine = await client.get(f"{FOTO_SATELLITE}/{s.id}/{nome}")
             if not immagine.is_success:
-                log.warning("demo.foto_mancante", serie=s.id, file=f.file)
+                log.warning("demo.foto_mancante", serie=s.id, file=nome)
                 del foto[s.id]
                 break
-            foto[s.id][f.file] = immagine.content
+            foto[s.id][nome] = immagine.content
     pesi = {k: sum(map(len, v.values())) for k, v in foto.items()}
     scelte = {s.id for s in scegli_pubbliche([s for s in serie if s.id in foto], pesi, limite)}
     for quale in sorted(scelte):

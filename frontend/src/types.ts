@@ -2014,6 +2014,23 @@ export interface Osservatorio {
 
 export type SatelliteKind = "optical" | "radar";
 export type SatelliteMoment = "before" | "after";
+/** Ciò che si guarda di un insieme: una foto o l'acqua vista (solo «dopo»). */
+export type SatelliteView = SatelliteKind | "water";
+
+/** L'acqua vista da Copernicus GFM dopo l'evento. */
+export interface SatelliteWater {
+  status: "observed" | "not_observable" | "no_pass" | "not_yet" | "failed";
+  /** Solo `observed` e `not_observable` hanno il file; gli altri tutto null. */
+  file: string | null;
+  satellite: string | null;
+  acquired_at: string | null;
+  hours_from_event: number | null;
+  /** Limite inferiore. Null: non si sa, mai «nessun allagamento». */
+  flood_km2: number | null;
+  permanent_km2: number | null;
+  observable_pct: number | null;
+  attribution: string | null;
+}
 
 /** Una foto Sentinel di un'area (`GET /api/satellite/images`). */
 export interface SatelliteImage {
@@ -2040,6 +2057,8 @@ export interface SatelliteSet {
   bounds: [number, number, number, number];
   attribution: string;
   images: SatelliteImage[];
+  /** Assente o null: non cercata. */
+  water?: SatelliteWater | null;
 }
 
 export interface SatelliteImagesResponse {
