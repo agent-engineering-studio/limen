@@ -51,6 +51,10 @@ controlla_disco() {
 # Upstream postgis/postgis non ha arm64: su Apple Silicon l'immagine multi-arch.
 if [ "$(uname -m)" = arm64 ]; then POSTGIS_BASE=${POSTGIS_BASE:-imresamu/postgis:16-3.5}; fi
 export POSTGIS_BASE=${POSTGIS_BASE:-postgis/postgis:16-3.5}
+# Le fotografie del sito stanno dove le cerca scripts/refresh.sh sull'host.
+disco_dati=$(env_value LIMEN_DISCO_DATI)
+[ -z "$disco_dati" ] || export LIMEN_FOTO_DIR="${disco_dati%/}/limen/demo"
+unset disco_dati
 # Il bootstrap GeoServer legge dati montati dall'host: gira con l'uid di chi li ha.
 GEO_INIT_UID=$(id -u)
 GEO_INIT_GID=$(id -g)
@@ -105,6 +109,9 @@ volumes() {
   data_root=${data_root:-$(env_value LIMEN_DATA_ROOT)}
   data_root=${data_root:-$STACK_ROOT/data}
   mkdir -p "$data_root/ispra-idrogeo" "$data_root/copernicus-ems"
+  # Senza, lo stack parte lo stesso: è `tool_export` che poi dice di non poter scrivere.
+  mkdir -p "${LIMEN_FOTO_DIR:-$data_root/demo}" ||
+    echo "[stack] non riesco a creare la cartella delle fotografie" >&2
 }
 
 wait_api() {
