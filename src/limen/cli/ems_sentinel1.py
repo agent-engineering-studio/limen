@@ -41,14 +41,15 @@ from limen.data.db import lifespan_pool
 from limen.data.migrate import run_migrations
 from limen.data.repos import dataset_versions_repo, flood_events_repo
 from limen.integrations._http import SharedHttpClient, fetch_with_retry
+from limen.integrations.copernicus import cdse_budget
 
 if TYPE_CHECKING:
     from copernicus_ems.sentinelhub import PairPlan, ReferencePlan
 
 log = get_logger(__name__)
 
-SOURCE = "copernicus-cdse"
-DATASET = "sentinel1_pairs"
+SOURCE = cdse_budget.SOURCE
+DATASET = cdse_budget.COPPIE
 
 #: Il Process API taglia un'immagine per richiesta e può metterci minuti:
 #: la lettura del client condiviso (60 s) la interromperebbe. 300 s è il
@@ -69,10 +70,6 @@ async def _send(request: httpx.Request) -> httpx.Response:
         content=request.content,
         timeout=_TIMEOUT,
     )
-
-
-def _inizio_mese(now: datetime) -> datetime:
-    return now.astimezone(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
 def _da_scaricare(plans: Sequence[PairPlan], refs: Sequence[ReferencePlan | None]) -> list[str]:
@@ -141,7 +138,7 @@ async def esegui(
             reference=refs[plan.product].scene_pass is not None if plan.product in refs else None,
         )
     da_spendere = pu_to_spend(plans, list(refs.values()))
-    speso = await dataset_versions_repo.sum_metadata_since(SOURCE, DATASET, "pu", _inizio_mese(now))
+    speso = await cdse_budget.speso(now)
     riepilogo: dict[str, Any] = {
         "attivazioni": len(attivazioni),
         "prodotti": len(plans),

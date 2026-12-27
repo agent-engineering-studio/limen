@@ -12,6 +12,7 @@ Usage:
     limen backtest-coseismic ShakeMap shaking vs earthquake-triggered landslides.
     limen ingest-events      Dated event catalogue: --hazard landslide|flood.
     limen ems-sentinel1      Sentinel-1 / EMS label pairs for flood ML (CDSE, PU budget).
+    limen satellite-images   Sentinel photos before/after an event (CDSE, PU budget).
     limen ems-verdicts       Radar verdicts on EMS maps (copernicus-ems reports) → DB.
     limen ems-pai-compare    Acqua osservata EMS per classe idraulica ISPRA, sola lettura (#713).
     limen cycle              Punteggi e previsione in pari, poi termina.
@@ -772,6 +773,16 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="attivazioni separate da virgola (default: LIMEN_EMS_S1_CODES, o tutte)",
     )
+    foto = sub.add_parser(
+        "satellite-images",
+        help=(
+            "foto Sentinel dell'area di un comune prima e dopo un evento, da guardare "
+            "(CDSE, budget COPERNICUS__CDSE_PU_MENSILI; non entra nel punteggio)"
+        ),
+    )
+    foto.add_argument("istat", help="codice ISTAT del comune, 6 cifre")
+    foto.add_argument("hazard", choices=[h.value for h in HazardType])
+    foto.add_argument("when", help="data e ora dell'evento con il fuso: 2026-12-25T12:00+01:00")
     sub.add_parser(
         "ems-verdicts",
         help=(
@@ -1258,6 +1269,10 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(ems_sentinel1.run(dry_run=args.dry_run, codici=codici))
         except KeyboardInterrupt:  # pragma: no cover
             return 130
+    if args.command == "satellite-images":
+        from limen.cli import satellite_images
+
+        return asyncio.run(satellite_images.run(args.istat, args.hazard, args.when))
     if args.command == "dem-tiles":
         from limen.cli.dem_tiles import run as run_dem_tiles
 

@@ -27,6 +27,7 @@ from limen.config.catalogo_dati import catalogo_per
 from limen.config.settings import get_settings
 from limen.core.eventi import attribuzione
 from limen.core.logging import get_logger
+from limen.core.satellite_images import Serie, carica_config, scegli_pubbliche
 from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
 from limen.demo.contratto import (
@@ -133,6 +134,9 @@ ORDER BY istat_code
 """
 
 
+FOTO_SATELLITE = "/api/satellite/images"
+
+
 class EsportazioneError(RuntimeError):
     """L'esportazione non può uscire così."""
 
@@ -191,6 +195,12 @@ class _Uscita:
             # GitHub Pages non comprime ciò che pesa sul tetto del sito, e le
             # schede ripetono in ogni cella gli stessi testi di fonti e licenze.
             dati = gzip.compress(dati, mtime=0)
+        file = self.radice / percorso
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(dati)
+        self._annota(percorso, dati)
+
+    def scrivi_byte(self, percorso: str, dati: bytes) -> None:
         file = self.radice / percorso
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(dati)
@@ -363,6 +373,31 @@ async def _comuni(
     )
 
 
+async def _foto_satellite(
+    client: httpx.AsyncClient, risposta: dict[str, Any], scritti: _Uscita
+) -> dict[str, Any]:
+    """Le serie più recenti entro i limiti di ``satellite_images.yaml``, con le immagini."""
+    serie = [Serie.model_validate(s) for s in risposta["sets"]]
+    limite = carica_config().pubblico
+    foto: dict[str, dict[str, bytes]] = {}
+    # In ordine di evento, e non più del necessario: le altre non si leggono nemmeno.
+    for s in serie[: 2 * limite.serie]:
+        foto[s.id] = {}
+        for f in s.images:
+            if f.file is None:
+                continue
+            immagine = await client.get(f"{FOTO_SATELLITE}/{s.id}/{f.file}")
+            if not immagine.is_success:
+                raise RispostaInattesaError(f"{s.id}/{f.file}: HTTP {immagine.status_code}")
+            foto[s.id][f.file] = immagine.content
+    pesi = {k: sum(map(len, v.values())) for k, v in foto.items()}
+    scelte = {s.id for s in scegli_pubbliche([s for s in serie if s.id in foto], pesi, limite)}
+    for quale in sorted(scelte):
+        for nome, dati in foto[quale].items():
+            scritti.scrivi_byte(f"satellite/{quale}/{nome}", dati)
+    return {**risposta, "sets": [s for s in risposta["sets"] if s["id"] in scelte]}
+
+
 def _attribuzioni(anno: int) -> list[str]:
     catalogo = catalogo_per(get_settings().geodati.mosaico_pai)
     copernicus = attribuzione(HazardType.FLOOD.value, anno)
@@ -442,6 +477,9 @@ async def esporta(
         for regione in aoi:
             nazionali |= await lettore.sezione(client, contratto.per_aoi, {"aoi": regione}, lette)
         nazionali |= await lettore.sezione(lab, contratto.lab, {}, lette)
+        nazionali[FOTO_SATELLITE] = await _foto_satellite(
+            client, nazionali[FOTO_SATELLITE], scritti
+        )
         for richiesta, payload in nazionali.items():
             scritti.scrivi(f"api/{nome_file(richiesta)}", payload)
         await ferma()

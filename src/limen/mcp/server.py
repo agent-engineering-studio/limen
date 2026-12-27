@@ -53,6 +53,8 @@ from limen.mcp.tools import (
     risk_summary,
     run_forecast_history,
     run_monitor,
+    satellite_images_start,
+    satellite_images_status,
     text_context,
     text_save,
     top_comuni,
@@ -114,6 +116,10 @@ Read tools (open):
   Copernicus EMS e, per una, i comuni toccati con i km² d'acqua osservata.
   Acqua vista dal satellite dopo l'evento (un limite inferiore), mai
   un'allerta: cita `attribuzione` e `avvertenza`.
+* satellite_images_status(set_id?) → the saved Sentinel photos before and
+  after an event, and the running job. An image that is missing has its
+  missing_reason; at 10 m a small landslide or flood may not be visible, so
+  never read a photo as "nothing happened".
 * cycle_status() → are scores and forecasts fresh enough to publish
   (`pronto`), what is late, and the jobs this server started.
 * text_context(aoi_id?, hazard?) → without aoi_id, the regions whose text is
@@ -147,6 +153,11 @@ Admin tools (MCP_ADMIN_TOKEN, fail-closed):
   precisione_luogo. `sources`: each with testata, titolo, url, data; two
   different outlets, or one with "istituzionale": true. Limen computes the
   measure and the outcome; an event already recorded is not rewritten.
+* satellite_images_start(admin_token, istat_code, hazard, when) → ask for the
+  Sentinel photos (optical and radar, before and after) of one municipality
+  around an event, in the background; `when` with its offset. Costs about 50
+  units of the monthly Copernicus cap; asking again a few days later only
+  fetches what was missing. Then poll satellite_images_status.
 * bulletin_archive(admin_token, from_day?, to_day?) → import the past DPC
   bulletins, each one once.
 
@@ -421,6 +432,11 @@ async def tool_cycle_status() -> dict[str, Any]:
     return await cycle_status()
 
 
+async def tool_satellite_images_status(set_id: str | None = None) -> dict[str, Any]:
+    """The saved satellite photos (newest first) and the state of the running request."""
+    return await satellite_images_status(set_id)
+
+
 async def tool_text_context(aoi_id: str | None = None, hazard: str | None = None) -> dict[str, Any]:
     """Numbers and writing rules for one region's text; without aoi_id, the regions to write."""
     return await text_context(aoi_id, hazard)
@@ -470,6 +486,17 @@ async def tool_cycle_start(admin_token: str) -> dict[str, Any]:
         return await cycle_start(admin_token)
     except AdminAuthError as exc:
         log.warning("limen.mcp.cycle_start_denied", reason=str(exc))
+        return {"error": str(exc)}
+
+
+async def tool_satellite_images_start(
+    admin_token: str, istat_code: str, hazard: str, when: str
+) -> dict[str, Any]:
+    """Ask for the Sentinel photos of a municipality around an event (admin only)."""
+    try:
+        return await satellite_images_start(istat_code, hazard, when, admin_token)
+    except AdminAuthError as exc:
+        log.warning("limen.mcp.satellite_images_denied", reason=str(exc))
         return {"error": str(exc)}
 
 
@@ -523,6 +550,7 @@ STRUMENTI_LETTURA: tuple[Callable[..., Awaitable[Any]], ...] = (
     tool_ems_registro_comuni,
     tool_situation,
     tool_cycle_status,
+    tool_satellite_images_status,
     tool_text_context,
     tool_case_list,
     tool_case_check,
@@ -544,6 +572,7 @@ STRUMENTI_ADMIN: tuple[Callable[..., Awaitable[Any]], ...] = (
     tool_build_report,
     tool_forecast_history,
     tool_cycle_start,
+    tool_satellite_images_start,
     tool_text_save,
     tool_export,
     tool_event_record,

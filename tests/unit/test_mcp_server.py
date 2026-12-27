@@ -1,7 +1,7 @@
 """Il server ``limen-ops`` attraverso il protocollo, in processo (SDK MCP ufficiale).
 
 Quello che un client vede deve restare quello che vedeva con FastMCP: gli
-stessi nomi ``tool_*`` (33 con ciclo, testi e casi), le istruzioni di
+stessi nomi ``tool_*`` (35 con ciclo, testi e casi), le istruzioni di
 ``limen-ops``, i parametri; in più
 gli strumenti admin dicono che scrivono.
 """
@@ -162,9 +162,9 @@ async def test_i_dati_aperti_accanto_agli_strumenti_di_limen() -> None:
     async with Client(server._build_server(dati_aperti=True)) as client:
         strumenti = (await client.list_tools()).tools
         nomi = [t.name for t in strumenti]
-        # Nessun nome in comune: i 14 di limen-agents, poi i 33 di Limen, tutti.
+        # Nessun nome in comune: i 14 di limen-agents, poi i 35 di Limen, tutti.
         assert nomi == [*_DATI_APERTI, *_NOMI]
-        assert len(set(nomi)) == len(nomi) == 47
+        assert len(set(nomi)) == len(nomi) == 49
         for t in strumenti:
             if t.name in _DATI_APERTI:
                 assert t.annotations is not None and t.annotations.read_only_hint, t.name
@@ -179,7 +179,7 @@ async def test_i_dati_aperti_accanto_agli_strumenti_di_limen() -> None:
 async def test_dati_aperti_dalle_impostazioni(monkeypatch: pytest.MonkeyPatch) -> None:
     from limen.config import settings as impostazioni
 
-    for valore, attesi in (("false", 33), ("true", 47)):
+    for valore, attesi in (("false", 35), ("true", 49)):
         monkeypatch.setenv("MCP__DATI_APERTI", valore)
         impostazioni.get_settings.cache_clear()
         try:

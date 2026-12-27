@@ -107,6 +107,9 @@ COPY scripts/refresh.sh scripts/entro.sh scripts/pubblica_demo.sh scripts/verifi
 ARG LIMEN_COMMIT=""
 ENV LIMEN_COMMIT=${LIMEN_COMMIT}
 
+# Un volume vuoto prende da qui il proprietario: nato di root, `limen` non ci scriveva.
+RUN mkdir -p /var/lib/limen/objects && chown limen:limen /var/lib/limen/objects
+
 USER limen
 
 EXPOSE 8080

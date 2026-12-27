@@ -37,6 +37,9 @@ def _pulito(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     [
         lambda: server.tool_cycle_start("sbagliato"),
         lambda: server.tool_export("sbagliato"),
+        lambda: server.tool_satellite_images_start(
+            "sbagliato", "012141", "wildfire", "2026-12-25T12:00+01:00"
+        ),
         lambda: server.tool_text_save("sbagliato", "it-puglia", "landslide", "High", "testo"),
         lambda: server.tool_event_record("sbagliato", "s", "landslide", {}, []),
         lambda: server.tool_bulletin_archive("sbagliato"),
@@ -56,6 +59,7 @@ async def test_senza_token_non_parte_e_non_scrive_niente(
         raise AssertionError("non doveva arrivare fin qui")
 
     monkeypatch.setattr("limen.mcp.lavori.avvia", vietato)
+    monkeypatch.setattr("limen.mcp.lavori.avvia_limen", vietato)
     monkeypatch.setattr("limen.agents.testi_regione.salva", vietato)
     monkeypatch.setattr("limen.cli.registra_verifica.registra_evento", vietato)
     monkeypatch.setattr("limen.cli.dpc_bollettini.importa_archivio", vietato)
