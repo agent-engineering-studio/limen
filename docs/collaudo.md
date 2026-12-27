@@ -123,6 +123,9 @@ I più importanti; l'elenco completo è nel [CHANGELOG](../CHANGELOG.md).
 - **Colori mescolati.** Con «Frana» scelto, un comune poteva colorarsi per un incendio.
 - **Avvisi troppo rassicuranti.** «Nessun avviso» diceva anche che nessuna area era prevista in classe alta.
 - **Ripristino interrotto** se gli strati ISPRA erano già caricati.
+- **Previsione rovinata da un comando a mano.** Lanciato dal computer senza l'indirizzo del meteo, il
+  ricalcolo sostituiva la previsione buona con una «non misurata». È successo durante il collaudo; ora il
+  comando si ferma prima di scrivere.
 - **Installazione:** non scaricava da sola i dati essenziali, non si poteva rilanciare senza un indirizzo
   pubblico e si fermava se un altro programma usava le stesse porte.
 

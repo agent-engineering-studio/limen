@@ -17,6 +17,7 @@ from limen.core.models.hazard import HazardType
 from limen.data.db import get_pool, lifespan_pool
 from limen.data.migrate import run_migrations
 from limen.integrations._http import SharedHttpClient
+from limen.integrations.openmeteo.client import RIMEDIO_INDIRIZZO, istanza_senza_indirizzo
 
 log = get_logger(__name__)
 
@@ -45,6 +46,11 @@ async def run() -> int:
                 "hazards": settings.hazards.model_copy(update={"enabled": [HazardType(scelto)]})
             }
         )
+    if (nome := await istanza_senza_indirizzo()) is not None:
+        log.error(
+            "cli.forecast_history.meteo_senza_indirizzo", nome=nome, rimedio=RIMEDIO_INDIRIZZO
+        )
+        return 1
     async with lifespan_pool():
         await run_migrations()
         deps = await AppDependencies.build(pool=get_pool(), settings=settings)

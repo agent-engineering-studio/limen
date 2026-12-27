@@ -13,6 +13,7 @@ cells by their nearest meteo centroid before invoking us.
 
 from __future__ import annotations
 
+import asyncio
 import time
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
@@ -24,7 +25,13 @@ from limen.config.settings import get_settings
 from limen.core.logging import get_logger
 from limen.integrations._http import SharedHttpClient, fetch_with_retry
 from limen.integrations.openmeteo.dtos import MeteoSnapshot, ModelRain, WeatherSample
-from limen.integrations.openmeteo.profile import PUBLIC_URLS, endpoint_url, operational_model
+from limen.integrations.openmeteo.profile import (
+    INSTANCE_PATHS,
+    PUBLIC_URLS,
+    endpoint_url,
+    is_public_url,
+    operational_model,
+)
 from limen.observability.metrics import get_metrics
 
 if TYPE_CHECKING:
@@ -55,6 +62,31 @@ def previous_runs_url() -> str:
 
 def historical_forecast_url() -> str:
     return endpoint_url("historical_forecast")
+
+
+#: Nel ``.env`` varrebbe anche per i container, dove ``127.0.0.1`` è un altro.
+RIMEDIO_INDIRIZZO = (
+    "accendere il servizio meteo; dal computer, solo davanti al comando e non nel .env: "
+    "OPENMETEO__PROFILE=autonomous OPENMETEO__INSTANCE_URL=http://127.0.0.1:8085"
+)
+
+
+async def istanza_senza_indirizzo() -> str | None:
+    """Il nome dell'istanza propria, se da qui non si risolve; ``None`` se va bene.
+
+    ``http://openmeteo:8080`` esiste solo sulla rete dello stack. Un comando
+    lanciato dal computer calcolerebbe tutto «non misurato» sopra la previsione
+    buona del worker (#1066). Solo per i comandi a mano, mai nei job: per Docker
+    anche un container fermo è senza indirizzo, e lì il worker deve scrivere
+    «non misurato».
+    """
+    urls = [endpoint_url(e) for e in INSTANCE_PATHS]
+    for nome in sorted({httpx.URL(u).host for u in urls if not is_public_url(u)}):
+        try:
+            await asyncio.get_running_loop().getaddrinfo(nome, None)
+        except OSError:
+            return nome
+    return None
 
 
 async def timed_get(

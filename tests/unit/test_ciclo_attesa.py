@@ -42,6 +42,7 @@ class Prova:
         self.ora = 0.0
         self.stati: Iterator[StatoCiclo | Exception] = iter(())
         self.in_corso = False
+        self.meteo_ignoto: str | None = None
 
         @asynccontextmanager
         async def pool() -> Any:
@@ -70,6 +71,10 @@ class Prova:
         async def dipendenze(settings: Any) -> Any:
             return settings
 
+        async def senza_indirizzo() -> str | None:
+            return self.meteo_ignoto
+
+        monkeypatch.setattr(cycle, "istanza_senza_indirizzo", senza_indirizzo)
         monkeypatch.setattr(cycle, "lifespan_pool", pool)
         monkeypatch.setattr(cycle, "leggi_stato", leggi)
         monkeypatch.setattr(cycle.asyncio, "sleep", dorme)
@@ -138,6 +143,13 @@ async def test_la_previsione_saltata_si_calcola_una_volta_senza_spedire(prova: P
     assert await prova.lancia(SENZA_PREVISIONE) == 1
     assert prova.calcoli == ["previsione"]
     assert prova.livelli == ["cell"]
+
+
+async def test_senza_l_indirizzo_del_meteo_non_si_scrive_niente(prova: Prova) -> None:
+    prova.meteo_ignoto = "openmeteo"
+    assert await prova.lancia(SENZA_PREVISIONE) == 1
+    assert await prova.lancia(ADDORMENTATO, worker_spento=True) == 1
+    assert prova.calcoli == [] and prova.ora == 0
 
 
 async def test_la_previsione_in_corso_nel_worker_si_aspetta(prova: Prova) -> None:
