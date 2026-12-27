@@ -61,13 +61,21 @@ describe("EdificiSensibili", () => {
     getEdificiSensibili.mockResolvedValue({ ...DATI, classi: [] });
     mostra();
     expect(await screen.findByText(/7 in celle non misurate/)).toBeInTheDocument();
-    expect(screen.queryByText(/nessuno di quelli noti/)).toBeNull();
+    expect(screen.queryByText(/nessuno di quelli/)).toBeNull();
   });
 
   it("nessuna classe alta si dice, senza prometterlo", async () => {
     getEdificiSensibili.mockResolvedValue({ ...DATI, edifici: [e("school", "d")] });
     mostra();
-    expect(await screen.findByText(/nessuno di quelli noti in celle/)).toBeInTheDocument();
+    expect(await screen.findByText(/nessuno di quelli in celle misurate è in celle di classe alta/)).toBeInTheDocument();
+  });
+
+  it("quasi tutto non misurato: la frase vale solo per gli edifici misurati", async () => {
+    getEdificiSensibili.mockResolvedValue({ ...DATI, edifici: [e("school", "d"), e("school", "c"), e("school", null)] });
+    mostra();
+    expect(
+      await screen.findByText(/nessuno di quelli in celle misurate è in celle di classe alta o molto alta; 2 in celle non misurate/),
+    ).toBeInTheDocument();
   });
 
   it("caricato ma senza edifici è diverso da non caricato", async () => {

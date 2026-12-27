@@ -17,10 +17,11 @@ CATALOGO = RADICE / "src" / "limen" / "config" / "dati.yaml"
 
 # Le chiavi che scrive solo Limen, dopo la misura: come si conta la copertura,
 # con quale comando o variabile si procura il dato, da quale altro dato deriva,
-# quale passo del bootstrap lo scrive.
+# quale passo del bootstrap lo scrive, se un motore lo legge.
 SOLO_DI_LIMEN = {
     "id",
     "misura",
+    "nel_punteggio",
     "bootstrap_step",
     "procura_con",
     "variabile",

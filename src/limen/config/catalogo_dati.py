@@ -77,6 +77,8 @@ class VoceDato(_Rigido):
     a_cosa_serve: _Testo
     pericoli: tuple[HazardType, ...] = Field(min_length=1)
     livello: Livello
+    #: Falso se nessun motore lo legge: si mostra accanto al punteggio.
+    nel_punteggio: bool = True
     misura: Misura
     #: Il passo di ``bootstrap_static_for_aoi`` che scrive la colonna: la sua
     #: riga in ``dataset_versions`` (``static_bootstrap``, ``<passo>:<aoi>``)

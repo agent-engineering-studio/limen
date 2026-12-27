@@ -523,7 +523,7 @@ function RigaVoce({
         <strong>{voce.nome}</strong>
         <span className={presente && !voce.regioni_senza.length ? "presente" : "assente"}>
           {presente
-            ? voce.id === "perimetri_effis"
+            ? voce.conta === "righe"
               ? t.righe(voce.copertura)
               : voce.conta === "veri"
                 ? t.calcolata

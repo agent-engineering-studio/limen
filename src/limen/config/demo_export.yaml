@@ -646,6 +646,7 @@ nazionali:
       - "static.*.purpose"
       - "static.*.hazards.*"
       - "static.*.level"
+      - "static.*.in_score"
       - "static.*.source"
       - "static.*.url"
       - "static.*.licence"
