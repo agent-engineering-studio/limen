@@ -69,8 +69,8 @@ Non esporre la porta 8766 su Internet per aggirare il limite.
 
 ## Cosa può fare Claude
 
-Gli strumenti sono 47: 33 sui dati di Limen (`tool_*`) e 14 sui dati aperti.
-Trentanove leggono soltanto:
+Gli strumenti sono 49: 35 sui dati di Limen (`tool_*`) e 14 sui dati aperti.
+Quaranta leggono soltanto:
 
 | Per sapere | Strumenti |
 |---|---|
@@ -81,12 +81,13 @@ Trentanove leggono soltanto:
 | se i calcoli sono aggiornati | `tool_cycle_status` |
 | gli eventi veri a confronto con la previsione e il bollettino | `tool_case_list`, `tool_case_check` |
 | la pioggia dal radar e il bollettino ufficiale | `tool_radar_*` |
+| le foto dal satellite già salvate | `tool_satellite_images_status` |
 | le piogge prima delle frane | `tool_landslide_zone_rain`, `tool_rain_before_landslides` |
 | i dati aperti intorno a un punto | `rain_at`, `landslides_near`, `flood_water`, `ground_motion`, `evidence`, … |
 
-Otto strumenti scrivono o avviano calcoli: `tool_run_monitor`,
+Nove strumenti scrivono o avviano calcoli: `tool_run_monitor`,
 `tool_build_report`, `tool_forecast_history`, `tool_cycle_start`,
-`tool_text_save`, `tool_export`, `tool_event_record` e
+`tool_satellite_images_start`, `tool_text_save`, `tool_export`, `tool_event_record` e
 `tool_bulletin_archive`. Funzionano solo con
 `MCP_ADMIN_TOKEN` nel `.env` e con lo stesso valore passato alla chiamata.
 **Senza quella variabile sono spenti**, ed è l'impostazione consigliata.
@@ -95,6 +96,15 @@ Otto strumenti scrivono o avviano calcoli: `tool_run_monitor`,
 del sito e la controlla: funzionano anche quando Claude è collegato al
 container. **Nessuno strumento pubblica**: per mandare online l'ultima
 fotografia controllata si lancia `scripts/refresh.sh --pubblica` sul computer.
+
+`tool_satellite_images_start` chiede le foto Sentinel del territorio di un
+Comune prima e dopo un evento: un'immagine ottica e una radar per momento,
+su un quadrato di 20 km. Servono le credenziali gratuite del Copernicus Data
+Space (`secrets/cdse.json`); una serie costa circa 50 delle 1.000 unità al mese
+previste da `COPERNICUS__CDSE_PU_MENSILI`. Le foto compaiono sulla mappa, nel
+pannello dei livelli. Non cambiano nessun calcolo, e a 10 metri per punto una
+frana o un allagamento piccoli possono non vedersi. Se la foto «dopo» non c'è
+ancora, la stessa richiesta fra qualche giorno scarica solo quella.
 
 Claude non può cambiare un punteggio, una classe o un'allerta: li calcola il
 motore di Limen, e Claude li legge.

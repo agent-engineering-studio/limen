@@ -317,6 +317,29 @@ nazionali:
       - "items.*.alert"
       - "items.*.measured_now"
       - "items.*.level"
+  # Le foto Sentinel: `esporta` tiene le serie più recenti e copia le immagini.
+  - richieste:
+      - /api/satellite/images
+    ammessi:
+      - available
+      - "sets.*.id"
+      - "sets.*.istat_code"
+      - "sets.*.name"
+      - "sets.*.aoi_id"
+      - "sets.*.hazard"
+      - "sets.*.event_at"
+      - "sets.*.created_at"
+      - "sets.*.bounds.*"
+      - "sets.*.attribution"
+      - "sets.*.images.*.kind"
+      - "sets.*.images.*.moment"
+      - "sets.*.images.*.file"
+      - "sets.*.images.*.satellite"
+      - "sets.*.images.*.acquired_at"
+      - "sets.*.images.*.cloud_pct"
+      - "sets.*.images.*.relative_orbit"
+      - "sets.*.images.*.hours_from_event"
+      - "sets.*.images.*.missing_reason"
   - richieste:
       - /api/alerts/forecast?since_hours=72
     ammessi:

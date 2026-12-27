@@ -375,6 +375,49 @@ async def cycle_start(admin_token: str | None = None) -> dict[str, Any]:
     return await lavori.avvia("cycle")
 
 
+async def satellite_images_start(
+    istat_code: str, hazard: str, when: str, admin_token: str | None = None
+) -> dict[str, Any]:
+    """Chiede le foto Sentinel di un comune prima e dopo un evento, in sottofondo. Admin only."""
+    check_admin_token(admin_token)
+    from limen.cli.satellite_images import RichiestaNonValidaError, interpreta
+    from limen.core.satellite_images import id_serie
+    from limen.mcp import lavori
+
+    try:
+        pericolo, evento = interpreta(istat_code, hazard, when, datetime.now(UTC))
+    except RichiestaNonValidaError as exc:
+        return {"error": str(exc)}
+    esito = await lavori.avvia_limen(
+        "satellite_images", ["satellite-images", istat_code, pericolo.value, evento.isoformat()]
+    )
+    return (
+        esito if "error" in esito else {**esito, "set_id": id_serie(evento, istat_code, pericolo)}
+    )
+
+
+async def satellite_images_status(set_id: str | None = None) -> dict[str, Any]:
+    """Le serie di foto salvate e il lavoro in corso; nessun percorso della macchina."""
+    from limen.config.settings import get_settings
+    from limen.data import satellite_images as archivio
+    from limen.data.object_store import build_object_store
+    from limen.mcp import lavori
+
+    lavoro = lavori.stato().get("satellite_images")
+    try:
+        serie = await archivio.elenca(build_object_store(get_settings().object_store))
+    except (OSError, ValueError) as exc:
+        log.warning("integration.degraded", source="satellite_images", error=str(exc))
+        return {"available": False, "sets": [], "job": lavoro}
+    scelte = [s for s in serie if set_id is None or s.id == set_id][:20]
+    return {
+        "available": True,
+        "sets": [s.model_dump(mode="json") for s in scelte],
+        "job": lavoro,
+        "note": "Una foto assente ha il suo motivo: non vuol dire che non sia successo niente.",
+    }
+
+
 async def export(admin_token: str | None = None) -> dict[str, Any]:
     """Fotografa i dati per il sito statico e controlla la fotografia. Admin only.
 

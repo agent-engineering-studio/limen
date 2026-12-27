@@ -1,0 +1,40 @@
+# Le foto Sentinel di un'area prima e dopo un evento (parte A della specifica
+# docs/superpowers/specs/2026-12-27-satellite-on-request-design.md). Sono
+# immagini da guardare: nessun numero qui entra in un punteggio o in un'allerta.
+
+area:
+  lato_km: 20          # il quadrato attorno al centro del comune, sul terreno
+  risoluzione_m: 10    # quella nativa di Sentinel-2 e di Sentinel-1 GRD
+
+ricerca:
+  dal: 2016-01-01      # prima i due archivi non coprono l'Italia con regolarità
+  prima_giorni: 60     # quanto indietro si cerca la foto «prima»
+  dopo_giorni: 12      # un ciclo di Sentinel-1: oltre, il «dopo» non dice più l'evento
+  copertura_min: 0.9   # quota dell'area che il passaggio deve coprire
+  # Il catalogo e il Process API danno allo stesso passaggio orari diversi: con
+  # 10 minuti le immagini del 2024 tornavano vuote. L'orbita dopo è a circa 100
+  # minuti e da un'altra parte: 45 non prende mai un passaggio vicino.
+  margine_minuti: 45
+
+nubi:
+  max_pct: 20          # sull'area, non sull'intera scena
+  sonda_m: 60          # la maschera delle nubi si chiede a questa risoluzione
+  sonde_max: 25        # passaggi provati per ogni foto: 0,14 unità l'uno, bastano per 60 giorni
+
+rete:
+  tentativi: 2         # per richiesta; ognuno si conta nel tetto
+  durata_max_minuti: 15
+
+resa:
+  guadagno_ottico: 3.0         # riflettanza → colore
+  gamma_ottico: 1.8            # schiarisce le ombre: d'inverno il sole basso le fa nere
+  radar_db: [-20.0, 0.0]       # retrodiffusione VV: nero e bianco
+  qualita_webp: 75
+
+# Le foto si cancellano solo per questa regola: le serie più vecchie oltre il numero.
+conserva_serie: 60
+
+# Che cosa entra nella fotografia del sito pubblico.
+pubblico:
+  serie: 10
+  peso_mb: 40

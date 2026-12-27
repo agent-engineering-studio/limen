@@ -11,6 +11,7 @@ import type {
   InstallazioneStato,
   RispostaDownload,
   SaluteStato,
+  SatelliteImagesResponse,
   SourceHealthHistoryResponse,
   SourcesHealthResponse,
   TelegramNotificationsResponse,
@@ -644,6 +645,11 @@ export class ApiClient {
       {},
       signal,
     );
+  }
+
+  /** Le foto Sentinel salvate prima e dopo un evento (#1047): pubblico. */
+  getSatelliteImages(signal?: AbortSignal): Promise<SatelliteImagesResponse> {
+    return this.request<SatelliteImagesResponse>("/api/satellite/images", {}, signal);
   }
 
   /** Copertura dei dati statici e freschezza per pericolo (#844): pubblico. */

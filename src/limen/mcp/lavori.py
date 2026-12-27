@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import asyncio
 import re
+import sys
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -38,6 +40,8 @@ class _Lavoro:
 _PERCORSO = re.compile(r"(?<!\w)/\S+")
 
 _lavori: dict[str, _Lavoro] = {}
+#: Vero fra il controllo e la nascita del processo: due chiamate insieme non passano.
+_in_avvio = False
 
 
 async def avvia(nome: str) -> dict[str, Any]:
@@ -45,22 +49,34 @@ async def avvia(nome: str) -> dict[str, Any]:
     script = SCRIPT if SCRIPT.is_file() else SCRIPT_IMMAGINE
     if not script.is_file():
         return {"error": "manca refresh.sh: serve il repository di Limen o il container mcp"}
-    if any(v.processo.returncode is None for v in _lavori.values()):
+    return await _lancia(nome, ["bash", str(script), MODI[nome]], script.parents[1])
+
+
+async def avvia_limen(nome: str, argomenti: Sequence[str]) -> dict[str, Any]:
+    """Un comando ``limen`` in sottofondo; gli argomenti li ha già controllati chi chiama."""
+    return await _lancia(nome, [sys.executable, "-m", "limen.cli.main", *argomenti], None)
+
+
+async def _lancia(nome: str, comando: Sequence[str], cartella: Path | None) -> dict[str, Any]:
+    global _in_avvio
+    if _in_avvio or any(v.processo.returncode is None for v in _lavori.values()):
         return {"error": "un altro lavoro è in corso: leggi tool_cycle_status"}
-    with tempfile.NamedTemporaryFile(prefix=f"limen-{nome}-", suffix=".log", delete=False) as f:
-        uscita = Path(f.name)
-        processo = await asyncio.create_subprocess_exec(
-            "bash",
-            str(script),
-            MODI[nome],
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=f,
-            stderr=asyncio.subprocess.STDOUT,
-            cwd=script.parents[1],
-            # Il client può chiudere il server MCP a metà: il lavoro finisce lo stesso.
-            start_new_session=True,
-        )
-    _lavori[nome] = _Lavoro(processo, uscita, datetime.now(UTC))
+    _in_avvio = True
+    try:
+        with tempfile.NamedTemporaryFile(prefix=f"limen-{nome}-", suffix=".log", delete=False) as f:
+            uscita = Path(f.name)
+            processo = await asyncio.create_subprocess_exec(
+                *comando,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=f,
+                stderr=asyncio.subprocess.STDOUT,
+                cwd=cartella,
+                # Il client può chiudere il server MCP a metà: il lavoro finisce lo stesso.
+                start_new_session=True,
+            )
+        _lavori[nome] = _Lavoro(processo, uscita, datetime.now(UTC))
+    finally:
+        _in_avvio = False
     log.info("mcp.lavoro.avviato", nome=nome, pid=processo.pid)
     return {"avviato": nome, "alle": _lavori[nome].avviato.isoformat()}
 
@@ -78,8 +94,10 @@ def stato() -> dict[str, Any]:
             "avviato": lavoro.avviato.isoformat(),
             "in_corso": codice is None,
             "riuscito": None if codice is None else codice == 0,
-            "ultime_righe": [_PERCORSO.sub("…", r) for r in righe if r.startswith("[refresh]")][
-                -5:
-            ],
+            "ultime_righe": [
+                _PERCORSO.sub("…", r)
+                for r in righe
+                if r.startswith("[refresh]") or "satellite_images." in r
+            ][-5:],
         }
     return out

@@ -322,6 +322,7 @@ services:
       - "${LIMEN_API_BIND:-127.0.0.1}:8080:8080"
     volumes:
       - limen-objects:/var/lib/limen/objects
+      - ${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/oggetti/satellite_images:/var/lib/limen/objects/satellite_images:ro
       # Cataloghi scaricati (e-ITALICA, archivi FIRMS, mosaici) e report dei
       # backtest. Senza questi due l'immagine non ha dove scrivere: la
       # directory di lavoro e' di root, il processo gira come `limen`, e i

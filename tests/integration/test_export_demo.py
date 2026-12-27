@@ -20,12 +20,17 @@ from fastapi import FastAPI
 from limen.api.dependencies import AppDependencies
 from limen.api.main import build_app_with_deps
 from limen.cli import export_demo
+from limen.cli import satellite_images as comando_foto
 from limen.cli.backtest import metriche_report
 from limen.cli.provenienza import provenienza
 from limen.cli.seed import run as run_seed
 from limen.config.settings import Settings
 from limen.core.lab import programma
+from limen.core.models.hazard import HazardType
+from limen.core.satellite_images import FOTO, Foto, Serie
+from limen.data import satellite_images as archivio
 from limen.data.db import acquire, get_pool
+from limen.data.object_store.filesystem import FilesystemObjectStore
 from limen.data.repos import ciclo_repo, map_views_repo
 from limen.demo.esporta import (
     FotografiaMossaError,
@@ -231,6 +236,57 @@ async def test_le_richieste_nazionali_hanno_il_loro_file(esportato: Path) -> Non
     for nome in ("aoi.json", "regioni.json", "lab_programma.json", "layers_coverage.json"):
         assert (esportato / "api" / nome).is_file()
     assert not (esportato / "api" / "weather_status.json").exists()
+
+
+async def test_le_foto_satellitari_escono_con_la_loro_scheda(
+    tmp_path: Path, clienti: Clienti
+) -> None:
+    store = FilesystemObjectStore(tmp_path / "oggetti")
+    foto = [
+        Foto(kind=k, moment=m, file=f"{k}_{m}_20261226T110000.webp" if k == "radar" else None)
+        for k, m in FOTO
+    ]
+    serie = Serie(
+        id="20261225-012141-wildfire",
+        istat_code="012141",
+        name="Sangiano",
+        aoi_id="it-lombardia",
+        hazard=HazardType.WILDFIRE,
+        event_at=ADESSO,
+        created_at=ADESSO,
+        bounds=(8.5, 45.7, 8.8, 46.0),
+        attribution="Contains modified Copernicus Sentinel data 2026",
+        images=foto,
+    )
+    await archivio.salva(store, serie)
+    for f in foto:
+        if f.file:
+            await archivio.salva_foto(store, serie.id, f.file, b"RIFF-prova")
+    client, _ = clienti
+    app = client._transport.app  # type: ignore[attr-defined]
+    app.state.deps = replace(app.state.deps, object_store=store)
+
+    await _esporta(tmp_path / "uscita", clienti, tile=_tile_finte)
+
+    data = tmp_path / "uscita" / "data"
+    scheda = _json(data / "api" / "satellite_images.json")
+    assert [s["id"] for s in scheda["sets"]] == [serie.id]
+    assert set(scheda["sets"][0]["images"][0]) == set(Foto.model_fields)
+    cartella = data / "satellite" / serie.id
+    assert sorted(p.name for p in cartella.iterdir()) == [
+        "radar_after_20261226T110000.webp",
+        "radar_before_20261226T110000.webp",
+    ]
+    assert f"satellite/{serie.id}/radar_after_20261226T110000.webp" in _json(data / "file.json")
+
+
+async def test_una_richiesta_di_foto_alla_volta(reset_db: None) -> None:
+    async with comando_foto._da_solo():
+        with pytest.raises(comando_foto.RichiestaNonValidaError, match="in corso"):
+            async with comando_foto._da_solo():
+                pass
+    async with comando_foto._da_solo():
+        pass
 
 
 async def test_nessun_dato_interno_nei_file(esportato: Path) -> None:

@@ -208,6 +208,7 @@ scritte=(
   "${LIMEN_DATASETS_DIR:-$RADICE/datasets}"
   "${LIMEN_REPORTS_HOST_DIR:-$RADICE/reports}"
   "${LIMEN_MLRUNS_DIR:-$RADICE/mlruns}"
+  "$RADICE/oggetti"
 )
 # La cartella la crea il container del `-v` se manca, non un `mkdir` sull'host:
 # sotto una radice di root (/srv/data/limen-*) l'utente che lancia lo script
