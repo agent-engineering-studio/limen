@@ -125,6 +125,15 @@ Con il server MCP `limen-ops` collegato lo stesso confronto lo dà `tool_case_ch
 
 Limen ha spesso qualche ora in più del bollettino: confronta `calcolata` ed `emesso`, e dillo quando conta. L'esito del §5 non cambia per questo confronto.
 
+### 4c. L'analisi satellitare, solo se serve
+
+Con il server MCP e il token, per un'alluvione o un incendio **verificato** (§2) e importante, cioè con evacuati, vittime o danni estesi, `tool_satellite_start` fa stimare i km² colpiti. Una per giorno al massimo, in un Comune: consuma unità del tetto mensile. Mai per una frana (non c'è un modello) né per un evento con meno di un giorno. Poi leggi `tool_satellite_status`:
+
+- `observed`: riporta `event_km2` **insieme** a `visible_pct`, alla data dell'immagine «dopo», a `caution` e a `credit`. È una stima.
+- `not_observed` e `not_run`: riportali così come sono, con `reason`. `not_yet` vuol dire riprovare fra qualche giorno. Mai «nessun danno».
+
+Il risultato va solo nel riepilogo all'utente: non entra nell'articolo, nel registro, nella misura o nell'esito del §5. Se il servizio è spento il fact check va avanti senza.
+
 ### 5. Decidere l'esito
 
 `limen lead-time` stampa già `esito` e `motivo`, decisi dal codice: usa quelli. Le regole, per capirli e raccontarli, nell'ordine:

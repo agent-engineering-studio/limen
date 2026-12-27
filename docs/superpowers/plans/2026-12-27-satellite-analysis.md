@@ -61,6 +61,16 @@ not of the model.
 - Wildfires are computed again on the same tiles and must still pass.
 - No third attempt: if floods fail again, they are not connected.
 
+**Second result, 27 December 2026:** both pass.
+
+| Hazard | Tiles | Our images | Reference | Pass |
+|---|---|---|---|---|
+| Floods, five new events (decides) | second round | 0.426 | 0.338 | yes |
+| Floods, first five events | first round | 0.788 | 0.757 | reported only |
+| Wildfires, same tiles | first round | 0.873 | 0.879 | yes |
+
+One of the five new floods (EMSR867) scores zero with both sets of images: the model misses it.
+
 ### Task 2: the service
 
 Covers: FR-001 to FR-007, FR-009 to FR-014, SC-002, SC-004.

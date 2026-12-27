@@ -53,6 +53,8 @@ socket="unix://$COLIMA_HOME/limen/docker.sock"
 servizi=(postgres openmeteo openmeteo-sync-ifs openmeteo-sync-icon core api pg_tileserv)
 [ "$(env_value LIMEN_LAB)" != 1 ] || servizi+=(lab)
 vista=(frontend-static mcp)
+# Fra le viste: se non parte, i calcoli e la mappa non lo aspettano.
+[ "$(env_value LIMEN_SATELLITE)" != 1 ] || vista+=(satellite)
 indirizzo=http://localhost:5173
 if [ -n "$(env_value LIMEN_DOMINIO)" ]; then
   vista+=(proxy)

@@ -1,0 +1,24 @@
+# I limiti del servizio e la ricerca delle immagini. I pesi e la loro impronta stanno in
+# model.py, accanto alla normalizzazione con cui sono stati misurati.
+limits:
+  area_km2: 400       # l'area chiesta, prima dell'arrotondamento a tessere intere
+  side_px: 2500       # il lato più lungo che Copernicus accetta in una richiesta
+  minutes: 15
+  units: 600          # unità Copernicus per una sola analisi
+
+search:
+  from_date: 2016-01-01
+  after_days: 12      # un ciclo di Sentinel-1: oltre, l'immagine non dice più l'evento
+  before_days: 60
+  month_days: 30      # la prima delle tre date: circa un mese prima dell'altra
+  month_gap_days: 10  # e mai più vicina di così
+  coverage_min: 0.9   # quota dell'area che il passaggio deve coprire
+
+clouds:
+  max_share: 0.2      # sull'area
+  probes: 10          # passaggi provati per ogni data
+  step_px: 6          # la prova guarda un pixel ogni 60 m
+
+visible_min: 0.5      # sotto, «non osservato»
+attempts: 2           # per richiesta; ognuno si conta
+threads: 6

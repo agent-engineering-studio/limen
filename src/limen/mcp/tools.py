@@ -423,6 +423,109 @@ async def satellite_images_status(set_id: str | None = None) -> dict[str, Any]:
     }
 
 
+async def satellite_start(
+    istat_code: str, hazard: str, when: str, admin_token: str | None = None
+) -> dict[str, Any]:
+    """Chiede al servizio satellitare che cosa si vede dopo un evento. Admin only."""
+    check_admin_token(admin_token)
+    from limen.cli.satellite_images import RichiestaNonValidaError, interpreta
+    from limen.config.settings import get_settings
+    from limen.core import satellite_analysis as analisi
+    from limen.data import satellite_analyses as archivio
+    from limen.data.db import acquire
+    from limen.data.object_store import build_object_store
+    from limen.integrations import satellite_service as servizio
+    from limen.integrations.copernicus import cdse_budget
+
+    adesso = datetime.now(UTC)
+    try:
+        pericolo, evento = interpreta(istat_code, hazard, when, adesso)
+    except RichiestaNonValidaError as exc:
+        return {"error": str(exc)}
+    if pericolo not in analisi.PERICOLI:
+        return {"error": "per le frane non c'è un modello misurato: usa satellite_images_start"}
+    async with acquire() as conn:
+        riga = await conn.fetchrow(
+            "SELECT name, ST_XMin(geom) AS o, ST_YMin(geom) AS s, ST_XMax(geom) AS e, "
+            "ST_YMax(geom) AS n FROM comuni WHERE istat_code = $1",
+            istat_code,
+        )
+    if riga is None:
+        return {"error": f"comune sconosciuto: {istat_code}"}
+    nuova = analisi.Analisi(
+        id=analisi.id_analisi(evento, istat_code, pericolo),
+        istat_code=istat_code,
+        name=riga["name"],
+        hazard=pericolo,
+        event_at=evento,
+        started_at=adesso,
+        bounds=(riga["o"], riga["s"], riga["e"], riga["n"]),
+    )
+    store = build_object_store(get_settings().object_store)
+    try:
+        gia = next((a for a in await archivio.elenca(store) if a.id == nuova.id), None)
+        if gia is not None and gia.result is not None and gia.result.outcome == "observed":
+            return {"analysis_id": gia.id, "running": False, "note": "già fatta: leggi l'esito"}
+        if manca := await servizio.impedimento(nuova):
+            return {"analysis_id": nuova.id, "outcome": "not_run", "reason": manca}
+        unita = await servizio.costo(nuova)
+        await cdse_budget.prenota(unita, nuova.id, adesso, cdse_budget.ANALISI)
+        await servizio.avvia(nuova, unita)
+    except servizio.ServizioSpentoError:
+        return {"analysis_id": nuova.id, "outcome": "not_run", "reason": "service_off"}
+    except (servizio.RifiutataError, cdse_budget.OltreTettoError) as exc:
+        return {"error": str(exc)}
+    await archivio.salva(store, nuova)
+    return {"analysis_id": nuova.id, "running": True, "units_reserved": unita}
+
+
+async def satellite_status(analysis_id: str | None = None) -> dict[str, Any]:
+    """Le analisi satellitari chieste e il loro esito; nessun percorso della macchina."""
+    from limen.config.settings import get_settings
+    from limen.core import satellite_analysis as analisi
+    from limen.data import satellite_analyses as archivio
+    from limen.data.object_store import build_object_store
+    from limen.integrations import satellite_service as servizio
+
+    store = build_object_store(get_settings().object_store)
+    try:
+        salvate = await archivio.elenca(store)
+    except OSError as exc:
+        log.warning("integration.degraded", source="satellite_analysis", error=str(exc))
+        return {"available": False, "analyses": []}
+    fuori, spento = [], False
+    for a in [x for x in salvate if analysis_id in (None, x.id)][:20]:
+        esito, in_corso = a.result, False
+        if esito is None and not spento:
+            try:
+                esito = await servizio.esito(a.id)
+                in_corso = esito is None
+            except servizio.ServizioSpentoError:
+                spento = True
+            if esito is not None:
+                await archivio.salva(store, a.model_copy(update={"result": esito}))
+        if esito is None and spento:
+            # Non si salva: riacceso, il servizio può ancora avere l'esito.
+            esito = analisi.non_eseguita("service_off")
+        fuori.append(
+            {
+                **a.model_dump(mode="json", exclude={"result"}),
+                "running": in_corso,
+                "result": None if esito is None else esito.model_dump(mode="json"),
+            }
+        )
+    return {
+        "available": True,
+        "analyses": fuori,
+        "note": (
+            "outcome observed: event_km2 è una stima del modello su visible_pct dell'area; "
+            "riporta anche caution e credit. not_observed e not_run vogliono dire che non si sa, "
+            "con il motivo in reason: mai «nessun danno». Zero km² non prova che non sia successo "
+            "niente. Non è un'allerta e non cambia nessun punteggio."
+        ),
+    }
+
+
 async def export(admin_token: str | None = None) -> dict[str, Any]:
     """Fotografa i dati per il sito statico e controlla la fotografia. Admin only.
 

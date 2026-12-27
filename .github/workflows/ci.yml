@@ -28,6 +28,7 @@ jobs:
       python: ${{ steps.diff.outputs.python }}
       frontend: ${{ steps.diff.outputs.frontend }}
       image: ${{ steps.diff.outputs.image }}
+      satellite: ${{ steps.diff.outputs.satellite }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,7 +38,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ "${{ github.event_name }}" != "pull_request" ]; then
-            printf 'python=true\nfrontend=true\nimage=true\n' >> "$GITHUB_OUTPUT"
+            printf 'python=true\nfrontend=true\nimage=true\nsatellite=true\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files="$(git diff --name-only "$BASE"...HEAD)"
@@ -47,6 +48,7 @@ jobs:
             # docs/guida genera frontend/src/content: lo controlla un test Python.
             echo "python=$( { printf '%s\n' "$files" | grep -vE '^(frontend/|docs/)|\.md$' | grep -q . || printf '%s\n' "$files" | grep -qE '^docs/guida/'; } && echo true || echo false)"
             echo "frontend=$(has '^(frontend/|\.github/workflows/)')"
+            echo "satellite=$(has '^(satellite/|\.github/workflows/ci\.yml)')"
             echo "image=$(has '^(infra/docker/|pyproject\.toml$|uv\.lock$|frontend/package|\.github/workflows/)')"
           } >> "$GITHUB_OUTPUT"
 
@@ -153,6 +155,29 @@ jobs:
 
       - name: pytest -m slow
         run: uv run pytest -m slow -q --durations=10
+
+  # ---------------------------------------------------------------------------
+  # Il servizio satellitare (#1052): ambiente suo, senza rete e senza pesi.
+  # ---------------------------------------------------------------------------
+  satellite:
+    name: satellite (lint + mypy + test)
+    needs: changes
+    if: needs.changes.outputs.satellite == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: satellite
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: satellite/uv.lock
+      - run: uv sync --frozen --group dev
+      - run: uv run --no-sync ruff check . && uv run --no-sync ruff format --check .
+      - run: uv run --no-sync mypy src
+      - run: uv run --no-sync pytest -q
 
   # ---------------------------------------------------------------------------
   # Frontend — ESLint + Vitest + production build.

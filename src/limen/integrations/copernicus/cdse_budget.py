@@ -1,7 +1,8 @@
 """Le processing unit del Copernicus Data Space: un registro e un tetto soli.
 
-Le spendono le coppie Sentinel-1 per l'ML (``limen ems-sentinel1``) e le foto
-prima/dopo (``limen satellite-images``). La spesa si scrive in
+Le spendono le coppie Sentinel-1 per l'ML (``limen ems-sentinel1``), le foto
+prima/dopo (``limen satellite-images``) e le analisi del servizio satellitare
+(``tool_satellite_start``), che si prenotano intere. La spesa si scrive in
 ``dataset_versions`` **prima** della richiesta: un giro interrotto conta
 qualcosa di troppo, mai di meno.
 """
@@ -16,6 +17,7 @@ from limen.data.repos import dataset_versions_repo
 SOURCE = "copernicus-cdse"
 COPPIE = "sentinel1_pairs"
 FOTO = "satellite_images"
+ANALISI = "satellite_analysis"
 
 
 class OltreTettoError(RuntimeError):
@@ -32,7 +34,7 @@ async def speso(adesso: datetime) -> float:
     return sum(
         [
             await dataset_versions_repo.sum_metadata_since(SOURCE, d, "pu", dal)
-            for d in (COPPIE, FOTO)
+            for d in (COPPIE, FOTO, ANALISI)
         ]
     )
 
@@ -48,12 +50,12 @@ async def controlla(pu: float, adesso: datetime) -> None:
         )
 
 
-async def prenota(pu: float, cosa: str, adesso: datetime) -> None:
+async def prenota(pu: float, cosa: str, adesso: datetime, dataset: str = FOTO) -> None:
     """Controlla il tetto e registra la spesa di una richiesta che sta per partire."""
     await controlla(pu, adesso)
     await dataset_versions_repo.record(
         source=SOURCE,
-        dataset=FOTO,
+        dataset=dataset,
         version=f"{adesso.astimezone(UTC):%Y-%m-%dT%H:%M:%S.%f}:{cosa}",
         metadata={"pu": round(pu, 3)},
     )

@@ -43,7 +43,7 @@ class Weights:
 WEIGHTS: dict[Hazard, Weights] = {
     "flood": Weights(
         name="ibm-esa-geospatial/TerraMind-base-Flood",
-        revision="1e4b2429",
+        revision="1e4b2429d17234922f8d92beb0d725af4db85c08",
         file="TerraMind_v1_base_ImpactMesh_flood.pt",
         config="terramind_v1_base_impactmesh_flood.yaml",
         sha256="22627584c2db618c2f6ddb64b411a95762a893becb25104e3f66bfebecaa71e9",
@@ -62,7 +62,7 @@ WEIGHTS: dict[Hazard, Weights] = {
     ),
     "wildfire": Weights(
         name="ibm-esa-geospatial/TerraMind-base-Fire",
-        revision="6eb5178a",
+        revision="6eb5178aac4f8a4191796258ae26e796195cc00d",
         file="TerraMind_v1_base_ImpactMesh_fire.pt",
         config="terramind_v1_base_impactmesh_fire.yaml",
         sha256="c16c070d95e9944c4b1a14c56cdd16f7821b133c8f2521985b579d08c2d8c72e",

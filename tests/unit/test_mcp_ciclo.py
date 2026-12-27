@@ -40,6 +40,9 @@ def _pulito(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         lambda: server.tool_satellite_images_start(
             "sbagliato", "012141", "wildfire", "2026-12-25T12:00+01:00"
         ),
+        lambda: server.tool_satellite_start(
+            "sbagliato", "039008", "flood", "2026-12-25T12:00+01:00"
+        ),
         lambda: server.tool_text_save("sbagliato", "it-puglia", "landslide", "High", "testo"),
         lambda: server.tool_event_record("sbagliato", "s", "landslide", {}, []),
         lambda: server.tool_bulletin_archive("sbagliato"),

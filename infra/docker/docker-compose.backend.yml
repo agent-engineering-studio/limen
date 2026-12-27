@@ -729,6 +729,7 @@ services:
       IOT__CITTADINI__DB_PASSWORD: ""
       # Unset ⇒ the run_monitor admin tool is disabled (fail-closed).
       MCP_ADMIN_TOKEN: ${MCP_ADMIN_TOKEN:-}
+      SATELLITE__URL: http://satellite:8770
       # I 14 strumenti di sola lettura sui dati aperti di limen-agents accanto
       # ai tool_* (default acceso); false lascia solo quelli di Limen.
       MCP__DATI_APERTI: ${MCP__DATI_APERTI:-true}
@@ -773,6 +774,45 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
+      start_period: 20s
+
+  # Le analisi satellitari dopo un evento (#1052): modelli in un container a
+  # parte, spento di base. Si accende con LIMEN_SATELLITE=1 (prima i pesi:
+  # docs/claude-mcp.md). Senza stato da salvare: spento, ogni analisi risulta
+  # «non eseguita» e il resto dello stack non se ne accorge.
+  satellite:
+    logging: *log
+    build:
+      context: ../../satellite
+    image: ${LIMEN_SATELLITE_IMAGE:-limen/satellite:0.1}
+    container_name: limen-satellite
+    restart: unless-stopped
+    profiles: ["satellite"]
+    environment:
+      CDSE_CREDENTIALS_FILE: /run/secrets/cdse
+    volumes:
+      - ${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/satellite/pesi:/weights:ro
+      - ${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/satellite/analisi:/runs
+    tmpfs:
+      - /tmp
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    secrets:
+      - cdse
+    ports:
+      - "${LIMEN_SATELLITE_BIND:-127.0.0.1}:8770:8770"
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 8g
+    healthcheck:
+      # Dice che il servizio risponde; se pesi e credenziali ci sono lo dice /health.
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8770/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
       start_period: 20s
 
   mosquitto:

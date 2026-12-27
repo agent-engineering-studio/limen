@@ -86,7 +86,9 @@ def requests(root: Path, hazard: model.Hazard, tile: str) -> dict[str, imagery.R
     return out
 
 
-async def fetch(data: Path, cache: Path, budget: float, only: str | None, turn: int) -> dict[str, Any]:
+async def fetch(
+    data: Path, cache: Path, budget: float, only: str | None, turn: int
+) -> dict[str, Any]:
     todo = []
     for hazard, folder in FOLDER.items():
         if only not in (None, hazard):
@@ -125,7 +127,9 @@ def ours(cache: Path, hazard: model.Hazard, tile: str) -> tuple[model.Inputs, di
         return (cache / tile / f"{name}.tif").read_bytes()
 
     dates, seen = (0, 1, 2, 2), {}
-    radar = [imagery.read_radar(read(f"s1_{i}"), model.WEIGHTS[hazard].radar_floor) for i in range(3)]
+    radar = [
+        imagery.read_radar(read(f"s1_{i}"), model.WEIGHTS[hazard].radar_floor) for i in range(3)
+    ]
     seen |= {f"s1_{i}": float(m.mean()) for i, (_, m) in enumerate(radar)}
     s2 = None
     if model.WEIGHTS[hazard].optical:

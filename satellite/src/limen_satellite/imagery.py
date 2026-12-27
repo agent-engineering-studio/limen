@@ -174,6 +174,30 @@ def terrain_request(grid: Grid) -> Request:
     )
 
 
+def cloud_request(grid: Grid, when: datetime, step: int) -> Request:
+    """Classe della scena e copertura, un pixel ogni ``step``: costa poco e dice se si vede."""
+    width, height = max(grid.width // step, 1), max(grid.height // step, 1)
+    full = _request(
+        grid,
+        {"type": "sentinel-2-l2a"},
+        _script(("SCL", "dataMask"), 2, "return[s.SCL,s.dataMask]"),
+        estimate_pu(width, height, bands=1, float32=False, orthorectify=False),
+        when,
+    )
+    full.body["output"] |= {"width": width, "height": height}
+    return full
+
+
+def clear(scene: npt.NDArray[Any], valid: Mask) -> Mask:
+    """Dove il suolo si vede. L'ombra delle nubi (3) resta: il bruciato le somiglia."""
+    return np.asarray(valid & ~np.isin(scene, (8, 9, 10)))
+
+
+def read_clouds(tiff: bytes) -> tuple[npt.NDArray[np.uint16], Mask]:
+    raw = _read(tiff, 2)
+    return raw[0], raw[1] > 0
+
+
 def _read(tiff: bytes, bands: int) -> npt.NDArray[np.uint16]:
     with MemoryFile(tiff) as memory, memory.open() as src:
         if src.count != bands:
@@ -202,4 +226,4 @@ def read_radar(tiff: bytes, floor: tuple[float, float]) -> tuple[Floats, Mask]:
 
 
 def read_terrain(tiff: bytes) -> Floats:
-    return _read(tiff, 1)[0].astype(np.float32) - 1000
+    return np.asarray(_read(tiff, 1)[0].astype(np.float32) - 1000, np.float32)
