@@ -15,6 +15,7 @@ const T = testi(
     emergenza: "Non è un canale di emergenza. Se sei in pericolo chiama il 112.",
     fonti: "fonti e licenze",
     privacy: "Dati personali",
+    documentazione: "Documentazione",
     partecipa: "Come partecipare",
     sostieni: "Sostieni Limen",
     sito: "Sito pubblico",
@@ -24,6 +25,7 @@ const T = testi(
     emergenza: "This is not an emergency channel. If you are in danger call 112.",
     fonti: "sources and licences",
     privacy: "Personal data",
+    documentazione: "Documentation",
     partecipa: "How to take part",
     sostieni: "Support Limen",
     sito: "Public site",
@@ -52,6 +54,9 @@ export default function PiePagina(): JSX.Element {
             {t.sito}
           </a>
         )}
+        <a href={config.docsUrl} target="_blank" rel="noreferrer">
+          {t.documentazione}
+        </a>
         <a href="#/partecipare">{t.partecipa}</a>
         <a href="#/privacy">{t.privacy}</a>
         <a href={BMC_PAGINA} target="_blank" rel="noreferrer">

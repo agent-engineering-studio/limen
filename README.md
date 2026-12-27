@@ -44,6 +44,10 @@ Then ask, for example: "With Limen, what is the situation in Potenza today?" or 
 
 The server for Claude starts with the rest. On a Mac `scripts/mac.sh avvia` turns the computations, the map and the server on again, and `scripts/mac.sh ferma` turns it off. The details are in the [installation guide](./docs/guida/installare.en.md) and in the [guide for Claude](./docs/claude-mcp.md) (in Italian).
 
+## Documentation
+
+All the documentation, sorted by question, is in the [Limen wiki](./docs/README.md) (mostly in Italian).
+
 ## Acceptance testing
 
 Before we call it a first version, Limen has to pass eleven tests: installing from scratch, data, map, answers to Claude, failures, restore and security. The tests, the pass criteria and the results are in [the acceptance plan](./docs/collaudo.md) (in Italian).

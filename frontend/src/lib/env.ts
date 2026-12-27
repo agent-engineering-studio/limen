@@ -133,6 +133,8 @@ export const config = {
   // sua copia. Il default è il `site_url` di zensical.toml. Solo link: la
   // scheda della cella non dipende mai dal sito del libro per mostrare i dati.
   bookUrl: (env.VITE_BOOK_URL || "https://agentengineering.it/limen/libro/").replace(/\/*$/, "/"),
+  /** L'indice di `docs/`, la wiki completa: GitHub ne mostra il README. */
+  docsUrl: "https://github.com/agent-engineering-studio/limen/tree/main/docs#readme",
   publicSiteUrl: (env.VITE_PUBLIC_SITE_URL || "https://agentengineering.it/limen/").replace(
     /\/*$/,
     "/",

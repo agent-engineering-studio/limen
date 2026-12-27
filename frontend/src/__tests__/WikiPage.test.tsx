@@ -49,6 +49,10 @@ describe("la wiki", () => {
       "href",
       expect.stringMatching(/^https:/),
     );
+    expect(screen.getByRole("link", { name: "Tutta la documentazione" })).toHaveAttribute(
+      "href",
+      "https://github.com/agent-engineering-studio/limen/tree/main/docs#readme",
+    );
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
