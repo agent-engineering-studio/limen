@@ -34,8 +34,8 @@ from limen.integrations.openmeteo import run_archive
 NAME_ENV = "LIMEN_QUALITY_CHECK_NAME"
 #: I giorni che ogni controllo guarda all'indietro, da ieri.
 _WEEK, _SIGNAL_DAYS, _ALERT_DAYS, _CLASS_DAYS = 7, 30, 28, 365
-#: L'archivio tiene 72 ore per corsa: a tre giorni il giorno non è mai intero.
-_LEADS_H = (24, 48)
+#: A 72 ore esce sempre «non misurato»: l'archivio tiene 72 ore per corsa, il giorno non è intero.
+_LEADS_H = (24, 48, 72)
 #: Le voci del catalogo che non passano dal bootstrap, e il loro nome in `dataset_versions`.
 _ARCHIVES = {"firms_storico": "firms_archive", "perimetri_effis": "fire_perimeters"}
 _CLASSES = {
@@ -73,8 +73,9 @@ async def _events(hazard: HazardType | None = None) -> list[tuple[str, date, Seq
 
 async def _rain(
     today: date, days: int, sample: int | None = None
-) -> tuple[list[qc.RainPair], list[date]]:
-    """La pioggia prevista e misurata dei comuni, e i giorni che hanno tutte e due."""
+) -> tuple[list[qc.RainPair], list[date] | None]:
+    """La pioggia prevista e misurata dei comuni, e i giorni che hanno tutte e due;
+    ``None`` se uno dei due archivi non c'è."""
     folder = get_settings().radar_archive.cartella
     rows = await quality_checks_repo.comuni()
     if sample is not None:
@@ -118,7 +119,8 @@ async def _rain(
         pairs += mine
         if any(p.forecast is not None and p.measured is not None for p in mine):
             both.append(day)
-    return pairs, both
+    archives = radar is not None and run_archive.archive_root().is_dir()
+    return pairs, both if archives else None
 
 
 async def forecast_consistency(today: date) -> Report:
@@ -146,13 +148,19 @@ async def forecast_consistency(today: date) -> Report:
         ),
     ]
     measured = any(r["both"] + r["only_forecast"] + r["only_day"] + r["neither"] for r in rows)
-    return text, {"rows": rows, "rain_days": len(rain_days)}, measured
+    return (
+        text,
+        {"rows": rows, "rain_days": None if rain_days is None else len(rain_days)},
+        measured,
+    )
 
 
 async def missed_events(today: date) -> Report:
     since = today - timedelta(days=_SIGNAL_DAYS)
     signals, last = await quality_checks_repo.signals(since)
     missed = qc.missed_events(signals, await _events())
+    kinds = Counter(s.kind for s in missed)
+    found = any(last.values())
     names = {"rain": "pioggia rara", "fire": "incendio", "water": "acqua dal satellite"}
     text = [
         f"Segnali degli ultimi {_SIGNAL_DAYS} giorni senza un evento nel registro, nello stesso "
@@ -169,17 +177,19 @@ async def missed_events(today: date) -> Report:
             ],
             {"day": "Giorno", "place": "Comune", "kind": "Segnale", "detail": "Misura"},
         ),
-        f"In tutto {len(missed)} su {len(signals)} segnali.",
+        f"In tutto {len(missed)} su {len(signals)} segnali."
+        if found
+        else "Non misurato: nel database non c'è nessun segnale.",
     ]
     return (
         text,
         {
-            "signals": len(signals),
-            "without_event": len(missed),
-            "by_kind": dict(Counter(s.kind for s in missed)),
+            "signals": len(signals) if found else None,
+            "without_event": len(missed) if found else None,
+            "by_kind": {k: None if d is None else kinds[k] for k, d in last.items()},
             "last_data": {k: None if d is None else d.isoformat() for k, d in last.items()},
         },
-        any(last.values()),
+        found,
     )
 
 
@@ -188,8 +198,8 @@ async def rain_bias(today: date) -> Report:
     rows = qc.rain_bias(pairs)
     text = [
         f"La pioggia prevista e quella misurata dal radar DPC corretto con i pluviometri, negli "
-        f"ultimi {_WEEK} giorni ({len(days)} con entrambe). Media dei millimetri al giorno sul "
-        "punto di ogni comune. Un numero negativo: ne è caduta più del previsto.",
+        f"ultimi {_WEEK} giorni ({len(days or [])} con entrambe). Media dei millimetri al giorno "
+        "sul punto di ogni comune. Un numero negativo: ne è caduta più del previsto.",
         "",
         *table(
             rows,
@@ -206,7 +216,7 @@ async def rain_bias(today: date) -> Report:
         "A 72 ore non si misura: l'archivio tiene 72 ore di ogni corsa, e il terzo giorno "
         "non è intero.",
     ]
-    return text, {"rows": rows, "days": len(days)}, bool(days)
+    return text, {"rows": rows, "days": None if days is None else len(days)}, bool(days)
 
 
 async def class_reliability(today: date) -> Report:
@@ -245,31 +255,38 @@ async def class_reliability(today: date) -> Report:
 
 
 async def constant_alerts(today: date) -> Report:
-    start = today - timedelta(days=_ALERT_DAYS)
+    start = today - timedelta(days=qc.ALERT_WINDOW_DAYS)
     names = {r["istat_code"]: f"{r['name']} ({r['region']})" for r in await _comuni()}
     text = [
-        f"I comuni in allerta in ognuno degli ultimi {_ALERT_DAYS} giorni, senza un evento noto. "
+        f"I comuni in allerta in ogni giorno misurato degli ultimi {qc.ALERT_WINDOW_DAYS}, senza "
+        f"un evento noto. Con meno di {_ALERT_DAYS} giorni misurati un comune non si giudica. "
         "Un'allerta che non si spegne mai non dice niente: di solito è un dato del territorio.",
         "",
     ]
     out: dict[str, Any] = {}
-    judged = False
+    any_judged = False
     for hazard in HazardType:
         rows = await quality_checks_repo.observed_days(hazard, start, today)
         with_event = {c for _, day, places in await _events(hazard) if day >= start for c in places}
-        found = qc.constant_alerts(
+        found, judged, unjudged = qc.constant_alerts(
             ((r["istat_code"], r["day"], r["alert"]) for r in rows), with_event, days=_ALERT_DAYS
         )
-        judged |= len({r["day"] for r in rows if r["alert"] is not None}) >= _ALERT_DAYS
-        out[hazard.value] = len(found)
+        any_judged |= judged > 0
+        out[hazard.value] = {
+            "constant": len(found) if judged else None,
+            "judged": judged,
+            "not_judged": unjudged,
+        }
         shown = [names.get(i, i) for i in found[: qc.SHOWN]]
         text += [
-            f"## {confronto.NOMI[hazard]}: {len(found)}",
+            f"## {confronto.NOMI[hazard]}: {len(found) if judged else 'non misurato'}",
+            "",
+            f"Comuni giudicati: {judged}. Non giudicati: {unjudged}.",
             "",
             *(f"- {n}" for n in shown),
             "",
         ]
-    return text, {"comuni": out}, judged
+    return text, {"comuni": out}, any_judged
 
 
 async def _comuni() -> list[Any]:

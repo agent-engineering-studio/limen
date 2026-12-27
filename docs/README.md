@@ -67,7 +67,7 @@ Limen aiuta a decidere. I suoi risultati sono stime, **non allerte ufficiali del
 | Pagina | Di che cosa parla |
 |---|---|
 | [Il collaudo della prima versione](./collaudo.md) | Le undici prove, i criteri e i risultati |
-| [Il collaudo delle previsioni](./collaudo-previsioni.md) | Quando una previsione è buona: i dieci punti, fissati prima dei risultati |
+| [Il collaudo delle previsioni](./collaudo-previsioni.md) | Quando una previsione è buona: gli undici punti, fissati prima dei risultati |
 | [Le misure](./misure/) | I rapporti dei confronti con gli eventi veri, ognuno con la sua provenienza |
 | [Backtest cosismico 2016](./artifacts/backtest_cosismico_2016.md) e [tempesta dell'ottobre 2018](./artifacts/backtest_oct_2018.md) | Due casi storici |
 

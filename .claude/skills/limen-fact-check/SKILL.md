@@ -326,7 +326,7 @@ Gira da sola, dopo `limen-refresh`: nessuno risponde alle domande.
    ```
 
    `--unattended` solo se in questa corsa nessuno è intervenuto. Se la ricerca sul web non ha funzionato non lanciarlo: quel giorno non è verificato.
-7. Se `uv run limen checks` mostra un collaudo maturo con eventi da rileggere, rileggi le fonti di ognuno (`limen event-review SLUG --ok|--wrong --note "…"`). `--ok` solo se luogo, giorno e pericolo tornano davvero sulle due fonti.
+7. Se `uv run limen checks` mostra un collaudo maturo, apri il suo ultimo rapporto: elenca gli eventi da rileggere. Rileggi le fonti di ognuno (`limen event-review SLUG --ok|--wrong --note "…"`). `--ok` solo se luogo, giorno e pericolo tornano davvero sulle due fonti.
 8. Chiudi con un riepilogo breve: eventi trovati, per ognuno il `caso` e l'esito, quanti registrati, quanti già presenti, quanti scartati e perché. Se non è successo niente, una riga.
 
 Nessun evento trovato non vuol dire che non sia successo niente: scrivi quali ricerche hai fatto. Se la ricerca sul web non funziona, è un fallimento, non una giornata calma.

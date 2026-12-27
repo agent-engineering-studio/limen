@@ -72,7 +72,7 @@ In italiano, breve, nell'ordine:
 - se il sito è aggiornato, e di quando sono i dati;
 - quanti comuni sono sopra soglia per pericolo, oggi e nelle prossime 72 ore, dai file `api/comuni_alerts__hazard-*-horizon-*.json` della fotografia. Sono stime di Limen, non allerte ufficiali;
 - quali regioni hanno un testo nuovo, e quali testi sono stati rifiutati e perché;
-- i controlli sulle previsioni che hanno cambiato stato, dal comando qui sotto. Se uno chiede una decisione, dillo e riporta la domanda e la prossima mossa scritte nel registro (`limen checks --json`);
+- i controlli sulle previsioni che hanno cambiato stato, dal comando qui sotto. Se uno chiede una decisione, dillo e riporta la domanda e la prossima mossa scritte nel registro (`limen checks --json`), poi proponi **una** issue nuova, titolo e due righe: la apre l'utente, tu no. Riporta anche i controlli maturi che aspettano il laboratorio;
 - cosa non ha funzionato, se qualcosa non ha funzionato, e cosa serve.
 
 Un'uscita 1 si ritenta una volta sola, e solo se la causa era passeggera (rete, Action). Altrimenti riferisci e basta.

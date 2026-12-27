@@ -33,6 +33,14 @@ def line(c: dict[str, Any]) -> str:
         if p["fact"] != "always"
     )
     ask = " · serve una decisione" if c["needs_decision"] else ""
+    if c["reason"]:
+        ask += f" · {c['reason']['it']}"
+    if (last := c["last_run"]) is not None:
+        ask += f" · ultimo rapporto: corsa {last['id']}"
+        ask += f" del {last['finished_at'][:10]}" if last["finished_at"] else ""
+        ask += f", {last['outcome']}" if last["outcome"] else ""
+    if c["next_due"]:
+        ask += f" · prossima corsa: {c['next_due'][:10]}"
     return f"{STATES[c['state']]:<20} {c['title']['it']}{f' ({counts})' if counts else ''}{ask}"
 
 
@@ -49,6 +57,25 @@ def changes(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
     return out
 
 
+def baseline(before: dict[str, Any], now: dict[str, Any]) -> dict[str, Any]:
+    """Pure: che cosa salvare. Di un controllo illeggibile resta la lettura di prima, o
+    domani sembrerebbe un cambiamento."""
+    old = {c["id"]: c for c in before.get("checks", [])}
+    kept = (old.get(c["id"]) if c["state"] == "unknown" else c for c in now["checks"])
+    return {**now, "checks": [c for c in kept if c is not None]}
+
+
+def still_waiting(now: dict[str, Any]) -> list[str]:
+    """Pure: i controlli maturi che il laboratorio non ha ancora fatto (fermo, in pausa o rotto)."""
+    return [
+        f"maturo, aspetta il laboratorio: {line(c)}"
+        for c in now["checks"]
+        if c["every"]
+        and c["state"] in ("mature", "inconclusive")
+        and c["newest_run_state"] != "finito"
+    ]
+
+
 async def run(*, as_json: bool, changes_since: Path | None) -> int:
     async with lifespan_pool():
         now = await forecast_checks_repo.statuses()
@@ -57,10 +84,11 @@ async def run(*, as_json: bool, changes_since: Path | None) -> int:
             before = json.loads(changes_since.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             before = {}
-        # Una lettura mancata non si salva: domani sembrerebbe un cambiamento.
-        if all(c["state"] != "unknown" for c in now["checks"]):
-            changes_since.write_text(json.dumps(now, ensure_ascii=False), encoding="utf-8")
+        changes_since.write_text(
+            json.dumps(baseline(before, now), ensure_ascii=False), encoding="utf-8"
+        )
         rows = changes(before, now) or ["nessun controllo ha cambiato stato"]
+        rows += still_waiting(now)
     elif as_json:
         rows = [json.dumps(now, ensure_ascii=False, indent=2)]
     else:
@@ -94,4 +122,4 @@ async def event_review(slug: str, *, ok: bool, note: str) -> int:
     return 0
 
 
-__all__ = ["changes", "event_review", "fact_check_done", "line", "run"]
+__all__ = ["baseline", "changes", "event_review", "fact_check_done", "line", "run", "still_waiting"]

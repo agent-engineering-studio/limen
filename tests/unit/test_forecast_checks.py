@@ -45,6 +45,42 @@ def test_inconclusive_stays_and_runs_again() -> None:
     assert c in fc.due(_full())
 
 
+def test_the_last_report_stays_while_the_next_run_waits_or_fails() -> None:
+    c = CHECKS["bulletin_comparison"]
+    done = _run(outcome="inconclusive")
+    for newest in ("in_coda", "fallito"):
+        got = fc.evaluate(c, _full(), {**_run(newest), "id": 8}, done)
+        assert (got.state, got.needs_decision) == ("inconclusive", True)
+        assert got.as_dict()["last_run"]["id"] == 7
+        assert got.as_dict()["newest_run_state"] == newest
+    assert fc.evaluate(c, _full(), _run("in_corso"), done).state == "running"
+
+
+def test_unknown_says_what_was_not_read() -> None:
+    for c in CHECKS.values():
+        reason = fc.evaluate(c, dict.fromkeys(fc.FACTS), None).as_dict()["reason"]
+        assert reason["it"].startswith("non si legge: ") and len(reason["en"]) > 15
+    assert fc.evaluate(CHECKS["rain_bias"], {"rain_days": 0}, None).as_dict()["reason"] is None
+
+
+def test_every_criterion_quotes_its_issue() -> None:
+    quotes = {
+        "bulletin_comparison": "rapporto è pubblicato",
+        "error_causes": "il numero di casi",
+        "cause_to_proposal": "fino a una proposta accettata o respinta",
+        "fact_checking": "sette giorni di fila, senza interventi",
+        "glofas_v5": "zero nuovi download",
+        "acceptance_flood": "almeno il 90 % degli eventi colti entro 72 ore",
+    }
+    for name, words in quotes.items():
+        assert words in CHECKS[name].criterion.it
+
+
+def test_every_outcome_has_its_next_step() -> None:
+    for c in CHECKS.values():
+        assert c.repeats == isinstance(c.next_step, fc.Text)
+
+
 def test_a_repeating_check_never_passes_nor_asks() -> None:
     for c in (c for c in CHECKS.values() if c.repeats):
         got = fc.evaluate(c, _full(), _run(outcome="GO"))
@@ -135,13 +171,47 @@ async def test_a_failed_read_leaves_the_others(monkeypatch: pytest.MonkeyPatch) 
     assert facts["fact_check_streak"] == 7 and facts["measured_days"] is None
 
 
+async def test_a_withdrawn_check_leaves_the_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    from limen.data.repos import forecast_checks_repo as repo
+
+    async def _facts(_: date | None = None) -> dict[str, int | None]:
+        return _full()
+
+    async def _runs(_: list[str], *, solo_finite: bool = False) -> dict[str, Any]:
+        return {}
+
+    gone = CHECKS["error_causes"].model_copy(
+        update={"closed": fc.Closed(state="withdrawn", on=date(2027, 1, 9), note="non serve")}
+    )
+    reg = fc.Register(version=1, checks=(gone, CHECKS["fact_checking"]))
+    monkeypatch.setattr(repo, "read_facts", _facts)
+    monkeypatch.setattr(repo.esperimenti_repo, "latest_by_names", _runs)
+    monkeypatch.setattr(repo.fc, "register", lambda: reg)
+    assert [c["id"] for c in (await repo.statuses())["checks"]] == ["fact_checking"]
+
+
+def test_an_unread_check_keeps_its_old_reading_and_a_stopped_lab_is_named() -> None:
+    from limen.cli.forecast_checks import baseline, still_waiting
+
+    old = {"checks": [{"id": "a", "state": "waiting"}, {"id": "b", "state": "waiting"}]}
+    now = {"checks": [{"id": "a", "state": "unknown"}, {"id": "b", "state": "mature"}]}
+    assert [c["state"] for c in baseline(old, now)["checks"]] == ["waiting", "mature"]
+    c = CHECKS["missed_events"]
+    for newest, named in ((None, 1), (_run("in_coda"), 1), (_run(), 0)):
+        status = {**fc.evaluate(c, _full(), newest).as_dict(), "next_due": None}
+        assert len(still_waiting({"checks": [status]})) == named
+
+
 def test_changes_say_only_what_moved() -> None:
     from limen.cli.forecast_checks import changes
 
-    c = CHECKS["fact_checking"]
-    before = {"checks": [fc.evaluate(c, {"fact_check_streak": 6}, None).as_dict()]}
-    same = {"checks": [fc.evaluate(c, {"fact_check_streak": 5}, None).as_dict()]}
-    now = {"checks": [fc.evaluate(c, {"fact_check_streak": 7}, None).as_dict()]}
+    def _status(days: int) -> dict[str, Any]:
+        got = fc.evaluate(CHECKS["fact_checking"], {"fact_check_streak": days}, None)
+        return {**got.as_dict(), "next_due": None}
+
+    before = {"checks": [_status(6)]}
+    same = {"checks": [_status(5)]}
+    now = {"checks": [_status(7)]}
     assert changes(before, same) == []
     (row,) = changes(before, now)
     assert row.startswith("da «in attesa» a superato")

@@ -204,6 +204,10 @@ export interface LabForecastCheck {
   every: "day" | "week" | "month" | null;
   repeats: boolean;
   state: LabForecastCheckState;
+  /** Che cosa non si è letto, solo con `unknown`. */
+  reason: LabText | null;
+  /** Lo stato della corsa più recente, anche in coda o fallita. */
+  newest_run_state: string | null;
   needs_decision: boolean;
   /** `value` `null`: il conteggio non si è potuto leggere, non è zero. */
   progress: { fact: string; value: number | null; needed: number }[];

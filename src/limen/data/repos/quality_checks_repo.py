@@ -16,13 +16,16 @@ from limen.data.db import acquire
 
 
 async def day_pairs(start: date, end: date) -> list[DayPair]:
-    """Per comune e giorno in ``[start, end)``: la previsione a +24 h e il calcolo del giorno."""
+    """Per comune e giorno in ``[start, end)``: la previsione a +24 h e il calcolo del giorno.
+
+    «Nessuna allerta» in un giorno finito senza l'ultima lettura non è calma: non misurato."""
     async with acquire() as conn:
         rows = await conn.fetch(
             """
             SELECT hazard_type::text AS hazard, day,
                    bool_or(alert) FILTER (WHERE horizon_h = 24) AS forecast,
-                   bool_or(alert) FILTER (WHERE horizon_h = 0) AS observed
+                   bool_or(CASE WHEN alert IS FALSE AND NOT measured_now THEN NULL ELSE alert END)
+                       FILTER (WHERE horizon_h = 0) AS observed
             FROM comune_alerts
             WHERE horizon_h IN (0, 24) AND day >= $1 AND day < $2
             GROUP BY hazard_type, day, istat_code
@@ -37,7 +40,8 @@ async def observed_days(hazard: HazardType, start: date, end: date) -> list[Any]
     async with acquire() as conn:
         return list(
             await conn.fetch(
-                "SELECT istat_code, day, alert FROM comune_alerts WHERE hazard_type = "
+                "SELECT istat_code, day, CASE WHEN alert IS FALSE AND NOT measured_now THEN NULL "
+                "ELSE alert END AS alert FROM comune_alerts WHERE hazard_type = "
                 "$1::hazard_type AND horizon_h = 0 AND day >= $2 AND day < $3",
                 hazard.value,
                 start,
@@ -148,6 +152,7 @@ async def day_states(
     totals: Counter[str] = Counter()
     day = start
     async with acquire() as conn:
+        places = {str(r["istat_code"]) for r in await conn.fetch("SELECT istat_code FROM comuni")}
         while day < end:
             rows: dict[str, dict[int, tuple[bool | None, datetime]]] = {}
             for r in await conn.fetch(
@@ -167,6 +172,8 @@ async def day_states(
                 totals[state] += 1
                 if c in days:
                     days[c][day] = state
+            # Un comune senza nessuna riga (worker fermo) è non misurato, non assente.
+            totals["not_measured"] += len(places - rows.keys())
             day += timedelta(days=1)
     return days, totals
 
@@ -200,7 +207,11 @@ SELECT (SELECT count(*) FROM per_event) AS events,
        count(*) FILTER (WHERE measured AND warned) AS comune_days_alert,
        count(*) FILTER (WHERE measured AND NOT warned AND NOT late) AS comune_days_calm,
        count(*) FILTER (WHERE measured AND NOT warned AND late) AS comune_days_late,
-       count(*) FILTER (WHERE NOT measured) AS comune_days_not_measured
+       count(*) FILTER (WHERE NOT measured)
+         + (SELECT count(*)
+            FROM comuni c CROSS JOIN generate_series($2::date, $3::date - 1, '1 day') g
+            WHERE NOT EXISTS (SELECT 1 FROM cd WHERE cd.istat = c.istat_code AND cd.day = g::date))
+         AS comune_days_not_measured
 FROM cd
 """
 
@@ -232,8 +243,10 @@ async def sources_and_changes(slugs: Sequence[str]) -> dict[str, tuple[Any, date
             """
             SELECT v.slug, v.fonti, GREATEST(v.aggiornato_at, (
                 SELECT max(c.at) FROM event_corrections c
-                WHERE split_part(c.event_id, ':', 1) = 'cronaca'
-                  AND split_part(c.event_id, ':', 2) = v.slug)) AS changed_at
+                WHERE c.hazard_type = v.hazard_type
+                  -- Le identità di `event_corrections.verification_reports`.
+                  AND (c.event_id = 'stampa:stampa:' || v.slug
+                       OR starts_with(c.event_id, 'cronaca:' || v.slug || ':')))) AS changed_at
             FROM verifiche_eventi v WHERE v.slug = ANY($1::text[])
             """,
             list(slugs),

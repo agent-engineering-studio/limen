@@ -25,7 +25,7 @@ from limen.core import benchmark as bm
 from limen.core import forecast_acceptance as fa
 from limen.core.catalogo_verita import configurazione, periodo_di, stagione
 from limen.core.confronto_bollettino import ROMA, giorno_italiano
-from limen.core.failure_intelligence import decompose
+from limen.core.failure_intelligence import DiagnosisParams, decompose
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.core.rapporto_bollettino import GIORNI_DI_RACCOLTA, assegna_episodi
@@ -59,6 +59,7 @@ _NAMES = {
     "second_count": "Un secondo conteggio dà gli stessi numeri",
     "better_than_chance": "Meglio del caso, con le date mescolate",
     "sample": "I casi bastano",
+    "coverage": "Gli eventi non misurati non cambiano il verdetto",
     "hit_rate": "Eventi colti entro 72 ore",
     "alert_load": "Comuni-giorno in allerta",
 }
@@ -66,12 +67,17 @@ _OUTCOMES = {"GO": "superato", "NO-GO": "non superato", "inconclusive": "non si 
 
 
 def outlets(sources: Any) -> int:
-    """Le fonti diverse di un evento: per sito, o per testata se manca l'indirizzo."""
+    """Le fonti diverse di un evento, per nome della testata o dell'ente.
+
+    Non per sito: gli eventi raccolti da soli hanno tutti il link di Google News, e una
+    testata può avere più siti. Il sito vale solo se il nome manca.
+    """
     seen = set()
     for f in sources if isinstance(sources, list) else []:
+        name = str(f.get("testata") or f.get("ente") or "").strip().casefold()
         host = urlsplit(str(f.get("url") or "")).netloc.removeprefix("www.")
-        if host or f.get("testata"):
-            seen.add(host or str(f["testata"]).casefold())
+        if name or (host and host != "news.google.com"):
+            seen.add(name or host)
     return len(seen)
 
 
@@ -115,10 +121,12 @@ async def _residuals(hazard: HazardType, today: date) -> list[float] | None:
     si rilegge vale come uno scarto pieno: è un punteggio che non si sa rifare."""
     since = datetime.combine(today - timedelta(days=1), time(), tzinfo=ROMA)
     thresholds = load_hazard_thresholds(hazard)
+    # Il tetto delle frane si riconosce con la stessa precisione che si pretende qui.
+    params = DiagnosisParams(reconstruction_tolerance=fa.SCORE_TOLERANCE)
     out = []
     for r in await quality_checks_repo.stored_scores(hazard, since, _SCORES, bm.protocollo().seme):
         factors = r["factors"] if isinstance(r["factors"], dict) else json.loads(r["factors"])
-        d = decompose(hazard, factors, float(r["score"]), thresholds)
+        d = decompose(hazard, factors, float(r["score"]), thresholds, params)
         out.append(1.0 if d is None else d.residual)
     return out or None
 

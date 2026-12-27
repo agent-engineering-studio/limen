@@ -124,6 +124,64 @@ def test_a_different_second_count_or_score_stops_the_go() -> None:
     assert _of(fa.evaluate(replace(i, residuals=None)), "scores_recomputed") == "inconclusive"
 
 
+def test_many_unmeasured_events_stop_the_go_a_few_do_not() -> None:
+    i = _inputs("perfect")
+    lost = tuple(replace(i.events[0], slug=f"x{k}", comuni=("999999",)) for k in range(300))
+    for extra, expected in ((lost, "inconclusive"), (lost[:2], "GO")):
+        more = replace(i, events=(*i.events, *extra))
+        r = fa.evaluate(replace(more, second_count=fa.count(more)))
+        assert r.hit_rate.stima == 1.0
+        assert _of(r, "coverage") == expected == r.outcome
+
+
+def test_a_wrong_event_outside_the_sample_counts() -> None:
+    i = _inputs("perfect")
+    out = next(e for e in i.events if e.slug not in fa.events_to_review(i.events, i.protocol.seme))
+    events = tuple(replace(e, reviewed_ok=False) if e is out else e for e in i.events)
+    assert _of(fa.evaluate(replace(i, events=events)), "sources") == "NO-GO"
+
+
+async def test_a_score_just_under_the_landslide_ceiling_is_recomputed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from limen.cli import forecast_acceptance as cli
+    from limen.core.models.hazard import HazardType
+    from limen.core.scoring.regional_thresholds import load_hazard_thresholds
+
+    t = load_hazard_thresholds(HazardType.LANDSLIDE)
+    gate = t.cancello_innesco
+    assert gate is not None
+
+    def row(score: float) -> dict[str, object]:
+        # Cinque millesimi sopra il tetto, senza pioggia: il motore si ferma al tetto.
+        s = (gate.tetto + 0.005) / t.weights.static
+        terms = dict.fromkeys(
+            ("api_factor", "caine_norm", "caine_excess", "snow_factor", "soil_factor"), 0.0
+        )
+        static = dict.fromkeys(("pai", "slope", "susc_ispra", "iffi_density", "litho_weight"), 0.0)
+        parts = dict.fromkeys(("m", "e", "f", "h"), 0.0)
+        factors = {"s": s, **parts, "meteo_terms": terms, "static_terms": static}
+        return {"factors": factors, "score": score}
+
+    async def _stored(*_: object) -> list[dict[str, object]]:
+        return [row(gate.tetto), row(gate.tetto - 0.02)]
+
+    monkeypatch.setattr(cli.quality_checks_repo, "stored_scores", _stored)
+    right, wrong = await cli._residuals(HazardType.LANDSLIDE, date(2027, 1, 1)) or []
+    assert right <= fa.SCORE_TOLERANCE < wrong
+
+
+def test_outlets_are_counted_by_name_not_by_site() -> None:
+    from limen.cli.forecast_acceptance import outlets
+
+    google = "https://news.google.com/rss/articles/"
+    assert outlets([{"testata": "ANSA", "url": google}, {"testata": "Rai", "url": google}]) == 2
+    two_sites = ("https://bari.repubblica.it/a", "https://repubblica.it/b")
+    assert outlets([{"testata": "la Repubblica", "url": u} for u in two_sites]) == 1
+    assert outlets([{"testata": "ANSA"}, {"ente": "Vigili del Fuoco"}]) == 2
+    assert outlets([{"url": google}, {"url": google}]) == 0
+
+
 def test_a_partly_measured_day_is_never_calm() -> None:
     assert fa.comune_day([False, None, False], BEFORE, START) == "not_measured"
     # Nemmeno quando le altre avvisano: gonfierebbe i colti.

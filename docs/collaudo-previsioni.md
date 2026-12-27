@@ -25,11 +25,11 @@ Parte anche da solo, ogni settimana, appena ci sono 30 eventi in 10 episodi. A c
 - I **replay** del passato rifanno i conti con il meteo d'archivio. Non sono previsioni: sono
   elencati a parte e non entrano nel verdetto.
 
-## I dieci punti
+## Gli undici punti
 
 **I dati sono veri**
 
-1. **Fonti.** Ogni evento ha due fonti diverse, e una persona o Claude le ha rilette. Fino a 30
+1. **Fonti.** Ogni evento ha due testate diverse, o una testata e un ente, e una persona o Claude le ha rilette. Fino a 30
    eventi si rileggono tutti, poi un campione di 30 scelto con un seme fisso. La rilettura si segna
    con `limen event-review SLUG --ok --note "…"` o `--wrong`. Vale finché l'evento non cambia. Un
    errore si corregge con `event_corrections`, poi si rilegge e si ricomincia il conto.
@@ -49,16 +49,18 @@ Parte anche da solo, ogni settimana, appena ci sono 30 eventi in 10 episodi. A c
 **Il risultato basta**
 
 8. **Casi.** Almeno 30 eventi misurati, in almeno 10 episodi diversi.
-9. **Colti.** Almeno il 90 % entro 72 ore.
-10. **Allerte.** Al più il 10 % dei comuni-giorno in allerta.
+9. **Eventi non misurati.** Contandoli tutti come mancati, il verdetto non deve cambiare. Altrimenti
+   è «inconclusive»: un guasto proprio nei giorni peggiori non può far sembrare buona la previsione.
+10. **Colti.** Almeno il 90 % entro 72 ore.
+11. **Allerte.** Al più il 10 % dei comuni-giorno in allerta.
 
-I numeri dei punti 8, 9 e 10 sono quelli di `benchmark.yaml`, fissati il 7 dicembre 2026.
+I numeri dei punti 8, 10 e 11 sono quelli di `benchmark.yaml`, fissati il 7 dicembre 2026.
 
 ## Il verdetto
 
 | Verdetto | Quando |
 |---|---|
-| **GO** | tutti i dieci punti superati |
+| **GO** | tutti gli undici punti superati |
 | **NO-GO** | casi sufficienti, e almeno un punto non superato |
 | **inconclusive** | casi insufficienti, o un punto che non si è potuto verificare |
 

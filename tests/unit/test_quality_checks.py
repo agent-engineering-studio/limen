@@ -61,7 +61,7 @@ def test_constant_alerts_need_enough_measured_days() -> None:
     rows = [(c, d, True) for c in ("always", "event") for d in days]
     rows += [("once_calm", d, d != D) for d in days]
     rows += [("short", d, True if d != D else None) for d in days]
-    assert qc.constant_alerts(rows, {"event"}, days=28) == ["always"]
+    assert qc.constant_alerts(rows, {"event"}, days=28) == (["always"], 3, 1)
 
 
 def test_territory_age_never_says_up_to_date() -> None:

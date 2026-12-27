@@ -13,13 +13,20 @@ from typing import Any
 
 from limen.core import forecast_checks as fc
 from limen.core.catalogo_verita import configurazione
+from limen.core.confronto_bollettino import giorno_italiano
 from limen.core.lab import Corsa, next_due, periodic_name
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
+from limen.core.quality_checks import ALERT_WINDOW_DAYS
 from limen.core.rapporto_bollettino import GIORNI_DI_RACCOLTA, assegna_episodi
 from limen.data.db import acquire
-from limen.data.repos import comune_alerts_repo, dataset_versions_repo, esperimenti_repo
-from limen.data.repos.verifiche_eventi_repo import NON_VERIFICABILE, elenca_corrette
+from limen.data.repos import (
+    comune_alerts_repo,
+    dataset_versions_repo,
+    esperimenti_repo,
+    quality_checks_repo,
+)
+from limen.data.repos.verifiche_eventi_repo import elenca_corrette
 
 log = get_logger(__name__)
 
@@ -31,10 +38,11 @@ EVENT_REVIEW = "event_review"
 _COMPLETE_DAYS_SQL = """
 WITH per_day AS (
     SELECT day, hazard_type,
-           count(*) FILTER (WHERE horizon_h = 0 AND alert IS NOT NULL) AS observed,
+           count(*) FILTER (WHERE horizon_h = 0 AND (alert OR (NOT alert AND measured_now)))
+               AS observed,
            count(*) FILTER (WHERE horizon_h = 24 AND alert IS NOT NULL) AS forecast
     FROM comune_alerts
-    WHERE horizon_h IN (0, 24) AND day < $1
+    WHERE horizon_h IN (0, 24) AND day < $1 AND day >= $3
     GROUP BY day, hazard_type
 ), whole AS (SELECT max(observed) AS n FROM per_day)
 SELECT count(*) FILTER (WHERE measured) AS measured,
@@ -51,23 +59,40 @@ FROM (
 
 async def _days(today: date) -> dict[str, int | None]:
     async with acquire() as conn:
-        r = await conn.fetchrow(_COMPLETE_DAYS_SQL, today, len(HazardType))
+        r = await conn.fetchrow(
+            _COMPLETE_DAYS_SQL, today, len(HazardType), today - timedelta(days=ALERT_WINDOW_DAYS)
+        )
     return {"measured_days": int(r["measured"]), "consistency_days": int(r["both_sides"])}
 
 
 async def _comparable(today: date) -> dict[str, int | None]:
-    first = await comune_alerts_repo.primo_giorno_previsto()
-    last = today - timedelta(days=1 + GIORNI_DI_RACCOLTA)
-    return {"comparable_days": 0 if first is None else max(0, (last - first).days + 1)}
+    """I giorni con una previsione misurata e la ricerca delle notizie finita. Un giorno in cui
+    la previsione non è girata non conta. Gli incendi non hanno un bollettino."""
+    async with acquire() as conn:
+        n = await conn.fetchval(
+            "SELECT count(DISTINCT day) FROM comune_alerts WHERE horizon_h = 24 "
+            "AND hazard_type IN ('landslide', 'flood') AND alert IS NOT NULL "
+            "AND day >= $1 AND day < $2",
+            today - timedelta(days=ALERT_WINDOW_DAYS),
+            today - timedelta(days=GIORNI_DI_RACCOLTA),
+        )
+    return {"comparable_days": int(n)}
 
 
-async def _events(_: date) -> dict[str, int | None]:
+async def _events(today: date) -> dict[str, int | None]:
     async with acquire() as conn:
         regions = {
             str(r["istat_code"]): str(r["aoi_id"])
             for r in await conn.fetch("SELECT istat_code, aoi_id FROM comuni")
         }
-    rows = [v for v in await elenca_corrette() if v.esito != NON_VERIFICABILE and v.comuni]
+    # Gli stessi eventi che il collaudo potrà contare: né prima delle previsioni, né oggi.
+    end = today - timedelta(days=GIORNI_DI_RACCOLTA)
+    first = {h: await quality_checks_repo.first_full_day(h) for h in HazardType}
+    rows = [
+        v
+        for v in await elenca_corrette()
+        if v.comuni and (start := first[v.hazard]) and start <= giorno_italiano(v.evento_at) < end
+    ]
     episodes = assegna_episodi(
         [(v.slug, v.hazard, v.evento_at, v.comuni[0], regions.get(v.comuni[0], "")) for v in rows],
         configurazione(),
@@ -118,8 +143,9 @@ async def _runs(_: date) -> dict[str, int | None]:
     return {
         "limen_errors": int((await last("forecast-vs-bulletin")).get("limen_errors", 0)),
         "explained_errors": int((await last("disagreements")).get("explained_errors", 0)),
-        "glofas_v5_verified": int(canary.get("outcome") == "GO"),
-        "rain_days": int(consistency.get("rain_days", 0)),
+        "glofas_v5_cycle": int(canary.get("reference_cycle") is not None),
+        # `None` scritto dalla corsa: manca l'archivio del radar o delle previsioni.
+        "rain_days": consistency.get("rain_days", 0),
     }
 
 
@@ -149,8 +175,11 @@ async def statuses(today: date | None = None) -> dict[str, Any]:
     checks = fc.register().checks
     facts = await read_facts(today)
     runs: dict[str, dict[str, Any]] = {}
+    finished: dict[str, dict[str, Any]] = {}
+    names = [c.run_name for c in checks if c.run]
     try:
-        runs = await esperimenti_repo.latest_by_names([c.run_name for c in checks if c.run])
+        runs = await esperimenti_repo.latest_by_names(names)
+        finished = await esperimenti_repo.latest_by_names(names, solo_finite=True)
     except Exception as exc:
         log.warning("integration.degraded", label="forecast_checks.latest_runs", error=str(exc))
         # Senza il registro non si sa se una corsa c'è stata: non «maturo».
@@ -158,21 +187,23 @@ async def statuses(today: date | None = None) -> dict[str, Any]:
     return {
         "generated_at": datetime.now(UTC).isoformat(),
         "checks": [
-            {**status.as_dict(), "next_due": _next_due(status)}
+            {**status.as_dict(), "next_due": _next_due(status, runs.get(c.run_name))}
             for c in checks
-            for status in (fc.evaluate(c, facts, runs.get(c.run_name)),)
+            # Un controllo ritirato esce dall'elenco: non è né superato né fallito.
+            if c.closed is None or c.closed.state != "withdrawn"
+            for status in (fc.evaluate(c, facts, runs.get(c.run_name), finished.get(c.run_name)),)
         ],
     }
 
 
-def _next_due(s: fc.CheckStatus) -> str | None:
+def _next_due(s: fc.CheckStatus, newest: dict[str, Any] | None) -> str | None:
     """Quando torna in coda; ``None`` se aspetta ancora i dati, è chiuso o non ha una corsa."""
     c = s.check
     if c.run is None or c.closed is not None or s.state in ("waiting", "unknown"):
         return None
     due = next_due(
         Corsa(nome=c.run_name, comando=c.run.command, parametri=c.run.parameters, every=c.every),
-        None if s.last_run is None else str(s.last_run["nome"]),
+        None if newest is None else str(newest["nome"]),
         datetime.now(UTC),
     )
     return None if due is None else due.isoformat()
@@ -193,7 +224,7 @@ async def due_runs(today: date) -> list[esperimenti_repo.Nuova]:
             priorita=30,
             dipende_da=[],
         )
-        for c in fc.due(await read_facts())
+        for c in fc.due(await read_facts(today))
         if c.run is not None and c.every is not None
     ]
 
@@ -212,11 +243,15 @@ async def record_fact_check(day: date, *, unattended: bool, events: int, searche
 
 
 async def record_review(slug: str, day: date, *, ok: bool, note: str) -> None:
+    # L'orologio del database, lo stesso delle correzioni con cui si confronta.
+    async with acquire() as conn:
+        now: datetime = await conn.fetchval("SELECT clock_timestamp()")
     await dataset_versions_repo.record(
         source=EVENT_REVIEW,
         dataset=slug,
         version=day.isoformat(),
-        metadata={"ok": ok, "note": note},
+        # `fetched_at` resta quello della prima riga del giorno: l'ora vera va qui.
+        metadata={"ok": ok, "note": note, "reviewed_at": now.isoformat()},
     )
 
 
@@ -224,13 +259,14 @@ async def reviews() -> dict[str, tuple[bool, datetime]]:
     """L'ultima rilettura delle fonti di ogni evento: l'esito e quando."""
     async with acquire() as conn:
         rows = await conn.fetch(
-            "SELECT DISTINCT ON (dataset) dataset, metadata, fetched_at FROM dataset_versions "
+            "SELECT DISTINCT ON (dataset) dataset, metadata FROM dataset_versions "
             "WHERE source = $1 ORDER BY dataset, version DESC, id DESC",
             EVENT_REVIEW,
         )
     return {
-        str(r["dataset"]): (bool(json.loads(r["metadata"]).get("ok")), r["fetched_at"])
+        str(r["dataset"]): (bool(m["ok"]), datetime.fromisoformat(m["reviewed_at"]))
         for r in rows
+        for m in (json.loads(r["metadata"]),)
     }
 
 

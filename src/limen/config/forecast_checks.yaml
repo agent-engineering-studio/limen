@@ -8,6 +8,7 @@
 # run      il comando del laboratorio; senza, il controllo è solo un conteggio.
 # decision `true`: quando è maturo e ha un risultato, l'esito lo scrive una
 #          persona in `closed` (GO/NO-GO e motivo), mai il programma.
+# next_step  la mossa per ogni esito; un controllo che si ripete ne ha una sola.
 # repeats  `true`: si ripete senza fine e non «passa» mai.
 # closed   {state: passed|failed|withdrawn, on: AAAA-MM-GG, note: …}
 #
@@ -28,8 +29,15 @@ checks:
       it: Il rapporto è pubblicato. INCONCLUSIVE è ammesso se i casi sono sotto il minimo.
       en: The report is published. INCONCLUSIVE is accepted if the cases are below the minimum.
     next_step:
-      it: archiviare il primo rapporto, poi cercare le cause degli errori
-      en: archive the first report, then look for the causes of the errors
+      passed:
+        it: archiviare il rapporto e cercare le cause degli errori
+        en: archive the report and look for the causes of the errors
+      failed:
+        it: scrivere perché il confronto non si può fare
+        en: write why the comparison cannot be made
+      inconclusive:
+        it: pubblicare il rapporto con i suoi limiti, o lasciare che riparta con più casi
+        en: publish the report with its limits, or let it run again with more cases
     ready: {fact: comparable_days, at_least: 1}
     run: {command: forecast-vs-bulletin}
     every: week
@@ -47,8 +55,15 @@ checks:
       it: La misura dice se il modello batte la regola semplice, con il numero di casi. Un NO-GO chiude.
       en: The measure says whether the model beats the simple rule, with the number of cases. A NO-GO closes it.
     next_step:
-      it: decidere se i casi bastano per provare un modello, o chiudere con un NO-GO motivato
-      en: decide whether the cases are enough to try a model, or close with a reasoned NO-GO
+      passed:
+        it: aprire una prova del modello nel laboratorio
+        en: open a trial of the model in the laboratory
+      failed:
+        it: tenere la regola semplice e scrivere il NO-GO con il numero di casi
+        en: keep the simple rule and write the NO-GO with the number of cases
+      inconclusive:
+        it: niente, riparte da solo con più dati
+        en: nothing, it runs again by itself with more data
     ready: {fact: limen_errors, at_least: 1}
     run: {command: disagreements}
     every: week
@@ -66,8 +81,15 @@ checks:
       it: Un disaccordo reale ha percorso tutta la strada fino a una proposta accettata o respinta.
       en: One real disagreement has gone all the way to an accepted or rejected proposal.
     next_step:
-      it: scrivere una proposta per il laboratorio a partire dalla causa trovata
-      en: write a proposal for the laboratory from the cause that was found
+      passed:
+        it: scrivere l'esito della proposta
+        en: write the outcome of the proposal
+      failed:
+        it: scrivere perché dalle cause non nasce una proposta
+        en: write why the causes lead to no proposal
+      inconclusive:
+        it: scrivere una proposta per il laboratorio a partire dalla causa trovata
+        en: write a proposal for the laboratory from the cause that was found
     ready: {fact: explained_errors, at_least: 1}
     decision: true
 
@@ -83,8 +105,15 @@ checks:
       it: Il fact-checking gira da solo per sette giorni di fila, senza interventi.
       en: Fact-checking runs by itself for seven days in a row, without intervention.
     next_step:
-      it: niente, continua ogni mattina
-      en: nothing, it goes on every morning
+      passed:
+        it: niente, continua ogni mattina
+        en: nothing, it goes on every morning
+      failed:
+        it: cercare quale passo ha chiesto un intervento
+        en: look for the step that needed an intervention
+      inconclusive:
+        it: niente, il conto dei giorni riparte da solo
+        en: nothing, the count of the days starts again by itself
     ready: {fact: fact_check_streak, at_least: 7}
 
   - id: glofas_v5
@@ -94,15 +123,30 @@ checks:
       it: Portata dei fiumi, dati storici nella versione nuova (GloFAS v5)
       en: River discharge, past data in the new version (GloFAS v5)
     waits_for:
-      it: una corsa storica v5 pubblicata da ECMWF e verificata
-      en: a past v5 run published by ECMWF and verified
+      it: una corsa storica v5 pubblicata da ECMWF e trovata dal canary
+      en: a past v5 run published by ECMWF and found by the canary
     criterion:
-      it: GO solo con prodotto reforecast v5 verificato, ciclo coerente, file leggibile e portata finita agli anticipi attesi.
-      en: GO only with a verified v5 reforecast product, a consistent cycle, a readable file and finite discharge at the expected lead times.
+      it: >-
+        GO solo con prodotto reforecast v5 verificato, ciclo coerente, file leggibile e portata finita
+        agli anticipi attesi. INCONCLUSIVE o NO-GO: zero nuovi download. I test con dati finti coprono
+        i casi della issue. La prova viene dal canary già programmato, con report e SHA conservati.
+      en: >-
+        GO only with a verified v5 reforecast product, a consistent cycle, a readable file and finite
+        discharge at the expected lead times. INCONCLUSIVE or NO-GO: no new download. Tests on made-up
+        data cover the cases of the issue. The proof comes from the canary already scheduled, with its
+        report and SHA kept.
     next_step:
-      it: riattivare la misura dei fiumi con i criteri della issue 1044
-      en: start the river measure again with the criteria of issue 1044
-    ready: {fact: glofas_v5_verified, at_least: 1}
+      passed:
+        it: riattivare la misura dei fiumi
+        en: start the river measure again
+      failed:
+        it: tenere sospesa la misura dei fiumi e correggere la richiesta
+        en: keep the river measure suspended and fix the request
+      inconclusive:
+        it: aspettare la corsa seguente del canary, senza download a mano
+        en: wait for the next canary run, with no manual download
+    # La corsa è quella del programma: `glofas-canary` (#978, ri-previsione), ogni settimana.
+    ready: {fact: glofas_v5_cycle, at_least: 1}
     decision: true
 
   - id: acceptance_landslide
@@ -116,8 +160,15 @@ checks:
       it: Dati veri, metodo corretto, almeno il 90 % degli eventi colti entro 72 ore con al più il 10 % di comuni-giorno in allerta.
       en: True data, a sound method, at least 90 % of the events caught within 72 hours with at most 10 % of comune-days in alert.
     next_step: &verdict
-      it: leggere il verdetto e decidere che cosa migliorare
-      en: read the verdict and decide what to improve
+      passed:
+        it: pubblicare il verdetto con i suoi limiti
+        en: publish the verdict with its limits
+      failed:
+        it: leggere quali punti non sono superati e proporre una prova al laboratorio
+        en: read which points are not passed and propose a trial to the laboratory
+      inconclusive:
+        it: rileggere gli eventi elencati nel rapporto, poi aspettare altri casi
+        en: re-read the events listed in the report, then wait for more cases
     ready: {fact: "events_{hazard}", at_least: 30, and: {fact: "episodes_{hazard}", at_least: 10}}
     run: {command: forecast-acceptance, parameters: {LIMEN_ACCEPTANCE_HAZARD: landslide}}
     every: week

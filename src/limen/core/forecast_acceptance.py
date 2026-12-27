@@ -149,7 +149,8 @@ def _check(name: str, ok: bool | None, reason: str) -> Criterion:
 def _sources(i: AcceptanceInputs, chosen: Sequence[str]) -> Criterion:
     single = [e.slug for e in i.events if e.outlets < 2]
     by_slug = {e.slug: e for e in i.events}
-    wrong = [s for s in chosen if by_slug[s].reviewed_ok is False]
+    # Anche fuori dal campione, che cambia a ogni evento nuovo.
+    wrong = [e.slug for e in i.events if e.reviewed_ok is False]
     missing = [s for s in chosen if by_slug[s].reviewed_ok is None]
     if single or wrong:
         return _check(
@@ -193,6 +194,9 @@ def evaluate(i: AcceptanceInputs) -> AcceptanceResult:
     worst = None if not i.residuals else max(i.residuals)
     different = [k for k in counts if counts[k] != (i.second_count or {}).get(k)]
     chosen = events_to_review(i.events, p.seme)
+    # I non misurati contati come mancati: il peggio che potrebbe essere successo.
+    worst_case = counts["events_caught"] / counts["events"] if counts["events"] else None
+    covered = worst_case is not None and worst_case >= p.obiettivo
     sample = _check(
         "sample",
         True if enough else None,
@@ -240,6 +244,12 @@ def evaluate(i: AcceptanceInputs) -> AcceptanceResult:
             else f"con le date mescolate se ne colgono {shuffled[0]:.1%}, fino a {shuffled[1]:.1%}",
         ),
         sample,
+        _check(
+            "coverage",
+            True if covered or not counts["events_not_measured"] else None,
+            f"{counts['events_not_measured']} eventi non misurati"
+            + ("" if worst_case is None else f": contati come mancati, {worst_case:.1%} colti"),
+        ),
         _check(
             "hit_rate",
             None if not enough or hit.stima is None else hit.stima >= p.obiettivo,

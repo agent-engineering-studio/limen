@@ -32,7 +32,7 @@ const T = testi(
     decisione: "serve una decisione",
     corsa: (id: number) => `corsa ${id}`,
     mai: "nessuno",
-    fallita: "corsa fallita",
+    fallita: "l'ultima corsa è fallita",
     vuoto: "Nessun controllo sulle previsioni.",
   },
   {
@@ -58,7 +58,7 @@ const T = testi(
     decisione: "a decision is needed",
     corsa: (id: number) => `run ${id}`,
     mai: "none",
-    fallita: "run failed",
+    fallita: "the newest run failed",
     vuoto: "No forecast check.",
   },
 );
@@ -111,6 +111,7 @@ export function LabForecastChecks({ checks }: { checks: readonly LabForecastChec
                 </Table.Td>
                 <Table.Td>
                   <span className={`lab-badge ${TONO[c.state]}`}>{t.stati[c.state]}</span>
+                  {c.reason ? <div className="lab-muted">{c.reason[lingua]}</div> : null}
                   {c.needs_decision ? <div className="lab-warn">{t.decisione}</div> : null}
                 </Table.Td>
                 <Table.Td className="lab-nowrap">
@@ -130,16 +131,17 @@ export function LabForecastChecks({ checks }: { checks: readonly LabForecastChec
                 </Table.Td>
                 <Table.Td className="lab-nowrap">
                   {c.last_run ? (
-                    <a className="lab-link" href={`#/laboratorio/esperimenti/${c.last_run.id}`}>
-                      {c.last_run.state === "fallito"
-                        ? t.fallita
-                        : c.last_run.finished_at
-                          ? giorno(c.last_run.finished_at)
-                          : t.corsa(c.last_run.id)}
+                    <a className="lab-link" href="#/laboratorio/esperimenti">
+                      {c.last_run.finished_at
+                        ? giorno(c.last_run.finished_at)
+                        : t.corsa(c.last_run.id)}
                     </a>
                   ) : (
                     <span className="lab-muted">{t.mai}</span>
                   )}
+                  {c.newest_run_state === "fallito" ? (
+                    <div className="lab-warn">{t.fallita}</div>
+                  ) : null}
                 </Table.Td>
               </Table.Tr>
             );

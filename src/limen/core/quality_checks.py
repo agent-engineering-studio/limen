@@ -16,6 +16,8 @@ from typing import Any
 
 #: Quanti nomi mette un report: il conteggio è sempre intero.
 SHOWN = 30
+#: Quanto indietro si cercano i giorni misurati dell'allerta fissa.
+ALERT_WINDOW_DAYS = 60
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,19 +153,19 @@ def class_reliability(
 
 def constant_alerts(
     rows: Iterable[tuple[str, date, bool | None]], with_event: set[str], *, days: int
-) -> list[str]:
-    """I comuni in allerta in ognuno dei loro giorni misurati, senza eventi noti.
+) -> tuple[list[str], int, int]:
+    """I comuni in allerta in ognuno dei loro giorni misurati, senza eventi noti; quanti
+    comuni si sono giudicati e quanti no.
 
     Serve almeno ``days`` giorni misurati: con meno, un comune non si giudica."""
     seen: dict[str, list[bool]] = defaultdict(list)
     for istat, _, alert in rows:
+        mine = seen[istat]
         if alert is not None:
-            seen[istat].append(alert)
-    return sorted(
-        istat
-        for istat, alerts in seen.items()
-        if len(alerts) >= days and all(alerts) and istat not in with_event
-    )
+            mine.append(alert)
+    judged = {istat: alerts for istat, alerts in seen.items() if len(alerts) >= days}
+    found = sorted(i for i, alerts in judged.items() if all(alerts) and i not in with_event)
+    return found, len(judged), len(seen) - len(judged)
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,6 +199,7 @@ def territory_age(layers: Iterable[Layer], today: date) -> list[dict[str, Any]]:
 
 
 __all__ = [
+    "ALERT_WINDOW_DAYS",
     "SHOWN",
     "DayPair",
     "Layer",

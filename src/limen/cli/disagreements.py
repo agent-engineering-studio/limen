@@ -227,8 +227,12 @@ async def run(dal: date | None, al: date | None) -> int:
             "outcome": "inconclusive" if not errori else "GO",
             "from": r.dal,
             "to": r.al,
-            "errors": len(errori),
-            "explained_errors": sum(e.causa is not cd.Causa.NON_SI_SA for e in errori),
+            "errors": sum(e.causa is not cd.Causa.DATO_MANCANTE for e in errori),
+            "not_comparable": sum(e.causa is cd.Causa.DATO_MANCANTE for e in errori),
+            # Un dato mancante non è una causa: non porta a una proposta.
+            "explained_errors": sum(
+                e.causa not in (cd.Causa.NON_SI_SA, cd.Causa.DATO_MANCANTE) for e in errori
+            ),
             "causes": dict(Counter(str(e.causa) for e in errori)),
         },
     )

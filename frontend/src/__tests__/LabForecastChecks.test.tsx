@@ -15,6 +15,8 @@ const check = (over: Partial<LabForecastCheck>): LabForecastCheck => ({
   every: "week",
   repeats: false,
   state: "waiting",
+  reason: null,
+  newest_run_state: null,
   needs_decision: false,
   progress: [
     { fact: "events_flood", value: 12, needed: 30 },
@@ -35,6 +37,19 @@ describe("i controlli sulle previsioni", () => {
     expect(screen.getByText(/Il 90 % colto/)).toBeInTheDocument();
   });
 
+  it("tiene l'ultimo rapporto quando la corsa dopo fallisce, e dice che cosa non si legge", () => {
+    const c = check({
+      state: "unknown",
+      reason: { it: "non si legge: il registro degli eventi", en: "not readable" },
+      newest_run_state: "fallito",
+      last_run: { id: 41, state: "finito", finished_at: "2026-12-29T10:00:00Z", outcome: "GO" },
+    });
+    render(<LabForecastChecks checks={[c]} />);
+    expect(screen.getByText("non si legge: il registro degli eventi")).toBeInTheDocument();
+    expect(screen.getByText("l'ultima corsa è fallita")).toBeInTheDocument();
+    expect(screen.getByRole("link")).toHaveTextContent("29/12/26");
+  });
+
   it("chiede la decisione e porta all'ultimo rapporto, anche in inglese", () => {
     const c = check({
       state: "inconclusive",
@@ -45,6 +60,6 @@ describe("i controlli sulle previsioni", () => {
     render(<LabForecastChecks checks={[c]} />, { lingua: "en" });
     expect(screen.getByText("too few cases")).toBeInTheDocument();
     expect(screen.getByText("a decision is needed")).toBeInTheDocument();
-    expect(screen.getByRole("link")).toHaveAttribute("href", "#/laboratorio/esperimenti/41");
+    expect(screen.getByRole("link")).toHaveAttribute("href", "#/laboratorio/esperimenti");
   });
 });

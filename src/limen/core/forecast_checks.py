@@ -33,12 +33,29 @@ FACTS: tuple[str, ...] = (
     "events_any",
     "explained_errors",
     "fact_check_streak",
-    "glofas_v5_verified",
+    "glofas_v5_cycle",
     "limen_errors",
     "measured_days",
     "rain_days",
     *_PER_HAZARD,
 )
+
+#: Che cosa non si è potuto leggere, per dirlo accanto a «non so».
+_UNREAD: dict[str, tuple[str, str]] = {
+    "comparable_days": ("le previsioni per comune", "the forecasts per comune"),
+    "consistency_days": ("le previsioni per comune", "the forecasts per comune"),
+    "measured_days": ("le previsioni per comune", "the forecasts per comune"),
+    "fact_check_streak": ("i giorni di fact-checking", "the fact-checking days"),
+    "rain_days": (
+        "l'archivio del radar o quello delle previsioni",
+        "the radar archive or the forecast archive",
+    ),
+    "limen_errors": ("le corse del laboratorio", "the laboratory runs"),
+    "explained_errors": ("le corse del laboratorio", "the laboratory runs"),
+    "glofas_v5_cycle": ("le corse del laboratorio", "the laboratory runs"),
+    "always": ("le corse del laboratorio", "the laboratory runs"),
+}
+_UNREAD_EVENTS = ("il registro degli eventi", "the register of events")
 
 type Facts = Mapping[str, int | None]
 
@@ -50,6 +67,22 @@ class _Strict(BaseModel):
 class Text(_Strict):
     it: str = Field(min_length=1)
     en: str = Field(min_length=1)
+
+
+class NextStep(_Strict):
+    """La mossa per ogni esito."""
+
+    passed: Text
+    failed: Text
+    inconclusive: Text
+
+    def text(self) -> Text:
+        return Text(
+            it=f"se è superato, {self.passed.it}; se non è superato, {self.failed.it}; "
+            f"se i casi non bastano, {self.inconclusive.it}",
+            en=f"if passed, {self.passed.en}; if not passed, {self.failed.en}; "
+            f"if the cases are too few, {self.inconclusive.en}",
+        )
 
 
 class Condition(_Strict):
@@ -87,7 +120,7 @@ class Check(_Strict):
     title: Text
     waits_for: Text
     criterion: Text
-    next_step: Text
+    next_step: NextStep | Text
     ready: Ready
     run: Run | None = None
     every: Literal["day", "week", "month"] | None = None
@@ -104,6 +137,8 @@ class Check(_Strict):
             raise ValueError(f"{self.id}: `run` e `every` vanno insieme")
         if self.repeats and (self.run is None or self.decision or self.closed is not None):
             raise ValueError(f"{self.id}: un controllo che si ripete corre e non si chiude")
+        if self.repeats != isinstance(self.next_step, Text):
+            raise ValueError(f"{self.id}: serve una mossa per ogni esito, o una sola se si ripete")
         return self
 
     def fact_name(self, c: Condition) -> str:
@@ -153,8 +188,20 @@ class CheckStatus:
     state: State
     progress: tuple[Progress, ...]
     needs_decision: bool
-    #: L'ultima corsa: ``esperimenti_repo.latest_by_names``.
+    #: L'ultima corsa finita, con un rapporto.
     last_run: Mapping[str, Any] | None
+    #: Lo stato della corsa più recente, anche in coda o fallita.
+    newest_state: str | None = None
+
+    def reason(self) -> dict[str, str] | None:
+        """Che cosa non si è letto; ``None`` se lo stato si conosce."""
+        if self.state != "unknown":
+            return None
+        what = {_UNREAD.get(p.fact, _UNREAD_EVENTS) for p in self.progress if p.value is None}
+        return {
+            lang: f"{said} {', '.join(sorted(w[k] for w in what))}"
+            for k, (lang, said) in enumerate((("it", "non si legge:"), ("en", "not readable:")))
+        }
 
     def as_dict(self) -> dict[str, Any]:
         c, last = self.check, self.last_run
@@ -165,11 +212,15 @@ class CheckStatus:
             "title": c.title.model_dump(),
             "waits_for": c.waits_for.model_dump(),
             "criterion": c.criterion.model_dump(),
-            "next_step": c.next_step.model_dump(),
+            "next_step": (
+                c.next_step if isinstance(c.next_step, Text) else c.next_step.text()
+            ).model_dump(),
             "every": c.every,
             "repeats": c.repeats,
             "state": self.state,
+            "reason": self.reason(),
             "needs_decision": self.needs_decision,
+            "newest_run_state": self.newest_state,
             "progress": [
                 {"fact": p.fact, "value": p.value, "needed": p.needed} for p in self.progress
             ],
@@ -201,9 +252,17 @@ def is_mature(check: Check, facts: Facts) -> bool | None:
     return None if any(p.value is None for p in seen) else True
 
 
-def evaluate(check: Check, facts: Facts, last_run: Mapping[str, Any] | None) -> CheckStatus:
+def evaluate(
+    check: Check,
+    facts: Facts,
+    newest: Mapping[str, Any] | None,
+    finished: Mapping[str, Any] | None = None,
+) -> CheckStatus:
+    """``newest``: la corsa più recente; ``finished``: l'ultima finita, che resta
+    l'ultimo rapporto mentre la seguente è in coda, corre o è fallita."""
     mature = is_mature(check, facts)
-    finished = last_run is not None and last_run["stato"] == "finito"
+    newest_state = None if newest is None else str(newest["stato"])
+    last_run = newest if newest_state == "finito" else finished
     state: State
     decision = False
     if check.closed is not None:
@@ -212,16 +271,16 @@ def evaluate(check: Check, facts: Facts, last_run: Mapping[str, Any] | None) -> 
         state = "unknown"
     elif not mature:
         state = "waiting"
-    elif last_run is not None and last_run["stato"] == "in_corso":
+    elif newest_state == "in_corso":
         state = "running"
     elif check.run is None:
         # Senza una corsa il conteggio è già l'esito, se non serve una persona.
         state, decision = ("mature", True) if check.decision else ("passed", False)
-    elif finished and last_run is not None and last_run["outcome"] == "inconclusive":
+    elif last_run is not None and last_run["outcome"] == "inconclusive":
         state, decision = "inconclusive", check.decision
     else:
-        state, decision = "mature", check.decision and finished
-    return CheckStatus(check, state, progress(check, facts), decision, last_run)
+        state, decision = "mature", check.decision and last_run is not None
+    return CheckStatus(check, state, progress(check, facts), decision, last_run, newest_state)
 
 
 def due(facts: Facts, reg: Register | None = None) -> list[Check]:
@@ -253,6 +312,7 @@ __all__ = [
     "Closed",
     "Condition",
     "Facts",
+    "NextStep",
     "Progress",
     "Ready",
     "Register",
