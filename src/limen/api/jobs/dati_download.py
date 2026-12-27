@@ -296,6 +296,8 @@ def procuratori() -> dict[str, Procuratore]:
         "impermeabilizzazione": Procuratore(_impermeabilizzazione, _cartella_impermeabilizzazione),
         "acqua_temporanea": Procuratore(_acqua_temporanea, _cartella_acqua_temporanea),
         "strade": Procuratore(_strade, lambda: [radice_dati() / "osm"]),
+        # Lo stesso estratto: `osm` ricava tutti i file che mancano.
+        "edifici_sensibili": Procuratore(_strade, lambda: [radice_dati() / "osm"]),
         "perimetri_effis": Procuratore(_perimetri_effis, list),
         "catasti_incendi": Procuratore(_catasti_incendi, _cartella_catasti),
         "firms_storico": Procuratore(_storico_firms, _cartella_firms),

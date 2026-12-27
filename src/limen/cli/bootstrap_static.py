@@ -9,7 +9,7 @@ from limen.core.logging import get_logger
 from limen.data.db import lifespan_pool
 from limen.data.migrate import run_migrations
 from limen.data.repos.aoi_repo import list_aoi_ids
-from limen.integrations.osm import sync_osm_infrastructure
+from limen.integrations.osm import sync_osm_edifici, sync_osm_infrastructure
 from limen.integrations.static_bootstrap import bootstrap_static_for_aoi
 
 log = get_logger(__name__)
@@ -35,6 +35,8 @@ async def run(*, force: bool = False) -> int:
         # La rete OSM è nazionale: si carica una volta sola, prima del
         # giro per-AOI che ne calcola le distanze.
         await sync_osm_infrastructure()
+        # Accanto al punteggio, mai dentro: nessun passo per cella li legge.
+        await sync_osm_edifici()
         forced = force or os.environ.get(FORCE_ENV, "").strip().lower() in {"1", "true", "yes"}
         if forced:
             log.info("bootstrap_static.force", reason=f"{FORCE_ENV} o --force")

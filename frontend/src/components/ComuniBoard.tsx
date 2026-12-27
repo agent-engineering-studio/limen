@@ -32,6 +32,7 @@ import ComuneAlertBadge, { useComuneAlerts } from "./ComuneAlertBadge";
 import ComuneTrend from "./ComuneTrend";
 import { useConceptDisclosure } from "./ConceptHint";
 import ConfrontoCorse from "./ConfrontoCorse";
+import EdificiSensibili from "./EdificiSensibili";
 import type { AzioniComune } from "../pagine/tipi";
 import { COLORE_ALLERTA } from "../lib/overlays";
 import { LETTERE } from "./HazardSelector";
@@ -1416,6 +1417,12 @@ export function ComuniBoard({
                       <Stack gap={10}>
                         <RigaPredisposizione
                           predisposizione={c.esposizione_ispra?.predisposizione}
+                        />
+                        <EdificiSensibili
+                          istatCode={c.istat_code}
+                          pericoli={
+                            pericolo ? [pericolo] : ORDINE.filter((h) => c.hazards[h] !== undefined)
+                          }
                         />
                         <ComuneTrend istatCode={c.istat_code} hazard={pericolo} />
                         <ConfrontoCorse

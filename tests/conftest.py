@@ -240,6 +240,7 @@ async def reset_db(pg_pool: asyncpg.Pool) -> AsyncIterator[None]:
         "cell_insar_features",
         "model_runs",
         "osm_infrastructure",
+        "osm_edifici",
         # La catena FWI è stato ricorsivo (#61): senza truncate un test che la
         # estende leggerebbe i giorni scritti da quello prima.
         "fwi_state",

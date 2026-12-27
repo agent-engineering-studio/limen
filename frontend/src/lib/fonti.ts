@@ -835,19 +835,22 @@ export const FONTI: readonly Fonte[] = [
     id: "osm-reti",
     ente: "OpenStreetMap",
     dataset: t(
-      "Strade principali e ferrovie (estratto Geofabrik)",
-      "Main roads and railways (Geofabrik extract)",
+      "Strade principali, ferrovie, scuole, ospedali e caserme dei vigili del fuoco (estratto Geofabrik)",
+      "Main roads, railways, schools, hospitals and fire stations (Geofabrik extract)",
     ),
     ruolo: "calcolo",
     pericoli: ["landslide", "flood", "wildfire"],
-    cosa: t("Strade e ferrovie.", "Roads and railways."),
+    cosa: t(
+      "Strade e ferrovie; scuole, ospedali e caserme.",
+      "Roads and railways; schools, hospitals and fire stations.",
+    ),
     accesso: t(
       "File locale, al bootstrap: la distanza di ogni cella.",
       "Local file, at bootstrap: each cell's distance.",
     ),
     interpretazione: t(
-      "Esposizione: una strada entro 250 m aggiunge 0,6, entro 1 km 0,3; una ferrovia 0,5 e 0,25. Alza la priorità di un'allerta, non il punteggio.",
-      "Exposure: a road within 250 m adds 0.6, within 1 km 0.3; a railway 0.5 and 0.25. It raises an alert's priority, not the score.",
+      "Esposizione: una strada entro 250 m aggiunge 0,6, entro 1 km 0,3; una ferrovia 0,5 e 0,25. Alza la priorità di un'allerta, non il punteggio. Scuole, ospedali e caserme si mostrano solo nell'installazione, accanto al punteggio del comune: non cambiano né quello né le allerte.",
+      "Exposure: a road within 250 m adds 0.6, within 1 km 0.3; a railway 0.5 and 0.25. It raises an alert's priority, not the score. Schools, hospitals and fire stations are only shown in an installation, beside the municipality's score: they do not change it or the alerts.",
     ),
     licenza: "ODbL",
     attribuzione: t(
@@ -863,8 +866,8 @@ export const FONTI: readonly Fonte[] = [
           "No sign-up and no key are needed.",
         ),
         t(
-          "Il comando qui sotto scarica l'estratto Italia di Geofabrik e ne ricava strade e ferrovie.",
-          "The command below downloads the Geofabrik extract of Italy and derives roads and railways.",
+          "Il comando qui sotto scarica l'estratto Italia di Geofabrik e ne ricava strade, ferrovie ed edifici.",
+          "The command below downloads the Geofabrik extract of Italy and derives roads, railways and buildings.",
         ),
         t(
           "Indica il file delle strade in LIMEN_OSM_ROADS e lancia scripts/load_static_data.sh.",

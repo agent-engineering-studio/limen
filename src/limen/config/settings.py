@@ -1321,6 +1321,7 @@ class BackupSettings(BaseSettings):
         "public.flood_hazard*",
         "public.iffi_landslides",
         "public.osm_infrastructure",
+        "public.osm_edifici",
         "public.esposizione_comuni",
     )
     #: Tabelle escluse del tutto (pattern di ``pg_dump``), schema compreso.

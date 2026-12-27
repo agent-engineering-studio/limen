@@ -55,6 +55,24 @@ OSM_ESTRATTI = {
     "osm_roads.gpkg": "highway IN ('motorway','trunk','primary','secondary')",
     "osm_rails.gpkg": "railway = 'rail'",
 }
+#: Scuole, ospedali e caserme (#1127), per strato: nei punti il driver OSM di
+#: GDAL non ha una colonna `amenity`, il valore sta dentro `other_tags`.
+OSM_EDIFICI = "osm_edifici.gpkg"
+_EDIFICI_STRATI = {
+    "aree": (
+        "multipolygons",
+        ["osm_id", "osm_way_id", "name", "amenity"],
+        "amenity IN ('school','hospital','fire_station')",
+    ),
+    "punti": (
+        "points",
+        ["osm_id", "name", "other_tags"],
+        " OR ".join(
+            f"""other_tags LIKE '%"amenity"=>"{t}"%'"""
+            for t in ("school", "hospital", "fire_station")
+        ),
+    ),
+}
 
 
 def _sha256(path: Path) -> str:
@@ -138,14 +156,27 @@ def _estrai(pbf: Path, dest: Path, where: str) -> None:
     tmp.replace(dest)
 
 
+def _estrai_edifici(pbf: Path, dest: Path) -> None:
+    import pyogrio
+
+    pyogrio.set_gdal_config_options({"CPL_TMPDIR": str(dest.parent)})
+    tmp = dest.with_name(dest.name + ".part.gpkg")
+    tmp.unlink(missing_ok=True)
+    for strato, (origine, colonne, where) in _EDIFICI_STRATI.items():
+        tabella = pyogrio.read_dataframe(pbf, layer=origine, columns=colonne, where=where)
+        pyogrio.write_dataframe(tabella, tmp, layer=strato, driver="GPKG")
+    tmp.replace(dest)
+
+
 async def osm(radice: Path, manifest: dict[str, dict[str, Any]], url: str) -> None:
     cartella = radice / "osm"
-    for nome in OSM_ESTRATTI:
+    for nome in (*OSM_ESTRATTI, OSM_EDIFICI):
         # Estratto prima con `scripts/osm_data.sh`: da qui in poi lo si verifica.
         if (cartella / nome).exists() and _chiave(radice, cartella / nome) not in manifest:
             await _registra(radice, manifest, cartella / nome, url)
     mancanti = {n: w for n, w in OSM_ESTRATTI.items() if not (cartella / n).exists()}
-    if not mancanti:
+    senza_edifici = not (cartella / OSM_EDIFICI).exists()
+    if not mancanti and not senza_edifici:
         log.info("fetch_static.osm.presente")
         return
     pbf = cartella / Path(url).name
@@ -156,6 +187,10 @@ async def osm(radice: Path, manifest: dict[str, dict[str, Any]], url: str) -> No
         await asyncio.to_thread(_estrai, pbf, cartella / nome, where)
         await _registra(radice, manifest, cartella / nome, f"{url} [{where}]")
         log.info("fetch_static.osm.estratto", file=nome)
+    if senza_edifici:
+        await asyncio.to_thread(_estrai_edifici, pbf, cartella / OSM_EDIFICI)
+        await _registra(radice, manifest, cartella / OSM_EDIFICI, f"{url} [amenity]")
+        log.info("fetch_static.osm.estratto", file=OSM_EDIFICI)
 
 
 async def run() -> int:

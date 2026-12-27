@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from limen.api import dependencies
 from limen.api.endpoints import comuni as comuni_ep
 from limen.data.repos import comune_risk as comune_risk_repo
-from limen.data.repos import situation_repo
+from limen.data.repos import edifici_repo, situation_repo
 
 
 class _Cache:
@@ -264,3 +264,27 @@ def test_un_calcolo_fallito_serve_l_ultimo_dichiarandolo_vecchio(
     assert r.headers["X-Limen-Stale"] == "true"
     assert r.headers["Cache-Control"] == "no-store"
     assert r.json()["comuni"][0]["istat_code"] == "C001"
+
+
+def test_edifici_sensibili_non_caricati_e_comune_ignoto(monkeypatch: pytest.MonkeyPatch) -> None:
+    """«Non caricato» si dichiara; un comune che non esiste è un 404."""
+
+    async def per_comune(istat: str) -> dict[str, Any] | None:
+        if istat != "072006":
+            return None
+        return {
+            "disponibile": False,
+            "caricato": None,
+            "licenza": "ODbL",
+            "attribuzione": "© OpenStreetMap contributors",
+            "edifici": None,
+            "classi": None,
+        }
+
+    monkeypatch.setattr(edifici_repo, "per_comune", per_comune)
+    client = TestClient(_app(monkeypatch))
+    risposta = client.get("/api/comune/072006/edifici-sensibili")
+    assert risposta.status_code == 200
+    assert risposta.json()["disponibile"] is False
+    assert risposta.json()["edifici"] is None
+    assert client.get("/api/comune/999999/edifici-sensibili").status_code == 404

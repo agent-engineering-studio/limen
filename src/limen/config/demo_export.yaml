@@ -1583,6 +1583,7 @@ fuori:
   /api/cell/{cella}/rain-outlook: chiamata dal vivo al meteo
   /api/cell/{cella}/rain-models: chiamata dal vivo al meteo
   /api/weather/status: interroga dal vivo i servizi meteo
+  /api/comune/{istat}/edifici-sensibili: per ora solo nell'installazione (#1127)
   /api/situation/{istat}: collegamento a un servizio dell'installazione
   /api/sensori/registrazione: registrazioni di sensori
   /api/sensori/stazioni: registrazioni di sensori

@@ -282,6 +282,25 @@ voci:
     attribuzione: © OpenStreetMap contributors
     peso_gb: 2.0
 
+  - id: edifici_sensibili
+    nome: scuole, ospedali e caserme dei vigili del fuoco
+    a_cosa_serve: >-
+      Quante scuole, quanti ospedali e quante caserme stanno nelle celle a
+      rischio di un comune. Non entra nei punteggi né nelle allerte, si mostra
+      accanto. OpenStreetMap può essere incompleta. Si ricava dallo stesso
+      estratto delle strade, circa 2 GB, che si scarica se manca.
+    pericoli: [landslide, flood, wildfire]
+    livello: consigliato
+    misura: {tabella: osm_edifici}
+    variabile: LIMEN_OSM_EDIFICI
+    procura_con: limen fetch-static
+    fonte: OpenStreetMap (estratto Italia di Geofabrik)
+    url: https://www.openstreetmap.org
+    licenza: ODbL
+    attribuzione: © OpenStreetMap contributors
+    # Lo stesso estratto di `strade`: qui conta solo il file ricavato.
+    peso_gb: 0.02
+
   - id: litologia
     nome: litologia
     a_cosa_serve: >-

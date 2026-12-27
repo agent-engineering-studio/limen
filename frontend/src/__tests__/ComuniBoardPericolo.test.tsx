@@ -24,6 +24,8 @@ vi.mock("../lib/api-client", async (importActual) => {
       getComune,
       // Il confronto fra corse (#843) sta sotto il grafico: qui non serve.
       getComuneForecastRuns: () => new Promise(() => {}),
+      // Gli edifici sensibili (#1127) hanno i loro test.
+      getEdificiSensibili: () => new Promise(() => {}),
     },
   };
 });

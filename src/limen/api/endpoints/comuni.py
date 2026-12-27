@@ -20,10 +20,15 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Query, Response
 
 from limen.api.dependencies import CacheDep, DepsDep, SettingsDep
-from limen.api.schemas import ComuneDetailResponse, ComuneListResponse, ComuneRisk
+from limen.api.schemas import (
+    ComuneDetailResponse,
+    ComuneListResponse,
+    ComuneRisk,
+    EdificiSensibiliResponse,
+)
 from limen.core import comuni_boundaries, read_cache
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
-from limen.data.repos import comune_risk, forecast_runs_repo
+from limen.data.repos import comune_risk, edifici_repo, forecast_runs_repo
 
 router = APIRouter(tags=["comuni"])
 
@@ -110,6 +115,20 @@ async def get_comune(istat_code: str) -> ComuneDetailResponse:
     if detail is None:
         raise HTTPException(status_code=404, detail="comune non trovato")
     return ComuneDetailResponse(comune=ComuneRisk(**detail["comune"]), cells=detail["cells"])
+
+
+@router.get("/api/comune/{istat_code}/edifici-sensibili", response_model=EdificiSensibiliResponse)
+async def comune_edifici_sensibili(istat_code: str, response: Response) -> EdificiSensibiliResponse:
+    """Scuole, ospedali e caserme del comune e la classe delle celle in cui stanno (#1127).
+
+    Accanto al punteggio, che non ne dipende. OpenStreetMap può essere
+    incompleta, e la classe è della cella di 1 km, non dell'edificio.
+    """
+    dati = await edifici_repo.per_comune(istat_code)
+    if dati is None:
+        raise HTTPException(status_code=404, detail="comune non trovato")
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return EdificiSensibiliResponse(**dati)
 
 
 @router.get("/api/comune/{istat_code}/geometry")
