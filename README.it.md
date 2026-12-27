@@ -57,8 +57,13 @@ Limen parte senza chiavi. Alcuni dati Copernicus e NASA sono aperti e gratuiti, 
 | Portata dei fiumi (GloFAS) | [Copernicus EWDS](https://ewds.climate.copernicus.eu/how-to-api) | `COPERNICUS__EWDS_KEY` |
 | Fuochi visti dai satelliti | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/api/map_key/) | `FIRMS_MAP_KEY` |
 | Suolo impermeabilizzato (allagamenti in città) | [WEkEO](https://wekeo.copernicus.eu/register) | `WEKEO__USERNAME`, `WEKEO__PASSWORD` |
+| Immagini Sentinel (facoltative, per ora solo per le misure) | [Copernicus Data Space](https://dataspace.copernicus.eu/) | un file, indicato da `LIMEN_CDSE_SECRET_FILE` |
 
 Per WEkEO: compila il modulo, conferma con il link che arriva per email, poi scrivi nome utente e password nel `.env`, la password tra apici singoli. Sul sito di WEkEO accetta anche la licenza dei dati Copernicus sul suolo: senza, lo scarico viene rifiutato.
+
+## I dati di Copernicus
+
+Una parte importante dei dati viene da [Copernicus](https://eu-space.europa.eu/), il programma dell'Unione europea che osserva la Terra: la portata dei fiumi, le aree bruciate, le mappe delle alluvioni passate, l'uso del suolo, la pioggia storica. Il programma è gestito dalla Commissione europea; i marchi Copernicus appartengono all'Unione europea. Limen è un progetto indipendente: usare questi dati non vuol dire che l'Unione europea lo approvi.
 
 Limen aiuta a decidere. I suoi risultati sono stime, **non allerte ufficiali della Protezione Civile**.
 

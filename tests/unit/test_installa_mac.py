@@ -162,6 +162,16 @@ def test_disco_esterno(mac: Mac) -> None:
     assert f"--mount {disco}/limen:w" in mac.chiamate
 
 
+def test_le_credenziali_stanno_dove_docker_le_vede(mac: Mac) -> None:
+    """Colima monta solo la cartella dei dati: un secret fuori ferma `core` all'avvio."""
+    (mac.clone / "secrets").mkdir()
+    (mac.clone / "secrets" / "cdse.json").write_text("{}")
+    assert mac.lancia("--disco", "interno").returncode == 0
+    copia = mac.home / "limen-data" / "secrets" / "cdse.json"
+    assert mac.env["LIMEN_CDSE_SECRET_FILE"] == str(copia)
+    assert copia.stat().st_mode & 0o777 == 0o600
+
+
 def test_un_disco_non_montato_non_lascia_niente(mac: Mac) -> None:
     cartella = mac.home / "vuota"
     cartella.mkdir()

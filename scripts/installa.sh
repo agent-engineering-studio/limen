@@ -260,6 +260,11 @@ fi
 # la chiave CLMS, finché qualcuno non ne ha bisogno.
 if [ ! -f secrets/cdse.json ]; then
   imposta LIMEN_CDSE_SECRET_FILE /dev/null
+elif [ -n "$COLIMA" ] && [ -z "$(valore LIMEN_CDSE_SECRET_FILE)" ]; then
+  # Colima monta solo la cartella dei dati: da secrets/ il container non partirebbe.
+  mkdir -p "$COLIMA/secrets" && chmod 700 "$COLIMA/secrets"
+  install -m 600 secrets/cdse.json "$COLIMA/secrets/cdse.json"
+  imposta LIMEN_CDSE_SECRET_FILE "$COLIMA/secrets/cdse.json"
 fi
 
 # Le immagini seguono il commit di questo clone, anche con un tag già nel .env:
