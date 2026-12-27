@@ -15,16 +15,15 @@ import ConsumiAi from "../components/ConsumiAi";
 import ContributoEsperto from "../components/ContributoEsperto";
 import FasciaDemo, { eVecchia } from "../components/FasciaDemo";
 import FreshnessBadge from "../components/FreshnessBadge";
-import HomePage from "../components/HomePage";
 import InstallazionePage from "../components/InstallazionePage";
 import LabStoria from "../components/LabStoria";
-import NotificationsPage from "../components/NotificationsPage";
 import RegioniPage from "../components/RegioniPage";
 import RegistrazioneSensore from "../components/RegistrazioneSensore";
 import RiskMap from "../components/RiskMap";
 import SourceHealthPanel from "../components/SourceHealthPanel";
 import WeatherPage from "../components/WeatherPage";
 import WorkspacePage from "../components/WorkspacePage";
+import HomePage from "../components/zen/HomeZen";
 import { ApiClient, ApiClientError, defaultApiClient } from "../lib/api-client";
 import { copernicusModificato, meteoEcmwf } from "../lib/attribuzioni";
 import { INTERVALLO_COMUNE_ALLERTE_MS } from "../lib/comune-alerts-layer";
@@ -41,6 +40,9 @@ const manifest = vi.hoisted(() => ({ letto: null as {
     aoi: string[];
     bollettino_dpc: boolean;
   } | null }));
+
+// Il sito pubblico: `vite.config.ts` fa lo stesso scambio nella build.
+vi.mock("../pagine/prodotto", () => import("../pagine/pubbliche"));
 
 vi.mock("../lib/demo", async (originale) => ({
   ...(await originale<typeof import("../lib/demo")>()),
@@ -232,7 +234,6 @@ describe("pagine che chiedono un server", () => {
   it.each([
     ["installazione", <InstallazionePage key="i" />, "Installazione e salute"],
     ["sensori", <RegistrazioneSensore key="s" />, "Registrare un sensore"],
-    ["Telegram", <NotificationsPage key="t" />, "Le allerte del tuo comune su Telegram"],
   ])("%s si descrive e non chiede niente", (_nome, pagina, titolo) => {
     const percorsi = annotaRichieste();
     renderLingua(pagina);

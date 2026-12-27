@@ -1,257 +1,257 @@
-// «Notifiche» (#838): come ricevere le allerte di un comune su Telegram.
+// «Notifiche» sul sito pubblico (#1066): i comuni previsti sopra soglia e gli
+// avvisi partiti, dalla fotografia, e come ricevere i propri con
+// un'installazione. Mai iscritti, chat o token.
 //
-// Con il bot attivo spiega l'iscrizione; senza, dice a chi installa Limen
-// come crearne e collegarne uno. Se la lettura fallisce non dice né l'una
-// né l'altra cosa: un bot dichiarato attivo che non risponde è peggio di
-// una pagina che ammette di non sapere.
+// Un elenco vuoto dice se la previsione c'è e nessuno è sopra soglia, o se non
+// è stata calcolata: il secondo caso non è una giornata calma.
 
-import { Alert, Anchor, Code, List } from "@mantine/core";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { JSX } from "react";
 
+import { useNomiAoi } from "../lib/aoi-nomi";
 import { defaultApiClient } from "../lib/api-client";
-import { testi, useLingua, useTesti } from "../lib/i18n";
-import type { TelegramNotificationsResponse } from "../types";
-import { config } from "../lib/env";
-import SoloInstallata from "./SoloInstallata";
+import { NOMI_PERICOLO } from "../lib/hazard";
+import { locale, testi, useLingua, useTesti } from "../lib/i18n";
+import { RISK_LABEL_BY_LEVEL } from "../lib/risk-colors";
+import type { ComuneAlertItem, ComuneAlertsResponse, ForecastAlertsResponse, HazardType, RiskLevel } from "../types";
+import { InstallaLimen } from "./SoloInstallata";
+import { PassiBot } from "./StatoBot";
+
+const PERICOLI: readonly HazardType[] = ["landslide", "flood", "wildfire"];
+const ORIZZONTI = [24, 48, 72] as const;
+const ORE_AVVISI = 72;
+/** Quanti avvisi dà `/api/alerts/forecast` senza `limit`. */
+const TETTO_AVVISI = 50;
 
 const T = testi(
   {
-    demoTesto:
-      "Un bot Telegram avvisa chi si iscrive quando il pericolo di frana, allagamento o incendio sale nei comuni scelti. Il bot e le iscrizioni stanno in un'installazione di Limen: la demo non ne ha.",
     pagina: "Notifiche",
-    occhiello: "Monitoraggio · notifiche",
-    titolo: "Le allerte del tuo comune su Telegram",
-    lede: "Limen può scriverti su Telegram quando il pericolo di frana, allagamento o incendio sale nei comuni che scegli. Niente account: basta una chat con il bot.",
-    caricamento: "Controllo se le notifiche sono attive…",
-    errore:
-      "Non riesco a sapere adesso se le notifiche Telegram sono attive su questa installazione.",
-    riprova: "Riprova",
-    attivoTitolo: "Notifiche Telegram attive",
-    apri: (nome: string) => `Apri @${nome} su Telegram`,
-    senzaNome:
-      "Il bot è attivo, ma questa installazione non ne ha pubblicato il nome: chiedilo a chi la gestisce.",
-    comeTitolo: "Come iscriversi",
-    come: (max: number) => [
-      "Apri la chat con il bot e scrivi /start: ti spiega cosa fa e che dati tiene.",
-      "Scrivi /comune seguito dal nome, per esempio /comune Matera, oppure condividi la posizione: il bot trova il comune e non la conserva.",
-      `Puoi seguire fino a ${max} comuni.`,
-    ],
-    cosaTitolo: "Che cosa ricevi",
-    sempre: "sempre",
-    aRichiesta: "a richiesta",
-    comandiTitolo: "I comandi del bot",
-    stopTitolo: "Come smettere",
-    stop: "/rimuovi toglie un comune; /stop cancella la chat e tutte le iscrizioni. Bloccare il bot ha lo stesso effetto.",
-    privacy:
-      "Si conservano solo l'identificativo della chat, i codici ISTAT dei comuni scelti e le preferenze; mai la posizione.",
-    privacyLink: "Dati personali",
+    occhiello: "Analisi · notifiche",
+    titolo: "Notifiche e comuni previsti sopra soglia",
+    lede: "I comuni che la previsione di Limen mette sopra soglia nelle prossime 72 ore, per pericolo, e gli avvisi partiti nelle ultime 72.",
     ufficiale:
-      "Limen è un sistema sperimentale: non sostituisce gli avvisi ufficiali della Protezione Civile. Per gli allagamenti è una stima del modello, non un avviso di piena.",
-    spentoTitolo: "Notifiche Telegram non ancora attive su questa installazione",
-    spentoTesto:
-      "Chi gestisce questa installazione non ha ancora collegato un bot. Se sei tu, bastano tre passi.",
-    passiTitolo: "Attivare il bot (per chi installa Limen)",
-    passo1:
-      "Crea un bot dedicato con @BotFather: /newbot, poi scegli nome e username. Usane uno nuovo, separato da qualunque bot degli operatori: Limen legge i comandi in long polling, e un webhook o un altro poller sullo stesso token vanno in conflitto (Telegram risponde 409).",
-    passo2: "Nel file .env dell'installazione imposta:",
-    passo3:
-      "Ricrea i servizi: core esegue il bot (limen worker), api serve questa pagina.",
-    passo4:
-      "Ricarica questa pagina: deve dire «Notifiche Telegram attive». Il token resta nel .env: questa pagina e l'API non lo mostrano mai.",
+      "Sono stime di un modello sperimentale, non allerte ufficiali: per quelle c'è la Protezione Civile. Per gli allagamenti non è un avviso di piena.",
+    previsti: "Previsti sopra soglia",
+    fra: (h: number) => `fra ${h} ore`,
+    per: (giorno: string) => `per il ${giorno}`,
+    caricamento: "Leggo la fotografia…",
+    nonLetta: "Non calcolata o non disponibile in questa fotografia: non vuol dire che non ci sia pericolo.",
+    nessuno: (misurati: string) => `Nessun comune sopra soglia, su ${misurati} misurati.`,
+    quanti: (n: number) => (n === 1 ? "1 comune sopra soglia" : `${n} comuni sopra soglia`),
+    nonMisurati: (n: number) => (n === 1 ? "1 comune non misurato: non si sa." : `${n} comuni non misurati: non si sa.`),
+    avvisi: "Avvisi partiti nelle ultime 72 ore",
+    nessunAvviso: "Nessun avviso partito nelle ultime 72 ore.",
+    avvisiSenzaCorsa:
+      "Nessun avviso in elenco, ma non risulta che il controllo degli avvisi sia girato di recente: non vuol dire che non ci sia pericolo.",
+    avvisiNonLetti: "Gli avvisi non si leggono in questa fotografia.",
+    soloUltimi: (n: number) => `Sono i ${n} più recenti: possono essercene altri.`,
+    regione: "tutta la regione",
+    colonne: { quando: "Partito", dove: "Dove", pericolo: "Pericolo", orizzonte: "Per", classe: "Classe" },
+    ricevere: "Ricevere gli avvisi del tuo comune",
+    ricevereTesto:
+      "Un bot Telegram scrive a chi si iscrive quando il pericolo sale nei comuni scelti. Il bot sta in un'installazione di Limen, non su questo sito.",
   },
   {
-    demoTesto:
-      "A Telegram bot writes to subscribers when the landslide, flood or wildfire hazard rises in the municipalities they chose. The bot and its subscriptions live in a Limen installation: the demo has none.",
     pagina: "Notifications",
-    occhiello: "Monitoring · notifications",
-    titolo: "Your municipality's alerts on Telegram",
-    lede: "Limen can message you on Telegram when the landslide, flood or wildfire hazard rises in the municipalities you choose. No account: a chat with the bot is enough.",
-    caricamento: "Checking whether notifications are active…",
-    errore: "I cannot tell right now whether Telegram notifications are active on this installation.",
-    riprova: "Try again",
-    attivoTitolo: "Telegram notifications active",
-    apri: (nome: string) => `Open @${nome} on Telegram`,
-    senzaNome:
-      "The bot is active, but this installation has not published its name: ask whoever runs it.",
-    comeTitolo: "How to subscribe",
-    come: (max: number) => [
-      "Open the chat with the bot and send /start: it explains what it does and what data it keeps.",
-      "Send /comune followed by the name, for example /comune Matera, or share your location: the bot finds the municipality and does not keep it.",
-      `You can follow up to ${max} municipalities.`,
-    ],
-    cosaTitolo: "What you receive",
-    sempre: "always",
-    aRichiesta: "on request",
-    comandiTitolo: "The bot's commands",
-    stopTitolo: "How to stop",
-    stop: "/rimuovi removes a municipality; /stop deletes the chat and all its subscriptions. Blocking the bot has the same effect.",
-    privacy:
-      "Only the chat identifier, the ISTAT codes of the chosen municipalities and the preferences are kept; never the location.",
-    privacyLink: "Personal data",
+    occhiello: "Analysis · notifications",
+    titolo: "Notifications and municipalities forecast above threshold",
+    lede: "The municipalities that Limen's forecast puts above threshold in the next 72 hours, by hazard, and the notices sent in the last 72.",
     ufficiale:
-      "Limen is an experimental system: it does not replace the official Civil Protection warnings. For floods it is a model estimate, not a flood warning.",
-    spentoTitolo: "Telegram notifications are not active yet on this installation",
-    spentoTesto:
-      "Whoever runs this installation has not connected a bot yet. If that is you, three steps are enough.",
-    passiTitolo: "Turning the bot on (for whoever installs Limen)",
-    passo1:
-      "Create a dedicated bot with @BotFather: /newbot, then choose a name and a username. Use a new one, separate from any operator bot: Limen reads commands by long polling, and a webhook or another poller on the same token conflict (Telegram answers 409).",
-    passo2: "In the installation's .env file set:",
-    passo3: "Recreate the services: core runs the bot (limen worker), api serves this page.",
-    passo4:
-      "Reload this page: it must say «Telegram notifications active». The token stays in the .env: this page and the API never show it.",
+      "These are estimates by an experimental model, not official warnings: for those there is the Civil Protection. For floods it is not a flood warning.",
+    previsti: "Forecast above threshold",
+    fra: (h: number) => `in ${h} hours`,
+    per: (giorno: string) => `for ${giorno}`,
+    caricamento: "Reading the snapshot…",
+    nonLetta: "Not computed or not available in this snapshot: it does not mean there is no hazard.",
+    nessuno: (misurati: string) => `No municipality above threshold, out of ${misurati} measured.`,
+    quanti: (n: number) => (n === 1 ? "1 municipality above threshold" : `${n} municipalities above threshold`),
+    nonMisurati: (n: number) => (n === 1 ? "1 municipality not measured: unknown." : `${n} municipalities not measured: unknown.`),
+    avvisi: "Notices sent in the last 72 hours",
+    nessunAvviso: "No notice sent in the last 72 hours.",
+    avvisiSenzaCorsa:
+      "No notice listed, but there is no sign that the notice check ran recently: it does not mean there is no hazard.",
+    avvisiNonLetti: "Notices cannot be read in this snapshot.",
+    soloUltimi: (n: number) => `These are the ${n} most recent: there may be more.`,
+    regione: "whole region",
+    colonne: { quando: "Sent", dove: "Where", pericolo: "Hazard", orizzonte: "For", classe: "Class" },
+    ricevere: "Receiving your municipality's notices",
+    ricevereTesto:
+      "A Telegram bot writes to subscribers when the hazard rises in the municipalities they chose. The bot lives in a Limen installation, not on this site.",
   },
 );
 
-const ENV_BOT = [
-  "NOTIFICATIONS__TELEGRAM__BOT_TOKEN=<token>",
-  "NOTIFICATIONS__TELEGRAM__BOT_USERNAME=<username>",
-  "NOTIFICATIONS__TELEGRAM__SUBSCRIPTIONS__ENABLED=true",
-].join("\n");
-
-const RICREA = "docker compose up -d --no-deps api core";
+type Letto<V> = V | "errore" | null;
 
 export default function NotificationsPage(): JSX.Element {
-  return config.demo ? <Descritta /> : <Notifiche />;
-}
-
-function Descritta(): JSX.Element {
   const t = useTesti(T);
-  return (
-    <div className="explainer sci">
-      <SoloInstallata titolo={t.titolo} descrizione={t.demoTesto} />
-    </div>
-  );
-}
-
-function Notifiche(): JSX.Element {
-  const t = useTesti(T);
-  const [stato, setStato] = useState<TelegramNotificationsResponse | null>(null);
-  const [errore, setErrore] = useState(false);
-  const [tentativo, setTentativo] = useState(0);
-  const riprova = useCallback(() => setTentativo((n) => n + 1), []);
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    setErrore(false);
-    defaultApiClient
-      .getTelegramNotifications(ctrl.signal)
-      .then(setStato)
-      .catch(() => {
-        if (!ctrl.signal.aborted) setErrore(true);
-      });
-    return () => ctrl.abort();
-  }, [tentativo]);
-
+  const { lingua } = useLingua();
   return (
     <div className="explainer sci" aria-label={t.pagina}>
       <header>
         <p className="exp-eyebrow">{t.occhiello}</p>
         <h2>{t.titolo}</h2>
         <p className="exp-lede">{t.lede}</p>
+        <p role="note">{t.ufficiale}</p>
       </header>
-      {errore ? (
-        <Alert color="gray" role="alert">
-          {t.errore}{" "}
-          <button type="button" onClick={riprova}>
-            {t.riprova}
-          </button>
-        </Alert>
-      ) : !stato ? (
-        <p role="status">{t.caricamento}</p>
-      ) : stato.configured ? (
-        <Attivo stato={stato} />
-      ) : (
-        <Spento />
-      )}
+      <section aria-labelledby="notifiche-previsti">
+        <h3 id="notifiche-previsti">{t.previsti}</h3>
+        {PERICOLI.map((h) => (
+          <section key={h} aria-label={NOMI_PERICOLO[lingua][h]}>
+            <h4>{NOMI_PERICOLO[lingua][h]}</h4>
+            <ul>
+              {ORIZZONTI.map((ore) => (
+                <Previsti key={ore} pericolo={h} ore={ore} />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </section>
+      <Avvisi />
+      <section aria-labelledby="notifiche-ricevere">
+        <h3 id="notifiche-ricevere">{t.ricevere}</h3>
+        <p>
+          {t.ricevereTesto} <InstallaLimen />
+        </p>
+        <PassiBot />
+      </section>
     </div>
   );
 }
 
-function Attivo({ stato }: { stato: TelegramNotificationsResponse }): JSX.Element {
+function Previsti({ pericolo, ore }: { pericolo: HazardType; ore: number }): JSX.Element {
   const t = useTesti(T);
   const { lingua } = useLingua();
-  const descr = (x: { description_it: string; description_en: string }): string =>
-    lingua === "en" ? x.description_en : x.description_it;
+  const loc = locale(lingua);
+  const [dati, setDati] = useState<Letto<ComuneAlertsResponse>>(null);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    defaultApiClient
+      .getComuneAlerts(pericolo, ore, ctrl.signal)
+      .then(setDati)
+      .catch(() => {
+        if (!ctrl.signal.aborted) setDati("errore");
+      });
+    return () => ctrl.abort();
+  }, [pericolo, ore]);
+
+  const quando = t.fra(ore);
+  if (dati === null) return <li>{quando}: <span role="status">{t.caricamento}</span></li>;
+  if (dati === "errore" || !dati.day || dati.items.every((c) => c.alert === null)) {
+    return <li>{quando}: {t.nonLetta}</li>;
+  }
+  const sopra = dati.items.filter((c) => c.alert === true);
+  const ignoti = dati.items.filter((c) => c.alert === null).length;
+  const giorno = new Date(`${dati.day}T12:00:00Z`).toLocaleDateString(loc, { day: "numeric", month: "long" });
   return (
-    <>
-      <Alert color="teal" title={t.attivoTitolo}>
-        {stato.bot_url && stato.bot_username ? (
-          <Anchor href={stato.bot_url} target="_blank" rel="noreferrer">
-            {t.apri(stato.bot_username)}
-          </Anchor>
-        ) : (
-          t.senzaNome
-        )}
-      </Alert>
-      <section className="salute" aria-labelledby="notifiche-come">
-        <h3 id="notifiche-come">{t.comeTitolo}</h3>
-        <List type="ordered">
-          {t.come(stato.max_municipalities).map((r) => (
-            <List.Item key={r}>{r}</List.Item>
-          ))}
-        </List>
-      </section>
-      <section className="salute" aria-labelledby="notifiche-cosa">
-        <h3 id="notifiche-cosa">{t.cosaTitolo}</h3>
-        <List>
-          {stato.messages.map((m) => (
-            <List.Item key={m.kind}>
-              <strong>{m.command === null ? t.sempre : t.aRichiesta}</strong> — {descr(m)}
-            </List.Item>
-          ))}
-        </List>
-      </section>
-      <section className="salute" aria-labelledby="notifiche-comandi">
-        <h3 id="notifiche-comandi">{t.comandiTitolo}</h3>
-        <List>
-          {stato.commands.map((c) => (
-            <List.Item key={c.command}>
-              <Code>{c.usage}</Code> — {descr(c)}
-            </List.Item>
-          ))}
-        </List>
-      </section>
-      <section className="salute" aria-labelledby="notifiche-stop">
-        <h3 id="notifiche-stop">{t.stopTitolo}</h3>
-        <p>{t.stop}</p>
-        <p>
-          {t.privacy} <Anchor href="#/privacy">{t.privacyLink}</Anchor>
-        </p>
-        <p className="installazione-nota">{t.ufficiale}</p>
-      </section>
-    </>
+    <li>
+      {quando}, {t.per(giorno)}:{" "}
+      {sopra.length === 0 ? (
+        t.nessuno((dati.items.length - ignoti).toLocaleString(loc))
+      ) : (
+        <details>
+          <summary>{t.quanti(sopra.length)}</summary>
+          <PerRegione comuni={sopra} />
+        </details>
+      )}
+      {ignoti > 0 ? <> {t.nonMisurati(ignoti)}</> : null}
+    </li>
   );
 }
 
-function Spento(): JSX.Element {
-  const t = useTesti(T);
+function PerRegione({ comuni }: { comuni: readonly ComuneAlertItem[] }): JSX.Element {
+  const nome = useNomiAoi();
+  const { lingua } = useLingua();
+  const regioni = new Map<string, ComuneAlertItem[]>();
+  for (const c of comuni) regioni.set(c.aoi_id, [...(regioni.get(c.aoi_id) ?? []), c]);
   return (
-    <>
-      <Alert color="gray" title={t.spentoTitolo}>
-        {t.spentoTesto}
-      </Alert>
-      <section className="salute" aria-labelledby="notifiche-passi">
-        <h3 id="notifiche-passi">{t.passiTitolo}</h3>
-        <List type="ordered">
-          <List.Item>
-            {t.passo1}{" "}
-            <Anchor href="https://t.me/BotFather" target="_blank" rel="noreferrer">
-              @BotFather
-            </Anchor>
-          </List.Item>
-          <List.Item>
-            {t.passo2}
-            <Code block>{ENV_BOT}</Code>
-          </List.Item>
-          <List.Item>
-            {t.passo3}
-            <Code block>{RICREA}</Code>
-          </List.Item>
-          <List.Item>{t.passo4}</List.Item>
-        </List>
-      </section>
-    </>
+    <dl>
+      {[...regioni]
+        .sort((a, b) => b[1].length - a[1].length)
+        .map(([aoi, dentro]) => (
+          <div key={aoi}>
+            <dt>
+              {nome(aoi)} ({dentro.length})
+            </dt>
+            <dd>
+              {[...dentro]
+                .sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
+                .map((c) => (c.level ? `${c.name} (${RISK_LABEL_BY_LEVEL[lingua][c.level]})` : c.name))
+                .join(", ")}
+            </dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+
+function Avvisi(): JSX.Element {
+  const t = useTesti(T);
+  const nome = useNomiAoi();
+  const { lingua } = useLingua();
+  const loc = locale(lingua);
+  const [avvisi, setAvvisi] = useState<Letto<ForecastAlertsResponse>>(null);
+  const [controllati, setControllati] = useState<boolean | null>(null);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const fallita = () => {
+      if (!ctrl.signal.aborted) setAvvisi("errore");
+    };
+    defaultApiClient.getForecastAlerts({ sinceHours: ORE_AVVISI }, ctrl.signal).then(setAvvisi).catch(fallita);
+    defaultApiClient
+      .getForecastSchedule(ctrl.signal)
+      .then((s) => setControllati(s.notices_checked === true))
+      .catch(() => {
+        if (!ctrl.signal.aborted) setControllati(false);
+      });
+    return () => ctrl.abort();
+  }, []);
+
+  return (
+    <section aria-labelledby="notifiche-avvisi">
+      <h3 id="notifiche-avvisi">{t.avvisi}</h3>
+      {avvisi === null || controllati === null ? (
+        <p role="status">{t.caricamento}</p>
+      ) : avvisi === "errore" ? (
+        <p>{t.avvisiNonLetti}</p>
+      ) : avvisi.items.length === 0 ? (
+        <p>{controllati ? t.nessunAvviso : t.avvisiSenzaCorsa}</p>
+      ) : (
+        <div className="guida-tabella">
+          <table>
+            <thead>
+              <tr>
+                {Object.entries(t.colonne).map(([k, v]) => (
+                  <th key={k} scope="col">
+                    {v}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {avvisi.items.map((a) => (
+                <tr key={`${a.dispatched_at}-${a.aoi_id}-${a.istat_code ?? ""}-${a.hazard_type}-${a.horizon_h}`}>
+                  <td>
+                    {new Date(a.dispatched_at).toLocaleString(loc, {
+                      timeZone: "Europe/Rome",
+                      day: "2-digit",
+                      month: "2-digit",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </td>
+                  <td>
+                    {a.comune ? `${a.comune}, ${nome(a.aoi_id)}` : `${nome(a.aoi_id)}, ${t.regione}`}
+                  </td>
+                  <td>{NOMI_PERICOLO[lingua][a.hazard_type]}</td>
+                  <td>{t.fra(a.horizon_h)}</td>
+                  <td>{RISK_LABEL_BY_LEVEL[lingua][a.max_level as RiskLevel] ?? a.max_level}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {avvisi.items.length >= TETTO_AVVISI ? <p>{t.soloUltimi(TETTO_AVVISI)}</p> : null}
+        </div>
+      )}
+    </section>
   );
 }

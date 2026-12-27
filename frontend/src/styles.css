@@ -6359,9 +6359,13 @@ html[lang="en"] .app-nav a {
   display: flex;
   flex-direction: column;
 }
+/* Scorre la pagina intera, piè di pagina compreso. */
+.app-shell:not(.is-home) > .app-main:not(.is-dashboard) {
+  display: block;
+  overflow-y: auto;
+}
 .app-main > .explainer-area {
-  flex: 1 1 auto;
-  min-height: 0;
+  overflow-y: visible;
 }
 .app-shell:not(.is-home) > .app-main.is-dashboard {
   display: grid;
@@ -6392,11 +6396,7 @@ html[lang="en"] .app-nav a {
   outline-offset: 2px;
 }
 
-/* --- Le tre modalità --- */
-.app-nav-modi {
-  gap: 2px;
-  align-items: center;
-}
+/* --- Le voci che ne aprono altre --- */
 .nav-modo {
   display: inline-flex;
   align-items: center;
@@ -6418,12 +6418,7 @@ html[lang="en"] .app-nav a {
   background: var(--hover);
   box-shadow: inset 0 -2px 0 var(--accent);
 }
-.nav-modo-voce {
-  color: var(--muted);
-  font-weight: 500;
-}
 .nav-modo:focus-visible,
-.nav-burger:focus-visible,
 .foglio-maniglia:focus-visible,
 .sb-pericolo:focus-visible,
 .sb-fonti:focus-visible,
@@ -6465,97 +6460,6 @@ html[lang="en"] .app-nav a {
   font-weight: 700;
   box-shadow: inset 2px 0 0 var(--accent);
 }
-.nav-burger {
-  display: none;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
-}
-.nav-cassetto {
-  position: fixed;
-  inset: 0 auto 0 0;
-  width: min(320px, 85vw);
-  max-width: none;
-  height: 100%;
-  max-height: none;
-  margin: 0;
-  padding: 12px 16px 24px;
-  border: 0;
-  border-right: 1px solid var(--panel-border);
-  background: var(--panel);
-  color: var(--ink);
-  overflow-y: auto;
-}
-.nav-cassetto::backdrop {
-  background: rgb(0 0 0 / 55%);
-}
-.nav-cassetto-testa {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.nav-cassetto-testa h2 {
-  margin: 0;
-  font-size: 16px;
-}
-.nav-cassetto-chiudi {
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--ink);
-  font-size: 16px;
-  cursor: pointer;
-}
-.nav-cassetto-chiudi:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.nav-cassetto nav {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 8px;
-}
-.nav-cassetto h3 {
-  margin: 16px 0 6px;
-  font: 600 11px var(--font-mono);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.nav-cassetto ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.nav-cassetto a {
-  display: block;
-  padding: 10px 12px;
-  border-radius: 8px;
-  color: var(--ink-soft);
-  text-decoration: none;
-  font-size: 15px;
-}
-.nav-cassetto a.on {
-  color: var(--ink);
-  font-weight: 700;
-  background: var(--hover);
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-.nav-cassetto a:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
 /* --- Ricerca, con l'esito dell'Invio --- */
 .cerca-comune {
   position: relative;
@@ -6731,15 +6635,15 @@ html[lang="en"] .app-nav a {
     gap: 8px 12px;
     padding: 8px 12px;
   }
-  .app-nav-modi,
   .app-header .header-spazio,
   .app-header .header-meta,
   .brand-tag {
     display: none;
   }
-  .nav-burger {
-    display: inline-flex;
-    order: -1;
+  .app-header > .app-nav {
+    order: 3;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
   }
   .app-header .lingua-switch {
     margin-left: auto;
@@ -8643,4 +8547,32 @@ html[lang="en"] .app-nav a {
 .solo-installata {
   max-width: 60ch;
   padding: 16px 0;
+}
+
+/* --- Il piè di pagina, nei due prodotti (#1066) --- */
+.zen-pie {
+  max-width: 660px;
+  margin: 0 auto;
+  padding-inline: 24px;
+}
+.zen-pie {
+  padding-block: 40px 48px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.zen-pie p {
+  margin: 0 0 8px;
+}
+.zen-pie a,
+.zen-pie .link-demo a {
+  color: var(--ink-soft);
+}
+.zen-pie-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.zen-pie .link-demo {
+  justify-content: flex-start;
 }

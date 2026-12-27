@@ -6,6 +6,7 @@ import type { JSX } from "react";
 import { GUIDA_FILE, GUIDA_FILE_EN, GUIDA_MARKDOWN, GUIDA_MARKDOWN_EN } from "../content/guida";
 import { testi, useTesti } from "../lib/i18n";
 import DocPage, { sezioneDa } from "./DocPage";
+import { COMPONENTI_GUIDA } from "./figure";
 
 const ROUTE = "#/come-funziona";
 
@@ -46,6 +47,7 @@ export default function GuidaPage(): JSX.Element {
       markdown={{ it: GUIDA_MARKDOWN, en: GUIDA_MARKDOWN_EN }}
       file={{ it: GUIDA_FILE, en: GUIDA_FILE_EN }}
       route={ROUTE}
+      componenti={COMPONENTI_GUIDA}
       indice={t.indice}
       coda={
         <>

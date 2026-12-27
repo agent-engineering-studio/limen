@@ -8,7 +8,7 @@
 // `#/come-funziona/i-tre-motori` deve aprire la stessa sezione in entrambe
 // le lingue. Un test Python tiene uguale la struttura dei due file.
 
-import { Fragment, Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import type { ComponentType, JSX, ReactNode } from "react";
 
 import type { Lingua } from "../lib/i18n";
@@ -17,18 +17,6 @@ import type { Block, Inline } from "../lib/markdown";
 import { parseInline, parseMarkdown, slugify } from "../lib/markdown";
 import RiskFlowDiagram from "./RiskFlowDiagram";
 import CopiaLink from "./CopiaLink";
-import Simulatore from "./Simulatore";
-
-// Le figure pesano: si scaricano solo quando la pagina le incontra.
-const FiguraAlluvione = lazy(() => import("./figure/alluvione"));
-const FiguraFrane = lazy(() => import("./figure/frane"));
-const FiguraNonMisurato = lazy(() => import("./figure/non-misurato"));
-
-const pigra = (Figura: ComponentType) => () => (
-  <Suspense fallback={null}>
-    <Figura />
-  </Suspense>
-);
 
 /** La sezione chiesta dall'hash: `<route>/<sezione>`, o nessuna. */
 export function sezioneDa(route: string, hash: string): string | null {
@@ -70,17 +58,14 @@ function inline(text: string, key: string): JSX.Element[] {
 
 // I componenti che il Markdown incorpora con `<!-- componente: nome -->`:
 // su GitHub il commento non si vede, nella SPA diventa il componente.
-const COMPONENTI: Record<string, () => JSX.Element> = {
-  simulatore: Simulatore,
-  "figura-alluvione": pigra(FiguraAlluvione),
-  "figura-frane": pigra(FiguraFrane),
-  "figura-non-misurato": pigra(FiguraNonMisurato),
-};
+// Li passa la pagina che li usa, così le altre non li portano nel bundle.
+export type Componenti = Record<string, ComponentType>;
 
 interface Titoli {
   route: string;
   copia: (titolo: string) => string;
   dopoTitolo?: (ancora: string) => ReactNode;
+  componenti?: Componenti;
 }
 
 /** Il testo di un titolo senza la marcatura: è il nome letto dal pulsante. */
@@ -178,7 +163,7 @@ function renderBlock(
         </div>
       );
     case "component": {
-      const Componente = COMPONENTI[block.name];
+      const Componente = titoli.componenti?.[block.name];
       return Componente ? <Componente key={key} /> : null;
     }
   }
@@ -222,6 +207,8 @@ export interface DocPageProps {
   coda?: ReactNode;
   /** Ciò che una pagina aggiunge sotto un titolo, data la sua ancora italiana. */
   dopoTitolo?: (ancora: string) => ReactNode;
+  /** I componenti che il suo Markdown incorpora. */
+  componenti?: Componenti;
 }
 
 export default function DocPage({
@@ -231,6 +218,7 @@ export default function DocPage({
   indice: nomeIndice,
   coda,
   dopoTitolo,
+  componenti,
 }: DocPageProps): JSX.Element {
   const { lingua } = useLingua();
   const t = useTesti(T);
@@ -308,7 +296,7 @@ export default function DocPage({
       </nav>
       <article className="explainer docs guida-testo">
         {blocks.map((b, i) =>
-          renderBlock(b, i, ancoraDi[i] ?? "", { route, copia: t.copia, dopoTitolo }),
+          renderBlock(b, i, ancoraDi[i] ?? "", { route, copia: t.copia, dopoTitolo, componenti }),
         )}
         {coda}
         <p className="docs-source">

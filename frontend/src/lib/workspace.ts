@@ -3,7 +3,7 @@
 // per questo — la scelta vive nel localStorage e nel link, che è l'unico modo
 // di passarla a un collega. Nessun dato personale: solo codici ISTAT.
 
-import { FONTI } from "./fonti";
+import { FONTI_EXPORT } from "./fonti-export";
 import { AVVISO_DI_PIENA, copernicusModificato, meteoEcmwf } from "./attribuzioni";
 import type { Lingua } from "./i18n";
 import type {
@@ -167,13 +167,7 @@ export const DISCLAIMER: Record<Lingua, string> = {
 /** Le fonti che entrano nel calcolo, più i confini ISTAT: quelle che stanno
  *  dietro ai numeri esportati. L'elenco completo è `#/fonti`. */
 export function exportSources(lingua: Lingua): ExportSource[] {
-  return FONTI.filter((f) => f.ruolo === "calcolo" || f.id === "istat").map((f) => ({
-    holder: f.ente,
-    dataset: f.dataset[lingua],
-    licence: f.licenza,
-    attribution: f.attribuzione?.[lingua] ?? null,
-    url: f.url,
-  }));
+  return FONTI_EXPORT[lingua].map((f) => ({ ...f }));
 }
 
 export function buildProvenance(args: {

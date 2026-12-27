@@ -6,8 +6,7 @@ import * as maplibregl from "maplibre-gl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "../App";
-import AppNav from "../components/AppNav";
-import HomePage from "../components/HomePage";
+import HomePage from "../components/zen/HomeZen";
 import { segnaSito } from "../components/zen/sito";
 import { ApiClient, ApiClientError } from "../lib/api-client";
 import { copernicusModificato, meteoEcmwf } from "../lib/attribuzioni";
@@ -15,8 +14,10 @@ import { BMC_PAGINA } from "../lib/buymeacoffee";
 import { config } from "../lib/env";
 import { HazardProvider } from "../lib/hazard";
 import { MapStateProvider } from "../lib/map-state";
-import { pageFromHash } from "../lib/navigation";
 import { render } from "../test-utils";
+
+// Il sito pubblico: `vite.config.ts` fa lo stesso scambio nella build.
+vi.mock("../pagine/prodotto", () => import("../pagine/pubbliche"));
 
 vi.mock("../lib/demo", async (originale) => {
   const manifest = {
@@ -82,53 +83,6 @@ describe("l'attributo del sito pubblico", () => {
     expect(document.documentElement.hasAttribute("data-sito")).toBe(false);
     segnaSito(true);
     expect(document.documentElement.getAttribute("data-sito")).toBe("pubblico");
-  });
-});
-
-describe("menu del sito pubblico", () => {
-  it("ha esattamente le quattro voci", () => {
-    render(<AppNav page="home" />);
-
-    expect(screen.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["Mappa", "#/dashboard"],
-      ["Wiki", "#/wiki"],
-      ["Dati", "#/fonti"],
-      ["Installa", "#/installare"],
-    ]);
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
-  it.each([
-    ["#/dashboard", "Mappa"],
-    ["#/wiki", "Wiki"],
-    ["#/come-funziona", "Wiki"],
-    ["#/algoritmi", "Wiki"],
-    ["#/collegamenti", "Wiki"],
-    ["#/integrazioni", "Wiki"],
-    ["#/modello", "Wiki"],
-    ["#/verifiche", "Wiki"],
-    ["#/atlante", "Wiki"],
-    ["#/lab", "Wiki"],
-    ["#/regioni", "Wiki"],
-    ["#/fonti", "Dati"],
-    ["#/installare", "Installa"],
-  ])("%s accende «%s»", (rotta, voce) => {
-    render(<AppNav page={pageFromHash(rotta)} />);
-
-    const accese = screen.getAllByRole("link").filter((a) => a.hasAttribute("aria-current"));
-    expect(accese.map((a) => a.textContent)).toEqual([voce]);
-  });
-
-  it("la home non accende niente", () => {
-    render(<AppNav page="home" />);
-    expect(screen.getAllByRole("link").some((a) => a.hasAttribute("aria-current"))).toBe(false);
-  });
-
-  it("senza demo restano le modalità di oggi", () => {
-    demo(false);
-    render(<AppNav page="dashboard" />);
-    expect(screen.getByRole("button", { name: /Monitoraggio/ })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Installa" })).toBeNull();
   });
 });
 

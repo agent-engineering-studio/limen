@@ -13,7 +13,7 @@ import {
   righeComponenti,
 } from "../components/SpiegazioneCella";
 import { defaultApiClient } from "../lib/api-client";
-import { sezioneComponente } from "../lib/collegamenti";
+import { sezioneComponente } from "../lib/sezioni-algoritmi";
 import { HazardProvider } from "../lib/hazard";
 import { render, screen, within } from "../test-utils";
 import type { CellBreakdownResponse } from "../types";

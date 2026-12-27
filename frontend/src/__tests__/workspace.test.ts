@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { modeOfPage, pageFromHash } from "../lib/navigation";
+import { MENU_PUBBLICO, pageFromHash, vociAttive } from "../lib/navigation";
 import {
   MAX_PINS,
   STORAGE_KEY,
@@ -37,7 +37,7 @@ describe("il workspace: rotta e stato", () => {
     expect(pageFromHash("#/workspace")).toBe("workspace");
     expect(pageFromHash("#/workspace?comuni=072006")).toBe("workspace");
     expect(pageFromHash("#/workspace/dossier/072006")).toBe("workspace");
-    expect(modeOfPage("workspace")).toBe("analysis");
+    expect(vociAttive(MENU_PUBBLICO, "workspace")[0]).toBe("analysis");
     expect(viewFromHash("#/workspace/dossier/072006")).toEqual({ kind: "dossier", istat: "072006" });
     expect(viewFromHash("#/workspace")).toEqual({ kind: "list", shared: null });
     expect(viewFromHash("#/workspace?comuni=072006,071024")).toEqual({

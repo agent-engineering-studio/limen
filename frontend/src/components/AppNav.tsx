@@ -1,43 +1,31 @@
-// La navigazione della testata in tre modalità (#840): Monitoraggio,
-// Analisi, Ricerca. Sul desktop ogni modalità è un menu; sotto i 900 px un
-// solo bottone apre un cassetto con tutte e tre. I due rami stanno sempre
-// nel DOM e il CSS mostra quello giusto: un `matchMedia` renderebbe la
-// testata diversa nei test e al primo disegno.
+// Il menu della testata: quello del sito pubblico e quello dell'installazione
+// (#1066). Le voci che ne aprono altre sono una disclosure.
 
-import { useCallback, useRef, useState } from "react";
+import { useState } from "react";
 import type { JSX } from "react";
 import { Popover, UnstyledButton, useMantineColorScheme, type MantineColorScheme } from "@mantine/core";
 
 import { config } from "../lib/env";
 import { testi, useTesti } from "../lib/i18n";
 import {
-  NAV_GROUPS,
-  itemOfPage,
-  modeOfPage,
+  MENU_INSTALLAZIONE,
+  MENU_PUBBLICO,
+  vociAttive,
   type NavGroup,
   type NavItemId,
-  type NavMode,
   type Page,
 } from "../lib/navigation";
+import { indirizzoPubblico } from "../lib/sito-pubblico";
 
 const T = testi(
   {
     navigazione: "Navigazione",
-    apriMenu: "Apri il menu",
-    chiudiMenu: "Chiudi il menu",
-    menu: "Menu",
-    home: "Home",
-    dati: "Dati",
-    installa: "Installa",
     tema: "Tema",
     nomeTema: { light: "Chiaro", dark: "Scuro", auto: "Come il sistema" } satisfies Record<MantineColorScheme, string>,
-    modo: {
-      monitoring: "Monitoraggio",
-      analysis: "Analisi",
-      research: "Ricerca",
-    } satisfies Record<NavMode, string>,
+    sitoPubblico: "Sito pubblico",
     voce: {
       map: "Mappa",
+      analysis: "Analisi",
       regions: "Regioni da monitorare",
       layers: "Catalogo livelli",
       notifications: "Notifiche",
@@ -45,27 +33,22 @@ const T = testi(
       atlas: "Atlante degli eventi",
       workspace: "Workspace territoriale",
       laboratory: "Laboratorio",
+      experiments: "Esperimenti",
       observatory: "Osservatorio scientifico",
-      guide: "Come funziona",
-      integrations: "Integrazioni",
-      sensors: "Sensori",
-      sources: "Fonti",
-      weather: "Meteo",
+      wiki: "Wiki",
+      data: "Dati",
+      install: "Installa",
+      status: "Stato dell'installazione",
     } satisfies Record<NavItemId, string>,
   },
   {
     navigazione: "Navigation",
-    apriMenu: "Open the menu",
-    chiudiMenu: "Close the menu",
-    menu: "Menu",
-    home: "Home",
-    dati: "Data",
-    installa: "Install",
     tema: "Theme",
     nomeTema: { light: "Light", dark: "Dark", auto: "Same as the system" },
-    modo: { monitoring: "Monitoring", analysis: "Analysis", research: "Research" },
+    sitoPubblico: "Public site",
     voce: {
       map: "Map",
+      analysis: "Analysis",
       regions: "Regions to watch",
       layers: "Layer catalogue",
       notifications: "Notifications",
@@ -73,44 +56,35 @@ const T = testi(
       atlas: "Events atlas",
       workspace: "Territorial workspace",
       laboratory: "Laboratory",
+      experiments: "Experiments",
       observatory: "Scientific observatory",
-      guide: "How it works",
-      integrations: "Integrations",
-      sensors: "Sensors",
-      sources: "Sources",
-      weather: "Weather",
+      wiki: "Wiki",
+      data: "Data",
+      install: "Install",
+      status: "State of the installation",
     },
   },
 );
 
-/** Una modalità come disclosure e non come `role="menu"`: sono link di
+/** Un gruppo come disclosure e non come `role="menu"`: sono link di
  *  navigazione, e un menu applicativo cambierebbe i tasti con cui si
- *  percorrono. Il Popover è già nel bundle per i livelli della mappa. */
-function ModoNav({
-  gruppo,
-  attivo,
-  voceAttiva,
-}: {
-  gruppo: NavGroup;
-  attivo: boolean;
-  voceAttiva: NavItemId | null;
-}): JSX.Element {
+ *  percorrono. */
+function GruppoNav({ gruppo, attive }: { gruppo: NavGroup; attive: readonly NavItemId[] }): JSX.Element {
   const t = useTesti(T);
   const [aperto, setAperto] = useState(false);
-  const idElenco = `nav-elenco-${gruppo.mode}`;
+  const idElenco = `nav-elenco-${gruppo.id}`;
   return (
     <Popover
       opened={aperto}
       onChange={setAperto}
       position="bottom-start"
       offset={6}
-      shadow="md"
       withRoles={false}
       returnFocus
     >
       <Popover.Target>
         <UnstyledButton
-          className={`nav-modo ${attivo ? "on" : ""}`}
+          className={`nav-modo ${attive.includes(gruppo.id) ? "on" : ""}`}
           aria-expanded={aperto}
           aria-controls={idElenco}
           onClick={() => setAperto((a) => !a)}
@@ -119,12 +93,7 @@ function ModoNav({
             if (e.key === "Escape") setAperto(false);
           }}
         >
-          <span>{t.modo[gruppo.mode]}</span>
-          {attivo && voceAttiva ? (
-            // La voce aperta accanto alla modalità: senza, «Ricerca»
-            // evidenziata non dice se si è sulla guida o sulle fonti.
-            <span className="nav-modo-voce">· {t.voce[voceAttiva]}</span>
-          ) : null}
+          <span>{t.voce[gruppo.id]}</span>
           <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
             <path d="M2 3.5l3 3 3-3" stroke="currentColor" strokeWidth="1.5" fill="none" />
           </svg>
@@ -136,8 +105,8 @@ function ModoNav({
             <li key={i.id}>
               <a
                 href={i.href}
-                aria-current={i.id === voceAttiva ? "page" : undefined}
-                className={i.id === voceAttiva ? "on" : ""}
+                aria-current={attive.includes(i.id) ? "page" : undefined}
+                className={attive.includes(i.id) ? "on" : ""}
                 onClick={() => setAperto(false)}
               >
                 {t.voce[i.id]}
@@ -197,122 +166,34 @@ function IconaTema({ tema }: { tema: MantineColorScheme }): JSX.Element {
   );
 }
 
-/** Le quattro voci del sito pubblico. Ogni pagina che non è di un'altra voce
- *  è dentro la wiki. */
-function NavPubblica({ page }: { page: Page }): JSX.Element {
-  const t = useTesti(T);
-  const attiva =
-    page === "home" || page === "privacy" || page === "partecipare"
-      ? null
-      : page === "dashboard"
-        ? "mappa"
-        : page === "fonti"
-          ? "dati"
-          : page === "installare" || page === "installazione"
-            ? "installa"
-            : "wiki";
-  const voci = [
-    { id: "mappa", href: "#/dashboard", testo: t.voce.map },
-    { id: "wiki", href: "#/wiki", testo: "Wiki" },
-    { id: "dati", href: "#/fonti", testo: t.dati },
-    { id: "installa", href: "#/installare", testo: t.installa },
-  ];
-  return (
-    <nav className="zen-nav" aria-label={t.navigazione}>
-      {voci.map((v) => (
-        <a key={v.id} href={v.href} aria-current={v.id === attiva ? "page" : undefined}>
-          {v.testo}
-        </a>
-      ))}
-    </nav>
-  );
-}
-
 export function AppNav({ page }: { page: Page }): JSX.Element {
-  return config.demo ? <NavPubblica page={page} /> : <NavModi page={page} />;
-}
-
-function NavModi({ page }: { page: Page }): JSX.Element {
   const t = useTesti(T);
-  const [aperto, setAperto] = useState(false);
-  const cassetto = useRef<HTMLDialogElement | null>(null);
-  const apri = useCallback(() => {
-    cassetto.current?.showModal();
-    setAperto(true);
-  }, []);
-  const chiudi = useCallback(() => cassetto.current?.close(), []);
-  const modoAttivo = modeOfPage(page);
-  const voceAttiva = itemOfPage(page)?.id ?? null;
-
+  const menu = config.demo ? MENU_PUBBLICO : MENU_INSTALLAZIONE;
+  const attive = vociAttive(menu, page);
   return (
-    <>
-      <nav className="app-nav app-nav-modi" aria-label={t.navigazione}>
-        {NAV_GROUPS.map((g) => (
+    <nav className={config.demo ? "zen-nav" : "app-nav"} aria-label={t.navigazione}>
+      {menu.map((v) =>
+        "items" in v ? (
           // La chiave porta la pagina: cambiare rotta da un altro link chiude
           // l'elenco rimasto aperto.
-          <ModoNav key={`${g.mode}-${page}`} gruppo={g} attivo={g.mode === modoAttivo} voceAttiva={voceAttiva} />
-        ))}
-      </nav>
-
-      <button
-        type="button"
-        className="nav-burger"
-        onClick={apri}
-        aria-label={t.apriMenu}
-        aria-haspopup="dialog"
-        aria-expanded={aperto}
-        aria-controls="nav-cassetto"
-      >
-        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden>
-          <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="2" />
-        </svg>
-      </button>
-      {/* Un <dialog> nativo e non il Drawer di Mantine: trappola del focus,
-          Esc e ritorno del focus al bottone li dà il browser, senza 70 kB in
-          più nel bundle. */}
-      <dialog
-        id="nav-cassetto"
-        ref={cassetto}
-        className="nav-cassetto"
-        aria-labelledby="nav-cassetto-titolo"
-        onClose={() => setAperto(false)}
-        onClick={(e) => {
-          // Il clic sullo sfondo arriva al <dialog> stesso: chiude.
-          if (e.target === e.currentTarget) chiudi();
-        }}
-      >
-        <div className="nav-cassetto-testa">
-          <h2 id="nav-cassetto-titolo">{t.menu}</h2>
-          <button type="button" className="nav-cassetto-chiudi" onClick={chiudi} aria-label={t.chiudiMenu}>
-            ✕
-          </button>
-        </div>
-        <nav aria-label={t.navigazione}>
-          <a href="#/" className={page === "home" ? "on" : ""} onClick={chiudi}>
-            {t.home}
+          <GruppoNav key={`${v.id}-${page}`} gruppo={v} attive={attive} />
+        ) : (
+          <a
+            key={v.id}
+            href={v.href}
+            className={attive.includes(v.id) ? "on" : ""}
+            aria-current={attive.includes(v.id) ? "page" : undefined}
+          >
+            {t.voce[v.id]}
           </a>
-          {NAV_GROUPS.map((g) => (
-            <section key={g.mode} aria-labelledby={`nav-modo-${g.mode}`}>
-              <h3 id={`nav-modo-${g.mode}`}>{t.modo[g.mode]}</h3>
-              <ul>
-                {g.items.map((i) => (
-                  <li key={i.id}>
-                    <a
-                      href={i.href}
-                      aria-current={i.id === voceAttiva ? "page" : undefined}
-                      className={i.id === voceAttiva ? "on" : ""}
-                      onClick={chiudi}
-                    >
-                      {t.voce[i.id]}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </nav>
-      </dialog>
-    </>
+        ),
+      )}
+      {config.demo ? null : (
+        <a href={indirizzoPubblico()} target="_blank" rel="noreferrer">
+          {t.sitoPubblico} ↗
+        </a>
+      )}
+    </nav>
   );
 }
 
