@@ -1,6 +1,6 @@
 # Forecast maturity checks and final acceptance of the forecasts
 
-Date: 2026-12-27. Status: draft, awaiting approval. Issues: #1044, #1054, #1055, #1056, #1057.
+Date: 2026-12-27. Status: approved 2026-12-27. Issues: #1044, #1054, #1055, #1056, #1057.
 Epic: #1048.
 
 ## Intent
