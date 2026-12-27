@@ -714,6 +714,8 @@ services:
       # Open-Meteo API, degrading silently on both.
       <<: *api-env
       LIMEN_MCP_TRANSPORT: http
+      # `refresh.sh` in modo ridotto: solo dati in pari e fotografia, mai pubblicare.
+      LIMEN_NEL_CONTAINER: "1"
       # Nessun modello nell'MCP (Task 5): `run_monitor` ripiega sul testo deterministico.
       ANTHROPIC_API_KEY: ""
       OPENAI_API_KEY: ""
@@ -735,6 +737,9 @@ services:
     # ereditato non risolve — `run_monitor` degraderebbe in silenzio.
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    volumes:
+      # Le fotografie, nella cartella da cui l'host le pubblica.
+      - ${LIMEN_FOTO_DIR:-${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/demo}:/var/lib/limen/demo
     ports:
       - "${LIMEN_MCP_BIND:-127.0.0.1}:8766:8766"
     # Senza questa riga il container eredita dall'immagine la sonda dell'API,

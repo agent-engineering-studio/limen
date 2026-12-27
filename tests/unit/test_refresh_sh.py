@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -245,6 +247,194 @@ def test_una_corsa_per_volta(refresh: Refresh) -> None:
         vivo.wait()
     assert refresh.lancia().returncode == 0
     assert not lucchetto.exists()
+
+
+def _container(
+    refresh: Refresh, *opzioni: str, demo: Path | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Il modo del container MCP: niente .env, niente stack.sh, `limen` nel PATH."""
+    (refresh.clone / ".env").unlink(missing_ok=True)
+    (refresh.clone / "scripts/stack.sh").unlink(missing_ok=True)
+    for nome in ("docker", "gh", "df"):
+        _programma(refresh.finti / nome, f'echo {nome} >>"{refresh.registro}"')
+    return subprocess.run(
+        ["bash", "scripts/refresh.sh", *opzioni],
+        cwd=refresh.clone,
+        env={
+            "PATH": f"{refresh.finti}:{Path(sys.executable).parent}:/usr/bin:/bin",
+            "LIMEN_NEL_CONTAINER": "1",
+            "LIMEN_DEMO_DIR": str(demo or refresh.disco / "limen/demo"),
+            "LIMEN_FOTO_PAUSA": "0",
+            "OPENMETEO__INSTANCE_URL": "http://openmeteo:8080",
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+def test_nel_container_solo_dati_e_prova(refresh: Refresh) -> None:
+    visto = refresh.registro.parent / "ambiente"
+    demo = refresh.disco / "limen/demo"
+    refresh.limen(
+        cycle=f'echo "$OPENMETEO__INSTANCE_URL $DB__COMMAND_TIMEOUT_SECONDS" >"{visto}"; '
+        f'cat "{demo}/.refresh.lock/dove" >>"{visto}"; '
+        f'ls "{demo}/.refresh.lock" >>"{visto}"'
+    )
+
+    dati = _container(refresh, "--dati")
+    assert dati.returncode == 0, dati.stderr
+    assert visto.read_text().split() == [
+        "http://openmeteo:8080", "120", "container", "battito", "dove", "pid",
+    ]  # fmt: skip
+
+    prova = _container(refresh, "--prova")
+    assert prova.returncode == 0, prova.stderr
+    assert refresh.passi == ["cycle", "cycle", "export-demo", "pubblica --prova"]
+    assert (refresh.fotografie[0] / ".pronta").is_file()
+    assert list((demo / "log").glob("refresh-*.log"))
+    assert not (demo / ".refresh.lock").exists()
+
+
+@pytest.mark.parametrize("opzioni", [(), ("--forza",), ("--pubblica",)])
+def test_nel_container_gli_altri_modi_si_rifiutano(
+    refresh: Refresh, opzioni: tuple[str, ...]
+) -> None:
+    assert _container(refresh, *opzioni).returncode == 64
+    assert refresh.passi == []
+
+
+def test_una_cartella_non_scrivibile_si_dice(refresh: Refresh) -> None:
+    chiusa = refresh.disco / "chiusa"
+    chiusa.mkdir(mode=0o500)
+
+    esito = _container(refresh, "--dati", demo=chiusa)
+
+    assert esito.returncode == 1
+    assert "FERMO" in esito.stderr
+    assert refresh.passi == []
+
+
+def _lucchetto(refresh: Refresh, dove: str, pid: int, minuti: int) -> Path:
+    lucchetto = refresh.disco / "limen/demo/.refresh.lock"
+    lucchetto.mkdir(parents=True)
+    (lucchetto / "dove").write_text(dove)
+    (lucchetto / "pid").write_text(str(pid))
+    (lucchetto / "battito").touch()
+    quando = time.time() - minuti * 60
+    for percorso in (lucchetto / "battito", lucchetto):
+        os.utime(percorso, (quando, quando))
+    return lucchetto
+
+
+@pytest.mark.parametrize(("minuti", "fermo"), [(1, True), (10, False)])
+@pytest.mark.parametrize("altrove", ["host", "container"])
+def test_il_lucchetto_dell_altro_lato_vale_finche_batte(
+    refresh: Refresh, altrove: str, minuti: int, fermo: bool
+) -> None:
+    lucchetto = _lucchetto(refresh, altrove, 999999, minuti)
+
+    esito = _container(refresh, "--dati") if altrove == "host" else refresh.lancia("--dati")
+
+    assert (esito.returncode == 1) is fermo, esito.stderr
+    assert ("un'altra corsa" in esito.stderr) is fermo
+    assert lucchetto.exists() is fermo
+    assert ("cycle" in refresh.passi) is not fermo
+
+
+def test_nel_container_il_lucchetto_di_un_processo_morto_non_blocca(refresh: Refresh) -> None:
+    vivo = subprocess.Popen(["bash", "-c", "sleep 30; :", "refresh.sh"])
+    try:
+        _lucchetto(refresh, "container", vivo.pid, 60)
+        assert "un'altra corsa" in _container(refresh, "--dati").stderr
+    finally:
+        vivo.kill()
+        vivo.wait()
+
+    assert _container(refresh, "--dati").returncode == 0
+    assert refresh.passi == ["cycle"]
+
+
+def test_una_fotografia_bocciata_non_e_pronta(refresh: Refresh) -> None:
+    refresh.pubblicazione("exit 1")
+
+    assert refresh.lancia("--prova").returncode == 1
+    assert not (refresh.fotografie[0] / ".pronta").exists()
+
+
+def test_la_corsa_intera_segna_la_fotografia(refresh: Refresh) -> None:
+    assert refresh.lancia().returncode == 0
+    assert (refresh.fotografie[0] / ".pronta").is_file()
+
+
+def test_pubblica_sceglie_l_ultima_fotografia_pronta(refresh: Refresh) -> None:
+    demo = refresh.disco / "limen/demo"
+    for nome in ("2026-12-20-100000", "2026-12-21-100000", "2026-12-22-100000"):
+        (demo / nome).mkdir(parents=True)
+    (demo / "2026-12-20-100000/.pronta").touch()
+    (demo / "2026-12-21-100000/.pronta").touch()
+    refresh.pubblicazione(f'echo "$2" >>"{refresh.registro}"')
+
+    esito = refresh.lancia("--pubblica")
+
+    assert esito.returncode == 0, esito.stderr
+    assert refresh.passi == ["pubblica --si", str(demo / "2026-12-21-100000")]
+    assert (demo / ".ultima-pubblicazione").read_text().strip()
+    assert not (demo / ".ultimo-backup").exists()
+    assert not (demo / ".refresh.lock").exists()
+
+
+def test_pubblica_senza_fotografie_pronte_o_fallita(refresh: Refresh) -> None:
+    demo = refresh.disco / "limen/demo"
+    (demo / "2026-12-22-100000").mkdir(parents=True)
+
+    assert refresh.lancia("--pubblica").returncode == 1
+    assert refresh.passi == []
+
+    (demo / "2026-12-22-100000/.pronta").touch()
+    refresh.pubblicazione("exit 1")
+    assert refresh.lancia("--pubblica").returncode == 1
+    assert not (demo / ".ultima-pubblicazione").exists()
+    assert refresh.lancia("--pubblica", "--prova").returncode == 64
+    assert refresh.lancia("--pubblica", "--dati").returncode == 64
+
+
+def test_la_prova_gira_con_i_soli_file_dell_immagine(refresh: Refresh, tmp_path: Path) -> None:
+    dockerfile = (_RADICE / "infra/docker/Dockerfile.api").read_text(encoding="utf-8")
+    nell_immagine = {
+        nome
+        for riga in dockerfile.splitlines()
+        if riga.startswith("COPY scripts/")
+        for nome in re.findall(r"scripts/([a-z_]+\.(?:sh|py))", riga)
+    }
+    shutil.rmtree(refresh.clone / "scripts")
+    (refresh.clone / "scripts").mkdir()
+    for nome in nell_immagine:
+        shutil.copy(_RADICE / "scripts" / nome, refresh.clone / "scripts")
+    scrivi_dati(tmp_path / "esportata", datetime.now(UTC))
+    refresh.limen(export=f'mkdir -p "$3/data" && cp -R "{tmp_path}/esportata/." "$3/data"')
+    _programma(refresh.finti / "curl", f'echo curl >>"{refresh.registro}"; exit 127')
+
+    esito = _container(refresh, "--prova")
+
+    assert esito.returncode == 0, esito.stdout + esito.stderr
+    assert refresh.passi == ["cycle", "export-demo"]
+    assert (refresh.fotografie[0] / ".pronta").is_file()
+
+
+def test_lo_stack_dice_al_compose_dove_stanno_le_fotografie(refresh: Refresh) -> None:
+    esito = subprocess.run(
+        ["bash", "-c", '. scripts/stack.sh; echo "$LIMEN_FOTO_DIR"'],
+        cwd=refresh.clone,
+        env={"PATH": "/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+
+    assert esito.stdout.strip() == f"{refresh.disco}/limen/demo"
 
 
 _GH = """#!/usr/bin/env python3
