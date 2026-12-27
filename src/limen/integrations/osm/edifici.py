@@ -131,6 +131,8 @@ async def sync_osm_edifici(*, path: Path | str | None = None) -> int:
         source="osm", dataset="edifici", version=versione, metadata={"per_tipo": per_tipo}
     )
     async with acquire() as conn, conn.transaction():
+        # Due caricamenti insieme scriverebbero le stesse chiavi.
+        await conn.execute("SELECT pg_advisory_xact_lock(hashtext('osm_edifici'))")
         await conn.execute("DELETE FROM osm_edifici")
         await conn.executemany(
             "INSERT INTO osm_edifici (osm_type, osm_id, kind, name, geom, dataset_version_id) "

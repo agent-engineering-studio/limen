@@ -110,6 +110,9 @@ describe("il catalogo", () => {
     expect(voci.find((v) => v.id === "statico-dtm")?.nelPunteggio).toBe(true);
     expect(voci.find((v) => v.id === "statico-firms_storico")?.nelPunteggio).toBe(false);
     expect(voci.filter((v) => v.gruppo === "contesto").every((v) => !v.nelPunteggio)).toBe(true);
+    const edifici = statico({ id: "edifici_sensibili", level: "consigliato", in_score: false });
+    const con = catalogo({ ...COPERTURA, static: [edifici] });
+    expect(con.find((v) => v.id === "statico-edifici_sensibili")?.nelPunteggio).toBe(false);
   });
 
   it("un dato statico che ha un livello di contesto si accende da quello", () => {

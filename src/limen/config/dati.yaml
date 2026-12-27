@@ -11,6 +11,9 @@
 #   consigliato migliora la precisione, la mappa ha senso anche senza
 #   avanzato    serve al modello ML in ombra o ai backtest, non alla mappa
 #
+# nel_punteggio: `false` per un dato che nessun motore legge e che si mostra
+# soltanto accanto (#1127): il catalogo pubblico lo dice con questo campo.
+#
 # misura: come si conta la copertura — `colonna` di cell_static_factors
 # (celle con un valore) oppure `tabella` (righe).
 #
@@ -98,6 +101,7 @@ voci:
       comune, non se arriverà: non entra nei punteggi, si mostra accanto.
     pericoli: [landslide, flood]
     livello: consigliato
+    nel_punteggio: false
     misura: {tabella: esposizione_comuni}
     procura_con: limen exposure-sync
     fonte: ISPRA IdroGEO — indicatori di rischio per comune (API /pir/comuni)
@@ -138,6 +142,7 @@ voci:
       modello del terreno.
     pericoli: [flood]
     livello: consigliato
+    nel_punteggio: false  # pronta in flood.yaml, spenta (#469)
     misura: {colonna: quota_sul_fondo_m}
     bootstrap_step: quota_sul_fondo
     deriva_da: dtm
@@ -228,6 +233,7 @@ voci:
       avvisi non dicono dove. Non cambia i punteggi delle celle.
     pericoli: [landslide, flood, wildfire]
     livello: essenziale
+    nel_punteggio: false
     misura: {tabella: comuni}
     procura_con: scripts/load_static_data.sh
     fonte: ISTAT — Confini delle unità amministrative 2023
@@ -243,6 +249,7 @@ voci:
       minaccia per le persone. Si calcola dalla copertura del suolo.
     pericoli: [wildfire]
     livello: consigliato
+    nel_punteggio: false
     misura: {colonna: wui_proximity_norm, informativo: positivi}
     bootstrap_step: wui
     deriva_da: corine
@@ -258,6 +265,7 @@ voci:
       perché una frana vicino a un paese conta più di una in un bosco.
     pericoli: [landslide, flood, wildfire]
     livello: consigliato
+    nel_punteggio: false
     misura: {colonna: near_urban, conta: veri}
     bootstrap_step: vicinanza
     deriva_da: corine
@@ -272,6 +280,7 @@ voci:
       frana può interrompere. Pesa sull'esposizione, non sul pericolo.
     pericoli: [landslide]
     livello: consigliato
+    nel_punteggio: false
     misura: {colonna: distance_to_road_m}
     bootstrap_step: osm_distance
     variabile: LIMEN_OSM_ROADS
@@ -291,6 +300,7 @@ voci:
       estratto delle strade, circa 2 GB, che si scarica se manca.
     pericoli: [landslide, flood, wildfire]
     livello: consigliato
+    nel_punteggio: false
     misura: {tabella: osm_edifici}
     variabile: LIMEN_OSM_EDIFICI
     procura_con: limen fetch-static

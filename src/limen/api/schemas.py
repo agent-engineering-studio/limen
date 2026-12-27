@@ -527,7 +527,8 @@ class VoceDato(BaseModel):
     copertura: int
     #: ``veri``: ``copertura`` conta le celle a ``true`` di una colonna booleana
     #: (es. vicinanza ad abitati), non le celle coperte (#473).
-    conta: Literal["valori", "veri"] = "valori"
+    #: ``righe``: le righe di una tabella, che non sono celle.
+    conta: Literal["valori", "veri", "righe"] = "valori"
     #: Le regioni seminate dove il dato manca (solo per i dati per cella).
     regioni_senza: list[str]
     #: Regioni dove il dato c'è ma è quasi tutto a zero: da controllare (#467).
@@ -993,6 +994,7 @@ class StaticLayerCoverage(BaseModel):
     purpose: str
     hazards: list[HazardType]
     level: Livello
+    in_score: bool
     source: str
     url: str | None = None
     licence: str

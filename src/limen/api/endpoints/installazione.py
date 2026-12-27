@@ -111,7 +111,7 @@ async def stato(settings: SettingsDep) -> InstallazioneStato:
                 peso_gb=v.peso_gb,
                 deriva_da=v.deriva_da,
                 copertura=copertura.totali.get(v.id, 0),
-                conta=v.misura.conta,
+                conta="righe" if v.misura.tabella else v.misura.conta,
                 regioni_senza=senza.get(v.id, []),
                 regioni_da_verificare=sospette.get(v.id, []),
                 download=_dto(scaricamenti.get(v.id)),

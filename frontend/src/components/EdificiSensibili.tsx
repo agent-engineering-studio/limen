@@ -55,7 +55,7 @@ const T = testi(
     } as Record<TipoEdificio, (n: number) => string>,
     e: " e ",
     inAlte: (cosa: string) => `${cosa} in celle di classe alta o molto alta`,
-    nessunoInAlte: "nessuno di quelli noti in celle di classe alta o molto alta",
+    nessunoInAlte: "nessuno di quelli in celle misurate è in celle di classe alta o molto alta",
     nonMisurati: (n: number) => `${n} in celle non misurate`,
     nessuno: "OpenStreetMap non ne segna in questo comune.",
     limiti:
@@ -72,7 +72,7 @@ const T = testi(
     },
     e: " and ",
     inAlte: (cosa) => `${cosa} in cells of class high or very high`,
-    nessunoInAlte: "none of the known ones in cells of class high or very high",
+    nessunoInAlte: "none of those in measured cells is in cells of class high or very high",
     nonMisurati: (n) => `${n} in cells not measured`,
     nessuno: "OpenStreetMap shows none in this municipality.",
     limiti: "OpenStreetMap may be incomplete. The class describes the 1 km cell, not the building.",

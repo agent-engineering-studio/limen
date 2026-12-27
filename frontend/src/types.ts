@@ -1118,7 +1118,7 @@ export interface VoceDato {
   peso_gb: number;
   deriva_da: string | null;
   /** «veri»: `copertura` conta le celle a vero (es. vicinanza ad abitati), non quelle coperte. */
-  conta?: "valori" | "veri";
+  conta?: "valori" | "veri" | "righe";
   copertura: number;
   /** Le regioni seminate dove il dato manca (solo per i dati per cella). */
   regioni_senza: string[];
@@ -1319,6 +1319,8 @@ export interface StaticLayerCoverage {
   purpose: string;
   hazards: HazardType[];
   level: "essenziale" | "consigliato" | "avanzato";
+  /** Assente nelle fotografie prima del 28/12/2026. */
+  in_score?: boolean;
   source: string;
   url: string | null;
   licence: string;

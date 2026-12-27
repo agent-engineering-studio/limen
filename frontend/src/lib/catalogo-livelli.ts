@@ -276,8 +276,7 @@ export function costruisciCatalogo(input: InputCatalogo): VoceCatalogo[] {
         attribuzione: s.attribution ?? undefined,
         url: s.url ?? undefined,
         cadenza: t.cadenzaStatica,
-        // «avanzato» serve al modello in ombra o ai backtest, non alla mappa.
-        nelPunteggio: s.level !== "avanzato",
+        nelPunteggio: s.in_score ?? s.level !== "avanzato",
         stato: statoStatico(s),
         copertura: coperturaStatica(s, totale, lingua),
         azione: ov ? { tipo: "overlay", id: ov } : null,

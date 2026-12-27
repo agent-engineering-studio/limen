@@ -283,3 +283,20 @@ def test_the_endpoint_serves_one_comune(monkeypatch: pytest.MonkeyPatch) -> None
     assert next(x for x in body["layers"] if x["id"] == "dtm")["coverage"] == 0.75
     assert c.get("/api/layers/coverage", params={"istat": "999999"}).status_code == 404
     assert c.get("/api/layers/coverage", params={"istat": "abc"}).status_code == 422
+
+
+def test_data_no_engine_reads_is_not_said_to_feed_the_score() -> None:
+    """Il catalogo è pubblico: «entra nel punteggio» deve essere vero (#1127)."""
+    report = layer_catalogue.build(carica_catalogo(), _copertura(), {}, now=_NOW)
+    in_score = {s["id"] for s in report["static"] if s["in_score"]}
+    assert {"dtm", "iffi", "pai_frana", "idraulica", "corine"} <= in_score
+    assert not in_score & {
+        "edifici_sensibili",
+        "pir_comuni",
+        "comuni",
+        "vicinanza",
+        "strade",
+        "wui",
+        "quota_sul_fondo",
+        "firms_storico",
+    }

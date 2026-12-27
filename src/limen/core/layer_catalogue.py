@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from limen.config.catalogo_dati import CatalogoDati, carica_catalogo
+from limen.config.catalogo_dati import CatalogoDati, Livello, carica_catalogo
 from limen.core.installazione import regioni_senza
 from limen.core.logging import get_logger
 from limen.data.caching.postgres_cache import DistributedCache
@@ -30,7 +30,7 @@ from limen.data.repos.layers_repo import HazardFreshness
 log = get_logger(__name__)
 
 CACHE_TTL_SECONDS = 900
-CACHE_KEY = "layers_coverage:v1"
+CACHE_KEY = "layers_coverage:v2"
 COMUNE_CACHE_KEY = "layers_coverage:comune:v1"
 
 _lock = asyncio.Lock()
@@ -54,6 +54,8 @@ def build(
                 "purpose": v.a_cosa_serve,
                 "hazards": [h.value for h in v.pericoli],
                 "level": v.livello.value,
+                # «avanzato» serve al modello in ombra o ai backtest, non alla mappa.
+                "in_score": v.nel_punteggio and v.livello is not Livello.AVANZATO,
                 "source": v.fonte,
                 "url": v.url,
                 "licence": v.licenza,
