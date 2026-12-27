@@ -40,6 +40,8 @@ class _Lavoro:
 _PERCORSO = re.compile(r"(?<!\w)/\S+")
 
 _lavori: dict[str, _Lavoro] = {}
+#: Vero fra il controllo e la nascita del processo: due chiamate insieme non passano.
+_in_avvio = False
 
 
 async def avvia(nome: str) -> dict[str, Any]:
@@ -56,20 +58,25 @@ async def avvia_limen(nome: str, argomenti: Sequence[str]) -> dict[str, Any]:
 
 
 async def _lancia(nome: str, comando: Sequence[str], cartella: Path | None) -> dict[str, Any]:
-    if any(v.processo.returncode is None for v in _lavori.values()):
+    global _in_avvio
+    if _in_avvio or any(v.processo.returncode is None for v in _lavori.values()):
         return {"error": "un altro lavoro è in corso: leggi tool_cycle_status"}
-    with tempfile.NamedTemporaryFile(prefix=f"limen-{nome}-", suffix=".log", delete=False) as f:
-        uscita = Path(f.name)
-        processo = await asyncio.create_subprocess_exec(
-            *comando,
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=f,
-            stderr=asyncio.subprocess.STDOUT,
-            cwd=cartella,
-            # Il client può chiudere il server MCP a metà: il lavoro finisce lo stesso.
-            start_new_session=True,
-        )
-    _lavori[nome] = _Lavoro(processo, uscita, datetime.now(UTC))
+    _in_avvio = True
+    try:
+        with tempfile.NamedTemporaryFile(prefix=f"limen-{nome}-", suffix=".log", delete=False) as f:
+            uscita = Path(f.name)
+            processo = await asyncio.create_subprocess_exec(
+                *comando,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=f,
+                stderr=asyncio.subprocess.STDOUT,
+                cwd=cartella,
+                # Il client può chiudere il server MCP a metà: il lavoro finisce lo stesso.
+                start_new_session=True,
+            )
+        _lavori[nome] = _Lavoro(processo, uscita, datetime.now(UTC))
+    finally:
+        _in_avvio = False
     log.info("mcp.lavoro.avviato", nome=nome, pid=processo.pid)
     return {"avviato": nome, "alle": _lavori[nome].avviato.isoformat()}
 

@@ -337,6 +337,7 @@ nazionali:
       - "sets.*.images.*.satellite"
       - "sets.*.images.*.acquired_at"
       - "sets.*.images.*.cloud_pct"
+      - "sets.*.images.*.relative_orbit"
       - "sets.*.images.*.hours_from_event"
       - "sets.*.images.*.missing_reason"
   - richieste:

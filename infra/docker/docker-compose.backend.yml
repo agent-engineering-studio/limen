@@ -424,6 +424,7 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - limen-objects:/var/lib/limen/objects
+      - ${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/oggetti/satellite_images:/var/lib/limen/objects/satellite_images
       # Cataloghi scaricati (e-ITALICA, archivi FIRMS, mosaici) e report dei
       # backtest. Senza questi due l'immagine non ha dove scrivere: la
       # directory di lavoro e' di root, il processo gira come `limen`, e i
@@ -740,8 +741,10 @@ services:
     volumes:
       # Le fotografie, nella cartella da cui l'host le pubblica.
       - ${LIMEN_FOTO_DIR:-${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/demo}:/var/lib/limen/demo
-      # In scrittura per le foto satellitari; `export-demo` ci legge.
+      # Non `:ro`: Docker deve poterci creare il punto di montaggio delle foto.
       - limen-objects:/var/lib/limen/objects
+      # Le foto satellitari, nella cartella da cui l'host prepara il sito.
+      - ${DATA_ROOT:-${LIMEN_DATA_ROOT:-../../data}}/oggetti/satellite_images:/var/lib/limen/objects/satellite_images
     # `tool_satellite_images_start` chiede le immagini al Copernicus Data Space.
     secrets:
       - cdse

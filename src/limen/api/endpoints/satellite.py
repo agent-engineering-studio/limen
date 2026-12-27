@@ -20,7 +20,7 @@ async def satellite_images(response: Response, deps: DepsDep) -> dict[str, Any]:
     """Le serie salvate. ``available: false`` = archivio illeggibile, non «nessuna foto»."""
     try:
         serie = await archivio.elenca(deps.object_store)
-    except (OSError, ValueError) as exc:
+    except Exception as exc:  # ogni backend ha i suoi errori: qui si degrada sempre
         log.warning("integration.degraded", source="satellite_images", error=str(exc))
         response.headers["Cache-Control"] = "no-store"
         return {"available": False, "sets": []}

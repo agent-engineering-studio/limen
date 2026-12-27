@@ -233,6 +233,7 @@ export default function SatellitePhotos({
 
 /** Sulla mappa, a pannello chiuso: di chi è la foto, di quando, e la licenza. */
 export function CreditoFoto({ stato }: { stato: FotoSatellite }): JSX.Element | null {
+  const t = useTesti(T);
   const loc = useLocale();
   const nome = useNomeImmagine();
   const { insieme, scelta, foto } = stato;
@@ -247,6 +248,7 @@ export function CreditoFoto({ stato }: { stato: FotoSatellite }): JSX.Element | 
         ? ` · ${new Date(quando).toLocaleDateString(loc, { timeZone: "Europe/Rome" })}`
         : ""}
       <span> · {insieme.attribution}</span>
+      <p>{t.attenuati}</p>
     </div>
   );
 }

@@ -388,7 +388,9 @@ async def _foto_satellite(
                 continue
             immagine = await client.get(f"{FOTO_SATELLITE}/{s.id}/{f.file}")
             if not immagine.is_success:
-                raise RispostaInattesaError(f"{s.id}/{f.file}: HTTP {immagine.status_code}")
+                log.warning("demo.foto_mancante", serie=s.id, file=f.file)
+                del foto[s.id]
+                break
             foto[s.id][f.file] = immagine.content
     pesi = {k: sum(map(len, v.values())) for k, v in foto.items()}
     scelte = {s.id for s in scegli_pubbliche([s for s in serie if s.id in foto], pesi, limite)}

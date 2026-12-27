@@ -20,6 +20,7 @@ from fastapi import FastAPI
 from limen.api.dependencies import AppDependencies
 from limen.api.main import build_app_with_deps
 from limen.cli import export_demo
+from limen.cli import satellite_images as comando_foto
 from limen.cli.backtest import metriche_report
 from limen.cli.provenienza import provenienza
 from limen.cli.seed import run as run_seed
@@ -241,7 +242,10 @@ async def test_le_foto_satellitari_escono_con_la_loro_scheda(
     tmp_path: Path, clienti: Clienti
 ) -> None:
     store = FilesystemObjectStore(tmp_path / "oggetti")
-    foto = [Foto(kind=k, moment=m, file=f"{k}_{m}.webp" if k == "radar" else None) for k, m in FOTO]
+    foto = [
+        Foto(kind=k, moment=m, file=f"{k}_{m}_20261226T110000.webp" if k == "radar" else None)
+        for k, m in FOTO
+    ]
     serie = Serie(
         id="20261225-012141-wildfire",
         istat_code="012141",
@@ -269,8 +273,20 @@ async def test_le_foto_satellitari_escono_con_la_loro_scheda(
     assert [s["id"] for s in scheda["sets"]] == [serie.id]
     assert set(scheda["sets"][0]["images"][0]) == set(Foto.model_fields)
     cartella = data / "satellite" / serie.id
-    assert sorted(p.name for p in cartella.iterdir()) == ["radar_after.webp", "radar_before.webp"]
-    assert f"satellite/{serie.id}/radar_after.webp" in _json(data / "file.json")
+    assert sorted(p.name for p in cartella.iterdir()) == [
+        "radar_after_20261226T110000.webp",
+        "radar_before_20261226T110000.webp",
+    ]
+    assert f"satellite/{serie.id}/radar_after_20261226T110000.webp" in _json(data / "file.json")
+
+
+async def test_una_richiesta_di_foto_alla_volta(reset_db: None) -> None:
+    async with comando_foto._da_solo():
+        with pytest.raises(comando_foto.RichiestaNonValidaError, match="in corso"):
+            async with comando_foto._da_solo():
+                pass
+    async with comando_foto._da_solo():
+        pass
 
 
 async def test_nessun_dato_interno_nei_file(esportato: Path) -> None:

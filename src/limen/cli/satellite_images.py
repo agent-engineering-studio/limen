@@ -12,8 +12,10 @@ le foto che mancavano.
 
 from __future__ import annotations
 
+import asyncio
 import re
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Awaitable, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, NamedTuple
@@ -25,7 +27,7 @@ from limen.core import satellite_images as foto
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.data import satellite_images as archivio
-from limen.data.db import acquire, lifespan_pool
+from limen.data.db import acquire, connessione_dedicata, lifespan_pool
 from limen.data.object_store import ObjectStore, build_object_store
 from limen.integrations._http import SharedHttpClient, fetch_with_retry
 from limen.integrations.copernicus import cdse_budget
@@ -87,10 +89,12 @@ async def _send(request: httpx.Request) -> httpx.Response:
         headers=request.headers,
         content=request.content,
         timeout=_TIMEOUT,
+        # Il Process API si paga: i suoi tentativi li conta `_Giro._chiedi`.
+        max_attempts=1 if request.url.path.endswith("/process") else 4,
     )
 
 
-def _in_webp(tiff: bytes, qualita: int) -> bytes:
+def _in_webp(tiff: bytes, qualita: int, copertura_min: float) -> bytes:
     """Il GeoTIFF del Process API come WebP con trasparenza; il grigio diventa RGB."""
     import numpy as np
     from rasterio.io import MemoryFile
@@ -98,8 +102,8 @@ def _in_webp(tiff: bytes, qualita: int) -> bytes:
     with MemoryFile(tiff) as memoria, memoria.open() as src:
         bande = src.read()
     colori, maschera = bande[:-1], bande[-1:]
-    if not maschera.any():
-        raise ValueError("immagine vuota")
+    if maschera.astype(bool).mean() < copertura_min:
+        raise ValueError("l'immagine non copre l'area")
     if colori.shape[0] == 1:
         colori = np.repeat(colori, 3, axis=0)
     rgba = np.concatenate([colori, maschera]).astype("uint8")
@@ -130,29 +134,77 @@ def _quota_nubi(tiff: bytes, copertura_min: float) -> float | None:
 
 @dataclass(slots=True)
 class _Giro:
-    """Una serie in lavorazione: che cosa c'era già e che cosa si chiede."""
+    """Una serie in lavorazione. La scheda si salva dopo ogni foto: ciò che è
+    stato pagato resta anche se il giro si ferma a metà."""
 
     hub: SentinelHub
     store: ObjectStore
     cfg: foto.ConfigFoto
     area: foto.Riquadro
+    comune: Comune
+    hazard: HazardType
     evento: datetime
     adesso: datetime
-    serie: str
     gia: dict[tuple[str, str], foto.Foto]
+    fatte: dict[tuple[str, str], foto.Foto] = field(default_factory=dict)
     spese: float = field(default=0.0)
 
-    async def _chiedi(self, r: foto.Richiesta, cosa: str) -> bytes:
-        await cdse_budget.prenota(r.pu, f"{self.serie}:{cosa}", datetime.now(UTC))
-        self.spese += r.pu
-        return await self.hub.process(r.corpo, pu=r.pu)
+    @property
+    def id(self) -> str:
+        return foto.id_serie(self.evento, self.comune.istat, self.hazard)
 
-    async def ottica(self, passaggi: Sequence[foto.Passaggio], momento: foto.Momento) -> foto.Foto:
+    def serie(self) -> foto.Serie:
+        """La scheda di adesso: le foto non ancora guardate restano com'erano."""
+        immagini = [
+            self.fatte.get((k, m))
+            or foto.riusabile(self.gia.get((k, m)), self.evento, self._orbita_salvata(k, m))
+            or foto.Foto(kind=k, moment=m, missing_reason="failed")
+            for k, m in foto.FOTO
+        ]
+        return foto.Serie(
+            id=self.id,
+            istat_code=self.comune.istat,
+            name=self.comune.nome,
+            aoi_id=self.comune.aoi_id,
+            hazard=self.hazard,
+            event_at=self.evento,
+            created_at=self.adesso,
+            bounds=self.area.bounds,
+            attribution=foto.attribuzione(immagini),
+            images=immagini,
+        )
+
+    def _orbita_salvata(self, tipo: foto.Tipo, momento: foto.Momento) -> int | None:
+        """L'orbita che la foto radar non ancora guardata deve avere per stare in coppia."""
+        altra = self.fatte.get((tipo, "after" if momento == "before" else "before"))
+        if altra is not None and altra.file:
+            return altra.relative_orbit
+        salvata = self.gia.get((tipo, momento))
+        return salvata.relative_orbit if salvata else None
+
+    async def _chiedi(self, r: foto.Richiesta, cosa: str) -> bytes:
+        """Una richiesta, ogni tentativo prenotato: una risposta persa può essere costata."""
+        from copernicus_ems.errors import EmsError
+
+        for ultimo in [False] * (self.cfg.rete.tentativi - 1) + [True]:
+            await cdse_budget.prenota(r.pu, f"{self.id}:{cosa}", datetime.now(UTC))
+            self.spese += r.pu
+            try:
+                return await self.hub.process(r.corpo, pu=r.pu)
+            except (EmsError, httpx.HTTPError):
+                if ultimo:
+                    raise
+        raise AssertionError("tentativi >= 1")
+
+    async def ottica(self, passaggi: Sequence[foto.Passaggio], momento: foto.Momento) -> None:
         """Il passaggio più vicino con poche nubi **sull'area**."""
+        await self._segna("optical", momento, None, self._ottica(passaggi, momento))
+
+    async def _ottica(self, passaggi: Sequence[foto.Passaggio], momento: foto.Momento) -> foto.Foto:
         nuvolose = False
-        gia = self.gia.get(("optical", momento))
+        gia = foto.riusabile(self.gia.get(("optical", momento)), self.evento, None)
         for p in foto.candidati(passaggi, self.evento, momento)[: self.cfg.nubi.sonde_max]:
-            if gia is not None and gia.file and gia.acquired_at == p.quando:
+            if gia is not None and gia.acquired_at == p.quando:
                 return gia
             sonda = foto.richiesta_nubi(self.area, p, self.cfg)
             nubi = _quota_nubi(
@@ -169,13 +221,46 @@ class _Giro:
             return await self._scarica("optical", momento, p, nubi)
         return self._assente("optical", momento, nuvolose=nuvolose)
 
-    async def radar(self, p: foto.Passaggio | None, momento: foto.Momento) -> foto.Foto:
+    async def radar(self, p: foto.Passaggio | None, momento: foto.Momento) -> None:
+        await self._segna("radar", momento, p, self._radar(p, momento))
+
+    async def _radar(self, p: foto.Passaggio | None, momento: foto.Momento) -> foto.Foto:
         if p is None:
             return self._assente("radar", momento, nuvolose=False)
-        gia = self.gia.get(("radar", momento))
-        if gia is not None and gia.file and gia.acquired_at == p.quando:
+        gia = foto.riusabile(self.gia.get(("radar", momento)), self.evento, p.orbita)
+        if gia is not None and gia.acquired_at == p.quando:
             return gia
         return await self._scarica("radar", momento, p, None)
+
+    async def _segna(
+        self,
+        tipo: foto.Tipo,
+        momento: foto.Momento,
+        p: foto.Passaggio | None,
+        lavoro: Awaitable[foto.Foto],
+    ) -> None:
+        """Attende una foto e salva la scheda; se non riesce tiene quella di prima, se vale."""
+        from copernicus_ems.errors import EmsError
+        from rasterio.errors import RasterioError
+
+        try:
+            fatta = await lavoro
+        except (
+            EmsError,
+            httpx.HTTPError,
+            RasterioError,
+            ValueError,
+            cdse_budget.OltreTettoError,
+        ) as exc:
+            log.warning(
+                "integration.degraded", source="cdse", image=f"{tipo}_{momento}", error=str(exc)
+            )
+            gia = foto.riusabile(
+                self.gia.get((tipo, momento)), self.evento, p.orbita if p else None
+            )
+            fatta = gia or foto.Foto(kind=tipo, moment=momento, missing_reason="failed")
+        self.fatte[(tipo, momento)] = fatta
+        await archivio.salva(self.store, self.serie())
 
     def _assente(self, tipo: foto.Tipo, momento: foto.Momento, *, nuvolose: bool) -> foto.Foto:
         motivo = foto.motivo_assenza(momento, self.evento, self.adesso, self.cfg, nuvolose=nuvolose)
@@ -184,21 +269,11 @@ class _Giro:
     async def _scarica(
         self, tipo: foto.Tipo, momento: foto.Momento, p: foto.Passaggio, nubi: float | None
     ) -> foto.Foto:
-        from copernicus_ems.errors import EmsError
-        from rasterio.errors import RasterioError
-
         richiesta = foto.richiesta_ottica if tipo == "optical" else foto.richiesta_radar
-        nome = f"{tipo}_{momento}.webp"
-        try:
-            tiff = await self._chiedi(richiesta(self.area, p, self.cfg), f"{tipo}_{momento}")
-            dati = _in_webp(tiff, self.cfg.resa.qualita_webp)
-        except (EmsError, httpx.HTTPError, RasterioError, ValueError) as exc:
-            log.warning("integration.degraded", source="cdse", image=nome, error=str(exc))
-            gia = self.gia.get((tipo, momento))
-            if gia is not None and gia.file:
-                return gia
-            return foto.Foto(kind=tipo, moment=momento, missing_reason="failed")
-        await archivio.salva_foto(self.store, self.serie, nome, dati)
+        tiff = await self._chiedi(richiesta(self.area, p, self.cfg), f"{tipo}_{momento}")
+        dati = _in_webp(tiff, self.cfg.resa.qualita_webp, self.cfg.ricerca.copertura_min)
+        nome = foto.nome_file(tipo, momento, p)
+        await archivio.salva_foto(self.store, self.id, nome, dati)
         return foto.Foto(
             kind=tipo,
             moment=momento,
@@ -206,7 +281,8 @@ class _Giro:
             satellite=p.satellite,
             acquired_at=p.quando,
             cloud_pct=None if nubi is None else round(nubi, 1),
-            hours_from_event=round((p.quando - self.evento).total_seconds() / 3600, 1),
+            relative_orbit=p.orbita,
+            hours_from_event=foto.ore_dall_evento(p.quando, self.evento),
         )
 
 
@@ -222,8 +298,8 @@ async def esegui(
     comune = await _comune(istat)
     credenziali = Credentials.from_env()
     area = foto.riquadro(comune.lon, comune.lat, cfg.area.lato_km)
-    serie_id = foto.id_serie(evento, istat, hazard)
     await cdse_budget.controlla(foto.costo_massimo(area, cfg), adesso)
+    await archivio.prova_scrittura(store)
 
     dal = evento - timedelta(days=cfg.ricerca.prima_giorni)
     al = min(evento + timedelta(days=cfg.ricerca.dopo_giorni), adesso)
@@ -234,48 +310,47 @@ async def esegui(
         }
     passaggi = {c: foto.passaggi(s, area, cfg.ricerca.copertura_min) for c, s in scene.items()}
 
-    prima = await archivio.leggi(store, serie_id)
+    prima = await archivio.leggi(store, foto.id_serie(evento, istat, hazard))
     async with SentinelHub(credenziali, send=_send) as hub:
         giro = _Giro(
             hub=hub,
             store=store,
             cfg=cfg,
             area=area,
+            comune=comune,
+            hazard=hazard,
             evento=evento,
             adesso=adesso,
-            serie=serie_id,
             gia={(f.kind, f.moment): f for f in prima.images} if prima else {},
         )
         radar_prima, radar_dopo = foto.coppia_radar(passaggi[SENTINEL_1_GRD], evento)
-        immagini = [
-            await giro.ottica(passaggi[SENTINEL_2_L2A], "before"),
-            await giro.ottica(passaggi[SENTINEL_2_L2A], "after"),
-            await giro.radar(radar_prima, "before"),
-            await giro.radar(radar_dopo, "after"),
-        ]
-    serie = foto.Serie(
-        id=serie_id,
-        istat_code=comune.istat,
-        name=comune.nome,
-        aoi_id=comune.aoi_id,
-        hazard=hazard,
-        event_at=evento,
-        created_at=adesso,
-        bounds=area.bounds,
-        attribution=foto.attribuzione(immagini),
-        images=immagini,
-    )
-    await archivio.salva(store, serie)
+        await giro.ottica(passaggi[SENTINEL_2_L2A], "before")
+        await giro.ottica(passaggi[SENTINEL_2_L2A], "after")
+        await giro.radar(radar_prima, "before")
+        await giro.radar(radar_dopo, "after")
+    serie = giro.serie()
+    await archivio.togli_superate(store, serie)
     tolte = await archivio.sfoltisci(store, cfg.conserva_serie)
     return {
-        "serie": serie_id,
-        "foto": sum(1 for f in immagini if f.file),
+        "serie": serie.id,
+        "foto": sum(1 for f in serie.images if f.file),
         "mancanti": {
-            f"{f.kind}_{f.moment}": f.missing_reason for f in immagini if f.missing_reason
+            f"{f.kind}_{f.moment}": f.missing_reason for f in serie.images if f.missing_reason
         },
         "unita": round(giro.spese, 1),
         "serie_tolte": len(tolte),
     }
+
+
+@asynccontextmanager
+async def _da_solo() -> AsyncIterator[None]:
+    """Una richiesta di foto alla volta, da MCP o da riga di comando."""
+    async with connessione_dedicata() as conn:
+        if not await conn.fetchval(
+            "SELECT pg_try_advisory_lock(hashtext('limen-satellite-images'))"
+        ):
+            raise RichiestaNonValidaError("un'altra richiesta di foto è in corso")
+        yield
 
 
 async def run(istat: str, hazard: str, when: str) -> int:
@@ -285,7 +360,8 @@ async def run(istat: str, hazard: str, when: str) -> int:
     adesso = datetime.now(UTC)
     try:
         pericolo, evento = interpreta(istat, hazard, when, adesso)
-        async with lifespan_pool():
+        tempo = foto.carica_config().rete.durata_max_minuti * 60
+        async with lifespan_pool(), _da_solo(), asyncio.timeout(tempo):
             store = build_object_store(get_settings().object_store)
             esito = await esegui(istat, pericolo, evento, store, adesso=adesso)
     except (RichiestaNonValidaError, cdse_budget.OltreTettoError) as exc:

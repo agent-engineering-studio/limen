@@ -19,7 +19,11 @@ ricerca:
 nubi:
   max_pct: 20          # sull'area, non sull'intera scena
   sonda_m: 60          # la maschera delle nubi si chiede a questa risoluzione
-  sonde_max: 6         # passaggi provati per ogni foto: ognuno costa una frazione di unità
+  sonde_max: 25        # passaggi provati per ogni foto: 0,14 unità l'uno, bastano per 60 giorni
+
+rete:
+  tentativi: 2         # per richiesta; ognuno si conta nel tetto
+  durata_max_minuti: 15
 
 resa:
   guadagno_ottico: 3.0         # riflettanza → colore

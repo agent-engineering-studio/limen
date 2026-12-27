@@ -61,6 +61,12 @@ fermo() { echo "[refresh] FERMO: $*" >&2; exit 1; }
 
 if [ "$QUI" = host ]; then
   DISCO=$(env_value LIMEN_DISCO_DATI)
+  # Le foto satellitari le scrive il container in $DATA_ROOT/oggetti: la
+  # fotografia del sito, che qui gira fuori da Docker, le legge da lì.
+  if [ -z "${OBJECT_STORE__ROOT:-$(env_value OBJECT_STORE__ROOT)}" ]; then
+    dati=$(env_value DATA_ROOT)
+    [ -z "$dati" ] || export OBJECT_STORE__ROOT="$dati/oggetti"
+  fi
   [ -n "$DISCO" ] || fermo "nel .env manca LIMEN_DISCO_DATI: non so dove scrivere i dati"
   controlla_disco || fermo "$DISCO non è collegato"
   BASE="${DISCO%/}/limen"

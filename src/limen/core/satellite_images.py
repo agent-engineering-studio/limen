@@ -36,7 +36,7 @@ FOTO: tuple[tuple[Tipo, Momento], ...] = (
     ("radar", "before"),
     ("radar", "after"),
 )
-FILE = re.compile(r"^(optical|radar)_(before|after)\.webp$")
+FILE = re.compile(r"^(optical|radar)_(before|after)_\d{8}T\d{6}\.webp$")
 ID_SERIE = re.compile(r"^\d{8}-\d{6}-(landslide|flood|wildfire)$")
 
 _RAGGIO = 6378137.0
@@ -68,6 +68,11 @@ class Nubi(_Rigido):
     sonde_max: int = Field(gt=0)
 
 
+class Rete(_Rigido):
+    tentativi: int = Field(ge=1)
+    durata_max_minuti: float = Field(gt=0)
+
+
 class Resa(_Rigido):
     guadagno_ottico: float = Field(gt=0)
     gamma_ottico: float = Field(ge=1)
@@ -84,6 +89,7 @@ class ConfigFoto(_Rigido):
     area: Area
     ricerca: Ricerca
     nubi: Nubi
+    rete: Rete
     resa: Resa
     conserva_serie: int = Field(gt=0)
     pubblico: Pubblico
@@ -106,6 +112,7 @@ class Foto(BaseModel):
     satellite: str | None = None
     acquired_at: datetime | None = None
     cloud_pct: float | None = None
+    relative_orbit: int | None = None
     hours_from_event: float | None = None
     missing_reason: Motivo | None = None
 
@@ -232,6 +239,27 @@ def coppia_radar(
             return stessa, d
     # Senza una coppia: il «dopo» da solo se c'è, altrimenti l'ultimo «prima».
     return (None, dopo[0]) if dopo else (prima[0] if prima else None, None)
+
+
+def nome_file(tipo: Tipo, momento: Momento, p: Passaggio) -> str:
+    """Un file per passaggio: una scheda vecchia non punta mai a un'immagine nuova."""
+    return f"{tipo}_{momento}_{p.quando.astimezone(UTC):%Y%m%dT%H%M%S}.webp"
+
+
+def ore_dall_evento(quando: datetime, evento: datetime) -> float:
+    return round((quando - evento).total_seconds() / 3600, 1)
+
+
+def riusabile(gia: Foto | None, evento: datetime, orbita: int | None) -> Foto | None:
+    """La foto già salvata, se vale ancora: dalla parte giusta dell'evento (l'ora può
+    essere stata corretta) e, per il radar, dell'orbita scelta per la coppia."""
+    if gia is None or gia.file is None or gia.acquired_at is None:
+        return None
+    if (gia.acquired_at < evento) != (gia.moment == "before"):
+        return None
+    if gia.kind == "radar" and gia.relative_orbit != orbita:
+        return None
+    return gia.model_copy(update={"hours_from_event": ore_dall_evento(gia.acquired_at, evento)})
 
 
 def motivo_assenza(

@@ -197,6 +197,7 @@ describe("Foto satellitari nella pagina della mappa", () => {
     const credito = await screen.findByTestId("foto-credito");
     expect(credito).toHaveTextContent("Sangiano · Radar, dopo");
     expect(credito).toHaveTextContent(SANGIANO.attribution);
+    expect(credito).toHaveTextContent("i colori del rischio sono attenuati");
     window.location.hash = "";
   });
 });

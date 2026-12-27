@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -42,6 +41,11 @@ def _scena(quando: datetime, *, tipo: str = "s2", orbita: int = 1, intera: bool 
         relative_orbit=orbita,
         geometry={"type": "Polygon", "coordinates": [[[o, s], [e, s], [e, n], [o, n], [o, s]]]},
     )
+
+
+def _giorno(corpo: dict[str, Any]) -> date:
+    dal = corpo["input"]["data"][0]["dataFilter"]["timeRange"]["from"]
+    return datetime.fromisoformat(dal).date()
 
 
 def _tiff(bande: list[int], lato: int = 8) -> bytes:
@@ -134,6 +138,7 @@ def mondo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[SimpleNam
         nubi=0,
         valida=1,
         rotte=False,
+        rotta_se=lambda _c: False,
         richieste=[],
         diario=[],
         speso=0.0,
@@ -151,6 +156,8 @@ def mondo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[SimpleNam
         async def process(self, corpo: dict[str, Any], *, pu: float) -> bytes:
             m.diario.append("richiesta")
             m.richieste.append(corpo)
+            if m.rotta_se(corpo):
+                raise httpx.ReadTimeout("giù")
             if "SCL" in corpo["evalscript"]:
                 return _tiff([m.nubi, m.valida])
             if m.rotte:
@@ -189,10 +196,10 @@ async def test_quattro_foto_salvate_con_data_e_attribuzione(mondo: SimpleNamespa
     assert [(f.kind, f.moment) for f in serie.images] == list(foto.FOTO)
     assert serie.attribution == "Contains modified Copernicus Sentinel data 2026"
     assert [f.hours_from_event for f in serie.images] == [-48.0, 24.0, -120.0, 24.0]
-    with (
-        MemoryFile(await archivio.leggi_foto(mondo.store, serie.id, "radar_after.webp")) as m,
-        m.open() as src,
-    ):
+    nome = serie.images[3].file
+    assert nome == "radar_after_20261226T110000.webp"
+    dati = await archivio.leggi_foto(mondo.store, serie.id, nome)
+    with MemoryFile(dati) as m, m.open() as src:
         assert src.driver == "WEBP"
 
 
@@ -280,18 +287,85 @@ async def test_l_api_elenca_e_serve_le_foto(mondo: SimpleNamespace) -> None:
         corpo = (await c.get("/api/satellite/images")).json()
         assert corpo["available"] is True
         base = f"/api/satellite/images/{corpo['sets'][0]['id']}"
-        assert (await c.get(f"{base}/optical_before.webp")).headers["content-type"] == "image/webp"
+        nome = corpo["sets"][0]["images"][0]["file"]
+        assert (await c.get(f"{base}/{nome}")).headers["content-type"] == "image/webp"
         assert (await c.get(f"{base}/manifest.json")).status_code == 404
         assert (await c.get(f"{base}/..%2f..%2fsegreto")).status_code == 404
 
 
-async def test_un_archivio_illeggibile_non_e_nessuna_foto(tmp_path: Path) -> None:
-    store = FilesystemObjectStore(tmp_path)
-    await store.put(
-        f"{archivio.RADICE}/20261225-012141-wildfire/manifest.json", json.dumps({}).encode()
-    )
-    async with _client(store) as c:
+async def test_un_archivio_illeggibile_non_e_nessuna_foto() -> None:
+    class Giu:
+        async def list(self, _prefisso: str) -> list[str]:
+            raise RuntimeError("S3 non risponde")
+
+    async with _client(Giu()) as c:
         assert (await c.get("/api/satellite/images")).json() == {"available": False, "sets": []}
+
+
+async def test_una_scheda_rovinata_non_nasconde_le_altre(mondo: SimpleNamespace) -> None:
+    await _esegui(mondo)
+    await mondo.store.put(f"{archivio.RADICE}/20250101-012141-flood/manifest.json", b"{")
+    assert [s.id for s in await archivio.elenca(mondo.store)] == ["20261225-012141-wildfire"]
+
+
+async def test_una_sonda_che_non_risponde_non_perde_le_foto_gia_pagate(
+    mondo: SimpleNamespace,
+) -> None:
+    mondo.rotta_se = lambda c: "SCL" in c["evalscript"] and _giorno(c) > EVENTO.date()
+    esito = await _esegui(mondo)
+    assert esito["mancanti"] == {"optical_after": "failed"}
+    # Due tentativi per la sonda rotta, tutti e due contati.
+    assert mondo.diario.count("prenotata") == mondo.diario.count("richiesta") == 6
+
+
+async def test_il_tetto_finito_a_meta_tiene_cio_che_e_stato_scaricato(
+    mondo: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vero = cdse_budget.prenota
+
+    async def finito(pu: float, cosa: str, adesso: datetime) -> None:
+        if "radar" in cosa:
+            raise cdse_budget.OltreTettoError("finito")
+        await vero(pu, cosa, adesso)
+
+    monkeypatch.setattr(cdse_budget, "prenota", finito)
+    esito = await _esegui(mondo)
+    assert esito["foto"] == 2
+    assert len(await archivio.elenca(mondo.store)) == 1
+
+
+async def test_la_coppia_radar_non_mescola_le_orbite(mondo: SimpleNamespace) -> None:
+    mondo.s1 = [_scena(EVENTO - timedelta(days=1), tipo="s1", orbita=7)]
+    await _esegui(mondo)
+    mondo.s1 += [
+        _scena(EVENTO - timedelta(days=5), tipo="s1", orbita=9),
+        _scena(EVENTO + timedelta(days=1), tipo="s1", orbita=9),
+    ]
+    mondo.rotta_se = lambda c: '"VV"' in c["evalscript"] and _giorno(c) < EVENTO.date()
+    esito = await _esegui(mondo)
+    assert esito["mancanti"] == {"radar_before": "failed"}
+
+
+async def test_corretta_l_ora_una_foto_di_prima_non_resta_dopo(mondo: SimpleNamespace) -> None:
+    mondo.s2 = [_scena(EVENTO + timedelta(hours=1))]
+    await _esegui(mondo)
+    mondo.rotte = True
+    tardi = EVENTO + timedelta(hours=3)
+    await comando.esegui("012141", HazardType.WILDFIRE, tardi, mondo.store, adesso=ADESSO)
+    [serie] = await archivio.elenca(mondo.store)
+    assert serie.images[1].file is None
+    assert serie.images[3].hours_from_event == 21.0
+
+
+def test_un_radar_quasi_vuoto_non_e_una_foto() -> None:
+    dati = np.zeros((2, 10, 10), dtype="uint8")
+    dati[1, 0, 0] = 255
+    with MemoryFile() as m:
+        with m.open(driver="GTiff", width=10, height=10, count=2, dtype="uint8") as d:
+            d.write(dati)
+        tiff = bytes(m.read())
+    with pytest.raises(ValueError, match="non copre"):
+        comando._in_webp(tiff, 75, 0.9)
 
 
 async def test_nel_sito_pubblico_entrano_le_piu_recenti_entro_il_peso(
