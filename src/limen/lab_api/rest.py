@@ -7,15 +7,22 @@ l'API (per la pagina ``#/laboratorio``) sia il container ``lab-api``.
 
 from __future__ import annotations
 
+import asyncio
+import time
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import PlainTextResponse
 
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
+from limen.data.repos import forecast_checks_repo
 from limen.lab_api import dashboard, letture
 
 router = APIRouter(tags=["lab"])
+
+_CHECKS_TTL_S = 300.0
+_checks: list[tuple[float, dict[str, Any]]] = []
+_checks_lock = asyncio.Lock()
 
 
 @router.get("/api/lab/esperimenti")
@@ -172,6 +179,17 @@ async def campaigns(response: Response, limite: int = Query(20, ge=1, le=100)) -
     """Le campagne a più fedeltà, dalla più recente."""
     response.headers["Cache-Control"] = "no-store"
     return {"campaigns": await dashboard.campaigns(limite)}
+
+
+@router.get("/api/lab/forecast-checks")
+async def forecast_checks(response: Response) -> dict[str, Any]:
+    """I controlli sulle previsioni (#1048): dati attesi, stato, ultimo esito."""
+    response.headers["Cache-Control"] = "no-store"
+    # La pagina chiede ogni trenta secondi, i conteggi cambiano una volta al giorno.
+    async with _checks_lock:
+        if not _checks or time.monotonic() - _checks[0][0] > _CHECKS_TTL_S:
+            _checks[:] = [(time.monotonic(), await forecast_checks_repo.statuses())]
+        return _checks[0][1]
 
 
 @router.get("/api/lab/scheduled-checks")

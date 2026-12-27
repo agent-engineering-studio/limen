@@ -19,7 +19,7 @@ const T = testi(
     prossima: "Prossima",
     ultima: "Ultima corsa",
     esito: "Esito",
-    cadenze: { day: "ogni giorno", week: "ogni settimana", once: "una volta" } as Record<
+    cadenze: { day: "ogni giorno", week: "ogni settimana", month: "ogni mese", once: "una volta" } as Record<
       LabScheduledCheck["cadence"],
       string
     >,
@@ -53,7 +53,7 @@ const T = testi(
     prossima: "Next",
     ultima: "Last run",
     esito: "Outcome",
-    cadenze: { day: "daily", week: "weekly", once: "once" } as Record<
+    cadenze: { day: "daily", week: "weekly", month: "monthly", once: "once" } as Record<
       LabScheduledCheck["cadence"],
       string
     >,

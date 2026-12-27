@@ -1056,11 +1056,14 @@ async def timeline(giorni: int, limite: int = 300) -> list[dict[str, Any]]:
     return [dict(r) for r in righe]
 
 
-async def latest_by_names(nomi: list[str]) -> dict[str, dict[str, Any]]:
+async def latest_by_names(
+    nomi: list[str], *, solo_finite: bool = False
+) -> dict[str, dict[str, Any]]:
     """L'ultima corsa di ogni nome del programma, anche periodica (``nome · periodo``).
 
     Per i controlli programmati della dashboard (#891): nome, stato, fine,
-    l'esito scritto nelle metriche (``outcome``) e la decisione GO/NO-GO."""
+    l'esito scritto nelle metriche (``outcome``) e la decisione GO/NO-GO.
+    ``solo_finite``: l'ultima finita, anche se la seguente è già in coda."""
     async with acquire() as conn:
         righe = await conn.fetch(
             """
@@ -1069,10 +1072,12 @@ async def latest_by_names(nomi: list[str]) -> dict[str, dict[str, Any]]:
                    e.metriche ->> 'outcome' AS outcome
             FROM unnest($1::text[]) AS b(base)
             JOIN esperimenti e
-              ON e.nome = b.base OR starts_with(e.nome, b.base || ' · ')
+              ON (e.nome = b.base OR starts_with(e.nome, b.base || ' · '))
+             AND (NOT $2 OR e.stato = 'finito')
             ORDER BY b.base, e.creato_at DESC, e.id DESC
             """,
             nomi,
+            solo_finite,
         )
     return {str(r["base"]): dict(r) for r in righe}
 

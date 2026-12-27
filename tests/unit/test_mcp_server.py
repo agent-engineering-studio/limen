@@ -42,6 +42,7 @@ _NOMI = [
     "tool_ems_registro_comuni",
     "tool_situation",
     "tool_cycle_status",
+    "tool_checks_status",
     "tool_satellite_images_status",
     "tool_satellite_status",
     "tool_text_context",
@@ -168,9 +169,9 @@ async def test_i_dati_aperti_accanto_agli_strumenti_di_limen() -> None:
     async with Client(server._build_server(dati_aperti=True)) as client:
         strumenti = (await client.list_tools()).tools
         nomi = [t.name for t in strumenti]
-        # Nessun nome in comune: i 14 di limen-agents, poi i 37 di Limen, tutti.
+        # Nessun nome in comune: i 14 di limen-agents, poi i 38 di Limen, tutti.
         assert nomi == [*_DATI_APERTI, *_NOMI]
-        assert len(set(nomi)) == len(nomi) == 51
+        assert len(set(nomi)) == len(nomi) == 52
         for t in strumenti:
             if t.name in _DATI_APERTI:
                 assert t.annotations is not None and t.annotations.read_only_hint, t.name
@@ -185,7 +186,7 @@ async def test_i_dati_aperti_accanto_agli_strumenti_di_limen() -> None:
 async def test_dati_aperti_dalle_impostazioni(monkeypatch: pytest.MonkeyPatch) -> None:
     from limen.config import settings as impostazioni
 
-    for valore, attesi in (("false", 37), ("true", 51)):
+    for valore, attesi in (("false", 38), ("true", 52)):
         monkeypatch.setenv("MCP__DATI_APERTI", valore)
         impostazioni.get_settings.cache_clear()
         try:

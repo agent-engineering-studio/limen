@@ -39,6 +39,11 @@ NON_CONFRONTABILE = "non confrontabile"
 CASI = ("entrambi", "solo Limen", "solo bollettino", "nessuno")
 
 
+#: Il fact check cerca gli eventi degli ultimi tre giorni: prima di allora un giorno
+#: non è completo, e un suo avviso sembrerebbe un falso allarme.
+GIORNI_DI_RACCOLTA = 3
+
+
 @dataclass(frozen=True, slots=True)
 class EventoConfrontato:
     """Un evento del registro con l'uscita di ``confronta`` e il suo episodio."""

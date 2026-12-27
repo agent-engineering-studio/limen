@@ -82,6 +82,11 @@ def registro(monkeypatch: pytest.MonkeyPatch) -> list[repo.Nuova]:
         return orig(n)
 
     monkeypatch.setattr(repo, "_valori", _inserisci)
+
+    async def _nessun_controllo(_: date) -> list[repo.Nuova]:
+        return []
+
+    monkeypatch.setattr(cli_lab.forecast_checks_repo, "due_runs", _nessun_controllo)
     return voci
 
 
@@ -193,7 +198,7 @@ def test_every_rejects_unknown_period() -> None:
     with pytest.raises(ValueError):
         leggi_programma(
             "issue:\n- numero: 1\n  titolo: t\n  corse:\n"
-            "  - {nome: x, comando: verifications-report, every: month}\n"
+            "  - {nome: x, comando: verifications-report, every: year}\n"
         )
 
 

@@ -39,6 +39,7 @@ Usage:
     limen lead-time          Quanto prima Limen ha visto un evento, in JSON.
     limen bulletin-check     Un evento contro Limen e il bollettino del giorno prima, in JSON.
     limen forecast-vs-bulletin  Eventi veri contro Limen e il bollettino: il rapporto (#1054).
+    limen checks             I controlli sulle previsioni e che cosa aspettano (#1048).
     limen disagreements      Perché Limen ha sbagliato, caso per caso, sola lettura (#1055).
     limen region-text        I testi delle regioni scritti da Claude: list | context | save.
     limen sensor             Registro dei sensori dei cittadini: approve, revoke (#253).
@@ -803,6 +804,37 @@ def _build_parser() -> argparse.ArgumentParser:
     export_demo.add_argument("--output", required=True, help="cartella; si scrive in DIR/data")
     export_demo.add_argument("--aoi", default=None, help="AOI separate da virgole (default: tutte)")
     export_demo.add_argument("--senza-tile", action="store_true", help="solo i JSON")
+    controlli = sub.add_parser(
+        "checks", help="i controlli sulle previsioni: che cosa aspettano e a che punto sono (#1048)"
+    )
+    controlli.add_argument("--json", action="store_true", dest="as_json")
+    controlli.add_argument(
+        "--changes-since",
+        type=Path,
+        metavar="FILE",
+        help="solo ciò che è cambiato dalla lettura salvata in FILE, che poi si aggiorna",
+    )
+    fatto = sub.add_parser(
+        "fact-check-done", help="segna finita la verifica delle notizie di oggi, anche senza eventi"
+    )
+    fatto.add_argument("--unattended", action="store_true", help="nessuno è intervenuto")
+    fatto.add_argument("--events", type=int, required=True, help="eventi verificati")
+    fatto.add_argument("--searches", type=int, required=True, help="ricerche riuscite")
+    rilettura = sub.add_parser(
+        "event-review", help="la rilettura delle fonti di un evento, per il collaudo"
+    )
+    rilettura.add_argument("slug")
+    esito_rilettura = rilettura.add_mutually_exclusive_group(required=True)
+    esito_rilettura.add_argument("--ok", action="store_true")
+    esito_rilettura.add_argument("--wrong", action="store_true")
+    rilettura.add_argument("--note", required=True)
+    sub.add_parser(
+        "quality-check", help="un controllo periodico (LIMEN_QUALITY_CHECK_NAME), sola lettura"
+    )
+    sub.add_parser(
+        "forecast-acceptance",
+        help="il collaudo delle previsioni di un pericolo (LIMEN_ACCEPTANCE_HAZARD), sola lettura",
+    )
     cycle = sub.add_parser(
         "cycle",
         help="porta punteggi e previsione in pari, poi termina (0 se sono pronti da pubblicare)",
@@ -991,6 +1023,7 @@ def main(argv: list[str] | None = None) -> int:
     # Lo stesso per i comandi che su stdout scrivono un JSON.
     protocollo_su_stdout = args.command in (
         "bulletin-check",
+        "checks",
         "cycle",
         "lead-time",
         "region-text",
@@ -1110,6 +1143,28 @@ def main(argv: list[str] | None = None) -> int:
                 file_en=args.file_en,
             )
         )
+    if args.command in ("checks", "fact-check-done", "event-review"):
+        from limen.cli import forecast_checks
+
+        if args.command == "checks":
+            return asyncio.run(
+                forecast_checks.run(as_json=args.as_json, changes_since=args.changes_since)
+            )
+        if args.command == "event-review":
+            return asyncio.run(forecast_checks.event_review(args.slug, ok=args.ok, note=args.note))
+        return asyncio.run(
+            forecast_checks.fact_check_done(
+                unattended=args.unattended, events=args.events, searches=args.searches
+            )
+        )
+    if args.command == "quality-check":
+        from limen.cli import quality_check
+
+        return asyncio.run(quality_check.run())
+    if args.command == "forecast-acceptance":
+        from limen.cli import forecast_acceptance
+
+        return asyncio.run(forecast_acceptance.run())
     if args.command == "cycle":
         from limen.cli.cycle import run as run_cycle
 

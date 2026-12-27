@@ -172,6 +172,12 @@ _COMANDI: dict[str, Comando] = {
         ("LIMEN_WEATHER_EQUIVALENCE_",),
         obbligatorie={"LIMEN_WEATHER_EQUIVALENCE_EXIT": "report"},
     ),
+    # I controlli sulle previsioni (#1048, `config/forecast_checks.yaml`): sola
+    # lettura, nessuna scelta su un periodo.
+    "forecast-vs-bulletin": Comando(()),
+    "disagreements": Comando(()),
+    "quality-check": Comando(("LIMEN_QUALITY_CHECK_",)),
+    "forecast-acceptance": Comando(("LIMEN_ACCEPTANCE_",)),
     "planner-report": Comando(("LIMEN_PLANNER_REPORT_",)),
     "campaign-report": Comando(()),
 }
@@ -346,7 +352,7 @@ class Corsa(_Rigido):
     dopo: list[str] = Field(default_factory=list)
     #: Una misura che si ripete: il nome della corsa porta il giorno o la
     #: settimana ISO (`periodic_name`), così il registro ne accoda una per periodo.
-    every: Literal["day", "week"] | None = None
+    every: Literal["day", "week", "month"] | None = None
     #: Prima di questo istante la corsa non va in coda: un controllo che ha
     #: senso solo a dati raccolti (il checkpoint di una settimana di produzione).
     not_before: datetime | None = None
@@ -416,6 +422,8 @@ def periodic_name(nome: str, every: str, today: date) -> str:
     if every == "week":
         iso = today.isocalendar()
         return f"{nome} · {iso.year}-W{iso.week:02d}"
+    if every == "month":
+        return f"{nome} · {today:%Y-%m}"
     raise ValueError(f"every non ammesso: {every}")
 
 
@@ -435,7 +443,7 @@ def next_not_before(prog: Programma, adesso: datetime) -> datetime | None:
     return min(futuri, default=None)
 
 
-Cadence = Literal["day", "week", "once"]
+Cadence = Literal["day", "week", "month", "once"]
 
 
 def cadence(corsa: Corsa) -> Cadence:
@@ -445,6 +453,8 @@ def cadence(corsa: Corsa) -> Cadence:
 def _period_start(every: str, giorno: date) -> datetime:
     if every == "week":
         giorno = giorno - timedelta(days=giorno.weekday())
+    if every == "month":
+        giorno = giorno.replace(day=1)
     return datetime.combine(giorno, time.min, tzinfo=UTC)
 
 
@@ -464,9 +474,9 @@ def next_due(corsa: Corsa, last_name: str | None, adesso: datetime) -> datetime 
     oggi = adesso.astimezone(UTC).date()
     inizio = _period_start(corsa.every, oggi)
     if last_name == periodic_name(corsa.nome, corsa.every, oggi):
-        inizio = _period_start(
-            corsa.every, oggi + timedelta(days=7 if corsa.every == "week" else 1)
-        )
+        # Dal primo del mese, 32 giorni dopo si è sempre nel mese seguente.
+        passo = {"day": 1, "week": 7, "month": 32}[corsa.every]
+        inizio = _period_start(corsa.every, inizio.date() + timedelta(days=passo))
     if corsa.not_before is not None and corsa.not_before > inizio:
         return corsa.not_before
     return inizio

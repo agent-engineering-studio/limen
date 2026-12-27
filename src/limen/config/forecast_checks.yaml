@@ -1,0 +1,298 @@
+# I controlli sulle previsioni (#1048): le domande che aspettavano dati in
+# un'issue aperta. Ognuno guarda da solo se i suoi dati bastano (`ready`), va in
+# coda al laboratorio a cadenza (`run`, `every`) e resta qui finché non ha un esito.
+#
+# ready    `fact` è un conteggio letto dal database (`FACTS` in
+#          core/forecast_checks.py), `at_least` il valore da raggiungere. Per i
+#          pericoli, `{hazard}` nel nome del fatto.
+# run      il comando del laboratorio; senza, il controllo è solo un conteggio.
+# decision `true`: quando è maturo e ha un risultato, l'esito lo scrive una
+#          persona in `closed` (GO/NO-GO e motivo), mai il programma.
+# next_step  la mossa per ogni esito; un controllo che si ripete ne ha una sola.
+# repeats  `true`: si ripete senza fine e non «passa» mai.
+# closed   {state: passed|failed|withdrawn, on: AAAA-MM-GG, note: …}
+#
+# I minimi (30 eventi, 10 episodi) sono quelli di benchmark.yaml: un test li
+# tiene uguali. Qui non c'è nessuna soglia di allerta.
+version: 1
+
+checks:
+  - id: bulletin_comparison
+    issue: 1054
+    title:
+      it: Limen e il bollettino a confronto
+      en: Limen and the official bulletin compared
+    waits_for:
+      it: un giorno in cui previsione, bollettino ed eventi siano completi
+      en: one day with forecast, bulletin and events all complete
+    criterion:
+      it: Il rapporto è pubblicato. INCONCLUSIVE è ammesso se i casi sono sotto il minimo.
+      en: The report is published. INCONCLUSIVE is accepted if the cases are below the minimum.
+    next_step:
+      passed:
+        it: archiviare il rapporto e cercare le cause degli errori
+        en: archive the report and look for the causes of the errors
+      failed:
+        it: scrivere perché il confronto non si può fare
+        en: write why the comparison cannot be made
+      inconclusive:
+        it: pubblicare il rapporto con i suoi limiti, o lasciare che riparta con più casi
+        en: publish the report with its limits, or let it run again with more cases
+    ready: {fact: comparable_days, at_least: 1}
+    run: {command: forecast-vs-bulletin}
+    every: week
+    decision: true
+
+  - id: error_causes
+    issue: 1055
+    title:
+      it: Perché Limen ha sbagliato
+      en: Why Limen was wrong
+    waits_for:
+      it: un errore di Limen trovato dal confronto con il bollettino
+      en: one error of Limen found by the comparison with the bulletin
+    criterion:
+      it: La misura dice se il modello batte la regola semplice, con il numero di casi. Un NO-GO chiude.
+      en: The measure says whether the model beats the simple rule, with the number of cases. A NO-GO closes it.
+    next_step:
+      passed:
+        it: aprire una prova del modello nel laboratorio
+        en: open a trial of the model in the laboratory
+      failed:
+        it: tenere la regola semplice e scrivere il NO-GO con il numero di casi
+        en: keep the simple rule and write the NO-GO with the number of cases
+      inconclusive:
+        it: niente, riparte da solo con più dati
+        en: nothing, it runs again by itself with more data
+    ready: {fact: limen_errors, at_least: 1}
+    run: {command: disagreements}
+    every: week
+    decision: true
+
+  - id: cause_to_proposal
+    issue: 1056
+    title:
+      it: Dalla causa alla proposta
+      en: From the cause to a proposal
+    waits_for:
+      it: un errore con una causa riconosciuta
+      en: one error with a recognised cause
+    criterion:
+      it: Un disaccordo reale ha percorso tutta la strada fino a una proposta accettata o respinta.
+      en: One real disagreement has gone all the way to an accepted or rejected proposal.
+    next_step:
+      passed:
+        it: scrivere l'esito della proposta
+        en: write the outcome of the proposal
+      failed:
+        it: scrivere perché dalle cause non nasce una proposta
+        en: write why the causes lead to no proposal
+      inconclusive:
+        it: scrivere una proposta per il laboratorio a partire dalla causa trovata
+        en: write a proposal for the laboratory from the cause that was found
+    ready: {fact: explained_errors, at_least: 1}
+    decision: true
+
+  - id: fact_checking
+    issue: 1057
+    title:
+      it: Verifica automatica delle notizie
+      en: Automatic fact-checking of the news
+    waits_for:
+      it: sette giorni di fila senza interventi
+      en: seven days in a row without intervention
+    criterion:
+      it: Il fact-checking gira da solo per sette giorni di fila, senza interventi.
+      en: Fact-checking runs by itself for seven days in a row, without intervention.
+    next_step:
+      passed:
+        it: niente, continua ogni mattina
+        en: nothing, it goes on every morning
+      failed:
+        it: cercare quale passo ha chiesto un intervento
+        en: look for the step that needed an intervention
+      inconclusive:
+        it: niente, il conto dei giorni riparte da solo
+        en: nothing, the count of the days starts again by itself
+    ready: {fact: fact_check_streak, at_least: 7}
+
+  - id: glofas_v5
+    issue: 1044
+    hazard: flood
+    title:
+      it: Portata dei fiumi, dati storici nella versione nuova (GloFAS v5)
+      en: River discharge, past data in the new version (GloFAS v5)
+    waits_for:
+      it: una corsa storica v5 pubblicata da ECMWF e trovata dal canary
+      en: a past v5 run published by ECMWF and found by the canary
+    criterion:
+      it: >-
+        GO solo con prodotto reforecast v5 verificato, ciclo coerente, file leggibile e portata finita
+        agli anticipi attesi. INCONCLUSIVE o NO-GO: zero nuovi download. I test con dati finti coprono
+        i casi della issue. La prova viene dal canary già programmato, con report e SHA conservati.
+      en: >-
+        GO only with a verified v5 reforecast product, a consistent cycle, a readable file and finite
+        discharge at the expected lead times. INCONCLUSIVE or NO-GO: no new download. Tests on made-up
+        data cover the cases of the issue. The proof comes from the canary already scheduled, with its
+        report and SHA kept.
+    next_step:
+      passed:
+        it: riattivare la misura dei fiumi
+        en: start the river measure again
+      failed:
+        it: tenere sospesa la misura dei fiumi e correggere la richiesta
+        en: keep the river measure suspended and fix the request
+      inconclusive:
+        it: aspettare la corsa seguente del canary, senza download a mano
+        en: wait for the next canary run, with no manual download
+    # La corsa è quella del programma: `glofas-canary` (#978, ri-previsione), ogni settimana.
+    ready: {fact: glofas_v5_cycle, at_least: 1}
+    decision: true
+
+  - id: acceptance_landslide
+    issue: 345
+    hazard: landslide
+    title: {it: Collaudo delle previsioni di frana, en: Acceptance of the landslide forecasts}
+    waits_for: &events
+      it: 30 eventi verificati in almeno 10 episodi diversi
+      en: 30 verified events in at least 10 different episodes
+    criterion: &acceptance
+      it: Dati veri, metodo corretto, almeno il 90 % degli eventi colti entro 72 ore con al più il 10 % di comuni-giorno in allerta.
+      en: True data, a sound method, at least 90 % of the events caught within 72 hours with at most 10 % of comune-days in alert.
+    next_step: &verdict
+      passed:
+        it: pubblicare il verdetto con i suoi limiti
+        en: publish the verdict with its limits
+      failed:
+        it: leggere quali punti non sono superati e proporre una prova al laboratorio
+        en: read which points are not passed and propose a trial to the laboratory
+      inconclusive:
+        it: rileggere gli eventi elencati nel rapporto, poi aspettare altri casi
+        en: re-read the events listed in the report, then wait for more cases
+    ready: {fact: "events_{hazard}", at_least: 30, and: {fact: "episodes_{hazard}", at_least: 10}}
+    run: {command: forecast-acceptance, parameters: {LIMEN_ACCEPTANCE_HAZARD: landslide}}
+    every: week
+    decision: true
+
+  - id: acceptance_flood
+    issue: 345
+    hazard: flood
+    title: {it: Collaudo delle previsioni di alluvione, en: Acceptance of the flood forecasts}
+    waits_for: *events
+    criterion: *acceptance
+    next_step: *verdict
+    ready: {fact: "events_{hazard}", at_least: 30, and: {fact: "episodes_{hazard}", at_least: 10}}
+    run: {command: forecast-acceptance, parameters: {LIMEN_ACCEPTANCE_HAZARD: flood}}
+    every: week
+    decision: true
+
+  - id: acceptance_wildfire
+    issue: 345
+    hazard: wildfire
+    title: {it: Collaudo delle previsioni di incendio, en: Acceptance of the wildfire forecasts}
+    waits_for: *events
+    criterion: *acceptance
+    next_step: *verdict
+    ready: {fact: "events_{hazard}", at_least: 30, and: {fact: "episodes_{hazard}", at_least: 10}}
+    run: {command: forecast-acceptance, parameters: {LIMEN_ACCEPTANCE_HAZARD: wildfire}}
+    every: week
+    decision: true
+
+  # --- i controlli che si ripetono senza fine --------------------------------
+  - id: forecast_consistency
+    issue: 1048
+    title:
+      it: La previsione avvisa quanto il calcolo del giorno?
+      en: Does the forecast warn as much as the score of the day?
+    waits_for:
+      it: un giorno con la previsione del giorno prima e il calcolo del giorno per ogni comune
+      en: one day with both the forecast of the day before and the score of the day for every comune
+    criterion: &repeats
+      it: Si ripete senza fine. Misura e propone, non cambia soglie.
+      en: It repeats with no end. It measures and proposes, it changes no threshold.
+    next_step:
+      it: se la differenza resta per settimane, cercarne la causa prima di toccare una soglia
+      en: if the gap lasts for weeks, look for its cause before touching a threshold
+    ready: {fact: consistency_days, at_least: 1}
+    run: {command: quality-check, parameters: {LIMEN_QUALITY_CHECK_NAME: forecast_consistency}}
+    every: day
+    repeats: true
+
+  - id: missed_events
+    issue: 1048
+    title:
+      it: Eventi che ci sfuggono
+      en: Events that escape us
+    waits_for: {it: niente, en: nothing}
+    criterion: *repeats
+    next_step:
+      it: cercare una notizia per ogni segnale senza evento, con il fact-check
+      en: look for news about each signal without an event, with the fact-check
+    ready: {fact: always, at_least: 1}
+    run: {command: quality-check, parameters: {LIMEN_QUALITY_CHECK_NAME: missed_events}}
+    every: day
+    repeats: true
+
+  - id: rain_bias
+    issue: 1048
+    title:
+      it: Pioggia prevista contro pioggia misurata
+      en: Forecast rain against measured rain
+    waits_for:
+      it: sette giorni con la pioggia prevista e quella del radar
+      en: seven days with both the forecast rain and the radar rain
+    criterion: *repeats
+    next_step:
+      it: se una regione è sempre sotto o sopra, confrontare i modelli meteo
+      en: if a region is always below or above, compare the weather models
+    ready: {fact: rain_days, at_least: 7}
+    run: {command: quality-check, parameters: {LIMEN_QUALITY_CHECK_NAME: rain_bias}}
+    every: week
+    repeats: true
+
+  - id: class_reliability
+    issue: 1048
+    title:
+      it: Le classi dicono il vero?
+      en: Do the classes tell the truth?
+    waits_for: *events
+    criterion: *repeats
+    next_step:
+      it: se una classe alta non ha più eventi di una bassa, proporre una prova al laboratorio
+      en: if a higher class has no more events than a lower one, propose a trial to the laboratory
+    ready: {fact: events_any, at_least: 30, and: {fact: episodes_any, at_least: 10}}
+    run: {command: quality-check, parameters: {LIMEN_QUALITY_CHECK_NAME: class_reliability}}
+    every: month
+    repeats: true
+
+  - id: constant_alerts
+    issue: 1048
+    title:
+      it: Comuni sempre in allerta
+      en: Comuni always in alert
+    waits_for:
+      it: 28 giorni misurati
+      en: 28 measured days
+    criterion: *repeats
+    next_step:
+      it: guardare i dati del territorio di quei comuni
+      en: look at the territory data of those comuni
+    ready: {fact: measured_days, at_least: 28}
+    run: {command: quality-check, parameters: {LIMEN_QUALITY_CHECK_NAME: constant_alerts}}
+    every: week
+    repeats: true
+
+  - id: territory_age
+    issue: 1048
+    title:
+      it: Dati del territorio invecchiati
+      en: Ageing territory data
+    waits_for: {it: niente, en: nothing}
+    criterion: *repeats
+    next_step:
+      it: caricare la nuova edizione, dopo averne misurato l'effetto
+      en: load the new edition, after measuring its effect
+    ready: {fact: always, at_least: 1}
+    run: {command: quality-check, parameters: {LIMEN_QUALITY_CHECK_NAME: territory_age}}
+    every: month
+    repeats: true

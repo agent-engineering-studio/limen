@@ -267,6 +267,7 @@ function mockApi(over: Partial<Metodi> = {}): void {
       ],
     }),
     getLabAiDecisions: async () => DECISIONS,
+    getLabForecastChecks: async () => ({ generated_at: ORA, checks: [] }),
     getLabScheduledChecks: async () => ({ generated_at: ORA, checks: [] }),
     getLabObjectives: async () => ({ generated_at: ORA, objectives: [] }),
   };
