@@ -431,7 +431,7 @@ calcolare il punteggio di oggi.
 | [**CORINE Land Cover 2018**](https://groupware.sinanet.isprambiente.it) (SINAnet/ISPRA) | uso del suolo → tipo di combustibile | incendio | accesso libero Copernicus (Reg. UE 1159/2013) | no |
 | [**Carta geolitologica d'Italia 1:500k**](https://gn.mase.gov.it) (MASE, Geoportale Nazionale) | tipo di roccia e di terreno | frana | CC BY 4.0 | no |
 | [**Copernicus Land — impermeabilizzazione**](https://land.copernicus.eu) | suolo sigillato (%) | allagamento (deflusso urbano) | licenza aperta Copernicus Land | account [WEkEO](https://wekeo.copernicus.eu/register) gratuito per il 2024; nessuno per il 2018 |
-| [**OpenStreetMap**](https://www.openstreetmap.org) | strade, ferrovie; mappa di base | esposizione; mappa | ODbL | no |
+| [**OpenStreetMap**](https://www.openstreetmap.org) | strade, ferrovie; scuole, ospedali, caserme; mappa di base | esposizione; accanto al punteggio del comune; mappa | ODbL | no |
 | [**Copernicus Land — EGMS**](https://egms.land.copernicus.eu) | velocità del suolo da InSAR Sentinel-1 (Ortho L3, 100 m) | feature ML (non ancora la mappa) | licenza aperta Copernicus Land | chiave di servizio CLMS gratuita |
 | [**INGV**](https://terremoti.ingv.it) | terremoti (FDSN), ShakeMap | frana (termine sismico) | CC-BY 4.0 | no |
 | [**NASA FIRMS**](https://firms.modaps.eosdis.nasa.gov) | fuochi attivi (VIIRS 375 m, MODIS 1 km), archivio dal 2000 | storico incendi; termine post-incendio delle frane; innesco | CC0 (dati aperti NASA), citazione raccomandata | MAP_KEY gratuita (solo tempo reale) |
@@ -1242,7 +1242,7 @@ qualsiasi cosa ne derivi:
 * **Carta geolitologica d'Italia 1:500k** — CC BY 4.0: «Ministero dell'Ambiente
   e della Sicurezza Energetica, Geoportale Nazionale». <https://gn.mase.gov.it>
 * **ISTAT** (confini amministrativi 2023) — CC BY 4.0.
-* **OpenStreetMap** (mappa di base, strade, ferrovie) — © OpenStreetMap
+* **OpenStreetMap** (mappa di base, strade, ferrovie, scuole, ospedali, caserme) — © OpenStreetMap
   contributors, ODbL.
 
 ---

@@ -404,6 +404,35 @@ class ComuneListResponse(BaseModel):
     comuni: list[ComuneRisk]
 
 
+class EdificioSensibile(BaseModel):
+    tipo: Literal["school", "hospital", "fire_station"]
+    nome: str | None
+    lon: float
+    lat: float
+    #: `None` fuori da ogni cella: si legge «non misurato».
+    cell_id: str | None
+
+
+class ClasseCella(BaseModel):
+    cell_id: str
+    hazard: str
+    level: str
+    measured: bool
+
+
+class EdificiSensibiliResponse(BaseModel):
+    """Gli edifici di OSM (ODbL) e, in un elenco separato, le classi delle loro celle."""
+
+    #: Falso se il dato non è mai stato caricato: non è «nessun edificio».
+    disponibile: bool
+    caricato: datetime | None
+    licenza: str
+    attribuzione: str
+    #: `None` se non caricato: un elenco vuoto vuol dire «OSM non ne segna».
+    edifici: list[EdificioSensibile] | None
+    classi: list[ClasseCella] | None
+
+
 class ComuneDetailResponse(BaseModel):
     comune: ComuneRisk
     cells: list[dict[str, object]]

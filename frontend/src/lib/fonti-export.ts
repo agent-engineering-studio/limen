@@ -107,7 +107,7 @@ export const FONTI_EXPORT: Record<Lingua, readonly ExportSource[]> = {
     },
     {
       holder: "OpenStreetMap",
-      dataset: "Strade principali e ferrovie (estratto Geofabrik)",
+      dataset: "Strade principali, ferrovie, scuole, ospedali e caserme dei vigili del fuoco (estratto Geofabrik)",
       licence: "ODbL",
       attribution: "© OpenStreetMap contributors",
       url: "https://www.openstreetmap.org",
@@ -242,7 +242,7 @@ export const FONTI_EXPORT: Record<Lingua, readonly ExportSource[]> = {
     },
     {
       holder: "OpenStreetMap",
-      dataset: "Main roads and railways (Geofabrik extract)",
+      dataset: "Main roads, railways, schools, hospitals and fire stations (Geofabrik extract)",
       licence: "ODbL",
       attribution: "© OpenStreetMap contributors",
       url: "https://www.openstreetmap.org",

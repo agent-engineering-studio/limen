@@ -38,6 +38,7 @@ _CORRISPONDENZE: dict[str, tuple[str, str]] = {
     "acqua_temporanea": ("water-wetness", "Copernicus Land Monitoring Service"),
     "comuni": ("istat", "ISTAT"),
     "strade": ("osm-reti", "OpenStreetMap"),
+    "edifici_sensibili": ("osm-reti", "OpenStreetMap"),
     "litologia": ("mase-geologia", "Ministero dell'Ambiente e della Sicurezza Energetica"),
     "perimetri_effis": ("effis", "EFFIS"),
     "firms_storico": ("firms", "NASA"),

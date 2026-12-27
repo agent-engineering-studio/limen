@@ -67,6 +67,7 @@ predefinito LIMEN_CORINE_RASTER "$GEOSERVER_DATI/clc2018_it/clc2018_it_100m.tif"
 predefinito LIMEN_GEOLOGICAL_SHAPEFILE "$GEOSERVER_DATI/carta_geolitologica/carta_geolitologica.shp"
 predefinito LIMEN_OSM_ROADS "$RADICE/osm/osm_roads.gpkg"
 predefinito LIMEN_OSM_RAILWAYS "$RADICE/osm/osm_rails.gpkg"
+predefinito LIMEN_OSM_EDIFICI "$RADICE/osm/osm_edifici.gpkg"
 # L'anno del suolo sigillato lo sceglie `limen imperviousness-fetch`: 2024 con
 # l'account WEkEO, altrimenti 2018. Qui si prende quello che c'è.
 predefinito LIMEN_IMPERVIOUSNESS_RASTER "$RADICE/sealing/clms_imd_2024/imd_2024_100m.tif"
@@ -134,7 +135,7 @@ if [ "$MODO" = docker ]; then
   # associativi, e lo script si fermava prima di definire `limen`.
   MONTATE=$'\n'
   for v in LIMEN_DEM_RASTER LIMEN_CORINE_RASTER LIMEN_GEOLOGICAL_SHAPEFILE \
-    LIMEN_OSM_ROADS LIMEN_OSM_RAILWAYS LIMEN_IMPERVIOUSNESS_RASTER LIMEN_WATER_WETNESS_RASTER; do
+    LIMEN_OSM_ROADS LIMEN_OSM_RAILWAYS LIMEN_OSM_EDIFICI LIMEN_IMPERVIOUSNESS_RASTER LIMEN_WATER_WETNESS_RASTER; do
     [ -n "${!v:-}" ] && [ -e "${!v}" ] || continue
     assoluto="$(cd "$(dirname "${!v}")" && pwd)/$(basename "${!v}")"
     cartella="$(dirname "$assoluto")"

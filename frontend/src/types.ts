@@ -253,6 +253,30 @@ export interface ForecastRunsResponse {
   runs: ForecastRun[];
 }
 
+export type TipoEdificio = "school" | "hospital" | "fire_station";
+
+/** Edifici di OpenStreetMap (ODbL) e, a parte, le classi delle loro celle (#1127). */
+export interface EdificiSensibiliCaricati {
+  disponibile: true;
+  caricato: string;
+  licenza: string;
+  attribuzione: string;
+  edifici: { tipo: TipoEdificio; nome: string | null; lon: number; lat: number; cell_id: string | null }[];
+  classi: { cell_id: string; hazard: string; level: string; measured: boolean }[];
+}
+
+/** Mai caricati: non è «nessun edificio», e non c'è un elenco da leggere. */
+export interface EdificiSensibiliAssenti {
+  disponibile: false;
+  caricato: null;
+  licenza: string;
+  attribuzione: string;
+  edifici: null;
+  classi: null;
+}
+
+export type EdificiSensibiliResponse = EdificiSensibiliCaricati | EdificiSensibiliAssenti;
+
 export interface ComuneDetailResponse {
   comune: ComuneRisk;
   cells: ComuneCell[];

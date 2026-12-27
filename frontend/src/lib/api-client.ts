@@ -32,6 +32,7 @@ import type {
   CellRainOutlookResponse,
   CellMultiHazardResponse,
   ComuneDetailResponse,
+  EdificiSensibiliResponse,
   ComuneGeometry,
   ComuniBoundaries,
   ComuneSituationLinks,
@@ -555,6 +556,15 @@ export class ApiClient {
   getComune(istatCode: string, signal?: AbortSignal): Promise<ComuneDetailResponse> {
     return this.request<ComuneDetailResponse>(
       `/api/comune/${encodeURIComponent(istatCode)}`,
+      {},
+      signal,
+    );
+  }
+
+  /** Scuole, ospedali e caserme del comune, con le classi delle loro celle (#1127). */
+  getEdificiSensibili(istatCode: string, signal?: AbortSignal): Promise<EdificiSensibiliResponse> {
+    return this.request<EdificiSensibiliResponse>(
+      `/api/comune/${encodeURIComponent(istatCode)}/edifici-sensibili`,
       {},
       signal,
     );

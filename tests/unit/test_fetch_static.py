@@ -12,6 +12,8 @@ import pytest
 
 from limen.cli import fetch_static
 
+_OSM = ["osm_roads.gpkg", "osm_rails.gpkg", "osm_edifici.gpkg"]
+
 
 @pytest.fixture
 def radice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -54,18 +56,25 @@ def scaricati(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
     monkeypatch.setattr(fetch_static, "fetch_imperviousness", imperv)
     monkeypatch.setattr(fetch_static, "_scarica", scarica)
+
+    def estrai_edifici(_pbf: Path, dest: Path) -> None:
+        dest.write_text("edifici")
+        chiamate.append(dest.name)
+
     monkeypatch.setattr(fetch_static, "_estrai", estrai)
+    monkeypatch.setattr(fetch_static, "_estrai_edifici", estrai_edifici)
     return chiamate
 
 
 async def test_scarica_quello_che_manca_e_poi_niente(radice: Path, scaricati: list[str]) -> None:
     assert await fetch_static.run() == 0
-    assert scaricati == ["imperviousness", "pbf", "osm_roads.gpkg", "osm_rails.gpkg"]
+    assert scaricati == ["imperviousness", "pbf", *_OSM]
     manifest = json.loads((radice / fetch_static.MANIFEST).read_text())
     assert set(manifest) == {
         "sealing/clms_imd_2018/imd_2018_100m.tif",
         "osm/osm_roads.gpkg",
         "osm/osm_rails.gpkg",
+        "osm/osm_edifici.gpkg",
     }
     assert manifest["osm/osm_rails.gpkg"]["byte"] == len("railway = 'rail'")
 
@@ -87,12 +96,54 @@ async def test_i_file_gia_presenti_si_registrano_senza_riscaricarli(
 ) -> None:
     """Estratti prima con `scripts/osm_data.sh`: da qui in poi si verificano."""
     (radice / "osm").mkdir()
-    for nome in fetch_static.OSM_ESTRATTI:
+    for nome in _OSM:
         (radice / "osm" / nome).write_text("di prima")
     assert await fetch_static.run() == 0
     assert scaricati == ["imperviousness"]
     manifest = json.loads((radice / fetch_static.MANIFEST).read_text())
     assert "osm/osm_roads.gpkg" in manifest
+
+
+async def test_a_chi_ha_gia_le_reti_si_aggiungono_solo_gli_edifici(
+    radice: Path, scaricati: list[str]
+) -> None:
+    (radice / "osm").mkdir()
+    for nome in fetch_static.OSM_ESTRATTI:
+        (radice / "osm" / nome).write_text("di prima")
+    assert await fetch_static.run() == 0
+    assert scaricati == ["imperviousness", "pbf", "osm_edifici.gpkg"]
+
+
+def test_gli_edifici_si_estraggono_da_punti_e_aree(tmp_path: Path) -> None:
+    """Un vero file OSM, letto dal driver di GDAL: i tre tipi, e niente altro."""
+    nodi = "".join(
+        f'<node id="{i}" lat="{lat}" lon="{lon}" version="1">{tag}</node>'
+        for i, lat, lon, tag in (
+            (1, 41.0, 16.0, ""),
+            (2, 41.0, 16.1, ""),
+            (3, 41.1, 16.1, ""),
+            (4, 41.1, 16.0, ""),
+            (5, 41.05, 16.05, '<tag k="amenity" v="school"/><tag k="name" v="Dentro"/>'),
+            (6, 41.5, 16.5, '<tag k="amenity" v="fire_station"/>'),
+            (7, 41.6, 16.6, '<tag k="amenity" v="bar"/>'),
+        )
+    )
+    via = (
+        '<way id="9" version="1">'
+        + "".join(f'<nd ref="{n}"/>' for n in (1, 2, 3, 4, 1))
+        + '<tag k="amenity" v="school"/><tag k="name" v="Rossi"/></way>'
+    )
+    osm = tmp_path / "prova.osm"
+    osm.write_text(f'<osm version="0.6">{nodi}{via}</osm>')
+    dest = tmp_path / "osm_edifici.gpkg"
+    fetch_static._estrai_edifici(osm, dest)
+    assert [p.name for p in tmp_path.glob("*.part*")] == []
+
+    from limen.integrations.osm.edifici import leggi
+
+    letti = {(e.osm_type, e.osm_id, e.kind, e.name) for e in leggi(dest)}
+    # Il punto «Dentro» sta nell'area della stessa scuola: si conta una volta.
+    assert letti == {("way", 9, "school", "Rossi"), ("node", 6, "fire_station", None)}
 
 
 def test_i_file_temporanei_di_gdal_stanno_accanto_al_pbf(

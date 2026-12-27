@@ -436,7 +436,7 @@ score.
 | [**CORINE Land Cover 2018**](https://groupware.sinanet.isprambiente.it) (SINAnet/ISPRA) | land cover → fuel type | wildfire | Copernicus open access (EU Reg. 1159/2013) | no |
 | [**Geolithological Map of Italy 1:500k**](https://gn.mase.gov.it) (MASE, Geoportale Nazionale) | rock and soil type | landslide | CC BY 4.0 | no |
 | [**Copernicus Land — imperviousness**](https://land.copernicus.eu) | sealed soil (%) | flood (urban runoff) | Copernicus Land open licence | free [WEkEO](https://wekeo.copernicus.eu/register) account for 2024; none for 2018 |
-| [**OpenStreetMap**](https://www.openstreetmap.org) | roads, railways; basemap | exposure; map | ODbL | no |
+| [**OpenStreetMap**](https://www.openstreetmap.org) | roads, railways; schools, hospitals, fire stations; basemap | exposure; beside the municipality's score; map | ODbL | no |
 | [**Copernicus Land — EGMS**](https://egms.land.copernicus.eu) | ground velocity from Sentinel-1 InSAR (Ortho L3, 100 m) | ML features (not yet the map) | Copernicus Land open licence | free CLMS service key |
 | [**INGV**](https://terremoti.ingv.it) | earthquakes (FDSN), ShakeMap | landslide (seismic term) | CC-BY 4.0 | no |
 | [**NASA FIRMS**](https://firms.modaps.eosdis.nasa.gov) | active fires (VIIRS 375 m, MODIS 1 km), archive since 2000 | wildfire history; post-fire landslide term; fire trigger | CC0 (NASA open data), acknowledgement recommended | free MAP_KEY (live only) |
@@ -1408,7 +1408,7 @@ anything derived from them:
 * **Geolithological Map of Italy 1:500k** — CC BY 4.0: «Ministero dell'Ambiente e
   della Sicurezza Energetica, Geoportale Nazionale». <https://gn.mase.gov.it>
 * **ISTAT** (2023 administrative boundaries) — CC BY 4.0.
-* **OpenStreetMap** (basemap, roads, railways) — © OpenStreetMap
+* **OpenStreetMap** (basemap, roads, railways, schools, hospitals, fire stations) — © OpenStreetMap
   contributors, ODbL.
 
 ---
