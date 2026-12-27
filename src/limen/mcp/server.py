@@ -30,6 +30,7 @@ from limen.mcp.tools import (
     case_check,
     case_list,
     cell_breakdown,
+    checks_status,
     comune_risk,
     cycle_start,
     cycle_status,
@@ -130,6 +131,7 @@ Read tools (open):
   visible_pct, caution and credit with it), not_observed or not_run (it is not
   known, reason says why): report these two as they are, never as "no damage".
   Zero km² does not prove that nothing happened.
+* checks_status() → the forecast checks: what data each one waits for, its state
 * cycle_status() → are scores and forecasts fresh enough to publish
   (`pronto`), what is late, and the jobs this server started.
 * text_context(aoi_id?, hazard?) → without aoi_id, the regions whose text is
@@ -447,6 +449,11 @@ async def tool_cycle_status() -> dict[str, Any]:
     return await cycle_status()
 
 
+async def tool_checks_status() -> dict[str, Any]:
+    """The forecast checks: what data each one waits for, its state and last result."""
+    return await checks_status()
+
+
 async def tool_satellite_images_status(set_id: str | None = None) -> dict[str, Any]:
     """The saved satellite photos (newest first) and the state of the running request."""
     return await satellite_images_status(set_id)
@@ -581,6 +588,7 @@ STRUMENTI_LETTURA: tuple[Callable[..., Awaitable[Any]], ...] = (
     tool_ems_registro_comuni,
     tool_situation,
     tool_cycle_status,
+    tool_checks_status,
     tool_satellite_images_status,
     tool_satellite_status,
     tool_text_context,

@@ -24,7 +24,7 @@ from limen.core.logging import get_logger
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
 from limen.core.models.risk import segnali_da_factors
 from limen.data.db import acquire
-from limen.data.repos import dati_di_base_repo
+from limen.data.repos import dati_di_base_repo, forecast_checks_repo
 
 if TYPE_CHECKING:
     from limen.core.satellite_analysis import Analisi
@@ -359,6 +359,11 @@ async def run_forecast_history(
     total = await _run(aoi_ids=aoi_ids, hazard=hz)
     log.info("mcp.forecast_history.done", cells=total, hazard=hz.value, aois=aoi_ids or "all")
     return {"cells_persisted": total, "aoi_ids": aoi_ids, "hazard": hz.value}
+
+
+async def checks_status() -> dict[str, Any]:
+    """I controlli sulle previsioni, la stessa lettura di ``limen checks`` (#1048)."""
+    return await forecast_checks_repo.statuses()
 
 
 async def cycle_status() -> dict[str, Any]:

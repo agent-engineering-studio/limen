@@ -1444,6 +1444,38 @@ lab:
       - "runs.*.started_at"
       - "runs.*.finished_at"
   - richieste:
+      - /api/lab/forecast-checks
+    ammessi:
+      - generated_at
+      - "checks.*.id"
+      - "checks.*.issue"
+      - "checks.*.hazard"
+      - "checks.*.title.it"
+      - "checks.*.title.en"
+      - "checks.*.waits_for.it"
+      - "checks.*.waits_for.en"
+      - "checks.*.criterion.it"
+      - "checks.*.criterion.en"
+      - "checks.*.next_step.it"
+      - "checks.*.next_step.en"
+      - "checks.*.every"
+      - "checks.*.repeats"
+      - "checks.*.state"
+      - "checks.*.needs_decision"
+      - "checks.*.progress.*.fact"
+      - "checks.*.progress.*.value"
+      - "checks.*.progress.*.needed"
+      - "checks.*.next_due"
+      - "checks.*.closed"
+      - "checks.*.closed.state"
+      - "checks.*.closed.on"
+      - "checks.*.closed.note"
+      - "checks.*.last_run"
+      - "checks.*.last_run.id"
+      - "checks.*.last_run.state"
+      - "checks.*.last_run.finished_at"
+      - "checks.*.last_run.outcome"
+  - richieste:
       - /api/lab/scheduled-checks
     ammessi:
       - generated_at

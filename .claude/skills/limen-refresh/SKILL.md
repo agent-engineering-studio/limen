@@ -57,6 +57,14 @@ Limen non chiama nessun modello: il racconto delle regioni lo scrivi tu, Limen c
 - Non toccare i container di altri progetti.
 - Non stampare il contenuto del `.env`.
 
+## I controlli sulle previsioni
+
+```bash
+.venv/bin/limen checks --changes-since /Volumes/CrucialHD/limen/log/checks.json
+```
+
+Dice che cosa è cambiato dall'ultima volta e aggiorna il file. Lancialo una volta sola, dopo la pubblicazione.
+
 ## Il riepilogo
 
 In italiano, breve, nell'ordine:
@@ -64,6 +72,7 @@ In italiano, breve, nell'ordine:
 - se il sito è aggiornato, e di quando sono i dati;
 - quanti comuni sono sopra soglia per pericolo, oggi e nelle prossime 72 ore, dai file `api/comuni_alerts__hazard-*-horizon-*.json` della fotografia. Sono stime di Limen, non allerte ufficiali;
 - quali regioni hanno un testo nuovo, e quali testi sono stati rifiutati e perché;
+- i controlli sulle previsioni che hanno cambiato stato, dal comando qui sotto. Se uno chiede una decisione, dillo e riporta la domanda e la prossima mossa scritte nel registro (`limen checks --json`);
 - cosa non ha funzionato, se qualcosa non ha funzionato, e cosa serve.
 
 Un'uscita 1 si ritenta una volta sola, e solo se la causa era passeggera (rete, Action). Altrimenti riferisci e basta.

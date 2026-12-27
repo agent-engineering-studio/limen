@@ -13,6 +13,7 @@ guasto di rete non deve sembrare un bollettino mai uscito.
 from __future__ import annotations
 
 import csv
+import json
 import os
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -29,6 +30,7 @@ from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.core.rapporto_bollettino import (
     CASI,
+    GIORNI_DI_RACCOLTA,
     Avvisi,
     EventoConfrontato,
     Riepilogo,
@@ -45,11 +47,8 @@ from limen.integrations.dpc import bollettini
 
 log = get_logger(__name__)
 
-#: Il fact check cerca gli eventi degli ultimi tre giorni: prima di allora un giorno
-#: non è completo, e un suo avviso sembrerebbe un falso allarme.
-GIORNI_DI_RACCOLTA = 3
 REPORTS_DIR = Path(os.getenv("LIMEN_REPORTS_DIR", "reports"))
-_NOMI = {
+NOMI = {
     HazardType.LANDSLIDE: "Frane",
     HazardType.FLOOD: "Allagamenti",
     HazardType.WILDFIRE: "Incendi",
@@ -103,7 +102,7 @@ def _sezione(r: Riepilogo, p: bm.Protocollo) -> list[str]:
     )
     casi = ("visto da Limen", "mancato da Limen") if incendi else CASI
     righe = [
-        f"## {_NOMI[r.hazard]}",
+        f"## {NOMI[r.hazard]}",
         "",
         f"**{stato}.** Eventi {r.eventi}, confrontabili {r.confrontabili}, episodi {r.episodi}.",
         "",
@@ -277,6 +276,34 @@ def scrivi(corpo: str, righe: Sequence[dict[str, str]], dal: date, al: date) -> 
     return provenienza.scrivi_report(md, corpo), tabella
 
 
+def scrivi_metriche(md: Path, valori: dict[str, object]) -> None:
+    md.with_suffix(".metriche.json").write_text(
+        json.dumps(valori, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8"
+    )
+
+
+def metriche(r: Raccolta, riepiloghi: Sequence[Riepilogo]) -> dict[str, object]:
+    """I numeri che il laboratorio conserva. L'esito dice se i casi bastano, non chi vince."""
+    return {
+        "outcome": "GO" if all(s.sufficiente for s in riepiloghi) else "inconclusive",
+        "from": r.dal,
+        "to": r.al,
+        "days_without_bulletin": len(r.senza_bollettino),
+        "days_unread": len(r.non_letti),
+        "limen_errors": sum(e.confrontabile and not e.limen for e in r.eventi)
+        + sum(bool(z.limen) and not z.evento for z in r.zone),
+        "hazards": {
+            s.hazard.value: {
+                "events": s.eventi,
+                "comparable": s.confrontabili,
+                "episodes": s.episodi,
+                "enough": s.sufficiente,
+            }
+            for s in riepiloghi
+        },
+    }
+
+
 def _ignoto(istat: str) -> PrevisioneComune:
     return PrevisioneComune(
         istat=istat,
@@ -408,6 +435,7 @@ async def run(dal: date | None, al: date | None) -> int:
     riepiloghi = [riepiloga(h, r.eventi, r.zone, p) for h in HazardType]
     corpo = testo(riepiloghi, r.dal, r.al, r.senza_bollettino, r.non_letti, p)
     md, tabella = scrivi(corpo, disaccordi(r.eventi, r.zone), r.dal, r.al)
+    scrivi_metriche(md, metriche(r, riepiloghi))
     log.info(
         "forecast_vs_bulletin.done",
         report=str(md),

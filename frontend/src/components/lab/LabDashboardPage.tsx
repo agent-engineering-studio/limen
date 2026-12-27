@@ -46,6 +46,7 @@ import type { HazardType } from "../../types";
 import { CycleDiagram, Legend, LearningCurve, RunsPerDay, StackedBars, StateBar } from "./LabCharts";
 import { LabMaturityMap } from "./LabMaturityMap";
 import { LabObjectives } from "./LabObjectives";
+import { LabForecastChecks } from "./LabForecastChecks";
 import { LabScheduledChecks, STATO_TONO } from "./LabScheduledChecks";
 import { config } from "../../lib/env";
 import { RigaSoloInstallata } from "../SoloInstallata";
@@ -213,6 +214,9 @@ const T = testi(
     } as Record<LabAiDecision["outcome"], string>,
     obiettiviTitolo: "Obiettivi",
     obiettiviLede: "I traguardi delle epiche verso cui lavora il laboratorio: il planner li riceve con la distanza che manca, il decisore AI vede quanto una corsa la accorcia. Il numero ufficiale viene dalla produzione o dal periodo di prova, mai dai dati su cui si tara.",
+    previsioniTitolo: "Controlli sulle previsioni",
+    previsioniLede:
+      "Le domande ancora aperte sulle previsioni: quali dati aspettano, a che punto sono e che cosa le chiude. Partono da sole quando i dati bastano, e non cambiano nessuna soglia.",
     controlliTitolo: "Controlli programmati",
     controlliLede: "Le verifiche che prima aspettavano una persona: il laboratorio le corre da solo, a cadenza, e il decisore AI ne legge l'esito.",
     esperimentiTitolo: "Esperimenti",
@@ -394,6 +398,9 @@ const T = testi(
     } as Record<LabAiDecision["outcome"], string>,
     obiettiviTitolo: "Objectives",
     obiettiviLede: "The epics' targets the laboratory works toward: the planner receives them with the remaining gap, the AI decider sees how much a run closes it. The official number comes from production or the test period, never from the data the rules are tuned on.",
+    previsioniTitolo: "Forecast checks",
+    previsioniLede:
+      "The questions still open on the forecasts: what data they wait for, how far they are and what closes them. They start by themselves when the data is enough, and change no threshold.",
     controlliTitolo: "Scheduled checks",
     controlliLede: "The checks that used to wait for a person: the laboratory runs them by itself, on a cadence, and the AI decider reads their outcome.",
     esperimentiTitolo: "Experiments",
@@ -962,6 +969,11 @@ export function LabDashboardPage(): JSX.Element {
   const timeline = useLoad("timeline", (s) => labApi.getLabTimeline(30, s), LAB_REFRESH_MS);
   const sessions = useLoad("sessions", (s) => labApi.getLabPlannerSessions(8, s));
   const decisions = useLoad("decisions", (s) => labApi.getLabAiDecisions(50, s));
+  const forecastChecks = useLoad(
+    "forecast-checks",
+    (s) => labApi.getLabForecastChecks(s),
+    LAB_REFRESH_MS,
+  );
   const checks = useLoad("checks", (s) => labApi.getLabScheduledChecks(s), LAB_REFRESH_MS);
   const objectives = useLoad("objectives", (s) => labApi.getLabObjectives(s), LAB_REFRESH_MS);
 
@@ -1178,6 +1190,17 @@ export function LabDashboardPage(): JSX.Element {
             </Stato>
           </Sezione>
         </div>
+
+        <Sezione
+          id="lab-previsioni"
+          titolo={t.previsioniTitolo}
+          lede={t.previsioniLede}
+          attiva={false}
+        >
+          <Stato l={forecastChecks} t={t}>
+            {(d) => <LabForecastChecks checks={d.checks} />}
+          </Stato>
+        </Sezione>
 
         <Sezione id="lab-controlli" titolo={t.controlliTitolo} lede={t.controlliLede} attiva={false}>
           <Stato l={checks} t={t}>

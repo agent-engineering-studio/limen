@@ -314,12 +314,20 @@ Gira da sola, dopo `limen-refresh`: nessuno risponde alle domande.
    uv run limen record-verification --new-only <file…>
    ```
 
-   Non applica migrazioni, salta un evento già registrato (stesso pericolo, un comune in comune, un giorno di differenza) e ricalcola l'esito con la regola. Scrive in `verifiche_eventi` e, per le frane, in `landslide_events`: sono le uniche scritture ammesse. Mai lo stesso comando senza `--new-only`.
+   Non applica migrazioni, salta un evento già registrato (stesso pericolo, un comune in comune, un giorno di differenza) e ricalcola l'esito con la regola. Scrive in `verifiche_eventi` e, per le frane, in `landslide_events`: con le tracce dei punti 6 e 7 sono le uniche scritture ammesse. Mai lo stesso comando senza `--new-only`.
 
    Se la sessione ha il server MCP e il token, `tool_event_record` fa la stessa cosa partendo dai soli fatti (evento e fonti): misura, confronto ed esito li calcola Limen. Usa una strada sola per evento.
 4. **Niente articoli, niente commit, niente pubblicazione**, e niente modifiche ai file del repository. Per gli `anticipata` di' quali articoli si possono scrivere: li prepara una sessione con l'utente.
 5. Anche senza eventi, controlla che il bollettino di ieri si legga: `uv run limen bulletin-check 072006 landslide <oggi>T12:00+01:00` (`+02:00` con l'ora legale) deve dare `bollettino.stato` = `disponibile`. Se no, dillo.
-6. Chiudi con un riepilogo breve: eventi trovati, per ognuno il `caso` e l'esito, quanti registrati, quanti già presenti, quanti scartati e perché. Se non è successo niente, una riga.
+6. Segna che la giornata è stata verificata, **anche senza eventi**: è l'unica traccia che distingue un giorno calmo da uno in cui la verifica non è girata.
+
+   ```bash
+   uv run limen fact-check-done --unattended --events EVENTI --searches RICERCHE_RIUSCITE
+   ```
+
+   `--unattended` solo se in questa corsa nessuno è intervenuto. Se la ricerca sul web non ha funzionato non lanciarlo: quel giorno non è verificato.
+7. Se `uv run limen checks` mostra un collaudo maturo con eventi da rileggere, rileggi le fonti di ognuno (`limen event-review SLUG --ok|--wrong --note "…"`). `--ok` solo se luogo, giorno e pericolo tornano davvero sulle due fonti.
+8. Chiudi con un riepilogo breve: eventi trovati, per ognuno il `caso` e l'esito, quanti registrati, quanti già presenti, quanti scartati e perché. Se non è successo niente, una riga.
 
 Nessun evento trovato non vuol dire che non sia successo niente: scrivi quali ricerche hai fatto. Se la ricerca sul web non funziona, è un fallimento, non una giornata calma.
 
@@ -330,4 +338,4 @@ Nessun evento trovato non vuol dire che non sia successo niente: scrivi quali ri
 - Non pubblicare un articolo senza il blocco `en` completo.
 - Non chiamare `mancata` un evento fuori retention o fuori copertura: è `non_verificabile`.
 - Non modificare numeri di Limen nel testo per renderli più leggibili oltre l'arrotondamento (punteggi a due decimali, ore intere).
-- Non scrivere nel database se non con `limen record-verification` (§8b), `limen dpc-bulletins --archive` o gli strumenti MCP equivalenti: mai `INSERT`/`UPDATE` a mano, mai su `risk_assessments` o sulle tabelle del modello.
+- Non scrivere nel database se non con `limen record-verification` (§8b), `limen dpc-bulletins --archive`, `limen fact-check-done`, `limen event-review` o gli strumenti MCP equivalenti: mai `INSERT`/`UPDATE` a mano, mai su `risk_assessments` o sulle tabelle del modello.

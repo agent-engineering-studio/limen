@@ -88,6 +88,10 @@ async def test_accoda_programma_waits_for_not_before(monkeypatch: pytest.MonkeyP
         visti.append([n.nome for n in nuove])
         return len(nuove)
 
+    async def _nessun_controllo(_: date) -> list[esperimenti_repo.Nuova]:
+        return []
+
+    monkeypatch.setattr(cli_lab.forecast_checks_repo, "due_runs", _nessun_controllo)
     monkeypatch.setattr(esperimenti_repo, "accoda_se_nuove", _accoda)
     assert await cli_lab.accoda_programma(date(2026, 12, 9), adesso=_ORA) == 1
     assert await cli_lab.accoda_programma(date(2026, 12, 11), adesso=soglia) == 2

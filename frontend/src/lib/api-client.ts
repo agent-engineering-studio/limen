@@ -76,6 +76,7 @@ import type {
   LabToday,
   LabOverview,
   LabPlannerSession,
+  LabForecastChecks,
   LabScheduledChecks,
   LabTerritory,
   LabTimeline,
@@ -461,6 +462,10 @@ export class ApiClient {
 
   getLabTimeline(days = 30, signal?: AbortSignal): Promise<LabTimeline> {
     return this.request<LabTimeline>(`/api/lab/timeline?giorni=${days}`, {}, signal);
+  }
+
+  getLabForecastChecks(signal?: AbortSignal): Promise<LabForecastChecks> {
+    return this.request<LabForecastChecks>("/api/lab/forecast-checks", {}, signal);
   }
 
   getLabScheduledChecks(signal?: AbortSignal): Promise<LabScheduledChecks> {

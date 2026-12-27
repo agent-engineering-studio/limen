@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import PlainTextResponse
 
 from limen.core.models.hazard import DEFAULT_HAZARD, HazardType
+from limen.data.repos import forecast_checks_repo
 from limen.lab_api import dashboard, letture
 
 router = APIRouter(tags=["lab"])
@@ -172,6 +173,13 @@ async def campaigns(response: Response, limite: int = Query(20, ge=1, le=100)) -
     """Le campagne a più fedeltà, dalla più recente."""
     response.headers["Cache-Control"] = "no-store"
     return {"campaigns": await dashboard.campaigns(limite)}
+
+
+@router.get("/api/lab/forecast-checks")
+async def forecast_checks(response: Response) -> dict[str, Any]:
+    """I controlli sulle previsioni (#1048): dati attesi, stato, ultimo esito."""
+    response.headers["Cache-Control"] = "no-store"
+    return await forecast_checks_repo.statuses()
 
 
 @router.get("/api/lab/scheduled-checks")

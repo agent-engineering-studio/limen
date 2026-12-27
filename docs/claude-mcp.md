@@ -69,7 +69,7 @@ Non esporre la porta 8766 su Internet per aggirare il limite.
 
 ## Cosa può fare Claude
 
-Gli strumenti sono 51: 37 sui dati di Limen (`tool_*`) e 14 sui dati aperti.
+Gli strumenti sono 52: 38 sui dati di Limen (`tool_*`) e 14 sui dati aperti.
 Quarantuno leggono soltanto:
 
 | Per sapere | Strumenti |
@@ -79,6 +79,7 @@ Quarantuno leggono soltanto:
 | il perché di un punteggio | `tool_cell_breakdown` |
 | le allerte di Limen e il quadro nazionale | `tool_recent_alerts`, `tool_national_report` |
 | se i calcoli sono aggiornati | `tool_cycle_status` |
+| che cosa aspettano i controlli sulle previsioni | `tool_checks_status` |
 | gli eventi veri a confronto con la previsione e il bollettino | `tool_case_list`, `tool_case_check` |
 | la pioggia dal radar e il bollettino ufficiale | `tool_radar_*` |
 | le foto dal satellite già salvate | `tool_satellite_images_status` |

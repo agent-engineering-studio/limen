@@ -161,7 +161,7 @@ export interface LabScheduledCheck {
   issue: number;
   command: string;
   hazard: string | null;
-  cadence: "day" | "week" | "once";
+  cadence: "day" | "week" | "month" | "once";
   not_before: string | null;
   prerequisites: string[];
   next_due: string | null;
@@ -179,6 +179,47 @@ export interface LabScheduledCheck {
 export interface LabScheduledChecks {
   generated_at: string;
   checks: LabScheduledCheck[];
+}
+
+export type LabForecastCheckState =
+  | "waiting"
+  | "mature"
+  | "running"
+  | "passed"
+  | "failed"
+  | "inconclusive"
+  | "unknown";
+
+type LabText = { it: string; en: string };
+
+/** Una riga di `GET /api/lab/forecast-checks` (#1048). */
+export interface LabForecastCheck {
+  id: string;
+  issue: number;
+  hazard: string | null;
+  title: LabText;
+  waits_for: LabText;
+  criterion: LabText;
+  next_step: LabText;
+  every: "day" | "week" | "month" | null;
+  repeats: boolean;
+  state: LabForecastCheckState;
+  needs_decision: boolean;
+  /** `value` `null`: il conteggio non si è potuto leggere, non è zero. */
+  progress: { fact: string; value: number | null; needed: number }[];
+  next_due: string | null;
+  closed: { state: string; on: string; note: string } | null;
+  last_run: {
+    id: number;
+    state: string;
+    finished_at: string | null;
+    outcome: LabCheckOutcome | null;
+  } | null;
+}
+
+export interface LabForecastChecks {
+  generated_at: string;
+  checks: LabForecastCheck[];
 }
 
 /** Lo stato di un obiettivo o di una sua tappa: «non misurato» non è zero. */

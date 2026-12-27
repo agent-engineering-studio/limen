@@ -285,6 +285,24 @@ commands:
       LIMEN_GLOFAS_CANARY_DATASET:
         {type: enum, values: [forecast, reforecast, historical], allow_empty: true}
 
+  # I controlli sulle previsioni (#1048): `config/forecast_checks.yaml`.
+  forecast-vs-bulletin: {variables: {}}
+  disagreements: {variables: {}}
+  quality-check:
+    variables:
+      LIMEN_QUALITY_CHECK_NAME:
+        type: enum
+        values:
+          - forecast_consistency
+          - missed_events
+          - rain_bias
+          - class_reliability
+          - constant_alerts
+          - territory_age
+  forecast-acceptance:
+    variables:
+      LIMEN_ACCEPTANCE_HAZARD: {type: enum, values: [landslide, flood, wildfire]}
+
   source-canary:
     variables:
       LIMEN_SOURCE_CANARY_SOURCE: {type: enum, values: [eea, clms], allow_empty: true}

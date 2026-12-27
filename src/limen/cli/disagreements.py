@@ -24,6 +24,7 @@ from limen.core import cause_disaccordi as cd
 from limen.core.confronto_bollettino import PrevisioneComune, giorno_italiano
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
+from limen.core.rapporto_bollettino import GIORNI_DI_RACCOLTA
 from limen.integrations.dpc.merging_archive import MergingArchive
 from limen.integrations.openmeteo import run_archive
 
@@ -39,7 +40,7 @@ def _modello() -> str:
     return get_settings().openmeteo.run_archive_models.split(",")[0].strip()
 
 
-def _prevista(
+def pioggia_prevista(
     p: PrevisioneComune, giorno: date, corse: dict[datetime, run_archive.ArchivedRun | None]
 ) -> float | None:
     if p.calcolata is None or p.lon is None or p.lat is None:
@@ -57,7 +58,7 @@ def _prevista(
     return cd.totale({inizio + timedelta(hours=k): v for k, v in enumerate(valori)}, giorno)
 
 
-def _misurata(
+def pioggia_misurata(
     comuni: Sequence[PrevisioneComune], giorno: date, radar: MergingArchive
 ) -> dict[str, float | None]:
     ore = cd.ore_del_giorno(giorno)
@@ -97,7 +98,7 @@ def piogge(r: confronto.Raccolta) -> dict[Chiave, cd.Pioggia]:
         per_giorno.setdefault(giorno, {}).update({p.istat: p for p in comuni})
     # Una lettura del radar per giorno: i fotogrammi sono gli stessi per tutti i casi.
     misurate = {
-        giorno: _misurata(list(comuni.values()), giorno, radar) if radar else {}
+        giorno: pioggia_misurata(list(comuni.values()), giorno, radar) if radar else {}
         for giorno, comuni in per_giorno.items()
     }
     corse: dict[datetime, run_archive.ArchivedRun | None] = {}
@@ -105,7 +106,7 @@ def piogge(r: confronto.Raccolta) -> dict[Chiave, cd.Pioggia]:
         chiave: cd.del_piu_piovoso(
             {
                 p.istat: cd.Pioggia(
-                    prevista=_prevista(p, chiave[1], corse),
+                    prevista=pioggia_prevista(p, chiave[1], corse),
                     misurata=misurate[chiave[1]].get(p.istat),
                 )
                 for p in comuni
@@ -171,7 +172,7 @@ def testo(errori: Sequence[cd.Errore], r: confronto.Raccolta) -> str:
             "confinante. Una zona ha decine di comuni: può voler dire anche molti chilometri.",
             "- Uno sbaglio di luogo o di giorno può contare due volte: come evento mancato e "
             "come avviso senza evento.",
-            f"- Un evento può entrare nel registro fino a {confronto.GIORNI_DI_RACCOLTA} giorni "
+            f"- Un evento può entrare nel registro fino a {GIORNI_DI_RACCOLTA} giorni "
             "dopo: più vicino a oggi, gli avvisi senza evento sono provvisori.",
         ]
     )
@@ -219,6 +220,18 @@ async def run(dal: date | None, al: date | None) -> int:
         return 1
     errori = cd.errori(r.eventi, r.zone, cd.regole(), piogge(r))
     md, tabella = scrivi(errori, r)
+    confronto.scrivi_metriche(
+        md,
+        {
+            # Una misura senza cancello: dice le cause, non se Limen va bene.
+            "outcome": "inconclusive" if not errori else "GO",
+            "from": r.dal,
+            "to": r.al,
+            "errors": len(errori),
+            "explained_errors": sum(e.causa is not cd.Causa.NON_SI_SA for e in errori),
+            "causes": dict(Counter(str(e.causa) for e in errori)),
+        },
+    )
     log.info(
         "disagreements.done",
         report=str(md),

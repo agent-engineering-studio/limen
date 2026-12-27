@@ -1,0 +1,245 @@
+"""I conteggi che i controlli sulle previsioni aspettano (#1048), in sola lettura.
+
+Ogni conteggio si legge da solo: se una lettura fallisce quel valore è ``None``
+(«non letto») e gli altri restano.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Awaitable, Callable
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+
+from limen.core import forecast_checks as fc
+from limen.core.catalogo_verita import configurazione
+from limen.core.lab import Corsa, next_due, periodic_name
+from limen.core.logging import get_logger
+from limen.core.models.hazard import HazardType
+from limen.core.rapporto_bollettino import GIORNI_DI_RACCOLTA, assegna_episodi
+from limen.data.db import acquire
+from limen.data.repos import comune_alerts_repo, dataset_versions_repo, esperimenti_repo
+from limen.data.repos.verifiche_eventi_repo import NON_VERIFICABILE, elenca_corrette
+
+log = get_logger(__name__)
+
+FACT_CHECK = ("fact_check", "daily")
+EVENT_REVIEW = "event_review"
+
+#: I giorni finiti in cui ogni comune ha un valore misurato, per ogni pericolo:
+#: all'orizzonte 0, e anche nella previsione del giorno prima.
+_COMPLETE_DAYS_SQL = """
+WITH per_day AS (
+    SELECT day, hazard_type,
+           count(*) FILTER (WHERE horizon_h = 0 AND alert IS NOT NULL) AS observed,
+           count(*) FILTER (WHERE horizon_h = 24 AND alert IS NOT NULL) AS forecast
+    FROM comune_alerts
+    WHERE horizon_h IN (0, 24) AND day < $1
+    GROUP BY day, hazard_type
+), whole AS (SELECT max(observed) AS n FROM per_day)
+SELECT count(*) FILTER (WHERE measured) AS measured,
+       count(*) FILTER (WHERE measured AND forecast) AS both_sides
+FROM (
+    SELECT day, count(*) = $2 AND bool_and(observed = whole.n) AS measured,
+           bool_and(per_day.forecast = whole.n) AS forecast
+    FROM per_day, whole
+    WHERE whole.n > 0
+    GROUP BY day
+) d
+"""
+
+
+async def _days(today: date) -> dict[str, int | None]:
+    async with acquire() as conn:
+        r = await conn.fetchrow(_COMPLETE_DAYS_SQL, today, len(HazardType))
+    return {"measured_days": int(r["measured"]), "consistency_days": int(r["both_sides"])}
+
+
+async def _comparable(today: date) -> dict[str, int | None]:
+    first = await comune_alerts_repo.primo_giorno_previsto()
+    last = today - timedelta(days=1 + GIORNI_DI_RACCOLTA)
+    return {"comparable_days": 0 if first is None else max(0, (last - first).days + 1)}
+
+
+async def _events(_: date) -> dict[str, int | None]:
+    async with acquire() as conn:
+        regions = {
+            str(r["istat_code"]): str(r["aoi_id"])
+            for r in await conn.fetch("SELECT istat_code, aoi_id FROM comuni")
+        }
+    rows = [v for v in await elenca_corrette() if v.esito != NON_VERIFICABILE and v.comuni]
+    episodes = assegna_episodi(
+        [(v.slug, v.hazard, v.evento_at, v.comuni[0], regions.get(v.comuni[0], "")) for v in rows],
+        configurazione(),
+    )
+    out: dict[str, int | None] = {}
+    for h in HazardType:
+        mine = [v for v in rows if v.hazard is h]
+        out[f"events_{h.value}"] = len(mine)
+        out[f"episodes_{h.value}"] = len({episodes[v.slug] for v in mine})
+    # La domanda sulle classi vale per il pericolo che ha più casi.
+    best = max(HazardType, key=lambda h: (out[f"events_{h.value}"], out[f"episodes_{h.value}"]))
+    out["events_any"] = out[f"events_{best.value}"]
+    out["episodes_any"] = out[f"episodes_{best.value}"]
+    return out
+
+
+async def fact_check_days(today: date) -> dict[date, bool]:
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT version, metadata FROM dataset_versions "
+            "WHERE source = $1 AND dataset = $2 AND version >= $3",
+            *FACT_CHECK,
+            (today - timedelta(days=60)).isoformat(),
+        )
+    return {
+        date.fromisoformat(r["version"]): bool(json.loads(r["metadata"]).get("unattended"))
+        for r in rows
+    }
+
+
+async def _streak(today: date) -> dict[str, int | None]:
+    return {"fact_check_streak": fc.streak(await fact_check_days(today), today)}
+
+
+async def _runs(_: date) -> dict[str, int | None]:
+    """Dalle metriche delle ultime corse: nessuna corsa ancora vale zero, non «non letto»."""
+
+    async def last(command: str, **parameters: str) -> dict[str, Any]:
+        for e in await esperimenti_repo.finished_by_commands([command], 200):
+            if e.metriche and all(e.parametri.get(k) == v for k, v in parameters.items()):
+                return e.metriche
+        return {}
+
+    canary = await last(
+        "glofas-canary", LIMEN_GLOFAS_CANARY_DATASET="reforecast", LIMEN_GLOFAS_CANARY_FORM="v5"
+    )
+    consistency = await last("quality-check", LIMEN_QUALITY_CHECK_NAME="forecast_consistency")
+    return {
+        "limen_errors": int((await last("forecast-vs-bulletin")).get("limen_errors", 0)),
+        "explained_errors": int((await last("disagreements")).get("explained_errors", 0)),
+        "glofas_v5_verified": int(canary.get("outcome") == "GO"),
+        "rain_days": int(consistency.get("rain_days", 0)),
+    }
+
+
+_READERS: tuple[tuple[Callable[[date], Awaitable[dict[str, int | None]]], str], ...] = (
+    (_days, "days"),
+    (_comparable, "comparable"),
+    (_events, "events"),
+    (_streak, "fact_check"),
+    (_runs, "runs"),
+)
+
+
+async def read_facts(today: date | None = None) -> dict[str, int | None]:
+    day = today or comune_alerts_repo.rome_today()
+    facts: dict[str, int | None] = dict.fromkeys(fc.FACTS)
+    facts["always"] = 1
+    for reader, label in _READERS:
+        try:
+            facts.update(await reader(day))
+        except Exception as exc:
+            log.warning("integration.degraded", label=f"forecast_checks.{label}", error=str(exc))
+    return facts
+
+
+async def statuses(today: date | None = None) -> dict[str, Any]:
+    """Lo stato di ogni controllo: la stessa lettura per comando, MCP e pagina."""
+    checks = fc.register().checks
+    facts = await read_facts(today)
+    runs: dict[str, dict[str, Any]] = {}
+    try:
+        runs = await esperimenti_repo.latest_by_names([c.run_name for c in checks if c.run])
+    except Exception as exc:
+        log.warning("integration.degraded", label="forecast_checks.latest_runs", error=str(exc))
+        # Senza il registro non si sa se una corsa c'è stata: non «maturo».
+        facts = dict.fromkeys(facts)
+    return {
+        "generated_at": datetime.now(UTC).isoformat(),
+        "checks": [
+            {**status.as_dict(), "next_due": _next_due(status)}
+            for c in checks
+            for status in (fc.evaluate(c, facts, runs.get(c.run_name)),)
+        ],
+    }
+
+
+def _next_due(s: fc.CheckStatus) -> str | None:
+    """Quando torna in coda; ``None`` se aspetta ancora i dati, è chiuso o non ha una corsa."""
+    c = s.check
+    if c.run is None or c.closed is not None or s.state in ("waiting", "unknown"):
+        return None
+    due = next_due(
+        Corsa(nome=c.run_name, comando=c.run.command, parametri=c.run.parameters, every=c.every),
+        None if s.last_run is None else str(s.last_run["nome"]),
+        datetime.now(UTC),
+    )
+    return None if due is None else due.isoformat()
+
+
+async def due_runs(today: date) -> list[esperimenti_repo.Nuova]:
+    """Le corse dei controlli maturi, una per periodo, da mettere in coda."""
+    return [
+        esperimenti_repo.Nuova(
+            nome=periodic_name(c.run_name, c.every, today),
+            periodica=True,
+            hazard=c.hazard,
+            comando=c.run.command,
+            parametri=c.run.parameters,
+            argomenti=[],
+            issue=c.issue,
+            descrizione=c.waits_for.it,
+            priorita=30,
+            dipende_da=[],
+        )
+        for c in fc.due(await read_facts())
+        if c.run is not None and c.every is not None
+    ]
+
+
+async def record_fact_check(day: date, *, unattended: bool, events: int, searches: int) -> bool:
+    """Segna finita la verifica di ``day``; ritorna se il giorno resta senza interventi."""
+    known = (await fact_check_days(day)).get(day, True)
+    alone = unattended and known
+    await dataset_versions_repo.record(
+        source=FACT_CHECK[0],
+        dataset=FACT_CHECK[1],
+        version=day.isoformat(),
+        metadata={"unattended": alone, "events": events, "searches": searches},
+    )
+    return alone
+
+
+async def record_review(slug: str, day: date, *, ok: bool, note: str) -> None:
+    await dataset_versions_repo.record(
+        source=EVENT_REVIEW,
+        dataset=slug,
+        version=day.isoformat(),
+        metadata={"ok": ok, "note": note},
+    )
+
+
+async def reviews() -> dict[str, tuple[bool, datetime]]:
+    """L'ultima rilettura delle fonti di ogni evento: l'esito e quando."""
+    async with acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT DISTINCT ON (dataset) dataset, metadata, fetched_at FROM dataset_versions "
+            "WHERE source = $1 ORDER BY dataset, version DESC, id DESC",
+            EVENT_REVIEW,
+        )
+    return {
+        str(r["dataset"]): (bool(json.loads(r["metadata"]).get("ok")), r["fetched_at"])
+        for r in rows
+    }
+
+
+__all__ = [
+    "due_runs",
+    "fact_check_days",
+    "read_facts",
+    "record_fact_check",
+    "record_review",
+    "reviews",
+    "statuses",
+]

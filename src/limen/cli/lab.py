@@ -71,6 +71,7 @@ from limen.core.lab_fingerprint import duplicate_warning
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.data.repos import esperimenti_repo as repo
+from limen.data.repos import forecast_checks_repo
 from limen.data.repos import lab_holdout_repo as holdout_repo
 
 log = get_logger(__name__)
@@ -474,6 +475,12 @@ async def accoda_programma(oggi: date | None = None, *, adesso: datetime | None 
     """
     adesso = adesso or datetime.now(UTC)
     oggi = oggi or adesso.date()
+    # Un controllo illeggibile non ferma il programma: si riprova domani (#1048).
+    try:
+        controlli = await forecast_checks_repo.due_runs(oggi)
+    except Exception as exc:
+        log.warning("forecast_checks.degraded", error=str(exc))
+        controlli = []
     return await repo.accoda_se_nuove(
         [
             repo.Nuova(
@@ -492,6 +499,7 @@ async def accoda_programma(oggi: date | None = None, *, adesso: datetime | None 
             for corsa in issue.corse
             if due_now(corsa, adesso)
         ]
+        + controlli
     )
 
 
