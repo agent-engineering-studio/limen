@@ -131,8 +131,9 @@ I più importanti; l'elenco completo è nel [CHANGELOG](../CHANGELOG.md).
 
 ### Il comune grigio nella vista larga
 
-Durante il collaudo, con la vista larga sull'Italia, un comune con le frane non misurate e gli altri pericoli
-calmi sembrava calmo. Ora è grigio. Se un altro pericolo è almeno moderato, il comune tiene quel colore.
+Al collaudo, guardando tutti i pericoli insieme, una zona con le frane non misurate e gli altri pericoli calmi
+sembrava calma. Ora comuni e celle sono grigi. Se un altro pericolo è almeno moderato, la zona tiene quel
+colore. Con la vista su tutta l'Italia, una regione senza alcuna misura delle frane è grigia.
 
 ### Che cosa manca oggi, e che cosa cambia
 

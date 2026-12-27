@@ -94,6 +94,7 @@ _CAMPI_MULTI = MappingProxyType(
         "measured": _BOOL,
         "hazards_scored": _NUM,
         "hazards_at_high": _TESTO,
+        "unmeasured_hazards": _TESTO,
     }
 )
 
@@ -136,8 +137,8 @@ VISTE: dict[str, Vista] = {
     **_celle(),
     "regioni": Vista(
         layer="public.v_region_tiles",
-        sql="SELECT aoi_id, name, risk_level, geom FROM v_region_tiles",
-        campi={"aoi_id": _TESTO, "name": _TESTO, "risk_level": _TESTO},
+        sql="SELECT aoi_id, name, risk_level, measured, geom FROM v_region_tiles",
+        campi={"aoi_id": _TESTO, "name": _TESTO, "risk_level": _TESTO, "measured": _BOOL},
         fonti=(_METEO, _FRANE, _ISTAT),
         zoom=(0, 8),
         ordine=("aoi_id",),

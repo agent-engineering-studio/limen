@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from limen.data.db import acquire
 from limen.data.repos import comune_risk
+from tests.integration.test_demo_tile_sql import _decodifica
 
 
 async def _seed_minimal() -> None:
@@ -53,6 +56,12 @@ async def _seed_minimal() -> None:
             "SELECT g.id, c.istat_code FROM grid_cells g JOIN comuni c "
             "ON ST_Contains(c.geom, g.centroid)"
         )
+
+
+async def _celle_insieme(conn: Any) -> list[dict[str, Any]]:
+    """Le celle della vista «tutti i pericoli», dalla tile che le contiene."""
+    dati = await conn.fetchval("SELECT multi_hazard_at(7, 64, 63)")
+    return list(_decodifica(dati)["public.v_multi_hazard"])
 
 
 async def test_comune_rollup(reset_db: None) -> None:
@@ -125,10 +134,19 @@ async def test_la_tile_elenca_i_pericoli_non_misurati(reset_db: None) -> None:
         assert tile["measured"] is True
         assert tile["worst_hazard"] == "wildfire"
         assert tile["unmeasured_hazards"] == "landslide"
+        assert await conn.fetchval("SELECT measured FROM v_region_tiles") is False
+        # Le celle stanno sopra il comune: devono dirlo anche loro.
+        assert [c["unmeasured_hazards"] for c in await _celle_insieme(conn)] == ["landslide"] * 2
 
         await conn.execute("UPDATE latest_risk SET measured = true")
         await conn.execute("SELECT refresh_mv_comune_risk()")
         pieno = await conn.fetchval(
             "SELECT unmeasured_hazards FROM v_comune_tiles WHERE istat_code='C001'"
         )
+        assert await conn.fetchval("SELECT measured FROM v_region_tiles") is True
+        assert [c["unmeasured_hazards"] for c in await _celle_insieme(conn)] == [""] * 2
+        # Un pericolo acceso ma mai calcolato è un buco come uno non misurato.
+        await conn.execute("DELETE FROM latest_risk WHERE hazard_type = 'landslide'")
+        mai = await _celle_insieme(conn)
     assert pieno == ""
+    assert [c["unmeasured_hazards"] for c in mai] == ["landslide"] * 2

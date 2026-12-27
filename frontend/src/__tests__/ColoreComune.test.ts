@@ -1,7 +1,7 @@
 import { expression } from "@maplibre/maplibre-gl-style-spec";
 import { describe, expect, it } from "vitest";
 import type { HazardType } from "../types";
-import { coloreComune } from "../lib/risk-tiles";
+import { coloreComune, riskTileSource } from "../lib/risk-tiles";
 import { COLORE_IGNOTO, riskColorsFor } from "../lib/risk-colors";
 
 function colore(hazard: HazardType, multi: boolean, zoom: number, peggiore: string, classe: string, measured = true, nonMisurati?: string): string {
@@ -44,6 +44,20 @@ describe("il colore dei comuni", () => {
     expect(colore("landslide", true, 7.2, "wildfire", "Moderate", true, "landslide")).toBe(
       riskColorsFor("landslide").Moderate,
     );
+  });
+
+  it("le celle della vista d'insieme non coprono il comune grigio con una classe calma", () => {
+    const e = expression.createExpression(riskTileSource("landslide", true, 0).fillColor, "fill-color");
+    if (e.result === "error") throw new Error(JSON.stringify(e.value));
+    const cella = (worst_level: string, unmeasured_hazards: string): string =>
+      String(e.value.evaluate({ zoom: 9 }, { type: 3, properties: { worst_level, unmeasured_hazards, measured: true } } as never));
+    expect(cella("None", "landslide")).toBe(COLORE_IGNOTO);
+    expect(cella("High", "landslide")).toBe(riskColorsFor("landslide").High);
+    expect(cella("None", "")).toBe(riskColorsFor("landslide").None);
+  });
+
+  it("sotto le celle il comune senza misura del pericolo scelto è grigio, non vuoto", () => {
+    expect(colore("flood", false, 9, "wildfire", "Low", true, "flood")).toBe(COLORE_IGNOTO);
   });
 
   it("il buco di un altro pericolo non ingrigisce quello scelto", () => {

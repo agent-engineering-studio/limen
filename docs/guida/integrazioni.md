@@ -243,6 +243,8 @@ Tre cose da sapere per usarle bene:
   assente non è «calma», è sotto soglia nella previsione.
 - Le celle con `measured: false` vanno disegnate come quelle non valutate
   (la mappa usa lo stesso grigio), non con il colore della classe più bassa.
+- `unmeasured_hazards` (comuni e `multi_hazard_at`) elenca i pericoli senza
+  misura: se non è vuoto e la classe è sotto Moderato, l'area va in grigio.
 
 L'API offre anche un proxy, `GET /api/tiles/{layer}/{z}/{x}/{y}.pbf`,
 che inoltra `p_hazard`, `hours_ago` e `properties`. Il proxy non inoltra

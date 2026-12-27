@@ -91,6 +91,8 @@ if [ "$migrations" = 1 ]; then
   done
 fi
 compose up -d --no-deps --remove-orphans "${services[@]}"
+# Il catalogo delle tile si legge all'avvio: una colonna nuova non si vede prima.
+[ "$migrations" = 0 ] || compose restart pg_tileserv
 
 ready=0
 for _ in $(seq 1 40); do

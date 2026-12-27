@@ -6,7 +6,13 @@
 import type { HazardType } from "../types";
 import { baseDati } from "./demo";
 import { config } from "./env";
-import { COLORE_IGNOTO, maplibreColorMatch, maplibreMultiHazardColorMatch } from "./risk-colors";
+import {
+  COLORE_IGNOTO,
+  NON_MISURATI,
+  coloreInsieme,
+  maplibreColorMatch,
+  maplibreMultiHazardColorMatch,
+} from "./risk-colors";
 
 /** Il pericolo di `v_risk_tiles`, fissato in SQL (migrazione 028). */
 const PERICOLO_DELLA_VISTA: HazardType = "landslide";
@@ -180,17 +186,9 @@ export function coloreComune(
   multi: boolean,
   cellMinZoom: number,
 ): unknown {
+  if (multi) return coloreInsieme("worst_class");
   const classe = maplibreColorMatch("worst_class");
-  const nonMisurati = ["coalesce", ["get", "unmeasured_hazards"], ""];
-  if (multi) {
-    const calmoInParte = [
-      "all",
-      ["!=", nonMisurati, ""],
-      ["!", ["in", ["get", "worst_class"], ["literal", ["Moderate", "High", "VeryHigh"]]]],
-    ];
-    return ["case", calmoInParte, COLORE_IGNOTO, classe];
-  }
-  const senzaMisura = ["in", hazard, nonMisurati];
+  const senzaMisura = ["in", hazard, NON_MISURATI];
   const altro = [
     "all",
     ["!=", ["get", "worst_hazard"], hazard],
@@ -198,7 +196,12 @@ export function coloreComune(
   ];
   // Dove le celle non sono mai state calcolate non c'è niente da vedere sopra:
   // il comune resta grigio, non vuoto.
-  const sottoLeCelle = ["case", ["==", ["get", "measured"], false], COLORE_IGNOTO, TRASPARENTE];
+  const sottoLeCelle = [
+    "case",
+    ["any", ["==", ["get", "measured"], false], senzaMisura],
+    COLORE_IGNOTO,
+    TRASPARENTE,
+  ];
   return [
     "step",
     ["zoom"],

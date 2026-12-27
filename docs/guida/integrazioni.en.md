@@ -237,6 +237,9 @@ Three things to know to use them well:
   not "calm", it is below threshold in the forecast.
 - Cells with `measured: false` should be drawn like unassessed ones (the map
   uses the same grey), not with the colour of the lowest class.
+- `unmeasured_hazards` (municipalities and `multi_hazard_at`) lists the hazards
+  without a measurement: if it is not empty and the class is below Moderate,
+  draw the area grey.
 
 The API also offers a proxy, `GET /api/tiles/{layer}/{z}/{x}/{y}.pbf`,
 which forwards `p_hazard`, `hours_ago` and `properties`. The proxy does not
