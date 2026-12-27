@@ -92,7 +92,8 @@ Covers: FR-008, FR-015 to FR-020.
 
 ### Task 4: shutdown test and measures
 
-Covers: SC-002, SC-003 and the three tests of #1052. The report goes in `docs/misure/`.
+Covers: SC-002, SC-003 and the three tests of #1052. The report is
+`docs/misure/satellite_analysis_2026-12-27.md`: both criteria are met.
 
 ## Review focus
 
