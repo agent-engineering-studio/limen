@@ -208,6 +208,14 @@ versanti sono abituati, ne servono di più. Abruzzo e Molise stanno con il
 Centro, non con il Sud: è il raggruppamento su cui le curve sono state
 calcolate.
 
+**Da novembre 2026 l'innesco principale è un altro.** Limen confronta la pioggia
+delle ultime 24 ore con quella che in quel punto è rara, calcolata sugli anni
+1995-2007. Così ordina i comuni meglio delle curve di Caine: a parità di allerte
+coglie il 75 % dei comuni con una frana contro il 51 %. Le curve restano in uso
+dove manca il riferimento locale. In più, senza pioggia d'innesco il punteggio
+non supera «basso», salvo un terremoto, un sensore che si muove o un
+riferimento locale mancante.
+
 ### Terremoti, incendi, sensori
 
 - **Terremoti.** Una scossa abbastanza forte da essere «avvertita forte»
@@ -232,9 +240,11 @@ calcolate.
     ```
     rischio = 0,35·S + 0,40·M + 0,15·E + 0,07·F + 0,03·H
     S = 0,375·frane_IFFI_500m + 0,30·pendenza + 0,225·PAI + 0,10·litologia
-    M = 0,45·innesco_Caine + 0,30·API + 0,25·suolo + 0,15·neve
+    M = 0,45·innesco + 0,30·API + 0,25·suolo + 0,15·neve
     soglia Caine:  I = α · D^(−β)     (mm/h, ore; α, β per macroregione)
     innesco_Caine = clamp01(log10(I_evento) − log10(I_soglia(D_evento)))
+    innesco = min(pioggia_24h / q999_24h del nodo, 1); innesco_Caine senza riferimento
+    innesco < 0,6  ⇒  rischio ≤ 0,34   (non senza riferimento, né con sisma o sensore)
     ```
     - Motore: `src/limen/core/scoring/engine.py`
       (`MultiFactorScoringEngine`); Caine in `caine.py` e nel pacchetto
@@ -244,9 +254,9 @@ calcolate.
       `kinematic.weights.k = 0,20`.
     - L'unica costante nel codice è `_CAINE_LOG_EXCESS_CAP = 1.0` (una decade
       sopra soglia vale 1): è una normalizzazione interna, commentata come tale.
-    - Esistono due blocchi opzionali **non attivi** nello YAML di produzione:
-      `cumulata` (#243, provato e non promosso) e `seismic.soglia_pioggia`
-      (#441, aperta). Senza blocco, il motore è byte-identico al V1.
+    - `cumulata` e `cancello_innesco` sono **attivi** dal 25 novembre 2026
+      (#676, #656, `limen-deterministic-v1.1`). Resta spento
+      `seismic.soglia_pioggia` (#441).
     - La macroregione viene da `macroregion_by_aoi`; un'AOI non elencata
       ricade su `italy_default`.
 
@@ -345,7 +355,9 @@ Il suolo conta: un terreno secco si beve la prima pioggia, un terreno zuppo la
 fa scorrere tutta. Se l'umidità del suolo non è nota, Limen non sceglie il
 caso peggiore né il migliore, ma la via di mezzo: indovinare «zuppo» inventerebbe
 allerte su un'intera regione, indovinare «secco» ne spegnerebbe di vere. Il
-cemento amplifica la pioggia (fino a 1,6 volte), non il fiume.
+cemento amplifica la pioggia (fino a 1,6 volte), non il fiume. Quel valore è
+stato tarato con la mappa del 2018; con quella del 2024 manca ancora la verifica
+su allagamenti urbani veri ([capitolo 5](05-misurare.md)).
 
 ![Le due minacce dell'alluvione](figure/cap04/alluvione_inneschi.svg)
 *A sinistra la minaccia della pioggia, con il suolo zuppo, secco o non noto; a
