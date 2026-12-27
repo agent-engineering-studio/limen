@@ -133,10 +133,14 @@ def optical_request(grid: Grid, when: datetime) -> Request:
 
 
 def radar_request(grid: Grid, when: datetime) -> Request:
-    """VV e VH corretti per il terreno, in decibel; 0 dove non c'è dato."""
+    """VV e VH corretti per il terreno, in decibel; 0 solo dove l'immagine non c'è.
+
+    Copernicus toglie il rumore: sull'acqua ferma il segnale arriva a zero o sotto. È il buio
+    più buio, non un dato mancante, e vale 1.
+    """
     encode = (
         "const e=v=>v>0?Math.min(65535,Math.max(1,"
-        f"Math.round((10*Math.log10(v)+{_DB_OFFSET})*{_DB_SCALE}))):0;"
+        f"Math.round((10*Math.log10(v)+{_DB_OFFSET})*{_DB_SCALE}))):1;"
         "return s.dataMask?[e(s.VV),e(s.VH)]:[0,0]"
     )
     return _request(
@@ -184,11 +188,16 @@ def read_optical(tiff: bytes) -> tuple[Floats, npt.NDArray[np.uint8], Mask]:
     return raw[:-2].astype(np.float32), raw[-2].astype(np.uint8), raw[-1] > 0
 
 
-def read_radar(tiff: bytes) -> tuple[Floats, Mask]:
-    """``(VV e VH in decibel, dove c'è dato)``; senza dato 0, come nel codice dei pesi."""
+def read_radar(tiff: bytes, floor: tuple[float, float]) -> tuple[Floats, Mask]:
+    """``(VV e VH in decibel, dove c'è dato)``; senza dato 0, come nel codice dei pesi.
+
+    ``floor`` è il valore più scuro che i modelli hanno visto spesso, per VV e per VH: le
+    immagini dell'addestramento non scendono allo zero che il rumore tolto lascia qui.
+    """
     raw = _read(tiff, 2)
     seen = (raw > 0).all(axis=0)
-    db = raw.astype(np.float32) / _DB_SCALE - _DB_OFFSET
+    lowest = np.array(floor, np.float32)[:, None, None]
+    db = np.maximum(raw.astype(np.float32) / _DB_SCALE - _DB_OFFSET, lowest)
     return np.where(seen, db, np.float32(0)).astype(np.float32), seen
 
 

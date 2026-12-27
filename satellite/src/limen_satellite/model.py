@@ -32,6 +32,9 @@ class Weights:
     config: str
     sha256: str
     optical: bool
+    #: Il 1° percentile di VV e VH, in decibel, sulle immagini della misura di eventi che i
+    #: pesi conoscevano già: 266 tessere di alluvioni e 283 di incendi, una su otto.
+    radar_floor: tuple[float, float]
     #: ``modalità -> (medie, deviazioni)`` per banda.
     stats: dict[str, tuple[tuple[float, ...], tuple[float, ...]]]
 
@@ -45,6 +48,7 @@ WEIGHTS: dict[Hazard, Weights] = {
         config="terramind_v1_base_impactmesh_flood.yaml",
         sha256="22627584c2db618c2f6ddb64b411a95762a893becb25104e3f66bfebecaa71e9",
         optical=False,
+        radar_floor=(-21.2, -26.1),
         stats={
             "S2L2A": (
                 (1223.128, 1251.355, 1423.443, 1408.984, 1786.818, 2448.316,
@@ -63,6 +67,7 @@ WEIGHTS: dict[Hazard, Weights] = {
         config="terramind_v1_base_impactmesh_fire.yaml",
         sha256="c16c070d95e9944c4b1a14c56cdd16f7821b133c8f2521985b579d08c2d8c72e",
         optical=True,
+        radar_floor=(-20.2, -25.6),
         stats={
             "S2L2A": (
                 (801.325, 861.655, 991.636, 1019.702, 1366.43, 2000.191,

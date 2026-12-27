@@ -44,7 +44,7 @@ def labels(root: Path, hazard: model.Hazard, tile: str) -> np.ndarray[Any, Any]:
         return np.asarray(src.read(1))
 
 
-def choose(root: Path, hazard: model.Hazard) -> list[str]:
+def choose(root: Path, hazard: model.Hazard, turn: int) -> list[str]:
     seen = {event_of(t) for p in (root / "published").glob("*.txt") for t in p.read_text().split()}
     split = root / "split" / f"impactmesh_{FOLDER[hazard]}_test.txt"
     share: dict[str, dict[str, float]] = defaultdict(dict)
@@ -52,7 +52,9 @@ def choose(root: Path, hazard: model.Hazard) -> list[str]:
         if event_of(tile) not in seen:
             hit = labels(root, hazard, tile) == EVENT_CLASS[hazard]
             share[event_of(tile)][tile] = float(hit.mean())
-    largest = sorted(share, key=lambda e: -sum(share[e].values()))[:EVENTS]
+    largest = sorted(share, key=lambda e: -sum(share[e].values()))[
+        EVENTS * (turn - 1) : EVENTS * turn
+    ]
     out = []
     for event in sorted(largest):
         good = [t for t, s in share[event].items() if s >= MIN_SHARE]
@@ -84,10 +86,12 @@ def requests(root: Path, hazard: model.Hazard, tile: str) -> dict[str, imagery.R
     return out
 
 
-async def fetch(data: Path, cache: Path, budget: float) -> dict[str, Any]:
+async def fetch(data: Path, cache: Path, budget: float, only: str | None, turn: int) -> dict[str, Any]:
     todo = []
     for hazard, folder in FOLDER.items():
-        for tile in choose(data / folder, hazard):
+        if only not in (None, hazard):
+            continue
+        for tile in choose(data / folder, hazard, turn):
             for name, r in requests(data / folder, hazard, tile).items():
                 path = cache / tile / f"{name}.tif"
                 if not path.exists():
@@ -121,7 +125,7 @@ def ours(cache: Path, hazard: model.Hazard, tile: str) -> tuple[model.Inputs, di
         return (cache / tile / f"{name}.tif").read_bytes()
 
     dates, seen = (0, 1, 2, 2), {}
-    radar = [imagery.read_radar(read(f"s1_{i}")) for i in range(3)]
+    radar = [imagery.read_radar(read(f"s1_{i}"), model.WEIGHTS[hazard].radar_floor) for i in range(3)]
     seen |= {f"s1_{i}": float(m.mean()) for i, (_, m) in enumerate(radar)}
     s2 = None
     if model.WEIGHTS[hazard].optical:
@@ -139,7 +143,9 @@ def bias(root: Path, cache: Path, hazard: model.Hazard, tile: str) -> dict[str, 
         z = zarr.open_consolidated(str(root / "data" / m / f"{tile}_{m}.zarr.zip"), mode="r")
         return np.asarray(z["bands"][2], np.float32)
 
-    a, seen = imagery.read_radar((cache / tile / "s1_2.tif").read_bytes())
+    a, seen = imagery.read_radar(
+        (cache / tile / "s1_2.tif").read_bytes(), model.WEIGHTS[hazard].radar_floor
+    )
     b = theirs("S1RTC")
     out = {k: float(np.median((a[i] - b[i])[seen])) for i, k in enumerate(("vv", "vh"))}
     if model.WEIGHTS[hazard].optical:
@@ -148,13 +154,15 @@ def bias(root: Path, cache: Path, hazard: model.Hazard, tile: str) -> dict[str, 
     return {k: round(v, 2) for k, v in out.items()}
 
 
-def score(data: Path, cache: Path, device: str) -> dict[str, Any]:
+def score(data: Path, cache: Path, device: str, only: str | None, turn: int) -> dict[str, Any]:
     report: dict[str, Any] = {}
     for hazard, folder in FOLDER.items():
+        if only not in (None, hazard):
+            continue
         root = data / folder
         run = model.load(root / "model", hazard, device=device)
         rows, out = [], []
-        for tile in choose(root, hazard):
+        for tile in choose(root, hazard, turn):
             try:
                 x, seen = ours(cache, hazard, tile)
             except FileNotFoundError as exc:
@@ -205,19 +213,21 @@ def main() -> None:
     ap.add_argument("cache", type=Path)
     ap.add_argument("--budget", type=float, default=0)
     ap.add_argument("--device", default="cpu")
+    ap.add_argument("--hazard", choices=tuple(FOLDER), help="only this one")
+    ap.add_argument("--round", type=int, default=1, help="1: the five largest events, 2: the next")
     args = ap.parse_args()
     if args.command == "plan":
         out: dict[str, Any] = {}
         for hazard, folder in FOLDER.items():
-            tiles = choose(args.data / folder, hazard)
+            tiles = choose(args.data / folder, hazard, args.round)
             cost = sum(
                 r.pu for t in tiles for r in requests(args.data / folder, hazard, t).values()
             )
             out[hazard] = {"tiles": tiles, "units": round(cost, 1)}
     elif args.command == "fetch":
-        out = asyncio.run(fetch(args.data, args.cache, args.budget))
+        out = asyncio.run(fetch(args.data, args.cache, args.budget, args.hazard, args.round))
     else:
-        out = score(args.data, args.cache, args.device)
+        out = score(args.data, args.cache, args.device, args.hazard, args.round)
     print(json.dumps(out, indent=1))
 
 

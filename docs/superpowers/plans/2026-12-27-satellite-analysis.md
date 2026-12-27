@@ -43,6 +43,24 @@ Files: `satellite/src/limen_satellite/{imagery,model}.py`, `satellite/benchmarks
   and not connected.
 - Budget: 200 processing units, booked in Limen's ledger before the first request.
 
+**First result, 27 December 2026:** wildfires pass (CSI 0.874 against 0.879); floods **fail** (0.285
+against 0.757).
+
+**Cause, found on the images alone.** Copernicus removes the noise from the radar, so over still
+water VH reaches zero or less. Our encoding wrote those pixels as "no data", which the model reads as
+0 dB, the brightest value: up to 30% of the pixels of a tile, in the water. It is a defect of ours,
+not of the model.
+
+**Second protocol, fixed before its scores:**
+
+- Zero or less is the darkest value, not missing data. Radar is then cut at the 1st percentile of the
+  images of the measure, taken on events outside both tests: VV −21.2 and VH −26.1 dB for floods,
+  −20.2 and −25.6 dB for wildfires. No score was used to choose them.
+- Floods are judged on **five new events**, the next five by labelled area, same rule for the tiles
+  and same margin. The first five are reported too, but do not decide.
+- Wildfires are computed again on the same tiles and must still pass.
+- No third attempt: if floods fail again, they are not connected.
+
 ### Task 2: the service
 
 Covers: FR-001 to FR-007, FR-009 to FR-014, SC-002, SC-004.
