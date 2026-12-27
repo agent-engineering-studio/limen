@@ -1,6 +1,6 @@
 # Forecast maturity checks and final acceptance of the forecasts
 
-Date: 2026-12-27. Status: approved 2026-12-27. Issues: #1044, #1054, #1055, #1056, #1057.
+Date: 2026-12-27. Status: approved 2026-12-27, extended the same day with FR-020 and FR-021. Issues: #1044, #1054, #1055, #1056, #1057.
 Epic: #1048.
 
 ## Intent
@@ -63,6 +63,21 @@ checks, and the acceptance protocol.
 | Automatic fact-checking | #1057 | seven days have passed | seven days in a row succeed without intervention |
 | GloFAS v5 reforecast | #1044 | the canary finds a v5 cycle | the criteria of #1044 are met |
 | Hit rate and load, per hazard | #345 | 30 events in 10 episodes | the acceptance gives its verdict |
+
+- **FR-020**: The register MUST also contain six checks that repeat with no end date. They measure and
+  propose; they never pass for good:
+
+| Check | Repeats | Mature when | What it reports |
+|---|---|---|---|
+| Forecast against the score of the day | daily | one day has both the +24 h forecast and the day's score for every comune | comuni in alert in both, only in the forecast, only on the day, per hazard |
+| Events that escape us | daily | at once | rare rain seen by the radar, fires and floods seen by satellite, with no event in the register |
+| Forecast rain against measured rain | weekly | seven days with both | the difference per region and lead time |
+| Do the classes tell the truth | monthly | 30 events in 10 episodes | events per 1,000 comune-days in each class, with the counts |
+| Comuni always in alert | weekly | 28 measured days | comuni in alert on every measured day, with no event |
+| Ageing territory data | monthly | at once | edition loaded, age, and whether the source has a newer one |
+
+- **FR-021**: A repeating check MUST show its last report and the date of the next run. A number that
+  could not be measured is "not measured", never zero.
 
 - **FR-008**: The daily fact-check MUST leave a record of each completed run, also when it finds no
   event, so that a quiet day and a day that did not run are different.
