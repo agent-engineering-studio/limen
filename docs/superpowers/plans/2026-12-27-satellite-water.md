@@ -10,7 +10,7 @@ migration, no processing units.
 
 ## Global constraints
 
-- Water changes no score, class or alert. GFM failing never loses the photos, and the other way round.
+- Water changes no score, class or alert. GFM failing or slow never loses the photos, and the other way round.
 - "Not observable" is never dry, and `flood_km2` is never 0 when less than half of the area was judged.
 - Numbers and colours live in `src/limen/config/satellite_images.yaml`. HTTP goes through `fetch_with_retry`.
 - Only files under the archive address written in the configuration are downloaded.
@@ -46,8 +46,26 @@ migration, no processing units.
 
 ## Tasks
 
-- [ ] **1. Decisions** — `core/satellite_water.py`, models in `core/satellite_images.py`, YAML. Covers: FR-029, FR-030, FR-031.
-- [ ] **2. Source and command** — `integrations/copernicus/gfm.py`, `cli/satellite_images.py`, `data/satellite_images.py`,
+- [x] **1. Decisions** — `core/satellite_water.py`, models in `core/satellite_images.py`, YAML. Covers: FR-029, FR-030, FR-031.
+- [x] **2. Source and command** — `integrations/copernicus/gfm.py`, `cli/satellite_images.py`, `data/satellite_images.py`,
   `demo/esporta.py`. Covers: FR-029, FR-031.
-- [ ] **3. Map** — `frontend/`: "Water" next to optical and radar, legend, notice. Covers: FR-030, FR-032.
-- [ ] **4. Proof** — Romagna 2023, Tuscany 2025, Lombardy 2025; guide. Covers: SC-008, FR-032.
+- [x] **3. Map** — `frontend/`: "Water" next to optical and radar, legend, notice. Covers: FR-030, FR-032.
+- [x] **4. Proof** — Romagna 2023, Tuscany 2025, Lombardy 2025; guide. Covers: SC-008, FR-032.
+
+## Evidence (2026-12-27)
+
+Real catalogue, squares of 20 km. No processing unit spent on water.
+
+| Municipality | Pass after the event | Status | Flood seen | Land that can be judged |
+|---|---|---|---|---|
+| Forlì, May 2023 | 125 h | `observed` | 0.38 km² | 52.5% |
+| Cervia, May 2023 | 125 h | `observed` | 3.02 km² | 83.4% |
+| Sesto Fiorentino, March 2025 | 65 h | `not_observable` | 0.24 km² | 26.3% |
+| Seveso, September 2025 | 71 h | `not_observable` | 0.05 km² | 35.1% |
+
+- **SC-008.** Romagna and Tuscany show flood; Lombardy shows "not observable".
+- The figures are small because the pass comes days after the peak and most of the land cannot be judged.
+- Cervia is there because a review found that the sea, empty in the flood raster, made every pass on the
+  coast look like "no pass".
+- The whole command ran on Niscemi (January 2026) with photos and water.
+- Public build in Chrome at 1400 and 390 px: legend, notice and attribution visible, no console error.

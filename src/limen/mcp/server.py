@@ -159,8 +159,8 @@ Admin tools (MCP_ADMIN_TOKEN, fail-closed):
 * satellite_images_start(admin_token, istat_code, hazard, when) → ask for the
   Sentinel photos (optical and radar, before and after) of one municipality
   around an event, in the background; `when` with its offset. Costs about 50
-  units of the monthly Copernicus cap (the GFM water map costs none); asking again a few days later only
-  fetches what was missing. Then poll satellite_images_status.
+  units of the monthly Copernicus cap (the GFM water map costs none); asking
+  again a few days later only fetches what was missing. Then poll satellite_images_status.
 * bulletin_archive(admin_token, from_day?, to_day?) → import the past DPC
   bulletins, each one once.
 
