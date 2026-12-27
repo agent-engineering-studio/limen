@@ -52,6 +52,6 @@ def test_meteo_e_irene_stanno_nel_progetto_limen() -> None:
 def test_deploy_riavvia_le_tile_dopo_una_migrazione() -> None:
     """pg_tileserv legge il catalogo all'avvio: una colonna nuova non si vedrebbe."""
     ricrea = DEPLOY.index('compose up -d --no-deps --remove-orphans "${services[@]}"')
-    assert DEPLOY.index('[ "$migrations" = 0 ] || compose restart pg_tileserv') > ricrea
+    assert DEPLOY.index("\ncompose restart pg_tileserv || say") > ricrea
     mac = (RADICE / "scripts" / "mac.sh").read_text(encoding="utf-8")
     assert mac.index("compose restart pg_tileserv") > mac.index('"${vista[@]}"; then')

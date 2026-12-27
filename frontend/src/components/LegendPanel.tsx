@@ -37,7 +37,8 @@ const T = testi(
         <strong>Non misurato</strong> non vuol dire tranquillo: il dato che
         quel pericolo richiede non è arrivato, e il punteggio varrebbe zero
         per assenza di misura. Una cella grigia è una cella su cui il
-        sistema non si pronuncia.
+        sistema non si pronuncia. Con tutti i pericoli insieme basta che ne
+        manchi uno, se gli altri sono sotto Moderato.
       </>
     ),
     notaColore: (
@@ -76,6 +77,8 @@ const T = testi(
         <strong>Not measured</strong> does not mean calm: the data this hazard
         needs has not arrived, and the score would be zero for lack of a
         measurement. A grey cell is a cell on which the system makes no call.
+        With all hazards together, one missing is enough if the others are below
+        Moderate.
       </>
     ),
     notaColore: (

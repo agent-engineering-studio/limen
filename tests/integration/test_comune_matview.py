@@ -152,6 +152,8 @@ async def test_la_tile_elenca_i_pericoli_non_misurati(reset_db: None) -> None:
         comune_mai = await conn.fetchval(
             "SELECT unmeasured_hazards FROM v_comune_tiles WHERE istat_code='C001'"
         )
+        elenco = await comune_risk.top_comuni(aoi_id=None, limit=5, query="C001")
     assert comune_mai == "landslide"
+    assert elenco[0]["hazards"]["landslide"]["measured"] is False
     assert pieno == ""
     assert [c["unmeasured_hazards"] for c in mai] == ["landslide"] * 2

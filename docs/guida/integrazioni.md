@@ -230,17 +230,17 @@ string.
 | `public.v_risk_tiles` | — (solo frane) | `cell_id`, `aoi_id`, `risk_score`, `risk_level`, `computed_at`, `measured` |
 | `public.risk_at` | `p_hazard` (default `landslide`), `hours_ago` (default 0) | `cell_id`, `risk_score`, `risk_level`, `measured` |
 | `public.multi_hazard_at` | nessuno | `cell_id`, `worst_hazard`, `worst_level`, `worst_score`, `measured`, `hazards_scored`, `hazards_at_high`, `unmeasured_hazards` |
-| `public.forecast_at` | `p_horizon` (24, 48 o 72; default 24), `p_hazard` (vuoto = il peggiore) | `cell_id`, `risk_score`, `risk_level`, `worst_level`, `worst_hazard`, `target_at` |
+| `public.forecast_at` | `p_horizon` (24, 48 o 72; default 24), `p_hazard` (vuoto = il peggiore) | `cell_id`, `risk_score`, `risk_level`, `worst_level`, `worst_hazard`, `measured`, `target_at` |
 | `public.v_region_tiles` | — (solo frane) | `aoi_id`, `name`, `cells`, `moderate`, `high_or_above`, `max_score`, `risk_level`, `measured` |
 | `public.v_comune_tiles` | — | `istat_code`, `name`, `worst_hazard`, `worst_class`, `max_score`, `attention`, `measured`, `unmeasured_hazards` |
 | `public.v_dpc_allerte_oggi` | — | `zona`, `livello` (0 verde … 3 rosso), `emesso`: l'allerta ufficiale del giorno |
 
-Tre cose da sapere per usarle bene:
+Quattro cose da sapere per usarle bene:
 
 - `risk_at` con `hours_ago` maggiore di zero rilegge il passato: è così che
   la mappa scorre indietro nel tempo.
-- `forecast_at` contiene **solo le celle almeno moderate**: una cella
-  assente non è «calma», è sotto soglia nella previsione.
+- `forecast_at` contiene **solo le celle almeno moderate** e quelle non
+  misurate (`measured: false`): una cella assente non è «calma», è sotto soglia nella previsione.
 - Le celle con `measured: false` vanno disegnate come quelle non valutate
   (la mappa usa lo stesso grigio), non con il colore della classe più bassa.
 - `unmeasured_hazards` (comuni e `multi_hazard_at`) elenca i pericoli senza
