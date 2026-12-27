@@ -27,6 +27,7 @@ from limen.data.db import lifespan_pool
 from limen.data.migrate import run_migrations
 from limen.data.repos.aoi_repo import list_aoi_ids
 from limen.integrations._http import SharedHttpClient
+from limen.integrations.openmeteo.client import RIMEDIO_INDIRIZZO, istanza_senza_indirizzo
 
 log = get_logger(__name__)
 
@@ -76,6 +77,10 @@ async def run() -> int:
             known=[h.value for h in HazardType],
         )
         return 2
+
+    if (nome := await istanza_senza_indirizzo()) is not None:
+        log.error("monitor_once.meteo_senza_indirizzo", nome=nome, rimedio=RIMEDIO_INDIRIZZO)
+        return 1
 
     settings = get_settings()
     deps = WorkflowDeps(llm_factory=resolve_llm_factory(settings), settings=settings)

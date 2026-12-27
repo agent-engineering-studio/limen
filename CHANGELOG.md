@@ -8,6 +8,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+* **`limen cycle`, `forecast-history`, `monitor-once` e gli strumenti MCP
+  equivalenti si fermano se il servizio meteo locale non ha un indirizzo dove
+  girano (#1066).** Lanciati a mano dal computer sostituivano la previsione buona
+  con una «non misurata». Il messaggio dice come rimediare.
 * **«Salute» riconosce il servizio meteo locale (#1066).** Con
   `OPENMETEO__PROFILE=autonomous` restava «senza notizie»: la pagina guardava
   solo gli URL singoli, che col profilo sono vuoti.

@@ -51,6 +51,7 @@ from limen.data.repos import ciclo_repo, fwi_state_repo, job_runs_repo, map_view
 from limen.data.repos.aoi_repo import list_aoi_ids
 from limen.data.repos.job_runs_repo import JobRun
 from limen.integrations._http import SharedHttpClient
+from limen.integrations.openmeteo.client import RIMEDIO_INDIRIZZO, istanza_senza_indirizzo
 
 log = get_logger(__name__)
 
@@ -127,6 +128,13 @@ async def _dipendenze(settings: Settings) -> AppDependencies:
     return await AppDependencies.build(pool=get_pool(), settings=settings)
 
 
+async def _meteo_raggiungibile() -> bool:
+    if (nome := await istanza_senza_indirizzo()) is None:
+        return True
+    log.error("ciclo.meteo_senza_indirizzo", nome=nome, rimedio=RIMEDIO_INDIRIZZO)
+    return False
+
+
 async def _calcola_tutto(settings: Settings, stato: StatoCiclo) -> None:
     if HazardType.WILDFIRE in settings.hazards.enabled:
         soglie = load_hazard_thresholds(HazardType.WILDFIRE)
@@ -183,6 +191,8 @@ async def _attendi(settings: Settings, limiti: LimitiCiclo, attesa_s: float) -> 
             and not previsione_tentata
             and not await _previsione_in_corso(limiti)
         ):
+            if not await _meteo_raggiungibile():
+                return stato
             log.info("ciclo.previsione", pericoli=stato.previsioni_vecchie)
             previsione_tentata = True
             await run_forecast_history_job(await _dipendenze(senza_spedizione(settings)))
@@ -202,7 +212,7 @@ async def run(*, solo_stato: bool, attesa_minuti: int, worker_spento: bool = Fal
             if worker_spento and not solo_stato and not stato.pronto:
                 if stato.worker_vivo:
                     log.error("ciclo.worker_acceso")
-                else:
+                elif await _meteo_raggiungibile():
                     await _calcola_tutto(settings, stato)
                     stato = await leggi_stato(settings, limiti)
     await SharedHttpClient.aclose()

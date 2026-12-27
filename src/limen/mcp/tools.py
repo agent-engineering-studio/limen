@@ -265,6 +265,15 @@ async def recent_alerts(
     ]
 
 
+async def _senza_meteo() -> dict[str, Any] | None:
+    from limen.integrations.openmeteo.client import RIMEDIO_INDIRIZZO, istanza_senza_indirizzo
+
+    if (nome := await istanza_senza_indirizzo()) is None:
+        return None
+    log.error("mcp.meteo_senza_indirizzo", nome=nome)
+    return {"error": f"il servizio meteo «{nome}» non ha un indirizzo: {RIMEDIO_INDIRIZZO}"}
+
+
 async def run_monitor(
     aoi_id: str,
     admin_token: str | None = None,
@@ -280,6 +289,8 @@ async def run_monitor(
     from limen.agents.workflows.main_workflow import build_hazard_workflow
     from limen.core.models.context import MonitoringContext
 
+    if errore := await _senza_meteo():
+        return errore
     hz = _coerce_hazard(hazard)
     workflow = build_hazard_workflow(hz, cell_limit=cell_limit)
     ctx = MonitoringContext(aoi_id=aoi_id, hazard_type=hz, valuation_time=datetime.now(UTC))
@@ -337,6 +348,8 @@ async def run_forecast_history(
         run_forecast_history as _run,
     )
 
+    if errore := await _senza_meteo():
+        return errore
     hz = _coerce_hazard(hazard)
     total = await _run(aoi_ids=aoi_ids, hazard=hz)
     log.info("mcp.forecast_history.done", cells=total, hazard=hz.value, aois=aoi_ids or "all")

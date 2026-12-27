@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from importlib import import_module
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
@@ -378,3 +379,56 @@ async def test_la_forbice_toglie_i_modelli_dalla_corsa_ferma(
         "reason": "stalled",
         "valid_hours": 72,
     }
+
+
+@pytest.mark.parametrize(
+    ("istanza", "atteso"),
+    [("http://istanza.invalid:8080", "istanza.invalid"), ("http://127.0.0.1:8085", None)],
+)
+async def test_l_istanza_senza_indirizzo_si_dice_per_nome(
+    monkeypatch: pytest.MonkeyPatch, istanza: str, atteso: str | None
+) -> None:
+    monkeypatch.setenv("OPENMETEO__PROFILE", "autonomous")
+    monkeypatch.setenv("OPENMETEO__INSTANCE_URL", istanza)
+    get_settings.cache_clear()
+    assert await meteo_client.istanza_senza_indirizzo() == atteso
+
+
+async def test_l_api_pubblica_non_si_cerca(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENMETEO__PROFILE", "public")
+    get_settings.cache_clear()
+    assert await meteo_client.istanza_senza_indirizzo() is None
+
+
+async def test_ogni_indirizzo_dell_istanza_conta(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENMETEO__FLOOD_URL", "http://portata.invalid:8080/v1/flood")
+    get_settings.cache_clear()
+    assert await meteo_client.istanza_senza_indirizzo() == "portata.invalid"
+
+
+@pytest.mark.parametrize("comando", ["forecast_history", "monitor_once"])
+async def test_a_mano_senza_indirizzo_non_si_tocca_il_database(
+    monkeypatch: pytest.MonkeyPatch, comando: str
+) -> None:
+    cli = import_module(f"limen.cli.{comando}")
+    monkeypatch.setattr(cli, "istanza_senza_indirizzo", AsyncMock(return_value="openmeteo"))
+    pool = AsyncMock()
+    monkeypatch.setattr(cli, "lifespan_pool", pool)
+    assert await cli.run() == 1
+    pool.assert_not_called()
+
+
+async def test_gli_strumenti_mcp_senza_indirizzo_rifiutano(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from limen.agents.workflows import forecast_history, main_workflow
+    from limen.mcp import tools
+
+    calcola = AsyncMock()
+    monkeypatch.setattr(tools, "check_admin_token", lambda _: None)
+    monkeypatch.setattr(forecast_history, "run_forecast_history", calcola)
+    monkeypatch.setattr(main_workflow, "build_hazard_workflow", calcola)
+    monkeypatch.setattr(meteo_client, "istanza_senza_indirizzo", AsyncMock(return_value="x"))
+    assert "error" in await tools.run_forecast_history()
+    assert "error" in await tools.run_monitor("it-puglia")
+    calcola.assert_not_called()
