@@ -8,6 +8,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+* **`limen backtest` legge l'umidità del suolo anche dall'istanza meteo propria
+  (#1066).** Senza un modello nominato l'istanza risponde vuoto, e la misura usava
+  un valore neutro senza dirlo.
 * **`limen cycle`, `forecast-history`, `monitor-once` e gli strumenti MCP
   equivalenti si fermano se il servizio meteo locale non ha un indirizzo dove
   girano (#1066).** Lanciati a mano dal computer sostituivano la previsione buona
