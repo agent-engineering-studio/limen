@@ -42,7 +42,14 @@ claude mcp add --scope user --transport http limen http://127.0.0.1:8766/mcp
 
 Poi chiedi, per esempio: «Con Limen, com'è la situazione a Potenza oggi?» oppure «Quali comuni della Puglia sono più a rischio, e perché?». Claude legge i dati e non può cambiare i punteggi.
 
-Il server per Claude parte con il resto. Sul Mac `scripts/mac.sh avvia` riaccende i calcoli, la mappa e il server, e `scripts/mac.sh ferma` lo spegne. I dettagli sono nella [guida all'installazione](./docs/guida/installare.md) e nella [guida per Claude](./docs/claude-mcp.md).
+Il server per Claude parte con il resto. Per controllare il collegamento scrivi `/mcp` dentro Claude Code. Per accendere e spegnere tutto:
+
+| | Accendi | Spegni |
+|---|---|---|
+| Mac | `scripts/mac.sh avvia` | `scripts/mac.sh ferma` |
+| Linux | `make up` | `make down` |
+
+Claude legge soltanto. I pochi strumenti che avviano un calcolo o salvano qualcosa sono spenti finché non scrivi `MCP_ADMIN_TOKEN` nel `.env`. I dettagli sono nella [guida all'installazione](./docs/guida/installare.md) e nella [guida per Claude](./docs/claude-mcp.md).
 
 ## La documentazione
 
