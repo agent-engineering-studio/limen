@@ -116,14 +116,16 @@ def _in_webp(tiff: bytes, qualita: int) -> bytes:
         return bytes(memoria.read())
 
 
-def _quota_nubi(tiff: bytes) -> float:
-    """Percentuale di nubi sulla parte fotografata; 100 se non c'è immagine."""
+def _quota_nubi(tiff: bytes, copertura_min: float) -> float | None:
+    """Percentuale di nubi sull'area; ``None`` se l'immagine non la copre."""
     from rasterio.io import MemoryFile
 
     with MemoryFile(tiff) as memoria, memoria.open() as src:
         nubi, valida = src.read()
-    viste = int(valida.astype(bool).sum())
-    return 100.0 if viste == 0 else 100.0 * int(nubi[valida.astype(bool)].sum()) / viste
+    viste = valida.astype(bool)
+    if viste.mean() < copertura_min:
+        return None
+    return 100.0 * float(nubi[viste].mean())
 
 
 @dataclass(slots=True)
@@ -153,7 +155,14 @@ class _Giro:
             if gia is not None and gia.file and gia.acquired_at == p.quando:
                 return gia
             sonda = foto.richiesta_nubi(self.area, p, self.cfg)
-            nubi = _quota_nubi(await self._chiedi(sonda, f"nubi:{p.quando.isoformat()}"))
+            nubi = _quota_nubi(
+                await self._chiedi(sonda, f"nubi:{p.quando.isoformat()}"),
+                self.cfg.ricerca.copertura_min,
+            )
+            if nubi is None:
+                # Il catalogo la elenca ma l'archivio non la dà: non è una nube.
+                log.warning("satellite_images.vuota", passaggio=p.quando.isoformat())
+                continue
             if nubi > self.cfg.nubi.max_pct:
                 nuvolose = True
                 continue

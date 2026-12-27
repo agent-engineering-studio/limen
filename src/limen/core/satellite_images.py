@@ -59,6 +59,7 @@ class Ricerca(_Rigido):
     prima_giorni: int = Field(gt=0)
     dopo_giorni: int = Field(gt=0)
     copertura_min: float = Field(gt=0, le=1)
+    margine_minuti: float = Field(gt=0, le=50)
 
 
 class Nubi(_Rigido):
@@ -253,7 +254,7 @@ class Richiesta:
 def _richiesta(
     area: Riquadro,
     metri: float,
-    lato_km: float,
+    cfg: ConfigFoto,
     quando: datetime,
     dato: dict[str, Any],
     evalscript: str,
@@ -263,8 +264,8 @@ def _richiesta(
 ) -> Richiesta:
     from copernicus_ems.sentinelhub import estimate_pu, pass_window
 
-    pixel = round(lato_km * 1000 / metri)
-    dal, al = pass_window(quando)
+    pixel = round(cfg.area.lato_km * 1000 / metri)
+    dal, al = pass_window(quando, minutes=cfg.ricerca.margine_minuti)
     filtro = {
         **dato.get("dataFilter", {}),
         "timeRange": {"from": _iso(dal), "to": _iso(al)},
@@ -314,7 +315,7 @@ def richiesta_ottica(area: Riquadro, p: Passaggio, cfg: ConfigFoto) -> Richiesta
     return _richiesta(
         area,
         cfg.area.risoluzione_m,
-        cfg.area.lato_km,
+        cfg,
         p.quando,
         {"type": "sentinel-2-l2a"},
         script,
@@ -335,7 +336,7 @@ def richiesta_radar(area: Riquadro, p: Passaggio, cfg: ConfigFoto) -> Richiesta:
     return _richiesta(
         area,
         cfg.area.risoluzione_m,
-        cfg.area.lato_km,
+        cfg,
         p.quando,
         {
             "type": "sentinel-1-grd",
@@ -358,7 +359,7 @@ def richiesta_nubi(area: Riquadro, p: Passaggio, cfg: ConfigFoto) -> Richiesta:
     return _richiesta(
         area,
         cfg.nubi.sonda_m,
-        cfg.area.lato_km,
+        cfg,
         p.quando,
         {"type": "sentinel-2-l2a"},
         _script('"SCL","dataMask"', 2, f"return[({nube})?1:0,s.dataMask]"),

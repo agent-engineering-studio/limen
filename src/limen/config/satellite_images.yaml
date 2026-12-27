@@ -11,6 +11,10 @@ ricerca:
   prima_giorni: 60     # quanto indietro si cerca la foto «prima»
   dopo_giorni: 12      # un ciclo di Sentinel-1: oltre, il «dopo» non dice più l'evento
   copertura_min: 0.9   # quota dell'area che il passaggio deve coprire
+  # Il catalogo e il Process API danno allo stesso passaggio orari diversi: con
+  # 10 minuti le immagini del 2024 tornavano vuote. L'orbita dopo è a circa 100
+  # minuti e da un'altra parte: 45 non prende mai un passaggio vicino.
+  margine_minuti: 45
 
 nubi:
   max_pct: 20          # sull'area, non sull'intera scena

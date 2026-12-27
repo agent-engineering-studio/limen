@@ -132,6 +132,7 @@ def mondo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[SimpleNam
         s2=[_scena(EVENTO - timedelta(days=2)), _scena(EVENTO + timedelta(days=1))],
         s1=[_scena(EVENTO + timedelta(days=d), tipo="s1") for d in (-5, 1)],
         nubi=0,
+        valida=1,
         rotte=False,
         richieste=[],
         diario=[],
@@ -151,7 +152,7 @@ def mondo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[SimpleNam
             m.diario.append("richiesta")
             m.richieste.append(corpo)
             if "SCL" in corpo["evalscript"]:
-                return _tiff([m.nubi, 1])
+                return _tiff([m.nubi, m.valida])
             if m.rotte:
                 raise httpx.ReadTimeout("giù")
             return _tiff([90, 255] if '"VV"' in corpo["evalscript"] else [10, 20, 30, 255])
@@ -218,6 +219,22 @@ async def test_le_nubi_sull_area_scartano_la_foto_ottica(mondo: SimpleNamespace)
     mondo.nubi = 1
     esito = await _esegui(mondo, EVENTO + timedelta(days=20))
     assert esito["mancanti"] == {"optical_before": "cloudy", "optical_after": "cloudy"}
+
+
+async def test_un_immagine_vuota_non_e_una_nube(mondo: SimpleNamespace) -> None:
+    mondo.valida = 0
+    esito = await _esegui(mondo, EVENTO + timedelta(days=20))
+    assert esito["mancanti"] == {"optical_before": "no_pass", "optical_after": "no_pass"}
+
+
+def test_la_finestra_prende_il_passaggio_e_non_l_orbita_dopo() -> None:
+    p = foto.Passaggio("Sentinel-2A", EVENTO, 1)
+    finestra = foto.richiesta_nubi(AREA, p, CFG).corpo["input"]["data"][0]["dataFilter"][
+        "timeRange"
+    ]
+    dal, al = (datetime.fromisoformat(finestra[k]) for k in ("from", "to"))
+    assert timedelta(minutes=30) <= al - EVENTO < timedelta(minutes=95)
+    assert dal == EVENTO - (al - EVENTO)
 
 
 async def test_uno_scarico_fallito_si_dice(mondo: SimpleNamespace) -> None:
