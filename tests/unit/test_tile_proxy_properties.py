@@ -9,6 +9,7 @@ l'ottimizzazione che le rendeva leggere.
 
 from __future__ import annotations
 
+import gzip
 from types import SimpleNamespace
 from typing import Any
 
@@ -73,3 +74,29 @@ def test_solo_nomi_di_colonna(chiamate: list[dict[str, Any]], valore: str) -> No
     r = _app().get(f"/api/tiles/public.fire_perimeters/8/1/1.pbf?properties={valore}")
     assert r.status_code == 422
     assert chiamate == []
+
+
+def test_una_tile_compressa_a_monte_si_legge(monkeypatch: pytest.MonkeyPatch) -> None:
+    """httpx decomprime la risposta: dichiararla ancora gzip la rende illeggibile."""
+    tile = b"\x1a\x00" * 50
+
+    class _Client:
+        async def get(self, url: str, *, params: dict[str, str], timeout: float) -> httpx.Response:
+            return httpx.Response(
+                200,
+                content=gzip.compress(tile),
+                headers={
+                    "content-type": "application/x-protobuf",
+                    "content-encoding": "gzip",
+                    "cache-control": "max-age=60",
+                },
+            )
+
+    async def _shared() -> _Client:
+        return _Client()
+
+    monkeypatch.setattr(SharedHttpClient, "get", _shared)
+    r = _app().get("/api/tiles/public.risk_at/8/139/96.pbf")
+    assert r.status_code == 200
+    assert r.content == tile
+    assert r.headers["cache-control"] == "max-age=60"

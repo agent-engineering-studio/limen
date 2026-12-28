@@ -33,8 +33,10 @@ router = APIRouter(prefix="/api/tiles", tags=["tiles"])
 #: l'utente si muove prima che arrivino.
 _TILE_TIMEOUT_SECONDS = 10.0
 
-#: Intestazioni che vale la pena riportare al browser così come sono.
-_PASS_THROUGH = ("content-type", "content-encoding", "cache-control", "etag")
+#: Intestazioni che vale la pena riportare al browser così come sono. Non
+#: ``content-encoding``: httpx ha già decompresso il corpo, e a ricomprimerlo
+#: per chi lo accetta pensa ``GZipMiddleware``.
+_PASS_THROUGH = ("content-type", "cache-control", "etag")
 
 
 @router.get("/{layer}/{z}/{x}/{y}.pbf")
