@@ -9,9 +9,12 @@ avviso, e che il contatore orario ignori gli invii falliti.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
+from limen.api.jobs.alert_digest import run_alert_digest
 from limen.core.models.hazard import HazardType
 from limen.core.models.risk import RiskLevel
 from limen.data.db import acquire
@@ -104,6 +107,41 @@ async def test_the_digest_marks_what_it_sent_and_does_not_send_it_twice() -> Non
     assert row["state"] == "sent"
     assert row["digest_id"] == "digest-test"
     assert row["sent_at"] is not None
+
+
+async def test_a_digest_that_failed_everywhere_goes_out_at_the_next_run() -> None:
+    bari = _agg("Bari", HazardType.LANDSLIDE, RiskLevel.Moderate, score=0.45)
+    await insert_aggregates([bari], state="queued")
+    outcomes = {"telegram": False, "email": False}
+    texts: list[str] = []
+
+    async def dispatch(payload: Any) -> dict[str, bool]:
+        texts.append(payload.summary_it)
+        return dict(outcomes)
+
+    rate_limit = SimpleNamespace(digest_max_age_minutes=360)
+    deps: Any = SimpleNamespace(
+        settings=SimpleNamespace(notifications=SimpleNamespace(rate_limit=rate_limit)),
+        notification_dispatcher=SimpleNamespace(dispatch=dispatch),
+    )
+
+    async def already_alerted() -> set[str]:
+        return await comuni_alerted_within(
+            [bari.istat_code or ""],
+            window=timedelta(hours=24),
+            queue_max_age=_CODA,
+            hazard=HazardType.LANDSLIDE,
+        )
+
+    assert await run_alert_digest(deps) == 0
+    assert await already_alerted() == set()
+
+    outcomes["telegram"] = True
+    assert await run_alert_digest(deps) == 1
+    assert await already_alerted() == {bari.istat_code}
+
+    assert await run_alert_digest(deps) == 0
+    assert len(texts) == 2
 
 
 async def test_the_digest_text_joins_hazards_of_the_same_comune() -> None:

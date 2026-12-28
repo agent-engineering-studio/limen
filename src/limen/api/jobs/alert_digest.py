@@ -87,6 +87,18 @@ async def run_alert_digest(deps: AppDependencies) -> int:
     else:
         log.info("job.alert_digest.stub", comuni=len(aggregates), note="no dispatcher")
 
+    if outcomes and not any(outcomes.values()):
+        # Non è uscito niente: le voci restano in coda per il giro dopo, finché
+        # `digest_max_age_minutes` non le scade. Segnate «sent» zittirebbero
+        # quei comuni per la dedup.
+        log.warning(
+            "job.alert_digest.all_channels_failed",
+            comuni=len(aggregates),
+            level=livello.value,
+            outcomes=outcomes,
+        )
+        return 0
+
     try:
         await mark_sent(ids, digest_id=digest_id, channels=outcomes)
         await record_sends(outcomes, kind="digest", aggregates=len(aggregates))
