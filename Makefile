@@ -17,9 +17,9 @@ help:
 	@echo "               (DEPLOY_REF=sha per un commit preciso, DEPLOY_DIR=… se non è ../limen-stack)"
 	@echo ""
 	@echo "Sviluppo"
-	@echo "  make check    il gate: lint + typecheck + test + link della documentazione"
+	@echo "  make check    il gate completo (scripts/gate.sh full); veloce: scripts/gate.sh"
 	@echo "  make test     pytest con la copertura (i test lenti: uv run pytest -m slow)"
-	@echo "  make lint     ruff check"
+	@echo "  make lint     ruff check + ruff format --check"
 	@echo "  make format   ruff format"
 	@echo "  make typecheck  mypy --strict"
 
@@ -35,14 +35,15 @@ down:
 deploy:
 	@scripts/deploy.sh
 
-check: lint typecheck test
-	$(UV) run python scripts/check_doc_links.py
+check:
+	@scripts/gate.sh full
 
 test:
 	$(UV) run pytest --cov=limen
 
 lint:
 	$(UV) run ruff check src tests
+	$(UV) run ruff format --check src tests
 
 format:
 	$(UV) run ruff format src tests

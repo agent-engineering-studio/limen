@@ -54,7 +54,7 @@ short row here and its reasoning there.
 | Scheduling | `pg_cron` is optional. The same job must work via APScheduler when pg_cron is absent (Neon). |
 | Logging | `structlog.get_logger(__name__)` via `limen.core.logging.get_logger`. **Never `print`.** |
 | Geometry CRS | All geometries stored in EPSG:4326. Compute distances/areas in EPSG:3035 (LAEA Europe). |
-| Quality gates | `ruff check` + `ruff format` clean, `mypy --strict` clean, `pytest` green before commit. **The gate is `make check`** (coverage ≥ 80 %). `slow` tests are deselected by default (`uv run pytest -m slow`). An integration test that needs an AOI seeds **one**: `run_seed(only=[SEED_SMALL_AOI])`, never the twenty regions. → `.claude/rules/testing.md` |
+| Quality gates | `ruff check` + `ruff format` clean, `mypy --strict` clean, `pytest` green before commit. **The gate is `make check`** = `scripts/gate.sh full` (coverage ≥ 80 %, integration included); `scripts/gate.sh` is the quick one. `slow` tests are deselected by default (`uv run pytest -m slow`). An integration test that needs an AOI seeds **one**: `run_seed(only=[SEED_SMALL_AOI])`, never the twenty regions. → `.claude/rules/testing.md` |
 | External HTTP | All outbound calls go through `limen.integrations._http` (`fetch_with_retry`; `call_with_retry` for streamed large downloads). A library's own retry is never used. The per-library exceptions (CDSE/GDAL, `cdsapi`, `dpc-radar`) are listed in the rule file. → `.claude/rules/integrations.md` |
 | Degradation | Read-only operations that miss external sources return a *neutral result* (`None`, `[]`, `{}`) and log `integration.degraded` — they MUST NOT raise. Writes do raise. |
 | Il bootstrap statico è idempotente sul **costo** | `bootstrap_static_for_aoi` salta ogni passo la cui impronta (sorgente, numero di celle, `STEP_VERSION`) non è cambiata; chiave `(aoi_id, passo)`. Cambia la *formula* ⇒ bump di `STEP_VERSION`. Tutto passa da `scripts/load_static_data.sh`: **non aggiungere un'altra variante**. → `.claude/rules/integrations.md` |
@@ -372,10 +372,11 @@ uv run limen serve              # start the FastAPI server on API__HOST:API__POR
 make test                   # unit + integration (testcontainers)
 uv run pytest tests/unit    # fast, no Docker
 uv run pytest -m slow       # slow tests (deselected by default)
-make lint                   # ruff check
+make lint                   # ruff check + format check
 make format                 # ruff format
 make typecheck              # mypy --strict on src/
-make check                  # lint + typecheck + test + doc links
+make check                  # scripts/gate.sh full: everything CI checks, in parallel
+scripts/gate.sh             # the quick gate: no integration tests
 ```
 
 **On the x86 server (`/srv/appdata/git/limen`)** there is no Node — the SPA

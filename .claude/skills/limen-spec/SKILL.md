@@ -28,7 +28,9 @@ skill for the format of its written design.
 4. **Check it** against the list below and fix what fails.
 5. **Hand it over.** Give the path, the assumptions, and any open point. Wait for the user's
    approval: it is needed before the plan. Then set `Status: approved YYYY-MM-DD`.
-6. **Plan** with `superpowers:writing-plans`. Every task carries a line
+6. **Plan** in `docs/superpowers/plans/YYYY-MM-DD-<slug>.md`, with `superpowers:writing-plans` when
+   that plugin is enabled, else by hand: ordered tasks, each with its files, signatures, the test that
+   fails first and the command that checks it. Every task carries a line
    `Covers: FR-001, SC-002`; a task that covers none says why (`Covers: none, <reason>`).
    Then run `limen-converge plan`.
 

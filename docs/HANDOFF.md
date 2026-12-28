@@ -275,10 +275,6 @@ Prossima: **#252**, l'ingestore del protocollo v2 (SenML su `limen/v2/{id}/obs`)
   `IOT__MAX_AGE_MINUTES` (120).
 - Dettagli in `docs/iot.md`.
 
-**Test rosso solo in locale:** `test_nightly_pipeline::test_every_step_gets_its_own_tracked_row`
-fallisce anche su `main`, perché lo step `radar_archivio` scrive in
-`/var/lib/limen`. In CI passa. Deselezionalo in locale.
-
 
 ### Difetti pre-esistenti corretti in #82 (da tenere a mente)
 
@@ -509,7 +505,7 @@ uv run limen forecast-history
 uv run limen report build
 uv run limen serve           # :8080  /docs /health /api/...
 uv run limen mcp-serve       # MCP limen-ops (LIMEN_MCP_TRANSPORT=stdio|http)
-make check                   # ruff check + mypy --strict + pytest + link della doc
+make check                   # scripts/gate.sh full: ruff, formato, mypy, test, copertura, link, SPA se toccata
 ( cd frontend && npm install && npm run dev )   # SPA su :5173
 ( cd frontend && npm run lint && npm test && npm run build )
 ```

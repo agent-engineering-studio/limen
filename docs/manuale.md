@@ -246,7 +246,7 @@ Il `Makefile` contiene solo questi; tutto il resto è in
 | `make up` | avvia tutto lo stack (anche Open-Meteo e IRENE), aspetta l'API e lancia `limen seed`; idempotente |
 | `make down` | ferma tutto lo stack; i volumi restano |
 | `make deploy` | aggiorna la produzione a `origin/main` con le immagini GHCR, solo con la CI verde ([sotto](#aggiornare-la-produzione-make-deploy)) |
-| `make check` | il gate prima di un commit: lint + typecheck + test + link della documentazione (uno alla volta: `make test`, `make lint`, `make format`, `make typecheck`) |
+| `make check` | il gate prima di una PR, `scripts/gate.sh full`: lint, formato, tipi, test con la copertura, link, la SPA se toccata; `scripts/gate.sh` è quello veloce (uno alla volta: `make test`, `make lint`, `make format`, `make typecheck`) |
 
 Ricostruire tutto è `make down && make build && make up`. `make help`
 stampa l'elenco.
