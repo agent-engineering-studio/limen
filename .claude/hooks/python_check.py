@@ -20,8 +20,11 @@ def main() -> int:
     root = receipts.toplevel(path.parent).resolve()
     ruff = root / ".venv/bin/ruff"
     relative = path.relative_to(root).as_posix()
-    if not ruff.exists() or not relative.startswith(("src/", "tests/", ".claude/hooks/")):
+    if ".venv/" in relative or "node_modules/" in relative:
         return 0
+    if not ruff.exists():
+        sys.stderr.write(f"{relative} not checked: no .venv here. Run `uv sync --all-groups`.\n")
+        return 2
     subprocess.run(
         [str(ruff), "format", "-q", relative], cwd=root, capture_output=True, check=False
     )

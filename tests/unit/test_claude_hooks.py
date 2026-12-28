@@ -67,7 +67,8 @@ class Repo:
         return self.lancia("pr_guard", tool_name="Bash", tool_input={"command": comando})
 
     def gate(self) -> None:
-        assert self.lancia("receipts", "write", "gate").returncode == 0
+        albero = self.lancia("receipts", "tree").stdout.strip()
+        assert self.lancia("receipts", "write", "gate", albero).returncode == 0
 
     def rivedi(self, nome: str, durante: str | None = None) -> None:
         evento = {"agent_type": nome, "agent_id": f"id-{nome}"}
@@ -134,13 +135,31 @@ def test_un_commit_dopo_il_gate_lo_annulla(repo: Repo) -> None:
     assert "gate:" in repo.apri().stderr
 
 
-def test_il_gate_non_copre_un_file_non_versionato(repo: Repo) -> None:
+def test_nessuna_ricevuta_se_i_file_cambiano_durante_il_gate(repo: Repo) -> None:
     repo.scrivi("docs/a.md", "uno\n")
     repo.commit("doc")
-    repo.scrivi("docs/nuovo.md", "due\n")
-    repo.gate()
-    repo.commit("il file nuovo entra dopo il gate")
+    albero = repo.lancia("receipts", "tree").stdout.strip()
+    repo.scrivi("docs/a.md", "due\n")
+    repo.commit("durante il gate")
+    assert repo.lancia("receipts", "write", "gate", albero).returncode == 1
     assert "gate:" in repo.apri().stderr
+
+
+def test_nessuna_ricevuta_con_codice_che_git_non_conosce(repo: Repo) -> None:
+    """Il gate lo vede e passa; la PR, senza quel file, no."""
+    repo.scrivi("src/limen/api/dimenticato.py", "y = 1\n")
+    albero = repo.lancia("receipts", "tree").stdout.strip()
+    esito = repo.lancia("receipts", "write", "gate", albero)
+    assert esito.returncode == 1
+    assert "dimenticato.py" in esito.stderr
+
+
+def test_una_modifica_nello_stesso_secondo_conta(repo: Repo) -> None:
+    repo.scrivi("src/limen/api/a.py", "x = 2\n")
+    repo.git("add", "-A")
+    prima = repo.lancia("receipts", "tree").stdout
+    repo.scrivi("src/limen/api/a.py", "x = 3\n")
+    assert repo.lancia("receipts", "tree").stdout != prima
 
 
 def test_una_correzione_piccola_non_richiede_un_altra_revisione(repo: Repo) -> None:
@@ -169,6 +188,33 @@ def test_main_unito_nel_ramo_non_richiede_un_altra_revisione(repo: Repo) -> None
     assert "bug-reviewer" not in repo.apri().stderr
 
 
+def test_un_file_tolto_dopo_la_revisione_la_richiede(repo: Repo) -> None:
+    repo.scrivi("src/limen/api/a.py", "x = 2\n")
+    repo.scrivi("src/limen/api/guardia.py", "g = 1\n" * 90)
+    repo.commit("cambia")
+    repo.rivedi("bug-reviewer")
+    repo.git("rm", "-q", "src/limen/api/guardia.py")
+    repo.commit("toglie la guardia")
+    assert "bug-reviewer" in repo.apri().stderr
+
+
+def test_una_soglia_cambiata_dopo_la_revisione_la_richiede(repo: Repo) -> None:
+    repo.scrivi("src/limen/config/hazards/flood.yaml", "a: 1\n")
+    repo.commit("soglia")
+    repo.rivedi("scoring-analyst")
+    assert "scoring-analyst" not in repo.apri().stderr
+    repo.scrivi("src/limen/config/hazards/flood.yaml", "a: 2\n")
+    repo.commit("altra soglia")
+    assert "scoring-analyst" in repo.apri().stderr
+
+
+def test_chi_rivede_sa_che_cosa_gli_viene_attribuito(repo: Repo) -> None:
+    evento = {"agent_type": "bug-reviewer", "agent_id": "x"}
+    uscita = repo.lancia("review_receipt", hook_event_name="SubagentStart", **evento).stdout
+    nota = json.loads(uscita)["hookSpecificOutput"]["additionalContext"]
+    assert "whole branch lavoro" in nota
+
+
 def test_una_correzione_grande_la_richiede(repo: Repo) -> None:
     repo.scrivi("src/limen/api/a.py", "x = 2\n")
     repo.commit("cambia")
@@ -194,6 +240,13 @@ def test_conta_cio_che_il_revisore_ha_letto_non_cio_che_c_e_alla_fine(repo: Repo
         "cd {radice} && gh pr create",
         'LIMEN_PR_SKIP="" gh pr create',
         "gh pr create --head lavoro",
+        "gh pr new",
+        "gh -R o/r pr create",
+        "/opt/homebrew/bin/gh pr create",
+        "if true; then gh pr create; fi",
+        'url="$(gh pr create --fill)"',
+        "gh api repos/o/r/pulls -f title=x",
+        "gh pr create \\\n  --title a --body \"$(cat <<'EOF'\nl'apostrofo\nEOF\n)\"",
     ],
 )
 def test_riconosce_la_pr_nel_comando(repo: Repo, comando: str) -> None:
@@ -204,7 +257,15 @@ def test_riconosce_la_pr_nel_comando(repo: Repo, comando: str) -> None:
 
 @pytest.mark.parametrize(
     "comando",
-    ["gh pr view 1", "git status", 'LIMEN_PR_SKIP="lo ha chiesto l utente" gh pr create --fill'],
+    [
+        "gh pr view 1",
+        "gh pr view 1 --json body",
+        "gh api repos/o/r/pulls",
+        'rg "a|gh pr create" docs',
+        "git commit -F - <<'EOF'\ntitolo\n\ngh pr create si blocca\nEOF",
+        "echo 'l apostrofo",
+        'LIMEN_PR_SKIP="lo ha chiesto l utente" gh pr create --fill',
+    ],
 )
 def test_lascia_passare_il_resto(repo: Repo, comando: str) -> None:
     repo.scrivi("src/limen/api/a.py", "x = 2\n")
@@ -223,6 +284,28 @@ def test_la_pr_aperta_da_github_mcp_passa_dallo_stesso_controllo(repo: Repo) -> 
     assert esito.returncode == 2
 
 
+@pytest.mark.parametrize("ramo", ["altro", '"altro"', "'altro'", "me:altro", '"$RAMO"'])
+def test_guarda_il_ramo_della_pr_non_quello_aperto(repo: Repo, ramo: str) -> None:
+    repo.git("checkout", "-q", "-b", "altro")
+    repo.scrivi("src/limen/api/a.py", "x = 2\n")
+    repo.commit("mai controllato")
+    repo.git("checkout", "-q", "lavoro")
+    repo.scrivi("docs/a.md", "ciao\n")
+    repo.commit("doc")
+    repo.gate()
+    assert repo.apri().returncode == 0
+    assert repo.apri(f"gh pr create --head {ramo}").returncode == 2
+    assert repo.apri('gh pr create --body "passa --head altro qui"').returncode == 0
+
+
+def test_una_pr_in_un_altro_repository_non_ci_riguarda(repo: Repo) -> None:
+    repo.git("remote", "add", "origin", "git@github.com:o/limen.git")
+    repo.scrivi("src/limen/api/a.py", "x = 2\n")
+    repo.commit("cambia")
+    assert repo.apri("gh pr create -R o/altro").returncode == 0
+    assert repo.apri("gh pr create -R o/limen").returncode == 2
+
+
 def test_un_controllo_rotto_non_apre_la_pr(repo: Repo) -> None:
     esito = repo.apri("gh pr create --head ramo-inesistente")
     assert esito.returncode == 2
@@ -237,6 +320,9 @@ def test_una_migrazione_su_main_non_si_tocca(repo: Repo) -> None:
     assert tocca(MIGRAZIONE) == 2
     assert tocca("src/limen/data/migrations/002_nuova.sql") == 0
     assert tocca("src/limen/api/a.py") == 0
+    # git che non risponde non vuol dire «si può».
+    (repo.radice / ".git").rename(repo.radice / "git-rotto")
+    assert tocca(MIGRAZIONE) == 2
 
 
 @pytest.mark.parametrize(
@@ -270,6 +356,9 @@ def test_ruff_segnala_ma_non_gli_import_in_attesa(repo: Repo) -> None:
         return repo.lancia("python_check", tool_name="Edit", tool_input=file)
 
     assert controlla("import os\n").returncode == 0
+    ruff.rename(ruff.with_name("via"))
+    assert "uv sync" in controlla("x = 1\n").stderr
+    ruff.with_name("via").rename(ruff)
     rotto = controlla("x = y\n")
     assert rotto.returncode == 2
     assert "F821" in rotto.stdout + rotto.stderr

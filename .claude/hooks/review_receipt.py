@@ -22,6 +22,14 @@ def main() -> int:
     if event["hook_event_name"] == "SubagentStart":
         started.mkdir(parents=True, exist_ok=True)
         (started / agent).write_text(receipts.worktree_tree(root))
+        branch = receipts.git(root, "rev-parse", "--abbrev-ref", "HEAD")
+        note = (
+            f"Your review will count for the whole branch {branch} checked out in {root}, compared "
+            "with origin/main, uncommitted changes included. If you were asked for less or for "
+            "something else, review this as well, or say first in your report what you left out."
+        )
+        out = {"hookEventName": "SubagentStart", "additionalContext": note}
+        sys.stdout.write(json.dumps({"hookSpecificOutput": out}))
         return 0
     if (started / agent).exists():
         receipts.write(root, name, (started / agent).read_text())

@@ -32,7 +32,8 @@ Hooks:
 - **FR-004**: a Python file edited by Claude MUST be checked by ruff at once.
 - **FR-005**: `gh pr create` MUST be blocked unless the full gate passed on exactly the content being
   proposed and the reviewers its tier asks for have finished on it. After a review, a
-  fix of at most 60 lines in files the reviewer saw keeps the review valid; tests and texts are free.
+  fix of at most 60 lines in files the reviewer saw keeps the review valid; tests and texts are free,
+  `config/` and migrations have no margin.
 - **FR-006**: a fix commit that changes code with no test MUST produce a warning that asks for the
   test or the reason.
 - **FR-007**: a hook that breaks MUST NOT stop work, except the two that block (FR-003, FR-005),
@@ -60,7 +61,8 @@ Instructions:
 ## Edge cases
 
 - **Docker or `node_modules` missing:** the part is `SALTATO`, the gate exits 3, no receipt (FR-002).
-- **A commit after the gate:** the receipt is tied to the content, so it no longer matches (FR-005).
+- **A change during or after the gate:** the receipt is tied to the content the gate started on, so it
+  no longer matches; rewording a commit message keeps it (FR-005).
 - **Documents only:** no reviewer is asked, the gate still is (FR-011).
 - **The user wants the PR anyway:** `LIMEN_PR_SKIP="<reason>"` in front of the command, only with
   their consent (FR-005).

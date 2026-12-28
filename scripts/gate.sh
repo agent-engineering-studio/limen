@@ -77,6 +77,8 @@ spazi() {
 }
 
 # --inexact: non toglie il gruppo `dl` (torch, 2,8 GB) a chi l'ha installato.
+TREE=""
+[ "$MODE" = full ] && { TREE="$(python3 .claude/hooks/receipts.py tree)" || exit 1; }
 uv sync -q --all-groups --no-group dl --inexact || { echo "FAIL  uv sync"; exit 1; }
 
 # Il job pre-commit della CI guarda ogni .py versionato, non solo src e tests.
@@ -146,6 +148,6 @@ touched '^(infra/docker/|pyproject\.toml$|uv\.lock$|frontend/package)' && echo "
 [ "$failed" = 1 ] && exit 1
 [ "$skipped" = 1 ] && exit 3
 if [ "$MODE" = full ]; then
-  python3 .claude/hooks/receipts.py write gate || exit 1
+  python3 .claude/hooks/receipts.py write gate "$TREE" || { echo "verde, ma senza ricevuta"; exit 3; }
 fi
 rm -rf "$LOGS"

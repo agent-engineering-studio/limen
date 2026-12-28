@@ -25,11 +25,19 @@ def on_main(root: Path, relative: str) -> bool:
 
 def main() -> int:
     path = Path(json.load(sys.stdin)["tool_input"]["file_path"]).resolve()
-    if path.suffix != ".sql" or not path.parent.is_dir():
+    if path.suffix != ".sql" or receipts.MIGRATIONS not in path.as_posix() or not path.exists():
         return 0
-    root = receipts.toplevel(path.parent)
-    relative = path.relative_to(root.resolve()).as_posix()
-    if relative.startswith(receipts.MIGRATIONS) and on_main(root, relative):
+    try:
+        root = receipts.toplevel(path.parent)
+        relative = path.relative_to(root.resolve()).as_posix()
+        applied = on_main(root, relative)
+    except Exception as exc:  # not knowing is not a yes
+        sys.stderr.write(
+            f"Cannot tell whether {path.name} is already on main ({exc}), so it stays as it is. "
+            "Add a new NNN_*.sql, or make git work here and retry.\n"
+        )
+        return 2
+    if applied:
         sys.stderr.write(
             f"{relative} is already on main: its checksum is recorded in the databases, so even a "
             "comment breaks them. Add a new NNN_*.sql instead.\n"

@@ -4,7 +4,8 @@ A receipt is keyed by the git tree of the tracked files, not by the commit: rewo
 keeps it, changing a file does not. They live in the common git directory, so every worktree sees
 them and none is ever committed. Standard library only, Python 3.9: hooks run on the system Python.
 
-    receipts.py write gate     after a green full gate (scripts/gate.sh does it)
+    receipts.py tree           the content to pass to `write` later
+    receipts.py write gate T   after a green full gate that started on tree T (scripts/gate.sh)
     receipts.py status         what the branch needs and what it has
 """
 
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,11 +21,16 @@ from pathlib import Path
 
 GATE = "gate"
 #: A fix made after a review does not ask for a new review while it stays this small and touches
-#: only files the reviewer saw. Tests and texts are free; the gate has no such margin.
+#: only files the reviewer saw. Tests and texts are free; numbers and migrations have no margin,
+#: and neither has the gate.
 REVIEW_MARGIN_LINES = 60
+_NO_MARGIN = re.compile(r"^src/limen/(config/|data/migrations/)")
 
 MIGRATIONS = "src/limen/data/migrations/"
-_SCORING = re.compile(r"^src/limen/(config/hazards/|core/scoring/|core/cascades/|core/features/)")
+_SCORING = re.compile(
+    r"^src/limen/(config/(hazards/|alert_rule\.yaml)|core/scoring/|core/cascades/|core/features/"
+    r"|core/comune_alerts\.py)"
+)
 _TOP = re.compile(
     r"^src/limen/(config/|core/scoring/|core/cascades/|core/features/|data/migrations/"
     r"|notifications/|core/(active_rule|comune_alerts|levels|parameter_promotion)\.py"
@@ -31,6 +38,8 @@ _TOP = re.compile(
 )
 _INERT = re.compile(r"\.(md|png|jpe?g|svg|webp|gif)$")
 _CODE = re.compile(r"^(src/limen/|frontend/src/|satellite/src/)")
+#: A file here that git does not know can make the gate green and the PR broken.
+_LOOSE = ("src", "tests", "frontend", "satellite", "scripts", ".claude/hooks")
 _TEST = re.compile(r"(^|/)(tests|__tests__)/")
 
 
@@ -55,7 +64,8 @@ def worktree_tree(root: Path) -> str:
     index = Path(git(root, "rev-parse", "--path-format=absolute", "--git-path", "index"))
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "index"
-        copy.write_bytes(index.read_bytes())
+        # With its times: a younger index makes git trust an entry edited in the same second.
+        shutil.copy2(index, copy)
         env = {**os.environ, "GIT_INDEX_FILE": str(copy)}
         git(root, "add", "-u", ".", env=env)
         return git(root, "write-tree", env=env)
@@ -64,7 +74,7 @@ def worktree_tree(root: Path) -> str:
 def write(root: Path, name: str, tree: str) -> None:
     folder = store(root) / name
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / tree).touch()
+    (folder / tree).write_text(base_of(root, "HEAD"))
 
 
 def has(root: Path, name: str, tree: str) -> bool:
@@ -121,14 +131,19 @@ def reviewed(root: Path, name: str, base: str, tree: str) -> bool:
     recent = sorted(folder.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)[:20]
     for receipt in recent:
         try:
-            seen = changed(root, base, receipt.name)
+            seen = changed(root, receipt.read_text(), receipt.name)
             since = changed(root, receipt.name, tree)
         except subprocess.CalledProcessError:
             continue  # tree already collected by git gc
-        # What main brought in with a merge is not this branch's work.
+        # What main brought in with a merge is neither seen nor proposed: not this branch's work. A
+        # path seen and no longer proposed was undone after the review, and that counts.
         mine = {
-            p: n for p, n in since.items() if p in proposed and not inert(p) and not _TEST.search(p)
+            p: n
+            for p, n in since.items()
+            if (p in proposed or p in seen) and not inert(p) and not _TEST.search(p)
         }
+        if any(_NO_MARGIN.match(p) for p in mine):
+            continue
         if set(mine) <= set(seen) and sum(mine.values()) <= REVIEW_MARGIN_LINES:
             return True
     return False
@@ -152,8 +167,18 @@ def untested_code(paths: list[str]) -> bool:
 
 def main(argv: list[str]) -> int:
     root = toplevel(".")
-    if argv == ["write", GATE]:
-        write(root, GATE, worktree_tree(root))
+    if argv == ["tree"]:
+        sys.stdout.write(worktree_tree(root) + "\n")
+        return 0
+    if argv[:2] == ["write", GATE] and len(argv) == 3:
+        if worktree_tree(root) != argv[2]:
+            sys.stderr.write("files changed while the gate was running: run it again\n")
+            return 1
+        loose = git(root, "ls-files", "--others", "--exclude-standard", "--", *_LOOSE).splitlines()
+        if loose:
+            sys.stderr.write("not in git, so not in the receipt: " + ", ".join(loose[:5]) + "\n")
+            return 1
+        write(root, GATE, argv[2])
         return 0
     if argv == ["status"]:
         level, left = missing(root, "HEAD")

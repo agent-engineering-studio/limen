@@ -23,8 +23,8 @@ def main() -> int:
     paths = receipts.git(root, "show", "--format=", "--name-only", "HEAD").splitlines()
     if receipts.untested_code(paths):
         sys.stderr.write(
-            f"«{subject}» fixes code and adds no test. Add the test that fails without it "
-            "(skill limen-bugfix), or tell the user why none is possible.\n"
+            f"«{subject}» fixes code and adds no test. Add the test that fails without "
+            "it, or tell the user why none is possible.\n"
         )
         return 2
     return 0

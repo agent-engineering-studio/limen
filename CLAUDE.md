@@ -217,12 +217,13 @@ dumps, SQL results) out of the main context; invoke explicitly with
 | Edit of a migration already on `main` | blocked |
 | Edit of a Python file | formatted, ruff findings shown at once |
 | Commit of a fix that changes code with no test | a question: add the test, or say why none is possible |
-| `gh pr create` | blocked until the full gate and the reviewers of its tier have run on that exact content |
+| `gh pr create` | blocked until the full gate has run on that exact content and the reviewers of its tier have read it; a later fix of ≤ 60 lines in files they saw keeps the review, except in `config/` and migrations |
 
 The tier comes from the changed files (`python3 .claude/hooks/receipts.py status`): `light` (texts,
 images) asks for the gate only; `normal` adds `invariant-reviewer` and `bug-reviewer`; `top` (config,
-scoring, migrations, alerts) adds `migration-reviewer` or `scoring-analyst`. Start the missing agents
-without asking the user, reviewers in parallel. Check every finding on the code, unchanged files
+scoring, migrations, alerts) asks for the most care: `migration-reviewer` joins for migrations,
+`scoring-analyst` for hazard configs, scoring and the alert rule. Start the missing agents
+without asking the user, reviewers in parallel and with the branch checked out here. Check every finding on the code, unchanged files
 included, before fixing or reporting it. `LIMEN_PR_SKIP="<reason>"` only when the user says so.
 
 ### Tech lead and implementers
