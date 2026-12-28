@@ -17,10 +17,11 @@ Pipeline:
 6. Stash human-readable strings on ``ctx.dispatched_alerts`` so the
    monitor endpoint can surface them.
 
-Graceful degradation: if the dispatcher is missing (V1 stub mode) or
-every enabled channel is unconfigured, we still execute the dedup
-record-keeping step so the next workflow run won't re-fire. With no
-channels configured at all, this is exactly the V1 logging behaviour.
+Graceful degradation: with no dispatcher (V1 stub mode) or no channels
+at all, step 5 still runs, so the next workflow run won't re-fire. When
+every channel answers ``False`` (a listed channel without credentials
+included) nobody got the alert: no dedup row is written and the next run
+retries.
 """
 
 from __future__ import annotations
@@ -410,6 +411,25 @@ class AlertDispatchExecutor(Executor):
                 aoi_id=ctx.aoi_id,
                 cells=len(deduped),
                 note="no notification dispatcher configured; logging only",
+            )
+        if outcomes and not any(outcomes.values()):
+            # Come per il comune e il digest: senza una consegna niente righe
+            # di dedup, così lo sweep dopo riprova invece di tacere.
+            await record_sends(outcomes, kind="alert", aggregates=len(aggregates))
+            log.warning(
+                "alert_dispatch.all_channels_failed",
+                aoi_id=ctx.aoi_id,
+                hazard=self._hazard.value,
+                cells=len(deduped),
+                comuni=len(aggregates),
+                level=livello_max.value,
+                outcomes=outcomes,
+            )
+            return ctx.with_update(
+                dispatched_alerts=[
+                    f"not-delivered cell={r.cell_id} level={r.level.value} channels={outcomes}"
+                    for r, _ in deduped
+                ]
             )
         await insert_aggregates(aggregates, state="sent", channels=outcomes)
         await record_sends(outcomes, kind="alert", aggregates=len(aggregates))

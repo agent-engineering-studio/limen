@@ -49,12 +49,13 @@ class _CaptureChannel(NotificationChannel):
     name = "capture"
     is_enabled = True
 
-    def __init__(self) -> None:
+    def __init__(self, *, ok: bool = True) -> None:
         self.received: list[AlertPayload] = []
+        self.ok = ok
 
     async def send(self, payload: AlertPayload) -> bool:
         self.received.append(payload)
-        return True
+        return self.ok
 
 
 def _cell(cell_id: str, *, score: float, level: RiskLevel) -> CellRiskRecord:
@@ -185,6 +186,47 @@ async def test_dedup_window_expires(reset_db: None) -> None:
     ).run(_ctx(cells))
     assert len(capture.received) == 2
     assert await count_dispatches() == 2
+
+
+async def test_an_alert_that_no_channel_delivered_is_retried(reset_db: None) -> None:
+    cell_ids = await _seed_aoi_with_cells()
+    cells = [_cell(cell_ids[0], score=0.80, level=RiskLevel.VeryHigh)]
+    # Un comune vero, o la dedup comunale (`alert_aggregates`) non entra in gioco.
+    async with acquire() as conn:
+        await conn.execute("TRUNCATE alert_aggregates, notification_sends")
+        await conn.execute(
+            "INSERT INTO comuni (istat_code, name, aoi_id, geom) "
+            "SELECT '999001', 'Prova', $1, ST_Multi(geom) FROM aoi WHERE id = $1 "
+            "ON CONFLICT (istat_code) DO NOTHING",
+            _AOI_ID,
+        )
+        await conn.execute(
+            "INSERT INTO cell_comune (cell_id, istat_code) VALUES ($1, '999001') "
+            "ON CONFLICT (cell_id) DO UPDATE SET istat_code = EXCLUDED.istat_code",
+            cell_ids[0],
+        )
+    capture = _CaptureChannel(ok=False)
+    executor = AlertDispatchExecutor(
+        dispatcher=NotificationDispatcher([capture]),
+        alert_settings=AlertSettings(min_level="High", dedup_window_minutes=60),
+    )
+
+    result = await executor.run(_ctx(cells))
+    assert len(capture.received) == 1
+    assert await count_dispatches() == 0
+    async with acquire() as conn:
+        assert await conn.fetchval("SELECT count(*) FROM alert_aggregates") == 0
+        # Il fallimento resta scritto: è ciò che dice che un canale è rotto.
+        assert await conn.fetchval("SELECT count(*) FROM notification_sends WHERE NOT ok") == 1
+    assert all(line.startswith("not-delivered ") for line in result.dispatched_alerts)
+
+    capture.ok = True
+    await executor.run(_ctx(cells))
+    assert len(capture.received) == 2
+    assert await count_dispatches() == 1
+
+    await executor.run(_ctx(cells))
+    assert len(capture.received) == 2
 
 
 async def test_dispatcher_none_still_persists(reset_db: None) -> None:

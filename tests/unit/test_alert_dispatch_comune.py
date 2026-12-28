@@ -1029,6 +1029,61 @@ async def test_la_previsione_non_allerta_su_una_cella_non_misurata(
     assert await fm.run_forecast_monitoring(deps) == {"aoi-x": 0}
 
 
+async def test_a_forecast_that_no_channel_delivered_is_retried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = get_settings().model_copy(deep=True)
+    settings.alert.level = "cell"
+    settings.forecast.min_level = "High"
+    settings.hazards.enabled = [HazardType.LANDSLIDE]
+    recorded: list[dict[str, bool]] = []
+
+    async def run(**kw: Any) -> ForecastRun:
+        return ForecastRun(
+            aoi_id=kw["aoi_id"],
+            horizon_h=kw["horizon_h"],
+            valuation_time=NOW,
+            cell_results=[landslide_record("c1", score=0.8, level=RiskLevel.High, s=0.8, m=0.8)],
+        )
+
+    async def aois() -> list[str]:
+        return ["aoi-x"]
+
+    async def within(*_: Any, **__: Any) -> bool:
+        return bool(recorded)
+
+    async def record(*, channels: dict[str, bool], **_: Any) -> None:
+        recorded.append(channels)
+
+    monkeypatch.setattr(fm, "run_forecast", run)
+    monkeypatch.setattr(fm, "list_aoi_ids", aois)
+    monkeypatch.setattr(fm, "check_scorable", lambda _h: None)
+    monkeypatch.setattr(fm, "dispatched_within", within)
+    monkeypatch.setattr(fm, "record_dispatch", record)
+
+    class _Switch:
+        def __init__(self) -> None:
+            self.outcomes = {"telegram": False, "email": False}
+            self.sent = 0
+
+        async def dispatch(self, _payload: Any) -> dict[str, bool]:
+            self.sent += 1
+            return dict(self.outcomes)
+
+    switch = _Switch()
+    deps: Any = SimpleNamespace(settings=settings, notification_dispatcher=switch)
+
+    await fm.run_forecast_monitoring(deps)
+    assert recorded == []
+
+    switch.outcomes["telegram"] = True
+    await fm.run_forecast_monitoring(deps)
+    assert recorded == [{"telegram": True, "email": False}]
+
+    await fm.run_forecast_monitoring(deps)
+    assert switch.sent == 2
+
+
 class _StubEngine:
     def __init__(self, scores: dict[str, RiskScore[HazardBreakdown]]) -> None:
         self._scores = scores

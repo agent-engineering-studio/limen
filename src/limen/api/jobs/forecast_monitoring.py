@@ -180,6 +180,18 @@ async def run_forecast_monitoring(deps: AppDependencies) -> dict[str, int]:
 
             payload = build_forecast_payload(fc, triggered, hazard)
             outcomes = await deps.notification_dispatcher.dispatch(payload)
+            if outcomes and not any(outcomes.values()):
+                # Non registrata: la corsa dopo riprova invece di tacere per
+                # tutta la finestra, come la previsione per comune.
+                log.warning(
+                    "job.forecast.all_channels_failed",
+                    aoi_id=aoi_id,
+                    hazard=hazard.value,
+                    horizon_h=cfg.horizon_hours,
+                    cells=len(triggered),
+                    channels=outcomes,
+                )
+                continue
             await record_dispatch(
                 aoi_id=aoi_id,
                 horizon_h=cfg.horizon_hours,
