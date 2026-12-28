@@ -630,6 +630,9 @@ layer e nessuna tabella grezza.
 4. Ispezionare i log per `notifications.channel.error` (un canale ha
    sollevato un'eccezione) o `notifications.dispatch.empty` (nessun
    canale configurato).
+5. `alert_dispatch.all_channels_failed`, `job.alert_digest.all_channels_failed`
+   e `job.forecast.all_channels_failed` dicono che nessun canale ha
+   consegnato: l'avviso non risulta spedito e riparte al giro dopo.
 
 ### "Mancano dati ISPRA (IFFI, PAI, mosaico idraulico)"
 

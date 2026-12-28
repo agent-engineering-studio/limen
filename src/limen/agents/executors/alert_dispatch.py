@@ -17,10 +17,11 @@ Pipeline:
 6. Stash human-readable strings on ``ctx.dispatched_alerts`` so the
    monitor endpoint can surface them.
 
-Graceful degradation: if the dispatcher is missing (V1 stub mode) or
-every enabled channel is unconfigured, we still execute the dedup
-record-keeping step so the next workflow run won't re-fire. With no
-channels configured at all, this is exactly the V1 logging behaviour.
+Graceful degradation: with no dispatcher (V1 stub mode) or no channels
+at all, step 5 still runs, so the next workflow run won't re-fire. When
+every channel answers ``False`` (a listed channel without credentials
+included) nobody got the alert: no dedup row is written and the next run
+retries.
 """
 
 from __future__ import annotations
