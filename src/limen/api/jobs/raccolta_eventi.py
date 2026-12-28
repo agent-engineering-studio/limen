@@ -52,7 +52,7 @@ from limen.config.settings import Settings
 from limen.core.logging import get_logger
 from limen.core.models.hazard import HazardType
 from limen.core.verifiche.esito import esito
-from limen.data.db import connessione_dedicata
+from limen.data.db import acquire, connessione_dedicata
 from limen.data.repos import (
     anticipo_repo,
     candidati_eventi_repo,
@@ -202,8 +202,8 @@ async def _slug_libero(
         if await candidati_eventi_repo.slug_di_un_altro(nome, salvato.id):
             # Un altro incidente lo stesso giorno nello stesso comune (due
             # frane su due strade) l'ha già scritto o prenotato: stesso slug
-            # con un numero in coda. Anche prenotato e basta: la sua
-            # registrazione si riprende al giro dopo e lo riscriverebbe.
+            # con un numero in coda. Anche prenotato e basta: alla
+            # ripresa troverebbe la riga di questo e vi si collegherebbe.
             n += 1
             nome = f"{base}-{n}"
             continue
@@ -259,8 +259,7 @@ async def _verifica(
         esiti["gia_verificato"] += 1
         return
     if salvato.slug is not None:
-        # Prenotato da un giro interrotto dopo la prenotazione: la verifica, se
-        # c'è, è nostra, e si riscrive con tutto quello che mancava.
+        # Prenotato da un giro interrotto prima di scrivere: si riprende da qui.
         nome = salvato.slug
     else:
         libero = await _slug_libero(hazard, salvato, comuni, esiti)
@@ -289,10 +288,18 @@ async def _verifica(
         fonti=salvato.fonti,
         misura=misura,
     )
-    luogo = await verifiche_eventi_repo.upsert(v)
-    if hazard is HazardType.LANDSLIDE and luogo is not None:
-        await landslide_upsert([frana_da_verifica(v, *luogo)])
-    await candidati_eventi_repo.segna(salvato.id, stato="verificato", comuni=comuni, slug=nome)
+    # Tutto o niente: così una riga che c'è già non è mai una nostra scrittura a
+    # metà, ma un fact check fatto a mano dopo la prenotazione, e resta com'è.
+    async with acquire() as conn, conn.transaction():
+        scritta, luogo = await verifiche_eventi_repo.inserisci_se_manca(conn, v)
+        if scritta and hazard is HazardType.LANDSLIDE and luogo is not None:
+            await landslide_upsert([frana_da_verifica(v, *luogo)], conn)
+        await candidati_eventi_repo.segna(
+            salvato.id, stato="verificato", comuni=comuni, slug=nome, conn=conn
+        )
+    if not scritta:
+        esiti["gia_verificato"] += 1
+        return
     esiti[risultato] += 1
     log.info("raccolta_eventi.verificato", slug=nome, esito=risultato, motivo=motivo)
 
