@@ -186,6 +186,33 @@ async def test_a_comune_sent_directly_after_a_failed_digest_is_not_repeated(
     assert await run_alert_digest(deps) == digested
 
 
+@pytest.mark.parametrize(
+    ("comune", "hazard", "minutes_after_queue"),
+    [
+        ("Lecce", HazardType.LANDSLIDE, 1),
+        ("Bari", HazardType.FLOOD, 1),
+        ("Bari", HazardType.LANDSLIDE, -1),
+    ],
+    ids=["other-comune", "other-hazard", "sent-before-the-queue"],
+)
+async def test_an_unrelated_send_does_not_silence_a_queued_comune(
+    comune: str, hazard: HazardType, minutes_after_queue: int
+) -> None:
+    await insert_aggregates(
+        [_agg("Bari", HazardType.LANDSLIDE, RiskLevel.Moderate)], state="queued"
+    )
+    (sent_id,) = await insert_aggregates(
+        [_agg(comune, hazard, RiskLevel.High)], state="sent", channels={"telegram": True}
+    )
+    async with acquire() as conn:
+        await conn.execute(
+            "UPDATE alert_aggregates SET created_at = now() + $2::interval WHERE id = $1",
+            sent_id,
+            timedelta(minutes=minutes_after_queue),
+        )
+    assert await run_alert_digest(_digest_deps(_Channels(ok=True))) == 1
+
+
 async def test_the_digest_text_joins_hazards_of_the_same_comune() -> None:
     """L'alert congiunto della #58, attraverso la coda.
 
