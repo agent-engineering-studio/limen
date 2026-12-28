@@ -411,6 +411,25 @@ class AlertDispatchExecutor(Executor):
                 cells=len(deduped),
                 note="no notification dispatcher configured; logging only",
             )
+        if outcomes and not any(outcomes.values()):
+            # Come per il comune e il digest: senza una consegna niente righe
+            # di dedup, così lo sweep dopo riprova invece di tacere.
+            await record_sends(outcomes, kind="alert", aggregates=len(aggregates))
+            log.warning(
+                "alert_dispatch.all_channels_failed",
+                aoi_id=ctx.aoi_id,
+                hazard=self._hazard.value,
+                cells=len(deduped),
+                comuni=len(aggregates),
+                level=livello_max.value,
+                outcomes=outcomes,
+            )
+            return ctx.with_update(
+                dispatched_alerts=[
+                    f"not-delivered cell={r.cell_id} level={r.level.value} channels={outcomes}"
+                    for r, _ in deduped
+                ]
+            )
         await insert_aggregates(aggregates, state="sent", channels=outcomes)
         await record_sends(outcomes, kind="alert", aggregates=len(aggregates))
 

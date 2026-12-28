@@ -106,6 +106,9 @@ da `BotApi.redact`.
   ripartono al giro dopo, finché `digest_max_age_minutes` non le scade o una
   spedizione diretta consegnata, di classe non inferiore, non le supera
   (`expire_superseded`: la spedizione diretta non guarda la coda).
+  E lo stesso per l'invio per cella (`AlertDispatchExecutor`) e la previsione
+  per AOI (`run_forecast_monitoring`): nessuna riga in `alert_dispatches`,
+  `alert_aggregates` o `forecast_dispatches` per un messaggio mai consegnato.
 - **Orologio.** `comune_alerts.last_measured_at` (orizzonte 0) è l'ultima
   lettura misurata del comune. Chi legge oggi (API e spedizione, via
   `fetch_alerts`) tratta come non misurata adesso una riga più vecchia di
