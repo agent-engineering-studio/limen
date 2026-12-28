@@ -64,6 +64,9 @@ def _queue(monkeypatch: pytest.MonkeyPatch, aggregates: list[ComuneAggregate]) -
         seen["expired"] += 1
         return 0
 
+    async def _superseded() -> int:
+        return 0
+
     async def _fetch(*, max_age: Any) -> tuple[list[int], list[ComuneAggregate]]:
         return list(range(len(aggregates))), aggregates
 
@@ -76,6 +79,7 @@ def _queue(monkeypatch: pytest.MonkeyPatch, aggregates: list[ComuneAggregate]) -
         return len(outcomes)
 
     monkeypatch.setattr(digest, "expire_stale", _expire)
+    monkeypatch.setattr(digest, "expire_superseded", _superseded)
     monkeypatch.setattr(digest, "fetch_queued", _fetch)
     monkeypatch.setattr(digest, "mark_sent", _mark)
     monkeypatch.setattr(digest, "record_sends", _record)
@@ -132,6 +136,7 @@ async def test_a_digest_that_no_channel_delivered_stays_queued(
     assert await digest.run_alert_digest(_digest_deps(dispatcher)) == 0
     assert len(dispatcher.payloads) == 1
     assert "marked" not in seen
+    assert seen["recorded"] == ({"telegram": False, "email": False}, "digest", 1)
 
 
 async def test_a_read_failure_is_logged_not_raised(monkeypatch: pytest.MonkeyPatch) -> None:

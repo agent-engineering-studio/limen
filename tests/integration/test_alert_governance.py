@@ -109,39 +109,81 @@ async def test_the_digest_marks_what_it_sent_and_does_not_send_it_twice() -> Non
     assert row["sent_at"] is not None
 
 
+class _Channels:
+    def __init__(self, *, ok: bool) -> None:
+        self.ok = ok
+        self.texts: list[str] = []
+
+    async def dispatch(self, payload: Any) -> dict[str, bool]:
+        self.texts.append(payload.summary_it)
+        return {"telegram": self.ok, "email": False}
+
+
+def _digest_deps(channels: _Channels) -> Any:
+    rate_limit = SimpleNamespace(digest_max_age_minutes=360)
+    return SimpleNamespace(
+        settings=SimpleNamespace(notifications=SimpleNamespace(rate_limit=rate_limit)),
+        notification_dispatcher=channels,
+    )
+
+
+async def _alerted_today(agg: ComuneAggregate) -> bool:
+    codes = await comuni_alerted_within(
+        [agg.istat_code or ""],
+        window=timedelta(hours=24),
+        queue_max_age=_CODA,
+        hazard=agg.hazard,
+    )
+    return bool(codes)
+
+
 async def test_a_digest_that_failed_everywhere_goes_out_at_the_next_run() -> None:
     bari = _agg("Bari", HazardType.LANDSLIDE, RiskLevel.Moderate, score=0.45)
     await insert_aggregates([bari], state="queued")
-    outcomes = {"telegram": False, "email": False}
-    texts: list[str] = []
-
-    async def dispatch(payload: Any) -> dict[str, bool]:
-        texts.append(payload.summary_it)
-        return dict(outcomes)
-
-    rate_limit = SimpleNamespace(digest_max_age_minutes=360)
-    deps: Any = SimpleNamespace(
-        settings=SimpleNamespace(notifications=SimpleNamespace(rate_limit=rate_limit)),
-        notification_dispatcher=SimpleNamespace(dispatch=dispatch),
-    )
-
-    async def already_alerted() -> set[str]:
-        return await comuni_alerted_within(
-            [bari.istat_code or ""],
-            window=timedelta(hours=24),
-            queue_max_age=_CODA,
-            hazard=HazardType.LANDSLIDE,
-        )
+    channels = _Channels(ok=False)
+    deps = _digest_deps(channels)
 
     assert await run_alert_digest(deps) == 0
-    assert await already_alerted() == set()
+    assert not await _alerted_today(bari)
 
-    outcomes["telegram"] = True
+    channels.ok = True
     assert await run_alert_digest(deps) == 1
-    assert await already_alerted() == {bari.istat_code}
+    assert await _alerted_today(bari)
 
     assert await run_alert_digest(deps) == 0
-    assert len(texts) == 2
+    assert len(channels.texts) == 2
+
+
+@pytest.mark.parametrize(
+    ("level", "sent_channels", "comune_rule", "digested"),
+    [
+        (RiskLevel.Moderate, {"telegram": True, "email": False}, False, 0),
+        (RiskLevel.High, {"telegram": True, "email": False}, False, 0),
+        (RiskLevel.Moderate, {}, False, 0),
+        (RiskLevel.Moderate, {"telegram": False, "email": False}, False, 1),
+        (RiskLevel.Low, {"telegram": True, "email": False}, False, 1),
+        (RiskLevel.High, {"telegram": True, "email": False}, True, 1),
+    ],
+    ids=["same-class", "higher-class", "no-channels", "undelivered", "lower-class", "other-rule"],
+)
+async def test_a_comune_sent_directly_after_a_failed_digest_is_not_repeated(
+    level: RiskLevel, sent_channels: dict[str, bool], comune_rule: bool, digested: int
+) -> None:
+    await insert_aggregates(
+        [_agg("Bari", HazardType.LANDSLIDE, RiskLevel.Moderate)], state="queued"
+    )
+    channels = _Channels(ok=False)
+    deps = _digest_deps(channels)
+    assert await run_alert_digest(deps) == 0
+
+    await insert_aggregates(
+        [_agg("Bari", HazardType.LANDSLIDE, level)],
+        state="sent",
+        channels=sent_channels,
+        comune_rule=comune_rule,
+    )
+    channels.ok = True
+    assert await run_alert_digest(deps) == digested
 
 
 async def test_the_digest_text_joins_hazards_of_the_same_comune() -> None:
