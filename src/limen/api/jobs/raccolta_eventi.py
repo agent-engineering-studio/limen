@@ -202,8 +202,8 @@ async def _slug_libero(
         if await candidati_eventi_repo.slug_di_un_altro(nome, salvato.id):
             # Un altro incidente lo stesso giorno nello stesso comune (due
             # frane su due strade) l'ha già scritto o prenotato: stesso slug
-            # con un numero in coda. Anche prenotato e basta: la sua
-            # registrazione si riprende al giro dopo e lo riscriverebbe.
+            # con un numero in coda. Anche prenotato e basta: alla
+            # ripresa troverebbe la riga di questo e vi si collegherebbe.
             n += 1
             nome = f"{base}-{n}"
             continue
