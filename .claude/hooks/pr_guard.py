@@ -32,6 +32,20 @@ _KEYWORDS = {
     "time",
     "command",
     "exec",
+    "env",
+    "nohup",
+}
+_MOVES = {
+    "add",
+    "commit",
+    "checkout",
+    "switch",
+    "merge",
+    "rebase",
+    "cherry-pick",
+    "pull",
+    "reset",
+    "am",
 }
 _HOW = {
     receipts.GATE: "run the gate-runner agent with the full gate (scripts/gate.sh full), "
@@ -72,6 +86,8 @@ def option(args: list[str], *names: str) -> str | None:
 def opens_pr(args: list[str]) -> bool:
     if args[:1] == ["api"]:
         writes = {"-f", "-F", "--field", "--raw-field", "--input", "-X", "--method"}
+        if (option(args, "-X", "--method") or "POST").upper() != "POST":
+            return False
         path = next((a for a in args[1:] if a.split("?")[0].endswith("/pulls")), None)
         return path is not None and bool(writes & {a.split("=")[0] for a in args})
     words = [
@@ -93,18 +109,27 @@ def proposal(event: dict[str, Any]) -> tuple[Path, str, str | None] | None:
         if re.search(r"\bgh\s+pr\s+(create|new)\b", data["command"]):
             return folder, "HEAD", None
         return None
+    moved = False
     for words in lines:
         skip = False
+        if words[:1] == ["timeout"]:
+            words = words[2:]
         while words and (words[0] in _KEYWORDS or _ASSIGN.fullmatch(words[0])):
             found = _ASSIGN.fullmatch(words[0])
             skip = skip or bool(found and found.group(1) == "LIMEN_PR_SKIP" and found.group(2))
             words = words[1:]
         if len(words) > 1 and words[0] == "cd":
             folder = folder / Path(words[1]).expanduser()
+        moved = moved or (words[:1] == ["git"] and bool(_MOVES & set(words[1:4])))
         if not words or Path(words[0]).name != "gh" or not opens_pr(words[1:]):
             continue
         if skip:
             return None
+        if moved:
+            raise UnreadableError(
+                "the same command changes the branch first; do that, run the checks, and open "
+                "the PR in a command of its own"
+            )
         head = option(words, "--head", "-H") or "HEAD"
         if "$" in head or "$" in str(folder):
             raise UnreadableError("write the branch and the folder literally, not as variables")

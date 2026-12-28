@@ -74,11 +74,15 @@ def worktree_tree(root: Path) -> str:
 def write(root: Path, name: str, tree: str) -> None:
     folder = store(root) / name
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / tree).write_text(base_of(root, "HEAD"))
+    (folder / tree).write_text(branch_of(root, "HEAD") + "\n" + base_of(root, "HEAD"))
 
 
 def has(root: Path, name: str, tree: str) -> bool:
     return (store(root) / name / tree).exists()
+
+
+def branch_of(root: Path, ref: str) -> str:
+    return git(root, "rev-parse", "--abbrev-ref", ref)
 
 
 def base_of(root: Path, ref: str) -> str:
@@ -121,17 +125,22 @@ def reviewers(paths: list[str]) -> list[str]:
     return out
 
 
-def reviewed(root: Path, name: str, base: str, tree: str) -> bool:
+def reviewed(root: Path, name: str, ref: str, base: str, tree: str) -> bool:
     if has(root, name, tree):
         return True
     folder = store(root) / name
-    if not folder.is_dir():
+    branch = branch_of(root, ref)
+    if not folder.is_dir() or branch == "HEAD":
         return False
     proposed = changed(root, base, tree)
     recent = sorted(folder.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)[:20]
     for receipt in recent:
+        # The margin is for the branch that was reviewed: another one may touch the same files.
+        its_branch, its_base = receipt.read_text().split("\n")
+        if its_branch != branch:
+            continue
         try:
-            seen = changed(root, receipt.read_text(), receipt.name)
+            seen = changed(root, its_base, receipt.name)
             since = changed(root, receipt.name, tree)
         except subprocess.CalledProcessError:
             continue  # tree already collected by git gc
@@ -155,7 +164,7 @@ def missing(root: Path, ref: str) -> tuple[str, list[str]]:
     tree = git(root, "rev-parse", ref + "^{tree}")
     paths = list(changed(root, base, tree))
     out = [] if has(root, GATE, tree) else [GATE]
-    out += [name for name in reviewers(paths) if not reviewed(root, name, base, tree)]
+    out += [name for name in reviewers(paths) if not reviewed(root, name, ref, base, tree)]
     return tier(paths), out
 
 

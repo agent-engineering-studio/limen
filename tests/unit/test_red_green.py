@@ -23,7 +23,8 @@ def repo(tmp_path: Path) -> Path:
     _git(radice, "add", "-A")
     _git(radice, "commit", "-q", "-m", "col bug")
     _git(radice, "checkout", "-q", "-b", "fix")
-    (radice / "src/pacco/__init__.py").write_text("def doppio(x):\n    return x * 2\n")
+    ora = "def doppio(x):\n    return x * 2\ndef triplo(x):\n    return x * 3\n"
+    (radice / "src/pacco/__init__.py").write_text(ora)
     return radice
 
 
@@ -45,6 +46,8 @@ def _git(radice: Path, *args: str) -> None:
         ("from pacco import doppio\ndef test_a():\n    assert doppio(2) == 4\n", 1, "non prova"),
         # Rosso per un import che manca: non prova niente.
         ("from pacco import nuova\ndef test_a():\n    assert nuova()\n", 1, "non prova"),
+        # Lo stesso, dentro il test: la funzione è nuova, non sbagliata.
+        ("import pacco\ndef test_a():\n    assert pacco.triplo(1) == 3\n", 1, "non prova"),
         # Rosso prima e ancora rosso.
         ("from pacco import doppio\ndef test_a():\n    assert doppio(5) == 11\n", 1, "è rosso"),
     ],

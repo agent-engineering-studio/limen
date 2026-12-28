@@ -168,7 +168,7 @@ short row here and its reasoning there.
   requirements `FR-001`, success criteria `SC-001`. The plan goes in `docs/superpowers/plans/`,
   and each task says `Covers: FR-001`.
 - **Order:** spec → user's approval → plan → `limen-converge plan` → code → `limen-converge code`
-  and `invariant-reviewer` → PR.
+  and the PR reviewers (`invariant-reviewer`, `bug-reviewer`) → PR.
 - If the intent changes, update the spec first. A spec never overrides an invariant.
 - New specs, plans, skills, agents and rule files are written in English.
 
@@ -186,7 +186,7 @@ before reaching for raw bash:
 | `run` | When you need to actually run `limen seed` / `limen migrate` / `limen monitor-once` to see output. |
 | `claude-api` | Any change to the Anthropic factory in `agents/llm_factory/` or to the LiteLLM model roles. |
 | `limen-spec` | Before a new feature or a change crossing several areas: writes the spec with numbered requirements. |
-| `limen-bugfix` | Anything broken: red test or CI, error, stuck job, wrong value. Starts by itself: cause, failing test, fix, proof, each by a different agent. |
+| `limen-bugfix` | Anything broken: red test or CI, error, stuck job, wrong value. Starts by itself: cause, failing test, fix, proof, each by a different agent (small ones: the main session). |
 | `limen-converge` | After the plan (`plan`) and before the PR (`code`) of a change that has a spec: what is not covered yet. |
 | `limen-refresh` | Daily 10:00 update of the data and the public site (`scripts/refresh.sh`: backup, cycle, export, publish, verify). |
 | `limen-wiki` | Update `#/come-funziona` and `#/integrazioni` (sources `docs/guida/*.md`, IT + EN) from docs, YAML and code; proposes/builds anatomy figures. |

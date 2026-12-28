@@ -17,7 +17,12 @@ def main() -> int:
     path = Path(json.load(sys.stdin)["tool_input"]["file_path"]).resolve()
     if path.suffix != ".py" or not path.is_file():
         return 0
-    root = receipts.toplevel(path.parent).resolve()
+    try:
+        root = receipts.toplevel(path.parent).resolve()
+    except subprocess.CalledProcessError:
+        return 0  # a scratch file outside git
+    if not (root / "src/limen").is_dir():
+        return 0  # another project, with a style of its own
     ruff = root / ".venv/bin/ruff"
     relative = path.relative_to(root).as_posix()
     if ".venv/" in relative or "node_modules/" in relative:

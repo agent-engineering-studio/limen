@@ -42,7 +42,9 @@ Hooks:
 Bugs:
 
 - **FR-008**: a bug MUST get a cause with `file:line` evidence, by a read-only agent, before a fix.
-- **FR-009**: the test that reproduces a bug MUST be written by an agent other than the fixer, and a
+  When the cause is already visible and the fix is a few lines, the main session does it.
+- **FR-009**: the test that reproduces a bug MUST be written before the fix, by an agent other than the fixer
+  except in that small case, and a
   script MUST show it red on the base code and green on the fix.
 - **FR-010**: a check that did not run MUST be reported as not run, never as verified.
 

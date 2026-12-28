@@ -188,6 +188,27 @@ def test_main_unito_nel_ramo_non_richiede_un_altra_revisione(repo: Repo) -> None
     assert "bug-reviewer" not in repo.apri().stderr
 
 
+def test_la_revisione_di_un_ramo_non_vale_per_un_altro(repo: Repo) -> None:
+    repo.scrivi("src/limen/api/a.py", "x = 2\n")
+    repo.commit("cambia")
+    repo.rivedi("bug-reviewer")
+    repo.git("checkout", "-q", "-b", "altro", "main")
+    repo.scrivi("src/limen/api/a.py", "x = 7\n")
+    repo.commit("stesso file, altro lavoro")
+    assert "bug-reviewer" in repo.apri().stderr
+
+
+def test_commit_e_pr_nello_stesso_comando_si_separano(repo: Repo) -> None:
+    repo.scrivi("docs/a.md", "ciao\n")
+    repo.commit("doc")
+    repo.gate()
+    assert repo.apri("git push -u origin lavoro && gh pr create").returncode == 0
+    for prima in ("git add -A && git commit -qm altro", "git checkout altro", "git -C . merge x"):
+        esito = repo.apri(f"{prima} && git push && gh pr create")
+        assert esito.returncode == 2
+        assert "command of its own" in esito.stderr
+
+
 def test_un_file_tolto_dopo_la_revisione_la_richiede(repo: Repo) -> None:
     repo.scrivi("src/limen/api/a.py", "x = 2\n")
     repo.scrivi("src/limen/api/guardia.py", "g = 1\n" * 90)
@@ -243,6 +264,8 @@ def test_conta_cio_che_il_revisore_ha_letto_non_cio_che_c_e_alla_fine(repo: Repo
         "gh pr new",
         "gh -R o/r pr create",
         "/opt/homebrew/bin/gh pr create",
+        "env GH_TOKEN=x gh pr create",
+        "timeout 60 gh pr create",
         "if true; then gh pr create; fi",
         'url="$(gh pr create --fill)"',
         "gh api repos/o/r/pulls -f title=x",
@@ -261,6 +284,7 @@ def test_riconosce_la_pr_nel_comando(repo: Repo, comando: str) -> None:
         "gh pr view 1",
         "gh pr view 1 --json body",
         "gh api repos/o/r/pulls",
+        "gh api -X GET repos/o/r/pulls -f state=all",
         'rg "a|gh pr create" docs',
         "git commit -F - <<'EOF'\ntitolo\n\ngh pr create si blocca\nEOF",
         "echo 'l apostrofo",
@@ -346,6 +370,7 @@ def test_una_correzione_senza_test_fa_una_domanda(
 
 
 def test_ruff_segnala_ma_non_gli_import_in_attesa(repo: Repo) -> None:
+    repo.scrivi("src/limen/__init__.py", "")
     ruff = repo.radice / ".venv/bin/ruff"
     ruff.parent.mkdir(parents=True)
     ruff.symlink_to(Path(sys.executable).parent / "ruff")

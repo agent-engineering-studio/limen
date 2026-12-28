@@ -7,11 +7,12 @@
 #   LIMEN_REPEAT=<n>   quante volte dev'essere verde, per i bug intermittenti (default: 1)
 #
 # Il codice di prima sta in un worktree temporaneo, con i test di ora: la cartella di lavoro non
-# si tocca. Un errore d'importazione o di raccolta non è un rosso valido: non prova il bug.
+# si tocca. Un nome che prima non c'era (import, funzione, argomento) non è un rosso valido: dice
+# che il codice è nuovo, non che era sbagliato.
 # Esce con 0 = prova riuscita, 1 = no, 2 = non eseguita.
 set -uo pipefail
 
-[ "$#" -gt 0 ] || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ "$#" -gt 0 ] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 ROOT="$(git rev-parse --show-toplevel)" || exit 2
 cd "$ROOT" || exit 2
 PYTHON="${LIMEN_PYTHON:-$ROOT/.venv/bin/python}"
@@ -22,6 +23,7 @@ spa=()
 for test in "$@"; do
   [ -e "${test%%::*}" ] || { echo "non esiste: ${test%%::*}" >&2; exit 2; }
   case "$test" in
+    satellite/*) echo "satellite/ ha un ambiente suo: non gestito qui" >&2; exit 2 ;;
     frontend/*) spa+=("${test#frontend/}") ;;
     *) py+=("$test") ;;
   esac
@@ -53,9 +55,12 @@ check() { # nome comando
   code=$?
   # pytest esce con 1 solo per test falliti; vitest anche per un file che non si carica.
   if [ "$code" -eq 1 ] && grep -qE '[1-9][0-9]* failed' "$TMP/rosso.log" &&
-    ! grep -qE 'Failed Suites|^(.*, )?[1-9][0-9]* errors? in ' "$TMP/rosso.log"; then
+    ! grep -qE 'Failed Suites|^(.*, )?[1-9][0-9]* errors? in ' "$TMP/rosso.log" &&
+    ! grep -qE "(ImportError|ModuleNotFoundError|NameError)\b|AttributeError: (module|type object) |unexpected keyword argument|is not a function|is not defined" "$TMP/rosso.log"; then
     echo "ROSSO  $name sul codice di prima (${BASE:0:8}): giusto"
     grep -E '^E  |AssertionError|^FAILED' "$TMP/rosso.log" | cut -c1-200 | head -8 | sed 's/^/       /'
+    verdi="$(grep -oE '[0-9]+ passed' "$TMP/rosso.log" | tail -1)"
+    [ -z "$verdi" ] || echo "       attenzione: $verdi già sul codice di prima, quelli non provano niente"
   else
     echo "NO     $name sul codice di prima non fallisce per un'asserzione (uscita $code): non prova il bug"
     tail -15 "$TMP/rosso.log" | cut -c1-200 | sed 's/^/       /'
