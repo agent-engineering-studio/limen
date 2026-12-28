@@ -1115,7 +1115,7 @@ raggruppate per chi le usa:
 ## Test e quality gate
 
 ```bash
-make check                 # il gate: lint + typecheck + test (copertura ≥ 80 %) + link della doc
+make check                 # il gate, scripts/gate.sh full: lint, tipi, test (copertura ≥ 80 %), link, SPA se toccata
 make test                  # unit + integrazione (testcontainers)
 make lint && make format   # ruff
 make typecheck             # mypy --strict su src/

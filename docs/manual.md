@@ -1281,7 +1281,7 @@ by what needs them:
 ## Testing and quality gates
 
 ```bash
-make check                 # the gate: lint + typecheck + tests (coverage ≥ 80 %) + doc links
+make check                 # the gate, scripts/gate.sh full: lint, types, tests (coverage ≥ 80 %), doc links, SPA when touched
 make test                  # unit + integration (testcontainers)
 make lint && make format   # ruff
 make typecheck             # mypy --strict on src/

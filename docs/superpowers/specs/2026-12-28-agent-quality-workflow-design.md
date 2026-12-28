@@ -22,7 +22,8 @@ Gate:
 
 - **FR-001**: `scripts/gate.sh full` MUST run every check CI requires on a PR (lint, format, types,
   unit and integration tests, coverage, doc links, the SPA and `satellite/` when touched), in
-  parallel, and MUST list every failure.
+  parallel, and MUST list every failure. The documentation book and the Docker images stay in CI, and
+  the gate says so when the diff touches them.
 - **FR-002**: a skipped check MUST NOT count as green.
 
 Hooks:
@@ -57,7 +58,7 @@ Instructions:
 
 ## Edge cases
 
-- **Docker or Node missing:** the part is `SALTATO`, the gate exits 3, no receipt (FR-002).
+- **Docker or `node_modules` missing:** the part is `SALTATO`, the gate exits 3, no receipt (FR-002).
 - **A commit after the gate:** the receipt is tied to the content, so it no longer matches (FR-005).
 - **Documents only:** no reviewer is asked, the gate still is (FR-011).
 - **The user opens the PR from a terminal:** hooks act only on Claude; CI stays the last word.

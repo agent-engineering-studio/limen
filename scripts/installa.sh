@@ -219,7 +219,8 @@ occupata() {  # occupata PORTA: qualcuno risponde, e non è il proxy di Limen
   # `localhost` prova IPv4 e IPv6, come il browser; mai dal proxy aziendale.
   curl -q --noproxy '*' -sk -o /dev/null --max-time 2 "https://localhost:$1" 2>/dev/null || esito=$?
   case "$esito" in 7 | 127) return 1 ;; esac
-  docker port limen-proxy 2>/dev/null | grep -q ":$1\$" || return 0
+  # Non `| grep -q`: esce alla prima riga e, con pipefail, docker fermato a metà sembra un no.
+  grep -q ":$1\$" <<<"$(docker port limen-proxy 2>/dev/null)" || return 0
   # Limen pubblica proprio questa porta: ma risponde lui? Con un dominio, o sulla 80, non si può
   # chiedere; su localhost lo dice il certificato, firmato dalla sua CA.
   if [ "$1" = 80 ] || [ "$(valore LIMEN_DOMINIO)" != localhost ]; then return 1; fi
@@ -277,7 +278,7 @@ pubblicata() {  # pubblicata IMMAGINE: c'è per questa architettura?
   elenco="$(docker manifest inspect "$1" 2>/dev/null)" || return 1
   case "$(uname -m)" in
     x86_64) ;;
-    arm64 | aarch64) printf '%s' "$elenco" | grep -q '"architecture": *"arm64"' ;;
+    arm64 | aarch64) grep -q '"architecture": *"arm64"' <<<"$elenco" ;;
     *) return 1 ;;
   esac
 }

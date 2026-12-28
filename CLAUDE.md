@@ -226,7 +226,7 @@ models, in parallel.
    worktree starts from `main`: the lead commits the contract and each wave on
    the phase branch, and the brief names that branch, which the agent merges first.
 3. **Heavy tests one at a time.** Implementers run only their task's tests; the
-   full gate (`make check` plus the SPA) goes to a single `gate-runner`, on the
+   full gate (`make check`, SPA included) goes to a single `gate-runner`, on the
    integrated tree. `SALTATO` is not green.
 4. **Short hand-off**: files touched, commands with their real outcome,
    deviations, doubts. The lead checks the diff, not the summary.
@@ -375,7 +375,7 @@ uv run pytest -m slow       # slow tests (deselected by default)
 make lint                   # ruff check + format check
 make format                 # ruff format
 make typecheck              # mypy --strict on src/
-make check                  # scripts/gate.sh full: everything CI checks, in parallel
+make check                  # scripts/gate.sh full: what CI checks, in parallel (book and images stay in CI)
 scripts/gate.sh             # the quick gate: no integration tests
 ```
 
