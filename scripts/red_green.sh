@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# La prova di una correzione: gli stessi test, rossi sul codice di prima e verdi su quello di ora.
+#
+#   scripts/red_green.sh tests/unit/test_x.py::test_caso [altri…]
+#   scripts/red_green.sh frontend/src/__tests__/Mappa.test.tsx
+#   LIMEN_BASE=<ref>   il codice «di prima» (default: dove il ramo lascia main)
+#   LIMEN_REPEAT=<n>   quante volte dev'essere verde, per i bug intermittenti (default: 1)
+#
+# Il codice di prima sta in un worktree temporaneo, con i test di ora: la cartella di lavoro non
+# si tocca. Un errore d'importazione o di raccolta non è un rosso valido: non prova il bug.
+# Esce con 0 = prova riuscita, 1 = no, 2 = non eseguita.
+set -uo pipefail
+
+[ "$#" -gt 0 ] || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+ROOT="$(git rev-parse --show-toplevel)" || exit 2
+cd "$ROOT" || exit 2
+PYTHON="${LIMEN_PYTHON:-$ROOT/.venv/bin/python}"
+BASE="${LIMEN_BASE:-$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main)}" || exit 2
+
+py=()
+spa=()
+for test in "$@"; do
+  [ -e "${test%%::*}" ] || { echo "non esiste: ${test%%::*}" >&2; exit 2; }
+  case "$test" in
+    frontend/*) spa+=("${test#frontend/}") ;;
+    *) py+=("$test") ;;
+  esac
+done
+
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/limen-red.XXXXXX")"
+OLD="$TMP/prima"
+cleanup() {
+  git worktree remove --force "$OLD" 2>/dev/null
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
+git worktree add -q --detach "$OLD" "$BASE" || exit 2
+[ ! -d tests ] || { rm -rf "$OLD/tests" && cp -R tests "$OLD/tests"; }
+if [ "${#spa[@]}" -gt 0 ]; then
+  [ -d frontend/node_modules ] || { echo "manca frontend/node_modules: npm ci in frontend/" >&2; exit 2; }
+  ln -s "$ROOT/frontend/node_modules" "$OLD/frontend/node_modules"
+  rm -rf "$OLD/frontend/src/__tests__" && cp -R frontend/src/__tests__ "$OLD/frontend/src/__tests__"
+fi
+
+# Il pacchetto è installato «editable» sul codice di ora: PYTHONPATH mette davanti quello scelto.
+pytest_in() { (cd "$1" && PYTHONPATH="$1/src" "$PYTHON" -m pytest -q --no-header -p no:cacheprovider "${py[@]}"); }
+vitest_in() { (cd "$1/frontend" && ./node_modules/.bin/vitest run "${spa[@]}"); }
+
+esito=0
+check() { # nome comando
+  local name="$1" fn="$2" code n
+  "$fn" "$OLD" >"$TMP/rosso.log" 2>&1
+  code=$?
+  # pytest esce con 1 solo per test falliti; vitest anche per un file che non si carica.
+  if [ "$code" -eq 1 ] && grep -qE '[1-9][0-9]* failed' "$TMP/rosso.log" &&
+    ! grep -qE 'Failed Suites|^(.*, )?[1-9][0-9]* errors? in ' "$TMP/rosso.log"; then
+    echo "ROSSO  $name sul codice di prima (${BASE:0:8}): giusto"
+    grep -E '^E  |AssertionError|^FAILED' "$TMP/rosso.log" | cut -c1-200 | head -8 | sed 's/^/       /'
+  else
+    echo "NO     $name sul codice di prima non fallisce per un'asserzione (uscita $code): non prova il bug"
+    tail -15 "$TMP/rosso.log" | cut -c1-200 | sed 's/^/       /'
+    esito=1
+  fi
+  for ((n = 1; n <= ${LIMEN_REPEAT:-1}; n++)); do
+    if ! "$fn" "$ROOT" >"$TMP/verde.log" 2>&1; then
+      echo "NO     $name sul codice di ora è rosso (giro $n)"
+      tail -15 "$TMP/verde.log" | cut -c1-200 | sed 's/^/       /'
+      esito=1
+      return
+    fi
+  done
+  if grep -qE '[1-9][0-9]* skipped' "$TMP/verde.log"; then
+    echo "NO     $name: un test saltato non è verde"
+    esito=1
+    return
+  fi
+  echo "VERDE  $name sul codice di ora, ${LIMEN_REPEAT:-1} volte"
+}
+[ "${#py[@]}" -eq 0 ] || check pytest pytest_in
+[ "${#spa[@]}" -eq 0 ] || check vitest vitest_in
+exit "$esito"

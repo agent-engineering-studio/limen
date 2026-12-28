@@ -75,7 +75,10 @@ class Mac:
     def docker(self, *, acceso: bool, manifesto: str = "exit 1", proxy: bool = False) -> None:
         # Il Docker di Limen (Colima) risponde sempre, quello di default solo se acceso.
         spento = "" if acceso else '[ -n "$DOCKER_HOST" ] || exit 1; '
-        porte = "echo 443/tcp - 127.0.0.1:443; echo 80/tcp - 127.0.0.1:80" if proxy else ":"
+        # Tante righe dopo la 443: chi smette di leggere appena la trova ferma docker a metà, e
+        # con pipefail il sì diventava un no. Con una riga sola succedeva una volta ogni tanto.
+        righe = "echo 443/tcp - 127.0.0.1:443; yes 80/tcp - 127.0.0.1:80 | head -n 50000"
+        porte = righe if proxy else ":"
         self.programma(
             "docker",
             f'case "$1" in info) {spento}echo {16 * _GB};; manifest) {manifesto};; '

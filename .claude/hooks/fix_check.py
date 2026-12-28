@@ -24,7 +24,7 @@ def main() -> int:
     if receipts.untested_code(paths):
         sys.stderr.write(
             f"«{subject}» fixes code and adds no test. Add the test that fails without "
-            "it, or tell the user why none is possible.\n"
+            "it (skill limen-bugfix), or tell the user why none is possible.\n"
         )
         return 2
     return 0

@@ -186,6 +186,7 @@ before reaching for raw bash:
 | `run` | When you need to actually run `limen seed` / `limen migrate` / `limen monitor-once` to see output. |
 | `claude-api` | Any change to the Anthropic factory in `agents/llm_factory/` or to the LiteLLM model roles. |
 | `limen-spec` | Before a new feature or a change crossing several areas: writes the spec with numbered requirements. |
+| `limen-bugfix` | Anything broken: red test or CI, error, stuck job, wrong value. Starts by itself: cause, failing test, fix, proof, each by a different agent. |
 | `limen-converge` | After the plan (`plan`) and before the PR (`code`) of a change that has a spec: what is not covered yet. |
 | `limen-refresh` | Daily 10:00 update of the data and the public site (`scripts/refresh.sh`: backup, cycle, export, publish, verify). |
 | `limen-wiki` | Update `#/come-funziona` and `#/integrazioni` (sources `docs/guida/*.md`, IT + EN) from docs, YAML and code; proposes/builds anatomy figures. |
@@ -258,6 +259,8 @@ models, in parallel.
 | `code-searcher` | `haiku`, effort low | Mechanical: grep and list `file:riga`, no judgement | Read, Grep, Glob — no CLAUDE.md | Before renaming or changing a signature; any "where is X used" |
 | `gate-runner` | `haiku`, effort low | Runs commands and compresses output; never decides a fix | Bash, Read, Grep, Glob — no CLAUDE.md | After every change, before a commit (ruff, mypy, pytest unit, SPA) |
 | `mechanic` | `haiku`, effort low | Applies text already decided, no judgement | Read, Grep, Glob, Edit, Write, Bash — no CLAUDE.md | Renames over a given list, IT/EN strings given verbatim, links, fixtures |
+| `bug-investigator` | `opus`, effort high | Causal reasoning across files; a wrong cause wastes every later step | read-only + single tests | First step of `limen-bugfix` |
+| `test-writer` | `sonnet`, effort medium | A test against a known cause and a given expected value | Read, Grep, Glob, Bash, Edit, Write — tests only | After the cause, before the fix; never the fixer |
 | `py-implementer` | `sonnet`, effort medium | Writes code against a fixed contract and a given test | Read, Grep, Glob, Bash, Edit, Write | One Python/SQL task of an approved plan |
 | `spa-implementer` | `sonnet`, effort medium | Same, for the SPA | Read, Grep, Glob, Bash, Edit, Write | One `frontend/` task of an approved plan |
 | `bug-reviewer` | `sonnet`, effort high | Run-time bugs, on a different model from `invariant-reviewer`: different blind spots | read-only + git | Before every PR that changes code, in parallel with `invariant-reviewer` |
@@ -394,6 +397,7 @@ make format                 # ruff format
 make typecheck              # mypy --strict on src/
 make check                  # scripts/gate.sh full: what CI checks, in parallel (book and images stay in CI)
 scripts/gate.sh             # the quick gate: no integration tests
+scripts/red_green.sh T      # the proof of a fix: test T is red on the old code, green now (LIMEN_REPEAT=n)
 ```
 
 **On the x86 server (`/srv/appdata/git/limen`)** there is no Node — the SPA

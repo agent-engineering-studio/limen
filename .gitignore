@@ -74,6 +74,7 @@ site/
 !.claude/skills/limen-refresh/
 !.claude/skills/limen-spec/
 !.claude/skills/limen-converge/
+!.claude/skills/limen-bugfix/
 !.claude/skills/anatomy/
 
 # MLflow local tracking store
