@@ -1,0 +1,42 @@
+"""PostToolUse on Edit and Write: format the Python file and show what ruff finds.
+
+F401 waits for the gate: an import often comes one edit before the code that uses it.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import receipts
+
+
+def main() -> int:
+    path = Path(json.load(sys.stdin)["tool_input"]["file_path"]).resolve()
+    if path.suffix != ".py" or not path.is_file():
+        return 0
+    root = receipts.toplevel(path.parent).resolve()
+    ruff = root / ".venv/bin/ruff"
+    relative = path.relative_to(root).as_posix()
+    if not ruff.exists() or not relative.startswith(("src/", "tests/", ".claude/hooks/")):
+        return 0
+    subprocess.run(
+        [str(ruff), "format", "-q", relative], cwd=root, capture_output=True, check=False
+    )
+    found = subprocess.run(
+        [str(ruff), "check", "-q", "--output-format", "concise", "--ignore", "F401", relative],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if found.returncode == 0:
+        return 0
+    sys.stderr.write("ruff:\n" + (found.stdout or found.stderr)[:3000])
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

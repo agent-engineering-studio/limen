@@ -181,7 +181,7 @@ before reaching for raw bash:
 
 | Skill | When |
 |-------|------|
-| `code-review` | Before pushing any non-trivial diff. Use `--fix` to apply findings. |
+| `code-review` | A further review on request. The PR reviewers start by themselves, see below. |
 | `simplify` | Quick post-edit cleanup pass (same engine as `code-review --fix`). |
 | `run` | When you need to actually run `limen seed` / `limen migrate` / `limen monitor-once` to see output. |
 | `claude-api` | Any change to the Anthropic factory in `agents/llm_factory/` or to the LiteLLM model roles. |
@@ -209,6 +209,21 @@ Markdown file each, YAML frontmatter (`name`, `description`, `model`,
 prompt in the body. Delegate to them to keep verbose output (test logs, grep
 dumps, SQL results) out of the main context; invoke explicitly with
 `@agent-<name>`.
+
+### Checks that start by themselves (`.claude/settings.json`, `.claude/hooks/`)
+
+| When | What happens |
+|---|---|
+| Edit of a migration already on `main` | blocked |
+| Edit of a Python file | formatted, ruff findings shown at once |
+| Commit of a fix that changes code with no test | a question: add the test, or say why none is possible |
+| `gh pr create` | blocked until the full gate and the reviewers of its tier have run on that exact content |
+
+The tier comes from the changed files (`python3 .claude/hooks/receipts.py status`): `light` (texts,
+images) asks for the gate only; `normal` adds `invariant-reviewer` and `bug-reviewer`; `top` (config,
+scoring, migrations, alerts) adds `migration-reviewer` or `scoring-analyst`. Start the missing agents
+without asking the user, reviewers in parallel. Check every finding on the code, unchanged files
+included, before fixing or reporting it. `LIMEN_PR_SKIP="<reason>"` only when the user says so.
 
 ### Tech lead and implementers
 
@@ -244,6 +259,7 @@ models, in parallel.
 | `mechanic` | `haiku`, effort low | Applies text already decided, no judgement | Read, Grep, Glob, Edit, Write, Bash — no CLAUDE.md | Renames over a given list, IT/EN strings given verbatim, links, fixtures |
 | `py-implementer` | `sonnet`, effort medium | Writes code against a fixed contract and a given test | Read, Grep, Glob, Bash, Edit, Write | One Python/SQL task of an approved plan |
 | `spa-implementer` | `sonnet`, effort medium | Same, for the SPA | Read, Grep, Glob, Bash, Edit, Write | One `frontend/` task of an approved plan |
+| `bug-reviewer` | `sonnet`, effort high | Run-time bugs, on a different model from `invariant-reviewer`: different blind spots | read-only + git | Before every PR that changes code, in parallel with `invariant-reviewer` |
 | `migration-reviewer` | `sonnet`, effort high | Checklist review with SQL reasoning, narrow scope | read-only + git | Every new `NNN_*.sql` |
 | `db-inspector` | `sonnet`, effort medium | Writes correct SQL against a known schema; read-only transaction | Bash (psql via `docker exec`), read-only | When a number from the DB beats a guess. **Operational DB: needs user approval** |
 | `source-prober` | `sonnet`, effort medium | Reads the client, reproduces the call, compares formats | Bash (curl), WebFetch, read-only | An integration returns empty/zero — before blaming credentials or quota |
