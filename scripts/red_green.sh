@@ -8,7 +8,7 @@
 #
 # Il codice di prima sta in un worktree temporaneo, con i test di ora: la cartella di lavoro non
 # si tocca. Un nome che prima non c'era (import, funzione, argomento) non è un rosso valido: dice
-# che il codice è nuovo, non che era sbagliato.
+# che il codice è nuovo, non che era sbagliato. LIMEN_NAME_BUG=1 se il bug è proprio quello.
 # Esce con 0 = prova riuscita, 1 = no, 2 = non eseguita.
 set -uo pipefail
 
@@ -49,6 +49,12 @@ pytest_in() { (cd "$1" && PYTHONPATH="$1/src" "$PYTHON" -m pytest -q --no-header
 vitest_in() { (cd "$1/frontend" && ./node_modules/.bin/vitest run "${spa[@]}"); }
 
 esito=0
+# Solo le righe dell'errore: il sorgente e i log mostrati da pytest possono nominare le stesse parole.
+nome_nuovo() {
+  grep -E '^(E  |FAILED |TypeError|ReferenceError)' "$1" | grep -v "'NoneType' object" |
+    grep -E "(ImportError|ModuleNotFoundError|NameError|ReferenceError): |AttributeError: .*(has no attribute|does not have the attribute)|unexpected keyword argument|is not a function" >/dev/null
+}
+
 check() { # nome comando
   local name="$1" fn="$2" code n
   "$fn" "$OLD" >"$TMP/rosso.log" 2>&1
@@ -56,7 +62,7 @@ check() { # nome comando
   # pytest esce con 1 solo per test falliti; vitest anche per un file che non si carica.
   if [ "$code" -eq 1 ] && grep -qE '[1-9][0-9]* failed' "$TMP/rosso.log" &&
     ! grep -qE 'Failed Suites|^(.*, )?[1-9][0-9]* errors? in ' "$TMP/rosso.log" &&
-    ! grep -qE "(ImportError|ModuleNotFoundError|NameError)\b|AttributeError: (module|type object) |unexpected keyword argument|is not a function|is not defined" "$TMP/rosso.log"; then
+    { [ -n "${LIMEN_NAME_BUG:-}" ] || ! nome_nuovo "$TMP/rosso.log"; }; then
     echo "ROSSO  $name sul codice di prima (${BASE:0:8}): giusto"
     grep -E '^E  |AssertionError|^FAILED' "$TMP/rosso.log" | cut -c1-200 | head -8 | sed 's/^/       /'
     verdi="$(grep -oE '[0-9]+ passed' "$TMP/rosso.log" | tail -1)"

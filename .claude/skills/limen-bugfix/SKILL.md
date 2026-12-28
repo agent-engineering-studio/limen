@@ -55,6 +55,7 @@ An agent in its own worktree starts from `main`: commit the test on the branch a
 scripts/red_green.sh tests/unit/test_x.py::test_case      # red before, green now
 LIMEN_REPEAT=20 scripts/red_green.sh …                    # when the bug came and went
 LIMEN_BASE=<commit before the bug> scripts/red_green.sh … # when the bug was born on this branch
+LIMEN_NAME_BUG=1 scripts/red_green.sh …                    # when the bug itself is a missing name or argument
 ```
 
 Then repeat the reproduction of step 1, commit, and run `gate-runner` with the full gate: before the
