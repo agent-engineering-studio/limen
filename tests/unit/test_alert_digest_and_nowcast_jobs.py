@@ -40,12 +40,13 @@ def _aggregate(comune: str, hazard: HazardType, level: RiskLevel, score: float) 
 
 
 class _Dispatcher:
-    def __init__(self) -> None:
+    def __init__(self, outcomes: dict[str, bool] | None = None) -> None:
         self.payloads: list[Any] = []
+        self._outcomes = {"telegram": True, "email": False} if outcomes is None else outcomes
 
     async def dispatch(self, payload: Any) -> dict[str, bool]:
         self.payloads.append(payload)
-        return {"telegram": True, "email": False}
+        return self._outcomes
 
 
 def _digest_deps(dispatcher: _Dispatcher | None) -> Any:
@@ -63,6 +64,9 @@ def _queue(monkeypatch: pytest.MonkeyPatch, aggregates: list[ComuneAggregate]) -
         seen["expired"] += 1
         return 0
 
+    async def _superseded() -> int:
+        return 0
+
     async def _fetch(*, max_age: Any) -> tuple[list[int], list[ComuneAggregate]]:
         return list(range(len(aggregates))), aggregates
 
@@ -75,6 +79,7 @@ def _queue(monkeypatch: pytest.MonkeyPatch, aggregates: list[ComuneAggregate]) -
         return len(outcomes)
 
     monkeypatch.setattr(digest, "expire_stale", _expire)
+    monkeypatch.setattr(digest, "expire_superseded", _superseded)
     monkeypatch.setattr(digest, "fetch_queued", _fetch)
     monkeypatch.setattr(digest, "mark_sent", _mark)
     monkeypatch.setattr(digest, "record_sends", _record)
@@ -120,6 +125,18 @@ async def test_without_a_dispatcher_the_queue_is_still_drained(
     seen = _queue(monkeypatch, [_aggregate("Bari", HazardType.FLOOD, RiskLevel.High, 0.6)])
     assert await digest.run_alert_digest(_digest_deps(None)) == 1
     assert seen["marked"][2] == {}
+
+
+async def test_a_digest_that_no_channel_delivered_stays_queued(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Marcarlo spedito zittirebbe quei comuni per il resto del giorno."""
+    seen = _queue(monkeypatch, [_aggregate("Bari", HazardType.FLOOD, RiskLevel.Moderate, 0.45)])
+    dispatcher = _Dispatcher({"telegram": False, "email": False})
+    assert await digest.run_alert_digest(_digest_deps(dispatcher)) == 0
+    assert len(dispatcher.payloads) == 1
+    assert "marked" not in seen
+    assert seen["recorded"] == ({"telegram": False, "email": False}, "digest", 1)
 
 
 async def test_a_read_failure_is_logged_not_raised(monkeypatch: pytest.MonkeyPatch) -> None:

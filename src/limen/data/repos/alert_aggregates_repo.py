@@ -344,6 +344,40 @@ async def expire_stale(*, max_age: timedelta, now: datetime | None = None) -> in
     return removed
 
 
+async def expire_superseded() -> int:
+    """Scade le voci in coda di un comune che nel frattempo è già uscito.
+
+    La spedizione diretta non guarda la coda: dopo un digest fallito il comune
+    può uscire allo sweep seguente, e il digest dopo lo ripeterebbe con la
+    classe di prima. Conta solo un'uscita **consegnata** (almeno un canale, o
+    nessun canale configurato), dello stesso tipo e di classe non inferiore.
+    """
+    async with acquire() as conn:
+        status = await conn.execute(
+            """
+            UPDATE alert_aggregates q SET state = 'expired'
+             WHERE q.state = 'queued'
+               AND EXISTS (
+                   SELECT 1 FROM alert_aggregates s
+                   WHERE s.istat_code = q.istat_code
+                     AND s.hazard_type = q.hazard_type
+                     AND s.created_at > q.created_at
+                     AND s.state = 'sent'
+                     AND s.comune_rule = q.comune_rule
+                     AND array_position($1::text[], s.max_level)
+                         >= array_position($1::text[], q.max_level)
+                     AND (s.channels = '{}'::jsonb
+                          OR jsonb_path_exists(s.channels, '$.* ? (@ == true)'))
+               )
+            """,
+            [level.value for level in RiskLevel],
+        )
+    removed = int(status.split()[-1]) if status else 0
+    if removed:
+        log.info("alert_aggregates.superseded", count=removed)
+    return removed
+
+
 async def sample_recent(
     *, limit: int, since: timedelta, now: datetime | None = None
 ) -> list[dict[str, object]]:
@@ -398,6 +432,7 @@ __all__ = [
     "comuni_max_score_within",
     "comuni_queued",
     "expire_stale",
+    "expire_superseded",
     "fetch_queued",
     "insert_aggregates",
     "mark_sent",

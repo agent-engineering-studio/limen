@@ -4,6 +4,7 @@ paths:
   - "src/limen/agents/executors/alert_dispatch.py"
   - "src/limen/api/jobs/forecast_monitoring.py"
   - "src/limen/api/jobs/daily_report.py"
+  - "src/limen/api/jobs/alert_digest.py"
   - "src/limen/data/repos/telegram_subscriptions_repo.py"
   - "src/limen/data/repos/comune_alerts_repo.py"
   - "src/limen/api/jobs/nowcast_monitoring.py"
@@ -101,6 +102,10 @@ da `BotApi.redact`.
 - **Invio fallito ovunque.** Se tutti i canali rispondono `false`, le righe
   riservate si tolgono (`delete_dispatches`) e il comune riparte allo sweep
   dopo; un successo parziale o nessun canale (`{}`) contano come spedito.
+  Lo stesso per il digest (`run_alert_digest`): le voci restano `queued` e
+  ripartono al giro dopo, finché `digest_max_age_minutes` non le scade o una
+  spedizione diretta consegnata, di classe non inferiore, non le supera
+  (`expire_superseded`: la spedizione diretta non guarda la coda).
 - **Orologio.** `comune_alerts.last_measured_at` (orizzonte 0) è l'ultima
   lettura misurata del comune. Chi legge oggi (API e spedizione, via
   `fetch_alerts`) tratta come non misurata adesso una riga più vecchia di

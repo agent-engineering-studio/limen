@@ -29,6 +29,7 @@ from limen.core.logging import get_logger
 from limen.core.models.hazard import DEFAULT_HAZARD
 from limen.data.repos.alert_aggregates_repo import (
     expire_stale,
+    expire_superseded,
     fetch_queued,
     mark_sent,
     record_sends,
@@ -51,6 +52,7 @@ async def run_alert_digest(deps: AppDependencies) -> int:
         # Prima si scade il vecchio: un riepilogo di allerte di ieri non è un
         # ritardo, è disinformazione.
         await expire_stale(max_age=max_age)
+        await expire_superseded()
         ids, aggregates = await fetch_queued(max_age=max_age)
     except Exception as exc:
         log.error(
@@ -87,11 +89,15 @@ async def run_alert_digest(deps: AppDependencies) -> int:
     else:
         log.info("job.alert_digest.stub", comuni=len(aggregates), note="no dispatcher")
 
+    delivered = not outcomes or any(outcomes.values())
     try:
-        await mark_sent(ids, digest_id=digest_id, channels=outcomes)
+        # Non consegnato da nessun canale: le voci restano in coda per il giro
+        # dopo. Segnate «sent» zittirebbero quei comuni per la dedup.
+        if delivered:
+            await mark_sent(ids, digest_id=digest_id, channels=outcomes)
         await record_sends(outcomes, kind="digest", aggregates=len(aggregates))
     except Exception as exc:
-        # Il messaggio è già uscito: qui si perde solo la tracciabilità, e
+        # Se il messaggio è uscito qui si perde solo la tracciabilità, e
         # rilanciare farebbe rispedire lo stesso digest al giro dopo.
         log.error(
             "job.alert_digest.error",
@@ -100,6 +106,15 @@ async def run_alert_digest(deps: AppDependencies) -> int:
             error=str(exc),
             error_type=type(exc).__name__,
         )
+
+    if not delivered:
+        log.warning(
+            "job.alert_digest.all_channels_failed",
+            comuni=len(aggregates),
+            level=livello.value,
+            outcomes=outcomes,
+        )
+        return 0
 
     log.info(
         "job.alert_digest.done",
