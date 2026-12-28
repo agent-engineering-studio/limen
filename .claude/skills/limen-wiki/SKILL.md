@@ -67,7 +67,7 @@ Ogni `##` diventa una voce d'indice e un indirizzo `#/<pagina>/<slug>`.
    la sostituisce; «non misurato» non è «nessun pericolo»; l'LLM riformula
    e non decide; il V1 deterministico è il campione. Ogni nuova capacità
    descritta porta con sé il suo limite noto (vedi «Limiti dichiarati» e le
-   avvertenze di `CLAUDE.md` § Phase boundary).
+   avvertenze di `docs/commands.md` § Phase boundary).
 6. **Licenze e attribuzioni restano.** Ogni sezione che parla di alluvione
    o mostra dati CEMS porta la dicitura Copernicus («Contains modified
    Copernicus Emergency Management Service information [Anno]») e non

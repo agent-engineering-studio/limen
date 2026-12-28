@@ -14,7 +14,7 @@ Da quali dati: numeri trascritti, con la loro fonte accanto a ciascuno, da
     (generati 2026-11-07 con wildfire-v1.1.0, classe «molto alto»);
   - commento della issue #420 del 2026-11-08 (backtest-flood, previsione come fu emessa);
   - commenti della issue #122 (backtest frane Liguria nov. 2019, 7-8 ottobre 2026);
-  - CLAUDE.md, riga «Fase 2a-2b wildfire» (Basilicata 2024 e 2025).
+  - docs/commands.md, riga «Fase 2a-2b wildfire» (Basilicata 2024 e 2025).
 Nessun accesso al database o alla rete: le misure costano ore di replica e
 quote di API, e qui si ridisegnano soltanto.
 
@@ -68,7 +68,7 @@ PUNTI = [
     ("Puglia 2024", 65.3, 26.1, "incendio", "o"),
     ("Calabria 2024", 55.5, 24.2, "incendio", "o"),
     ("Sicilia 2025", 68.9, 42.5, "incendio", "o"),
-    # Incendio, Basilicata — CLAUDE.md
+    # Incendio, Basilicata — docs/commands.md
     ("Basilicata 2025", 79.0, 43.0, "incendio", "o"),
     ("Basilicata 2024", 100.0, 28.0, "incendio", "o"),
     # Incendio, «molto alto», wildfire-v1.1.0 — report backtest-wildfire 2026-11-07

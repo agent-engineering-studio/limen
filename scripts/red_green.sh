@@ -29,6 +29,11 @@ for test in "$@"; do
   esac
 done
 
+if [ "${#py[@]}" -gt 0 ] && [ ! -x "$PYTHON" ]; then
+  echo "manca $PYTHON: uv sync --all-groups, o LIMEN_PYTHON" >&2
+  exit 2
+fi
+
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/limen-red.XXXXXX")"
 OLD="$TMP/prima"
 cleanup() {
@@ -51,8 +56,8 @@ vitest_in() { (cd "$1/frontend" && ./node_modules/.bin/vitest run "${spa[@]}"); 
 esito=0
 # Solo le righe dell'errore: il sorgente e i log mostrati da pytest possono nominare le stesse parole.
 nome_nuovo() {
-  grep -E '^(E  |FAILED |TypeError|ReferenceError)' "$1" | grep -v "'NoneType' object" |
-    grep -E "(ImportError|ModuleNotFoundError|NameError|ReferenceError): |AttributeError: .*(has no attribute|does not have the attribute)|unexpected keyword argument|is not a function" >/dev/null
+  grep -E '^(E  |FAILED |TypeError|ReferenceError|Error: Element type is invalid)' "$1" | grep -v "'NoneType' object" |
+    grep -E "(ImportError|ModuleNotFoundError|NameError|ReferenceError): |AttributeError: .*(has no attribute|does not have the attribute)|unexpected keyword argument|is not a function|Element type is invalid" >/dev/null
 }
 
 check() { # nome comando
