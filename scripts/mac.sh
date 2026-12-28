@@ -27,7 +27,7 @@ stop() { echo "[mac] $*" >&2; exit 1; }
 
 apfs() {
   [ -z "${LIMEN_MAC_PROVA:-}" ] || return 0
-  diskutil info "$1" | grep -q 'File System Personality: *.*APFS' ||
+  grep -q 'File System Personality: *.*APFS' <<<"$(diskutil info "$1")" ||
     stop "$1 non è APFS. Non lo formatto: decidi tu."
 }
 

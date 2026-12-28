@@ -125,6 +125,13 @@ def stubbed(monkeypatch: pytest.MonkeyPatch) -> None:
         return {"tasks": {"archive": "ok", "canary": "ok", "prune": "ok"}}
 
     monkeypatch.setattr(nightly, "_weather_batch", weather_batch)
+
+    async def radar(_deps: object) -> dict[str, object]:
+        # Con RADAR_ARCHIVE__CARTELLA impostata i due passi scrivono in quella cartella.
+        return {"status": "skipped"}
+
+    monkeypatch.setattr(nightly, "_radar_archivio", radar)
+    monkeypatch.setattr(nightly, "_piogge_rare", radar)
     monkeypatch.setattr(nightly, "_fwi_pioggia_osservata", fwi_pioggia)
     monkeypatch.setattr(nightly, "_storage", storage)
     monkeypatch.setattr(nightly, "_shadow_ml", shadow)

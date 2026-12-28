@@ -248,7 +248,7 @@ The `Makefile` holds only these; everything else is in
 | `make up` | starts the whole stack (Open-Meteo and IRENE included), waits for the API and runs `limen seed`; idempotent |
 | `make down` | stops the whole stack; volumes stay |
 | `make deploy` | updates production to `origin/main` with the GHCR images, only with CI green ([below](#updating-production-make-deploy)) |
-| `make check` | the gate before a commit: lint + typecheck + tests + doc links (`make test`, `make lint`, `make format`, `make typecheck` one at a time) |
+| `make check` | the gate before a PR, `scripts/gate.sh full`: lint, format, types, tests with coverage, doc links, the SPA when touched; `scripts/gate.sh` is the quick one (`make test`, `make lint`, `make format`, `make typecheck` one at a time) |
 
 A full rebuild is `make down && make build && make up`. `make help` prints
 the list.
@@ -1281,7 +1281,7 @@ by what needs them:
 ## Testing and quality gates
 
 ```bash
-make check                 # the gate: lint + typecheck + tests (coverage ≥ 80 %) + doc links
+make check                 # the gate, scripts/gate.sh full: lint, types, tests (coverage ≥ 80 %), doc links, SPA when touched
 make test                  # unit + integration (testcontainers)
 make lint && make format   # ruff
 make typecheck             # mypy --strict on src/
