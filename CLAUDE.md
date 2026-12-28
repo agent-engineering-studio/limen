@@ -168,7 +168,7 @@ short row here and its reasoning there.
   requirements `FR-001`, success criteria `SC-001`. The plan goes in `docs/superpowers/plans/`,
   and each task says `Covers: FR-001`.
 - **Order:** spec → user's approval → plan → `limen-converge plan` → code → `limen-converge code`
-  and `invariant-reviewer` → PR.
+  and the PR reviewers (`invariant-reviewer`, `bug-reviewer`) → PR.
 - If the intent changes, update the spec first. A spec never overrides an invariant.
 - New specs, plans, skills, agents and rule files are written in English.
 
@@ -181,11 +181,12 @@ before reaching for raw bash:
 
 | Skill | When |
 |-------|------|
-| `code-review` | Before pushing any non-trivial diff. Use `--fix` to apply findings. |
+| `code-review` | A further review on request. The PR reviewers start by themselves, see below. |
 | `simplify` | Quick post-edit cleanup pass (same engine as `code-review --fix`). |
 | `run` | When you need to actually run `limen seed` / `limen migrate` / `limen monitor-once` to see output. |
 | `claude-api` | Any change to the Anthropic factory in `agents/llm_factory/` or to the LiteLLM model roles. |
 | `limen-spec` | Before a new feature or a change crossing several areas: writes the spec with numbered requirements. |
+| `limen-bugfix` | Anything broken: red test or CI, error, stuck job, wrong value. Starts by itself: cause, failing test, fix, proof, each by a different agent (small ones: the main session). |
 | `limen-converge` | After the plan (`plan`) and before the PR (`code`) of a change that has a spec: what is not covered yet. |
 | `limen-refresh` | Daily 10:00 update of the data and the public site (`scripts/refresh.sh`: backup, cycle, export, publish, verify). |
 | `limen-wiki` | Update `#/come-funziona` and `#/integrazioni` (sources `docs/guida/*.md`, IT + EN) from docs, YAML and code; proposes/builds anatomy figures. |
@@ -209,6 +210,22 @@ Markdown file each, YAML frontmatter (`name`, `description`, `model`,
 prompt in the body. Delegate to them to keep verbose output (test logs, grep
 dumps, SQL results) out of the main context; invoke explicitly with
 `@agent-<name>`.
+
+### Checks that start by themselves (`.claude/settings.json`, `.claude/hooks/`)
+
+| When | What happens |
+|---|---|
+| Edit of a migration already on `main` | blocked |
+| Edit of a Python file | formatted, ruff findings shown at once |
+| Commit of a fix that changes code with no test | a question: add the test, or say why none is possible |
+| `gh pr create` | blocked until the full gate has run on that exact content and the reviewers of its tier have read it; a later fix of ≤ 60 lines in files they saw keeps the review, except in `config/` and migrations |
+
+The tier comes from the changed files (`python3 .claude/hooks/receipts.py status`): `light` (texts,
+images) asks for the gate only; `normal` adds `invariant-reviewer` and `bug-reviewer`; `top` (config,
+scoring, migrations, alerts) asks for the most care: `migration-reviewer` joins for migrations,
+`scoring-analyst` for hazard configs, scoring and the alert rule. Start the missing agents
+without asking the user, reviewers in parallel and with the branch checked out here. Check every finding on the code, unchanged files
+included, before fixing or reporting it. `LIMEN_PR_SKIP="<reason>"` only when the user says so.
 
 ### Tech lead and implementers
 
@@ -242,8 +259,11 @@ models, in parallel.
 | `code-searcher` | `haiku`, effort low | Mechanical: grep and list `file:riga`, no judgement | Read, Grep, Glob — no CLAUDE.md | Before renaming or changing a signature; any "where is X used" |
 | `gate-runner` | `haiku`, effort low | Runs commands and compresses output; never decides a fix | Bash, Read, Grep, Glob — no CLAUDE.md | After every change, before a commit (ruff, mypy, pytest unit, SPA) |
 | `mechanic` | `haiku`, effort low | Applies text already decided, no judgement | Read, Grep, Glob, Edit, Write, Bash — no CLAUDE.md | Renames over a given list, IT/EN strings given verbatim, links, fixtures |
+| `bug-investigator` | `opus`, effort high | Causal reasoning across files; a wrong cause wastes every later step | read-only + single tests | First step of `limen-bugfix` |
+| `test-writer` | `sonnet`, effort medium | A test against a known cause and a given expected value | Read, Grep, Glob, Bash, Edit, Write — tests only | After the cause, before the fix; never the fixer |
 | `py-implementer` | `sonnet`, effort medium | Writes code against a fixed contract and a given test | Read, Grep, Glob, Bash, Edit, Write | One Python/SQL task of an approved plan |
 | `spa-implementer` | `sonnet`, effort medium | Same, for the SPA | Read, Grep, Glob, Bash, Edit, Write | One `frontend/` task of an approved plan |
+| `bug-reviewer` | `sonnet`, effort high | Run-time bugs, on a different model from `invariant-reviewer`: different blind spots | read-only + git | Before every PR that changes code, in parallel with `invariant-reviewer` |
 | `migration-reviewer` | `sonnet`, effort high | Checklist review with SQL reasoning, narrow scope | read-only + git | Every new `NNN_*.sql` |
 | `db-inspector` | `sonnet`, effort medium | Writes correct SQL against a known schema; read-only transaction | Bash (psql via `docker exec`), read-only | When a number from the DB beats a guess. **Operational DB: needs user approval** |
 | `source-prober` | `sonnet`, effort medium | Reads the client, reproduces the call, compares formats | Bash (curl), WebFetch, read-only | An integration returns empty/zero — before blaming credentials or quota |
@@ -377,6 +397,7 @@ make format                 # ruff format
 make typecheck              # mypy --strict on src/
 make check                  # scripts/gate.sh full: what CI checks, in parallel (book and images stay in CI)
 scripts/gate.sh             # the quick gate: no integration tests
+scripts/red_green.sh T      # the proof of a fix: test T is red on the old code, green now (LIMEN_REPEAT=n)
 ```
 
 **On the x86 server (`/srv/appdata/git/limen`)** there is no Node — the SPA

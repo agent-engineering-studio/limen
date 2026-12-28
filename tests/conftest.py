@@ -30,6 +30,16 @@ SEED_SMALL_AOI = "it-valle-d-aosta"
 
 
 @pytest.fixture(autouse=True)
+def _senza_il_env_vero(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`limen.cli.main` carica il `.env` nel processo, risalendo le cartelle.
+
+    In un worktree trova quello del checkout principale: un test che chiama `main()` lasciava ai
+    successivi la connessione e le chiavi della macchina. In CI non c'è un `.env`, quindi era verde.
+    """
+    monkeypatch.setenv("LIMEN_SENZA_DOTENV", "1")
+
+
+@pytest.fixture(autouse=True)
 def _retry_without_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
     """La policy di `_http` riprova come in produzione, ma senza aspettare.
 

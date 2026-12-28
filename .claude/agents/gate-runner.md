@@ -14,7 +14,8 @@ Dalla radice del repository o del worktree che ti è stato indicato
 
 - prima di un commit: `scripts/gate.sh`;
 - prima di una PR, o se ti chiedono il **gate completo**: `scripts/gate.sh full`
-  (anche integrazione e copertura).
+  (anche integrazione e copertura; lascia la ricevuta
+  che serve per aprire la PR, quindi va lanciato dopo il commit).
 
 Usa un timeout di 600000 ms. Lo script lancia le parti insieme, sceglie da solo se
 serve la SPA o `satellite/`, e stampa `OK`, `FAIL` o `SALTATO` per ognuna con le

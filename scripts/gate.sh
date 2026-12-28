@@ -5,14 +5,15 @@
 #   scripts/gate.sh full     prima di una PR: anche integrazione ed e2e, con la copertura della CI
 #
 # Le parti girano insieme e ognuna scrive il suo log: si vedono tutti gli errori, non il primo.
-# SALTATO non è verde.
+# Un «full» verde lascia una ricevuta legata al contenuto dei file, non al commit: la legge l'hook
+# che apre le PR (.claude/hooks/pr_guard.py). SALTATO non è verde: niente ricevuta.
 # Esce con 0 = verde, 1 = un errore, 3 = qualcosa di saltato.
 set -uo pipefail
 
 MODE="${1:-fast}"
 case "$MODE" in
   fast | full) ;;
-  -h | --help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h | --help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) echo "uso: scripts/gate.sh [fast|full]" >&2; exit 2 ;;
 esac
 
@@ -76,6 +77,8 @@ spazi() {
 }
 
 # --inexact: non toglie il gruppo `dl` (torch, 2,8 GB) a chi l'ha installato.
+TREE=""
+[ "$MODE" = full ] && { TREE="$(python3 .claude/hooks/receipts.py tree)" || exit 1; }
 uv sync -q --all-groups --no-group dl --inexact || { echo "FAIL  uv sync"; exit 1; }
 
 # Il job pre-commit della CI guarda ogni .py versionato, non solo src e tests.
@@ -144,4 +147,7 @@ touched '^(docs/book/|frontend/)' && echo "solo in CI: il libro e la demo (docs.
 touched '^(infra/docker/|pyproject\.toml$|uv\.lock$|frontend/package)' && echo "solo in CI: l'immagine dell'API (docker-pr)"
 [ "$failed" = 1 ] && exit 1
 [ "$skipped" = 1 ] && exit 3
+if [ "$MODE" = full ]; then
+  python3 .claude/hooks/receipts.py write gate "$TREE" || { echo "verde, ma senza ricevuta"; exit 3; }
+fi
 rm -rf "$LOGS"
