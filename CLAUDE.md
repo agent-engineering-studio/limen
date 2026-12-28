@@ -226,6 +226,8 @@ scoring, migrations, alerts) asks for the most care: `migration-reviewer` joins 
 `scoring-analyst` for hazard configs, scoring and the alert rule. Start the missing agents
 without asking the user, reviewers in parallel and with the branch checked out here. Check every
 finding on the code, unchanged files included, before fixing or reporting it. `LIMEN_PR_SKIP="<reason>"` only when the user says so.
+Merge only after `gh pr checks <n> --required --watch` is green, never with `gh pr merge --auto`: it
+merged #1136 while the CI was still running.
 
 ### Tech lead and implementers
 

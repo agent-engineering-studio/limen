@@ -92,3 +92,10 @@ def test_il_nome_che_manca_vale_se_e_il_bug(repo: Path) -> None:
         check=False,
     )
     assert esito.returncode == 0, esito.stdout + esito.stderr
+
+
+def test_senza_python_non_e_una_prova_mancata(repo: Path) -> None:
+    (repo / TEST).write_text("def test_a():\n    assert True\n")
+    env = {**_ambiente(), "LIMEN_PYTHON": str(repo / "non-c-e")}
+    esito = subprocess.run([str(SCRIPT), TEST], cwd=repo, env=env, capture_output=True, check=False)
+    assert esito.returncode == 2
