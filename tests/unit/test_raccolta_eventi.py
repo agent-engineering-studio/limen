@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, nullcontext
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -289,6 +291,11 @@ def test_un_buco_del_dato_non_cancella_le_ore_misurate() -> None:
     assert esito(salita)[0] == "contemporanea"
 
 
+@asynccontextmanager
+async def _connessione_finta() -> AsyncIterator[Any]:
+    yield SimpleNamespace(transaction=lambda: nullcontext())
+
+
 async def test_un_fact_check_a_mano_non_si_sovrascrive(monkeypatch: pytest.MonkeyPatch) -> None:
     from limen.api.jobs import raccolta_eventi as job
     from limen.data.repos.candidati_eventi_repo import Salvato
@@ -331,7 +338,7 @@ async def test_un_fact_check_a_mano_non_si_sovrascrive(monkeypatch: pytest.Monke
     monkeypatch.setattr(job.candidati_eventi_repo, "ha_omonimi", senza_omonimi)
     monkeypatch.setattr(job.candidati_eventi_repo, "slug_di_un_altro", senza_omonimi)
     monkeypatch.setattr(job.verifiche_eventi_repo, "esiste", esiste)
-    monkeypatch.setattr(job.verifiche_eventi_repo, "upsert", vietato)
+    monkeypatch.setattr(job.verifiche_eventi_repo, "inserisci_se_manca", vietato)
     monkeypatch.setattr(job.anticipo_repo, "misura", vietato)
     esiti: Counter[str] = Counter()
     await job._registra(HazardType.LANDSLIDE, _evento(), [], esiti)
@@ -407,7 +414,7 @@ async def test_un_evento_gia_verificato_non_si_rimisura(monkeypatch: pytest.Monk
     monkeypatch.setattr(job.candidati_eventi_repo, "fondi", fondi)
     monkeypatch.setattr(job.candidati_eventi_repo, "risolvi_comuni", risolvi)
     monkeypatch.setattr(job.anticipo_repo, "misura", vietato)
-    monkeypatch.setattr(job.verifiche_eventi_repo, "upsert", vietato)
+    monkeypatch.setattr(job.verifiche_eventi_repo, "inserisci_se_manca", vietato)
     esiti: Counter[str] = Counter()
     await job._registra(HazardType.LANDSLIDE, _evento(), [], esiti)
     assert esiti == Counter({"gia_verificato": 1})
@@ -450,8 +457,9 @@ async def test_un_secondo_incidente_lo_stesso_giorno_ha_il_suo_slug(
     async def misura(**kw: object) -> dict[str, object]:
         return _misura()
 
-    async def upsert(v: object) -> None:
-        scritte.append(v.slug)  # type: ignore[attr-defined]
+    async def inserisci(conn: object, v: Any) -> tuple[bool, None]:
+        scritte.append(v.slug)
+        return True, None
 
     async def niente(*a: object, **kw: object) -> None:
         return None
@@ -463,7 +471,8 @@ async def test_un_secondo_incidente_lo_stesso_giorno_ha_il_suo_slug(
     monkeypatch.setattr(job.candidati_eventi_repo, "segna", niente)
     monkeypatch.setattr(job.candidati_eventi_repo, "prenota", niente)
     monkeypatch.setattr(job.verifiche_eventi_repo, "esiste", esiste)
-    monkeypatch.setattr(job.verifiche_eventi_repo, "upsert", upsert)
+    monkeypatch.setattr(job.verifiche_eventi_repo, "inserisci_se_manca", inserisci)
+    monkeypatch.setattr(job, "acquire", _connessione_finta)
     monkeypatch.setattr(job.anticipo_repo, "misura", misura)
     esiti: Counter[str] = Counter()
     await job._registra(HazardType.LANDSLIDE, _evento(), [], esiti)
@@ -580,8 +589,7 @@ async def test_una_registrazione_interrotta_si_riprende_con_lo_stesso_slug(
     from limen.api.jobs import raccolta_eventi as job
     from limen.data.repos.candidati_eventi_repo import Salvato
 
-    # Il giro prima ha prenotato lo slug e scritto la verifica, poi è caduto
-    # prima della frana: la verifica esiste, ma è nostra, non un fact check.
+    # Il giro prima ha prenotato lo slug ed è caduto prima di scrivere.
     scritte: list[str] = []
     frane: list[object] = []
     segnati: list[dict[str, object]] = []
@@ -609,11 +617,11 @@ async def test_una_registrazione_interrotta_si_riprende_con_lo_stesso_slug(
     async def misura(**kw: object) -> dict[str, object]:
         return _misura()
 
-    async def upsert(v: Any) -> tuple[object, str]:
+    async def inserisci(conn: object, v: Any) -> tuple[bool, tuple[object, str]]:
         scritte.append(v.slug)
-        return (object(), "P10")
+        return True, (object(), "P10")
 
-    async def landslide(righe: list[object]) -> None:
+    async def landslide(righe: list[object], conn: object) -> None:
         frane.extend(righe)
 
     async def segna(id_: int, **kw: object) -> None:
@@ -624,7 +632,8 @@ async def test_una_registrazione_interrotta_si_riprende_con_lo_stesso_slug(
     monkeypatch.setattr(job.candidati_eventi_repo, "segna", segna)
     monkeypatch.setattr(job.candidati_eventi_repo, "prenota", vietato)
     monkeypatch.setattr(job.verifiche_eventi_repo, "esiste", vietato)
-    monkeypatch.setattr(job.verifiche_eventi_repo, "upsert", upsert)
+    monkeypatch.setattr(job.verifiche_eventi_repo, "inserisci_se_manca", inserisci)
+    monkeypatch.setattr(job, "acquire", _connessione_finta)
     monkeypatch.setattr(job.anticipo_repo, "misura", misura)
     monkeypatch.setattr(job, "landslide_upsert", landslide)
     monkeypatch.setattr(job, "frana_da_verifica", lambda v, *a: v.slug)

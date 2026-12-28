@@ -51,9 +51,11 @@ class VerificaEvento:
     fonti: tuple[dict[str, Any], ...] = ()
 
 
-async def _scrivi(conn: asyncpg.Connection, v: VerificaEvento) -> tuple[Point, str] | None:
-    """Scrive o aggiorna la verifica; restituisce il punto registrato e la sua
-    precisione.
+async def _scrivi(
+    conn: asyncpg.Connection, v: VerificaEvento, *, riscrivi: bool = True
+) -> asyncpg.Record | None:
+    """Scrive la verifica; restituisce la riga (``geom``, ``precisione_luogo``), o
+    ``None`` se lo slug c'è già e ``riscrivi`` è falso.
 
     Senza un punto dalla notizia vale il centroide dei comuni, a precisione
     P10 per un comune e P100 per più d'uno: è quello che ITALICA scrive per un
@@ -64,7 +66,7 @@ async def _scrivi(conn: asyncpg.Connection, v: VerificaEvento) -> tuple[Point, s
     precisione = v.precisione_luogo
     if v.punto is None:
         precisione = "P10" if len(v.comuni) == 1 else "P100"
-    row = await conn.fetchrow(
+    return await conn.fetchrow(
         """
         WITH p AS (
             SELECT COALESCE(
@@ -102,6 +104,7 @@ async def _scrivi(conn: asyncpg.Connection, v: VerificaEvento) -> tuple[Point, s
             adesso_classe_max     = EXCLUDED.adesso_classe_max,
             misura                = EXCLUDED.misura,
             aggiornato_at         = now()
+        WHERE $19::boolean
         RETURNING geom, precisione_luogo
         """,
         v.slug,
@@ -122,7 +125,12 @@ async def _scrivi(conn: asyncpg.Connection, v: VerificaEvento) -> tuple[Point, s
         m.get("fondo_classe_max"),
         m.get("adesso_classe_max"),
         json.dumps(m, default=str),
+        riscrivi,
     )
+
+
+def _punto(row: asyncpg.Record | None) -> tuple[Point, str] | None:
+    """Il punto registrato e la sua precisione."""
     if row is None or not isinstance(row["geom"], Point):
         return None
     return row["geom"], str(row["precisione_luogo"])
@@ -152,7 +160,15 @@ async def _gia(conn: asyncpg.Connection, v: VerificaEvento) -> str | None:
 async def upsert(v: VerificaEvento) -> tuple[Point, str] | None:
     """Scrive o aggiorna la verifica (vedi ``_scrivi``)."""
     async with acquire() as conn:
-        return await _scrivi(conn, v)
+        return _punto(await _scrivi(conn, v))
+
+
+async def inserisci_se_manca(
+    conn: asyncpg.Connection, v: VerificaEvento
+) -> tuple[bool, tuple[Point, str] | None]:
+    """Scrive la verifica solo se lo slug è libero: ``(scritta, punto)``."""
+    row = await _scrivi(conn, v, riscrivi=False)
+    return row is not None, _punto(row)
 
 
 async def inserisci_nuovo(v: VerificaEvento) -> tuple[str | None, tuple[Point, str] | None]:
@@ -167,7 +183,7 @@ async def inserisci_nuovo(v: VerificaEvento) -> tuple[str | None, tuple[Point, s
         )
         if (gia := await _gia(conn, v)) is not None:
             return gia, None
-        return None, await _scrivi(conn, v)
+        return None, _punto(await _scrivi(conn, v))
 
 
 async def esiste(slug: str) -> bool:

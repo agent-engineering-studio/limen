@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+import asyncpg
 from shapely.geometry.base import BaseGeometry
 
 from limen.core.logging import get_logger
@@ -41,16 +43,18 @@ class LandslideEvent:
     attributes: dict[str, Any] | None = None
 
 
-async def upsert_many(items: Iterable[LandslideEvent]) -> int:
-    """Insert-or-update each event by id, in a single transaction."""
+async def upsert_many(
+    items: Iterable[LandslideEvent], conn: asyncpg.Connection | None = None
+) -> int:
+    """Insert-or-update each event by id, in a single transaction (the caller's with ``conn``)."""
     items_list = list(items)
     if not items_list:
         return 0
 
-    async with acquire() as conn, conn.transaction():
+    async with nullcontext(conn) if conn else acquire() as c, c.transaction():
         for e in items_list:
             attrs_json = json.dumps(e.attributes or {}, default=str)
-            await conn.execute(
+            await c.execute(
                 """
                 INSERT INTO landslide_events (
                     id, source, event_time, temporal_accuracy, geographic_accuracy,

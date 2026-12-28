@@ -5,9 +5,12 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
+
+import asyncpg
 
 from limen.core.models.hazard import HazardType
 from limen.data.db import acquire
@@ -283,18 +286,24 @@ async def in_sospeso() -> list[tuple[HazardType, Salvato]]:
 
 async def prenota(id_: int, *, comuni: list[str], slug: str) -> None:
     """Lo slug al candidato prima di scrivere la verifica, senza cambiarne lo
-    stato: se una scrittura dopo fallisce, il giro seguente riconosce la
-    verifica come propria e riprende, invece di scambiarla per un fact check
-    a mano."""
+    stato: se il giro si interrompe, il seguente lo riprende
+    (``in_sospeso``), e un altro incidente non prende lo stesso slug."""
     async with acquire() as conn:
         await conn.execute(
             "UPDATE candidati_eventi SET comuni = $2, slug = $3 WHERE id = $1", id_, comuni, slug
         )
 
 
-async def segna(id_: int, *, stato: str, comuni: list[str], slug: str | None) -> None:
-    async with acquire() as conn:
-        await conn.execute(
+async def segna(
+    id_: int,
+    *,
+    stato: str,
+    comuni: list[str],
+    slug: str | None,
+    conn: asyncpg.Connection | None = None,
+) -> None:
+    async with nullcontext(conn) if conn else acquire() as c:
+        await c.execute(
             "UPDATE candidati_eventi SET stato = $2, comuni = $3, slug = $4 WHERE id = $1",
             id_,
             stato,
