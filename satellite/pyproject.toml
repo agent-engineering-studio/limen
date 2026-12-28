@@ -14,6 +14,7 @@ dependencies = [
     "rasterio>=1.4",
     "terratorch==1.2.17",
     "torch==2.16.0",
+    "torchvision==0.29.2",
     "uvicorn>=0.30",
 ]
 
@@ -28,7 +29,8 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/limen_satellite"]
 
-# Solo CPU: le ruote CUDA peserebbero qualche gigabyte per niente.
+# Solo CPU: le ruote CUDA peserebbero qualche gigabyte per niente. torchvision dallo stesso
+# indice di torch: quella di PyPI, su Linux, non carica i suoi operatori e nessun modello parte.
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
@@ -36,6 +38,7 @@ explicit = true
 
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 
 [tool.ruff]
 line-length = 100
