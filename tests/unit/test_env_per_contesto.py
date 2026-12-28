@@ -91,7 +91,8 @@ def test_script_e_settings_danno_lo_stesso_valore(clone: Path) -> None:
 def test_i_knob_di_os_getenv_arrivano_dai_contesti(clone: Path) -> None:
     """`LIMEN_DEM_RASTER` e simili non passano da Settings ma da `_load_dotenv`."""
     (clone / "env" / "static-data.env").write_text("LIMEN_DEM_RASTER=/dtm.tif\n")
-    ambiente = {k: v for k, v in os.environ.items() if k != "LIMEN_DEM_RASTER"}
+    tolte = {"LIMEN_DEM_RASTER", "LIMEN_SENZA_DOTENV"}
+    ambiente = {k: v for k, v in os.environ.items() if k not in tolte}
     codice = (
         "import os; from limen.cli.main import _load_dotenv; _load_dotenv();"
         "print(os.environ['LIMEN_DEM_RASTER'])"
