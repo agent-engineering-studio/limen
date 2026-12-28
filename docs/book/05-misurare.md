@@ -369,7 +369,7 @@ singolo incendio:
 | 2024 | Calabria | 391 | 55,5 % | 24,2 % | 2,3 | 54 h |
 | 2025 | Sicilia | 1.631 | 68,9 % | 42,5 % | 1,6 | 58 h |
 
-*Fonti: CLAUDE.md (Basilicata, versione 1.0.0) e issue #295 (versione 1.0.0,
+*Fonti: docs/commands.md (Basilicata, versione 1.0.0) e issue #295 (versione 1.0.0,
 backtest del 7 novembre 2026). Con la 1.1.0 «alto» cambia di 0-2 punti.*
 
 Due cose da notare. Il preavviso è di **due-tre giorni**: la catena meteo

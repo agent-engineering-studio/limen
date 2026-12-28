@@ -261,30 +261,30 @@ reasons and the rules for adding one are in `.claude/rules/agents.md`: read it b
 
 ## Common commands
 
-The full annotated list, one line per command with its env knobs, is in
-[`docs/commands.md`](./docs/commands.md): look there before running a `limen` command you do not know.
+The main commands, annotated with their env knobs, are in [`docs/commands.md`](./docs/commands.md), with
+the quirks of the x86 server (no Node there); the complete list is `uv run limen --help`.
 
 ```bash
 uv sync --all-groups        # Python dependencies
-scripts/gate.sh             # the quick gate, before a commit
+scripts/gate.sh             # the quick gate, before a commit: no integration tests
 make check                  # the full gate, before a PR (scripts/gate.sh full)
 scripts/red_green.sh T      # the proof of a fix: test T is red on the old code, green now
 uv run pytest tests/unit    # fast, no Docker
 make up / make down         # the whole stack; make deploy = production, only with CI green
-uv run limen --help         # ~40 subcommands: migrate, seed, cycle, monitor-once, backtest, lab …
+uv run limen --help         # 100+ subcommands: migrate, seed, cycle, monitor-once, backtest, lab …
 scripts/load_static_data.sh # the one path for static data
 scripts/refresh.sh          # the daily update of data and public site
 ( cd frontend && npm run dev )
 ```
 
-Commands that write (`migrate`, `seed`, `cycle`, `monitor-once`, `refresh.sh`, `make up`/`deploy`) act on
-real data: know which database `.env` points at first.
+Many commands write, and `restore` overwrites the database. Unless a command's description says
+read-only or measure only, assume it writes, and check which database `.env` points at first.
 
 ---
 
 ## Repository map
 
-`src/limen/`: `config/hazards/` every scoring number; `core/` pure logic and engines; `agents/` workflows,
+`src/limen/`: `config/hazards/` every scoring number; `core/` domain logic (the engines in `core/scoring/` are pure); `agents/` workflows,
 executors, LLM; `integrations/` one package per source; `data/` database, migrations (immutable), repos;
 `api/` routes and jobs; `ml/`; `cli/`. `frontend/` is its own npm workspace. The annotated tree is in
 [`docs/commands.md`](./docs/commands.md#repository-map).

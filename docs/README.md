@@ -43,7 +43,7 @@ Limen aiuta a decidere. I suoi risultati sono stime, **non allerte ufficiali del
 |---|---|
 | [Installare Limen](./guida/installare.md) ([EN](./guida/installare.en.md)) | Dal download alla prima mappa |
 | [Il manuale](./manuale.md) ([EN](./manual.md)) | Tutto: configurazione, comandi, licenze |
-| [Comandi e mappa del repository](./commands.md) (in inglese) | Ogni comando `limen` con le sue variabili, dove sta il codice, stato delle fasi |
+| [Comandi e mappa del repository](./commands.md) (in inglese) | I comandi principali con le loro variabili, dove sta il codice, stato delle fasi |
 | [Parla con Limen da Claude](./claude-mcp.md) | Il server MCP e i suoi strumenti |
 | [Demo su un'area piccola](./demo.md) | Provarlo senza i dati di tutta l'Italia |
 | [Deployment](./deployment.md) | Metterlo in servizio su un server |

@@ -21,7 +21,7 @@ legenda, home e popup).
 | Il layer machine learning | `src/limen/ml/`, `agents/executors/shadow_challenger.py` | `docs/ml.md`, `docs/divulgazione/03-*`, `docs/iot.md` (sensori in-situ) |
 | Il layer AI | `agents/chat_agents/` (+ `prompts/*.it.md`), `agents/llm_factory/`, `src/limen/knowledge/` | `docs/inference.md`, `docs/grounding.md`, `docs/divulgazione/05-*`, `CLAUDE.md` «LLM is non-authoritative», «quality-local» |
 | Leggere i dati per prevedere un disastro | `frontend/src/content/verifiche/*.json` (casi verificati) | `docs/artifacts/backtest_oct_2018.md`, `docs/warning-logic.md` |
-| Limiti dichiarati | `CLAUDE.md` § Phase boundary | `docs/warning-logic.md` § 8, `docs/divulgazione/03-*` § Cosa manca |
+| Limiti dichiarati | `docs/commands.md` § Phase boundary | `docs/warning-logic.md` § 8, `docs/divulgazione/03-*` § Cosa manca |
 | La tecnologia | `docker-compose*.yml`, `infra/`, `pyproject.toml`, `frontend/package.json` | `docs/architecture.md`, `docs/deployment.md`, `docs/divulgazione/06-*`, `docs/manual.md` § Perché queste scelte |
 | Glossario | — | `docs/divulgazione/glossario.md` |
 

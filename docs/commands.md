@@ -127,7 +127,7 @@ Only what `ls` does not say:
 
 ```
 src/limen/
-├── cli/                 # `limen` entry point, ~40 subcommands
+├── cli/                 # `limen` entry point, 100+ subcommands
 ├── config/hazards/      # landslide|flood|wildfire|cascades.yaml — every scoring number
 ├── agents/
 │   ├── llm_factory/     # ChatClient Protocol + providers + resolver + budget
