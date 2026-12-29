@@ -10,6 +10,8 @@ paths:
   - "src/limen/api/jobs/nowcast_monitoring.py"
   - "src/limen/api/jobs/firms_monitoring.py"
   - "src/limen/api/jobs/forecast_history.py"
+  - "src/limen/cli/monitor_once.py"
+  - "src/limen/mcp/tools.py"
 ---
 
 # Notifiche: operatori e iscritti al bot

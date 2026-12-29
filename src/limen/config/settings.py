@@ -671,8 +671,8 @@ class NotificationsSettings(BaseSettings):
 
     rate_limit: RateLimitSettings = Field(default_factory=RateLimitSettings)
 
-    # When the list is empty no channels are constructed; the workflow
-    # logs alerts as if `alert_dispatch` were still the V1 stub.
+    # When the list is empty no channels are constructed: alerts are
+    # recorded with no outcome and reach nobody.
     enabled_channels: list[Literal["telegram", "mqtt", "email", "webhook"]] = Field(
         default_factory=list
     )

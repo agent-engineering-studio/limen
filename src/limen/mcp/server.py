@@ -146,7 +146,9 @@ Read tools (open):
 
 Admin tools (MCP_ADMIN_TOKEN, fail-closed):
 * run_monitor(aoi_id, admin_token, cell_limit?, hazard?) → run the full
-  monitoring workflow once for an AOI.
+  monitoring workflow once for an AOI. It computes and saves the scores, and
+  never sends or records an alert: an empty `dispatched_alerts` is not calm,
+  read `high_or_above`. The hourly sweep sends the alerts.
 * build_report(admin_token) → generate the static HTML risk report once
   (idempotent). Recurring builds already run via APScheduler. Landslide only.
 * forecast_history(admin_token, aoi_ids?, hazard?) → persist the per-cell
@@ -412,7 +414,7 @@ async def tool_run_monitor(
     cell_limit: int | None = None,
     hazard: str | None = None,
 ) -> dict[str, Any]:
-    """Run the monitoring workflow once for an AOI (admin only)."""
+    """Run the monitoring workflow once for an AOI; it sends no alert (admin only)."""
     try:
         return await run_monitor(
             aoi_id, admin_token=admin_token, cell_limit=cell_limit, hazard=hazard
