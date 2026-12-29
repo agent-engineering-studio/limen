@@ -470,8 +470,16 @@ async def test_run_monitor_reports_what_the_workflow_did(
 
     import limen.agents.workflows.main_workflow as wf
 
-    monkeypatch.setattr(wf, "build_hazard_workflow", lambda _hz, **_k: _Workflow())
+    built_with: list[Any] = []
+
+    def _build(_hz: Any, deps: Any = None, **_k: Any) -> _Workflow:
+        built_with.append(deps)
+        return _Workflow()
+
+    monkeypatch.setattr(wf, "build_hazard_workflow", _build)
     out = await tools.run_monitor("it-puglia", admin_token=_admin, hazard="flood")
+    # Uno sweep a mano non spedisce: niente dipendenze, niente dispatcher (#1144).
+    assert built_with == [None]
     assert out == {
         "aoi_id": "it-puglia",
         "hazard": "flood",

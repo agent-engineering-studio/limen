@@ -17,8 +17,12 @@ Pipeline:
 6. Stash human-readable strings on ``ctx.dispatched_alerts`` so the
    monitor endpoint can surface them.
 
-Graceful degradation: with no dispatcher (V1 stub mode) or no channels
-at all, step 5 still runs, so the next workflow run won't re-fire. When
+With no dispatcher at all (a sweep launched by hand: ``limen monitor-once``,
+the MCP ``run_monitor``) the step does nothing: nobody is told and nothing
+is recorded, or the dedup would silence the hourly sweep's real alert (#1144).
+
+Graceful degradation: with a dispatcher that has no channels, step 5 still
+runs, so the next workflow run won't re-fire. When
 every channel answers ``False`` (a listed channel without credentials
 included) nobody got the alert: no dedup row is written and the next run
 retries.
@@ -154,8 +158,7 @@ class AlertDispatchExecutor(Executor):
     The executor accepts:
 
     * ``dispatcher`` — the :class:`NotificationDispatcher`. ``None``
-      keeps Phase 4's logging-stub behaviour for environments without
-      any channels configured (this is what tests rely on).
+      means "do not alert": no message, no subscriber queue, no row.
     * ``alert_settings`` — overrides ``Settings.alert`` (useful for
       tests that need a deterministic ``now`` or a custom threshold).
     """
@@ -219,6 +222,9 @@ class AlertDispatchExecutor(Executor):
     async def run(self, ctx: MonitoringContext) -> MonitoringContext:
         if ctx.assessment is None:
             log.warning("alert_dispatch.skip", reason="no assessment in ctx")
+            return ctx
+        if self._dispatcher is None:
+            log.info("alert_dispatch.skip", reason="no dispatcher", aoi_id=ctx.aoi_id)
             return ctx
 
         alert_settings = self._settings(None)
@@ -349,7 +355,7 @@ class AlertDispatchExecutor(Executor):
         # Rate limit: il conteggio è per canale, quindi il verdetto lo decide
         # il canale **più carico**. Spedire a metà dei canali e accodare per
         # l'altra metà darebbe due messaggi diversi sullo stesso evento.
-        canali = self._dispatcher.channel_names if self._dispatcher is not None else []
+        canali = self._dispatcher.channel_names
         carico = max([await sends_last_hour(c, now=now) for c in canali], default=0)
         verdict = rate_limit_verdict(
             sends_last_hour=carico,
@@ -402,16 +408,7 @@ class AlertDispatchExecutor(Executor):
             aggregates=_to_summaries(aggregates),
             summary_override=summarise_comuni_it(aggregates),
         )
-        outcomes: dict[str, bool] = {}
-        if self._dispatcher is not None:
-            outcomes = await self._dispatcher.dispatch(payload)
-        else:
-            log.info(
-                "alert_dispatch.stub",
-                aoi_id=ctx.aoi_id,
-                cells=len(deduped),
-                note="no notification dispatcher configured; logging only",
-            )
+        outcomes = await self._dispatcher.dispatch(payload)
         if outcomes and not any(outcomes.values()):
             # Come per il comune e il digest: senza una consegna niente righe
             # di dedup, così lo sweep dopo riprova invece di tacere.

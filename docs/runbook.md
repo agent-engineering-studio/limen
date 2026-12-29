@@ -313,7 +313,7 @@ un registro che non risponde dà «non misurato», non un errore.
 ## Comandi operativi comuni
 
 ```bash
-# Workflow one-shot per un'AOI (usa i canali configurati via env)
+# Workflow one-shot per un'AOI: calcola e salva i punteggi, non spedisce allerte
 LIMEN_MONITOR_AOI=it-puglia uv run limen monitor-once
 
 # Ricalcola s_static + stat di normalizzazione per-AOI, esegue il gate §2.5 S↔ISPRA
@@ -329,7 +329,7 @@ LIMEN_BACKTEST_START=2018-10-28T00:00:00+00:00 \
 LIMEN_BACKTEST_END=2018-11-02T00:00:00+00:00 \
   uv run limen backtest
 
-# Innesca un test della pipeline di alert (cella high-level sintetizzata sotto)
+# Lo stesso giro dentro il container della demo (nemmeno questo spedisce allerte)
 docker compose -f infra/docker/docker-compose.demo.yml exec api \
   python -c "import asyncio; from limen.cli.monitor_once import run; asyncio.run(run())"
 ```
@@ -633,6 +633,9 @@ layer e nessuna tabella grezza.
 5. `alert_dispatch.all_channels_failed`, `job.alert_digest.all_channels_failed`
    e `job.forecast.all_channels_failed` dicono che nessun canale ha
    consegnato: l'avviso non risulta spedito e riparte al giro dopo.
+6. Uno sweep a mano (`limen monitor-once`, `tool_run_monitor`) non spedisce
+   e non registra allerte: `alert_dispatch.skip` con `reason=no dispatcher`.
+   Le spedisce lo sweep orario di `limen-core`.
 
 ### "Mancano dati ISPRA (IFFI, PAI, mosaico idraulico)"
 

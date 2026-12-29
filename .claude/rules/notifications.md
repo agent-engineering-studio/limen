@@ -10,6 +10,8 @@ paths:
   - "src/limen/api/jobs/nowcast_monitoring.py"
   - "src/limen/api/jobs/firms_monitoring.py"
   - "src/limen/api/jobs/forecast_history.py"
+  - "src/limen/cli/monitor_once.py"
+  - "src/limen/mcp/tools.py"
 ---
 
 # Notifiche: operatori e iscritti al bot
@@ -109,6 +111,12 @@ da `BotApi.redact`.
   E lo stesso per l'invio per cella (`AlertDispatchExecutor`) e la previsione
   per AOI (`run_forecast_monitoring`): nessuna riga in `alert_dispatches`,
   `alert_aggregates` o `forecast_dispatches` per un messaggio mai consegnato.
+- **Sweep a mano.** `limen monitor-once` e `tool_run_monitor` costruiscono il
+  workflow senza dispatcher: il passo d'allerta non spedisce, non accoda gli
+  iscritti e non scrive registri, o la dedup zittirebbe l'allerta vera dello
+  sweep orario (#1144). Un dispatcher **senza canali** è un'altra cosa: è
+  `limen-core` su un'installazione che non notifica, e lì l'allerta si
+  registra (`{}`) una volta per finestra. Non dare un dispatcher ai due comandi.
 - **Orologio.** `comune_alerts.last_measured_at` (orizzonte 0) è l'ultima
   lettura misurata del comune. Chi legge oggi (API e spedizione, via
   `fetch_alerts`) tratta come non misurata adesso una riga più vecchia di

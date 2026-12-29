@@ -70,7 +70,7 @@ class WorkflowDeps:
     settings: Settings
     notification_dispatcher: NotificationDispatcher | None = None
     """Optional :class:`NotificationDispatcher`. When ``None`` the alert
-    executor falls back to logging only (V1 stub behaviour)."""
+    step sends and records nothing (a sweep launched by hand)."""
     scoring_engine: ScoringEngine[HazardBreakdown] | None = None
     """V2 — when set, the workflow's authoritative scoring uses this
     instance. When ``None`` we resolve from settings (V1 default)."""

@@ -554,7 +554,7 @@ completa e troubleshooting:
   non è impostata, sono spente.
 - **L'AI sta solo nel laboratorio.** API, tile e `limen-ops` girano senza
   modello linguistico; un monitoraggio lanciato da `tool_run_monitor`
-  calcola e salva, ma non scrive racconti.
+  calcola e salva, ma non scrive racconti e non spedisce allerte.
 - **Nessun modello linguistico negli avvisi.** I testi delle notifiche sono
   deterministici; l'AI scrive solo i racconti, che sono segnalati come tali.
 - **Le porte pubblicate dai container si legano al loopback per default.**

@@ -546,7 +546,7 @@ troubleshooting:
   not set, they are off.
 - **The AI lives only in the laboratory.** API, tiles and `limen-ops` run
   without a language model; a monitoring run launched by `tool_run_monitor`
-  computes and saves, but writes no narrative.
+  computes and saves, but writes no narrative and sends no alerts.
 - **No language model in the notices.** Notification texts are
   deterministic; the AI only writes the narratives, which are marked as
   such.

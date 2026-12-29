@@ -229,18 +229,61 @@ async def test_an_alert_that_no_channel_delivered_is_retried(reset_db: None) -> 
     assert len(capture.received) == 2
 
 
-async def test_dispatcher_none_still_persists(reset_db: None) -> None:
-    """With no dispatcher (V1 stub fallback) we still record the dispatch."""
+async def test_a_sweep_without_dispatcher_does_not_silence_the_next_one(
+    reset_db: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lo sweep a mano (`monitor-once`, `tool_run_monitor`) non ha dispatcher (#1144)."""
+    from limen.notifications import telegram_subscribers
+
+    queued: list[object] = []
+
+    async def enqueue(cells: object, **_: object) -> int:
+        queued.append(cells)
+        return 1
+
+    monkeypatch.setattr(telegram_subscribers, "active", lambda _cfg: True)
+    monkeypatch.setattr(telegram_subscribers, "enqueue", enqueue)
+
+    cell_ids = await _seed_aoi_with_cells()
+    cells = [_cell(cell_ids[0], score=0.80, level=RiskLevel.VeryHigh)]
+    async with acquire() as conn:
+        await conn.execute("TRUNCATE alert_aggregates, notification_sends")
+    settings = AlertSettings(min_level="High", dedup_window_minutes=60)
+
+    manual = await AlertDispatchExecutor(dispatcher=None, alert_settings=settings).run(_ctx(cells))
+    capture = _CaptureChannel()
+    after_manual = (
+        await count_dispatches(),
+        len(queued),
+        list(manual.dispatched_alerts),
+    )
+    async with acquire() as conn:
+        aggregates = await conn.fetchval("SELECT count(*) FROM alert_aggregates")
+
+    await AlertDispatchExecutor(
+        dispatcher=NotificationDispatcher([capture]), alert_settings=settings
+    ).run(_ctx(cells))
+    assert len(capture.received) == 1
+    assert await count_dispatches() == 1
+    assert len(queued) == 1
+    assert after_manual == (0, 0, [])
+    assert aggregates == 0
+
+
+async def test_a_dispatcher_without_channels_still_records(reset_db: None) -> None:
+    """Senza canali l'allerta di `limen-core` resta scritta, una volta per finestra."""
     cell_ids = await _seed_aoi_with_cells()
     cells = [_cell(cell_ids[0], score=0.80, level=RiskLevel.VeryHigh)]
     executor = AlertDispatchExecutor(
-        dispatcher=None,
+        dispatcher=NotificationDispatcher([]),
         alert_settings=AlertSettings(min_level="High", dedup_window_minutes=60),
     )
     result = await executor.run(_ctx(cells))
     assert len(result.dispatched_alerts) == 1
     persisted = await fetch_recent(aoi_id=_AOI_ID)
     assert persisted[0]["channels"] == {}
+    await executor.run(_ctx(cells))
+    assert await count_dispatches() == 1
 
 
 async def test_exposure_boosts_priority(reset_db: None) -> None:
