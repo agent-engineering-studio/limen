@@ -113,7 +113,9 @@ async def test_calibrate_runs(reset_db: None, pg_pool: object, tmp_path: Path) -
     assert (tmp_path / "reports").exists()
 
 
-async def test_monitor_once_runs(reset_db: None, pg_pool: object) -> None:
+async def test_monitor_once_runs(
+    reset_db: None, pg_pool: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """monitor-once: seed → bootstrap → monitor against mocked Open-Meteo.
 
     Forces the LLM factory to the deterministic Stub via env-injected
@@ -132,6 +134,15 @@ async def test_monitor_once_runs(reset_db: None, pg_pool: object) -> None:
         return StubLlmClientFactory()
 
     monitor_mod.resolve_llm_factory = _stub_resolve  # type: ignore[assignment]
+
+    dispatchers: list[object] = []
+    real_build = monitor_mod.build_hazard_workflow
+
+    def _build(hazard, deps, **kwargs):  # type: ignore[no-untyped-def]
+        dispatchers.append(deps.notification_dispatcher)
+        return real_build(hazard, deps, **kwargs)
+
+    monkeypatch.setattr(monitor_mod, "build_hazard_workflow", _build)
     # Deve essere la stessa AOI seminata sopra: con il seme ridotto a una
     # regione (#90) un id diverso qui fa fallire `monitor-once` con
     # "AOI not found", che e' esattamente cosa e' successo alla prima CI.
@@ -149,6 +160,8 @@ async def test_monitor_once_runs(reset_db: None, pg_pool: object) -> None:
         os.environ.pop(_MONITOR_AOI_ENV, None)
         os.environ.pop("LIMEN_MONITOR_CELL_LIMIT", None)
     assert rc == 0
+    # Uno sweep a mano non spedisce (#1144).
+    assert dispatchers == [None]
 
 
 async def test_backtest_runs(
