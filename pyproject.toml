@@ -125,7 +125,7 @@ ml = [
     "psycopg2-binary>=2.9",
     # Dalla 2.1 `postgresql://` cerca psycopg 3, che qui non c'è: il registro
     # non si aprirebbe più con gli indirizzi già scritti nei `.env`.
-    "sqlalchemy<2.1",
+    "sqlalchemy<2.2",
     "optuna>=5.0",
     "shap>=0.46",
     "onnxruntime>=1.20",
